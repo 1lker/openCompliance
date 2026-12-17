@@ -1966,7 +1966,6 @@
     "accountableHint": "As funções do aplicativo definem o que os membros podem fazer. Uma responsabilidade indica quem responde por uma área do programa, e os novos controles iniciais dessa área são atribuídos ao titular.",
     "title": "Responsabilidades do programa",
     "history": "Histórico",
-    "historyHint": "Alterações de titular, nome ou descrição, da mais recente para a mais antiga.",
     "historyTable": "Histórico da responsabilidade",
     "historyEmptyHint": "Indique um titular acima. Cada mudança fica registrada aqui com a data para consulta do auditor.",
     "historyEmpty": "Nenhuma alteração ainda",

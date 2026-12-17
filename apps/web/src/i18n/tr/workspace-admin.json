@@ -1914,7 +1914,6 @@
     "accountableHint": "Uygulama rolleri üyelerin hangi işlemleri yapabileceğini belirler. Sorumluluk kaydı, programın bir alanından kimin sorumlu olduğunu gösterir. O alandaki yeni başlangıç kontrolleri bu kişiye atanır.",
     "title": "Program sorumlulukları",
     "history": "Geçmiş",
-    "historyHint": "En yeniden en eskiye doğru tüm sorumlu, ad ve açıklama değişiklikleri.",
     "historyTable": "Sorumluluk geçmişi",
     "historyEmptyHint": "Yukarıda bir sorumlu atayın. Denetçinizin inceleyebilmesi için her değişiklik tarihiyle birlikte burada saklanır.",
     "historyEmpty": "Henüz değişiklik yok",
