@@ -10,8 +10,9 @@
 #      version's tools, the checkout moved to the new image's commit, the new host script's steps.
 #      After each step the app must be ready, no table may have lost rows, and the new image must
 #      verify the exported bundle offline (without a network).
-#   4. Takes a last backup, deletes the server with its data, installs a new one with the same
-#      encryption secret, restores the backup, runs verify-recovery and starts it.
+#   4. Takes a last backup, deletes the server with its data, installs and starts a new one with
+#      secrets of its own, and runs `opencompliance restore` with the backup and the kept encryption
+#      secret, which checks the restored copy before it starts the app.
 #   5. Starts the newest older version with other migrations on the upgraded database, which must
 #      refuse to run.
 #
@@ -281,21 +282,49 @@ rm -rf "$root/server"
 rebuild_started=$SECONDS
 make_server "$root/new-server" "$last"
 use_server "$root/new-server"
-install -d -m 0700 "$OC_DATA/secrets"
-install -m 0600 "$root/kept-encryption-secret" "$OC_DATA/secrets/encryption-secret"
-check "the backup restores onto the new server" host_steps restore_into_server "$root/last-backup"
-recovery=$(host run --rm --no-deps -T app verify-recovery 2>&1) && recovered=0 || recovered=$?
-printf '%s\n' "$recovery" | tail -n 3 | sed 's/^/     /'
-check "verify-recovery passes on the new server" test "$recovered" = 0
-check "the restored evidence files match the database" grep -qE '"privateEvidence":"(verified|not_referenced)"' <<<"$recovery"
-check "the encryption secret opens what it sealed" grep -qE '"encryptionSecret":"(verified|not_referenced)"' <<<"$recovery"
-host_steps start_stack
+cli="$OC_SRC/deploy/cloud/host/opencompliance"
+if grep -q '^cmd_restore()' "$cli"; then
+    # As an operator does it: the new server is installed and running, with secrets of its own, and
+    # `opencompliance restore` replaces its records and its encryption secret with the kept ones.
+    host_steps start_stack
+    check "the new server is ready before the restore" wait_ready
+    check "the new server made an encryption secret of its own" \
+        sh -c "! cmp -s '$root/kept-encryption-secret' '$OC_DATA/secrets/encryption-secret'"
+    # A backup that is not whole is refused while the server still has everything.
+    cp -a "$root/last-backup" "$root/damaged-backup"
+    printf 'x' >>"$root/damaged-backup/database.dump"
+    check "a damaged backup is refused before anything is deleted" \
+        sh -c "! '$cli' restore '$root/damaged-backup' >/dev/null 2>&1 && [ ! -e '$OC_DATA/restore-unfinished' ]"
+    check "the new server still runs after the refusal" ready
+    restore_log=$("$cli" restore "$root/last-backup" --encryption-secret "$root/kept-encryption-secret" 2>&1) && restored=0 || restored=$?
+    printf '%s\n' "$restore_log" | grep -F '[opencompliance]' | tail -n 12 | sed 's/^/     /'
+    check "opencompliance restore puts the backup on the new server" test "$restored" = 0
+    check "the restore checked the evidence files and the encryption secret" grep -q 'checked: the evidence files match' <<<"$restore_log"
+    check "the new server has the kept encryption secret" cmp -s "$root/kept-encryption-secret" "$OC_DATA/secrets/encryption-secret"
+    check "the restore says how to sign in and how to confirm the copy" \
+        awk '/sign-in-code/ { a = 1 } /confirm production/ { b = 1 } END { exit !(a && b) }' <<<"$restore_log"
+else
+    # Versions before `opencompliance restore`: the steps by hand, before the app first starts.
+    install -d -m 0700 "$OC_DATA/secrets"
+    install -m 0600 "$root/kept-encryption-secret" "$OC_DATA/secrets/encryption-secret"
+    check "the backup restores onto the new server" host_steps restore_into_server "$root/last-backup"
+    recovery=$(host run --rm --no-deps -T app verify-recovery 2>&1) && recovered=0 || recovered=$?
+    printf '%s\n' "$recovery" | tail -n 3 | sed 's/^/     /'
+    check "verify-recovery passes on the new server" test "$recovered" = 0
+    check "the restored evidence files match the database" grep -qE '"privateEvidence":"(verified|not_referenced)"' <<<"$recovery"
+    check "the encryption secret opens what it sealed" grep -qE '"encryptionSecret":"(verified|not_referenced)"' <<<"$recovery"
+    host_steps start_stack
+fi
 check "the new server is ready" wait_ready
 printf 'time the new server was ready %s s after the rebuild started (images already pulled)\n' "$((SECONDS - rebuild_started))"
 count_rows host >"$root/counts-restored"
 check "the new server holds every row of the last backup" compare_counts "$root/counts-$last" "$root/counts-restored" same
 identity=$(host exec -T app open-compliance-api instance-identity 2>&1 || true)
 check "the restored server keeps collection paused until someone confirms it" grep -q unconfirmed <<<"$identity"
+if grep -q '^cmd_confirm()' "$cli"; then
+    check "opencompliance confirm production resumes collection" \
+        sh -c "'$cli' confirm production 2>/dev/null | grep -q '\"mode\":\"production\"'"
+fi
 
 # --- 5. Going back is refused: an older version must not start on a database a newer one migrated.
 # The newest older version whose migrations differ; releases without a migration share a schema.

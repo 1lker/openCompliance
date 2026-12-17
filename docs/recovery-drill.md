@@ -17,6 +17,62 @@ project named `opencompliance` already exists. It removes everything it made. Wh
 described at the top of [`deploy/cloud/test/upgrade-e2e.sh`](../deploy/cloud/test/upgrade-e2e.sh) and in
 [Backup, restore, and upgrade](workspace-recovery.md#testing-recovery).
 
+## Drill 2026-12-17: real records, sign-in and the encryption secret
+
+| | |
+| --- | --- |
+| Type | Technical restore, by hand from the documents only |
+| Owner | ilker |
+| Where | A build VM (Docker 29), servers built with the host script's own steps |
+| Version | main (`4634f3f` image); a 0.1.2 backup for the older-version path |
+| Data | A workspace set up through the setup link: an administrator, a member who had signed in, an invited member, a control, a risk, a policy, a vendor, an audit engagement, an evidence document on the evidence volume, a handoff signing key pair, a sealed AI drafting key and a sealed webhook destination. 498 tables |
+
+**Scenario.** The server and its data disk are lost. The operator has the last backup, the
+encryption secret, a new server that is already installed and running, and the documents.
+
+**What the first drill had not shown.** Its data sealed nothing (`encryptionSecret: not_referenced`),
+nobody signed in afterwards, and it restored with the test's own helper before the new server's
+app had ever started, which an operator cannot do.
+
+**What happened.**
+
+1. Backup 4 s. The manifest names secrets and holds none.
+2. Every row outside sign-in state came back; a risk added after the backup did not. The evidence
+   document was byte-identical. The signing key fingerprints were the same, and a handoff package
+   signed after the restore verified offline against the fingerprint kept from before.
+   `verify-recovery`: `database: current`, `transientSignIn: absent`, `privateEvidence: verified`,
+   `encryptionSecret: verified`.
+3. Old session cookies were refused. The administrator signed in with a host-issued code, gave the
+   member a new code and the invited member a new link; the old invitation was refused.
+4. Collection stayed paused (`409 collection_paused`) until the copy was confirmed as production.
+5. The server's own backup worked again after the restore.
+
+**Results.** Recovery point met. Recovery time: 73 to 78 s from the restore command to a ready app
+with `opencompliance restore`, images already pulled; 89 s for a backup of 0.1.2, which the app
+brings up to date first.
+
+**Findings and changes.**
+
+- The documented restore did not apply to an installed server. Its commands made a second Compose
+  project, and on the server itself stopped at a running app and a database that is not empty; no
+  document gave the working order. Added `sudo opencompliance restore DIR --encryption-secret FILE`
+  and [Restore a backup](../deploy/cloud/README.md#restore-a-backup).
+- Nothing said how an administrator signs in after a restore: the setup link is refused because an
+  administrator exists. Added `sudo opencompliance sign-in-code` and
+  [Sign in after a restore](workspace-recovery.md#sign-in-after-a-restore).
+- `verify-recovery` exits 0 with the wrong encryption secret, which is what a new server has.
+  `opencompliance restore` reads the report, stops and keeps the app off until a restore finishes. The exit code is
+  unchanged and now documented.
+- Confirming the copy was not reachable from the installed-server documents. Added
+  `sudo opencompliance confirm production|drill`; `status` shows a copy that is still paused.
+- `opencompliance status` read health on port 443 even when `settings.env` moved the port. Fixed.
+- Two runs of `upgrade-e2e.sh` on one Docker host take each other's Compose project down: its
+  check for an existing project has no lock. Run one at a time on a host.
+- The weekly test now restores the way an operator does: onto a new server that is already
+  running, with `opencompliance restore`, then `confirm production`.
+
+**Approval.** Pending a second person's review.
+
 ## Drill 2026-12-15: lost server, rebuilt from its last backup
 
 | | |

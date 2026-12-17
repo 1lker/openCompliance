@@ -599,7 +599,20 @@ readable_checkout() {
     find "$SRC" -path "$SRC/.git" -prune -o -type f ! -name .env ! -name '.env.*' -exec chmod go+r {} +
 }
 
+# `opencompliance restore` writes this before it deletes anything and removes it once the restored
+# copy has passed its checks. While it exists the database holds a copy nobody has checked, or none.
+RESTORE_MARKER="$DATA/restore-unfinished"
+
+# Nothing starts the app, updates or backs up on top of a restore that did not finish.
+refuse_unfinished_restore() {
+    [ -e "$RESTORE_MARKER" ] || return 0
+    log "a restore on this server did not finish, so the app stays off:"
+    while IFS= read -r line; do log "  $line"; done <"$RESTORE_MARKER"
+    fail "finish it with sudo opencompliance restore (see above), then run this again"
+}
+
 start_stack() {
+    refuse_unfinished_restore
     log "starting Open Compliance"
     block_metadata_from_containers
     compose up -d --remove-orphans --wait --wait-timeout 600 \
@@ -625,6 +638,7 @@ main() {
     flock 9
     load_config
     prepare_data_disk
+    refuse_unfinished_restore
     ensure_swap
     install_packages
     open_host_firewall
