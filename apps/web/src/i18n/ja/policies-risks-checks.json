@@ -909,7 +909,7 @@
     "personId": "ユーザー {{id}}",
     "skippedHr_one": "人事情報の競合{{value}}件をスキップしました。",
     "skippedHr_other": "人事情報の競合{{value}}件をスキップしました。",
-    "syncSummary": "ディレクトリを同期しました。追加{{added}}件、更新{{updated}}件、入社者の反映{{joiners}}名、退職者の処理終了{{leavers}}名。{{conflicts}}",
+    "syncSummary": "同期しました：追加{{added}}、更新{{updated}}、入社{{joiners}}、退職{{leavers}}。{{conflicts}}",
     "removedFromGroup": "{{name}}を{{group}}から外しました。",
     "removeFromGroupFailed": "{{name}}を{{group}}から外せませんでした。",
     "exclusionEndedReopened_one": "{{name}}の除外を解除し、未完了の項目{{value}}件を再開しました。",

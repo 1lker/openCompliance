@@ -241,7 +241,7 @@
     "exampleWorkspaceReadOnly": "Örnek çalışma alanı, salt okunur",
     "signOutError": "Çıkış yapılamadı. Yeniden deneyin.",
     "failedRole": "Rol değiştirilemedi. Yeniden deneyin.",
-    "readOnly": "Bu herkese açık demo salt okunurdur. Değişiklikler kaydedilmez. Değişiklikleri denemek için Open Compliance’ı kurun.",
+    "readOnly": "Salt okunur demo: değişiklikleri kaydetmek için Open Compliance’ı kurun.",
     "back": "{{label}} sayfasına dön",
     "previous": "Önceki konuma dön",
     "location": "Sayfa konumu",

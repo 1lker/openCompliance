@@ -3786,7 +3786,7 @@
       "googleCustomerID": "Google顧客ID",
       "googleDidNotAcceptTheOperatorSSign": "Googleが運用担当者のサインインを受け付けませんでした。",
       "googleDidNotAllowReadingOneOfThe": "選択したアカウントのいずれかについて、Googleが読み取りを許可しませんでした。",
-      "googleDidNotConfirmTheRevocationRemoveOpen": "Googleでの取り消しを確認できませんでした。GoogleアカウントのサードパーティによるアクセスからOpen Complianceを外してください。",
+      "googleDidNotConfirmTheRevocationRemoveOpen": "Googleで確認できませんでした。Googleアカウントでアクセスを削除してください。",
       "googleDidNotFinishTheConnectionConnectAgain": "Googleとの接続が完了しませんでした。再接続してください",
       "googleDidNotGrantEveryRequestedScope": "Googleが要求したスコープの一部を付与しませんでした",
       "googleDirectoryCouldNotBeReached": "Google Directoryにアクセスできませんでした。",

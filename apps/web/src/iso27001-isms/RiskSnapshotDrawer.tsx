@@ -1,7 +1,6 @@
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -32,6 +31,7 @@ import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { riskStrategyLabel } from "./labels";
 import { riskAssessmentSnapshotDetailQuery } from "./queries";
+import { PeekNotFound } from "../ui/states";
 
 export default function RiskSnapshotDrawer({
   access,
@@ -74,12 +74,7 @@ export default function RiskSnapshotDrawer({
       {detailQuery.isLoading && !snapshot ? (
         <PeekSkeleton label={t("loadingFrozenRiskAssessmentSnapshot")} />
       ) : isSnapshotNotFound && !snapshot ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("riskAssessmentSnapshotNotFound")}
-          description={t("theRequestedRiskAssessmentSnapshotIsUnavailable")}
-        />
+        <PeekNotFound title={t("riskAssessmentSnapshotNotFound")} description={t("theRequestedRiskAssessmentSnapshotIsUnavailable")} />
       ) : detailQuery.isError && !snapshot ? (
         <PageFailure
           kind="load"

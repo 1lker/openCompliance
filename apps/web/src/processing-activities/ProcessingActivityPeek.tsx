@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,6 +30,7 @@ import {
   type ProcessingActivity,
   type ProcessingActivityDetail,
 } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 export type PeekAction =
   | "edit"
@@ -150,12 +150,7 @@ export default function ProcessingActivityPeek({
       focusKey={activityId}
     >
       {notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("processing.notFound")}
-          description={t("processing.notFoundHint")}
-        />
+        <PeekNotFound title={t("processing.notFound")} description={t("processing.notFoundHint")} />
       ) : !activity && isLoading ? (
         <PeekSkeleton label={t("processing.loadingActivity")} />
       ) : !activity && isError ? (

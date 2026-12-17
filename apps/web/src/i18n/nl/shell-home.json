@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "Voorbeeldwerkruimte, alleen-lezen",
     "signOutError": "Kan niet uitloggen. Probeer het opnieuw.",
     "failedRole": "Kan niet van rol wisselen. Probeer het opnieuw.",
-    "readOnly": "Deze openbare demo is alleen-lezen. Wijzigingen worden daarom niet opgeslagen. Installeer Open Compliance om ze uit te proberen.",
+    "readOnly": "Demo is alleen-lezen: installeer Open Compliance om op te slaan.",
     "back": "Terug naar {{label}}",
     "previous": "Terug naar vorige locatie",
     "location": "Paginalocatie",

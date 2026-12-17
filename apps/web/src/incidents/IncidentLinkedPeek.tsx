@@ -1,7 +1,6 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,6 +28,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
+import { PeekNotFound } from "../ui/states";
 
 export type LinkedRecordTarget =
   | { kind: "control"; id: string; title: string }
@@ -215,12 +215,7 @@ function LinkedScopePeek({
       footer={<Button label={t("openInProgramScope")} variant="secondary" href={href} />}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("scopeEntryNotFound")}
-          description={t("itMayNotExistInThisWorkspace")}
-        />
+        <PeekNotFound title={t("scopeEntryNotFound")} description={t("itMayNotExistInThisWorkspace")} />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"
@@ -312,12 +307,7 @@ function LinkedDocumentPeek({
       footer={<Button label={t("openInEvidence")} variant="secondary" href={href} />}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("evidenceDocumentNotFound")}
-          description={t("documentMissingOrRestricted")}
-        />
+        <PeekNotFound title={t("evidenceDocumentNotFound")} description={t("documentMissingOrRestricted")} />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"

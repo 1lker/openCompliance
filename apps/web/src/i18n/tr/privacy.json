@@ -1989,7 +1989,7 @@
     "subject": "Güvenlik anketi yanıtları",
     "message": "Yanıtlarımızı ekteki CSV dosyasında bulabilirsiniz.",
     "draftName": "anket-yaniti.eml",
-    "verifyRecipient": "Taslağı e-posta uygulamanızda açın. Ekteki yanıtları göndermeden önce alıcıyı doğrulayın.",
+    "verifyRecipient": "Taslak e-posta uygulamanızda açıldı. Alıcıyı kontrol edin.",
     "state": {
       "open": "Açık",
       "overdue": "Gecikmiş",
@@ -2062,7 +2062,7 @@
     "approved": "Onaylananlar",
     "questionCount_one": "{{value}} soru",
     "questionCount_other": "{{value}} soru",
-    "archiveDone": "Yanıt arşivlendi. Bu yanıtı kullanan anketlerdeki yanıtlar korunur.",
+    "archiveDone": "Yanıt arşivlendi. Anketlerdeki yanıtlar korunur.",
     "archiveStale": "Bu yanıt değiştirildi. Kitaplıkta artık en güncel hâli gösteriliyor.",
     "archiveFailed": "Yanıt arşivlenemedi. Tekrar deneyin.",
     "answer": "Yanıt",

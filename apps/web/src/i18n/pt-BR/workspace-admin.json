@@ -637,7 +637,7 @@
     "access": "Acesso",
     "started": "Execução iniciada",
     "running": "Já há uma execução em andamento",
-    "paused": "A coleta está pausada até que um administrador confirme esta instalação restaurada.",
+    "paused": "Coleta pausada até um administrador confirmar a restauração.",
     "saved": "Agendamento salvo",
     "disabled": "Agendamento desativado",
     "interval": "Informe um número inteiro de 1 a 168 horas.",
