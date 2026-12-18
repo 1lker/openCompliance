@@ -59,8 +59,11 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   const scroller = findScroller(row);
   if (!scroller) return () => {};
   let frame = 0;
+  let stopped = false;
   const started = performance.now();
+  const startScroll = scroller.scrollTop;
   const stop = () => {
+    stopped = true;
     cancelAnimationFrame(frame);
     window.removeEventListener("wheel", stop);
     window.removeEventListener("touchmove", stop);
@@ -72,10 +75,18 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
       return;
     }
     const moved = row.getBoundingClientRect().top - top;
-    if (Math.abs(moved) >= 1) scroller.scrollTop += moved;
+    if (Math.abs(moved) < 1) return;
+    scroller.scrollTop += moved;
+    // A list too short to scroll that far cannot hold its row: it moves once, whole, instead of part of the way and
+    // back as the room to scroll comes and goes.
+    if (Math.abs(row.getBoundingClientRect().top - top) > 2) {
+      scroller.scrollTop = startScroll;
+      stop();
+    }
   };
   const tick = () => {
     hold();
+    if (stopped) return;
     if (performance.now() - started < SETTLE_MS) frame = requestAnimationFrame(tick);
     else stop();
   };
@@ -84,8 +95,21 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   window.addEventListener("keydown", stop);
   // Once now, before the next paint: a change that lands at once (a line of filters under the tabs) is never seen.
   hold();
-  frame = requestAnimationFrame(tick);
+  if (!stopped) frame = requestAnimationFrame(tick);
   return stop;
+}
+
+/**
+ * `data-oc-peek-fold` on the root tells a filter bar that its page is narrow only because of a peek, so it keeps
+ * folding into "Filters" on one line. It outlives the peek by the time the page takes to widen again: a bar that laid
+ * all its controls out for those frames would push the list down and pull it back.
+ */
+let unfoldTimer = 0;
+
+function setFold(root: HTMLElement, isFolded: boolean): void {
+  window.clearTimeout(unfoldTimer);
+  if (isFolded) root.dataset.ocPeekFold = "true";
+  else unfoldTimer = window.setTimeout(() => delete root.dataset.ocPeekFold, SETTLE_MS);
 }
 
 function findOpenedRow(): HTMLElement | null {
@@ -126,7 +150,9 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
       if (page && push) {
         markRowsThatWillWrap(page, room);
         root.dataset.ocPeekPush = "true";
+        setFold(root, true);
       } else {
+        if (root.dataset.ocPeekPush === "true") setFold(root, false);
         if (page) clearWrapMarks(page);
         delete root.dataset.ocPeekPush;
       }
@@ -159,6 +185,7 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
       const top = row?.getBoundingClientRect().top;
       const page = findPageFrame();
       if (page) clearWrapMarks(page);
+      if (root.dataset.ocPeekPush === "true") setFold(root, false);
       delete root.dataset.ocPeekOpen;
       delete root.dataset.ocPeekPush;
       root.style.removeProperty("--oc-peek-overlap");
