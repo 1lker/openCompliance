@@ -44,3 +44,9 @@ export function GuideTextLinks({ guide: target, label }: { guide: Guide; label: 
     </>
   );
 }
+
+/** The setup guide of a page's first-use state, as the not-connected state of a connector offers it. */
+export function SetupGuideLinks({ guide: target, isFlush = false }: { guide: Guide; isFlush?: boolean }) {
+  const { t } = useTranslation("shell-home");
+  return <GuideLinks isFlush={isFlush} guide={target} label={t("states.guide")} />;
+}
