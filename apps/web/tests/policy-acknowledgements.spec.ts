@@ -84,7 +84,8 @@ test("identifies staff before any legacy route reads and acknowledges only verif
     if (path === "/api/document-signatures") return;
     // The sidebar shows the workspace's logo; every member may read the brand, once they are identified.
     if (path === "/api/workspace/brand") return;
-    if (identified && request.method() === "GET" && path === "/api/language-settings") return;
+    // Identified members can read their language settings and session expiry.
+    if (identified && request.method() === "GET" && (path === "/api/language-settings" || path === "/api/session/activity")) return;
     if (path.startsWith("/api/") && path !== "/api/session" && !path.startsWith("/api/policy-acknowledgements")) forbidden.push(path);
   });
   await page.route("**/api/session", async (route) => {
