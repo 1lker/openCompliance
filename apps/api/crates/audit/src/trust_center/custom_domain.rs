@@ -1,8 +1,11 @@
 //! A domain of the organisation's own for its public Trust Center, such as
 //! `trust.example.com`. The organisation proves it holds the domain with a TXT record that names
-//! a random token, and points the domain at this server with an alias (CNAME). The server serves
-//! the page there once the operator sets the Trust Center site's origin to that domain
-//! (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`); TLS stays with the operator's proxy, as for the app.
+//! a random token, and points the domain at this server with an alias (CNAME) or an address
+//! record. Where the server's Trust Center listener is on and no origin is fixed
+//! (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`), the server serves the page there as soon as the
+//! domain is verified, with no restart. An installed server (deploy/cloud) also gets the
+//! domain's certificate itself and reports here how that went; elsewhere TLS stays with the
+//! operator's proxy, as for the app.
 
 use std::sync::Arc;
 
@@ -12,11 +15,16 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::trust_center_site::{Source, TrustCenterSite};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use url::Url;
 use utoipa::ToSchema;
 
-use super::{EVENT_SETTINGS_UPDATED, TrustCenterSettingsResponse, bind_actor, load_settings};
+use super::{
+    EVENT_SETTINGS_UPDATED, TrustCenterSettings, TrustCenterSettingsResponse, bind_actor,
+    load_settings,
+};
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, AccessPolicy},
@@ -54,8 +62,38 @@ pub struct CustomDomain {
     /// not checked yet.
     #[schema(required = true)]
     alias: Option<String>,
-    /// Whether this server's Trust Center site is set to this domain and this workspace.
+    /// Whether this server's Trust Center site is this domain and this workspace.
     serving: bool,
+    /// How this server's own request for the domain's certificate went.
+    certificate: Certificate,
+    /// When the server last reported on the certificate; null when it has not.
+    #[schema(required = true)]
+    certificate_checked_at: Option<DateTime<Utc>>,
+}
+
+/// The certificate of a verified domain on a server that gets certificates itself.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Certificate {
+    /// This server gets no certificate for the domain: the domain is not verified, the site's
+    /// address is fixed, or certificates are the operator's proxy's.
+    None,
+    /// The server has not reported yet; it asks within a few minutes of the verification.
+    Waiting,
+    Ready,
+    /// The domain does not resolve to this server, so no certificate was asked for.
+    WrongAddress,
+    /// The certificate authority refused; the server asks again.
+    Refused,
+}
+
+/// What the installed server's certificate job may report, as the settings row stores it.
+pub const CERTIFICATE_OUTCOMES: [&str; 3] = ["ready", "address", "issuer"];
+const HOST_INSTALL: &str = "OPEN_COMPLIANCE_HOST_INSTALL";
+
+/// Whether this server gets certificates itself (an install from deploy/cloud).
+fn gets_certificates() -> bool {
+    open_compliance_core::config::setting(HOST_INSTALL).as_deref() == Some("true")
 }
 
 /// What the settings row stores about the custom domain.
@@ -65,6 +103,8 @@ pub(crate) struct StoredDomain {
     pub(crate) verified_at: Option<DateTime<Utc>>,
     pub(crate) checked_at: Option<DateTime<Utc>>,
     pub(crate) alias: Option<String>,
+    pub(crate) certificate: Option<String>,
+    pub(crate) certificate_at: Option<DateTime<Utc>>,
 }
 
 /// A domain an operator typed: lowercase, no trailing dot, a public DNS name of at least three
@@ -96,15 +136,25 @@ pub(crate) fn view(
     workspace_id: &str,
     stored: StoredDomain,
 ) -> CustomDomain {
+    let source = policy.trust_center_source();
     let site = policy
-        .trust_center
-        .as_ref()
+        .trust_center()
         .filter(|site| site.workspace() == workspace_id);
-    let alias_target = match site {
-        Some(site) => host_of(site.origin()),
-        None => host_of(policy.origin()),
+    // A fixed site has a host of its own to point at; a chosen domain is the site, and points at
+    // the app.
+    let alias_target = match &site {
+        Some(site) if source == Source::Fixed => host_of(site.origin()),
+        _ => host_of(policy.origin()),
     };
     let serving = site.is_some_and(|site| host_of(site.origin()) == stored.domain);
+    let managed = source == Source::Settings && gets_certificates() && stored.verified_at.is_some();
+    let certificate = match (managed, stored.certificate.as_deref()) {
+        (false, _) => Certificate::None,
+        (true, Some("ready")) => Certificate::Ready,
+        (true, Some("address")) => Certificate::WrongAddress,
+        (true, Some(_)) => Certificate::Refused,
+        (true, None) => Certificate::Waiting,
+    };
     CustomDomain {
         verification_name: format!("{CHALLENGE_LABEL}.{}", stored.domain),
         verification_value: format!("{CHALLENGE_PREFIX}{}", stored.token),
@@ -113,8 +163,148 @@ pub(crate) fn view(
         checked_at: stored.checked_at,
         alias: stored.alias,
         serving,
+        certificate,
+        certificate_checked_at: stored.certificate_at.filter(|_| managed),
         domain: stored.domain,
     }
+}
+
+/// The workspace and verified domain the settings choose for this server's site: the domain
+/// verified first. `with_certificate` leaves out a domain whose certificate is not ready.
+async fn chosen(
+    connection: &mut PgConnection,
+    with_certificate: bool,
+) -> Result<Option<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT workspace_id, custom_domain FROM trust_center_settings
+         WHERE custom_domain_verified_at IS NOT NULL AND workspace_id <> $1
+           AND (NOT $2 OR custom_domain_certificate = 'ready')
+         ORDER BY custom_domain_verified_at, workspace_id LIMIT 1",
+    )
+    .bind(access::DEMO_WORKSPACE)
+    .bind(with_certificate)
+    .fetch_optional(connection)
+    .await
+}
+
+/// Points the server's site at the domain the settings choose now. Only a server whose site
+/// comes from settings changes; a server that gets certificates itself waits for the
+/// certificate, so the page's own address never names a host that cannot answer yet.
+pub async fn refresh_site(state: &AppState) -> Result<(), sqlx::Error> {
+    if state.access.trust_center_source() != Source::Settings {
+        return Ok(());
+    }
+    let mut connection = state.pool.acquire().await?;
+    let site = chosen(&mut connection, gets_certificates())
+        .await?
+        .and_then(|(workspace, domain)| {
+            TrustCenterSite::new(
+                &format!("https://{domain}"),
+                &workspace,
+                state.access.origin(),
+            )
+            .ok()
+        });
+    state.access.choose_trust_center(site);
+    Ok(())
+}
+
+/// Refreshes the site after a change to a domain; a failed read keeps the site as it was until
+/// the next refresh.
+async fn refresh_after_change(state: &AppState) {
+    if let Err(error) = refresh_site(state).await {
+        tracing::warn!(%error, "Could not read the Trust Center site's address");
+    }
+}
+
+/// The settings to answer with once a change to a domain is committed: read again after the
+/// site moved, since the page's address and whether the domain is served come from the site.
+pub(crate) async fn settings_after_change(
+    state: &AppState,
+    workspace_id: &str,
+    settings: TrustCenterSettings,
+) -> Result<TrustCenterSettings, AppError> {
+    if state.access.trust_center_source() != Source::Settings {
+        return Ok(settings);
+    }
+    refresh_after_change(state).await;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    load_settings(&mut connection, &state.access, workspace_id).await
+}
+
+/// How often the server reads the site's address again, for what changes outside its own
+/// requests: the certificate job's reports.
+pub const SITE_REFRESH: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Keeps the site's address current until the server stops.
+pub async fn keep_site_current(state: AppState) {
+    if state.access.trust_center_source() != Source::Settings {
+        return;
+    }
+    loop {
+        refresh_after_change(&state).await;
+        tokio::time::sleep(SITE_REFRESH).await;
+    }
+}
+
+/// What the installed server's certificate job reads: the domain to hold a certificate for and
+/// what it reported last. No domain when none is verified.
+#[derive(Serialize)]
+pub struct WantedCertificate {
+    domain: Option<String>,
+    certificate: Option<String>,
+}
+
+impl WantedCertificate {
+    /// The answer of a server that takes no address from its settings.
+    pub fn none() -> Self {
+        Self {
+            domain: None,
+            certificate: None,
+        }
+    }
+}
+
+/// The domain the certificate job should hold a certificate for.
+pub async fn wanted_certificate(
+    connection: &mut PgConnection,
+) -> Result<WantedCertificate, sqlx::Error> {
+    let Some((workspace, domain)) = chosen(connection, false).await? else {
+        return Ok(WantedCertificate::none());
+    };
+    let certificate = sqlx::query_scalar(
+        "SELECT custom_domain_certificate FROM trust_center_settings WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(connection)
+    .await?;
+    Ok(WantedCertificate {
+        domain: Some(domain),
+        certificate,
+    })
+}
+
+/// Records what the certificate job found for `domain`. Only the verified domain it was asked
+/// about takes the report: one changed or removed meanwhile keeps its own state.
+pub async fn record_certificate(
+    connection: &mut PgConnection,
+    domain: &str,
+    outcome: &str,
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query(
+        "UPDATE trust_center_settings
+         SET custom_domain_certificate = $2, custom_domain_certificate_at = statement_timestamp()
+         WHERE custom_domain = $1 AND custom_domain_verified_at IS NOT NULL",
+    )
+    .bind(domain)
+    .bind(outcome)
+    .execute(connection)
+    .await?;
+    Ok(updated.rows_affected() > 0)
 }
 
 /// What one check found.
@@ -204,6 +394,8 @@ pub async fn check_domain(
         "UPDATE trust_center_settings s
          SET custom_domain_checked_at = statement_timestamp(),
              custom_domain_alias = $4,
+             custom_domain_certificate = CASE WHEN $5 THEN s.custom_domain_certificate END,
+             custom_domain_certificate_at = CASE WHEN $5 THEN s.custom_domain_certificate_at END,
              custom_domain_verified_at = CASE
                  WHEN NOT $5 THEN NULL
                  ELSE coalesce(s.custom_domain_verified_at, statement_timestamp())
@@ -234,6 +426,7 @@ pub async fn check_domain(
     }
     let settings = load_settings(&mut tx, &state.access, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let settings = settings_after_change(&state, &member.workspace_id, settings).await?;
     Ok(Json(TrustCenterSettingsResponse {
         access: member,
         settings,

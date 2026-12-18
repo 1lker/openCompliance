@@ -82,6 +82,12 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         }
         return Ok(());
     }
+    if let Some(exit_code) = crate::trust_site_cli::maybe_run(&arguments).await {
+        if exit_code != 0 {
+            std::process::exit(exit_code);
+        }
+        return Ok(());
+    }
     if arguments == ["--print-openapi-v1"] {
         println!("{}", openapi::v1::json()?);
         return Ok(());

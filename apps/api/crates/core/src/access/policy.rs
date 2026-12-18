@@ -30,8 +30,9 @@ pub struct AccessPolicy {
     /// once the example's content is seeded, which goes through the same routes.
     pub read_only: bool,
     pub oidc: Option<OidcSessionPolicy>,
-    /// The public Trust Center site, when `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` is set.
-    pub trust_center: Option<crate::trust_center_site::TrustCenterSite>,
+    /// The public Trust Center site: fixed by `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or the
+    /// address a workspace chose in its settings. Read it with [`AccessPolicy::trust_center`].
+    pub(crate) trust_center: crate::trust_center_site::SiteCell,
 }
 
 #[derive(Clone)]
@@ -110,12 +111,38 @@ impl AccessPolicy {
             approval_example: false,
             read_only: false,
             oidc: None,
-            trust_center: None,
+            trust_center: crate::trust_center_site::SiteCell::default(),
         })
     }
 
     pub fn origin(&self) -> &str {
         self.origin.to_str().expect("Configured origin uses ASCII")
+    }
+
+    /// The public Trust Center site as it is now; none when no address is set.
+    pub fn trust_center(&self) -> Option<crate::trust_center_site::TrustCenterSite> {
+        self.trust_center.current()
+    }
+
+    /// Where the site's address comes from on this server.
+    pub fn trust_center_source(&self) -> crate::trust_center_site::Source {
+        self.trust_center.source()
+    }
+
+    /// Fixes the site for as long as the server runs (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`).
+    pub fn fix_trust_center(&mut self, site: crate::trust_center_site::TrustCenterSite) {
+        self.trust_center = crate::trust_center_site::SiteCell::fixed(site);
+    }
+
+    /// Lets a workspace's settings choose the site's address while the server runs.
+    pub fn trust_center_from_settings(&mut self) {
+        self.trust_center = crate::trust_center_site::SiteCell::from_settings();
+    }
+
+    /// The address the settings choose now, on every copy of this policy. Changes nothing on a
+    /// server whose address is fixed or that takes none from settings.
+    pub fn choose_trust_center(&self, site: Option<crate::trust_center_site::TrustCenterSite>) {
+        self.trust_center.choose(site);
     }
 
     pub fn secure(&self) -> bool {

@@ -26,6 +26,7 @@ import { meets } from "../../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import {
   brandAccentLabels,
+  type CustomDomain,
   TRUST_CENTER_FAQ_MAX,
   type FrameworkSetting,
   type PublishDocumentInput,
@@ -90,6 +91,43 @@ type AccessTask =
 type ActionSource = "table" | "peek";
 
 /** A host name is pointed at with a CNAME record; an IPv4 or IPv6 address needs an A or AAAA record. */
+/** Whether the organisation still has a DNS record to publish: the proof, or the one that points the domain here. */
+function domainRecordsNeeded(customDomain: CustomDomain): boolean {
+  return !customDomain.verifiedAt || customDomain.certificate === "wrong_address";
+}
+
+/**
+ * DESIGN.md §2.4 one fact, one mark: where the address stands on its way to being served. On a server that gets
+ * certificates itself the mark follows the certificate; elsewhere it stops at the verification.
+ */
+function CustomDomainStatus({ customDomain }: { customDomain: CustomDomain }) {
+  const { t } = useTranslation("trust-center");
+  if (!customDomain.verifiedAt) {
+    return (
+      <TrustStatus
+        kind="trust_center_domain"
+        state="unverified"
+        detail={customDomain.checkedAt ? <>{t("domain.checked")} <DateText value={customDomain.checkedAt} withTime /></> : undefined}
+      />
+    );
+  }
+  switch (customDomain.certificate) {
+    case "wrong_address":
+      return <TrustStatus kind="trust_center_domain" state="not_reachable" detail={t("domain.wrongAddress", { kind: aliasRecordKind(customDomain.aliasTarget) })} />;
+    case "refused":
+      return <TrustStatus kind="trust_center_domain" state="certificate_refused" detail={t("domain.refused")} />;
+    case "waiting":
+      return <TrustStatus kind="trust_center_domain" state="certificate_pending" detail={t("domain.pending")} />;
+    case "ready":
+      // The server starts serving within seconds of the certificate.
+      return customDomain.serving
+        ? <TrustStatus kind="trust_center_domain" state="live" />
+        : <TrustStatus kind="trust_center_domain" state="certificate_pending" detail={t("domain.pending")} />;
+    default:
+      return <TrustStatus kind="trust_center_domain" state="verified" detail={customDomain.serving ? t("domain.served") : t("domain.redirect")} />;
+  }
+}
+
 function aliasRecordKind(target: string): "A" | "AAAA" | "CNAME" {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(target)) return "A";
   if (target.includes(":") || target.startsWith("[")) return "AAAA";
@@ -1332,14 +1370,20 @@ export default function TrustCenterView({
             {customDomain ? (
               <DividerRows as="ul" aria-label={tc("domain.title")}>
                 <InlineRow>
-                  <Text weight="semibold"><BreakAtSeparators value={customDomain.domain} /></Text>
-                  {customDomain.verifiedAt
-                    ? <TrustStatus kind="trust_center_domain" state="verified" detail={customDomain.serving ? tc("domain.served") : tc("domain.redirect")} />
-                    : <TrustStatus kind="trust_center_domain" state="unverified" detail={customDomain.checkedAt ? <>{tc("domain.checked")} <DateText value={customDomain.checkedAt} withTime /></> : undefined} />}
+                  <Text weight="semibold">
+                    {customDomain.serving
+                      ? (
+                        <Link href={`https://${customDomain.domain}/`} target="_blank" rel="noopener noreferrer">
+                          <BreakAtSeparators value={customDomain.domain} />
+                        </Link>
+                      )
+                      : <BreakAtSeparators value={customDomain.domain} />}
+                  </Text>
+                  <CustomDomainStatus customDomain={customDomain} />
                 </InlineRow>
                 <Collapsible
-                  key={customDomain.verifiedAt ? "verified" : "unverified"}
-                  defaultIsOpen={!customDomain.verifiedAt}
+                  key={domainRecordsNeeded(customDomain) ? "needed" : "published"}
+                  defaultIsOpen={domainRecordsNeeded(customDomain)}
                   trigger={<Text>{tc("domain.dns")}</Text>}
                 >
                   <Facts placement="page">

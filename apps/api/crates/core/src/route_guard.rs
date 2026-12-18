@@ -37,7 +37,7 @@ use crate::{
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
     trust_center_site::{
-        PageRenderer, PageRequest, Surface, TrustCenterSite, app_page_without_slash, is_public_page,
+        PageRenderer, PageRequest, Surface, app_page_without_slash, is_public_page,
     },
 };
 
@@ -946,16 +946,16 @@ impl ApiRoutes {
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
 
-    /// The public Trust Center site: only `site`'s workspace's public Trust Center routes under
+    /// The public Trust Center site: only the site's workspace's public Trust Center routes under
     /// `/api`, the web app's assets, and the pages `pages` renders. Every other path answers 404,
-    /// so sign-in, sessions and the workspace app do not exist on this listener. `self` holds
-    /// public routes only.
+    /// so sign-in, sessions and the workspace app do not exist on this listener. The site is read
+    /// on every request, so an address chosen in the settings is served without a restart, and
+    /// while there is none every API path answers 404. `self` holds public routes only.
     pub fn into_trust_center_site(
         self,
         state: AppState,
         web_dist: &Path,
         pages: PageRenderer,
-        site: &TrustCenterSite,
     ) -> Router {
         assert!(
             self.declared
@@ -964,7 +964,7 @@ impl ApiRoutes {
             "the public Trust Center site serves public routes only"
         );
         let security_headers = crate::security_headers::Policy::for_state(&state);
-        let allowed = format!("/api/public/trust-center/{}", site.workspace());
+        let policy = state.access.clone();
         let page = page_service(state.clone(), web_dist, Surface::TrustCenter, Some(pages));
         let api = self.api_router(state);
 
@@ -973,14 +973,15 @@ impl ApiRoutes {
             .nest_service("/assets", assets_service(web_dist))
             .fallback_service(page)
             .layer(middleware::from_fn(move |request: Request, next: Next| {
-                let allowed = allowed.clone();
+                let site = policy.trust_center();
                 async move {
                     let path = request.uri().path();
                     let api = path == "/api" || path.starts_with("/api/");
-                    let own = path == allowed
-                        || path
-                            .strip_prefix(allowed.as_str())
-                            .is_some_and(|rest| rest.starts_with('/'));
+                    let own = site.is_some_and(|site| {
+                        path.strip_prefix("/api/public/trust-center/")
+                            .and_then(|rest| rest.strip_prefix(site.workspace()))
+                            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                    });
                     if api && !own {
                         return api_not_found().await.into_response();
                     }
@@ -1769,15 +1770,6 @@ mod tests {
         dist
     }
 
-    fn trust_center_site() -> TrustCenterSite {
-        TrustCenterSite::new(
-            "https://trust.example.test",
-            "acme",
-            "http://127.0.0.1:3000",
-        )
-        .unwrap()
-    }
-
     #[tokio::test]
     async fn the_renderer_is_asked_only_for_the_reviewed_pages_of_each_surface() {
         let dist = web_build();
@@ -1792,7 +1784,6 @@ mod tests {
             state_without_a_database(),
             dist.path(),
             site_pages,
-            &trust_center_site(),
         );
         // Each surface: the router, what it asked, a reviewed path, paths that are not, and the
         // status an unreviewed path gets once the renderer is not asked.

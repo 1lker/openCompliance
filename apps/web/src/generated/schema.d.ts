@@ -17724,6 +17724,11 @@ export interface components {
             typicalDataAccess: string[];
             website: string;
         };
+        /**
+         * @description The certificate of a verified domain on a server that gets certificates itself.
+         * @enum {string}
+         */
+        Certificate: "none" | "waiting" | "ready" | "wrong_address" | "refused";
         CertificateInput: {
             document?: components["schemas"]["DocumentVersionRef"] | null;
             /** Format: date */
@@ -20760,10 +20765,17 @@ export interface components {
              *     the app when no site is set.
              */
             aliasTarget: string;
+            /** @description How this server's own request for the domain's certificate went. */
+            certificate: components["schemas"]["Certificate"];
+            /**
+             * Format: date-time
+             * @description When the server last reported on the certificate; null when it has not.
+             */
+            certificateCheckedAt: string | null;
             /** Format: date-time */
             checkedAt: string | null;
             domain: string;
-            /** @description Whether this server's Trust Center site is set to this domain and this workspace. */
+            /** @description Whether this server's Trust Center site is this domain and this workspace. */
             serving: boolean;
             /**
              * @description Name of the TXT record that proves the domain, for example

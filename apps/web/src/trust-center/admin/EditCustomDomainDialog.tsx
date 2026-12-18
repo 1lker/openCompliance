@@ -1,6 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
+import { Actions, ContentStack } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import type { CustomDomain } from "../types";
 
@@ -12,6 +15,25 @@ export function parseCustomDomain(raw: string): string | null | undefined {
   const name = raw.trim().replace(/\.$/, "").toLowerCase();
   if (name === "") return null;
   return HOST_NAME.test(name) ? name : undefined;
+}
+
+/** Names many organisations give the page, offered on the organisation's own domain. */
+const SUGGESTED_LABELS = ["trust", "security", "compliance"];
+/** Hosts whose parent is not the organisation's domain: an address, or a name a DNS service lends out. */
+const NOT_OWN_DOMAIN = /^(\d{1,3}(\.\d{1,3}){3}|localhost|.*\.(sslip\.io|nip\.io|localhost|local|internal))$/;
+
+/**
+ * Addresses to offer for the page, on the domain the app itself runs under: `compliance.example.com` gives
+ * `trust.example.com` and `security.example.com`. None where the app's host does not show the organisation's domain.
+ */
+export function suggestedDomains(appHost: string): string[] {
+  const host = appHost.toLowerCase();
+  const labels = host.split(".");
+  if (labels.length < 3 || NOT_OWN_DOMAIN.test(host)) return [];
+  const parent = labels.slice(1).join(".");
+  return SUGGESTED_LABELS
+    .map((label) => `${label}.${parent}`)
+    .filter((name) => name !== host && parseCustomDomain(name) === name);
 }
 
 /**
@@ -34,6 +56,7 @@ export default function EditCustomDomainDialog({
   const { t } = useTranslation("trust-center");
   const [value, setValue] = useState(customDomain?.domain ?? "");
   const [problem, setProblem] = useState<string>();
+  const suggestions = suggestedDomains(window.location.hostname).filter((name) => name !== value.trim().toLowerCase());
 
   function submit() {
     if (busy) return;
@@ -57,18 +80,39 @@ export default function EditCustomDomainDialog({
       onClose={onClose}
       onSubmit={submit}
     >
-      <TextInput
-        label={t("domain.name")}
-        description={t("domain.example")}
-        value={value}
-        isOptional
-        isDisabled={busy}
-        onChange={(next) => {
-          setValue(next);
-          if (problem) setProblem(undefined);
-        }}
-        status={problem ? { type: "error", message: problem } : undefined}
-      />
+      <ContentStack>
+        <TextInput
+          label={t("domain.name")}
+          description={t("domain.example")}
+          value={value}
+          isOptional
+          isDisabled={busy}
+          onChange={(next) => {
+            setValue(next);
+            if (problem) setProblem(undefined);
+          }}
+          status={problem ? { type: "error", message: problem } : undefined}
+        />
+        {suggestions.length > 0 ? (
+          <ContentStack as="section" aria-label={t("domain.suggestions")}>
+            <Text color="secondary">{t("domain.suggestions")}</Text>
+            <Actions>
+              {suggestions.map((name) => (
+                <Button
+                  key={name}
+                  label={name}
+                  variant="secondary"
+                  isDisabled={busy}
+                  onClick={() => {
+                    setValue(name);
+                    setProblem(undefined);
+                  }}
+                />
+              ))}
+            </Actions>
+          </ContentStack>
+        ) : null}
+      </ContentStack>
     </FormDialog>
   );
 }

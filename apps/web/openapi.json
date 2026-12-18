@@ -106104,6 +106104,17 @@
         },
         "additionalProperties": false
       },
+      "Certificate": {
+        "type": "string",
+        "description": "The certificate of a verified domain on a server that gets certificates itself.",
+        "enum": [
+          "none",
+          "waiting",
+          "ready",
+          "wrong_address",
+          "refused"
+        ]
+      },
       "CertificateInput": {
         "type": "object",
         "required": [
@@ -116231,7 +116242,9 @@
           "verifiedAt",
           "checkedAt",
           "alias",
-          "serving"
+          "serving",
+          "certificate",
+          "certificateCheckedAt"
         ],
         "properties": {
           "alias": {
@@ -116245,6 +116258,18 @@
             "type": "string",
             "description": "The host the domain points at with an alias (CNAME): this server's Trust Center site, or\nthe app when no site is set."
           },
+          "certificate": {
+            "$ref": "#/components/schemas/Certificate",
+            "description": "How this server's own request for the domain's certificate went."
+          },
+          "certificateCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the server last reported on the certificate; null when it has not."
+          },
           "checkedAt": {
             "type": [
               "string",
@@ -116257,7 +116282,7 @@
           },
           "serving": {
             "type": "boolean",
-            "description": "Whether this server's Trust Center site is set to this domain and this workspace."
+            "description": "Whether this server's Trust Center site is this domain and this workspace."
           },
           "verificationName": {
             "type": "string",

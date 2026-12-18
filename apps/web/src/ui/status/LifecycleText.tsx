@@ -204,7 +204,14 @@ export const LIFECYCLES = {
   evidence_review: { get not_independent() { return attention(translate("noIndependentReviewer")); } },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
-  trust_center_domain: { unverified: attention("Not verified"), verified: done("Verified") },
+  trust_center_domain: {
+    unverified: attention("Not verified"),
+    verified: done("Verified"),
+    certificate_pending: progress("Getting certificate"),
+    not_reachable: attention("Not reachable"),
+    certificate_refused: attention("Certificate refused"),
+    live: done("Live"),
+  },
   trust_center_access: {
     pending: attention("Waiting for decision"),
     approved: on("Access open"),

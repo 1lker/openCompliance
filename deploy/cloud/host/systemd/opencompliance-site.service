@@ -1,0 +1,7 @@
+[Unit]
+Description=Publish the Trust Center at the address chosen in Open Compliance
+After=opencompliance.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/opencompliance site

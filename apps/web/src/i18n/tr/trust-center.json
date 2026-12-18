@@ -121,10 +121,10 @@
     "invalid": "trust.example.com gibi bir ana bilgisayar adı girin.",
     "edit": "Özel alan adını düzenle",
     "add": "Özel alan adı ekle",
-    "hint": "Kaydettikten sonra gösterilen DNS kayıtlarını yayımlayın ve kontrol edin.",
+    "hint": "Kaydettikten sonra gösterilen DNS kayıtlarını yayımlayın ve kontrol edin. Ardından sunucu HTTPS sertifikasını kendisi alır ve sayfayı o adreste yayımlar.",
     "save": "Alan adını kaydet",
     "name": "Alan adı",
-    "example": "trust.example.com gibi, yönetimi size ait bir alt alan adı girin. Kaldırmak için boş bırakın.",
+    "example": "trust.example.com ya da security.example.com gibi, yönetimi size ait bir alan adındaki herhangi bir adres. Kaldırmak için boş bırakın.",
     "title": "Özel alan adı",
     "create": "Alan adı ekle",
     "served": "burada yayımlanıyor",
@@ -138,7 +138,11 @@
     "recordName": "{{kind}} kaydının adı",
     "recordValue": "{{kind}} kaydının değeri",
     "check": "DNS kayıtlarını kontrol et",
-    "none": "Özel alan adı yapılandırılmadı."
+    "none": "Özel alan adı yapılandırılmadı.",
+    "pending": "sunucu HTTPS sertifikasını alıyor, genellikle birkaç dakika sürer",
+    "wrongAddress": "alan adı henüz bu sunucuyu göstermiyor; aşağıdaki {{kind}} kaydını yayımlayın",
+    "refused": "sertifika kurumu isteği reddetti; sunucu 10 dakikada bir yeniden dener",
+    "suggestions": "Ya da bir adres seçin"
   },
   "faq": {
     "missingQuestion": "Bir soru girin.",
@@ -513,7 +517,11 @@
     },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",
-      "verified": "Doğrulandı"
+      "verified": "Doğrulandı",
+      "certificate_pending": "Sertifika alınıyor",
+      "not_reachable": "Ulaşılamıyor",
+      "certificate_refused": "Sertifika reddedildi",
+      "live": "Yayında"
     },
     "trust_center_access": {
       "pending": "Karar bekliyor",

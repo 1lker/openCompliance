@@ -41,7 +41,10 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
             "the public demo serves no Trust Center site; unset OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
         ));
     }
-    policy.trust_center = trust_center.site;
+    let site_fixed = trust_center.site.is_some();
+    if let Some(site) = trust_center.site {
+        policy.fix_trust_center(site);
+    }
     let public_example = approval_example::public_requested();
     if public_example && !seed_example {
         return Err(io::Error::other("PUBLIC_EXAMPLE requires APPROVAL_EXAMPLE"));
@@ -61,19 +64,31 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
                  or PUBLIC_EXAMPLE to serve it read-only on an HTTPS origin",
             ));
         }
-        if public_example && policy.trust_center.is_some() {
+        if public_example && site_fixed {
             return Err(io::Error::other(
                 "the public example serves no Trust Center site; unset OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
             ));
         }
         approval_example::require_local_settings()?;
     }
+    // A listener without a fixed origin serves the address a workspace verifies in its Trust
+    // Center settings. Shared hosting, the demo and the public example publish no such site.
+    let trust_center_bind = if site_fixed {
+        trust_center.bind
+    } else if policy.multi_workspace || policy.public_demo || public_example {
+        None
+    } else {
+        if trust_center.bind.is_some() {
+            policy.trust_center_from_settings();
+        }
+        trust_center.bind
+    };
     Ok(RuntimeAccess {
         policy,
         seed_demo,
         seed_example,
         public_example,
-        trust_center_bind: trust_center.bind,
+        trust_center_bind,
     })
 }
 
