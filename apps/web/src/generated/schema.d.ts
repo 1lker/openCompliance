@@ -3860,22 +3860,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/inventory/{provider}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["validateConnector"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/connectors/jamf-pro": {
         parameters: {
             query?: never;
@@ -19056,7 +19040,6 @@ export interface components {
         ConnectorActions: {
             changeScope: boolean;
             rotateSecret: boolean;
-            validate: boolean;
         };
         ConnectorChange: {
             access: components["schemas"]["Member"];
@@ -64403,74 +64386,6 @@ export interface operations {
                 };
             };
             /** @description The reference cannot be read or its credential could not be verified, against the installation when no repository is selected and otherwise against every selected repository */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    validateConnector: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk */
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConnectorValidation"];
-                };
-            };
-            /** @description A current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No such connector in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The connector is disconnected or cannot be validated here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The current secret reference cannot be read */
             422: {
                 headers: {
                     [name: string]: unknown;

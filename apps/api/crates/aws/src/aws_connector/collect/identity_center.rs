@@ -1116,7 +1116,7 @@ pub(crate) fn privileged_access_approved(
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No active AWS IAM Identity Center instance was found in the selected Regions.",
+            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
             PRIVILEGED_SOURCE,
         ));
     }
@@ -1606,7 +1606,7 @@ pub(crate) fn leavers_deactivated(
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No active AWS IAM Identity Center instance was found in the selected Regions.",
+            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
             LEAVERS_SOURCE,
         ));
     } else if has_active_instance && users_listed == 0 && !read_incomplete {
@@ -2138,7 +2138,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            "No active AWS IAM Identity Center instance was found in the selected Regions.",
+            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
             SESSION_SOURCE,
         ));
     } else if has_active_instance && permission_set_count == 0 && !read_incomplete && !unproven {

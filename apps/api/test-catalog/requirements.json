@@ -20909,6 +20909,102 @@
       ]
     },
     {
+      "rule": "supabase-auth-leaked-passwords",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "supabase-auth-leaked-passwords"
+      },
+      "review": "Checks whether leaked password protection is enabled in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-auth-password-length",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "supabase-auth-password-length"
+      },
+      "review": "Checks whether the minimum password length is at least eight characters in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-auth-email-confirmation",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "supabase-auth-email-confirmation"
+      },
+      "review": "Checks whether automatic email confirmation is disabled in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-auth-refresh-rotation",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "supabase-auth-refresh-rotation"
+      },
+      "review": "Checks whether refresh token rotation is enabled in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "supabase-auth-mfa-enabled",
       "source": {
         "file": "tests-supabase.json",

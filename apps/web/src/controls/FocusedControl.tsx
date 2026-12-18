@@ -553,7 +553,7 @@ export default function FocusedControl({
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
-    <Button label={t("addEvidence")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
+    <Button data-create-action="true" label={t("addEvidence")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
   ) : nextAction?.kind === "edit" ? (
     <Button label={t("editControl")} variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;

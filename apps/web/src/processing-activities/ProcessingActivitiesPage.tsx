@@ -734,7 +734,7 @@ export default function ProcessingActivitiesPage({
       <Page
         type="register"
         primaryAction={(
-          <Button
+          <Button data-create-action="true"
             label={t("processing.newActivity")}
             variant="primary"
             onClick={() => setOverlay({ kind: "create" })}

@@ -404,9 +404,9 @@ pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS.version,
             checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles against the approved backup admin principals setting. With a list of projects inherited policies are not read, and the result says so.",
-            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist.",
+            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup admin principals setting (including any non-service-agent principal when confirmed none) holds a backup access, restore, modify/delete, or basic role.",
-            insufficient_when: "Approved backup admin principals is unset (with no unconditional failure), no active BackupVault exists in the project, the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
+            insufficient_when: "Approved backup admin principals is unset (with no unconditional failure), the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
         },
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS_V1.version,
@@ -579,9 +579,9 @@ pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
             checks: "Inspects every active Backup and DR BackupVault for a backupMinimumEnforcedRetentionDuration meeting the workspace minimum backup retention setting and an effectiveTime lock already in force (ISM-1708).",
-            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum.",
+            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
-            insufficient_when: "Minimum backup retention days is unset (with no unconditional vault lock failure), no active BackupVault exists in the project, a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+            insufficient_when: "Minimum backup retention days is unset (with no unconditional vault lock failure), a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK_V1.version,
@@ -601,9 +601,9 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
             checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against workspace resilience settings (ISM-1811).",
-            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies.",
+            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
-            insufficient_when: "CMEK requirement is unset or allowed BackupVault locations is unset or confirmed none (with no unconditional failure), no active BackupVault exists, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+            insufficient_when: "CMEK requirement is unset or allowed BackupVault locations is unset or confirmed none (with no unconditional failure), or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE_V1.version,
@@ -1983,6 +1983,14 @@ fn push_unique_gaps(target: &mut Vec<SourceError>, extra: &[SourceError]) {
     }
 }
 
+/// The vault listing finished and the project has no Backup and DR backup vault to check.
+fn no_backup_vaults(snapshot: &Snapshot) -> bool {
+    snapshot.backup_vaults.gaps.is_empty() && active_vaults(snapshot).is_empty()
+}
+
+const NO_VAULTS_DETAIL: &str =
+    "The project has no Backup and DR backup vault, so this test does not apply.";
+
 fn active_vaults(snapshot: &Snapshot) -> Vec<&Value> {
     listed(&snapshot.backup_vaults)
         .filter(|vault| {
@@ -2114,6 +2122,10 @@ fn is_zero(count: &usize) -> bool {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupVaultIamInputs {
+    /// The read finished and the project has none of what this test checks, so the test does
+    /// not apply. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    none_exist: bool,
     no_active_vaults: bool,
     has_unrestricted_vault: bool,
     has_public_backup_grant: bool,
@@ -2125,6 +2137,9 @@ struct BackupVaultIamInputs {
 
 impl BackupVaultIamInputs {
     fn consistent(&self) -> bool {
+        if self.none_exist && !self.no_active_vaults {
+            return false;
+        }
         if self.no_active_vaults {
             return !self.has_unrestricted_vault
                 && !self.has_public_backup_grant
@@ -2144,6 +2159,9 @@ impl BackupVaultIamInputs {
 }
 
 fn backupdr_vault_iam_outcome(inputs: &BackupVaultIamInputs, settings: &Settings) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     if inputs.no_active_vaults {
         return Outcome::InsufficientEvidence;
     }
@@ -2259,14 +2277,14 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
             facts.push(Fact {
                 key: "no-active-vaults".to_owned(),
                 label: "No BackupVaults found",
-                detail: "No active Backup and DR BackupVaults were found in the project."
-                    .to_owned(),
+                detail: NO_VAULTS_DETAIL.to_owned(),
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         } else {
             facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
         }
         let inputs = BackupVaultIamInputs {
+            none_exist: no_backup_vaults(snapshot),
             no_active_vaults: true,
             has_unrestricted_vault: false,
             has_public_backup_grant: false,
@@ -2370,6 +2388,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
     }
 
     let inputs = BackupVaultIamInputs {
+        none_exist: false,
         no_active_vaults: false,
         has_unrestricted_vault,
         has_public_backup_grant,
@@ -4536,6 +4555,10 @@ fn backupdr_restore_operations(
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupVaultLockInputs {
+    /// The read finished and the project has none of what this test checks, so the test does
+    /// not apply. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    none_exist: bool,
     no_active_vaults: bool,
     has_missing_or_zero_retention: bool,
     has_missing_effective_time: bool,
@@ -4548,6 +4571,9 @@ struct BackupVaultLockInputs {
 
 impl BackupVaultLockInputs {
     fn consistent(&self) -> bool {
+        if self.none_exist && !self.no_active_vaults {
+            return false;
+        }
         if self.no_active_vaults {
             return !self.has_missing_or_zero_retention
                 && !self.has_missing_effective_time
@@ -4572,6 +4598,9 @@ fn backupdr_vault_lock_outcome(
     settings: &Settings,
     now: DateTime<Utc>,
 ) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     if inputs.no_active_vaults {
         return Outcome::InsufficientEvidence;
     }
@@ -4634,12 +4663,12 @@ fn backupdr_vault_immutability_lock(
             facts.push(Fact {
                 key: "no-active-vaults".to_owned(),
                 label: "No active BackupVaults",
-                detail: "No active Backup and DR BackupVaults were found in the project."
-                    .to_owned(),
+                detail: NO_VAULTS_DETAIL.to_owned(),
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         }
         let inputs = BackupVaultLockInputs {
+            none_exist: no_backup_vaults(snapshot),
             no_active_vaults: true,
             has_missing_or_zero_retention: false,
             has_missing_effective_time: false,
@@ -4778,6 +4807,7 @@ fn backupdr_vault_immutability_lock(
     }
 
     let inputs = BackupVaultLockInputs {
+        none_exist: false,
         no_active_vaults: false,
         has_missing_or_zero_retention,
         has_missing_effective_time,
@@ -4798,6 +4828,10 @@ fn backupdr_vault_immutability_lock(
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupVaultResilienceInputs {
+    /// The read finished and the project has none of what this test checks, so the test does
+    /// not apply. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    none_exist: bool,
     no_active_vaults: bool,
     unconditional_failure: bool,
     has_unparseable_retention: bool,
@@ -4809,6 +4843,9 @@ struct BackupVaultResilienceInputs {
 
 impl BackupVaultResilienceInputs {
     fn consistent(&self) -> bool {
+        if self.none_exist && !self.no_active_vaults {
+            return false;
+        }
         if self.no_active_vaults {
             return !self.unconditional_failure
                 && !self.has_unparseable_retention
@@ -4829,6 +4866,9 @@ fn backupdr_vault_resilience_outcome(
     inputs: &BackupVaultResilienceInputs,
     settings: &Settings,
 ) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     if inputs.no_active_vaults {
         return Outcome::InsufficientEvidence;
     }
@@ -4893,12 +4933,12 @@ fn backupdr_vault_security_and_resilience(
             facts.push(Fact {
                 key: "no-active-vaults".to_owned(),
                 label: "No active BackupVaults",
-                detail: "No active Backup and DR BackupVaults were found in the project."
-                    .to_owned(),
+                detail: NO_VAULTS_DETAIL.to_owned(),
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         }
         let inputs = BackupVaultResilienceInputs {
+            none_exist: no_backup_vaults(snapshot),
             no_active_vaults: true,
             unconditional_failure: false,
             has_unparseable_retention: false,
@@ -5047,6 +5087,7 @@ fn backupdr_vault_security_and_resilience(
     }
 
     let inputs = BackupVaultResilienceInputs {
+        none_exist: false,
         no_active_vaults: false,
         unconditional_failure,
         has_unparseable_retention,

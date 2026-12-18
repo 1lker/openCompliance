@@ -440,7 +440,7 @@ export default function ChangeRegisterView({
   );
 
   const primaryHeaderAction = canCreate ? (
-    <Button label={t("changes.newChange")} variant="primary" onClick={() => setCreating(true)} />
+    <Button data-create-action="true" label={t("changes.newChange")} variant="primary" onClick={() => setCreating(true)} />
   ) : undefined;
 
   const secondaryHeaderActions = canManage ? (

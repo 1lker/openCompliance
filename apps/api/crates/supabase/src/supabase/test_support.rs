@@ -264,6 +264,10 @@ pub fn auth_config_payload(totp_enroll: bool, totp_verify: bool, max_factors: i6
         "mfa_web_authn_enroll_enabled": false,
         "mfa_web_authn_verify_enabled": false,
         "mfa_max_enrolled_factors": max_factors,
+        "password_hibp_enabled": true,
+        "password_min_length": 12,
+        "mailer_autoconfirm": false,
+        "refresh_token_rotation_enabled": true,
         "disable_signup": false,
         "external_email_enabled": true,
         "jwt_secret": "must-never-be-read-jwt-secret",
@@ -273,7 +277,7 @@ pub fn auth_config_payload(totp_enroll: bool, totp_verify: bool, max_factors: i6
 
 impl FakeSupabase {
     /// Starts a synthetic Supabase Management API seeded with a healthy Pro organization where
-    /// all 11 checks pass (when HR roster & settings are supplied).
+    /// all 15 checks pass (when HR roster & settings are supplied).
     pub async fn start() -> Self {
         let inner = Arc::new(Mutex::new(Inner::default()));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

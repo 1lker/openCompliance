@@ -25,10 +25,10 @@ use super::{
 const POLICY_VERSION: u8 = 3;
 
 /// Security Command Center v2 AIP-160 query filter for active, unmuted vulnerability findings.
-pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
+pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20finding_class%3D%22VULNERABILITY%22";
 
 /// Security Command Center v2 AIP-160 query filter for active, unmuted threat findings.
-pub(crate) const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22THREAT%22";
+pub(crate) const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20finding_class%3D%22THREAT%22";
 
 /// Cloud Logging v2 filter targeting application control channels:
 /// - Google Cloud Ops Agent Windows Event Log receiver (`logs/windows_event_log` with
@@ -1538,7 +1538,7 @@ pub async fn snapshot(
     // Security Command Center v2 vulnerability findings.
     let scc_findings = list_all(
         fetch,
-        &format!("{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        &format!("{SECURITY_CENTER}/projects/{id}/sources/-/locations/global/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
         "listFindingsResults",
         TokenScope::Platform,
     )
@@ -1687,7 +1687,7 @@ pub async fn snapshot(
     let scc_threat_findings = list_all(
         fetch,
         &format!(
-            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/global/findings?{SCC_THREAT_FILTER_QUERY}"
         ),
         "listFindingsResults",
         TokenScope::Platform,

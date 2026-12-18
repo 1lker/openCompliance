@@ -164,7 +164,9 @@ impl SourceError {
             Self::RateLimited => "Google limited the requests",
             Self::PaginationGap => "a listing could not be read to its last page",
             Self::PartialListing => "Google reported that a listing may be incomplete",
-            Self::Unavailable => "Google could not be reached",
+            Self::Unavailable => {
+                "Google did not answer the read, or answered that it could not serve it"
+            }
             Self::ResponseTooLarge => {
                 open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
             }

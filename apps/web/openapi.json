@@ -23039,88 +23039,6 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/connectors/inventory/{provider}/validate": {
-      "post": {
-        "tags": [
-          "connector_inventory::routes"
-        ],
-        "operationId": "validateConnector",
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectorValidation"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such connector in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The connector is disconnected or cannot be validated here; or collection is paused until an administrator confirms this restored installation (collection_paused)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The current secret reference cannot be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
     "/api/connectors/jamf-pro": {
       "get": {
         "tags": [
@@ -111098,7 +111016,6 @@
         "type": "object",
         "description": "What an operator can change for a provider in this version.",
         "required": [
-          "validate",
           "changeScope",
           "rotateSecret"
         ],
@@ -111107,9 +111024,6 @@
             "type": "boolean"
           },
           "rotateSecret": {
-            "type": "boolean"
-          },
-          "validate": {
             "type": "boolean"
           }
         }

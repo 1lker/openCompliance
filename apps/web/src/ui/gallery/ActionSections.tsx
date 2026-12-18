@@ -63,7 +63,7 @@ export function ActionGroups() {
         <WideSpecimen id="gallery-button-header" label="Page header: secondary, menu, primary">
           <PageHeader
             title="Controls"
-            primaryAction={<Button label="New control" variant="primary" onClick={noop} />}
+            primaryAction={<Button data-create-action="true" label="New control" variant="primary" onClick={noop} />}
             secondaryActions={(
               <>
                 <Button label="Export" variant="secondary" onClick={noop} />

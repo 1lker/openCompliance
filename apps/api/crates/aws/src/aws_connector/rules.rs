@@ -1941,9 +1941,9 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-access-controls@2",
             checks: "Every AWS Backup vault's access policy and Vault Lock state in each selected Region, cross-checked against IAM GetAccountAuthorizationDetails to verify that no principal outside the approved backup admin principals setting can read, restore, modify, or delete backups (ISM-1705, ISM-1706, ISM-1707, ISM-1812, ISM-1813, ISM-1814).",
-            passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault.",
+            passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault. Not applicable when no AWS Backup vault exists in any selected Region (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "A vault access policy allows everyone without narrowing conditions, or any IAM principal outside the approved backup admin principals list holds effective read, restore, modify, or delete access to a vault without an explicit vault-policy Deny (or Compliance Vault Lock for modify/delete).",
-            insufficient_when: "Approved backup admin principals is not set on this test's Settings page (while no public vault exposure is found), no AWS Backup vaults exist in any selected Region, a vault or IAM policy document cannot be parsed, or an AWS Backup or IAM call could not be read.",
+            insufficient_when: "Approved backup admin principals is not set on this test's Settings page (while no public vault exposure is found), a vault or IAM policy document cannot be parsed, or an AWS Backup or IAM call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-vault-access-controls@1",
@@ -2099,9 +2099,9 @@ pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@2",
             checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region against backup_min_retention_days set on this test's Settings page (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
-            passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days.",
+            passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days. Not applicable when no AWS Backup vault exists in any selected Region (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or enforces no minimum retention (no MinRetentionDays) or MinRetentionDays below backup_min_retention_days.",
-            insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), no AWS Backup vaults exist in any selected Region, a vault is still CREATING or omits required lock state, or an AWS Backup call could not be read.",
+            insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), a vault is still CREATING or omits required lock state, or an AWS Backup call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@1",

@@ -19,12 +19,12 @@
       "saved": "Hizmetler güncellendi"
     },
     "subprocessors": {
-      "title": "Alt veri işleyenler",
-      "add": "Alt veri işleyen ekle",
-      "edit": "Alt veri işleyeni düzenle",
-      "empty": "Henüz alt veri işleyen eklenmedi",
+      "title": "Alt işleyenler",
+      "add": "Alt işleyen ekle",
+      "edit": "Alt işleyeni düzenle",
+      "empty": "Henüz alt işleyen eklenmedi",
       "hint": "Tedarikçi adına veri işleyen şirketleri ve faaliyet gösterdikleri ülkeleri kaydedin.",
-      "saved": "Alt veri işleyenler güncellendi"
+      "saved": "Alt işleyenler güncellendi"
     },
     "stakeholders": {
       "title": "Paydaşlar",
@@ -40,7 +40,7 @@
     "business_owner": "İş birimi sorumlusu",
     "technical_owner": "Teknik sorumlu",
     "security_contact": "Güvenlik irtibat kişisi",
-    "processor": "Alt veri işleyen",
+    "processor": "Alt işleyen",
     "purpose": "Veri işleme amacı",
     "agreement": "Sözleşme",
     "kind": "Sözleşme türü",
@@ -139,6 +139,11 @@
   "tier": "Seviye",
   "dataShared": "Paylaşılan veriler",
   "processingRole": "Veri işleme rolü",
+  "processingRoleHint": {
+    "none": "Kişisel veri işlemez (ör. kırtasiye)",
+    "processor": "İç işleriniz için çalışan veya aday verileri",
+    "subprocessor": "Hizmetiniz için müşteri verileri"
+  },
   "country": "Ülke",
   "legalEntity": "Tüzel kişi",
   "website": "Web sitesi",
