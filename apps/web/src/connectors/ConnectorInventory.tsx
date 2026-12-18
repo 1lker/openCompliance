@@ -42,8 +42,6 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { connectorRowHealth, needsAttention } from "./connectionState";
 import { readAgainAfterConnectorReload, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
-import { ConnectorConnect } from "./ConnectorConnect";
-import type { RowConnectProvider } from "./sections";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import { movedRowFocusTarget } from "./rowFocus";
 import ConnectorTable, {
@@ -263,7 +261,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
-  const [connecting, setConnecting] = useState<RowConnectProvider | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
   const [inspectedProvider, setInspectedProvider] = useState<ConnectorProvider | null>(null);
@@ -475,9 +472,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
 
   const overlays = (
     <>
-      <OverlayPresence value={connecting}>
-        {(provider) => <ConnectorConnect provider={provider} access={access} onClose={() => setConnecting(null)} />}
-      </OverlayPresence>
       <OverlayPresence value={activeCoverage}>
         {(active) => {
           const activeIndex = inspectableProviders.indexOf(active.provider);
@@ -597,7 +591,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         overlays={overlays}
       >
         {adding ? (
-          <ConnectorCatalogue access={access} rows={rows} onConnect={setConnecting}
+          <ConnectorCatalogue access={access} rows={rows}
             query={searchParams.get("catalogueQ") ?? ""}
             category={parseCategory(searchParams.get("catalogueCategory"))}
             onFilter={updateCatalogue}
@@ -614,7 +608,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onInspectCoverage={coverageConnectorByProvider.size > 0 ? setInspectedProvider : undefined}
             onAction={act}
             onTurnOff={(provider) => void turnOff(provider)}
-            onConnect={access.workspaceId === "demo" ? undefined : setConnecting}
+            offersConnect={access.workspaceId !== "demo"}
             canOpenPage={(provider) => canOpenProviderSetup(access, provider)}
             emptyState={(
               <EmptyState
