@@ -3146,7 +3146,14 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
             vm_profiles: Vec::new(),
         };
         let eval = not_applicable_no_vms(snapshot, OS_CONFIG_POLICY_SOURCE);
-        return finalize_judged(eval.outcome, observed_any, &[], eval.facts, settings, &inputs);
+        return finalize_judged(
+            eval.outcome,
+            observed_any,
+            &[],
+            eval.facts,
+            settings,
+            &inputs,
+        );
     }
 
     let mut zone_assignments = BTreeSet::new();
@@ -3664,7 +3671,14 @@ fn vm_os_version_and_eol(
             items: Vec::new(),
         };
         let eval = not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
-        return finalize_judged(eval.outcome, observed_any, &[], eval.facts, settings, &inputs);
+        return finalize_judged(
+            eval.outcome,
+            observed_any,
+            &[],
+            eval.facts,
+            settings,
+            &inputs,
+        );
     }
     let run_date = now.date_naive();
     let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
@@ -3946,7 +3960,14 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
             items: Vec::new(),
         };
         let eval = not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
-        return finalize_judged(eval.outcome, observed_any, &[], eval.facts, settings, &inputs);
+        return finalize_judged(
+            eval.outcome,
+            observed_any,
+            &[],
+            eval.facts,
+            settings,
+            &inputs,
+        );
     }
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
