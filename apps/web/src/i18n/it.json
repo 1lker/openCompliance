@@ -162,7 +162,8 @@
     "audits": "Accedi per visualizzare gli audit",
     "governance": "Accedi per gestire i record di governance",
     "cookie-banner": "Accedi per gestire i cookie",
-    "scim": "Accedi per gestire il provisioning SCIM"
+    "scim": "Accedi per gestire il provisioning SCIM",
+    "task-sync": "Accedi per visualizzare la sincronizzazione attività"
   },
   "signIn": {
     "loading": "Caricamento delle opzioni di accesso",

@@ -1045,6 +1045,11 @@
     "restore_drill": {
       "passed": "合格",
       "failed": "不合格"
+    },
+    "task_sync_link": {
+      "waiting": "初回同期待ち",
+      "in_sync": "同期済み",
+      "conflict": "同期の競合"
     }
   },
   "grants": {

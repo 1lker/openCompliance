@@ -6017,5 +6017,117 @@
       "vercelTests": "Tests Vercel",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall activé sur chaque projet"
     }
+  },
+  "taskSync": {
+    "title": "Synchronisation des tâches",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Commandes Slack"
+    },
+    "connection": "Connexion",
+    "connect": "Connecter {{name}}",
+    "editConnection": "Modifier la connexion {{name}}",
+    "editConnectionAction": "Modifier la connexion",
+    "saveConnection": "Enregistrer la connexion",
+    "notConnected": "{{name}} n'est pas connecté",
+    "what": {
+      "linear": "Les tâches et actions correctives liées gardent le même responsable et le même état d'achèvement dans Linear et ici.",
+      "asana": "Les tâches et actions correctives liées gardent le même responsable et le même état d'achèvement dans Asana et ici.",
+      "slack": "Chacun voit ses échéances et termine ses tâches avec la commande /compliance."
+    },
+    "token": {
+      "linear": "Clé d'API Linear",
+      "asana": "Jeton d'accès Asana"
+    },
+    "tokenHint": {
+      "linear": "Elle doit pouvoir lire et modifier les tickets liés.",
+      "asana": "Il doit pouvoir lire et modifier les tâches liées."
+    },
+    "signingSecret": "Secret de signature",
+    "secretHint": {
+      "linear": "Le secret de signature du webhook Linear, 16 caractères au minimum.",
+      "asana": "Enregistrez une valeur aléatoire d'au moins 32 caractères, déclarez le webhook, puis enregistrez le X-Hook-Secret renvoyé par Asana.",
+      "slack": "Le secret de signature de l'application Slack."
+    },
+    "savedLeaveEmptyToKeep": "Enregistré. Laissez vide pour le conserver.",
+    "secretTooShort": "Saisissez au moins 16 caractères.",
+    "enter": "{{name}} est obligatoire.",
+    "workflowStates": "États du workflow",
+    "workflowStatesHint": "Les identifiants des états de l'équipe pour le travail ouvert et terminé. Un ticket dans un autre état n'est pas synchronisé.",
+    "openState": "ID de l'état ouvert",
+    "doneState": "ID de l'état terminé",
+    "statesMustDiffer": "Utilisez un autre état pour le travail terminé.",
+    "slackTeam": "Espace de travail Slack",
+    "teamId": "ID de l'équipe",
+    "teamIdHint": "L'identifiant de l'espace Slack où la commande est installée, par exemple T0123ABCD.",
+    "addPerson": "Ajouter une personne",
+    "member": "Membre",
+    "chooseMember": "Choisissez un membre.",
+    "userId": "ID utilisateur {{name}}",
+    "userIdHint": "L'identifiant permanent de cette personne chez le fournisseur, pas son nom ni son e-mail.",
+    "userAlreadyMapped": "Cet ID utilisateur est déjà associé.",
+    "memberAlreadyMapped": "Déjà associé",
+    "linkRecord": "Lier un enregistrement",
+    "record": "Tâche ou action corrective",
+    "recordHint": "Donnez aux deux le même responsable et le même état avant de les lier.",
+    "chooseRecord": "Choisir un enregistrement",
+    "recordOption": {
+      "task": "Tâche · {{title}}",
+      "action": "Action corrective · {{title}}"
+    },
+    "remoteId": "ID de l'enregistrement {{name}}",
+    "remoteIdHint": "L'identifiant du ticket ou de la tâche chez le fournisseur : lettres, chiffres et tirets.",
+    "remoteIdShape": "Utilisez uniquement des lettres, des chiffres et des tirets.",
+    "remoteAlreadyLinked": "Cet enregistrement est déjà lié.",
+    "nothingToLink": "Il ne reste aucune tâche ou action corrective ouverte à lier.",
+    "setByTheServerFile": "Le fichier du serveur définit la synchronisation des tâches",
+    "setByTheServerFileDetail": "Modifiez-la dans le fichier désigné par OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE, ou retirez ce réglage pour la gérer ici.",
+    "aValueIsMissingOrAlreadyUsed": "Une valeur est manquante, trop longue ou déjà utilisée.",
+    "theChangeWasNotSaved": "La modification n'a pas été enregistrée. Réessayez.",
+    "couldNotBeLoaded": "La synchronisation des tâches n'a pas pu être chargée",
+    "enterTheSecretsAgain": "Le secret de chiffrement du serveur a changé. Modifiez la connexion et saisissez à nouveau les secrets {{name}}.",
+    "webhookUrl": "URL du webhook",
+    "requestUrl": "URL de requête",
+    "secrets": "Identifiants",
+    "secretsSaved": "Enregistrés, chiffrés",
+    "actions": "Actions {{name}}",
+    "disconnect": "Déconnecter {{name}}",
+    "disconnectAction": "Déconnecter",
+    "disconnectConsequence": "Les enregistrements liés ne sont plus synchronisés et les envois de {{name}} sont refusés. Les associations de personnes et les liens sont supprimés. L'activité conserve l'historique.",
+    "disconnectSlackConsequence": "La commande /compliance cesse de fonctionner. Les associations de personnes sont supprimées. L'activité conserve l'historique.",
+    "people": "Personnes",
+    "peopleCount_one": "{{amount}} personne",
+    "peopleCount_other": "{{amount}} personnes",
+    "noPeople": "Personne n'est encore associé",
+    "noPeopleHint": "La synchronisation commence dès qu'un utilisateur {{name}} est associé à un membre.",
+    "noPeopleHintSlack": "Une personne peut utiliser la commande dès que son utilisateur Slack est associé à un membre.",
+    "removePerson": "Supprimer l'association",
+    "personAdded": "Personne ajoutée",
+    "personRemoved": "Association supprimée",
+    "linkedRecords": "Enregistrements liés",
+    "linkCount_one": "{{amount}} enregistrement",
+    "linkCount_other": "{{amount}} enregistrements",
+    "noLinks": "Aucun enregistrement lié",
+    "noLinksHint": "Liez une tâche ou une action corrective à un enregistrement {{name}} pour garder les deux alignés.",
+    "removeLink": "Supprimer le lien",
+    "recordLinked": "Enregistrement lié",
+    "linkRemoved": "Lien supprimé",
+    "recordGone": "L'enregistrement n'existe plus",
+    "kind": {
+      "task": "Tâche",
+      "action": "Action corrective"
+    },
+    "connected": "{{name}} connecté",
+    "connectionSaved": "Connexion {{name}} enregistrée",
+    "disconnected": "{{name}} déconnecté",
+    "rowKind": "Synchronisation bidirectionnelle",
+    "rowResources": "Linear, Asana et commandes Slack",
+    "rowWritesOnly": "Écrit seulement le responsable et l'achèvement"
   }
 }

@@ -289,6 +289,11 @@ export const LIFECYCLES = {
   connector_run: {
     get running() { return progress(adminText("lifecycle.connector_run.running")); },
   },
+  task_sync_link: {
+    get waiting() { return plain(adminText("lifecycle.task_sync_link.waiting")); },
+    get in_sync() { return done(adminText("lifecycle.task_sync_link.in_sync")); },
+    get conflict() { return attention(adminText("lifecycle.task_sync_link.conflict")); },
+  },
   okta_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled"), undetermined: attention("Not decided") },
   okta_enforcement: {
     enforced: done("Two factors required"),

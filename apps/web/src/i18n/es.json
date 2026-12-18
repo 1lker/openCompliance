@@ -219,7 +219,8 @@
     "privacy": "Inicie sesión para ver la sección de privacidad",
     "audits": "Inicie sesión para ver las auditorías",
     "governance": "Inicie sesión para gestionar los registros de gobernanza",
-    "cookie-banner": "Inicie sesión para gestionar las cookies"
+    "cookie-banner": "Inicie sesión para gestionar las cookies",
+    "task-sync": "Inicie sesión para ver la sincronización de tareas"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

@@ -29,6 +29,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
   slack: { route: "GET /api/connectors/slack", requires: "workspace_administration:workspace" },
   "email-domains": { route: "GET /api/email-domains", requires: "workspace_administration:workspace" },
+  "task-sync": { route: "GET /api/task-sync-settings", requires: "workspace_administration:workspace" },
   azure: { route: "GET /api/connectors/azure", requires: "workspace_administration:workspace" },
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
   entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },

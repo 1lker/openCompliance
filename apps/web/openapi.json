@@ -77400,6 +77400,219 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/task-sync-settings": {
+      "get": {
+        "tags": [
+          "crate::task_sync::settings"
+        ],
+        "operationId": "readTaskSyncSettings",
+        "responses": {
+          "200": {
+            "description": "The task sync set-up without credentials or signing secrets, and whether each linked pair agrees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSyncSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode or on a server that hosts several workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/task-sync-settings/{provider}": {
+      "put": {
+        "tags": [
+          "crate::task_sync::settings"
+        ],
+        "operationId": "saveTaskSyncSettings",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "linear, asana or slack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSyncSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the running integration reads it at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSyncSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing, too long or repeated, a member is unknown, or a linked record does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider, or unavailable on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server's file sets task sync, the server has no encryption secret, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "crate::task_sync::settings"
+        ],
+        "operationId": "removeTaskSyncSettings",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "linear, asana or slack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed; the provider's deliveries are refused from now on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSyncSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider, or unavailable on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server's file sets task sync, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/task-sync/{provider}": {
       "post": {
         "tags": [
@@ -188358,6 +188571,318 @@
             "format": "date-time"
           }
         }
+      },
+      "TaskSyncLink": {
+        "type": "object",
+        "description": "One local record paired with one remote record.",
+        "required": [
+          "kind",
+          "id",
+          "remote",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`task` for a free-form task, `action` for a corrective action."
+          },
+          "remote": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskSyncLinkState"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The local record's title; absent when the record no longer exists."
+          }
+        }
+      },
+      "TaskSyncLinkInput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "remote"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TaskSyncLinkState": {
+        "type": "string",
+        "description": "Whether a linked pair agrees in both systems.",
+        "enum": [
+          "waiting",
+          "in_sync",
+          "conflict"
+        ]
+      },
+      "TaskSyncMappedUser": {
+        "type": "object",
+        "description": "One provider user and the member they act as.",
+        "required": [
+          "remote",
+          "member"
+        ],
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "remote": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskSyncRecord": {
+        "type": "object",
+        "description": "An open free-form task or corrective action an administrator can link to a tracker.",
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskSyncSave": {
+        "type": "object",
+        "description": "One provider's set-up. Omit `token` or `secret` to keep the saved one.",
+        "required": [
+          "users"
+        ],
+        "properties": {
+          "doneState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSyncLinkInput"
+            },
+            "maxItems": 500
+          },
+          "openState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The webhook or app signing secret.",
+            "writeOnly": true
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Slack team the command is installed in."
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The credential that may update linked records (Linear or Asana).",
+            "writeOnly": true
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSyncUser"
+            },
+            "maxItems": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "TaskSyncSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "source",
+          "canSaveSecrets",
+          "canChange",
+          "linkable"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asana": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskSyncTracker"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "An administrator can change the set-up here: no file sets it and this is not an example\nor demo server."
+          },
+          "canSaveSecrets": {
+            "type": "boolean",
+            "description": "The server can seal secrets (it has an encryption secret)."
+          },
+          "linear": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskSyncTracker"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linkable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSyncRecord"
+            },
+            "description": "The open tasks and corrective actions that can be linked, newest first, at most 500."
+          },
+          "slack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskSyncSlack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/TaskSyncSource"
+          }
+        }
+      },
+      "TaskSyncSlack": {
+        "type": "object",
+        "description": "Slack commands as saved, without the signing secret.",
+        "required": [
+          "team",
+          "users",
+          "readable"
+        ],
+        "properties": {
+          "readable": {
+            "type": "boolean"
+          },
+          "team": {
+            "type": "string"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSyncMappedUser"
+            }
+          }
+        }
+      },
+      "TaskSyncSource": {
+        "type": "string",
+        "description": "Where the running configuration comes from.",
+        "enum": [
+          "file",
+          "app"
+        ]
+      },
+      "TaskSyncTracker": {
+        "type": "object",
+        "description": "A tracker (Linear or Asana) as saved, without its credential and signing secret.",
+        "required": [
+          "users",
+          "links",
+          "readable"
+        ],
+        "properties": {
+          "doneState": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Linear's workflow state for completed work."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSyncLink"
+            }
+          },
+          "openState": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Linear's workflow state for open work."
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSyncMappedUser"
+            }
+          }
+        }
+      },
+      "TaskSyncUser": {
+        "type": "object",
+        "description": "One provider user mapped to one member.",
+        "required": [
+          "remote",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "remote": {
+            "type": "string",
+            "description": "The provider's immutable user ID."
+          }
+        },
+        "additionalProperties": false
       },
       "TemplateFrameworkMapping": {
         "type": "object",

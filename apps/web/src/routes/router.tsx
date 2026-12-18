@@ -797,6 +797,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("after", "page", "tab"),
     ...screenOptions("prowler-scans", () => import("./screens/ProwlerScansScreen")),
   });
+  const taskSyncRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["task-sync"],
+    validateSearch: searchParams("provider"),
+    ...screenOptions("task-sync", () => import("./screens/TaskSyncScreen")),
+  });
   const prowlerScanRecordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths["prowler-scans"]}/$scanId`,
@@ -1130,6 +1136,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       prowlerScansRoute,
+      taskSyncRoute,
       prowlerScanRecordRoute,
       connectorCoverageRoute,
       assetsRoute,
