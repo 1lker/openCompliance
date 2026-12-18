@@ -149,7 +149,10 @@ function stateRevision(policy: Policy): number | undefined {
 
 /** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
 function inForceText(policy: Policy) {
-  if (policy.inForceRevision === null) return translate("policies.nothingInForce");
+  // A draft that was never in force says so by being a draft: "Nothing in force" beside it would repeat it.
+  if (policy.inForceRevision === null) {
+    return policy.currentState === "draft" || policy.currentState === "changes_requested" ? undefined : translate("policies.nothingInForce");
+  }
   return policy.currentState === "in_force"
     ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
     : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });

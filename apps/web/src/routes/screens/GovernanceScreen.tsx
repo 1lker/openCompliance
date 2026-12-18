@@ -28,6 +28,7 @@ import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { meets } from "../../workspace-session/capabilities";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { workspaceHref } from "../paths";
+import { isSharedByAll } from "../../ui/listDisplay";
 import { useOwnPageHeader, useWorkspaceRoute } from "../workspaceRouteContext";
 
 export default function GovernanceScreen() {
@@ -99,6 +100,8 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
     onEdit={canEdit ? setForm : undefined} onClose={() => navigate(list())} back={workspaceHref("governance", list())}
     href={workspaceHref("governance", select(id, true))} engagement={engagement} />;
   if (record) return <>{detail(record, true)}{editor}</>;
+  // Every record in the same status (all "Active"): the chip would repeat on every row, so the rows leave it out.
+  const statusShared = isSharedByAll(query.data?.items ?? [], (r) => r.details?.status);
   const columns: TableColumn<Revision>[] = [{
     key: "title", header: t("name_" + kind), width: proportional(1, { minWidth: 0 }),
     renderCell: r => {
@@ -120,7 +123,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
             event.preventDefault();
             navigate(select(r.id, false), Boolean(peek));
           }}>{r.title}</Link>}
-        columns={facts} status={<Status record={r} />} date={due}
+        columns={facts} status={statusShared ? undefined : <Status record={r} />} date={due}
         meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{canEdit && !narrow && links}</InlineFacts>} />;
     },
   }];
