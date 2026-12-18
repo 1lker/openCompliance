@@ -111706,7 +111706,6 @@
           "fields",
           "turnedOff",
           "canSaveSecrets",
-          "singleSignOn",
           "unreadable",
           "loadedAt"
         ],
@@ -111741,10 +111740,6 @@
               "null"
             ],
             "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value."
-          },
-          "singleSignOn": {
-            "type": "boolean",
-            "description": "The server signs people in with single sign-on, which connectors need."
           },
           "turnedOff": {
             "type": "boolean",

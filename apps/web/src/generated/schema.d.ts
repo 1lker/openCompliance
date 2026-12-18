@@ -19303,8 +19303,6 @@ export interface components {
              *     setting and what is wrong, never its value.
              */
             refusal?: string | null;
-            /** @description The server signs people in with single sign-on, which connectors need. */
-            singleSignOn: boolean;
             /** @description An administrator turned the connector off. */
             turnedOff: boolean;
             /** @description Saved secrets of this connector that the server could not open at its last start. */

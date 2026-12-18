@@ -69,8 +69,6 @@ pub struct Settings {
     refusal: Option<String>,
     /// The server can seal secrets (it has an encryption secret).
     can_save_secrets: bool,
-    /// The server signs people in with single sign-on, which connectors need.
-    single_sign_on: bool,
     /// Saved secrets of this connector that the server could not open at its last start.
     unreadable: Vec<String>,
     /// When the server last loaded its connectors. A save answers before the server loads them
@@ -125,7 +123,6 @@ fn encryption_secret() -> Option<open_compliance_core::server_secret::Encryption
 
 async fn view(
     tx: &mut sqlx::PgConnection,
-    state: &AppState,
     member: Member,
     connection: &'static saved_settings::Connection,
 ) -> Result<Settings, AppError> {
@@ -161,7 +158,6 @@ async fn view(
         turned_off,
         refusal: saved_settings::refusal(connection),
         can_save_secrets: encryption_secret().is_some(),
-        single_sign_on: state.access.oidc.is_some(),
         unreadable,
         loaded_at: saved_settings::loaded_at(),
     })
@@ -188,7 +184,7 @@ pub async fn read(
     state.access.require_single_workspace()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let connection = connection(&provider_name)?;
-    let settings = view(&mut tx, &state, member, connection).await?;
+    let settings = view(&mut tx, member, connection).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(settings))
 }
@@ -275,7 +271,7 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let settings = view(&mut tx, &state, member, connection).await?;
+    let settings = view(&mut tx, member, connection).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     saved_settings::request_reload();
     Ok(Json(settings))
@@ -323,7 +319,7 @@ pub async fn switch(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    let settings = view(&mut tx, &state, member, connection).await?;
+    let settings = view(&mut tx, member, connection).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if changed {
         saved_settings::request_reload();

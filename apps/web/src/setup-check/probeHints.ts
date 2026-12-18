@@ -11,10 +11,6 @@ export function localizedProbeHint(probe: SetupProbe, text: string, isExampleWor
     const match = /^The (.+) connector is not enabled\.$/.exec(text);
     if (match) return translate("probeHints.not_enabled", { provider: match[1] });
   }
-  if (probe.code === "shared_sign_in_required") {
-    const match = /^Configure shared OIDC sign-in before enabling the (.+) connector\.$/.exec(text);
-    if (match) return translate("probeHints.shared_sign_in_required", { provider: match[1] });
-  }
   if (probe.code === "workspace_invalid") {
     const match = /^Set (OPEN_COMPLIANCE_\w+_WORKSPACE) to the (private )?workspace that owns the (.+) (connector|connection)\.$/.exec(text);
     if (match && (match[2] || match[4] === "connector")) {
@@ -49,10 +45,8 @@ export function localizedProbeHint(probe: SetupProbe, text: string, isExampleWor
   if (probe.id === "google_cloud" && (code === "credential_unreadable" || code === "credential_refused")) {
     keys.unshift(`${specific}_host`);
   }
-  // Match the wording previously displayed for Google Cloud before translating the entire hint.
-  const displayed = code === "shared_sign_in_required" ? text.replace("shared OIDC sign-in", translate("setup.sharedSignIn", { lng: "en" })) : text;
   for (const key of keys) {
-    if (i18n.getResource("en", "security-operations", key) === displayed) {
+    if (i18n.getResource("en", "security-operations", key) === text) {
       return translate(isExampleWorkspace && code === "preview_sign_in" ? "probeHints.examplePreview" : key);
     }
   }

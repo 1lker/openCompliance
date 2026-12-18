@@ -2341,15 +2341,16 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             google: ConnectorSetup::Disabled,
             google_cloud: ConnectorSetup::Invalid {
                 workspace: None,
-                issue: live::google_cloud::Issue::SignInRequired,
+                issue: live::google_cloud::Issue::Credential,
             },
-            aws: Err(crate::aws_connector::ConfigError::SignInRequired),
+            aws: Err(crate::aws_connector::ConfigError::Invalid(
+                "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
+            )),
             prowler_workspace: Setup::Disabled,
             azure: ConnectorSetup::Disabled,
             // Invalid Entra config bound to workspace_a (missing tenant ID).
             entra: live::entra::load_with(
                 &policy,
-                true,
                 lookup_entries(vec![(
                     "OPEN_COMPLIANCE_ENTRA_WORKSPACE",
                     workspace_a.clone(),
@@ -2358,7 +2359,6 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             // Valid Okta config bound to workspace_a.
             okta: live::okta::load_with(
                 &policy,
-                true,
                 lookup_entries(vec![
                     ("OPEN_COMPLIANCE_OKTA_WORKSPACE", workspace_a.clone()),
                     (
@@ -2450,12 +2450,12 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
         let aws_b = find_probe(&report_b, ProbeId::AwsAccount);
         assert_eq!(
             (aws_b.status, aws_b.code),
-            (Status::Failed, "shared_sign_in_required")
+            (Status::Failed, "account_id_invalid")
         );
         let gcp_b = find_probe(&report_b, ProbeId::GoogleCloud);
         assert_eq!(
             (gcp_b.status, gcp_b.code),
-            (Status::Failed, "shared_sign_in_required")
+            (Status::Failed, "credential_source_invalid")
         );
 
         // Workspace A sees collection_paused for its ready outbound connector (GitHub), ok for its
@@ -2481,7 +2481,7 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
         let aws_a = find_probe(&report_a, ProbeId::AwsAccount);
         assert_eq!(
             (aws_a.status, aws_a.code),
-            (Status::Failed, "shared_sign_in_required")
+            (Status::Failed, "account_id_invalid")
         );
         let rippling_a = find_probe(&report_a, ProbeId::RipplingConnection);
         assert_eq!(

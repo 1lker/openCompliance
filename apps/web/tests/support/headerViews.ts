@@ -1724,7 +1724,6 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     fields: [{ key: "OPEN_COMPLIANCE_GITHUB_APP_ID", label: "App ID", hint: "", secret: false, optional: false, source: "unset" }],
     turnedOff: false,
     canSaveSecrets: true,
-    singleSignOn: false,
     unreadable: [],
   });
   ok("/api/connectors/server-setup", { access: operator, origin: "http://127.0.0.1:4173", hostInstall: false });

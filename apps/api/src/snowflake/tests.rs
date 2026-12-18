@@ -486,7 +486,7 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
 #[tokio::test]
 async fn snowflake_live_setup_probe_validates_key_file_without_secret_leak() {
     let policy = AccessPolicy::new("https://compliance.example.com", false, false).unwrap();
-    let disabled = live::snowflake::load_with(&policy, true, |_| None);
+    let disabled = live::snowflake::load_with(&policy, |_| None);
     let probes_disabled = live::snowflake::probes(&disabled, Scope::Installation).await;
     assert_eq!(probes_disabled[0].code, "not_enabled");
 
@@ -509,7 +509,7 @@ async fn snowflake_live_setup_probe_validates_key_file_without_secret_leak() {
             .find(|(name, _)| *name == k)
             .map(|(_, v)| (*v).to_owned())
     };
-    let ready = live::snowflake::load_with(&policy, true, lookup);
+    let ready = live::snowflake::load_with(&policy, lookup);
 
     // Unreadable before file exists.
     let p_missing = live::snowflake::probes(&ready, Scope::Workspace("northwind")).await;

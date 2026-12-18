@@ -107,7 +107,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     let enc = || Ok(Some(EncryptionSecret::from_bytes(&[7; 32])));
     let no_enc = || Ok(None);
 
-    // Refusal classification on missing settings, demo mode, shared OIDC, and missing encryption secret.
+    // Refusal classification on missing settings, demo mode, and missing encryption secret.
     let ws_only: &[(&str, &str)] = &[
         ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
@@ -119,28 +119,21 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             .iter()
             .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
     };
-    let h_demo = heroku::load_with(&demo_policy, true, &lookup_ws_only, enc);
+    let h_demo = heroku::load_with(&demo_policy, &lookup_ws_only, enc);
     assert_probe(
         &heroku::probes(&h_demo, Scope::Installation, false).await[0],
         ProbeId::HerokuConnection,
         Status::Failed,
         "public_demo",
     );
-    let r_noidc = render::load_with(&policy, false, &lookup_ws_only, enc);
-    assert_probe(
-        &render::probes(&r_noidc, Scope::Installation, false).await[0],
-        ProbeId::RenderConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-    let d_missing = digitalocean::load_with(&policy, true, &lookup_ws_only, enc);
+    let d_missing = digitalocean::load_with(&policy, &lookup_ws_only, enc);
     assert_probe(
         &digitalocean::probes(&d_missing, Scope::Installation, false).await[0],
         ProbeId::DigitaloceanConnection,
         Status::Failed,
         "token_file_missing",
     );
-    let a_missing = mongodb_atlas::load_with(&policy, true, &lookup_ws_only, enc);
+    let a_missing = mongodb_atlas::load_with(&policy, &lookup_ws_only, enc);
     assert_probe(
         &mongodb_atlas::probes(&a_missing, Scope::Installation, false).await[0],
         ProbeId::MongodbAtlasConnection,
@@ -153,7 +146,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(heroku_file_str.clone()),
         _ => None,
     };
-    let h_no_enc = heroku::load_with(&policy, true, &lookup_heroku_no_enc, no_enc);
+    let h_no_enc = heroku::load_with(&policy, &lookup_heroku_no_enc, no_enc);
     assert_probe(
         &heroku::probes(&h_no_enc, Scope::Installation, false).await[0],
         ProbeId::HerokuConnection,
@@ -502,7 +495,6 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
     // Azure DevOps secretless managed identity works without OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
     let ado_mi = azure_devops::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
@@ -527,7 +519,6 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
     // File-based Azure DevOps PAT requires OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
     let ado_no_enc = azure_devops::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
             (
@@ -548,7 +539,6 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
     // Valid PAT + encryption secret -> ok.
     let ado_pat = azure_devops::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
             (
@@ -569,7 +559,6 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
     // Bitbucket & GitLab valid token files + encryption secret -> ok, and hidden from other workspaces.
     let bb = bitbucket::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
             (
@@ -594,7 +583,6 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
 
     let gl = gitlab::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
             (
@@ -644,7 +632,7 @@ async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspa
     let api_sentinel = "datadog-probe-api-sentinel-111";
     let app_sentinel = "datadog-probe-app-sentinel-222";
 
-    let disabled = datadog::load_with(&policy, true, lookup(&[]));
+    let disabled = datadog::load_with(&policy, lookup(&[]));
     assert_probe(
         &datadog::probes(&disabled, Scope::Installation).await[0],
         ProbeId::DatadogConnection,
@@ -665,7 +653,7 @@ async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspa
         ),
     ];
 
-    let public_demo = datadog::load_with(&demo, true, lookup(&full));
+    let public_demo = datadog::load_with(&demo, lookup(&full));
     assert_probe(
         &datadog::probes(&public_demo, Scope::Installation).await[0],
         ProbeId::DatadogConnection,
@@ -673,17 +661,8 @@ async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspa
         "public_demo",
     );
 
-    let no_oidc = datadog::load_with(&policy, false, lookup(&full));
-    assert_probe(
-        &datadog::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::DatadogConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-
     let bad_site = datadog::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_DATADOG_SITE", "https://evil.example"),
@@ -711,7 +690,7 @@ async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspa
         "not_enabled",
     );
 
-    let configured = datadog::load_with(&policy, true, lookup(&full));
+    let configured = datadog::load_with(&policy, lookup(&full));
     assert_probe(
         &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
         ProbeId::DatadogConnection,
@@ -754,7 +733,7 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
     let key_file = key_path.to_str().unwrap();
 
     // Disabled -> skipped not_enabled.
-    let disabled = knowbe4::load_with(&policy, true, lookup(&[]));
+    let disabled = knowbe4::load_with(&policy, lookup(&[]));
     assert_probe(
         &knowbe4::probes(&disabled, Scope::Installation).await[0],
         ProbeId::Knowbe4Connection,
@@ -762,10 +741,9 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
         "not_enabled",
     );
 
-    // Public demo and missing shared OIDC fail with clear codes.
+    // Public demo fails with a clear code.
     let public_demo = knowbe4::load_with(
         &demo_policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -773,18 +751,6 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
         ProbeId::Knowbe4Connection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = knowbe4::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &knowbe4::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::Knowbe4Connection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code) in [
@@ -814,7 +780,7 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
             "api_key_file_missing",
         ),
     ] {
-        let setup = knowbe4::load_with(&policy, true, lookup(&settings));
+        let setup = knowbe4::load_with(&policy, lookup(&settings));
         assert_probe(
             &knowbe4::probes(&setup, Scope::Installation).await[0],
             ProbeId::Knowbe4Connection,
@@ -826,7 +792,6 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
     // Invalid configuration bound to another workspace reads as not_enabled.
     let other_invalid = knowbe4::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -838,7 +803,6 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
 
     let configured = knowbe4::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
             (
@@ -969,7 +933,6 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         datadog: ConnectorSetup::Disabled,
         knowbe4: knowbe4::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", workspace),
                 (
@@ -1041,7 +1004,7 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
     let secret_path = directory.path().join("onepassword-secret");
     let secret_file = secret_path.to_str().unwrap();
 
-    let disabled = onepassword::load_with(&policy, true, lookup(&[]));
+    let disabled = onepassword::load_with(&policy, lookup(&[]));
     assert_probe(
         &onepassword::probes(&disabled, Scope::Installation).await[0],
         ProbeId::OnepasswordConnection,
@@ -1051,7 +1014,6 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
 
     let demo = onepassword::load_with(
         &demo_policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1059,18 +1021,6 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
         ProbeId::OnepasswordConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = onepassword::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &onepassword::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::OnepasswordConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code) in [
@@ -1125,7 +1075,7 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
             "client_secret_file_missing",
         ),
     ] {
-        let setup = onepassword::load_with(&policy, true, lookup(&settings));
+        let setup = onepassword::load_with(&policy, lookup(&settings));
         assert_probe(
             &onepassword::probes(&setup, Scope::Installation).await[0],
             ProbeId::OnepasswordConnection,
@@ -1136,7 +1086,6 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
 
     let other_invalid = onepassword::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1148,7 +1097,6 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
 
     let configured = onepassword::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
             (
@@ -1221,7 +1169,7 @@ async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_s
     let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
     let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
-    let disabled = pagerduty::load_with(&policy, true, lookup(&[]));
+    let disabled = pagerduty::load_with(&policy, lookup(&[]));
     assert_probe(
         &pagerduty::probes(&disabled, Scope::Installation).await[0],
         ProbeId::PagerdutyConnection,
@@ -1231,7 +1179,6 @@ async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_s
 
     let demo = pagerduty::load_with(
         &demo_policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1241,21 +1188,8 @@ async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_s
         "public_demo",
     );
 
-    let no_oidc = pagerduty::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &pagerduty::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::PagerdutyConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-
     let both_modes = pagerduty::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind"),
@@ -1279,7 +1213,6 @@ async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_s
     let secret_value = "sentinel-pagerduty-api-key-never-print";
     let key_setup = pagerduty::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
             (
@@ -1319,7 +1252,6 @@ async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_s
     std::fs::write(&oauth_file, "sentinel-oauth-secret-never-print\n").unwrap();
     let oauth_setup = pagerduty::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_PAGERDUTY_REGION", "eu"),
@@ -1403,7 +1335,6 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         onepassword: ConnectorSetup::Disabled,
         pagerduty: pagerduty::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", workspace),
                 (
@@ -1481,7 +1412,7 @@ async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_
     let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     approval.approval_example = true;
 
-    let disabled = jira::load_with(&policy, true, lookup(&[]));
+    let disabled = jira::load_with(&policy, lookup(&[]));
     assert_probe(
         &jira::probes(&disabled, Scope::Installation).await[0],
         ProbeId::JiraConnection,
@@ -1492,7 +1423,6 @@ async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_
     let cloud_id = crate::jira::test_support::CLOUD_ID;
     let demo_setup = jira::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1504,7 +1434,6 @@ async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_
 
     let approval_setup = jira::load_with(
         &approval,
-        true,
         lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1512,18 +1441,6 @@ async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_
         ProbeId::JiraConnection,
         Status::Failed,
         "approval_example",
-    );
-
-    let no_oidc = jira::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &jira::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::JiraConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     let dir = tempfile::tempdir().unwrap();
@@ -1536,7 +1453,7 @@ async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_
             token_path.to_str().unwrap(),
         ),
     ];
-    let setup = jira::load_with(&policy, true, lookup(&entries));
+    let setup = jira::load_with(&policy, lookup(&entries));
     assert_probe(
         &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
         ProbeId::JiraConnection,
@@ -1566,7 +1483,7 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
     let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     approval.approval_example = true;
 
-    let disabled = linear::load_with(&policy, true, lookup(&[]));
+    let disabled = linear::load_with(&policy, lookup(&[]));
     assert_probe(
         &linear::probes(&disabled, Scope::Installation).await[0],
         ProbeId::LinearConnection,
@@ -1576,7 +1493,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 
     let demo_setup = linear::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1588,7 +1504,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 
     let approval_setup = linear::load_with(
         &approval,
-        true,
         lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1596,18 +1511,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
         ProbeId::LinearConnection,
         Status::Failed,
         "approval_example",
-    );
-
-    let no_oidc = linear::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &linear::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::LinearConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     let dir = tempfile::tempdir().unwrap();
@@ -1620,7 +1523,7 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
             token_path.to_str().unwrap(),
         ),
     ];
-    let setup = linear::load_with(&policy, true, lookup(&entries));
+    let setup = linear::load_with(&policy, lookup(&entries));
     assert_probe(
         &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
         ProbeId::LinearConnection,
@@ -1655,7 +1558,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
     let secret_path = dir.path().join("linear-oauth-client-secret");
     let both_modes = linear::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
@@ -1679,7 +1581,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 
     let creds_missing = linear::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
@@ -1694,7 +1595,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 
     let missing_client_id = linear::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
@@ -1713,7 +1613,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 
     let missing_secret_file = linear::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
@@ -1729,7 +1628,6 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
 
     let oauth_setup = linear::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
@@ -1776,7 +1674,7 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
     let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     approval.approval_example = true;
 
-    let disabled = snyk::load_with(&policy, true, lookup(&[]));
+    let disabled = snyk::load_with(&policy, lookup(&[]));
     assert_probe(
         &snyk::probes(&disabled, Scope::Installation).await[0],
         ProbeId::SnykConnection,
@@ -1786,7 +1684,6 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
 
     let demo_setup = snyk::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1796,37 +1693,21 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
         "public_demo",
     );
 
-    for shared_oidc in [true, false] {
-        let approval_setup = snyk::load_with(
-            &approval,
-            shared_oidc,
-            lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
-        );
-        assert_probe(
-            &snyk::probes(&approval_setup, Scope::Installation).await[0],
-            ProbeId::SnykConnection,
-            Status::Failed,
-            "approval_example",
-        );
-    }
-
-    let no_oidc = snyk::load_with(
-        &policy,
-        false,
+    let approval_setup = snyk::load_with(
+        &approval,
         lookup(&[("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind")]),
     );
     assert_probe(
-        &snyk::probes(&no_oidc, Scope::Installation).await[0],
+        &snyk::probes(&approval_setup, Scope::Installation).await[0],
         ProbeId::SnykConnection,
         Status::Failed,
-        "shared_sign_in_required",
+        "approval_example",
     );
 
     let dir = tempfile::tempdir().unwrap();
     let token_path = dir.path().join("snyk-token");
     let bad_region = snyk::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-XX-99"),
@@ -1851,7 +1732,6 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
 
     let bad_org = snyk::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_SNYK_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-US-01"),
@@ -1881,7 +1761,7 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
             crate::snyk::test_support::ORG_NORTHWIND_ID,
         ),
     ];
-    let setup = snyk::load_with(&policy, true, lookup(&entries));
+    let setup = snyk::load_with(&policy, lookup(&entries));
     assert_probe(
         &snyk::probes(&setup, Scope::Workspace("northwind")).await[0],
         ProbeId::SnykConnection,
@@ -1914,7 +1794,7 @@ async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_s
     let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     approval.approval_example = true;
 
-    let disabled = tenable_vm::load_with(&policy, true, lookup(&[]));
+    let disabled = tenable_vm::load_with(&policy, lookup(&[]));
     assert_probe(
         &tenable_vm::probes(&disabled, Scope::Installation).await[0],
         ProbeId::TenableVmConnection,
@@ -1924,7 +1804,6 @@ async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_s
 
     let demo_setup = tenable_vm::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1934,30 +1813,15 @@ async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_s
         "public_demo",
     );
 
-    for shared_oidc in [true, false] {
-        let approval_setup = tenable_vm::load_with(
-            &approval,
-            shared_oidc,
-            lookup(&[("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind")]),
-        );
-        assert_probe(
-            &tenable_vm::probes(&approval_setup, Scope::Installation).await[0],
-            ProbeId::TenableVmConnection,
-            Status::Failed,
-            "approval_example",
-        );
-    }
-
-    let no_oidc = tenable_vm::load_with(
-        &policy,
-        false,
+    let approval_setup = tenable_vm::load_with(
+        &approval,
         lookup(&[("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind")]),
     );
     assert_probe(
-        &tenable_vm::probes(&no_oidc, Scope::Installation).await[0],
+        &tenable_vm::probes(&approval_setup, Scope::Installation).await[0],
         ProbeId::TenableVmConnection,
         Status::Failed,
-        "shared_sign_in_required",
+        "approval_example",
     );
 
     let dir = tempfile::tempdir().unwrap();
@@ -2027,7 +1891,7 @@ async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_s
             true,
         ),
     ] {
-        let refused = tenable_vm::load_with(&policy, true, lookup(&settings));
+        let refused = tenable_vm::load_with(&policy, lookup(&settings));
         let probes = tenable_vm::probes(&refused, scope).await;
         let probe = &probes[0];
         assert_probe(
@@ -2068,7 +1932,7 @@ async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_s
             secret_path.to_str().unwrap(),
         ),
     ];
-    let setup = tenable_vm::load_with(&policy, true, lookup(&entries));
+    let setup = tenable_vm::load_with(&policy, lookup(&entries));
     assert_probe(
         &tenable_vm::probes(&setup, Scope::Workspace("northwind")).await[0],
         ProbeId::TenableVmConnection,
@@ -2114,7 +1978,7 @@ async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_
     let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     approval.approval_example = true;
 
-    let disabled = qualys_vmdr::load_with(&policy, true, lookup(&[]));
+    let disabled = qualys_vmdr::load_with(&policy, lookup(&[]));
     assert_probe(
         &qualys_vmdr::probes(&disabled, Scope::Installation).await[0],
         ProbeId::QualysVmdrConnection,
@@ -2124,7 +1988,6 @@ async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_
 
     let demo_setup = qualys_vmdr::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -2134,30 +1997,15 @@ async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_
         "public_demo",
     );
 
-    for shared_oidc in [true, false] {
-        let approval_setup = qualys_vmdr::load_with(
-            &approval,
-            shared_oidc,
-            lookup(&[("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind")]),
-        );
-        assert_probe(
-            &qualys_vmdr::probes(&approval_setup, Scope::Installation).await[0],
-            ProbeId::QualysVmdrConnection,
-            Status::Failed,
-            "approval_example",
-        );
-    }
-
-    let no_oidc = qualys_vmdr::load_with(
-        &policy,
-        false,
+    let approval_setup = qualys_vmdr::load_with(
+        &approval,
         lookup(&[("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind")]),
     );
     assert_probe(
-        &qualys_vmdr::probes(&no_oidc, Scope::Installation).await[0],
+        &qualys_vmdr::probes(&approval_setup, Scope::Installation).await[0],
         ProbeId::QualysVmdrConnection,
         Status::Failed,
-        "shared_sign_in_required",
+        "approval_example",
     );
 
     let dir = tempfile::tempdir().unwrap();
@@ -2230,7 +2078,7 @@ async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_
             true,
         ),
     ] {
-        let refused = qualys_vmdr::load_with(&policy, true, lookup(&settings));
+        let refused = qualys_vmdr::load_with(&policy, lookup(&settings));
         let probes = qualys_vmdr::probes(&refused, scope).await;
         let probe = &probes[0];
         assert_probe(
@@ -2271,7 +2119,7 @@ async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_
             pass_path.to_str().unwrap(),
         ),
     ];
-    let setup = qualys_vmdr::load_with(&policy, true, lookup(&entries));
+    let setup = qualys_vmdr::load_with(&policy, lookup(&entries));
     assert_probe(
         &qualys_vmdr::probes(&setup, Scope::Workspace("northwind")).await[0],
         ProbeId::QualysVmdrConnection,
