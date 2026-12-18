@@ -55,6 +55,7 @@ open-compliance-personio.workspace = true
 open-compliance-auth0.workspace = true
 open-compliance-tailscale.workspace = true
 open-compliance-sentinelone.workspace = true
+open-compliance-clerk.workspace = true
 open-compliance-sentry.workspace = true
 open-compliance-notion.workspace = true
 open-compliance-confluence.workspace = true

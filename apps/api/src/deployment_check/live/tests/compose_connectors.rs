@@ -483,6 +483,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/clerk.yaml",
+            &[(
+                "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+                "clerk_secret_key",
+                "/run/secrets/clerk_secret_key",
+            )],
+        ),
+        (
             "deploy/compose/sentry.yaml",
             &[(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",

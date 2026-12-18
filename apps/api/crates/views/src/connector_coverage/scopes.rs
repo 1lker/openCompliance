@@ -34,7 +34,7 @@ use crate::{
     },
     test_settings, vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
+use crate::{clerk, confluence, notion, sentry, zendesk};
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
 
@@ -170,6 +170,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
+        Provider::Clerk => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
         Provider::Confluence => ScopeKind::Server,
@@ -220,6 +221,7 @@ pub(super) struct Configured {
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
+    clerk_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
     confluence_decided: BTreeSet<&'static str>,
@@ -507,6 +509,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentinelone, Listed::Only(sentinelone_scopes)));
+        let mut clerk_scopes = BTreeSet::new();
+        let mut clerk_decided = BTreeSet::new();
+        if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
+            clerk_scopes.insert(config.target().to_owned());
+            for rule in clerk::rules::RULES {
+                if clerk::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    clerk_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
         let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
         if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
@@ -1117,6 +1132,7 @@ impl Configured {
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
+            clerk_decided,
             sentry_decided,
             notion_decided,
             confluence_decided,
@@ -1179,6 +1195,7 @@ impl Configured {
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
+            Provider::Clerk => self.clerk_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
             Provider::Confluence => self.confluence_decided.contains(rule_id),

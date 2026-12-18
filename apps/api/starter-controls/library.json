@@ -2876,6 +2876,7 @@
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
         "slack.all-users-2fa-or-sso@1",
+        "clerk.admin-mfa@1",
         "sentry.members-two-factor@1",
         "zendesk.team-members-two-factor@1",
         "github.org-2fa-required@1",

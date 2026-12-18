@@ -60,6 +60,7 @@ pub(crate) struct Report {
     auth0: OptionalConfiguration,
     tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
+    clerk: OptionalConfiguration,
     sentry: OptionalConfiguration,
     notion: OptionalConfiguration,
     confluence: OptionalConfiguration,
@@ -123,6 +124,7 @@ impl Report {
             && self.auth0.valid()
             && self.tailscale.valid()
             && self.sentinelone.valid()
+            && self.clerk.valid()
             && self.sentry.valid()
             && self.notion.valid()
             && self.confluence.valid()
@@ -285,6 +287,7 @@ pub(crate) async fn inspect() -> Report {
         auth0,
         tailscale,
         sentinelone,
+        clerk,
         sentry,
         notion,
         confluence,
@@ -431,6 +434,7 @@ pub(crate) async fn inspect() -> Report {
         auth0,
         tailscale,
         sentinelone,
+        clerk,
         sentry,
         notion,
         confluence,

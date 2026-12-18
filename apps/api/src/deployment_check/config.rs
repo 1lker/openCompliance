@@ -226,6 +226,17 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn clerk(result: io::Result<Option<Arc<crate::clerk::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::clerk::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn sentry(result: io::Result<Option<Arc<crate::sentry::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);

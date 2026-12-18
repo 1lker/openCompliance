@@ -39,6 +39,7 @@ use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
 use open_compliance_bitbucket::bitbucket;
+use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::{checks, connector_contract, test_settings, training_roster};

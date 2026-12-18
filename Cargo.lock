@@ -3257,6 +3257,7 @@ dependencies = [
  "open-compliance-bitbucket",
  "open-compliance-cloudflare",
  "open-compliance-confluence",
+ "open-compliance-clerk",
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
@@ -3546,6 +3547,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-clerk"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-connectors"
 version = "0.1.0"
 dependencies = [
@@ -3590,6 +3610,7 @@ dependencies = [
  "open-compliance-bitbucket",
  "open-compliance-cloudflare",
  "open-compliance-confluence",
+ "open-compliance-clerk",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-crowdstrike-falcon",
@@ -4627,6 +4648,7 @@ dependencies = [
  "open-compliance-bitbucket",
  "open-compliance-cloudflare",
  "open-compliance-confluence",
+ "open-compliance-clerk",
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",

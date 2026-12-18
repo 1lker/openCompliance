@@ -364,6 +364,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Clerk,
+        "Clerk",
+        "OPEN_COMPLIANCE_CLERK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
+                "Instance ID",
+                "The instance ID starting with ins_ from the Clerk Dashboard"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+                "Secret key",
+                "Clerk has no read-only instance key. This key also allows writes. Open Compliance only sends GET requests."
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",

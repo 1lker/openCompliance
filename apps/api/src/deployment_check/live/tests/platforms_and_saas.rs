@@ -165,6 +165,24 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 return code.into_response();
             }
             match req.uri().path() {
+                path if path.starts_with("/v1/") && path != "/v1/owners" => {
+                    assert_eq!(req.method(), axum::http::Method::GET);
+                    assert!(req.headers().contains_key("authorization"));
+                    match path {
+                        "/v1/instance" => Json(json!({"id":"ins_Test"})).into_response(),
+                        "/v1/organization_memberships" => {
+                            let first = req.uri().query().unwrap().contains("offset=0");
+                            let id = if first { "First" } else { "Second" };
+                            Json(json!({"total_count":2,"data":[{
+                                "id":format!("orgmem_{id}"), "role":"org:admin",
+                                "public_user_data":{"user_id":format!("user_{id}")}
+                            }]})).into_response()
+                        }
+                        "/v1/users/user_First" => Json(json!({"id":"user_First","two_factor_enabled":true})).into_response(),
+                        "/v1/users/user_Second" => Json(json!({"id":"user_Second","two_factor_enabled":false,"private_metadata":{"ignored":"discard-me"}})).into_response(),
+                        _ => StatusCode::NOT_FOUND.into_response(),
+                    }
+                }
                 "/account" => Json(json!({
                     "id": "acc-probe-1",
                     "email": "ops@example.test",
@@ -204,6 +222,44 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     .await;
     let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
 
+    {
+        use crate::clerk::{
+            client::{AuthToken, Clerk},
+            rules::{Inputs, Outcome, Receipt, SourceError},
+        };
+        let client = Clerk::new(origin.join("/v1/").unwrap()).unwrap();
+        let sentinel = format!("synthetic-{}", server.address.port());
+        let key = AuthToken::new(&sentinel).unwrap();
+        let until = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let wrong = client.list_members(&key, "ins_Other", until).await;
+        assert_eq!(wrong.error, Some(SourceError::InvalidResponse));
+        assert!(wrong.members.is_empty());
+        let listing = client.list_members(&key, "ins_Test", until).await;
+        assert_eq!(listing.error, None);
+        let mut inputs = Inputs {
+            target: "ins_Test".into(),
+            observed_at: Utc::now(),
+            members: listing.members,
+            source_error: listing.error,
+        };
+        let receipt = Receipt::new(inputs.clone());
+        assert_eq!(receipt.replay(), Some(Outcome::Failed));
+        assert_eq!(receipt.assessment.members[1].member_id, "user_Second");
+        let encoded = serde_json::to_string(&receipt).unwrap();
+        assert!(!encoded.contains(&sentinel) && !encoded.contains("discard-me"));
+        inputs.members[1].two_factor = None;
+        assert_eq!(
+            Receipt::new(inputs.clone()).replay(),
+            Some(Outcome::InsufficientEvidence)
+        );
+        inputs.members[1].two_factor = Some(true);
+        assert_eq!(Receipt::new(inputs.clone()).replay(), Some(Outcome::Passed));
+        inputs.source_error = Some(SourceError::PaginationGap);
+        assert_eq!(
+            Receipt::new(inputs).replay(),
+            Some(Outcome::InsufficientEvidence)
+        );
+    }
     let h_cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
         "northwind",
         origin.clone(),
@@ -921,6 +977,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1321,6 +1378,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        clerk: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,

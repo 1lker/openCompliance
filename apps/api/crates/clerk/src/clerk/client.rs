@@ -1,0 +1,284 @@
+//! Clerk Backend API reads. No redirects or provider-supplied URLs.
+use std::{collections::BTreeSet, fmt, time::Duration};
+
+use chrono::Utc;
+use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
+use reqwest::{Client, StatusCode, header, redirect::Policy};
+use serde::Deserialize;
+use tokio::time::Instant;
+use url::Url;
+
+use super::rules::{Member, SourceError};
+
+/// Clerk secret key held in memory only for one run; never prints and is wiped on drop.
+pub struct AuthToken(String);
+
+impl fmt::Debug for AuthToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AuthToken(..)")
+    }
+}
+
+impl Drop for AuthToken {
+    fn drop(&mut self) {
+        secret_file::wipe_string(&mut self.0);
+    }
+}
+
+impl AuthToken {
+    /// Trims surrounding whitespace; returns `None` when empty or containing whitespace,
+    /// control characters, or non-ASCII bytes.
+    pub fn new(value: &str) -> Option<Self> {
+        let trimmed = value.trim();
+        if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return None;
+        }
+        let mut formatted = format!("Bearer {trimmed}");
+        if header::HeaderValue::from_str(&formatted).is_err() {
+            secret_file::wipe_string(&mut formatted);
+            return None;
+        }
+        Some(Self(formatted))
+    }
+
+    fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
+        let mut value =
+            header::HeaderValue::from_str(&self.0).map_err(|_| SourceError::Authentication)?;
+        value.set_sensitive(true);
+        Ok(value)
+    }
+}
+
+/// The member listing as far as it was read.
+#[derive(Debug)]
+pub struct Listing {
+    pub members: Vec<Member>,
+    pub error: Option<SourceError>,
+}
+
+#[derive(Deserialize)]
+struct Instance {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Memberships {
+    data: Vec<Membership>,
+    total_count: usize,
+}
+
+#[derive(Deserialize)]
+struct Membership {
+    id: String,
+    role: String,
+    public_user_data: Option<UserRef>,
+}
+
+#[derive(Deserialize)]
+struct UserRef {
+    user_id: String,
+}
+
+#[derive(Deserialize)]
+struct User {
+    id: String,
+    two_factor_enabled: Option<bool>,
+}
+
+pub(crate) fn valid_id(value: &str, prefix: &str) -> bool {
+    value.len() <= 64
+        && value.strip_prefix(prefix).is_some_and(|suffix| {
+            !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+}
+
+/// Read-only HTTP client for one Clerk origin.
+pub struct Clerk {
+    client: Client,
+    origin: Url,
+    backoff_unit: Duration,
+}
+
+impl fmt::Debug for Clerk {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Clerk")
+            .field("origin", &self.origin.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Clerk {
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = Client::builder()
+            .https_only(origin.scheme() == "https")
+            .redirect(Policy::none())
+            .timeout(REQUEST_TIMEOUT)
+            .user_agent("Open Compliance")
+            .build()
+            .map_err(|_| SourceError::Unavailable)?;
+        Ok(Self {
+            client,
+            origin,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+
+    /// One GET request with bounded HTTP 429 retry honoring `Retry-After`, clamped to
+    /// `deadline`. Redirects are never followed. Returns the body.
+    async fn fetch_page(
+        &self,
+        url: Url,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<Vec<u8>, SourceError> {
+        use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        let ran_out = |rate_limited: bool| {
+            if rate_limited {
+                SourceError::RateLimited
+            } else {
+                SourceError::Unavailable
+            }
+        };
+        loop {
+            if Instant::now() >= deadline {
+                return Err(ran_out(rate_limited));
+            }
+            let request = self
+                .client
+                .get(url.clone())
+                .header("Clerk-API-Version", "2026-08-20")
+                .header(header::ACCEPT, "application/json")
+                .header(header::AUTHORIZATION, token.header_value()?);
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => return Err(ran_out(rate_limited)),
+            };
+            match response.status() {
+                StatusCode::OK => {
+                    return match read_response_body(response, Some(deadline), None).await {
+                        Ok(bytes) => Ok(bytes),
+                        Err(BodyReadError::TooLarge) => Err(SourceError::ResponseTooLarge),
+                        Err(BodyReadError::TimedOut) => Err(ran_out(rate_limited)),
+                        Err(BodyReadError::Transport) => Err(SourceError::Unavailable),
+                    };
+                }
+                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
+                StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
+                StatusCode::NOT_FOUND => return Err(SourceError::NotFound),
+                StatusCode::TOO_MANY_REQUESTS => {
+                    rate_limited = true;
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = retry_after_header(response.headers(), Utc::now())
+                        .filter(|wait| !wait.is_zero())
+                        .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(SourceError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                    retries += 1;
+                }
+                _ => return Err(SourceError::Unavailable),
+            }
+        }
+    }
+
+    async fn get<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<T, SourceError> {
+        let url = self
+            .origin
+            .join(path)
+            .map_err(|_| SourceError::InvalidResponse)?;
+        let bytes = self.fetch_page(url, token, deadline).await?;
+        serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
+    }
+
+    pub async fn list_members(
+        &self,
+        token: &AuthToken,
+        instance_id: &str,
+        deadline: Instant,
+    ) -> Listing {
+        let mut members = Vec::new();
+        let error = self
+            .collect(token, instance_id, deadline, &mut members)
+            .await
+            .err();
+        Listing { members, error }
+    }
+
+    async fn collect(
+        &self,
+        token: &AuthToken,
+        instance_id: &str,
+        deadline: Instant,
+        members: &mut Vec<Member>,
+    ) -> Result<(), SourceError> {
+        let instance: Instance = self.get("instance", token, deadline).await?;
+        if instance.id != instance_id {
+            return Err(SourceError::InvalidResponse);
+        }
+        let mut seen = BTreeSet::new();
+        let mut admins = BTreeSet::new();
+        let mut total = None;
+        loop {
+            let path = format!(
+                "organization_memberships?limit=100&offset={}&order_by=created_at",
+                seen.len()
+            );
+            let page: Memberships = self.get(&path, token, deadline).await?;
+            if *total.get_or_insert(page.total_count) != page.total_count
+                || page.data.len() > 100
+                || (page.data.is_empty() && seen.len() != page.total_count)
+            {
+                return Err(SourceError::PaginationGap);
+            }
+            for membership in page.data {
+                if membership.id.trim().is_empty()
+                    || !seen.insert(membership.id)
+                    || seen.len() > page.total_count
+                {
+                    return Err(SourceError::PaginationGap);
+                }
+                if !valid_id(&membership.role.replace(['-', '_'], ""), "org:") {
+                    return Err(SourceError::InvalidResponse);
+                }
+                if membership.role != "org:admin" {
+                    continue;
+                }
+                let id = membership
+                    .public_user_data
+                    .ok_or(SourceError::InvalidResponse)?
+                    .user_id;
+                if !valid_id(&id, "user_") {
+                    return Err(SourceError::InvalidResponse);
+                }
+                if !admins.insert(id.clone()) {
+                    continue;
+                }
+                let user: User = self.get(&format!("users/{id}"), token, deadline).await?;
+                if user.id != id {
+                    return Err(SourceError::InvalidResponse);
+                }
+                members.push(Member {
+                    id,
+                    name: None,
+                    two_factor: user.two_factor_enabled,
+                });
+            }
+            if seen.len() == page.total_count {
+                return Ok(());
+            }
+        }
+    }
+}

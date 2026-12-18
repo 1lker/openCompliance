@@ -42,6 +42,7 @@ mod change_records;
 mod check_drafts;
 mod check_review;
 mod checks;
+mod clerk;
 mod cloudflare;
 mod confluence;
 mod connector_contract;

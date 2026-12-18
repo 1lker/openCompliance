@@ -21,6 +21,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) auth0: OptionalConfiguration,
     pub(super) tailscale: OptionalConfiguration,
     pub(super) sentinelone: OptionalConfiguration,
+    pub(super) clerk: OptionalConfiguration,
     pub(super) sentry: OptionalConfiguration,
     pub(super) notion: OptionalConfiguration,
     pub(super) confluence: OptionalConfiguration,
@@ -61,6 +62,7 @@ impl AsyncConnectorChecks {
             auth0: state,
             tailscale: state,
             sentinelone: state,
+            clerk: state,
             sentry: state,
             notion: state,
             confluence: state,
@@ -109,6 +111,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     auth0,
                     tailscale,
                     sentinelone,
+                    clerk,
                     sentry,
                     notion,
                     confluence,
@@ -192,6 +195,9 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::clerk(
+                        crate::clerk::Config::load(&runtime.policy, oidc,)
+                    ),
                     OptionalConfiguration::sentry(crate::sentry::Config::load(
                         &runtime.policy,
                         oidc,
@@ -275,6 +281,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     auth0,
                     tailscale,
                     sentinelone,
+                    clerk,
                     sentry,
                     notion,
                     confluence,
