@@ -719,6 +719,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("fleet", () => import("./screens/FleetScreen")),
   });
+  const personioRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.personio,
+    validateSearch: searchParams(),
+    ...screenOptions("personio", () => import("./screens/PersonioScreen")),
+  });
+  const auth0Route = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.auth0,
+    validateSearch: searchParams(),
+    ...screenOptions("auth0", () => import("./screens/Auth0Screen")),
+  });
   const tailscaleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tailscale,
@@ -1147,6 +1159,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       linearRoute,
       snykRoute,
       fleetRoute,
+      personioRoute,
+      auth0Route,
       tailscaleRoute,
       sentineloneRoute,
       sentryRoute,

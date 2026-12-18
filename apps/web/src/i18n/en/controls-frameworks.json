@@ -1707,6 +1707,8 @@
   "fleetServer": "Fleet server",
   "sentineloneConsole": "SentinelOne console",
   "tailscaleTailnet": "Tailscale tailnet",
+  "auth0Tenant": "Auth0 tenant",
+  "personioAccount": "Personio account",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

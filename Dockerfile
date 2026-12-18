@@ -53,6 +53,8 @@ COPY apps/api/crates/intune/Cargo.toml apps/api/crates/intune/
 COPY apps/api/crates/jamf-pro/Cargo.toml apps/api/crates/jamf-pro/
 COPY apps/api/crates/kandji/Cargo.toml apps/api/crates/kandji/
 COPY apps/api/crates/fleet/Cargo.toml apps/api/crates/fleet/
+COPY apps/api/crates/personio/Cargo.toml apps/api/crates/personio/
+COPY apps/api/crates/auth0/Cargo.toml apps/api/crates/auth0/
 COPY apps/api/crates/tailscale/Cargo.toml apps/api/crates/tailscale/
 COPY apps/api/crates/sentinelone/Cargo.toml apps/api/crates/sentinelone/
 COPY apps/api/crates/sentry/Cargo.toml apps/api/crates/sentry/
@@ -80,7 +82,7 @@ COPY apps/api/crates/parsers/Cargo.toml apps/api/crates/parsers/
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji fleet tailscale sentinelone sentry notion confluence zendesk azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr parsers; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji fleet personio auth0 tailscale sentinelone sentry notion confluence zendesk azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr parsers; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -96,7 +98,7 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-cloudflare -p open-compliance-netlify \
         -p open-compliance-heroku -p open-compliance-render \
         -p open-compliance-digitalocean -p open-compliance-mongodb-atlas \
-        -p open-compliance-intune -p open-compliance-jamf-pro -p open-compliance-kandji -p open-compliance-fleet -p open-compliance-tailscale -p open-compliance-sentinelone -p open-compliance-sentry -p open-compliance-notion -p open-compliance-confluence -p open-compliance-zendesk \
+        -p open-compliance-intune -p open-compliance-jamf-pro -p open-compliance-kandji -p open-compliance-fleet -p open-compliance-personio -p open-compliance-auth0 -p open-compliance-tailscale -p open-compliance-sentinelone -p open-compliance-sentry -p open-compliance-notion -p open-compliance-confluence -p open-compliance-zendesk \
         -p open-compliance-azure-devops -p open-compliance-bitbucket -p open-compliance-gitlab \
         -p open-compliance-crowdstrike-falcon -p open-compliance-microsoft-defender-endpoint \
         -p open-compliance-datadog -p open-compliance-knowbe4 \

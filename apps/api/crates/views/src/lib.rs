@@ -32,6 +32,7 @@ pub mod test_settings_routes;
 pub mod workspace_activity;
 
 use open_compliance_audit::{audit_engagement, vendors};
+use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
@@ -79,6 +80,7 @@ use open_compliance_notion::notion;
 use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
+use open_compliance_personio::personio;
 use open_compliance_qualys_vmdr::qualys_vmdr;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;

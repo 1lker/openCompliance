@@ -16,7 +16,7 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    azure, azure_devops, bamboohr, bitbucket, cloudflare,
+    auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, datadog, deel, digitalocean_connector, fleet,
@@ -25,8 +25,8 @@ use crate::{
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling, sentinelone,
-    snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
+    onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
+    sentinelone, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -166,6 +166,8 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::JamfPro => ScopeKind::Server,
         Provider::Kandji => ScopeKind::Tenant,
         Provider::Fleet => ScopeKind::Server,
+        Provider::Personio => ScopeKind::Company,
+        Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
@@ -214,6 +216,8 @@ pub(super) struct Configured {
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
     fleet_decided: BTreeSet<&'static str>,
+    personio_decided: BTreeSet<&'static str>,
+    auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
@@ -445,6 +449,32 @@ impl Configured {
             }
         }
         listed.push((Provider::Fleet, Listed::Only(fleet_scopes)));
+        let mut personio_scopes = BTreeSet::new();
+        let mut personio_decided = BTreeSet::new();
+        if let Some(config) = personio::routes::configured_for(&platforms.personio, workspace) {
+            personio_scopes.insert(config.scope_id().to_owned());
+            for rule in personio::rules::RULES {
+                if personio::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                    .await?
+                {
+                    personio_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Personio, Listed::Only(personio_scopes)));
+        let mut auth0_scopes = BTreeSet::new();
+        let mut auth0_decided = BTreeSet::new();
+        if let Some(config) = auth0::routes::configured_for(&platforms.auth0, workspace) {
+            auth0_scopes.insert(config.scope_id().to_owned());
+            for rule in auth0::rules::RULES {
+                if auth0::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                    .await?
+                {
+                    auth0_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Auth0, Listed::Only(auth0_scopes)));
         let mut tailscale_scopes = BTreeSet::new();
         let mut tailscale_decided = BTreeSet::new();
         if let Some(config) = tailscale::routes::configured_for(&platforms.tailscale, workspace) {
@@ -1083,6 +1113,8 @@ impl Configured {
             jamf_pro_decided,
             kandji_decided,
             fleet_decided,
+            personio_decided,
+            auth0_decided,
             tailscale_decided,
             sentinelone_decided,
             sentry_decided,
@@ -1143,6 +1175,8 @@ impl Configured {
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::Fleet => self.fleet_decided.contains(rule_id),
+            Provider::Personio => self.personio_decided.contains(rule_id),
+            Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),

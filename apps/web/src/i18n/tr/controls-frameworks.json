@@ -1707,6 +1707,8 @@
   "fleetServer": "Fleet sunucusu",
   "sentineloneConsole": "SentinelOne konsolu",
   "tailscaleTailnet": "Tailscale tailnet’i",
+  "auth0Tenant": "Auth0 kiracısı",
+  "personioAccount": "Personio hesabı",
   "sentryOrganization": "Sentry kuruluşu",
   "notionWorkspace": "Notion çalışma alanı",
   "confluenceSite": "Confluence sitesi",

@@ -198,6 +198,8 @@
     "fleet": "Sign in to view Fleet",
     "sentinelone": "Sign in to view SentinelOne",
     "tailscale": "Sign in to view Tailscale",
+    "auth0": "Sign in to view Auth0",
+    "personio": "Sign in to view Personio",
     "sentry": "Sign in to view Sentry",
     "notion": "Sign in to view Notion",
     "confluence": "Sign in to view Confluence",

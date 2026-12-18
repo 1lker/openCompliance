@@ -25,6 +25,7 @@ use crate::{
     oidc_routes::{self, ProviderSettings},
 };
 
+pub(crate) mod auth0;
 mod aws;
 pub(crate) mod azure;
 pub(crate) mod azure_devops;
@@ -60,6 +61,7 @@ mod oidc;
 pub(crate) mod okta;
 pub(crate) mod onepassword;
 pub(crate) mod pagerduty;
+pub(crate) mod personio;
 pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
@@ -137,6 +139,10 @@ pub(crate) enum ProbeId {
     KandjiWorkspace,
     FleetConnection,
     FleetWorkspace,
+    PersonioConnection,
+    PersonioWorkspace,
+    Auth0Connection,
+    Auth0Workspace,
     TailscaleConnection,
     TailscaleWorkspace,
     SentineloneConnection,
@@ -397,6 +403,8 @@ pub(crate) struct Target {
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) kandji: ConnectorSetup<Arc<crate::kandji::Config>, kandji::Issue>,
     pub(crate) fleet: ConnectorSetup<Arc<crate::fleet::Config>, fleet::Issue>,
+    pub(crate) personio: ConnectorSetup<Arc<crate::personio::Config>, personio::Issue>,
+    pub(crate) auth0: ConnectorSetup<Arc<crate::auth0::Config>, auth0::Issue>,
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
@@ -464,6 +472,8 @@ impl Target {
             jamf_pro: jamf_pro::load(policy, shared_oidc),
             kandji: kandji::load(policy, shared_oidc),
             fleet: fleet::load(policy, shared_oidc),
+            personio: personio::load(policy, shared_oidc),
+            auth0: auth0::load(policy, shared_oidc),
             tailscale: tailscale::load(policy, shared_oidc),
             sentinelone: sentinelone::load(policy, shared_oidc),
             sentry: sentry::load(policy, shared_oidc),
@@ -619,6 +629,8 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         jamf_pro,
         kandji,
         fleet,
+        personio,
+        auth0,
         tailscale,
         sentinelone,
         sentry,
@@ -637,6 +649,8 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         jamf_pro::probes(&target.jamf_pro, scope),
         kandji::probes(&target.kandji, scope),
         fleet::probes(&target.fleet, scope),
+        personio::probes(&target.personio, scope),
+        auth0::probes(&target.auth0, scope),
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
         sentry::probes(&target.sentry, scope),
@@ -656,6 +670,8 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(jamf_pro);
     probes.extend(kandji);
     probes.extend(fleet);
+    probes.extend(personio);
+    probes.extend(auth0);
     probes.extend(tailscale);
     probes.extend(sentinelone);
     probes.extend(sentry);

@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 80,
+  "version": 81,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1734,7 +1734,8 @@
         "bamboohr.roster-complete@1",
         "deel.roster-complete@1",
         "aws-identity-center-leavers-deactivated@1",
-        "snowflake.leavers-disabled@1"
+        "snowflake.leavers-disabled@1",
+        "personio.roster-complete@1"
       ],
       "mappings": [
         {
@@ -2920,7 +2921,8 @@
         "aws-bedrockagentcore-gateway-authorizer@1",
         "aws-codebuild-no-plaintext-aws-credentials@1",
         "snowflake.users-mfa-or-sso@1",
-        "tailscale.device-key-expiry-enabled@1"
+        "tailscale.device-key-expiry-enabled@1",
+        "auth0.mfa-required@1"
       ],
       "mappings": [
         {
