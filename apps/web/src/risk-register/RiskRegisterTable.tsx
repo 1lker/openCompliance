@@ -13,8 +13,8 @@ import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
-import { riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
-import type { Risk } from "./transport";
+import { riskRating, riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
+import type { Risk, RiskLevel } from "./transport";
 
 function ownerFact(risk: Risk): string {
   const name = risk.owner ? personName(risk.owner) : UNKNOWN_MEMBER_LABEL;
@@ -42,6 +42,7 @@ function riskFacts(risk: Risk, grouped: boolean) {
  */
 export default function RiskRegisterTable({
   groups,
+  onAddRating,
   selectAll,
   risks,
   rowMenu,
@@ -63,6 +64,7 @@ export default function RiskRegisterTable({
   /** Open comment threads by risk ID; a risk not listed has none. */
   openThreads?: ReadonlyMap<string, number>;
   groups: PageGroups<Risk>;
+  onAddRating?: (rating: RiskLevel, openerId: string) => void;
   selectAll?: SelectAllState;
   risks: readonly Risk[];
   rowMenu: (risk: Risk) => ReactNode;
@@ -149,6 +151,12 @@ export default function RiskRegisterTable({
     <GroupedRegister
       groups={groups}
       selectAll={selectAll}
+      groupAdd={onAddRating && ((row, label) => {
+        const rating = riskRating(row);
+        if (!rating) return undefined;
+        const id = `add-risk-${rating}`;
+        return { id, label: t("risks.addWithRating", { rating: label }), onClick: () => onAddRating(rating, id) };
+      })}
       groupLabel={(row) => riskRatingLabel(row) ?? t("risks.notAssessed")}
       kind="records"
       tableRef={tableRef}
