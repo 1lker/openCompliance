@@ -18,7 +18,7 @@ import {
   type ShellCommand,
 } from "../CommandMenu";
 import type { NavIcon } from "../../workspace-nav";
-import { shortcuts } from "../shortcuts";
+import { goShortcut, shortcuts } from "../shortcuts";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
 import { TopBarBackSlotContext, TopBarTrailSlotContext } from "./TopBarTrail";
@@ -170,7 +170,6 @@ export function WorkspaceShellFrame({
   }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
-  useCommandMenuShortcut(hasCommandMenu && !commandMenuOpen && !shortcutsOpen, openCommandMenu, openShortcuts);
   useEffect(() => {
     if (!hasCommandMenu) {
       setCommandMenuOpen(false);
@@ -187,6 +186,7 @@ export function WorkspaceShellFrame({
       ...(pinnedFooterNav ? [{ item: pinnedFooterNav, area: "" }] : []),
     ].map(({ item, area }) => ({
       id: `go:${item.key}`,
+      sequence: goShortcut(item.key),
       label: item.label,
       group: t("shell.goTo"),
       icon: item.icon,
@@ -217,6 +217,8 @@ export function WorkspaceShellFrame({
       run: openShortcuts,
     }];
   }, [t, openShortcuts, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+
+  useCommandMenuShortcut(hasCommandMenu && !commandMenuOpen && !shortcutsOpen, openCommandMenu, openShortcuts, allCommands);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     if (open) return;
@@ -355,7 +357,7 @@ export function WorkspaceShellFrame({
           </TopBarBackSlotContext>
         </div>
         {overlays}
-        {hasCommandMenu && <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
+        {hasCommandMenu && <ShortcutsDialog commands={allCommands} isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
         {hasCommandMenu && (
           <CommandMenu
             commands={allCommands}

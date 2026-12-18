@@ -248,6 +248,8 @@
     "about": "Hakkında",
     "signOut": "Çıkış yap",
     "keyboardShortcuts": "Klavye kısayolları",
+    "shortcutTab": "Sayfa sekmesini değiştir",
+    "shortcutSequence": "Önce {{first}}, ardından {{next}}",
     "shortcutSearch": "Arama",
     "shortcutLists": "Listeler",
     "shortcutPreview": "Önizleme",
