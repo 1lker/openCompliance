@@ -832,6 +832,7 @@
     "validation": "{{name}} doğrulaması",
     "installationChecked": "Henüz kod deposu seçilmediği için uygulama kurulumu kontrol edildi. Tabloda alınan yanıt gösteriliyor.",
     "needs": "Gerekli izinler: {{permissions}}",
+    "exampleReadOnly": "{{name}} örnek bir hesap kullanıyor. Yalnızca gerçek bir hesabı devre dışı bırakabilir veya bağlantısını kesebilirsiniz.",
     "couldNotBeTurnedOff": "{{name}} devre dışı bırakılamadı.",
     "jumpCloudReconnected": "JumpCloud yeniden bağlandı. API anahtarını şifrelemek ve çalıştırmaları sürdürmek için JumpCloud sayfasından bağlantıyı tekrar kurun.",
     "isConnectedAgain": "{{name}} yeniden bağlandı.",

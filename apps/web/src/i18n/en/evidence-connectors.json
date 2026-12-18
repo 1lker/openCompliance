@@ -832,6 +832,7 @@
     "validation": "{{name}} validation",
     "installationChecked": "No repository is selected yet, so the App's installation was checked instead. The table shows what it answered.",
     "needs": "Needs {{permissions}}",
+    "exampleReadOnly": "{{name}} uses an example account. You can only turn off or disconnect a real account.",
     "couldNotBeTurnedOff": "{{name}} could not be turned off.",
     "jumpCloudReconnected": "JumpCloud reconnected. Connect it again on the JumpCloud page to seal the API key and resume runs.",
     "isConnectedAgain": "{{name}} is connected again.",
