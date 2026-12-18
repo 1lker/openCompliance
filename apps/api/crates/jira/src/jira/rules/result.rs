@@ -17,6 +17,7 @@ use super::{
         JudgedInputs, Parameters, RemoteLinksFetch, SourceError, TicketResult, TicketStanding,
     },
 };
+use crate::connector_contract::{CoverageState, FailingResource, portable};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Observation, Outcome as ContractOutcome, Target,
@@ -25,8 +26,8 @@ use crate::{
     limits,
     test_settings::{self, Settings},
     ticketing_approval::{
-        self, ApprovalDomain, OverlapCoverageMode, format_actor, rebuilt_coverage, truncate_chars,
-        when, window_from_days,
+        ApprovalDomain, OverlapCoverageMode, fit_portable_observations, format_actor,
+        rebuilt_coverage, truncate_chars, when, window_from_days,
     },
 };
 
@@ -317,6 +318,27 @@ fn build_summary_detail(spec: &ResultBuildSpec<'_>) -> String {
     }
 }
 
+fn failing_issues(assessment: &Assessment) -> Option<Vec<FailingResource>> {
+    if assessment.coverage != CoverageState::Complete
+        || assessment.tickets.iter().any(|t| t.standing.is_undecided())
+    {
+        return None;
+    }
+    assessment
+        .tickets
+        .iter()
+        .filter(|ticket| ticket.standing.is_failure())
+        .map(|ticket| {
+            let id = &ticket.issue_id;
+            // The client substitutes the issue key when Jira omits the numeric ID.
+            if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            Some(FailingResource::new(format!("issue/{id}"), &ticket.key))
+        })
+        .collect()
+}
+
 fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
     let finished_at = spec.inputs.observed_at;
     let window_from = window_from_days(finished_at, spec.lookback_days);
@@ -500,7 +522,7 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
     };
 
     let coverage = rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons);
-    ticketing_approval::fit_portable_observations(spec.target.workspace, listed.len(), |kept| {
+    let result = fit_portable_observations(spec.target.workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         if domain == ApprovalDomain::Change
             && !assessment.tickets_retrospectively_approved.is_empty()
@@ -583,7 +605,11 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
         .with_settings(spec.settings.clone())
         .with_blocking_settings(blocking_settings.iter().cloned())
         .with_overlapping_settings(overlapping_settings.iter().cloned())
-    })
+    });
+    portable::without_unfit_resources(
+        spec.target.workspace,
+        result.with_failing_resources(failing_issues(assessment)),
+    )
 }
 
 /// Builds the portable [`CheckResult`] for `jira.change-and-access-approvals@2` using pre-computed
