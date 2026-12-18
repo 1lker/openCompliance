@@ -2,7 +2,7 @@
 
 Open Compliance can draft policy text and security questionnaire answers with an AI model. It is off until a workspace administrator turns it on, and it has no built-in provider: you bring the endpoint, the model and the key. Use a hosted provider or a model you run yourself.
 
-A draft is a suggestion. Nothing is saved until a person reads it and chooses **Use draft**, and the text can still be edited afterwards.
+A draft is a suggestion. A policy or answer draft is not saved until a person reads it and chooses **Use draft**, and the text can still be edited afterwards. A check follow-up draft is saved on the check as a pending draft, and nothing is sent to anyone until an operator approves it.
 
 ## Turn it on
 
@@ -35,7 +35,7 @@ Members who manage the program see the actions below once drafting is on. Other 
 |---|---|---|
 | **Policies**, new policy from a template | **Draft with AI** | The chosen template and up to 16 in-scope entries of the workspace's scope (entities, products, systems, locations, data) |
 | A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries |
-| A check that reports insufficient evidence | **Draft follow-up request** | That check's title, rule, result and the sources it read |
+| A check that reports insufficient evidence | **Draft a follow-up request** | That check's title, description, repository, rule, result, time and the sources it read, with each source's detail text |
 
 Each draft lists its **Sources**: the records it was written from. If no record matches a question, no draft is made.
 
@@ -45,14 +45,14 @@ A policy draft keeps the template's headings, requirements and bracketed placeho
 
 - Only the records listed above, and only when a member presses the action. Nothing is sent in the background.
 - The request goes from your server straight to the base URL you configured. Open Compliance operates no AI service and receives none of it.
-- Evidence documents, findings, people records and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it.
-- Prompts and drafts are not stored. A draft exists only in the member's browser until they use it.
+- Evidence documents, findings, the people register and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it; a source's detail text can name an account or a person the check observed.
+- Prompts are not stored. A policy or answer draft exists only in the member's browser until they use it. A check follow-up draft is stored on its check with the model's name and the sources it cites.
 
 Your provider's own terms decide what it keeps. Check them, or use a model you host.
 
 ## What is recorded
 
-**Activity** records who viewed or saved the drafting settings, who tested the connection and who requested a policy draft or an answer. The entries hold no prompt, draft or key. The API never returns the key after it is saved.
+**Activity** records who viewed or saved the drafting settings, who tested the connection and who requested a policy draft or an answer, also when the request failed. A check follow-up is recorded when its draft is created, not when a request to the model fails. The entries hold no prompt, draft or key. The API never returns the key after it is saved.
 
 ## Check follow-ups and the server setting
 

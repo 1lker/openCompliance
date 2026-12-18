@@ -1681,7 +1681,7 @@
     "retry": "Tekrar dene",
     "drafting": "Takip talebi taslağı oluşturma",
     "consequence": "Takip talepleri için otomatik taslak oluşturulamıyor. Kurulum tamamlanana kadar talepleri kendiniz yazın.",
-    "operatorAdvice": "Open Compliance sunucusunun yöneticisi, sunucu yapılandırmasında takip talebi taslaklarını etkinleştirip sunucuyu yeniden başlatır.",
+    "operatorAdvice": "Bir çalışma alanı yöneticisi, takip talebi taslaklarını Ayarlar'daki yapay zekâ taslakları bölümünden açar.",
     "instructions": "Bu kontrolde eksik olan kanıtı istemek için bir taslak oluşturun. Onaylamadan önce taslağı ve atıfta bulunduğu kaynakları inceleyin.",
     "saveFailed": "Karar kaydedilemedi. Tekrar deneyin.",
     "outdated": "Siz açtıktan sonra taslak veya kontrol değişti. Güncel taslağı görmek için paneli kapatın.",

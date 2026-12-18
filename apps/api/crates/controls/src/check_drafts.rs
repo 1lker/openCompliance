@@ -42,6 +42,8 @@ citing the id of every source the request relies on.";
 
 type DraftResult<T> = Result<T, AppError>;
 
+const WORKSPACE_MODEL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(175);
+
 #[derive(Deserialize)]
 struct ModelDraft {
     request: String,
@@ -328,14 +330,17 @@ async fn model<'a>(
     member: &Member,
     provider: Option<&'a Extension<Provider>>,
 ) -> DraftResult<Option<Model<'a>>> {
-    if let Some(Extension(provider)) = provider {
-        return Ok(Some(Model::Server(provider)));
+    match provider {
+        // An operator who named a model the server cannot use meant to choose it for every
+        // workspace: drafting stays off instead of moving to a workspace's own endpoint.
+        Some(Extension(Provider::Misconfigured)) => Ok(None),
+        Some(Extension(provider)) => Ok(Some(Model::Server(provider))),
+        None => Ok(
+            ai_drafting::workspace_model(tx, state, &member.workspace_id)
+                .await?
+                .map(Model::Workspace),
+        ),
     }
-    Ok(
-        ai_drafting::workspace_model(&mut **tx, state, &member.workspace_id)
-            .await?
-            .map(Model::Workspace),
-    )
 }
 
 impl Model<'_> {
@@ -345,14 +350,17 @@ impl Model<'_> {
                 .complete(system, prompt)
                 .await
                 .map_err(provider_error),
-            Self::Workspace(model) => model
-                .complete(system, prompt)
-                .await
-                .map(|content| provider::Completion {
-                    model: model.name().to_owned(),
-                    content,
-                })
-                .map_err(|_| unusable_draft()),
+            Self::Workspace(model) => {
+                // Answer as a timeout just before the transport's own limit turns it into a failure.
+                tokio::time::timeout(WORKSPACE_MODEL_TIMEOUT, model.complete(system, prompt))
+                    .await
+                    .map_err(|_| AppError::gateway_timeout(ErrorCode::DraftingTimedOut))?
+                    .map(|content| provider::Completion {
+                        model: model.name().to_owned(),
+                        content,
+                    })
+                    .map_err(|_| unusable_draft())
+            }
         }
     }
 }
