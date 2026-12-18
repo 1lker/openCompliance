@@ -7,9 +7,14 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { connectorSettingsKey, readAgainAfterConnectorReload, saveConnectorSettings } from "../connectors/connectorSettings";
+import {
+  connectorSettingsKey,
+  connectorSettingsQueryOptions,
+  readAgainAfterConnectorReload,
+  saveConnectorSettings,
+} from "../connectors/connectorSettings";
 import { connectorText } from "../connectors/connectorText";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode } from "../shared/apiError";
@@ -63,12 +68,21 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
   const { copy, isCopied } = useClipboard({ announce: t("providers.github.copiedPrivateKey") });
   const queryClient = useQueryClient();
   const toast = useActionToast();
+  // The same access the page's Connect form reads the GitHub settings with, so the saved values show there.
   const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
+  const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
   const connect = useMutation({
-    mutationFn: () => saveConnectorSettings(access, "github", [
-      { key: "OPEN_COMPLIANCE_GITHUB_APP_ID", value: app.appId },
-      { key: "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE", value: app.privateKey },
-    ]),
+    mutationFn: async () => {
+      const current = settings.data ?? await queryClient.fetchQuery(connectorSettingsQueryOptions(access, "github"));
+      // An installation ID saved for an earlier App belongs to that App: the new one is entered after installing it.
+      const staleInstallation = current.fields.some((field) =>
+        field.key === "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID" && field.source === "app");
+      return saveConnectorSettings(access, "github", [
+        { key: "OPEN_COMPLIANCE_GITHUB_APP_ID", value: app.appId },
+        { key: "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE", value: app.privateKey },
+        ...(staleInstallation ? [{ key: "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID", value: null }] : []),
+      ]);
+    },
     onSuccess: (next) => {
       setSaved(true);
       queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
