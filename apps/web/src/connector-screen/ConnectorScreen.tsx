@@ -50,7 +50,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import ConnectorScreenNotice, { type DataFailure } from "./ConnectorScreenNotice";
+import ConnectorScreenNotice, { hasPressingNotice, type DataFailure } from "./ConnectorScreenNotice";
 import {
   loadConnection,
   saveSchedule as postSchedule,
@@ -628,6 +628,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   );
 
   const { Details } = definition;
+  const advisory = definition.advisory?.(connection) ?? null;
+  const displacedAdvisory = advisory && typeof advisory.description === "string"
+    && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
   return (
     <Page
       type="connection"
@@ -638,7 +641,10 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       facts={facts}
       overlays={overlays}
     >
-      <Region title={t("connections.tests")} meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}>
+      <Region
+        title={t("connections.tests")}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
+      >
         <TestsTable label={label} rows={testRows} running={running} />
       </Region>
       {Details && <Details connection={connection} run={run && !run.failure ? run : null} />}
@@ -647,7 +653,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           label={label}
           grants={grants}
           noun={definition.access.noun}
-          description={definition.access.connectedDescription}
+          description={displacedAdvisory ?? definition.access.connectedDescription}
         />
       )}
     </Page>

@@ -42,6 +42,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
   revoked?: readonly [title: string, description: string];
   secretSetting: string;
   advisory?: (connection: C) => RunFailureText | null;
+  testsMeta?: (count: number) => string;
 }): ConnectorScreenDefinition<C> {
   const text = (key: string) => connectorText(`providers.${key}`);
   const pair = ([title, description]: readonly [string, string]): RunFailureText => ({
@@ -80,6 +81,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
     failures: { token_unreadable: pair(options.tokenUnreadable), token_refused: pair(options.tokenRefused) },
     revoked: options.revoked && pair(options.revoked),
     advisory: options.advisory,
+    testsMeta: options.testsMeta,
     secretSetting: options.secretSetting,
     parameterNames: {},
     unsetParameterAdvice: "",

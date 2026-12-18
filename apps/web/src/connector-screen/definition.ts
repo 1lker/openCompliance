@@ -79,7 +79,12 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   unsetParameterAdvice: string;
   /** What a refused credential means when the server recorded no reason and the latest run did not fail on it. */
   revoked?: RunFailureText;
-  /** A standing caution about the connection itself, shown when nothing more pressing is; null when there is none. */
+  /** What the Tests heading says beside it while no run is in progress, `11 tests`. */
+  testsMeta?: (count: number) => string;
+  /**
+   * A standing caution about the connection itself: the page's notice when nothing more pressing is, and otherwise
+   * the Access region's description, so it never leaves the page. Null when there is none.
+   */
   advisory?: (connection: C) => RunFailureText | null;
   /** The regions under Tests that show what the latest run read; omitted when the tests are all the connector records. */
   Details?: (props: { connection: C; run: NonNullable<C["latestRun"]> | null }) => ReactNode;

@@ -1,3 +1,4 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import type { components } from "../generated/schema";
 import { tokenChecksScreen } from "./tokenChecks";
 
@@ -25,4 +26,5 @@ export const supabaseScreen = tokenChecksScreen<components["schemas"]["SupabaseC
   tokenUnreadable: ["supabase.theScopedPersonalAccessTokenCouldNotBe", "supabase.nothingWasReadCheckThatOPENCOMPLIANCESUPABASE"],
   tokenRefused: ["supabase.supabaseRefusedTheScopedPersonalAccessToken", "supabase.nothingWasReadTheTokenMayHaveExpired2"],
   secretSetting: "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+  testsMeta: (count) => connectorText("providers.common.tests2", { v0: connectorCount(count) }),
 });
