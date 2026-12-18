@@ -5780,6 +5780,8 @@
       "membersWhoSignInThroughSSOThenCount": "この場合、SSOでサインインするメンバーは2要素認証を使用していると見なします。",
       "mostOwnersAndAdmins": "オーナーと管理者の上限人数",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Complianceはメンバー一覧のみを読み取り、Slackには何も書き込みません。",
+      "noSSOInThisWorkspace": "このSlackワークスペースではSSOを使用していない",
+      "noSSOThenTwoFactorOffFails": "この場合、2要素認証がオフのメンバーは2要素認証のテストに不合格となります。確認がない場合、SlackはSSOでサインインしているかを示せず、テストは未判定のままです。",
       "ourIdentityProviderEnforcesMFA": "利用中のIDプロバイダーでMFAを必須にしている",
       "ownersAndAdminsUseTwoFactorAuthentication": "オーナーと管理者が2要素認証を使用している",
       "ownersAndAdminsWithinTheLimit": "オーナーと管理者の人数が上限以内である",
