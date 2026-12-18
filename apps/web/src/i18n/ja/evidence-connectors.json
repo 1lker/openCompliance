@@ -816,7 +816,6 @@
     "turnedOffItsTestsStopRunning": "{{name}}を無効にしました。テストの実行を停止します。",
     "connect": "{{name}}に接続",
     "saveAndConnect": "保存して接続",
-    "settingsCouldNotBeRead": "{{name}}の設定を読み取れませんでした。",
     "turnOn": "{{name}}を有効にする",
     "isTurnedOff": "{{name}}は無効です",
     "itsTestsDoNotRunEvenIf": "サーバーで設定されていてもテストは実行されません。接続するには有効にしてください。",

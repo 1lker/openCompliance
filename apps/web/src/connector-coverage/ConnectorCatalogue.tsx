@@ -9,7 +9,6 @@ import { connectorRowHealth } from "../connectors/connectionState";
 import {
   canOpenProviderSetup, CONNECTOR_CATEGORY_LABELS, CONNECTOR_CATEGORY_ORDER, providerDisplay, type ConnectorCategory,
 } from "../connectors/providerDisplay";
-import { connectsFromRow, type RowConnectProvider } from "../connectors/sections";
 import { reconnectsOnOwnScreen, type Connector, type ConnectorProvider } from "../connectors/transport";
 import type { ConnectorRow } from "../connectors/useConnectorRows";
 import { CatalogueCard, EmptyState, InlineRow, Region, TileGrid } from "../ui/layout";
@@ -62,18 +61,14 @@ type Props = {
   query: string;
   category?: ConnectorCategory;
   onFilter: (query: string, category?: ConnectorCategory) => void;
-  onConnect: (provider: RowConnectProvider) => void;
   onReconnect: (connector: Connector) => void;
 };
 
-function connectAction(row: ConnectorRow, { onConnect, onReconnect }: Props) {
+function connectAction(row: ConnectorRow, { onReconnect }: Props) {
   const { provider } = row;
   const { label, setup } = providerDisplay[provider];
   if (row.kind === "inventory" && row.connector.collection === "disconnected" && !reconnectsOnOwnScreen(provider)) {
     return <Button variant="secondary" label={connectorText("connectors.reconnect")} aria-label={connectorText("connectors.reconnectDetail", { name: label })} onClick={() => onReconnect(row.connector)} />;
-  }
-  if (connectsFromRow(provider)) {
-    return <Button variant="secondary" label={connectorText("connectors.connectDetail")} aria-label={connectorText("connectors.connect", { name: label })} onClick={() => onConnect(provider)} />;
   }
   if (!setup.href) return null;
   return <Button variant="secondary" label={connectorText("connectors.connectDetail")} aria-label={connectorText("connectors.connect", { name: label })} href={setup.href} />;
@@ -87,7 +82,7 @@ export function ConnectorCatalogue(props: Props) {
   const matches = props.rows.filter((row) => {
     if (connectorRowHealth(row) !== "not_configured") return false;
     const { provider } = row;
-    if (!connectsFromRow(provider) && !canOpenProviderSetup(props.access, provider)) return false;
+    if (!canOpenProviderSetup(props.access, provider)) return false;
     const display = providerDisplay[provider];
     if (category && display.category !== category) return false;
     return !needle || [

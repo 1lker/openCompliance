@@ -26,7 +26,6 @@ import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
 import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
-import { connectsFromRow, type RowConnectProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -464,7 +463,7 @@ export default function ConnectorTable({
   onInspectCoverage,
   onAction,
   onTurnOff,
-  onConnect,
+  offersConnect = false,
   canOpenPage,
   emptyState,
 }: {
@@ -481,8 +480,8 @@ export default function ConnectorTable({
   onAction: (connector: Connector, action: ConnectorAction) => void;
   /** Turns a connected connector off, from its row's "⋯"; absent where the viewer cannot. */
   onTurnOff?: (provider: ConnectorProvider) => void;
-  /** Opens the Connect form of a row-connect connector the server has not connected, from its row's "⋯". */
-  onConnect?: (provider: RowConnectProvider) => void;
+  /** A not-connected row's "⋯" offers Connect, a link to the connector's page; false where the viewer cannot connect. */
+  offersConnect?: boolean;
   /** Whether the viewer may open a connector's own page, where it is connected or its connection finished. */
   canOpenPage?: (provider: ConnectorProvider) => boolean;
   emptyState?: ReactNode;
@@ -504,12 +503,8 @@ export default function ConnectorTable({
       ? pageItem(row.provider, t("connectors.openToFinish"))
       : [];
     const own = finish.length > 0 && actions.length > 0 ? [...finish, { type: "divider" as const }, ...actions] : [...finish, ...actions];
-    // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
-    if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
-      const provider = row.provider;
-      return [{ label: t("connectors.connectDetail"), onClick: () => onConnect(provider) }];
-    }
-    if (onConnect && row.kind === "not_enabled") {
+    // Every connector is connected on its own page, where its steps, tests and state are.
+    if (offersConnect && row.kind === "not_enabled") {
       return pageItem(row.provider, t("connectors.connectDetail"));
     }
     // A row still reading its state offers nothing yet.

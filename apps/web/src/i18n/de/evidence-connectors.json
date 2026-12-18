@@ -816,7 +816,6 @@
     "turnedOffItsTestsStopRunning": "{{name}} deaktiviert. Die zugehörigen Tests werden nicht mehr ausgeführt.",
     "connect": "{{name}} verbinden",
     "saveAndConnect": "Speichern und verbinden",
-    "settingsCouldNotBeRead": "Einstellungen für {{name}} konnten nicht gelesen werden.",
     "turnOn": "{{name}} aktivieren",
     "isTurnedOff": "{{name}} ist deaktiviert",
     "itsTestsDoNotRunEvenIf": "Auch bei serverseitiger Einrichtung werden keine Tests ausgeführt. Aktivieren Sie den Konnektor, um die Verbindung herzustellen.",

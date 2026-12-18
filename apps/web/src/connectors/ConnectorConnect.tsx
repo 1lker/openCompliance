@@ -27,7 +27,6 @@ import {
   type ConnectorSettingField,
   type ConnectorSettings,
 } from "./connectorSettings";
-import { ConnectorSetupSteps, hasSetupSteps } from "./ConnectorSetupSteps";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
@@ -135,21 +134,8 @@ function missingOf(fields: readonly ConnectorSettingField[], draft: Draft): Conn
  * again. A secret is never sent back to the browser; the form says only that one is saved. The connector can also be
  * turned off here, which keeps it off even when the server's environment sets it up.
  */
-export function ConnectorConnect({
-  provider,
-  access,
-  onClose,
-}: {
-  provider: ConnectorProvider;
-  access: WorkspaceAccess;
-  /**
-   * Given, only the form drawer shows, open from the start, and closing or saving it calls this: the Connect of a
-   * row-connect connector, opened from its row on Connectors.
-   */
-  onClose?: () => void;
-}) {
+export function ConnectorConnect({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
   const { t, i18n } = useTranslation("evidence-connectors");
-  const asDrawer = onClose !== undefined;
   const label = providerDisplay[provider].label;
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -158,27 +144,19 @@ export function ConnectorConnect({
   const server = useQuery({ ...serverSetupQueryOptions(access), enabled: redirectPath !== null });
   // The server's own origin is the one it sends to the provider; until it is read, nothing is shown rather than a guess.
   const redirectAddress = redirectPath !== null && server.data ? server.data.origin + redirectPath : undefined;
-  const [isOpen, setIsOpenState] = useState(asDrawer);
+  const [isOpen, setIsOpenState] = useState(false);
   // A save waits for the server to load its connectors again; by then the drawer may have been closed.
-  const openNow = useRef(asDrawer);
+  const openNow = useRef(false);
   // The wait stops when the page goes away.
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
   const [draft, setDraft] = useState<Draft>({});
-  const [drafted, setDrafted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
-  // Opened from a row, the drawer starts from what the server holds once it has read it.
-  useEffect(() => {
-    if (!asDrawer || drafted || settings.status !== "success") return;
-    setDraft(draftOf(settings.data.fields));
-    setDrafted(true);
-  }, [asDrawer, drafted, settings.status, settings.data]);
 
   function setIsOpen(next: boolean) {
     openNow.current = next;
     setIsOpenState(next);
-    if (!next) onClose?.();
   }
 
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
@@ -201,9 +179,8 @@ export function ConnectorConnect({
       // Only a read after the server loaded its connectors again says whether it took these settings.
       if (reloaded && next.refusal) {
         const reason = `${t("connectors.theServerCouldNotStart", { name: label })}: ${refusalText(next.refusal, next.fields)}`;
-        // Opened from a row, the drawer shows the refusal in its own banner; on the page, that banner is behind it.
         if (!openNow.current) toast.failed(reason);
-        else if (!asDrawer) setError(reason);
+        else setError(reason);
         return;
       }
       setIsOpen(false);
@@ -221,24 +198,7 @@ export function ConnectorConnect({
     onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
   });
 
-  if (settings.status !== "success") {
-    if (!asDrawer) return null;
-    return (
-      <FormDrawer
-        isOpen
-        title={t("connectors.connect", { name: label })}
-        submitLabel={t("connectors.saveAndConnect")}
-        isSubmitting={false}
-        isSubmitDisabled
-        isDirty={false}
-        error={settings.status === "error" ? t("connectors.settingsCouldNotBeRead", { name: label }) : undefined}
-        onSubmit={() => undefined}
-        onClose={() => setIsOpen(false)}
-      >
-        {null}
-      </FormDrawer>
-    );
-  }
+  if (settings.status !== "success") return null;
   const current = settings.data;
 
   function open() {
@@ -262,27 +222,6 @@ export function ConnectorConnect({
     }
     setError("");
     save.mutate(changes);
-  }
-
-  if (current.turnedOff && asDrawer) {
-    return (
-      <FormDrawer
-        isOpen={isOpen}
-        title={t("connectors.connect", { name: label })}
-        submitLabel={t("connectors.turnOn", { name: label })}
-        isSubmitting={turn.isPending}
-        isDirty={false}
-        onSubmit={() => turn.mutate(true)}
-        onClose={() => setIsOpen(false)}
-      >
-        <Banner
-          status="info"
-          role="status"
-          title={t("connectors.isTurnedOff", { name: label })}
-          description={t("connectors.itsTestsDoNotRunEvenIf")}
-        />
-      </FormDrawer>
-    );
   }
 
   if (current.turnedOff) {
@@ -329,7 +268,6 @@ export function ConnectorConnect({
       <FormDrawer
         isOpen={isOpen}
         title={t("connectors.connect", { name: label })}
-        size={asDrawer && hasSetupSteps(provider) ? "wide" : "default"}
         submitLabel={t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
@@ -337,9 +275,6 @@ export function ConnectorConnect({
         onSubmit={submit}
         onClose={() => setIsOpen(false)}
       >
-        {asDrawer && problems}
-        {/* Opened from a Connectors list row, the drawer is all a person sees, so it carries the page's steps. */}
-        {asDrawer && <ConnectorSetupSteps provider={provider} inDrawer />}
         {redirectAddress && (
           // The provider sends people back only to an address registered with it, so the address is here, where the
           // client ID and secret it belongs to are entered.
@@ -379,8 +314,6 @@ export function ConnectorConnect({
         </FormSection>
       </FormDrawer>
   );
-
-  if (asDrawer) return drawer;
 
   return (
     <ContentStack>
