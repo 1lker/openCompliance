@@ -21,12 +21,12 @@ export type RiskList = "open" | "closed";
 export type OpenRiskStatusFilter = Exclude<RiskStatusFilter, "open" | "closed">;
 export type NonDefaultRiskSort = Exclude<RiskSort, "newest">;
 
+const display = listDisplay("rating", ["rating", "owner", "treatment", "threads"]);
+
 /**
  * The owner, treatment, status, rating and order that narrow the register list, kept in the URL beside its page
  * (`owner`, `treatment`, `status`, `rating`, `sort`; DESIGN.md 1.4). The status belongs to the Open list only.
  */
-const display = listDisplay("rating", ["rating", "owner", "treatment", "threads"]);
-
 export interface RiskFacets extends ListDisplay {
   owner?: string;
   treatment?: RiskTreatmentFilter;

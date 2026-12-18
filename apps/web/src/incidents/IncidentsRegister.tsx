@@ -704,8 +704,8 @@ function IncidentsList({
         properties: {
           reference: t("reference"),
           owner: t("owner"),
-          severity: t("severity"),
-          type: t("exerciseProperty"),
+          ...(!route.grouped ? { severity: t("severity") } : {}),
+          ...(isExercises ? { type: t("exerciseProperty") } : {}),
           end: t("endProperty"),
         },
         onDisplayChange: (display) => updateRoute(display, { replace: true, settled: true }),

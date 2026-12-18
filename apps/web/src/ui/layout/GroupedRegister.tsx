@@ -6,7 +6,7 @@ import type { SelectAllState } from "./useBulkSelection";
 
 export type PageGroups<T> = {
   sections: { key: string; rows: T[]; open: boolean }[];
-  visible: readonly T[];
+  visible: T[];
   toggle: (key: string, open: boolean) => void;
 };
 
@@ -27,7 +27,7 @@ export function usePageGroups<T>(rows: readonly T[], keyOf: ((row: T) => string)
   }, [rows, keyOf, folded]);
   const visible = useMemo(() => sections.length
     ? sections.flatMap((section) => section.open ? section.rows : [])
-    : rows, [sections, rows]);
+    : [...rows], [sections, rows]);
   return {
     sections,
     visible,

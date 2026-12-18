@@ -952,18 +952,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             risks={items}
             groups={groups}
             selectAll={tablePlugins ? {
-              value: groups.visible.every((row) => selectedKeys.has(row.id))
-                || (groups.visible.some((row) => selectedKeys.has(row.id)) ? "indeterminate" : false),
+              value: selectionConfig.getIsIndeterminate?.() ? "indeterminate" : selectionConfig.getIsAllSelected(),
               isDisabled: false,
-              toggle: () => setSelectedKeys((previous) => {
-                const next = new Set(previous);
-                const all = groups.visible.every((row) => previous.has(row.id));
-                for (const row of groups.visible) {
-                  if (all) next.delete(row.id);
-                  else next.add(row.id);
-                }
-                return next;
-              }),
+              toggle: () => selectionConfig.onSelectAll({ isAllSelected: !selectionConfig.getIsAllSelected() }),
             } : undefined}
             currentId={route.peekId}
             onOpenPeek={openPeek}

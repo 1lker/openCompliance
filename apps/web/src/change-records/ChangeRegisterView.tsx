@@ -583,9 +583,9 @@ export default function ChangeRegisterView({
         pageOnly: true,
         properties: {
           number: t("changeNumber"),
-          type: t("changes.type"),
+          ...(!route.grouped ? { type: t("changes.type") } : {}),
           requester: t("changes.requester"),
-          schedule: t("changes.schedule"),
+          schedule: t("changeSchedule"),
         },
         onDisplayChange: (display) => onNavigateSearch(buildChangeRegisterSearch({ ...route, ...display }), { replace: true, settled: true }),
       }}

@@ -225,7 +225,7 @@ export function VendorList({
         pageOnly: true,
         properties: {
           owner: tVendor("owner"),
-          tier: tVendor("tier"),
+          ...(!route.grouped ? { tier: tVendor("tier") } : {}),
           review: tVendor("nextReview"),
           certificate: tVendor("certificate"),
           signals: tVendor("signalProperty"),

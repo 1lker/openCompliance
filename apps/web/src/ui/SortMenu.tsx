@@ -14,6 +14,7 @@ type DisplayOptions = {
   display: ListDisplay;
   groupLabel: string;
   pageOnly?: boolean;
+  groupingUnavailable?: boolean;
   properties: Record<string, string>;
   onDisplayChange: (display: ListDisplay) => void;
 };
@@ -47,11 +48,12 @@ export function SortMenu<V extends string>({
               <span aria-hidden="true">{grouping}</span>
               <Selector
                 label={grouping}
+                isDisabled={settings.groupingUnavailable}
                 isLabelHidden
                 variant="ghost"
                 options={[{ value: "none", label: t("noGrouping") }, { value: "group", label: settings.groupLabel }]}
-                value={settings.display.grouped ? "group" : "none"}
-                onChange={(next) => settings.onDisplayChange({ ...settings.display, grouped: next === "group" })}
+                value={!settings.groupingUnavailable && settings.display.grouped ? "group" : "none"}
+                onChange={(next) => settings.onDisplayChange({ hidden: settings.display.hidden, grouped: next === "group" })}
               />
             </div>
           )}
@@ -82,7 +84,7 @@ export function SortMenu<V extends string>({
                     const next = new Set(hidden);
                     if (pressed) next.delete(key);
                     else next.add(key);
-                    settings.onDisplayChange({ ...settings.display, hidden: [...next].join(",") || undefined });
+                    settings.onDisplayChange({ grouped: settings.display.grouped, hidden: [...next].join(",") || undefined });
                   }}
                 />
               ))}

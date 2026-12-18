@@ -13,9 +13,9 @@ export type ControlsPeek =
   | { kind: "valid"; id: string }
   | { kind: "invalid" };
 
-/** Full URL-backed state of the Controls register: search, filters, sort, page, and open peek. */
 const display = listDisplay("health", ["references", "owner", "review", "threads"], true);
 
+/** Full URL-backed state of the Controls register: search, filters, sort, page, and open peek. */
 export type ControlsRegisterRoute = ListDisplay & {
   q: string;
   framework?: string;

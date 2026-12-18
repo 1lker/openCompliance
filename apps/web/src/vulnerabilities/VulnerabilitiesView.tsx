@@ -405,7 +405,7 @@ export default function VulnerabilitiesView({
   };
 
   const goToFirstPage = () => {
-    navigateRoute({ ...route, filters: route.filters, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, before: null, page: 1, peekId: null }, true);
   };
 
   const openPeek = (id: string) => {
@@ -422,19 +422,19 @@ export default function VulnerabilitiesView({
 
   const getPageHref = (targetPage: number): string => {
     if (targetPage <= 1) {
-      return vulnerabilityRegisterHref({ ...route, filters: route.filters, before: null, page: 1, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: null, page: 1, peekId: null });
     }
     if (sort) {
-      return vulnerabilityRegisterHref({ ...route, filters: route.filters, before: null, page: targetPage, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: null, page: targetPage, peekId: null });
     }
     if (targetPage > route.page && nextBefore) {
-      return vulnerabilityRegisterHref({ ...route, filters: route.filters, before: nextBefore, page: targetPage, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: nextBefore, page: targetPage, peekId: null });
     }
     const knownCursor = pageCursorsRef.current.byPage.get(targetPage) ?? null;
     if (knownCursor) {
-      return vulnerabilityRegisterHref({ ...route, filters: route.filters, before: knownCursor, page: targetPage, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: knownCursor, page: targetPage, peekId: null });
     }
-    return vulnerabilityRegisterHref({ ...route, filters: route.filters, before: null, page: 1, peekId: null });
+    return vulnerabilityRegisterHref({ ...route, before: null, page: 1, peekId: null });
   };
 
   const peekIndex = route.peekId ? shownRows.findIndex((item) => item.id === route.peekId) : -1;
@@ -730,6 +730,7 @@ export default function VulnerabilitiesView({
       settings={{
         display: route,
         groupLabel: t("byNeed"),
+        groupingUnavailable: !isSectionedRegister(route.filters),
         properties: {
           severity: t("vulnerabilities.severity"),
           source: t("vulnerabilities.source"),

@@ -817,6 +817,7 @@ export default function ControlRegister({
       settings={{
         display: route,
         groupLabel: t("controlHealth"),
+        groupingUnavailable: Boolean(route.review || route.freshness),
         properties: {
           owner: t("owner"),
           references: t("framework"),
