@@ -1,0 +1,208 @@
+[
+  {
+    "name": "controls-list-1440",
+    "url": "http://127.0.0.1:4832/controls",
+    "title": "Controls · Open Compliance",
+    "heading": "Controls",
+    "facts": []
+  },
+  {
+    "name": "controls-peek-1440",
+    "url": "http://127.0.0.1:4832/controls?peek=control%3A21",
+    "title": "Controls · Open Compliance",
+    "heading": "Controls",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Evidence type"
+        ],
+        "widthPx": 388
+      }
+    ]
+  },
+  {
+    "name": "controls-record-1440",
+    "url": "http://127.0.0.1:4832/controls/21",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "tests-list-1440",
+    "url": "http://127.0.0.1:4832/tests",
+    "title": "Tests · Open Compliance",
+    "heading": "Tests",
+    "facts": []
+  },
+  {
+    "name": "tests-peek-1440",
+    "url": "http://127.0.0.1:4832/tests?peek=test%3Agithub.change-approval",
+    "title": "Tests · Open Compliance",
+    "heading": "Tests",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Latest result",
+          "Schedule",
+          "Supports"
+        ],
+        "widthPx": 388
+      }
+    ]
+  },
+  {
+    "name": "tests-record-1440",
+    "url": "http://127.0.0.1:4832/tests?rule=github.change-approval",
+    "title": "Change approval · Tests · Open Compliance",
+    "heading": "Change approval",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Runs"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "evidence-split-1440",
+    "url": "http://127.0.0.1:4832/evidence",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": []
+  },
+  {
+    "name": "evidence-second-check-1440",
+    "url": "http://127.0.0.1:4832/evidence?check=github-approval-aea247c506cec09763dd8cb90c477f5d50899c990d3822510fbb03a12bde3276",
+    "title": "Change approval #712 · Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": [
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repository",
+          "Connection",
+          "Coverage",
+          "Checked"
+        ],
+        "widthPx": 1084
+      },
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Check",
+          "Revision fingerprint"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Scope",
+        "labels": [
+          "Record"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "frameworks-list-1440",
+    "url": "http://127.0.0.1:4832/frameworks",
+    "title": "Frameworks · Open Compliance",
+    "heading": "Frameworks",
+    "facts": []
+  },
+  {
+    "name": "audits-engagements-record-1440",
+    "url": "http://127.0.0.1:4832/audits/engagements?engagement=fe66cde5-1b1a-47b0-93fb-29a8a213d490",
+    "title": "Audit engagements · Open Compliance",
+    "heading": "Engagement unavailable",
+    "facts": []
+  },
+  {
+    "name": "audits-engagements-peek-1440",
+    "url": "http://127.0.0.1:4832/audits/engagements?peek=fe66cde5-1b1a-47b0-93fb-29a8a213d490",
+    "title": "Audit engagements · Open Compliance",
+    "heading": "Audits",
+    "facts": []
+  },
+  {
+    "name": "evidence-peek-1440",
+    "url": "http://127.0.0.1:4832/evidence?peek=github-approval-aea247c506cec09763dd8cb90c477f5d50899c990d3822510fbb03a12bde3276",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Connection",
+          "Coverage"
+        ],
+        "widthPx": 388
+      }
+    ]
+  },
+  {
+    "name": "controls-list-360",
+    "url": "http://127.0.0.1:4832/controls",
+    "title": "Controls · Open Compliance",
+    "heading": "Controls",
+    "facts": []
+  },
+  {
+    "name": "tests-list-360",
+    "url": "http://127.0.0.1:4832/tests",
+    "title": "Tests · Open Compliance",
+    "heading": "Tests",
+    "facts": []
+  },
+  {
+    "name": "evidence-split-360",
+    "url": "http://127.0.0.1:4832/evidence",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": []
+  },
+  {
+    "name": "frameworks-list-360",
+    "url": "http://127.0.0.1:4832/frameworks",
+    "title": "Frameworks · Open Compliance",
+    "heading": "Frameworks",
+    "facts": []
+  }
+]

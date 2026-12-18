@@ -1,0 +1,7 @@
+# After shots: Linear polish of Controls, Evidence, Tests, Frameworks and Audits
+
+- **Commit built:** `28ee778e6775c37f000c256849d274998b3fab10` (branch `claude/project-thread-vu5yw8`), served on dev-build-2 by `vm-preview.sh up <commit> lpca http://127.0.0.1:4832` (API with `APPROVAL_EXAMPLE=true`, fresh database).
+- **Before:** `../linear-polish-before/` (main at `293d2cff`, origin `http://127.0.0.1:4831`).
+- **Settings:** the same as the before set: example Operator, light theme, deviceScaleFactor 2, full page, 1440 x 900 and 360 x 780, network idle plus 1.5 s. `capture/capture.cjs` takes each page's URL from the before set's `pages.json`, so every after shot has the same path and query as its before shot.
+- **New shot:** `evidence-peek-1440` opens `/evidence` and clicks the second check row, which opens the right side peek. Its pair uses `evidence-split-1440` as the before.
+- **Pairs:** `pairs/<name>-pair.png` puts before on the left and after on the right, each at 50 %, built by `capture/pair.cjs`.
