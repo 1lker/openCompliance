@@ -64,6 +64,13 @@
     "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
     "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
   },
+  "anthropic": {
+    "role": "Claude Console kuruluşunuzda yönetici olarak oturum açın. Bireysel hesaplarda yönetici API anahtarı oluşturulamaz.",
+    "create": "platform.claude.com/keys/admin-keys sayfasında Create admin key seçeneğine tıklayın. Anahtara bir ad verin, sona erme tarihini seçin ve Add düğmesine basın. Yalnızca bir kez gösterilen anahtarı hemen kopyalayın.",
+    "permissions": "Yetki kapsamları ayrı ayrı seçilemez. Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir.",
+    "organization": "Aynı Console kuruluşunda Settings > Organization bölümünden kuruluş kimliğini kopyalayın.",
+    "connect": "Anthropic bağlantısını kurmak için kuruluş kimliğini ve anahtarı girin. Testler bölümünde anahtarın azami yaşını, işten ayrılma sonrası ek süreyi ve personel listesinin azami yaşını gün olarak belirleyin."
+  },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
     "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",

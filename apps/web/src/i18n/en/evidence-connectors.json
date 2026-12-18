@@ -731,6 +731,8 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openAnthropic": "Open Anthropic",
+    "anthropicResources": "Members, invitations, workspaces and API keys",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -750,6 +752,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "anthropic": "Anthropic",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1371,6 +1374,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "Organization ID",
+        "hint": "From Claude Console under Settings > Organization"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Admin API key",
+        "hint": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests."
       },
       "SENTRY_URL": {
         "label": "Sentry address",

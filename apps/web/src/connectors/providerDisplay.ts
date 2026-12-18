@@ -372,7 +372,7 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
   },
   anthropic: {
     get label() { return connectorText("connectors.anthropic"); },
-    get resources() { return connectorText("connectors.membersAndTwoFactor"); },
+    get resources() { return connectorText("connectors.anthropicResources"); },
     category: "code",
     get setup() { return connectorSetup("anthropic", connectorText("connectors.openAnthropic"), "anthropic-setup"); },
   },

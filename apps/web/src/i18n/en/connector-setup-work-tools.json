@@ -64,6 +64,13 @@
     "token": "Choose Add API token and copy it (shown once).",
     "connect": "Choose Connect Zendesk, fill the subdomain, your admin email and the token, and save."
   },
+  "anthropic": {
+    "role": "Sign in as an admin of a Claude Console organization. Individual accounts cannot create Admin API keys.",
+    "create": "At platform.claude.com/keys/admin-keys choose Create admin key. Name it, select an expiration and choose Add. Copy the key now. It appears only once.",
+    "permissions": "There are no scopes to select. A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests.",
+    "organization": "Copy the organization ID from Settings > Organization in the same Console organization.",
+    "connect": "Choose Connect Anthropic and enter the organization ID and key. In Tests, set the key age limit, leaver grace period and maximum HR roster age in days."
+  },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",
     "create": "In Sentry, open Settings > Custom Integrations > Create New Integration > Internal Integration.",

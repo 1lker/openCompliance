@@ -731,6 +731,8 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openAnthropic": "Anthropic sayfasını aç",
+    "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -750,6 +752,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "anthropic": "Anthropic",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1372,8 +1375,17 @@
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
       },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "Claude Console içindeki Settings > Organization bölümünden alın"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Yönetici API anahtarı",
+        "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
+      },
       "SENTRY_URL": {
         "label": "Sentry adresi",
+        "hint": "anthropic.io için boş bırakın; kendi barındırdığınız Anthropic için https://anthropic.example.com gibi"
         "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
       },
       "SENTRY_ORGANIZATION": {

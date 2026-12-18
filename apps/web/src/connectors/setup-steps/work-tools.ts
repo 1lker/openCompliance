@@ -113,7 +113,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("anthropic.role") },
     { text: text("anthropic.create") },
     { text: text("anthropic.permissions") },
-    { text: text("anthropic.slug") },
+    { text: text("anthropic.organization") },
     { text: text("anthropic.connect") },
   ],
   sentry: () => [
