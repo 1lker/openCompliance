@@ -4,6 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -41,11 +42,11 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import LinearAccessRegion from "./LinearAccessRegion";
-import LinearNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
+import LinearNotice, { ACCESS_PARAMETER_LABELS, linearSettingsNamed, PARAMETER_LABELS, type DataFailure } from "./LinearNotice";
 import LinearTicketsRegion, { approvalSummary, LinearAccessRequestsRegion } from "./LinearTicketsRegion";
 import { linearConnectionKeys, linearConnectionQuery, linearTestsQuery } from "./queries";
 import {
@@ -243,23 +244,31 @@ function buildTestRows(
   return rows;
 }
 
-function LinearTestsTable({ rows, running }: { rows: readonly LinearTestRow[]; running: boolean }) {
+/** Why a row's result is short of decided, unless the page's notice already says it (unset or overlapping settings). */
+function rowReason(row: LinearTestRow, settingsNamed: boolean): string | null {
+  if (row.status !== "ready") return null;
+  const reasons = settingsNamed
+    ? row.coverageReasons.filter((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings")
+    : row.coverageReasons;
+  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings, row.overlappingSettings) : null;
+}
+
+function LinearTestsTable({ rows, running, settingsNamed }: {
+  rows: readonly LinearTestRow[];
+  running: boolean;
+  /** The tests whose settings the page's notice names. */
+  settingsNamed: ReadonlySet<string>;
+}) {
   const { t } = useTranslation("evidence-connectors");
+  // One chip: the result, and coverage beside it only when it says something the result does not. Why sits under the title.
   const resultCell = (row: LinearTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return (
-      <TightStack>
+      <InlineRow>
         <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0
-              ? reasonText(row.coverageReasons, row.unsetSettings, row.overlappingSettings)
-              : undefined}
-          />
-        )}
-      </TightStack>
+        {coverageBesideResult(row.result, row.coverage) && <CoverageText coverage={row.coverage} />}
+      </InlineRow>
     );
   };
 
@@ -273,16 +282,23 @@ function LinearTestsTable({ rows, running }: { rows: readonly LinearTestRow[]; r
           : null
   );
 
+  // The date opens the check it recorded, so the row stays one line.
   const checkedCell = (row: LinearTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-      </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
+    if (row.checkedAt && row.checkId) {
+      return (
+        <TextLink href={evidenceHref(row.checkId)}>
+          <DateText value={row.checkedAt} withTime />
+          <VisuallyHidden>{` · ${t("providers.common.openCheck")}`}</VisuallyHidden>
+        </TextLink>
+      );
+    }
+    return checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
+
+  const subline = (row: LinearTestRow) => [row.summary, rowReason(row, settingsNamed.has(row.ruleId))]
+    .filter((item): item is string => Boolean(item));
 
   const narrowColumns: TableColumn<LinearTestRow>[] = [{
     key: "test",
@@ -293,7 +309,7 @@ function LinearTestsTable({ rows, running }: { rows: readonly LinearTestRow[]; r
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
+          {(subline(row).length > 0 || time) && <InlineFacts items={[...subline(row), time]} />}
           <InlineRow>
             {resultCell(row)}
             {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
@@ -308,12 +324,15 @@ function LinearTestsTable({ rows, running }: { rows: readonly LinearTestRow[]; r
       key: "test",
       header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
-        </TightStack>
-      ),
+      renderCell: (row) => {
+        const facts = subline(row);
+        return (
+          <TightStack>
+            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {facts.length > 0 && <InlineFacts items={facts} />}
+          </TightStack>
+        );
+      },
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
@@ -602,6 +621,8 @@ export default function LinearConnection({ access }: {
     }
     : null;
 
+  const settingsNamed = linearSettingsNamed(connection, dataFailure);
+
   const facts = (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
@@ -672,12 +693,12 @@ export default function LinearConnection({ access }: {
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={t("providers.linear.theLinearChecksThatRunOnThisWorkspace")}
       >
-        <LinearTestsTable rows={testRows} running={running} />
+        <LinearTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
       </Region>
 
-      <LinearTicketsRegion connection={connection} />
+      <LinearTicketsRegion connection={connection} settingsNamed={settingsNamed.has(LINEAR_RULE_ID)} />
 
-      <LinearAccessRequestsRegion connection={connection} />
+      <LinearAccessRequestsRegion connection={connection} settingsNamed={settingsNamed.has(LINEAR_ACCESS_RULE_ID)} />
 
       <LinearAccessRegion
         scopes={connection.scopes}

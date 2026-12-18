@@ -392,7 +392,6 @@ export function VendorRecord({
       )}
       secondaryActions={secondaryActions}
       tabs={!panel && navigation}
-      framelessProperties
       facts={summaryFacts}
       notice={notice}
       overlays={<>{panel && navigation}{overlays}</>}

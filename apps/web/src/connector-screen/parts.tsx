@@ -7,7 +7,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { testRecordHref } from "../test-catalog/route";
 import { formatNumber } from "../i18n";
-import { Facts, MachineText, Region, StatTile, TightStack, TileGrid } from "../ui/layout";
+import { Facts, InlineRow, MachineText, Region, StatTile, TileGrid } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 export function daysText(days: number | null | undefined): string {
@@ -59,13 +59,13 @@ export function RunFigures({ label, figures }: { label: string; figures: readonl
   );
 }
 
-/** A device, host or account in a result table: its name, with the identifier people match it by under it. */
+/** A device, host or account in a result table: its name, then the identifier people match it by, on one line. */
 export function NamedCell({ name, id }: { name: string; id?: string | null }) {
   return (
-    <TightStack>
+    <InlineRow>
       <Text weight="semibold">{name}</Text>
       {id && id !== name && <MachineText type="supporting" color="secondary">{id}</MachineText>}
-    </TightStack>
+    </InlineRow>
   );
 }
 
@@ -77,20 +77,34 @@ export function Quiet({ children }: { children: ReactNode }) {
  * One region of what the latest run read: the test's settings as facts, then the run's figures and rows, or one muted
  * line while there is no run to show. `Test settings` opens the test's Settings tab, where the parameters are set.
  */
-export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconnected, children }: {
+export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconnected, unsetNamed = false, suggestion, children }: {
   provider: ConnectorProvider;
   title: string;
   /** The test whose settings the parameters belong to. */
   ruleId: string;
-  parameters: readonly { label: string; value: string }[];
+  /** `isUnset` marks a required setting the run reported as not set. */
+  parameters: readonly { label: string; value: string; isUnset?: boolean }[];
   hasRun: boolean;
   disconnected: boolean;
+  /** The run reported this region's unset settings, so the page's notice or the test row names them: not again here. */
+  unsetNamed?: boolean;
+  /** A one-press way to set a setting the run needs, shown before `Test settings`. */
+  suggestion?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
   const label = providerDisplay[provider].label;
+  const setParameters = unsetNamed ? parameters.filter((item) => !item.isUnset) : parameters;
   return (
-    <Region title={title} actions={<ActionLink href={testRecordHref(ruleId, "settings")} label={t("connections.testSettings")} />}>
+    <Region
+      title={title}
+      actions={(
+        <>
+          {suggestion}
+          <ActionLink href={testRecordHref(ruleId, "settings")} label={t("connections.testSettings")} />
+        </>
+      )}
+    >
       {hasRun ? children : (
         <Quiet>
           {disconnected
@@ -98,9 +112,9 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
             : t("connections.startRun", { label })}
         </Quiet>
       )}
-      {parameters.length > 0 && (
+      {setParameters.length > 0 && (
         <Facts placement="page" aria-label={t("connections.properties", { title })}>
-          {parameters.map((item) => (
+          {setParameters.map((item) => (
             <MetadataListItem key={item.label} label={item.label}>{item.value}</MetadataListItem>
           ))}
         </Facts>

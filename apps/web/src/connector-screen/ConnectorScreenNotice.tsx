@@ -18,22 +18,45 @@ export type DataFailure = {
   retry: () => void;
 };
 
+/** The first test whose run reports a required setting not set: the one the notice names. */
+function firstMissingSettingsRule<C extends BaseConnection>(definition: ConnectorScreenDefinition<C>, connection: C): string | null {
+  const run = connection.latestRun;
+  if (!run) return null;
+  return definition.tests.find((test) => (
+    definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
+  ).length > 0)?.ruleId ?? null;
+}
+
+/** Whether a notice above the missing-settings one (a failure, a disconnection, a refusal) takes the page's notice. */
+function hasNoticeAboveMissingSettings<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
+): boolean {
+  return Boolean(
+    (dataFailure && (dataFailure.connectionRefetchFailed || dataFailure.testsRefetchFailed || dataFailure.testsLoadFailed))
+    || connection.disconnected
+    || connection.latestRun?.failure
+    || definition.access.grants(connection).some((item) => item.granted === false)
+    || connection.healthReason?.trim()
+    || (connection.health === "revoked" && definition.revoked),
+  );
+}
+
 /** Whether something more pressing than the definition's standing caution takes the page's one notice. */
 export function hasPressingNotice<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
 ): boolean {
-  const run = connection.latestRun;
-  return Boolean(
-    (dataFailure && (dataFailure.connectionRefetchFailed || dataFailure.testsRefetchFailed || dataFailure.testsLoadFailed))
-    || connection.disconnected
-    || run?.failure
-    || definition.access.grants(connection).some((item) => item.granted === false)
-    || connection.healthReason?.trim()
-    || (connection.health === "revoked" && definition.revoked)
-    || (run && definition.tests.some((test) => (
-      definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
-    ).length > 0)),
-  );
+  return hasNoticeAboveMissingSettings(definition, connection, dataFailure)
+    || firstMissingSettingsRule(definition, connection) !== null;
+}
+
+/**
+ * The test whose unset settings the page's notice names, so that test's row need not say them again; `null` when the
+ * notice says something else. The notice names one test's settings, so every other test's row still names its own.
+ */
+export function missingSettingsNamedFor<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
+): string | null {
+  return hasNoticeAboveMissingSettings(definition, connection, dataFailure) ? null : firstMissingSettingsRule(definition, connection);
 }
 
 /**
