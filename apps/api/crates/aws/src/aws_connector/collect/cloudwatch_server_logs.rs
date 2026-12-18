@@ -47,7 +47,7 @@ const EXPOSURE_ONLY_SOURCE: &str = "EC2 DescribeInstances and Elastic Load Balan
 
 #[derive(Default)]
 struct RegionAccumulator {
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,
     info: Vec<String>,
@@ -647,10 +647,12 @@ fn evaluate_confirmed_no_server_log_groups(
                         acc.info.push(format!(
                             "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
                         ));
-                        acc.failures.push(format!(
-                            "Server log groups were confirmed none, but {internet_facing} internet-facing (ISM-1906) and {non_internet_facing} non-internet-facing (ISM-1907) running EC2 servers exist in this Region."
-                        ));
-                        inputs.failures = inputs.failures.saturating_add(acc.failures.len());
+                        for server in instances.iter().filter(|server| server.running) {
+                            acc.failures.push(Failure::regional("ec2-instance", region, &server.id,
+                                format!("Server log groups were confirmed none, but EC2 instance {} is running.", server.id)));
+                        }
+                        // Replay counts failing Regions for this setting, not individual servers.
+                        inputs.failures = inputs.failures.saturating_add(1);
                     }
                     Some(exp) => {
                         acc.read_any |= exp.read_any;
@@ -678,7 +680,7 @@ fn evaluate_confirmed_no_server_log_groups(
                 verdicts.push((
                     region.clone(),
                     RegionVerdict::Detailed {
-                        failures: acc.failures.into_iter().map(Failure::from).collect(),
+                        failures: acc.failures,
                         unproven: acc.unproven,
                         read: acc.read_any,
                         gaps: acc.gaps,
@@ -717,10 +719,10 @@ async fn verify_ssm_manage_agent<S: Source>(
                 .filter(|a| normalize_token(&a.name) == MANAGE_AGENT_DOC)
                 .collect();
             if cw_assocs.is_empty() {
-                acc.failures.push(
+                acc.failures.push(Failure::from(
                     "No AmazonCloudWatch-ManageAgent SSM State Manager association exists in this Region with running EC2 servers."
                         .to_owned(),
-                );
+                ));
                 return;
             }
             let mut healthy_ids = Vec::new();
@@ -732,10 +734,10 @@ async fn verify_ssm_manage_agent<S: Source>(
                     .as_deref()
                 {
                     Some("success") => healthy_ids.push(assoc.id.as_str()),
-                    Some("failed") => acc.failures.push(format!(
+                    Some("failed") => acc.failures.push(Failure::regional("ssm-association", region, &assoc.id, format!(
                         "AmazonCloudWatch-ManageAgent SSM association ({}) reports overview status Failed.",
                         assoc.id
-                    )),
+                    ))),
                     Some(other) => acc.unproven.push(format!(
                         "AmazonCloudWatch-ManageAgent SSM association ({}) reports overview status {other}.",
                         assoc.id
@@ -1024,27 +1026,27 @@ fn evaluate_metric_filter_alarms(
                 let composites = feeding_composites(alarm.alarm_name.trim(), &parents_of);
                 if composites.is_empty() {
                     match alarm_action_state(alarm) {
-                        AlarmActionState::Disabled => acc.failures.push(format!(
+                        AlarmActionState::Disabled => acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                             "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has ActionsEnabled=false.",
                             alarm.alarm_name, filter.filter_name
-                        )),
-                        AlarmActionState::EmptyActions => acc.failures.push(format!(
+                        ))),
+                        AlarmActionState::EmptyActions => acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                             "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no AlarmActions configured.",
                             alarm.alarm_name, filter.filter_name
-                        )),
+                        ))),
                         AlarmActionState::Enabled | AlarmActionState::ActionsEnabledOmitted => {}
                     }
                 } else {
                     for comp in composites {
                         match composite_action_state(comp) {
-                            AlarmActionState::Disabled => acc.failures.push(format!(
+                            AlarmActionState::Disabled => acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                                 "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no enabled actions and feeds composite alarm {} with ActionsEnabled=false.",
                                 alarm.alarm_name, filter.filter_name, comp.alarm_name
-                            )),
-                            AlarmActionState::EmptyActions => acc.failures.push(format!(
+                            ))),
+                            AlarmActionState::EmptyActions => acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                                 "CloudWatch log group {group_name} alarm {} (linked to metric filter {}) has no enabled actions and feeds composite alarm {} with no AlarmActions configured.",
                                 alarm.alarm_name, filter.filter_name, comp.alarm_name
-                            )),
+                            ))),
                             AlarmActionState::Enabled
                             | AlarmActionState::ActionsEnabledOmitted => {}
                         }
@@ -1064,14 +1066,14 @@ fn evaluate_metric_filter_alarms(
             }
             for (filter, alarm, comp) in composite_matches {
                 match composite_action_state(comp) {
-                    AlarmActionState::Disabled => acc.failures.push(format!(
+                    AlarmActionState::Disabled => acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                         "CloudWatch log group {group_name} composite alarm {} (fed by metric alarm {} via metric filter {}) has ActionsEnabled=false.",
                         comp.alarm_name, alarm.alarm_name, filter.filter_name
-                    )),
-                    AlarmActionState::EmptyActions => acc.failures.push(format!(
+                    ))),
+                    AlarmActionState::EmptyActions => acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                         "CloudWatch log group {group_name} composite alarm {} (fed by metric alarm {} via metric filter {}) has no AlarmActions configured.",
                         comp.alarm_name, alarm.alarm_name, filter.filter_name
-                    )),
+                    ))),
                     AlarmActionState::Enabled | AlarmActionState::ActionsEnabledOmitted => {}
                 }
             }
@@ -1080,13 +1082,13 @@ fn evaluate_metric_filter_alarms(
 
         // 6. No linked pair found for `req`.
         if !matching_filters.is_empty() {
-            acc.failures.push(format!(
+            acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                 "CloudWatch log group {group_name} metric filter {req} has no linked CloudWatch metric alarm."
-            ));
+            )));
         } else if !matching_alarms.is_empty() {
-            acc.failures.push(format!(
+            acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                 "CloudWatch alarm {req} is not linked to any metric filter on log group {group_name}."
-            ));
+            )));
         } else if !matching_composites.is_empty() {
             let mut unreadable_chain: BTreeSet<&str> = BTreeSet::new();
             for comp in &matching_composites {
@@ -1109,14 +1111,14 @@ fn evaluate_metric_filter_alarms(
                     ));
                 }
             } else {
-                acc.failures.push(format!(
+                acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                     "CloudWatch composite alarm {req} is not linked to any metric filter on log group {group_name}."
-                ));
+                )));
             }
         } else {
-            acc.failures.push(format!(
+            acc.failures.push(Failure::regional("log-group", region, group_name, format!(
                 "CloudWatch log group {group_name} is missing required metric filter or alarm {req}."
-            ));
+            )));
         }
     }
 }
@@ -1155,18 +1157,18 @@ async fn verify_log_group_forwarding<S: Source>(
                 }
                 if ctx.required_alarms.is_empty() {
                     if sub_filters.is_empty() {
-                        acc.failures.push(format!(
+                        acc.failures.push(Failure::regional("log-group", ctx.region, group_name, format!(
                             "CloudWatch log group {group_name} has no subscription filter forwarding to an approved SIEM destination ARN."
-                        ));
+                        )));
                     } else {
                         let observed: Vec<&str> = sub_filters
                             .iter()
                             .map(|f| f.destination_arn.as_str())
                             .collect();
-                        acc.failures.push(format!(
+                        acc.failures.push(Failure::regional("log-group", ctx.region, group_name, format!(
                             "CloudWatch log group {group_name} subscription filter destination(s) [{}] do not match any approved SIEM destination ARN.",
                             observed.join(", ")
-                        ));
+                        )));
                     }
                     return;
                 }
@@ -1297,9 +1299,9 @@ async fn evaluate_region_log_groups<S: Source>(
         }
         if !found_for_entry {
             if has_running_ec2 == Some(true) {
-                acc.failures.push(format!(
+                acc.failures.push(Failure::from(format!(
                     "Configured server CloudWatch log group or prefix {prefix} does not exist in this Region."
-                ));
+                )));
             } else {
                 missing_entries.push(prefix);
             }
@@ -1322,13 +1324,23 @@ async fn evaluate_region_log_groups<S: Source>(
                 "CloudWatch log group {} has retentionInDays={days}.",
                 group.name
             )),
-            Some(days) => acc.failures.push(format!(
-                "CloudWatch log group {} has non-positive retentionInDays ({days}).",
-                group.name
+            Some(days) => acc.failures.push(Failure::regional(
+                "log-group",
+                ctx.region,
+                &group.name,
+                format!(
+                    "CloudWatch log group {} has non-positive retentionInDays ({days}).",
+                    group.name
+                ),
             )),
-            None => acc.failures.push(format!(
-                "CloudWatch log group {} has no retentionInDays configured (Never Expire).",
-                group.name
+            None => acc.failures.push(Failure::regional(
+                "log-group",
+                ctx.region,
+                &group.name,
+                format!(
+                    "CloudWatch log group {} has no retentionInDays configured (Never Expire).",
+                    group.name
+                ),
             )),
         }
 
@@ -1560,14 +1572,14 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
 
         let verdict = if acc.info.is_empty() {
             RegionVerdict::Findings {
-                failures: acc.failures.into_iter().map(Failure::from).collect(),
+                failures: acc.failures,
                 unproven: acc.unproven,
                 read: acc.read_any,
                 gaps: acc.gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures: acc.failures.into_iter().map(Failure::from).collect(),
+                failures: acc.failures,
                 unproven: acc.unproven,
                 read: acc.read_any,
                 gaps: acc.gaps,
@@ -1587,6 +1599,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         ));
     }
     if matched_log_groups_total == 0 && any_log_groups_read && inputs.regions_with_gaps == 0 {
+        eval.failing_resources = None;
         inputs.failures = inputs.failures.saturating_add(1);
         eval.facts.push(fact(
             "cw-server-log-groups-matched",
@@ -1601,6 +1614,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
 
     eval.outcome = cw_server_logs_outcome(&inputs, settings);
     if missing_routing_target {
+        eval.failing_resources = None;
         eval = attach_missing_routing_target(eval, settings, inputs.region_count);
     }
 

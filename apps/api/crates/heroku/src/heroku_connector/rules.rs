@@ -28,7 +28,8 @@ use crate::{
     ErrorCode,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome, Provider, RuleIdentity, Target, portable,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome, Provider, RuleIdentity,
+        Target, portable,
     },
     hr_roster,
 };
@@ -1036,6 +1037,52 @@ pub(crate) fn evaluate_all(
 // ============================================================================
 // Shared evaluation context and helpers for access.rs and platform.rs
 // ============================================================================
+
+/// Collect at the point of failure, independently of the export's observation limit.
+/// An invalid or missing identity invalidates the entire selection, never just one row.
+#[derive(Default)]
+struct Failures {
+    names: BTreeMap<String, String>,
+    incomplete: bool,
+}
+
+impl Failures {
+    fn add(&mut self, kind: &str, id: &str, name: &str) {
+        if self.incomplete {
+            return;
+        }
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            || kind.len() + 1 + id.len() > 256
+            || name.trim().is_empty()
+            || name.chars().count() > 256
+            || name.chars().any(char::is_control)
+        {
+            self.incomplete = true;
+            return;
+        }
+        let previous = self.names.insert(format!("{kind}/{id}"), name.to_owned());
+        self.incomplete =
+            self.names.len() > FAILING_RESOURCES_MAX || previous.is_some_and(|old| old != name);
+    }
+
+    fn attach(self, result: CheckResult) -> CheckResult {
+        if self.incomplete || result.collection().coverage.state() != CoverageState::Complete {
+            return result;
+        }
+        let resources = self
+            .names
+            .into_iter()
+            .map(|(id, name)| FailingResource::new(id, name))
+            .collect();
+        portable::without_unfit_resources(
+            MAX_WORKSPACE_ID,
+            result.with_failing_resources(Some(resources)),
+        )
+    }
+}
 
 pub(crate) struct EvalContext<'a> {
     pub(crate) inputs: &'a Inputs,
