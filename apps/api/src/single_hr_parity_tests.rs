@@ -761,6 +761,12 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
         "otherStatusCount": 0
     }))
     .with_settings(configured_settings.clone());
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            format!("member/{BB_BEN_UUID}"),
+            "Ben Park",
+        )]));
     assert_persisted_origin_main_parity(
         "bitbucket single-HR complete",
         &ws_complete,
