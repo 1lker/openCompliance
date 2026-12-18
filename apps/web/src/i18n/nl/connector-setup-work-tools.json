@@ -87,7 +87,7 @@
     "connect": "Kies „Verbinding maken met Datadog”. Site is het domein in uw Datadog-adres, zoals datadoghq.com, datadoghq.eu of us5.datadoghq.com. Plak beide sleutels en sla op."
   },
   "linear": {
-    "create": "Open in Linear Settings > Account > Security & Access en kies onder Personal API keys New API key. Noem hem Open Compliance. Kunt u er geen maken, dan staat een Linear-beheerder dat toe onder Settings > Administration > API > Member API keys.",
+    "create": "Open in Linear Settings > Account > Security & access (de instellingen van uw eigen account, onderaan de instellingenlijst; niet Administration van de werkruimte) en kies onder Personal API keys New API key. Noem hem Open Compliance. Kunt u er geen maken, dan staat een Linear-beheerder dat toe onder Settings > Administration > API > Member API keys.",
     "scope": "Geef alleen de machtiging Read, geen volledige toegang, en beperk hem desgewenst tot de teams waarvan de tests de issues lezen. Maak de sleutel en kopieer hem. Hij leest namens u en werkt niet meer als uw Linear-account wordt verwijderd.",
     "connect": "Kies „Verbinding maken met Linear”. De organisatie is het deel na linear.app/ in uw Linear-adres. Plak de sleutel bij API-sleutel, laat de OAuth-velden leeg en sla op."
   },
