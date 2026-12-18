@@ -47,7 +47,7 @@ const NARROW_PANE_THRESHOLD_PX = 600;
  * one option is selected ("Open"), and the compact count when multiple options are checked ("2 selected").
  */
 export function formatMultiFilterValue(items: readonly MultiSelectorSelectedItem[]): string {
-  return items.length === 1 ? (items[0]?.label ?? translate("selectionTotal", { value: formatCount(1) })) : translate("selectionTotal", { value: formatCount(items.length) });
+  return items.length === 1 ? (items[0]?.label ?? selectionCount(1)) : selectionCount(items.length);
 }
 
 function flattenChildren(nodes: ReactNode): ReactNode[] {
@@ -175,9 +175,8 @@ function countActiveValues(node: ReactNode): number {
 /**
  * The button a facet filter draws in the toolbar (tables spec): the row's one control shape, a solid hairline like the
  * search and the sort, whose label is the facet ("Owner") before a chevron. With nothing chosen its ink is secondary;
- * once it narrows the list its ink is primary, its fill tinted, it names the facet before the value
- * ("Owner  Priya Shah") and a clear button takes the chevron's place. The facet is drawn by CSS from `data-oc-facet`,
- * so the control's text (what a screen reader and a test read) stays the value.
+ * once it narrows the list its ink is primary, its fill tinted, and a clear button takes the chevron's place
+ * on a clearable chip.
  */
 function chipClassName(existing: string | undefined, isActive: boolean, isClearable: boolean): string {
   const names = ["oc-filter-ghost-control", "oc-filter-chip"];
@@ -187,10 +186,8 @@ function chipClassName(existing: string | undefined, isActive: boolean, isCleara
   return appendClassName(existing, names.join(" "));
 }
 
-function facetValue(facet: string) {
-  return (option: { label?: string; value: string }) => (
-    <span className="oc-filter-chip-value" data-oc-facet={facet}>{option.label ?? option.value}</span>
-  );
+function selectionCount(count: number) {
+  return translate("selectionTotal", { value: formatCount(count) });
 }
 
 function enhanceToolbarControl(child: ReactNode): ReactNode {
@@ -212,7 +209,13 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
       const isActive = countActiveValues(child) > 0 && !props.isScope;
       const isClearable = props.defaultValue === undefined && !props.isScope;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, isClearable);
-      if (isActive && isClearable && props.renderValue === undefined) patch.renderValue = facetValue(props.label);
+      // Keep the trigger's shape and clear affordance. Only the line below names the chosen option.
+      if (isActive && !props.isDisabled && props.renderValue === undefined && props.onChange &&
+        typeof props.value === "string" && optionLabel(props.options, props.value) !== null) {
+        patch.renderValue = () => isClearable
+          ? <span className="oc-filter-chip-value" data-oc-facet={props.label}>{selectionCount(1)}</span>
+          : props.label;
+      }
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
@@ -231,15 +234,16 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (isGhost && isHiddenLabelGhostControl(child)) {
       const isActive = countActiveValues(child) > 0;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, true);
-      // As a `Selector` chip does: the facet before the value ("Owner | Priya Shah"). Drawn in the start slot and
-      // hidden from the accessibility tree, so the control's text stays the value and its name stays the label.
+      // Keep the count beside the facet. Individual choices are removable on the next line.
       if (isActive && props.startIcon === undefined && typeof props.label === "string") {
         patch.startIcon = <span className="oc-filter-chip-facet" aria-hidden="true">{props.label}</span>;
       }
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
-    if (props.formatValue === undefined && usesCountDisplay) {
+    if (usesCountDisplay && isGhost && isHiddenLabelGhostControl(child) && !props.isDisabled) {
+      patch.formatValue = (items) => selectionCount(items.length);
+    } else if (props.formatValue === undefined && usesCountDisplay) {
       patch.formatValue = formatMultiFilterValue;
     }
     if (Object.keys(patch).length > 0) {
@@ -504,7 +508,7 @@ export type FilterBarProps = {
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  * - When the row has no room for every filter, the applied ones keep their place and the unapplied
- *   ones fold into `"Filters"` first, so a filter that narrows the list is read in the row. The line
+ *   ones fold into `"Filters"` first. The line
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */

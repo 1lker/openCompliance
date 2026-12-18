@@ -702,7 +702,7 @@ function IncidentsList({
     />
   );
   const filterBar = showFilters ? (
-    <FilterBar overflowLabels={overflowLabels}
+    <FilterBar committedSearch={route.search} overflowLabels={overflowLabels}
       label={filterBarLabel}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
       endContent={sortControl}

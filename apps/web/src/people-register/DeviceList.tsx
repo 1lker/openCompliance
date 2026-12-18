@@ -200,6 +200,7 @@ export default function DeviceList({
         />
       )}
       <FilterBar
+        committedSearch={route.q}
         label={t("deviceList.filterDevices")}
         count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       >

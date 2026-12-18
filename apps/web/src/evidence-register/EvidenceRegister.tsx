@@ -286,7 +286,7 @@ function Filters({
     </>
   );
   return (
-    <FilterBar label={t("evidence.filterEvidenceRequests")} count={countText}>
+    <FilterBar committedSearch={filters.q} label={t("evidence.filterEvidenceRequests")} count={countText}>
       <TextInput
         label={t("evidence.searchRequests")}
         isLabelHidden

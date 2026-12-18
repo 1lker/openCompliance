@@ -857,7 +857,7 @@ function CatalogList({
   );
 
   const builtInFilterBar = searchable ? (
-    <FilterBar label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
       <TextInput
         label={t("tests.searchTests")}
         isLabelHidden
@@ -881,7 +881,7 @@ function CatalogList({
   const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
     || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
-    <FilterBar label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}
       <TextInput
         label={hasTabs ? t("tests.searchRules") : t("tests.searchTests")}
