@@ -389,7 +389,7 @@ impl Fetch for Google {
                     .collect::<Vec<_>>()
                     .join(","),
                 refusal = ?refusal,
-                invalid_request = %if status == StatusCode::BAD_REQUEST {
+                invalid_request = ?if status == StatusCode::BAD_REQUEST {
                     body["error"]["message"]
                         .as_str()
                         .unwrap_or_default()

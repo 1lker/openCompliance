@@ -1,6 +1,6 @@
 //! Setup check of the Linear connector: every required setting is present and valid, mutually
-//! exclusive authentication modes are enforced, and the configured OAuth token file (rejecting
-//! `lin_api_` personal API keys) or OAuth client secret file is a readable regular file on the
+//! exclusive authentication modes are enforced, and the configured API key or OAuth token file
+//! or OAuth client secret file is a readable regular file on the
 //! server.
 
 use std::{path::Path, sync::Arc};

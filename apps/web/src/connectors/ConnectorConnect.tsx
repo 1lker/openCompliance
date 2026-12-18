@@ -187,6 +187,8 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
       return { next: reloaded ?? saved, reloaded: reloaded !== undefined };
     },
     onSuccess: ({ next, reloaded }) => {
+      // The removals were saved: a field the server then refuses must be free to fill in again.
+      setRemoved(new Set());
       readAgainAfterReload(next);
       // Only a read after the server loaded its connectors again says whether it took these settings.
       if (reloaded && next.refusal) {
@@ -229,7 +231,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
       setIsOpen(false);
       return;
     }
-    if (!current.canSaveSecrets && changes.some((change) => current.fields.find((field) => field.key === change.key)?.secret)) {
+    if (!current.canSaveSecrets && changes.some((change) => change.value !== null && current.fields.find((field) => field.key === change.key)?.secret)) {
       setError(t("connectors.theServerHasNoEncryptionSecretSo"));
       return;
     }

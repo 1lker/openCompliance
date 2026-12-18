@@ -167,7 +167,7 @@ impl Config {
 
         if has_token_file && has_oauth {
             return Err(io::Error::other(format!(
-                "{TOKEN_FILE} and {CLIENT_ID}/{CLIENT_SECRET_FILE} are both set; keep one and remove the other: either the access token, or the client ID with its client secret"
+                "{TOKEN_FILE} and {CLIENT_ID}/{CLIENT_SECRET_FILE} are both set; keep one and remove the other: either the API key, or the client ID with its client secret"
             )));
         }
         if !has_token_file && !has_oauth {
