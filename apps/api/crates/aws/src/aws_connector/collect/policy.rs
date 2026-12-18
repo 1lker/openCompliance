@@ -477,6 +477,9 @@ pub(crate) fn region_verdict(
             ));
         }
     }
+    if failures.is_empty() && unproven.is_empty() && gaps.is_empty() && judged == 0 {
+        return RegionVerdict::Empty(format!("No {} to judge in this Region.", test.noun.1));
+    }
     if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
         return RegionVerdict::Pass(if judged == 0 {
             format!("No {} to judge in this Region.", test.noun.1)

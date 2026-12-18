@@ -4037,6 +4037,8 @@
       "rosterAccounts": "Roster accounts",
       "savesARosterDecisionKeepsItAndRecords": "Saves a roster decision, keeps it and records it in Activity log.",
       "scheduleDisabled": "Schedule disabled.",
+      "runStarted": "Run started. Its results appear here in about a minute.",
+      "couldNotStartTheRunTryAgain": "Could not start the run. Try again.",
       "scheduleSaved2": "Schedule saved.",
       "scheduledCollection": "Scheduled collection",
       "scheduledCollectionIsNotSetUpOnThis": "Scheduled collection is not set up on this server, so this approval is used for this collection only and Open Compliance keeps no token.",

@@ -3994,6 +3994,8 @@
       "rosterAccounts": "Konten in der Liste",
       "savesARosterDecisionKeepsItAndRecords": "Speichert die Entscheidung zur Liste dauerhaft und erfasst sie im Aktivitätsprotokoll.",
       "scheduleDisabled": "Zeitplan deaktiviert.",
+      "runStarted": "Lauf gestartet. Die Ergebnisse erscheinen hier in etwa einer Minute.",
+      "couldNotStartTheRunTryAgain": "Der Lauf konnte nicht gestartet werden. Versuchen Sie es erneut.",
       "scheduleSaved2": "Zeitplan gespeichert.",
       "scheduledCollection": "Geplante Erfassung",
       "scheduledCollectionIsNotSetUpOnThis": "Auf diesem Server ist keine geplante Erfassung eingerichtet. Die Genehmigung gilt daher nur für diese Erfassung. Open Compliance speichert kein Token.",
