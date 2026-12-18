@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadAuthentication, type WorkspaceAccess } from "../api";
 import { loadInventory, type Connector } from "../connectors/transport";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import {
@@ -86,6 +87,7 @@ export function useGoogleWorkspaceConnector(
   onAccessChange: (error?: ApiError) => void,
 ) {
   const { t } = useTranslation("evidence-connectors");
+  const { isExampleWorkspace, settled } = useExampleIdentity(access);
   const isDemo = access.workspaceId === "demo";
   const [viewState, setViewState] = useState<GoogleWorkspaceViewState>(() =>
     isDemo ? { kind: "demo_disabled" } : { kind: "loading" },
@@ -140,6 +142,8 @@ export function useGoogleWorkspaceConnector(
       return;
     }
 
+    if (!settled) return;
+
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let checking = false;
@@ -167,7 +171,8 @@ export function useGoogleWorkspaceConnector(
         ]);
         // Read after the latest run, which refuses anyone who is not an operator here. A connector the
         // inventory does not list has no status to read: the server answers that request with 404.
-        const status = listed === false ? null : await loadStatus(access, boundedSignal);
+        // The example inventory lists a synthetic account without live Google settings.
+        const status = isExampleWorkspace || listed === false ? null : await loadStatus(access, boundedSignal);
         if (superseded()) return;
         shownConnectorRef.current = connector;
         const loadedAt = new Date().toISOString();
@@ -233,7 +238,7 @@ export function useGoogleWorkspaceConnector(
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [access, attempt, cancelMutations, refuse]);
+  }, [access, attempt, cancelMutations, isExampleWorkspace, refuse, settled]);
 
   const refresh = useCallback(() => {
     if (access.workspaceId === "demo") return;
