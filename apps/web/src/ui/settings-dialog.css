@@ -101,7 +101,8 @@
 }
 
 .oc-settings-nav-item[aria-current="page"] {
-  background-color: var(--color-overlay-pressed);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-normal);
 }
 

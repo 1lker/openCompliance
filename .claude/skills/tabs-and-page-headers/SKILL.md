@@ -43,7 +43,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 - Primary rows (`Page tabs` / `TabList`, `AreaNav`, header `ViewTabs`): 28 px pills (`--size-element-sm`, min width
   `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight, with no line under the row. The current tab is the
-  current marker: `--oc-current-bg` (neutral gray 5) with `--oc-current-ink` (primary ink) at medium weight, never the accent (Linear, 18 Dec 2026); its count at 85% opacity.
+  current marker: `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink) at medium weight (product owner, 18 Dec 2026: the accent shows wherever it can); its count at 85% opacity.
 - The row starts at the content edge and fades at an overflowing end. On touch and below 640 px tabs are 32 px with a
   44 px hit area.
 - Secondary rows (`ViewTabs level="secondary"` or inside the page's regions) are a segmented control: muted track,
