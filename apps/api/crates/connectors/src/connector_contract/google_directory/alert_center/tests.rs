@@ -145,7 +145,7 @@ fn unset_slas_missing_sa_scope_rate_limit_and_pagination_gap_never_pass() {
     for (reading, expected_reason) in [
         (
             AlertCenterReading::NotConfigured,
-            CoverageReason::MissingPermission,
+            CoverageReason::SourceUnavailable,
         ),
         (
             AlertCenterReading::Attempted(Err(AlertCenterError::ScopeDenied)),

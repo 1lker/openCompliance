@@ -732,8 +732,9 @@ fn parameter_by_key(key: &str) -> Option<&'static Parameter> {
 
 fn error_coverage_and_detail(reading: &AlertCenterReading) -> Option<(Coverage, String)> {
     match reading {
+        // Nothing was refused: the source was never set up, which is not a missing permission.
         AlertCenterReading::NotConfigured => Some((
-            Coverage::interrupted(false, CoverageReason::MissingPermission),
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             format!(
                 "Google Workspace Alert Center service-account domain-wide delegation is not configured (set OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE and OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN with {ALERT_CENTER_SCOPE}). Existing Google Workspace checks are unaffected."
             ),
@@ -743,7 +744,7 @@ fn error_coverage_and_detail(reading: &AlertCenterReading) -> Option<(Coverage, 
             let (observed_any, reason, detail) = match error {
                 AlertCenterError::NotConfigured => (
                     false,
-                    CoverageReason::MissingPermission,
+                    CoverageReason::SourceUnavailable,
                     format!(
                         "Google Workspace Alert Center service-account domain-wide delegation is not configured (requires {ALERT_CENTER_SCOPE})."
                     ),

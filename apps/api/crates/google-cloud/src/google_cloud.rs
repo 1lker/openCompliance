@@ -327,11 +327,20 @@ fn parse_use_host_identity(raw: Option<&str>) -> io::Result<bool> {
     }
 }
 
+/// The project a service account key file belongs to, when the file can be read and names a
+/// well-formed one. Nothing else of the key is kept here.
+fn key_file_project(path: &str) -> Option<String> {
+    let key: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let project = key.get("project_id")?.as_str()?;
+    valid_project_id(project).then(|| project.to_owned())
+}
+
 impl Config {
     /// Reads the connector settings. None when nothing is set; an error naming the setting
     /// or the reason when the settings are incomplete or malformed. The server then leaves the
     /// connector off and logs why, and Setup check fails with the reason. Credentials themselves
-    /// are read only when a run starts.
+    /// are read only when a run starts; a key file is opened here only for the project it names,
+    /// when neither a project nor an organization is set.
     /// Like the other connectors that hold provider credentials, Google Cloud refuses to
     /// configure without shared OIDC sign-in and in public demo mode.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
@@ -403,6 +412,12 @@ impl Config {
             .ok_or_else(|| {
                 refused("set OPEN_COMPLIANCE_GCP_WORKSPACE to the ID of a private workspace")
             })?;
+        // A service account key names its own project. With neither a project nor an
+        // organization set, that project is the scope, so the operator does not retype it.
+        let projects = match (&projects, &organization, &credentials_file) {
+            (None, None, Some(file)) => key_file_project(file.trim()),
+            _ => projects,
+        };
         let scope = match (projects, organization) {
             (Some(projects), None) => {
                 let mut ids = list(&projects);

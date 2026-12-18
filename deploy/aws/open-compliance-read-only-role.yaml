@@ -4,7 +4,8 @@ Description: >-
   SecurityAudit policy (which also covers the read-only IAM Identity Center sso:* and
   identitystore:* checks when deployed in the AWS Organizations management account or a
   delegated administrator account) plus a narrow inline read-only policy for AWS Backup
-  restore job listing (backup:ListRestoreJobs) that SecurityAudit omits. Optional
+  restore job listing (backup:ListRestoreJobs) and the account's security contact
+  (account:GetAlternateContact), which the role is otherwise refused. Optional
   log-content and parameter reads remain opt-in and are not granted here. The role can only
   be assumed by the trusted principal and only with the external ID.
 
@@ -55,6 +56,11 @@ Resources:
                 Effect: Allow
                 Action:
                   - backup:ListRestoreJobs
+                Resource: "*"
+              - Sid: ReadAccountSecurityContact
+                Effect: Allow
+                Action:
+                  - account:GetAlternateContact
                 Resource: "*"
 
 Outputs:

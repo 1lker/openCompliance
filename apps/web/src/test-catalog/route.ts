@@ -1,4 +1,5 @@
 import { hrefForViewSearch } from "../routes/paths";
+import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 
 /**
@@ -32,7 +33,11 @@ export const TEST_STATUS_VALUES = [
 ] as const;
 export type TestStatusFilter = (typeof TEST_STATUS_VALUES)[number];
 
-export type CatalogFilters = {
+const catalogDisplay = listDisplay("result", ["source", "owner", "supports", "run"], true);
+export type CatalogSort = "catalog" | "title" | "provider";
+
+export type CatalogFilters = ListDisplay & {
+  sort: CatalogSort;
   q: string;
   provider: string[];
   status: TestStatusFilter[];
@@ -48,6 +53,7 @@ export type CatalogFilters = {
 };
 
 export const EMPTY_FILTERS: CatalogFilters = {
+  sort: "catalog",
   q: "",
   provider: [],
   status: [],
@@ -104,7 +110,11 @@ export function parseTestsRoute(search: string): TestsRoute {
   const rawFrameworks = listParam(params, "framework");
   const allFrameworks = rawFrameworks.includes(ALL_FRAMEWORKS_PARAM);
   const framework = rawFrameworks.filter((value) => value !== ALL_FRAMEWORKS_PARAM);
+  const sort = params.get("sort");
+  const page = parsePage(params.get("page"));
   const filters: CatalogFilters = {
+    ...catalogDisplay.read(params),
+    sort: sort === "title" || sort === "provider" ? sort : "catalog",
     q: params.get("q") ?? "",
     provider: listParam(params, "provider"),
     status: listParam(params, "status").filter(
@@ -115,8 +125,10 @@ export function parseTestsRoute(search: string): TestsRoute {
     owner: params.get("owner")?.trim() || null,
     showAll: params.get("show") === SHOW_ALL,
     archived: listParam(params, "status").includes(ARCHIVED_STATUS),
-    page: parsePage(params.get("page")),
+    page,
   };
+  // Older links to later pages without a status filter always open a flat list.
+  if (page > 1 && !filters.status.length) filters.grouped = false;
   const ruleId = params.get("rule");
   if (ruleId) return { kind: "record", ruleId, tab: parseTab(params.get("tab")), filters };
   const customId = params.get("custom");
@@ -130,6 +142,8 @@ export function parseTestsRoute(search: string): TestsRoute {
 }
 
 function appendFilters(params: URLSearchParams, filters?: Partial<CatalogFilters>) {
+  if (filters) catalogDisplay.write(params, filters);
+  if (filters?.sort && filters.sort !== "catalog") params.set("sort", filters.sort);
   if (filters?.q) params.set("q", filters.q);
   for (const provider of filters?.provider ?? []) params.append("provider", provider);
   for (const status of filters?.status ?? []) params.append("status", status);

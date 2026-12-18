@@ -357,7 +357,10 @@ fn protection_facts(facts: &RepositoryFacts) -> Vec<(String, String, String)> {
     let branch = &facts.default_branch;
     let classic = match &facts.protection {
         Ok(BranchProtection::Protected(_)) => format!("Branch protection is on for {branch}."),
-        Ok(BranchProtection::Unprotected) => format!("GitHub reports {branch} as not protected."),
+        // Classic protection only: a ruleset that protects the branch is the next fact.
+        Ok(BranchProtection::Unprotected) => {
+            format!("Classic branch protection is off for {branch}.")
+        }
         Ok(BranchProtection::UnavailableOnPlan) => {
             "Branch protection is not available on this GitHub plan for private repositories. Upgrade the plan or make the repository public to enable it.".to_owned()
         }
