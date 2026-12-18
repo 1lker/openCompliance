@@ -109,7 +109,7 @@ export default function LibraryAnswerDrawer({
     >
       <TextArea
         label={t("questionnaires.question")}
-        description={t("questionnaires.questionHint")}
+        labelTooltip={t("questionnaires.questionHint")}
         value={question}
         onChange={setQuestion}
         status={status("question")}

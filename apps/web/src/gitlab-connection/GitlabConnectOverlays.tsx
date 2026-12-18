@@ -144,7 +144,7 @@ function GitlabConnectDrawerInner({
         label={t("providers.gitlab.gitlabBaseURL")}
         isOptional
         placeholder={DEFAULT_GITLAB_BASE_URL}
-        description={mode === "verify"
+        labelTooltip={mode === "verify"
           ? t("providers.gitlab.leaveAsTheActiveInstanceURLToVerify")
           : t("providers.gitlab.leaveEmptyForOrEnterASelfManaged", { v0: DEFAULT_GITLAB_BASE_URL })}
         value={baseUrl}
@@ -173,7 +173,7 @@ function GitlabConnectDrawerInner({
         isOptional
         type="text"
         inputMode="numeric"
-        description={t("providers.gitlab.optionalDaysBeforeTokenExpiry0ToTo", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })}
+        labelTooltip={t("providers.gitlab.optionalDaysBeforeTokenExpiry0ToTo", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })}
         value={warningDays}
         onChange={setWarningDays}
         isDisabled={busy}
@@ -197,7 +197,7 @@ function GitlabConnectDrawerInner({
           label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
-          description={intervalRuleText()}
+          labelTooltip={intervalRuleText()}
           value={intervalText}
           onChange={setIntervalText}
           isDisabled={busy}
@@ -285,7 +285,7 @@ export function TokenExpiryWarningDialog({
         isOptional
         type="text"
         inputMode="numeric"
-        description={warningRuleText()}
+        labelTooltip={warningRuleText()}
         value={value}
         onChange={setValue}
         isDisabled={busy}

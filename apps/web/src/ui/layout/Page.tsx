@@ -3,7 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -442,14 +442,7 @@ export function Page({
     };
   }, [bodyEl, scrollEl, effectiveType, isAutoHeight]);
 
-  const areaTabsNode = activeHost?.areaTabs ?? undefined;
-  const resolvedAreaTabs =
-    areaTabsNode
-    && isValidElement<{ hasDivider?: boolean }>(areaTabsNode)
-    && typeof areaTabsNode.type !== "string"
-    && areaTabsNode.type !== Fragment
-      ? cloneElement(areaTabsNode, { hasDivider: false })
-      : areaTabsNode;
+  const resolvedAreaTabs = activeHost?.areaTabs ?? undefined;
 
   const resolvedTabs =
     tabs
@@ -579,6 +572,7 @@ export function Page({
     >
       <VStack gap={4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
+          isRecord={isRecord}
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}

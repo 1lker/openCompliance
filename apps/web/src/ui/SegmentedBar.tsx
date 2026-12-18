@@ -8,7 +8,7 @@ export type BarSegment = {
   /** What the segment counts, as its legend entry says it. */
   label: string;
   count: number;
-  variant: "accent" | "success" | "warning" | "error" | "neutral";
+  variant: "accent" | "success" | "info" | "warning" | "error" | "neutral";
 };
 
 /**
@@ -28,11 +28,16 @@ export type BarTone = "solid" | "muted";
  * (`2 of 33`). Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
  * `hasLegend={false}` draws the bar alone.
  */
-export function SegmentedBar({ total, segments, tone, hasLegend = true, valueLabel }: {
+export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountOnlyLegend = false, valueLabel }: {
   total: number;
   segments: readonly BarSegment[];
   tone: BarTone;
   hasLegend?: boolean;
+  /**
+   * The legend shows each part's swatch and count, its name only for screen readers: for a list of bars whose parts
+   * are named once above it (`SegmentLegend`), so the names are not repeated under every bar.
+   */
+  isCountOnlyLegend?: boolean;
   /** With no legend, what the bar says in words (`9% · 3 of 33`), so the picture has a name. */
   valueLabel?: string;
 }) {
@@ -60,7 +65,9 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, valueLab
           {segments.map((segment) => (
             <li key={segment.label}>
               <span className="oc-segment-swatch" data-variant={segment.variant} aria-hidden="true" />
-              <span className="oc-segment-legend-label">{segment.label}</span>
+              {isCountOnlyLegend
+                ? <VisuallyHidden>{segment.label}</VisuallyHidden>
+                : <span className="oc-segment-legend-label">{segment.label}</span>}
               <span className="oc-segment-legend-count">
                 <span aria-hidden="true">{formatCount(segment.count)}</span>
                 <VisuallyHidden>
@@ -71,6 +78,22 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, valueLab
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** The parts of a list of bars named once, swatch and name, above the list; each bar then shows counts only. */
+export function SegmentLegend({ segments, tone }: { segments: readonly Pick<BarSegment, "label" | "variant">[]; tone: BarTone }) {
+  return (
+    <div className="oc-segmented-bar" data-tone={tone}>
+      <ul className="oc-segment-legend">
+        {segments.map((segment) => (
+          <li key={segment.label}>
+            <span className="oc-segment-swatch" data-variant={segment.variant} aria-hidden="true" />
+            <span className="oc-segment-legend-label">{segment.label}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

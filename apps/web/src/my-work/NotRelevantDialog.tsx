@@ -57,7 +57,6 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
     >
       <TextArea
         label={t("myWork.reason")}
-        description={t("myWork.task.reasonHint")}
         value={justification}
         onChange={setJustification}
         maxLength={TEXT_MAX}

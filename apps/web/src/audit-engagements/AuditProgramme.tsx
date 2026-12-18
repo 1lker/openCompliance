@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -65,6 +66,7 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
   const { t } = useTranslation();
   const narrow = useIsNarrow();
   const toast = useActionToast();
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "audit-programme");
   const [editor, setEditor] = useState<Editor>();
   const { packs, formatCode } = useFrameworkReferenceLabels(access, true);
   const query = useQuery({
@@ -135,7 +137,8 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
       ) : (
         <RowSections>
           {Array.from(byStartYear(query.data), ([year, plans]) => (
-            <RowSection key={year} label={year} count={plans.length}>
+            <RowSection key={year} label={year} count={plans.length}
+              isOpen={groupOpen(year)} onOpenChange={(open) => toggleGroup(year, open)}>
               <DividerRows as="ol" aria-label={year}>
                 {plans.map((plan) => {
                   const actions = (
@@ -210,7 +213,7 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
             onChange={(value) => update({ framework: value ?? "" })} />
           <TextArea rows={2} label={t("programme.scope")} value={plan.scope} maxLength={500}
             onChange={(scope) => update({ scope })} />
-          <TextInput label={t("programme.type")} description={t("programme.example")} value={plan.auditType}
+          <TextInput label={t("programme.type")} labelTooltip={t("programme.example")} value={plan.auditType}
             onChange={(auditType) => update({ auditType })}
             status={plan.auditType.length > 100 ? { type: "error", message: t("programme.typeLimit") } : undefined} />
           <FormRow>

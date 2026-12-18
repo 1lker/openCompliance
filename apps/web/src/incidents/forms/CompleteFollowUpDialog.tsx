@@ -79,7 +79,6 @@ export function CompleteFollowUpDialog({
     >
       <TextArea
         label={t("completionNote")}
-        description={t("summarizeWhatWasDoneToCloseThis")}
         value={note}
         onChange={(value) => { setNote(value); setProblem(null); write.clearError(); }}
         onBlur={() => { if (note.trim()) setProblem(validateNote()); }}

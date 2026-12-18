@@ -102,13 +102,13 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
       <FormSection title={t("evidence.basics")} description={item ? t("evidence.savingRecordsANewRevisionEarlierRevisions") : undefined}>
       <TextInput label={t("evidence.name")} value={name} onChange={(value) => { setName(value); setDirty(true); clearProblem("name"); }}
         isRequired hasAutoFocus isDisabled={busy} status={fieldStatus(problems, "name")} />
-      <TextArea label={t("evidence.description")} description={t("evidence.oneLineOnWhatTheEvidenceShows")} value={description} rows={2}
+      <TextArea label={t("evidence.description")} labelTooltip={t("evidence.oneLineOnWhatTheEvidenceShows")} value={description} rows={2}
         onChange={(value) => { setDescription(value); setDirty(true); clearProblem("description"); }}
         isRequired isDisabled={busy} status={fieldStatus(problems, "description")} />
       <FieldPair>
       <Selector label={t("evidence.type")} value={type} options={options(ITEM_TYPE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_TYPE_LABELS, value)) { setType(value); setDirty(true); } }} />
-      <TextInput label={t("evidence.providedBy")} description={t("evidence.theRoleThatUsuallyProvidesItSuch")}
+      <TextInput label={t("evidence.providedBy")} labelTooltip={t("evidence.theRoleThatUsuallyProvidesItSuch")}
         value={providingRole} onChange={(value) => { setProvidingRole(value); setDirty(true); clearProblem("providingRole"); }}
         isRequired isDisabled={busy} status={fieldStatus(problems, "providingRole")} />
       </FieldPair>
@@ -118,7 +118,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
       <Selector label={t("evidence.howOften")} value={cadence} options={options(ITEM_CADENCE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_CADENCE_LABELS, value)) { setCadence(value); setDirty(true); } }} />
       {cadence === "periodic" && (
-        <Selector label={t("evidence.collectionInterval")} description={t("evidence.evidenceOlderThanOneIntervalIsStale")}
+        <Selector label={t("evidence.collectionInterval")} labelTooltip={t("evidence.evidenceOlderThanOneIntervalIsStale")}
           value={interval} options={options(INTERVAL_LABELS)} hasClear isOptional isDisabled={busy}
           onChange={(value) => { setInterval(has(INTERVAL_LABELS, value) ? value : null); setDirty(true); }} />
       )}
@@ -126,7 +126,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
       <Selector label={t("evidence.need")} value={need} options={options(ITEM_NEED_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_NEED_LABELS, value)) { setNeed(value); setDirty(true); } }} />
       {need === "required" && (
-        <TextArea label={t("evidence.requiredWhen")} description={t("evidence.leaveEmptyWhenItIsAlwaysRequired")} value={requiredWhen} rows={2}
+        <TextArea label={t("evidence.requiredWhen")} labelTooltip={t("evidence.leaveEmptyWhenItIsAlwaysRequired")} value={requiredWhen} rows={2}
           isOptional isDisabled={busy} onChange={(value) => { setRequiredWhen(value); setDirty(true); }} />
       )}
       </FormSection>
@@ -164,7 +164,7 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
       disabledReason={missing ? t("evidence.enterTheReason") : undefined}
       error={error || undefined}
     >
-      <TextArea label={t("evidence.reason")} description={t("evidence.whyItDoesNotApplyToThe")}
+      <TextArea label={t("evidence.reason")} labelTooltip={t("evidence.whyItDoesNotApplyToThe")}
         value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
     </FormDialog>
   );

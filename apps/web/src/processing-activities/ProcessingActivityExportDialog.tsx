@@ -281,7 +281,7 @@ export default function ProcessingActivityExportDialog({
 
         <DateField
           label={t("processing.asOfDate")}
-          description={t("processing.asOfDateHint")}
+          labelTooltip={t("processing.asOfDateHint")}
           isOptional
           value={asOfDate}
           onChange={(value) => {
@@ -311,7 +311,7 @@ export default function ProcessingActivityExportDialog({
         {asOfDate && (
           <TextInput
             label={t("processing.asOfTime")}
-            description={t("processing.asOfTimeHint")}
+            labelTooltip={t("processing.asOfTimeHint")}
             isOptional
             value={asOfTime}
             onChange={(value) => { setAsOfTime(value); setError(""); }}
@@ -323,7 +323,7 @@ export default function ProcessingActivityExportDialog({
         {openEngagements.length > 0 && (
           <Selector
             label={t("processing.engagement")}
-            description={t("processing.engagementHint")}
+            labelTooltip={t("processing.engagementHint")}
             placeholder={t("processing.downloadOnly")}
             isOptional
             hasClear

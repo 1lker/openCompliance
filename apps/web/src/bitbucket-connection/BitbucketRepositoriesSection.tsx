@@ -335,7 +335,7 @@ export function RepositoryDecisionDrawer({
         )}
       </Facts>
       </FormSection>
-      <FormSection title={t("providers.common.decision")} description={t("providers.bitbucket.savesYourScopeDecisionForDecisionsAreRecorded", { v0: repository.fullName })}>
+      <FormSection title={t("providers.common.decision")}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}
@@ -357,7 +357,7 @@ export function RepositoryDecisionDrawer({
         <TextInput
           label={t("providers.common.productionBranch")}
           isOptional
-          description={t("providers.bitbucket.confirmedBranchNameEvaluatedForMergedPullRequest")}
+          labelTooltip={t("providers.bitbucket.confirmedBranchNameEvaluatedForMergedPullRequest")}
           value={productionBranch}
           onChange={setProductionBranch}
           isDisabled={busy}
@@ -367,7 +367,7 @@ export function RepositoryDecisionDrawer({
       {decision === "out_of_scope" && (
         <TextArea
           label={t("providers.common.reason")}
-          description={t("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
+          labelTooltip={t("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
           value={reason}
           onChange={setReason}
           rows={3}

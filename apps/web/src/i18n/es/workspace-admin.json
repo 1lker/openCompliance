@@ -189,7 +189,6 @@
     "missing": "Esta instalación aún no tiene administrador. Abra el enlace de configuración que mostró el servidor al iniciarse para crear el primero.",
     "intro": "Indique el nombre del espacio de trabajo y el suyo. Será el primer administrador y podrá invitar a los demás desde Miembros.",
     "workspace": "Nombre del espacio de trabajo",
-    "company": "Suele ser el nombre de su empresa.",
     "name": "Su nombre",
     "required": "Introduzca su nombre.",
     "email": "Correo profesional",
@@ -1211,7 +1210,6 @@
       "closedBy": "Cerrada por",
       "completedBy": "Completada por",
       "completionNote": "Nota de finalización",
-      "noteHint": "Indique qué se hizo. Quedará registrado en la tarea.",
       "complete": "Completar",
       "more": "Más acciones para esta tarea",
       "required": "Indique qué se debe hacer.",
@@ -1231,7 +1229,6 @@
       "repeatHint": "Las tareas periódicas reaparecen cuando el responsable las completa.",
       "null": "Elimine el carácter nulo.",
       "explain": "Indique por qué no corresponde esta tarea.",
-      "reasonHint": "Quedará en el registro de la tarea.",
       "limit": "Use hasta {{limit}} caracteres."
     },
     "owner": "Responsable",
@@ -1340,9 +1337,6 @@
     "within_many": "En {{value}} días",
     "within_other": "En {{value}} días",
     "range": {
-      "empty": "0 de {{total}}",
-      "single": "Se muestran {{start}} de {{total}}",
-      "multiple": "Se muestran {{start}}–{{end}} de {{total}}",
       "pages": "{{title}} páginas",
       "selectAll": "Seleccionar todos los elementos de {{title}}",
       "loading": "Cargando {{title}}",
@@ -1355,21 +1349,11 @@
     "refreshFailed": "No se pudo actualizar su trabajo",
     "filters": {
       "clear": "Borrar filtros",
-      "within_one": "Vence hoy o en {{value}} día",
-      "within_many": "Vence hoy o en {{value}} días",
-      "within_other": "Vence hoy o en {{value}} días",
-      "asOf": "A fecha de {{date}}",
-      "asOfWithDetail": "{{detail}}. A fecha de {{date}}",
-      "today": "Solo lo que vence hoy",
-      "week": "Esta semana",
-      "later": "Más adelante",
-      "laterDetail": "Próximos o sin vencimiento",
       "kind": "Tipo",
       "urgency": "Urgencia",
       "scope": "Alcance de la cola",
       "queue": "Filtrar cola de trabajo",
-      "search": "Buscar trabajo",
-      "byUrgency": "Filtrar por urgencia"
+      "search": "Buscar trabajo"
     },
     "title": "Mi trabajo",
     "toDo": "Por hacer",
@@ -1617,7 +1601,6 @@
       "createTitle": "Crear token de asistente de IA",
       "create": "Crear token",
       "name": "Nombre",
-      "nameHint": "Use un nombre que reconozca en Actividad.",
       "expiry": "Caduca el (UTC)",
       "expiryHint": "El acceso termina al inicio de este día.",
       "roleHint": "Su rol limita las acciones del asistente. Cada lectura y cambio se registra en Actividad. Copie el token cuando aparezca.",
@@ -2129,6 +2112,11 @@
       "entity": "Entidad organizativa",
       "environment": "Entorno"
     },
+    "kindHint": {
+      "system": "Un producto, servicio, repositorio o cuenta cloud.",
+      "entity": "Una empresa, filial o unidad de negocio.",
+      "environment": "Donde se ejecutan los sistemas, como producción."
+    },
     "name": "Nombre",
     "type": "Tipo",
     "inScope": "Dentro del alcance",
@@ -2289,7 +2277,6 @@
       "transient": "Datos temporales de inicio de sesión",
       "privateEvidence": "Comprobación de evidencias privadas",
       "encryption": "Comprobación del secreto de cifrado",
-      "notesHint": "Observaciones, detalles del entorno o acciones de seguimiento.",
       "performedDate": "Fecha de realización (UTC)",
       "performedTime": "Hora de realización (UTC)",
       "dateMissing": "Introduzca la fecha de realización en UTC.",
@@ -2448,9 +2435,7 @@
       "schedule": "Calendario de conservación",
       "keep": "Conservar indefinidamente",
       "delete": "Eliminar tras un número de días determinado",
-      "period": "Plazo de conservación (días)",
-      "periodHint": "Número entero positivo de días.",
-      "reasonHint": "Se guarda en el registro de actividad junto con el cambio del calendario de conservación."
+      "period": "Plazo de conservación (días)"
     },
     "rules": {
       "records_one": "{{value}} registro",
@@ -2697,5 +2682,19 @@
     "pink": "Rosa",
     "orange": "Naranja",
     "amber": "Ámbar"
+  },
+  "testSelection": {
+    "title": "Qué pruebas cuentan",
+    "workspace": "Todos los conectores",
+    "needed": "Lo que piden mis marcos",
+    "every": "Todas las pruebas",
+    "followWorkspace": "Igual que todos",
+    "saved": "Se guardó qué pruebas cuentan",
+    "failed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+    "loading": "Cargando qué pruebas cuentan",
+    "unavailable": "No disponible",
+    "part": "Qué pruebas cuentan",
+    "loadError": "No se pudo cargar qué pruebas cuentan",
+    "refreshError": "No se pudo actualizar qué pruebas cuentan"
   }
 }

@@ -723,6 +723,7 @@ export default function OktaConnection({ access }: {
       overlays={overlays}
     >
       <Region title={t("providers.common.tests")}
+        isDescriptionShown
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={run === null
           ? running

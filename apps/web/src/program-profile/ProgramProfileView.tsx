@@ -250,7 +250,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   if (active === 0) {
     body = (
       <FormLayout defaultOptionality="optional">
-        <RadioList label={t("programProfileView.howManyPeopleWorkForTheCompany")} description={t("programProfileView.employeesAndContractorsTogether")}
+        <RadioList label={t("programProfileView.howManyPeopleWorkForTheCompany")} labelTooltip={t("programProfileView.employeesAndContractorsTogether")}
           value={answers.headcount ?? ""} isDisabled={busy}
           onChange={(value) => change({ headcount: value as ProgramAnswers["headcount"] })}>
           {Object.entries(HEADCOUNT_LABELS).map(([key, label]) => <RadioListItem key={key} value={key} label={label} />)}

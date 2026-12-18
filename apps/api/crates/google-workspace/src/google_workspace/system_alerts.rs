@@ -154,7 +154,12 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
         };
     };
 
-    let display_name = match value.get("display_name") {
+    // Google's reference writes the field as `display_name`; its JSON answers use camelCase for
+    // the fields next to it, so both spellings are read.
+    let display_name = match value
+        .get("display_name")
+        .or_else(|| value.get("displayName"))
+    {
         Some(serde_json::Value::String(text)) => {
             let trimmed = text.trim();
             if trimmed.is_empty() || text.chars().any(char::is_control) {
@@ -331,6 +336,14 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
     }
 }
 
+/// A name from Google's answer as it may be logged: letters, digits, `_`, `.` and `/`, at most 64.
+fn shape(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/'))
+        .take(64)
+        .collect()
+}
+
 impl Directory {
     /// Lists every `rule.system_defined_alerts` policy of `customer_id`. Returns
     /// [`SourceError::InvalidResponse`] if Google returns a policy with an empty name, another
@@ -358,14 +371,43 @@ impl Directory {
                 || policy.customer != customer
                 || policy.setting.kind.trim_start_matches("settings/") != SETTING
             {
+                tracing::warn!(
+                    named = !policy.name.is_empty(),
+                    own_customer = policy.customer == customer,
+                    setting = %shape(&policy.setting.kind),
+                    "Google returned an alert rule policy outside what was asked for"
+                );
                 return Err(SourceError::InvalidResponse);
             }
             let decoded = decode_policy(&policy);
             if decoded.is_unidentifiable() {
+                // Field names only, never their values: enough to see how Google spells them.
+                let fields = policy
+                    .setting
+                    .value
+                    .as_ref()
+                    .and_then(serde_json::Value::as_object)
+                    .map(|value| {
+                        value
+                            .keys()
+                            .take(12)
+                            .map(|key| shape(key))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    });
+                tracing::warn!(
+                    fields = fields.as_deref().unwrap_or("not an object"),
+                    "Google returned an alert rule policy without a readable name"
+                );
                 return Err(SourceError::InvalidResponse);
             }
             match by_name.get(&decoded.name) {
-                Some(seen) if *seen != decoded => return Err(SourceError::InvalidResponse),
+                Some(seen) if *seen != decoded => {
+                    tracing::warn!(
+                        "Google returned two different alert rule policies under one name"
+                    );
+                    return Err(SourceError::InvalidResponse);
+                }
                 Some(_) => {}
                 None => {
                     by_name.insert(decoded.name.clone(), decoded);

@@ -127,7 +127,7 @@ export default function UploadQuestionnaireDrawer({
     >
       <FileInput
         label={t("questionnaires.file")}
-        description={t("questionnaires.fileHint")}
+        labelTooltip={t("questionnaires.fileHint")}
         accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         value={file}
         status={status("file")}
@@ -141,7 +141,7 @@ export default function UploadQuestionnaireDrawer({
       <TextInput label={t("questionnaires.name")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
       <TextInput
         label={t("questionnaires.sender")}
-        description={t("questionnaires.senderHint")}
+        labelTooltip={t("questionnaires.senderHint")}
         value={requester}
         onChange={setRequester}
         status={status("requester")}

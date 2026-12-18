@@ -42,7 +42,7 @@ export default function ScheduleDialog({ enabled, intervalHours, busy, error, on
         label={t("connectors.intervalHours")}
         type="text"
         inputMode="numeric"
-        description={t("connectors.enterAWholeNumberFrom1To", { limit: connectorCount(MAX_INTERVAL_HOURS) })}
+        labelTooltip={t("connectors.enterAWholeNumberFrom1To", { limit: connectorCount(MAX_INTERVAL_HOURS) })}
         value={interval}
         onChange={setInterval}
         isDisabled={busy}

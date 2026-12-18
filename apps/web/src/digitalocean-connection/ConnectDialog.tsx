@@ -58,7 +58,7 @@ export default function ConnectDialog({
     >
       <Selector
         label={t("providers.digitalocean.plan")}
-        description={t("providers.digitalocean.selectCSPMBasicIfThisTeamSubscribesTo")}
+        labelTooltip={t("providers.digitalocean.selectCSPMBasicIfThisTeamSubscribesTo")}
         value={plan}
         options={[...PLAN_OPTIONS]}
         isDisabled={busy}

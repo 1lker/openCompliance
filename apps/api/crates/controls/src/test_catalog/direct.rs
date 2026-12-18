@@ -234,6 +234,58 @@ pub fn shipped() -> Result<&'static DirectMappings, AppError> {
     })
 }
 
+/// Copies the framework editions each shipped test supports into `shipped_test_rule_frameworks`,
+/// which `test_rule_needed` reads to tell whether a workspace's active frameworks need a test. Runs
+/// at every start, after the migrations, so the table always matches this build's mappings.
+pub async fn sync_rule_frameworks(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    let Ok(mappings) = loaded() else {
+        return Ok(());
+    };
+    let mut pairs: Vec<(&str, &str, &str)> = mappings
+        .by_rule
+        .iter()
+        .flat_map(|(rule, supported)| {
+            supported
+                .iter()
+                .map(move |entry| (rule.as_str(), entry.framework, entry.edition))
+        })
+        .collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let (rules, rest): (Vec<&str>, Vec<(&str, &str)>) = pairs
+        .into_iter()
+        .map(|(rule, framework, edition)| (rule, (framework, edition)))
+        .unzip();
+    let (frameworks, editions): (Vec<&str>, Vec<&str>) = rest.into_iter().unzip();
+    let mut tx = pool.begin().await?;
+    sqlx::query("LOCK TABLE shipped_test_rule_frameworks IN EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "DELETE FROM shipped_test_rule_frameworks stored
+         WHERE NOT EXISTS (
+             SELECT 1 FROM unnest($1::text[], $2::text[], $3::text[]) AS shipped(rule_id, framework, edition)
+             WHERE (shipped.rule_id, shipped.framework, shipped.edition)
+                 = (stored.rule_id, stored.framework, stored.edition))",
+    )
+    .bind(&rules)
+    .bind(&frameworks)
+    .bind(&editions)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO shipped_test_rule_frameworks (rule_id, framework, edition)
+         SELECT * FROM unnest($1::text[], $2::text[], $3::text[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&rules)
+    .bind(&frameworks)
+    .bind(&editions)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

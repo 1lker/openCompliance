@@ -106,7 +106,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       {asksForDate && (
         <DateField label={t("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
-          description={t("leaveEmptyIfNone")} isOptional isDisabled={busy} />
+          isOptional isDisabled={busy} />
       )}
       </FormSection>
       {needsWork && (
@@ -159,7 +159,7 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, retur
       error={error || undefined}
     >
       <NumberInput label={t("reviewEvery")} units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
-        description={t("leaveEmptyToSetEachReviewDateManually")}
+        labelTooltip={t("leaveEmptyToSetEachReviewDateManually")}
         hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
         status={invalid ? { type: "error", message: invalid } : undefined} />
     </FormDialog>

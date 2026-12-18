@@ -45,7 +45,7 @@
 .oc-page-header > .oc-arrival-back:has(+ .oc-breadcrumbs)::after {
   content: "";
   flex: none;
-  inline-size: var(--border-width);
+  inline-size: 1px;
   block-size: var(--spacing-4);
   margin-inline-start: var(--spacing-3);
   background-color: var(--color-border);
@@ -108,10 +108,6 @@
 .oc-area-nav {
   min-inline-size: 0;
   inline-size: 100%;
-}
-
-.oc-area-nav-divider {
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-area-nav-list {
@@ -202,8 +198,8 @@
 
 .oc-area-nav-link[aria-current="page"],
 .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -261,14 +257,15 @@
   min-inline-size: 0;
 }
 
-/* A filter bar that names folded filters on a second line: the tabs stay on the search's line, not between the two. */
-.oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) {
-  align-items: flex-start;
-}
+/* Only side-by-side tabs align with the first line. A stacked bar must stretch to the column. */
+@media (width >= 40rem) {
+  .oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) {
+    align-items: flex-start;
+  }
 
-/* The tabs are 4 px shorter than the row's controls: half of that above them centres them on the search's line. */
-.oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) > .oc-area-nav {
-  margin-block-start: calc(var(--spacing-1) / 2);
+  .oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) > .oc-area-nav {
+    margin-block-start: calc(var(--spacing-1) / 2);
+  }
 }
 
 .oc-view-tabs > .oc-area-nav {
@@ -387,12 +384,11 @@
 }
 
 /*
- * A page's tab row sits on a hairline (as a record page's tabs do): the row of an area's tabs or a list's views in the
- * page header, 8 px under the pills. A row of tabs inside the content is a secondary row (below) and has none.
+ * A page's tab row (an area's tabs or a list's views in the page header) keeps 8 px under the pills and no line under
+ * it (product owner, 18 Dec 2026), as a record page's tabs do.
  */
 .oc-layout-header .oc-view-tabs[data-has-tabs="true"]:not([data-level="secondary"]):not(.oc-page-tabs .oc-view-tabs) {
   padding-block-end: var(--spacing-2);
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 /*
@@ -431,7 +427,7 @@
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"],
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
   background-color: var(--color-background-surface);
-  color: var(--color-text-primary);
+  color: var(--oc-current-ink);
   box-shadow:
     0 1px 2px 0 light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4)),
     0 0 0 1px light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.06));

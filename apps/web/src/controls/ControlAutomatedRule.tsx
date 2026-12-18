@@ -10,18 +10,13 @@ import { GuideTextLinks } from "../ui/GuideLinks";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { setupActionLabel, testHref, versionLabel } from "../test-catalog/display";
-import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
+import { readCatalog, testForRule } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
 import { Facts, PageFailure, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { useControlSectionLevel } from "./outline";
 
-
-/** The shipped rule a control names, found by any version the release describes. */
-function entryOf(entries: TestCatalogEntry[], rule: string) {
-  return entries.find((entry) => entry.versions.some((version) => version.version === rule));
-}
 
 /**
  * The automated test that checks a control: the rule and its version, the source that runs it and
@@ -38,7 +33,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const onAccessChange = useCallback((error?: ApiError) => { if (error) onAccessError(error); }, [onAccessError]);
   const catalog = useFrameworkResource(read, onAccessChange);
-  const entry = catalog.data ? entryOf(catalog.data.value.entries, rule) : undefined;
+  const entry = catalog.data ? testForRule(catalog.data.value.entries, rule) : undefined;
   const loading = catalog.status === "loading" && !catalog.data;
   const notConnected = entry?.connectorHealth === "not_configured" || entry?.connectorHealth === "revoked";
   const provider = entry ? providerDisplay[entry.provider] : undefined;

@@ -26,24 +26,26 @@ import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
 /**
- * `v3` since the Green default (17 Dec 2026): a choice saved under an older key keeps its mode and any colour accent
- * that was the reader's own pick.
+ * `v4` since the Indigo default (product owner, 18 Dec 2026), `v3` was the Green default (17 Dec 2026): a choice saved
+ * under an older key keeps its mode and any colour accent that was the reader's own pick.
  */
-const storageKey = "open-compliance.appearance.v3";
+const storageKey = "open-compliance.appearance.v4";
+const greenStorageKey = "open-compliance.appearance.v3";
 const indigoStorageKey = "open-compliance.appearance.v2";
 const legacyStorageKeys = ["open-compliance.appearance", "portable-compliance.appearance"] as const;
 const publicThemeStorageKey = "open-compliance.public-theme";
 const modes = ["light", "dark", "system"] as const;
 /**
- * Green is the product's accent and the default (product owner, 17 Dec 2026): the logo's own green. 35 and 85 are the
- * solid in each mode, 90 and 25 the tint, 20 a selected row in dark mode.
+ * Green, the logo's own green, was the default from 17 Dec 2026 and stays a choice. 35 and 85 are the solid in each
+ * mode, 90 and 25 the tint, 20 a selected row in dark mode.
  */
 const greenPalette = {
   light: { "35": "#1d6b45", "90": "#e2eee5" },
   dark: { "20": "#14291f", "25": "#193626", "85": "#2a7f57" },
 } as const;
 /**
- * Indigo was the default before Green and stays a choice. Its stops are the iris scale's: 35 and 85 the solid in each mode, 90
+ * Indigo is the default accent and first in the picker (product owner, 18 Dec 2026; it was the default before Green
+ * too, and sits closest to Linear's accent). Its stops are the iris scale's: 35 and 85 the solid in each mode, 90
  * and 25 the tint, 20 a selected row in dark mode. Violet stays a theme for public pages whose organisation chose it
  * (`BrandAccent`); the workspace picker leaves it out, beside Indigo it is the same choice twice.
  */
@@ -70,9 +72,9 @@ export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
 // A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
-const defaultAppearance: Appearance = { mode: "system", accent: "green" };
+const defaultAppearance: Appearance = { mode: "system", accent: "indigo" };
 /** The accents the workspace's Appearance picker offers, a 4 x 2 grid. */
-const pickerAccents = ["green", "indigo", "monochrome", "blue", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
+const pickerAccents = ["indigo", "green", "monochrome", "blue", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
@@ -104,13 +106,18 @@ function readPublicMode(): Mode {
 function readAppearance(): Appearance {
   try {
     const current = window.localStorage.getItem(storageKey);
+    const greenEra = window.localStorage.getItem(greenStorageKey);
     const indigoEra = window.localStorage.getItem(indigoStorageKey);
     const legacy = legacyStorageKeys.map((key) => window.localStorage.getItem(key)).find((value) => value !== null);
-    const saved = JSON.parse(current ?? indigoEra ?? legacy ?? "null") as Partial<Appearance> | null;
-    // An older key saved its day's default without anyone choosing it (Indigo under `v2`, monochrome before it), and
-    // teal and violet have left the picker (Green and Indigo stand in their places): those become the default; a
-    // colour someone picked stays. Under the current key every accent is the reader's own choice.
-    const superseded = ["violet", "teal", ...(current !== null ? [] : indigoEra !== null ? ["indigo"] : ["monochrome"])];
+    const saved = JSON.parse(current ?? greenEra ?? indigoEra ?? legacy ?? "null") as Partial<Appearance> | null;
+    // An older key saved its day's default without anyone choosing it (Green under `v3`, Indigo under `v2`, monochrome
+    // before it), and teal and violet have left the picker (Green and Indigo stand in their places): those become the
+    // default; a colour someone picked stays. Under the current key every accent is the reader's own choice.
+    const superseded = [
+      "violet",
+      "teal",
+      ...(current !== null ? [] : greenEra !== null ? ["green"] : indigoEra !== null ? ["indigo"] : ["monochrome"]),
+    ];
     const keepsAccent = isAccent(saved?.accent) && !superseded.includes(saved.accent);
     const appearance: Appearance = {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
@@ -141,7 +148,8 @@ function readAppearance(): Appearance {
  * (which measures APCA) falls under WCAG: 8 to 3:1 on steps 1-3, 9 to 4.5:1 under white text (amber keeps dark text),
  * light 11 to 4.5:1 on its own step 3 and the neutral step 3. Neutral keeps the app's inks (Astryx Neutral 10 / 40,
  * dark 95 / 65) and surfaces (white, dark 10 and 15); its step 9 is a quiet mid grey (a neutral part of a bar), since
- * the monochrome accent's solid is primary ink. The dark page is step 2 and the canvas behind it step 1, so dark surfaces
+ * the monochrome accent's solid is primary ink. The gray is neutral, chroma 0, as Linear's (measured 18 Dec 2026); the
+ * earlier cool slate was turned grey step by step at the same OKLab lightness, so every contrast ratio stayed. The dark page is step 2 and the canvas behind it step 1, so dark surfaces
  * still climb with elevation. `colourScaleTokens` writes every step as `--oc-<scale>-<step>` for the shared
  * stylesheets in `src/ui`; `colourRoleTokens` maps Astryx's semantic tokens onto the steps.
  */
@@ -151,8 +159,8 @@ type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 const grayScale: Scale = {
-  light: ["#ffffff", "#f8f9fb", "#f0f1f4", "#e8e9ee", "#e0e2e8", "#d8dae2", "#cccfd8", "#82859a", "#b0b3c0", "#a3a6b4", "#5c606b", "#1a1d26"],
-  dark: ["#0d0e12", "#14151a", "#1c1e24", "#23252c", "#2a2d35", "#333640", "#40444f", "#747987", "#565b68", "#626775", "#a9adb8", "#eceef2"],
+  light: ["#ffffff", "#f9f9f9", "#f1f1f1", "#e9e9e9", "#e2e2e2", "#dadada", "#cfcfcf", "#868686", "#b4b4b4", "#a7a7a7", "#606060", "#1d1d1d"],
+  dark: ["#0e0e0e", "#151515", "#1e1e1e", "#252525", "#2d2d2d", "#363636", "#444444", "#797979", "#5b5b5b", "#676767", "#adadad", "#eeeeee"],
 };
 
 /**
@@ -161,8 +169,8 @@ const grayScale: Scale = {
  */
 type AlphaStep = 2 | 3 | 4 | 5 | 6 | 7;
 const grayAlpha: { readonly light: Record<AlphaStep, string>; readonly dark: Record<AlphaStep, string> } = {
-  light: { 2: "#0b103006", 3: "#0b10300f", 4: "#0b103017", 5: "#0b10301f", 6: "#0b103027", 7: "#0b103033" },
-  dark: { 2: "#dfe4ff05", 3: "#dfe4ff0b", 4: "#dfe4ff14", 5: "#dfe4ff1d", 6: "#dfe4ff29", 7: "#dfe4ff39" },
+  light: { 2: "#14141406", 3: "#1414140f", 4: "#14141417", 5: "#1414141f", 6: "#14141427", 7: "#14141433" },
+  dark: { 2: "#e5e5e505", 3: "#e5e5e50b", 4: "#e5e5e514", 5: "#e5e5e51d", 6: "#e5e5e529", 7: "#e5e5e539" },
 };
 
 /** The four status hues; one design language with the severity ramp (DESIGN.md 2.1). */
@@ -275,7 +283,7 @@ function step(scale: "gray" | keyof typeof statusScales, n: Step | `a${AlphaStep
  *   at 10, so a menu sank below the page it opened over and the page read grey rather than dark.
  * - Corners: cards, row fills, popovers and the page panel take 12 px (`--radius-container`), Neutral's "Extra
  *   rounded" 18 px read soft and bubbly; controls stay 8 px and badges 6 px.
- * - Focus: the 2 px accent ring sits 2 px off the control instead of 3 px, so it hugs the control.
+ * - Focus: a 1 px accent ring 1 px off the control (Linear, 18 Dec 2026), instead of Astryx's 2 px ring 3 px off.
  * - Type: section headings (`h3`, `h4`) are semibold, as in every reference system, not bold; supporting text (12 px)
  *   sits on a 16 px line instead of 20 px, so metadata lines bind to what they describe.
  * - Elevation (Vercel Geist "no ornamental shadows", shadcn, Linear, Radix): only a layer that floats above the page
@@ -303,7 +311,10 @@ const foundationTokens = {
   ...colourRoleTokens,
   ...typefaceTokens,
   "--radius-container": "0.75rem",
-  "--focus-outline-offset": "2px",
+  "--border-width": "0.5px",
+  "--font-weight-normal": "450",
+  "--focus-outline-width": "1px",
+  "--focus-outline-offset": "1px",
   "--text-heading-3-weight": "var(--font-weight-semibold)",
   "--text-heading-4-weight": "var(--font-weight-semibold)",
   "--text-supporting-leading": "1.3333",
@@ -366,7 +377,8 @@ const progressBarComponents = {
  * - Quiet (`success`, `info`, `neutral`: On, Done, In progress, Plain): no fill, a gray alpha 7 ring (the border of an
  *   interactive component), primary text (secondary for `neutral`); only the icon carries the hue in step 11
  *   (`StatusMark` colours it). A list of normal states reads calm, as in shadcn's dashboard table and Linear's status column.
- * - Loud (`warning`, `error`: Attention, Failure, a failed check): the hue's component background (step 3), its
+ * - Loud (`warning`, `error`: Attention, Failure, a failed check; Insufficient evidence takes the same treatment in the
+ *   blue scale, set in `ui/ui.css` on `.oc-status-badge-gap`): the hue's component background (step 3), its
  *   subtle border (step 6) as the ring and its low-contrast text (step 11, 4.6:1 or more on step 3), Radix Themes'
  *   soft badge, so the rows someone must act on are the only coloured ones.
  * Fills never take the Appearance accent. Text keeps 4.5:1 and icons 3:1 on the surface, the muted fill and a current
@@ -473,9 +485,8 @@ const controlContrastComponents = {
  * - `destructive` is the solid error fill with its own ink (`--color-error` / `--color-on-error`), the strongest
  *   button of a confirm dialog, instead of Neutral's pink tint that read weaker than the `Cancel` beside it.
  * - A toggle (`ToggleButton`) at rest is the outlined secondary button, so a row of choices reads as controls rather
- *   than a line of words; pressed, it takes the selected fill (gray 5) inside the strong edge (gray 8, 3:1 on the page)
- *   with primary ink, so the pressed state reads by its edge as well as its fill (the fill alone measured 1.3:1 against
- *   the button at rest).
+ *   than a line of words; pressed, it is "on", so it takes the accent's current pair (tint and strong ink) inside an
+ *   accent edge (product owner, 18 Dec 2026: an on state shows the accent), and reads by its edge as well as its fill.
  * - The outlined ring is gray alpha 7, the border of an interactive component; a hairline (alpha 6) stays for
  *   dividers and cards.
  * Hover and press stay Astryx's overlay (`background-image`, gray alpha 4 and 5), so every variant darkens the same way.
@@ -501,9 +512,9 @@ const buttonComponents = {
   "toggle-button": {
     "isPressed:false": outlinedControl,
     "isPressed:true": {
-      backgroundColor: step("gray", 5),
-      boxShadow: `inset 0 0 0 1px ${step("gray", 8)}`,
-      color: "var(--color-text-primary)",
+      backgroundColor: "var(--oc-current-bg)",
+      boxShadow: "inset 0 0 0 1px var(--color-accent)",
+      color: "var(--oc-current-ink)",
     },
   },
 } as const;
@@ -610,7 +621,7 @@ const appMotion = { tempo: 1, character: "crisp" } as const;
  * (`var(--color-accent-muted)`). In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary
  * text below 4.5:1, so selected and saved rows take the 20 stop of the same hue there. Tables that select rows turn
  * off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it. `RegisterTable` draws its own
- * selected and peek-open rows with `--color-overlay-pressed` (`src/ui/ui.css`).
+ * selected and peek-open rows with `--oc-selected-bg`, the same wash (`src/ui/ui.css`).
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
@@ -645,12 +656,26 @@ const indigoInkTokens = {
 } satisfies Record<string, [string, string]>;
 
 /**
- * The current marker (the current tab, the current page in the sidebar): a soft fill with strong ink, one pair per
- * accent. Green: the tint with a deep green ink (8.6:1 light, 9.6:1 dark). Indigo: the tint with the scale's step 12
- * ink (7.4:1 light, 8.0:1 dark). Monochrome: the neutral step 5 with
- * primary ink. The other accents: their tint with primary ink.
+ * The current marker (the current tab, the current page in the sidebar): the accent's soft fill with strong ink, one
+ * pair per accent (product owner, 18 Dec 2026: the accent shows wherever it can, so Indigo is seen; Linear greys this,
+ * we do not). Indigo: the tint with the scale's step 12 ink (7.4:1 light, 8.0:1 dark). Green: the tint with a deep
+ * green ink (8.6:1 light, 9.6:1 dark). Monochrome: the neutral step 5 with primary ink. The other accents: their tint
+ * with primary ink.
  */
 function currentMarkerTokens(value: Accent): Record<string, string | [string, string]> {
+  const selected = value === "monochrome"
+    ? "var(--color-overlay-pressed)"
+    : `light-dark(var(--color-accent-muted), ${accents[value].palette.dark["20"]})`;
+  return { ...currentPairTokens(value), "--oc-selected-bg": selected };
+}
+
+/**
+ * The fill of a selected or peek-open row (`--oc-selected-bg`): the accent's muted fill in light mode and its 20 stop in
+ * dark mode, the same wash a checkbox-selected Astryx table row takes (`selectedRowComponents`), so secondary ink keeps
+ * 4.5:1 on it (4.8:1 or more light, 5.8:1 dark). Monochrome's muted fill would leave secondary ink at 4.2:1, so its
+ * selected row keeps the pressed overlay.
+ */
+function currentPairTokens(value: Accent): Record<string, string | [string, string]> {
   if (value === "monochrome") {
     return { "--oc-current-bg": pick(grayScale, 5), "--oc-current-ink": pick(grayScale, 12) };
   }

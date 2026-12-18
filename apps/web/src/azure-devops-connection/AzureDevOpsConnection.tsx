@@ -641,6 +641,7 @@ export default function AzureDevOpsConnection({ access }: {
       overlays={overlays}
     >
       <Region
+        isDescriptionShown
         title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={

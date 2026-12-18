@@ -461,7 +461,7 @@ export default function ControlEvidenceItems({
   ) : undefined;
 
   return (
-    <Region title={t("evidenceItemsText")} level={sectionLevel} headingId="control-evidence-items-heading"
+    <Region isDescriptionShown title={t("evidenceItemsText")} level={sectionLevel} headingId="control-evidence-items-heading"
       description={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
       actions={regionActions}>
       {list.status === "loading" && !list.page && (

@@ -172,7 +172,7 @@ function FreezeSnapshotDialog({
       />
       <TextArea
         label={t("notes")}
-        description={t("optionalContextSuchAsAuditCycleOr")}
+        labelTooltip={t("optionalContextSuchAsAuditCycleOr")}
         value={notes}
         onChange={(value) => {
           setNotes(value);

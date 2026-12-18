@@ -71,7 +71,6 @@ const recordNouns: Record<RecordKind, string> = {
   get risk() { return translate("recordComments.risk"); },
   get evidence_request() { return translate("recordComments.evidenceRequest"); },
   get vendor() { return translate("recordComments.vendor"); },
-  get test() { return translate("recordComments.test"); },
 };
 
 function personName(person: CommentPerson): string {
@@ -704,6 +703,7 @@ export default function RecordComments({
 
   return (
     <Region
+      isDescriptionShown
       title={t("recordComments.comments")}
       headingId="record-comments-heading"
       meta={openThreads !== undefined && openThreads > 0 ? t("recordComments.open", { value: inlineCount(openThreads) }) : undefined}

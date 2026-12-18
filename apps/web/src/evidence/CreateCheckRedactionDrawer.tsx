@@ -198,7 +198,7 @@ export function CreateCheckRedactionDrawer({
           label={t("evidence.otherFieldsToHide")}
           isLabelHidden
           isOptional
-          description={t("evidence.fieldNamesFromTheDownloadedEvidenceSeparated")}
+          labelTooltip={t("evidence.fieldNamesFromTheDownloadedEvidenceSeparated")}
           value={customFields}
           onChange={setCustomFields}
           isDisabled={busy}
@@ -207,7 +207,6 @@ export function CreateCheckRedactionDrawer({
 
       <TextArea
         label={t("evidence.reason")}
-        description={t("evidence.recordedInActivityLogAlongsideTheCopy")}
         value={reason}
         onChange={setReason}
         rows={3}

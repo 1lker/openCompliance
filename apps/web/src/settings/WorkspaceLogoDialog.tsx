@@ -107,7 +107,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
         label={t("settings.image")}
         value={file}
         accept={LOGO_ACCEPT}
-        description={t("settings.logoLimit")}
+        labelTooltip={t("settings.logoLimit")}
         isDisabled={busy}
         status={problem ? { type: "error", message: t(problem) } : undefined}
         onChange={(next) => {

@@ -138,7 +138,7 @@ function GitlabSettingDialogInner({
         <TextInput
           label={t("providers.common.label")}
           type="text"
-          description={t("providers.gitlab.exactGitLabMergeRequestLabelNameMatchedCase")}
+          labelTooltip={t("providers.gitlab.exactGitLabMergeRequestLabelNameMatchedCase")}
           value={labelText}
           onChange={setLabelText}
           isDisabled={busy}
@@ -149,7 +149,7 @@ function GitlabSettingDialogInner({
           label={t("providers.common.days")}
           type="text"
           inputMode="numeric"
-          description={daysRuleText()}
+          labelTooltip={daysRuleText()}
           value={daysText}
           onChange={setDaysText}
           isDisabled={busy}
@@ -169,7 +169,7 @@ function GitlabSettingDialogInner({
             label={t("providers.gitlab.most")}
             type="text"
             inputMode="numeric"
-            description={rangeRule}
+            labelTooltip={rangeRule}
             value={maxText}
             onChange={setMaxText}
             isDisabled={busy}
@@ -311,6 +311,7 @@ export function GitlabEmergencySettingsRegion({
 
   return (
     <Region
+      isDescriptionShown
       title={t("providers.common.emergencyChangeSettings2")}
       description={canChangeSettings
         ? t("providers.gitlab.emergencyMergeRequestAndProductionBranchApprovalParameters")

@@ -5,5 +5,89 @@
     "runScript": "Sustituya PROJECT_ID en la primera línea y pegue todo en Cloud Shell. Activa las API de lectura, crea la cuenta de servicio open-compliance-reader con 8 roles de lector y un rol personalizado (solo lectura, sin acceso a datos) y descarga su clave como key.json.",
     "organization": "Para todos los proyectos de una organización, ejecute en su lugar el script de configuración con --organization.",
     "connect": "Elija Connect Google Cloud, escriba el mismo ID de proyecto, elija key.json y guarde. Después borre key.json de su equipo."
+  },
+  "aws": {
+    "access": "Necesita un usuario de AWS que pueda crear usuarios y políticas de IAM.",
+    "openCloudShell": "Inicie sesión en la consola de AWS con ese usuario y abra CloudShell.",
+    "openCloudShellLink": "Abrir CloudShell",
+    "runCommands": "Pegue esto en CloudShell. Crea el usuario de IAM open-compliance-reader con la política de solo lectura SecurityAudit de AWS y una lectura de trabajos de restauración, y muestra el ID de cuenta y una nueva clave de acceso. Se detiene en el primer error.",
+    "connect": "Elija Connect AWS. Introduzca el ID de cuenta, el ID de clave de acceso, la clave de acceso secreta y las regiones que usa, como eu-central-1,us-east-1. Deje vacíos los campos del rol y guarde.",
+    "role": "Para leer en su lugar mediante un rol de otra cuenta, cree el rol como indica la guía de configuración."
+  },
+  "azure": {
+    "access": "Necesita Owner (o User Access Administrator) en las suscripciones. El consentimiento de Microsoft Graph lo da un administrador global o un administrador de roles con privilegios.",
+    "openCloudShell": "Abra Azure Cloud Shell y elija Bash.",
+    "openCloudShellLink": "Abrir Cloud Shell",
+    "runCommands": "Sustituya SUBSCRIPTION_ID en la segunda línea (varios ID separados por comas; az account list -o table los muestra) y pegue todo. Crea el registro de aplicación open-compliance-read-only con Reader en cada suscripción y el permiso de Graph de solo lectura User.Read.All, muestra el ID de inquilino y el ID de cliente, y escribe un nuevo secreto de cliente en el archivo open-compliance-azure-client-secret.",
+    "connect": "Elija Connect Azure. Copie el ID de inquilino y el ID de cliente de la salida y el secreto de cat open-compliance-azure-client-secret, introduzca los mismos ID de suscripción y guarde. Después borre el archivo."
+  },
+  "cloudflare": {
+    "access": "Para crear un token de API de cuenta necesita el rol Super Administrator en la cuenta de Cloudflare.",
+    "createToken": "En el panel de Cloudflare, abra Manage account > Account API tokens > Create token > Start from scratch.",
+    "openDashboard": "Abrir el panel de Cloudflare",
+    "permissions": "Añada dos políticas: Entire Account con Account Settings: Read, y All Domains con Zone: Read, Zone Settings: Read y Zone WAF: Read. Fije una caducidad y cree el token.",
+    "accountId": "Copie el ID de cuenta: pulse Ctrl+K (Cmd+K en Mac) y elija Copy account ID.",
+    "connect": "Elija Connect Cloudflare, introduzca el ID de cuenta y el token, y guarde."
+  },
+  "digitalocean": {
+    "createToken": "En DigitalOcean, cambie al equipo que se va a leer y abra API > Tokens > Generate New Token.",
+    "openTokens": "Abrir tokens de API",
+    "scopes": "Fije una caducidad, elija Custom Scopes y marque solo estos ámbitos de lectura. Nunca elija Read Only ni secret:read: pueden leer valores secretos.",
+    "connect": "Elija Connect DigitalOcean, pegue el token (dop_v1_…) y guarde. Luego elija Connect DigitalOcean una vez más en esta página."
+  },
+  "heroku": {
+    "user": "Use un usuario de Heroku dedicado con inicio de sesión multifactor, no un usuario de inicio de sesión único.",
+    "installCli": "Instale la CLI de Heroku en su equipo.",
+    "getCli": "Obtener la CLI de Heroku",
+    "createToken": "Cree un token de solo lectura y copie el Token que muestra. Nunca añada read-protected, global ni un ámbito de escritura.",
+    "connect": "Elija Connect Heroku, pegue el token y guarde. Luego elija Connect Heroku una vez más en esta página."
+  },
+  "render": {
+    "createKey": "En el Render Dashboard, abra Account Settings > API Keys > Create API Key y elija su espacio de trabajo.",
+    "openApiKeys": "Abrir claves de API",
+    "permissions": "Elija Clear all y conceda Read solo en estas filas. Nunca elija el preajuste Read only: puede leer secretos.",
+    "plan": "La fila Audit logs requiere un Admin en un espacio de trabajo Pro, Scale o Enterprise. En Hobby, omítala.",
+    "auditLog": "Opcional, en Scale o Enterprise: un Org Owner crea una clave de registro de auditoría en Organization Settings > Audit Logs > Audit Log API Keys.",
+    "connect": "Elija Connect Render, pegue la clave de API (y el ID de organización con la clave de auditoría, si la creó) y guarde. Luego elija Connect Render una vez más en esta página y elija el espacio de trabajo."
+  },
+  "vercel": {
+    "teamId": "En Vercel, abra Settings > General del equipo y copie Team ID (team_…).",
+    "member": "En Settings > Members, añada un miembro dedicado con el rol Viewer (Pro Viewer en Pro) e inicio de sesión en dos pasos.",
+    "createToken": "Con la sesión de ese miembro, cree un token en Account Settings > Tokens, limitado a su equipo y con caducidad.",
+    "openTokens": "Abrir tokens",
+    "connect": "Elija Connect Vercel, introduzca el ID de equipo y el token, y guarde."
+  },
+  "netlify": {
+    "teamSlug": "Copie el slug del equipo: la parte tras /teams/ en la dirección de Netlify de su equipo.",
+    "access": "Use una cuenta de Netlify dedicada con el rol Owner en el equipo (un Developer obtiene menos comprobaciones).",
+    "createToken": "Con esa cuenta, cree un token de acceso personal con caducidad. Netlify no tiene tokens de solo lectura; Open Compliance solo lee.",
+    "openTokens": "Abrir tokens de acceso",
+    "saml": "Si el equipo usa inicio de sesión único SAML, marque también Allow access to my SAML-based Netlify team en el formulario del token. Copie el token (nfp_…).",
+    "connect": "Elija Connect Netlify, introduzca el slug del equipo y el token, y guarde."
+  },
+  "supabase": {
+    "access": "El token actúa con su propio rol de Supabase. En los planes Team y Enterprise, use un miembro dedicado con el rol Read-Only.",
+    "orgSlug": "Abra su organización en Supabase y copie el slug: la parte tras /org/ en la dirección.",
+    "openDashboard": "Abrir el panel de Supabase",
+    "createToken": "En Account Settings > Access Tokens, genere un token nuevo para esa organización, con caducidad.",
+    "openTokens": "Abrir tokens de acceso",
+    "permissions": "Conceda Read only solo en estos permisos. Nunca conceda Read and write ni un permiso de secretos.",
+    "connect": "Elija Connect Supabase, introduzca el slug y el token (sbp_…), y guarde."
+  },
+  "mongodbAtlas": {
+    "access": "Necesita el rol Organization Owner en MongoDB Atlas.",
+    "orgId": "En Atlas, abra Organization Settings y copie el ID de organización de 24 caracteres.",
+    "openAtlas": "Abrir Atlas",
+    "serviceAccount": "En Identity & Access > Applications > Add new > Service Account, cree open-compliance-read-only solo con Organization Read Only. Copie el ID de cliente y el secreto: Atlas muestra el secreto una vez.",
+    "accessList": "Si su organización exige una lista de acceso IP para la Admin API, añada la dirección IP de salida de este servidor a la cuenta de servicio.",
+    "connect": "Elija Connect MongoDB Atlas, introduzca los tres valores y guarde. Luego elija Connect MongoDB Atlas una vez más en esta página."
+  },
+  "snowflake": {
+    "keyPair": "En su equipo, cree un par de claves. La última línea muestra la clave pública en una sola línea.",
+    "access": "Inicie sesión en Snowsight con un usuario que tenga el rol ACCOUNTADMIN.",
+    "openSnowsight": "Abrir Snowsight",
+    "runSql": "Ejecute este SQL. Sustituya COMPUTE_WH por su almacén y PUBLIC_KEY por la clave pública mostrada. Ejecutarlo de nuevo establece la nueva clave.",
+    "account": "Copie el identificador de cuenta, como myorg-myaccount, desde el menú de su cuenta > Account > View account details.",
+    "connect": "Elija Connect Snowflake. Introduzca el identificador de cuenta, el usuario OPEN_COMPLIANCE_SVC, el rol OPEN_COMPLIANCE_READER y el almacén, elija open-compliance-snowflake.p8 como clave privada y guarde. Después borre ambos archivos de clave."
   }
 }

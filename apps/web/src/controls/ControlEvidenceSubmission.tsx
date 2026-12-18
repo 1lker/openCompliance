@@ -191,9 +191,9 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           )}
           {method === "reference" && (
             <FieldPair>
-              <TextInput label={t("documentReference")} description={t("urlFolderPathOrIdentifierOfTheFile")}
+              <TextInput label={t("documentReference")} labelTooltip={t("urlFolderPathOrIdentifierOfTheFile")}
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
-              <TextInput label={t("fileChecksum")} isOptional description={t("label64CharacterChecksumFromTheFileTheSha256")}
+              <TextInput label={t("fileChecksum")} isOptional labelTooltip={t("label64CharacterChecksumFromTheFileTheSha256")}
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </FieldPair>
           )}
@@ -202,7 +202,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       </FormSection>
       {method !== "existing" && (
           <FormSection title={t("period")}>
-          <DateField label={t("evidenceDate")} utcSuffix={false} description={t("todayOrEarlier")}
+          <DateField label={t("evidenceDate")} utcSuffix={false} labelTooltip={t("todayOrEarlier")}
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <FieldPair>

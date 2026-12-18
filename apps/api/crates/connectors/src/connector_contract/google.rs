@@ -121,19 +121,32 @@ pub fn admin_result(
         directory::Outcome::Failed => Outcome::Failed,
         directory::Outcome::InsufficientEvidence => Outcome::InsufficientEvidence,
     };
+    let none_read = !evaluation.unread.is_empty();
     let part = |key: &str, label: &str, part: admins::Part, verb: &str| Observation {
         key: key.to_owned(),
         label: label.to_owned(),
-        detail: format!(
-            "{} of {} active administrators in the roster {verb}. This part {}.",
-            part.satisfied,
-            part.total,
-            if part.passed() {
-                "passed"
+        // With nobody confirmed in the roster nothing was looked at, which is not a failed part.
+        detail: if part.total == 0 {
+            if expected.is_empty() {
+                "No administrator is confirmed in the roster yet, so this part was not checked."
+            } else if !none_read {
+                "Every administrator in the roster is suspended or archived, so this part was not checked."
             } else {
-                "did not pass"
+                "No roster administrator's settings could be read, so this part was not checked."
             }
-        ),
+            .to_owned()
+        } else {
+            format!(
+                "{} of {} active administrators in the roster {verb}. This part {}.",
+                part.satisfied,
+                part.total,
+                if part.passed() {
+                    "passed"
+                } else {
+                    "did not pass"
+                }
+            )
+        },
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     };

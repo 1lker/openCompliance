@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
@@ -89,9 +90,12 @@ export default function VendorRegister({
   const canApprove = reachesSection(access, "approveVendor");
   const queryClient = useQueryClient();
   const tableRef = useRef<HTMLTableElement>(null);
+  const groups = usePageGroups(access, "vendors", {
+    rows: vm.page.data?.vendors ?? [], keyOf: route.grouped ? (row) => row.tier ?? "" : undefined, peekId: route.peekId,
+  });
   const ownerBatch = useOwnerBatchSelection<Vendor>({
     access,
-    rows: vm.page.data?.vendors ?? [],
+    rows: groups.visible,
     getLabel: (vendor) => vendor.name,
     canReassign: reachesSection(access, "reassignVendorOwners") && route.vendorId === null,
     register: vendorOwnerBatch,
@@ -225,7 +229,7 @@ export default function VendorRegister({
     );
   }
 
-  const vendors = vm.page.data?.vendors ?? [];
+  const vendors = groups.visible;
   const peekIndex = route.peekId ? vendors.findIndex((vendor) => vendor.id === route.peekId) : -1;
   const peekSummary = peekIndex >= 0 ? vendors[peekIndex]! : null;
   const previousPeekId = peekIndex > 0 ? vendors[peekIndex - 1]!.id : null;
@@ -281,6 +285,8 @@ export default function VendorRegister({
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}
       tableRef={tableRef}
+      groups={groups}
+      selectAll={ownerBatch.selectAll}
       tablePlugins={ownerBatch.plugins}
       selectionToolbar={ownerBatch.selectionToolbar}
       batchNotice={ownerBatch.notice}

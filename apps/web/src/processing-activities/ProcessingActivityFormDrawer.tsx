@@ -603,7 +603,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.controllerDetails}
         rows={2}
         isDisabled={busy}
-        description={t("processing.controllerHint")}
+        labelTooltip={t("processing.controllerHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, controllerDetails: value }));
           clearError("controllerDetails");
@@ -659,7 +659,7 @@ export function ProcessingActivityFormDrawer({
         <DateField
           label={t("processing.lastReviewedUtc")}
           isOptional
-          description={t("processing.lastReviewedHint")}
+          labelTooltip={t("processing.lastReviewedHint")}
           value={draft.lastReviewedOn}
           isDisabled={busy}
           onChange={(value) => {
@@ -691,7 +691,7 @@ export function ProcessingActivityFormDrawer({
         isOptional
         hasClear
         placeholder={t("processing.notSet")}
-        description={t("processing.legalBasisHint")}
+        labelTooltip={t("processing.legalBasisHint")}
         options={legalBasisOptions}
         renderOption={(option) => (
           <SelectorOption label={option.label ?? option.value} description={option.description} />
@@ -709,7 +709,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.legalBasisNotes}
         rows={2}
         isDisabled={busy}
-        description={t("processing.legalBasisNotesHint")}
+        labelTooltip={t("processing.legalBasisNotesHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, legalBasisNotes: value }));
           clearError("legalBasisNotes");
@@ -726,7 +726,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.categoriesOfDataSubjectsText}
         rows={3}
         isDisabled={busy}
-        description={t("processing.dataSubjectsHint")}
+        labelTooltip={t("processing.dataSubjectsHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, categoriesOfDataSubjectsText: value }));
           clearError("categoriesOfDataSubjects");
@@ -741,7 +741,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.categoriesOfPersonalDataText}
         rows={3}
         isDisabled={busy}
-        description={t("processing.personalDataHint")}
+        labelTooltip={t("processing.personalDataHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, categoriesOfPersonalDataText: value }));
           clearError("categoriesOfPersonalData");
@@ -772,7 +772,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.recipientsText}
         rows={3}
         isDisabled={busy}
-        description={t("processing.onePerLine")}
+        labelTooltip={t("processing.onePerLine")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, recipientsText: value }));
           clearError("recipients");
@@ -802,7 +802,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.thirdCountryTransfers}
         rows={2}
         isDisabled={busy}
-        description={t("processing.outsideEeaHint")}
+        labelTooltip={t("processing.outsideEeaHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, thirdCountryTransfers: value }));
           clearError("thirdCountryTransfers");
@@ -818,7 +818,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.transferSafeguard}
         rows={2}
         isDisabled={busy}
-        description={t("processing.safeguardHint")}
+        labelTooltip={t("processing.safeguardHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, transferSafeguard: value }));
           clearError("transferSafeguard");

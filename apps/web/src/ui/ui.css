@@ -3,9 +3,13 @@ html, body {
   color: var(--color-text-primary);
 }
 
-/* Inter at text sizes runs a little loose; -0.006 em is its own recommended tracking at 14 px. Headings set their own. */
+/*
+ * Inter at text sizes runs a little loose; -0.006 em is its own recommended tracking at 14 px. Headings set their own.
+ * Normal text is weight 450 (`--font-weight-normal`, Linear's text weight, 18 Dec 2026), a shade firmer than 400.
+ */
 body {
   letter-spacing: -0.006em;
+  font-weight: var(--font-weight-normal);
 }
 
 /*
@@ -666,7 +670,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * draw none.
  */
 .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block) {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
   padding-block-start: var(--spacing-5);
 }
 
@@ -807,7 +811,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /*
  * Register rows (tables spec, DESIGN.md 4.3). Hover and keyboard focus inside the row take
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
- * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
+ * checked row take the accent's selected wash (`--oc-selected-bg`), also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
  * Rows carry no line between them, with or without column headers.
  *
@@ -823,7 +827,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /*
  * No line between rows, in any list or table (owner's decision, 17 Dec 2026; widened the same day to tables with
  * column headers and to logs, which had kept a faint rule): the space, the lines of a row and the fill under the
- * pointer tell the rows apart. The header keeps its one rule under the column names. `--oc-row-divider` stays as the
+ * pointer tell the rows apart. The header has no rule either (Linear, 18 Dec 2026). `--oc-row-divider` stays as the
  * one switch, so a row's fill still hides whatever it is set to.
  */
 .oc-register-table {
@@ -861,7 +865,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 /* More specific than the hover rule above and after it, so a selected row keeps its fill on hover. */
 .oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
-  --oc-row-fill: var(--color-overlay-pressed);
+  --oc-row-fill: var(--oc-selected-bg);
   --oc-row-radius: var(--radius-element);
   --oc-row-radius-delay: 0s;
   --oc-row-divider: transparent;
@@ -925,14 +929,9 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   background-repeat: no-repeat;
 }
 
-/* The header's one rule, under the column names, painted like the row hairlines and with their reach. */
+/* No rule under the column names either (Linear, 18 Dec 2026): the quieter names and the space mark the header. */
 .oc-register-table[data-oc-kind] thead th {
   border-block-end-color: transparent;
-  background-image: linear-gradient(var(--color-border), var(--color-border));
-  background-size: calc(100% - var(--oc-rule-start, 0px) - var(--oc-rule-end, 0px)) 1px;
-  background-position: var(--oc-rule-start, 0px) bottom;
-  background-repeat: no-repeat;
-  background-clip: padding-box;
 }
 
 .oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):first-child {
@@ -948,13 +947,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
- * Column headers (tables spec): the meta step (13 px), medium weight, secondary ink, over the header's one rule; the
- * header row is a label for the columns, never louder than a row's title.
+ * Column headers (tables spec; Linear, 18 Dec 2026): the supporting step (12 px), normal weight, secondary ink, with no
+ * rule; the header row is a label for the columns, never louder than a row's title.
  */
 .oc-register-table thead th {
-  font-size: var(--oc-text-meta-size);
-  line-height: var(--oc-text-meta-leading);
-  font-weight: var(--font-weight-medium);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--font-weight-normal);
   color: var(--color-text-secondary);
 }
 
@@ -1013,7 +1012,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /* A nested item hangs off a guide line one step in (tables spec), as a sub-issue or a thread reply does. */
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
-  border-inline-start: 1px solid var(--color-border);
+  border-inline-start: var(--border-width) solid var(--color-border);
 }
 
 /* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
@@ -1135,7 +1134,7 @@ textarea::placeholder {
     justify-content: space-between;
     gap: var(--spacing-6);
     padding: var(--spacing-8);
-    border-inline-end: 1px solid var(--color-border);
+    border-inline-end: var(--border-width) solid var(--color-border);
     background-color: var(--color-background-body);
     background-image:
       linear-gradient(to right, var(--color-border) 1px, transparent 1px),
@@ -1195,14 +1194,12 @@ textarea::placeholder {
 }
 
 /*
- * A status never truncates (DESIGN.md 2.1, 2.4). Beside other content a badge keeps its whole width and the content around
- * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
- * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
- * instead (`RegisterTable`), so there it stays on one line.
+ * A status never truncates and never wraps (DESIGN.md 2.1, 2.4; owner's review, 18 Dec 2026): a chip is one line
+ * everywhere but below. Beside other content it keeps its whole width and the content around it wraps; in a wide register a chip
+ * that does not fit stacks the register instead (`RegisterTable`).
  */
 .oc-status-text .oc-status-badge {
   flex-shrink: 0;
-  white-space: normal;
   block-size: auto;
   min-block-size: max(var(--spacing-5), 1lh);
 }
@@ -1210,10 +1207,24 @@ textarea::placeholder {
 /* A status chip always leads with its shape icon; the pill's start is one step tighter, so the icon sits centred in the curve. */
 .oc-status-badge {
   padding-inline-start: var(--spacing-1-5);
+  white-space: nowrap;
 }
 
-.oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
-  white-space: nowrap;
+/*
+ * Insufficient evidence has its own loud chip (product owner, 18 Dec 2026): the blue scale's fill, border and text
+ * (steps 3, 6 and 11) with a document-and-question icon, so it never reads as the amber Needs attention.
+ */
+.oc-status-badge.oc-status-badge-gap {
+  background-color: var(--oc-blue-3);
+  box-shadow: inset 0 0 0 1px var(--oc-blue-6);
+  color: var(--oc-blue-11);
+}
+
+/* The one exception is reflow (WCAG 1.4.10): at 400% zoom a chip wider than the whole window breaks between words. */
+@media (width <= 20rem) {
+  .oc-status-badge {
+    white-space: normal;
+  }
 }
 
 /* With lines under the name, the initials stand in a slot one line of the name tall, so they stay level with its first line. */
@@ -1847,16 +1858,7 @@ a:has(.oc-break-at-separators) {
   }
 }
 
-/*
- * DESIGN.md pattern 10: while Page pins its header (>= 40rem wide and >= 40rem tall), a bulk selection
- * toolbar takes the filter row's slot on the page content line without changing header height or shifting
- * the table; whenever Page unpins its header (useIsAutoHeightViewport: < 40rem wide or < 40rem tall /
- * root text-zoomed), it sits after its table and sticks to the bottom edge across the full width so
- * scrolling rows never show at its side. Astryx's TableSelectionToolbar renders a Section that escapes
- * parent --container-padding-* via negative margins; resetting those tokens on the inner wrapper stops
- * left-margin bleed, upward overlap with PageHeader subtitles or dividers, and downward bottom-edge
- * clipping when sticky.
- */
+/* Keep the filter row in place while the selection changes. */
 .oc-selection-toolbar-slot {
   display: grid;
   align-items: center;
@@ -1865,68 +1867,46 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
-.oc-selection-toolbar-slot-layer {
-  grid-area: 1 / 1;
-  min-inline-size: 0;
-}
-
-/* A tabs row in the slot sits at the slot's top, on the same line as a tabs row outside one (a page's other tabs). */
-.oc-selection-toolbar-slot-layer:has(> .oc-view-tabs) {
+.oc-selection-toolbar-slot > .oc-view-tabs {
   align-self: start;
 }
 
-.oc-selection-toolbar-slot-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.oc-selection-toolbar-slot-active {
-  align-self: start;
-}
-
+/* Pattern 10. Reset the surrounding Section gutters so the toolbar fits its contents. */
 .oc-selection-toolbar {
-  inline-size: 100%;
-  min-inline-size: 0;
-}
-
-.oc-selection-toolbar-inner {
   --container-padding-inline-start: 0px;
   --container-padding-inline-end: 0px;
   --container-padding-block-start: 0px;
   --container-padding-block-end: 0px;
-  inline-size: 100%;
-  min-inline-size: 0;
-  border-radius: var(--radius-element);
-  overflow: clip;
+  position: fixed;
+  z-index: 4;
+  inset-inline: var(--spacing-2);
+  inset-block-end: calc(var(--spacing-4) + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 2 * var(--spacing-2));
+  box-sizing: border-box;
+  padding-inline: var(--spacing-4) var(--spacing-2);
+  background: var(--color-background-surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-low);
 }
 
-.oc-selection-toolbar-sticky {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
-  margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
-  margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
-  inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
-  background-color: var(--color-background-surface);
-  border-block-start: 1px solid var(--color-border);
+.oc-selection-toolbar .astryx-section {
+  padding: 0;
 }
 
-.oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
-  border-radius: var(--radius-none);
+.oc-selection-toolbar [role="toolbar"] {
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
 }
 
-/*
- * While the sticky toolbar is held at the bottom edge over rows that scroll under it, it floats, so it takes the low
- * elevation of a popover (DESIGN.md "Foundations", elevation); resting after its table it is part of the page and
- * casts none. Browsers without scroll-state queries keep the hairline alone.
- */
-.oc-selection-toolbar-sticky {
-  container-type: scroll-state;
+.oc-page-layout:has(.oc-selection-toolbar) .oc-page-regions {
+  padding-block-end: calc(var(--size-element-sm) + 3 * var(--spacing-4) + env(safe-area-inset-bottom));
 }
 
-@container scroll-state(stuck: bottom) {
-  .oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
-    box-shadow: var(--shadow-low);
+@media (width < 40rem) {
+  /* A longer selection limit or all-matching label can put actions on a second line. */
+  .oc-page-layout:has(.oc-selection-toolbar) .oc-page-regions {
+    padding-block-end: calc(2 * var(--size-element-sm) + 5 * var(--spacing-4) + env(safe-area-inset-bottom));
   }
 }
 
@@ -2571,7 +2551,7 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-4) var(--spacing-8);
   margin-block-start: var(--spacing-2);
   padding-block-start: var(--spacing-4);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-breakdown-part {
@@ -2762,6 +2742,11 @@ a:has(.oc-break-at-separators) {
   background-color: var(--oc-amber-9);
 }
 
+[data-tone="solid"] .oc-segment[data-variant="info"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="info"] {
+  background-color: var(--oc-blue-9);
+}
+
 [data-tone="solid"] .oc-segment[data-variant="error"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="error"] {
   background-color: var(--oc-red-9);
@@ -2785,6 +2770,11 @@ a:has(.oc-break-at-separators) {
 [data-tone="muted"] .oc-segment[data-variant="warning"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
   background-color: light-dark(var(--oc-amber-5), var(--oc-amber-9));
+}
+
+[data-tone="muted"] .oc-segment[data-variant="info"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="info"] {
+  background-color: light-dark(var(--oc-blue-5), var(--oc-blue-9));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="success"],
@@ -2829,7 +2819,7 @@ a:has(.oc-break-at-separators) {
   min-block-size: var(--size-element-lg);
   border-radius: var(--radius-inner);
   background-color: light-dark(var(--oc-gray-2), transparent);
-  box-shadow: inset 0 0 0 var(--border-width) light-dark(transparent, var(--color-border));
+  box-shadow: inset 0 0 0 1px light-dark(transparent, var(--color-border));
 }
 
 .oc-severity-cell[data-severity] {
@@ -3075,4 +3065,21 @@ a:has(.oc-break-at-separators) {
 #oc-sign-in-main:focus,
 #oc-portal-main:focus {
   outline: none;
+}
+
+/* An unread notification's title: a small accent dot before it, as Linear's inbox marks one (UnreadTitle). */
+.oc-unread-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-unread-dot {
+  flex: none;
+  align-self: center;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
 }

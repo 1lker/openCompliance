@@ -63,7 +63,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
           <Text color="secondary">{t("policies.numberedRevision", { value: policy.revision })}</Text>
         </TightStack> : <>
           <TextInput label={t("seals.title")} value={title} onChange={setTitle} isDisabled={create.isPending} />
-          <FileInput label={t("seals.pdf")} value={file} accept=".pdf,application/pdf" description={t("seals.limits")}
+          <FileInput label={t("seals.pdf")} value={file} accept=".pdf,application/pdf" labelTooltip={t("seals.limits")}
             isDisabled={create.isPending} onChange={(next) => { create.reset(); setFile(Array.isArray(next) ? next[0] ?? null : next); }} />
         </>}
       </FormSection>

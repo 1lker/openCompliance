@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "../policies/SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
@@ -6,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -274,21 +275,9 @@ function itemCount(count: number): string {
   return translate("myWork.items", { count, value: formatInlineCount(count) });
 }
 
+/** The group's count, in records as Home and the queue's total count them; the pager under the rows says which page is shown. */
 function groupCountLabel(view: GroupPageView): string {
-  const { page, startIndex, group } = view;
-  const shown = group.items.length;
-  if (page === 1 && group.nextCursor === null && shown === group.total) {
-    return formatCount(groupRecords(group));
-  }
-  if (shown === 0) {
-    return translate("myWork.range.empty", { total: formatInlineCount(group.total) });
-  }
-  const endIndex = startIndex + shown - 1;
-  return startIndex === endIndex
-    ? translate("myWork.range.single", { start: formatInlineCount(startIndex), total: formatInlineCount(group.total) })
-    : translate("myWork.range.multiple", {
-      start: formatInlineCount(startIndex), end: formatInlineCount(endIndex), total: formatInlineCount(group.total),
-    });
+  return formatCount(groupRecords(view.group));
 }
 
 function bulkFailureKey(failure: unknown): string {
@@ -338,6 +327,8 @@ function WorkGroupSection({
   onOpen,
   activePeekKey,
   isBusy,
+  isOpen,
+  onOpenChange,
 }: {
   leadingPolicies?: Assignment[];
   groupKey: WorkGroupKey;
@@ -356,6 +347,8 @@ function WorkGroupSection({
   onOpen: OpenItem;
   activePeekKey: string | null;
   isBusy?: boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
   const headingId = `my-work-${groupKey}`;
@@ -472,6 +465,8 @@ function WorkGroupSection({
       count={countLabel}
       meta={withinDays}
       selection={selectAll}
+      isOpen={isOpen || rows.some((row) => workItemPeekKey(row) === activePeekKey)}
+      onOpenChange={onOpenChange}
     >
       {body}
     </WorkGroup>
@@ -508,6 +503,7 @@ export default function MyWork({
   const q = (new URLSearchParams(activeSearch).get("q") ?? "").trim();
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}|${q}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, `my-work:${activeScope}`);
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
   const hasProgress = progress.policy !== null || progress.training !== null || progress.devices.length > 0;
@@ -942,44 +938,43 @@ export default function MyWork({
   ) : (refreshBanner ?? skippedBanner ?? undefined);
 
   const selectionToolbar = canManageTeam && toolbarSelectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("myWork.bulk.actions")}>
-      <TableSelectionToolbar
-        selection={toolbarSelectionState}
-        label={t("myWork.bulk.selection")}
-        clearLabel={t("myWork.bulk.unselect")}
-        renderSelectionLabel={(count) => t("myWork.bulk.count", { value: formatInlineCount(count) })}
-        startContent={narrow ? (
-          assignableChosen.length > 0 && movableChosen.length > 0 ? (
-            <>
-              <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
-              <MoreMenu
-                label={t("myWork.bulk.more")}
-                items={[{ label: t("myWork.bulk.moveDueDate"), onClick: () => openBulk("due") }]}
-              />
-            </>
-          ) : assignableChosen.length > 0 ? (
-            <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
-          ) : movableChosen.length > 0 ? (
-            <Button label={t("myWork.bulk.moveDueDate")} variant="secondary" onClick={() => openBulk("due")} />
-          ) : undefined
-        ) : (
+    <SelectionToolbarFrame
+      aria-label={t("myWork.bulk.actions")}
+      selection={toolbarSelectionState}
+      label={t("myWork.bulk.selection")}
+      clearLabel={t("myWork.bulk.unselect")}
+      renderSelectionLabel={(count) => t("myWork.bulk.count", { value: formatInlineCount(count) })}
+      startContent={narrow ? (
+        assignableChosen.length > 0 && movableChosen.length > 0 ? (
           <>
-            <Button
-              label={t("myWork.bulk.assignOwner")}
-              variant="secondary"
-              isDisabled={assignableChosen.length === 0}
-              onClick={() => openBulk("assign")}
-            />
-            <Button
-              label={t("myWork.bulk.moveDueDate")}
-              variant="secondary"
-              isDisabled={movableChosen.length === 0}
-              onClick={() => openBulk("due")}
+            <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
+            <MoreMenu
+              label={t("myWork.bulk.more")}
+              items={[{ label: t("myWork.bulk.moveDueDate"), onClick: () => openBulk("due") }]}
             />
           </>
-        )}
-      />
-    </SelectionToolbarFrame>
+        ) : assignableChosen.length > 0 ? (
+          <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
+        ) : movableChosen.length > 0 ? (
+          <Button label={t("myWork.bulk.moveDueDate")} variant="secondary" onClick={() => openBulk("due")} />
+        ) : undefined
+      ) : (
+        <>
+          <Button
+            label={t("myWork.bulk.assignOwner")}
+            variant="secondary"
+            isDisabled={assignableChosen.length === 0}
+            onClick={() => openBulk("assign")}
+          />
+          <Button
+            label={t("myWork.bulk.moveDueDate")}
+            variant="secondary"
+            isDisabled={movableChosen.length === 0}
+            onClick={() => openBulk("due")}
+          />
+        </>
+      )}
+    />
   ) : undefined;
 
   const filterBarNode = showFilterBar ? (
@@ -999,8 +994,6 @@ export default function MyWork({
           onUrgenciesChange={changeUrgencies}
           onClearFilters={clearFilters}
           total={total}
-          dueSoonDays={data?.dueSoonDays}
-          asOf={showsProgress ? undefined : data?.asOf}
           isLoaded={Boolean(data)}
           hasFilters={hasFilters}
         />
@@ -1106,7 +1099,11 @@ export default function MyWork({
   const renderSection = (
     { key, view }: { key: WorkGroupKey; view: GroupPageView },
     loaded: MyWorkData,
-  ) => (
+  ) => {
+    // Work with no due date waits behind dated work unless a filter narrows the list.
+    const startsFolded = key === "noDate" && !hasFilters
+      && visibleGroupKeys.some((other) => other !== "noDate" && other !== "waiting");
+    return (
     <WorkGroupSection
       key={key}
       groupKey={key}
@@ -1125,8 +1122,11 @@ export default function MyWork({
       onOpen={open}
       activePeekKey={activePeekKey}
       isBusy={isFetching}
+      isOpen={groupOpen(key, !startsFolded)}
+      onOpenChange={(open) => toggleGroup(key, open)}
     />
-  );
+    );
+  };
 
   const signatures = activeScope === "mine" && !hasFilters && <SignatureRequests access={access} personal />;
   if (showsProgress && data && progress.isSettled) {

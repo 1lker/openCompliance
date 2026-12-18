@@ -1,4 +1,7 @@
 {
+  "descriptionTip": {
+    "about": "{{title}} hakkında"
+  },
   "formErrors_one": "1 alanı kontrol edin",
   "formErrors_other": "{{count}} alanı kontrol edin",
   "refusedSave": {
@@ -226,6 +229,10 @@
     "loadingTaskSync": "Görev eşitleme yükleniyor"
   },
   "shell": {
+    "copyLink": "Bağlantıyı kopyala",
+    "linkCopied": "Bağlantı kopyalandı",
+    "copyLinkFailed": "Bağlantı kopyalanamadı. Adres çubuğundan kopyalayın.",
+    "moreActionsFor": "{{title}} için diğer işlemler",
     "failed": "Başarısız",
     "insufficientEvidence": "Yetersiz kanıt",
     "passed": "Başarılı",
@@ -339,8 +346,6 @@
   "home": {
     "short": "%{{percent}} · {{met}}/{{total}}",
     "summary": "Özet",
-    "nothingOverdue": "Geciken iş yok",
-    "dueTodayCount": "{{value}} iş bugün bitiyor",
     "ofTotal": "/ {{total}}",
     "waitingUnit": "bekliyor",
     "loadingYourWork": "İşleriniz yükleniyor",
@@ -455,6 +460,7 @@
     "nextPhase": "Sırada: {{phase}}, {{date}} tarihinden itibaren"
   },
   "notifications": {
+    "searchLog": "Bu sayfadaki iletilerde ara",
     "digest": "Özet",
     "scheduledCollectionIncomplete": "Zamanlanmış toplama tamamlanmadı",
     "policyAcknowledgementReminder": "Politika okuma hatırlatması",
@@ -654,10 +660,9 @@
     "dueHelp": "Bu süre içinde son tarihi gelecek işler özette listelenir. Boş bırakırsanız yalnızca geciken işler gösterilir."
   },
   "inbox": {
+    "searchLoaded": "Yüklenen bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
     "new": "Yeni",
-    "earlierToday": "Bugün daha önce",
-    "older": "Daha eski",
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Yeniden deneyin.",
     "hideChecks": "Kontrolleri gizle",
     "showChecks": "Kontrolleri göster",
@@ -1764,6 +1769,7 @@
     "record": "{{author}} şu kayıt ile ilgili bir yorumda sizden bahsetti: {{title}}."
   },
   "destinations": {
+    "searchDestinations": "Hedeflerde ara",
     "recordEvents": "Kayıt olayları",
     "recordHint": "Kayıt içeriğini paylaşmadan çalışma alanı kimliğini, kayıt türünü, kayıt kimliğini, sürümü ve bağlantıyı gönderin.",
     "evidence_submitted": "Kanıt gönderildi",

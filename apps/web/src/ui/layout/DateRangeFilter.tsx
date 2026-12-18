@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Popover } from "@astryxdesign/core/Popover";
 import { useRef, useState } from "react";
 import { translate } from "../../i18n/controlsFrameworks";
-import { formatDate } from "../format";
+import { formatCount, formatDate } from "../format";
 import "./page.css";
 
 type IsoDate = DateRange["start"];
@@ -73,7 +73,7 @@ export function dateRangeText(from: string | undefined, to: string | undefined):
 
 /**
  * One date-range filter for a register's toolbar (tables spec, "Filters"): a button in the row's one control shape,
- * `Found ⌄` until a range is chosen, then tinted `Found | Last 30 days` with a clear button, as a facet chip reads. It
+ * `Found ⌄` until a range is chosen, then tinted with the selection count with a clear button, as a facet chip reads. It
  * opens the quick ranges above a one-month calendar: under the button at a fine pointer, as a sheet on a phone. It
  * stands where two date fields (a first and a last day) stood, which took two controls for one fact.
  *
@@ -157,7 +157,9 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
             endContent={active ? undefined : <Icon icon="chevronDown" size="sm" />}
           >
             {active && isLabelHidden ? <span className="oc-filter-date-facet">{label}</span> : null}
-            <span className="oc-filter-date-value">{active ? text : (isLabelHidden ? label : translate("dateRangeAny"))}</span>
+            <span className="oc-filter-date-value">{active && isLabelHidden
+              ? translate("selectionTotal", { value: formatCount(1) })
+              : active ? text : (isLabelHidden ? label : translate("dateRangeAny"))}</span>
           </Button>
         </Popover>
         {active && (

@@ -326,7 +326,7 @@ export default function TrainingPeek({
             <TextInput
               label={t("trainingPeek.reference")}
               isOptional
-              description={t("trainingPeek.referenceHint")}
+              labelTooltip={t("trainingPeek.referenceHint")}
               value={reference}
               onChange={setReference}
               isDisabled={record.isPending}
@@ -334,7 +334,7 @@ export default function TrainingPeek({
             {limits && (
               <FileInput
                 label={t("trainingPeek.proofOptional")}
-                description={t("trainingPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
+                labelTooltip={t("trainingPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}

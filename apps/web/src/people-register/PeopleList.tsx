@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -147,7 +148,7 @@ export default function PeopleList({
 }) {
   const { t } = useTranslation("people");
   const narrow = useIsNarrow();
-  const [toggled, setToggled] = useState<Partial<Record<PeopleSection, boolean>>>({});
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "people");
   const query = useQuery(peoplePageQuery(access, {
     q: route.q, status: route.status, overdue: route.overdue, group: route.group, page: route.page,
   }));
@@ -187,12 +188,11 @@ export default function PeopleList({
   const present = PEOPLE_SECTIONS
     .map((section) => ({ section, rows: people.filter((person) => person.section === section) }))
     .filter(({ rows }) => rows.length > 0);
-  const firstOpen = present.find(({ section }) => SECTIONS[section].open) ?? present[0];
   // A section opens on arrival by its rule, stays as the person last left it, and opens when the peeked row is in it.
   const sections = present.map((entry) => ({
     ...entry,
     isOpen: entry.rows.some((person) => person.id === route.peek)
-      || (toggled[entry.section] ?? (SECTIONS[entry.section].open || entry === firstOpen)),
+      || groupOpen(entry.section, SECTIONS[entry.section].open),
   }));
   const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0) + (route.group ? 1 : 0);
   const filters = (
@@ -235,6 +235,10 @@ export default function PeopleList({
   const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
   const showRole = people.some((person) => person.memberRole);
   const showAsked = people.some((person) => askedText(person.policies, "policy") || askedText(person.trainings, "training"));
+  // A row names where a person comes from only when it is not the plain case: a member's role already says they are a
+  // member, and most people are added by hand. The peek names every source.
+  const rowSource = (person: RegisterPerson) => (person.source === "hr_roster" ? sourceLabels.hr_roster : null);
+  const showSource = people.some((person) => rowSource(person) !== null);
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
     header: t("peopleList.person"),
@@ -262,13 +266,13 @@ export default function PeopleList({
           columns={[
             { key: "department", size: "text", content: person.department ?? person.email },
             ...(showRole ? [{ key: "role", size: "short" as const, content: person.memberRole ? roleLabels[person.memberRole] : null }] : []),
-            { key: "source", size: "text", content: sourceLabels[person.source] },
+            ...(showSource ? [{ key: "source", size: "text" as const, content: rowSource(person) }] : []),
             ...(showAsked ? [{ key: "asked", size: "text" as const, content: askedFact }] : []),
           ]}
           meta={<InlineFacts items={[
             person.department ?? person.email,
             person.memberRole ? roleLabels[person.memberRole] : null,
-            sourceLabels[person.source],
+            rowSource(person),
           ]} />}
           metaTitle={[person.email, person.department].filter(Boolean).join(" · ")}
           date={askedFact}
@@ -330,7 +334,7 @@ export default function PeopleList({
             <>
               {sections.map(({ section, rows, isOpen }) => (
                 <FoldedRows key={section} label={t("peopleList.sectionCount", { label: SECTIONS[section].label, value: inlineCount(data?.sections[section] ?? rows.length) })}
-                  isOpen={isOpen} onOpenChange={(open) => setToggled((current) => ({ ...current, [section]: open }))}>
+                  isOpen={isOpen} onOpenChange={(open) => toggleGroup(section, open)}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
                     columns={columns} isOneColumnList />
                 </FoldedRows>

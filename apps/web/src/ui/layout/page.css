@@ -83,8 +83,14 @@
 }
 
 .oc-filter-overflow-trigger[data-active="true"] {
-  color: var(--color-text-primary);
-  background-color: var(--color-background-muted);
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}
+
+.oc-filter-bar,
+.oc-filter-popover,
+.oc-filter-footer {
+  --focus-outline-color: var(--color-accent);
 }
 
 @media (width >= 40rem) {
@@ -120,7 +126,7 @@
     flex: none;
   }
 
-  /* Applied filters the row had no room for: one more line under it. The controls give way instead of the end slot
+  /* Applied filters: one more line under it. The controls give way instead of the end slot
    * wrapping, so the row above stays the single line it was. */
   .oc-filter-bar[data-overflow-managed="true"][data-applied-line="true"] {
     flex-wrap: wrap;
@@ -132,6 +138,10 @@
 
   .oc-filter-bar[data-applied-line="true"] > .oc-filter-bar-end {
     flex: none;
+  }
+
+  .oc-view-tabs[data-has-tabs="true"]:not([data-end-wrapped="true"]) .oc-filter-applied {
+    justify-content: flex-end;
   }
 
   .oc-filter-bar[data-applied-line="true"] > .oc-filter-applied {
@@ -195,7 +205,7 @@
  * button in the row's one control shape (`--radius-element` corners, the height of the search and the sort) with the
  * same solid hairline as they have: no dashed edge and no plus, which read as a different kind of control beside them
  * (owner's review, 16 Dec 2026). With nothing chosen: the field's name in secondary ink and a chevron. Once it narrows
- * the list: the muted fill and primary ink, "Field | value" and a clear button in the chevron's place. Hover takes
+ * the list: the accent tint and ink, "Field | count" and a clear button in the chevron's place. Hover takes
  * the overlay fill.
  */
 .oc-filter-bar .oc-filter-chip {
@@ -207,7 +217,7 @@
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
-.oc-filter-bar .oc-filter-chip:hover {
+.oc-filter-bar .oc-filter-chip:where(:hover) {
   background-color: var(--color-overlay-hover);
 }
 
@@ -215,15 +225,33 @@
   color: inherit;
 }
 
-/* A chip that holds a value (a resting default, a scope, a chosen filter) or is open has primary ink. */
+/* Resting defaults, scopes and open selectors use primary ink until a filter is applied. */
 .oc-filter-bar .oc-filter-chip-valued,
-.oc-filter-bar .oc-filter-chip-active,
-.oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"]) {
+.oc-filter-bar .oc-filter-chip:where(:has(button[aria-expanded="true"])) {
   color: var(--color-text-primary);
 }
 
+/* An applied filter is an "on" state, so it takes the accent's current pair (product owner, 18 Dec 2026). */
 .oc-filter-bar .oc-filter-chip-active {
-  background-color: var(--color-background-muted);
+  border-color: transparent;
+  background-color: var(--oc-current-bg);
+}
+
+/* As specific as the primary-ink rule above (its `:has()` branch sets the specificity of all three), so it wins, open too. */
+:is(.oc-filter-bar .oc-filter-chip-active, .oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"])).oc-filter-chip-active {
+  color: var(--oc-current-ink);
+}
+
+.oc-filter-bar .oc-filter-chip-active:hover {
+  background-color: var(--oc-current-bg);
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+.oc-filter-bar .oc-filter-chip-active .oc-filter-chip-facet,
+.oc-filter-bar .oc-filter-chip-active .oc-filter-chip-value::before {
+  color: inherit;
+  border-inline-end-color: currentColor;
+  opacity: 0.85;
 }
 
 /* A chosen clearable filter shows its clear button where the chevron was. */
@@ -231,14 +259,14 @@
   display: none;
 }
 
-/* "Owner  Priya Shah": the facet in secondary ink, a hairline, then the value. Drawn, not text, so the value stays the control's text. */
+/* The facet in secondary ink, a hairline, then the selection count. */
 .oc-filter-chip-value::before {
   content: attr(data-oc-facet);
   content: attr(data-oc-facet) / "";
-  color: var(--color-text-secondary);
+  color: inherit;
   padding-inline-end: var(--spacing-2);
   margin-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
+  border-inline-end: 1px solid var(--oc-filter-edge);
 }
 
 .oc-filter-chip-value {
@@ -248,16 +276,16 @@
 /* The same facet on a multi-value chip, whose value is plain text: an element in the control's start slot. */
 .oc-filter-chip-facet {
   flex: none;
-  color: var(--color-text-secondary);
+  color: inherit;
   padding-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
+  border-inline-end: 1px solid var(--oc-filter-edge);
   white-space: nowrap;
 }
 
 /*
  * The date-range filter (`DateRangeFilter`): the row's control shape around two ghost buttons, the one that opens the
  * ranges and, once a range is set, the one that clears it. Unset it reads as an unapplied facet (secondary ink, a
- * chevron); set, as an applied one (muted fill, primary ink, `Found | Last 30 days`). The edge is drawn inside the
+ * chevron); set, as an applied one (accent tint and ink, `Found | 1 selected`). The edge is drawn inside the
  * box, so the chip is as tall as the buttons in it at either pointer.
  */
 .oc-filter-date-chip {
@@ -271,8 +299,9 @@
 }
 
 .oc-filter-date-chip[data-active="true"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  box-shadow: none;
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
 }
 
 .oc-filter-date-chip .oc-filter-date-trigger,
@@ -288,10 +317,17 @@
 }
 
 .oc-filter-date-facet {
-  color: var(--color-text-secondary);
+  color: inherit;
   padding-inline-end: var(--spacing-2);
   margin-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
+  border-inline-end: 1px solid var(--oc-filter-edge);
+}
+
+/* The chosen quick range in the date panel is "on": the accent's current pair. */
+.oc-filter-date-presets [aria-pressed="true"] {
+  background-color: var(--oc-current-bg);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  color: var(--oc-current-ink);
 }
 
 .oc-filter-date-chip[data-active="true"] .oc-filter-date-value {
@@ -329,8 +365,12 @@
   gap: var(--spacing-1);
 }
 
-/* Applied filters under a narrow register's search (`NarrowFilters`): removable tokens that wrap, never a column. */
+/* Applied filters under the controls: removable tokens that wrap, never a column. Each is an applied filter, so it
+ * takes the accent's current pair (DESIGN.md rule 17). */
 .oc-filter-applied {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  contain: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -340,31 +380,65 @@
 /* A chip's remove button is a 44 px touch target on a 24 px chip: it hangs over the chip's own padding instead of
  * widening the chip, so two short chips share a phone's line. */
 @media (width < 40rem), (pointer: coarse) {
+  .oc-filter-applied {
+    row-gap: var(--spacing-5);
+    padding-block: var(--spacing-2);
+  }
+
   .oc-filter-applied > * > button {
     margin-inline: calc(var(--spacing-3) * -1);
   }
 }
 
-/*
- * The folded button that names its one filter gives way before it pushes anything off its line: it is never wider
- * than its place in the row, and its text is cut with an ellipsis (the chevron stays).
- */
-:has(> .oc-filter-overflow-trigger[data-named="true"]),
-.oc-filter-overflow-trigger[data-named="true"] {
+.oc-filter-applied .oc-applied-token {
   max-inline-size: 100%;
   min-inline-size: 0;
+  height: var(--spacing-6);
+  border-radius: var(--radius-element);
+  box-shadow: none;
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
 }
 
-.oc-filter-overflow-trigger[data-named="true"] > span:first-child {
-  min-inline-size: 0;
+/* The separators inside an applied filter take the accent too (DESIGN.md rule 17). */
+.oc-filter-bar .oc-filter-chip-active,
+.oc-filter-overflow-trigger[data-active="true"],
+.oc-filter-date-chip[data-active="true"],
+.oc-filter-applied .oc-applied-token {
+  --oc-filter-edge: var(--color-accent);
 }
 
-.oc-filter-overflow-trigger[data-named="true"] > span:first-child > :first-child {
-  display: block;
+.oc-applied-parts {
+  display: flex;
+  align-items: center;
   min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.oc-applied-parts > * {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-inline: var(--spacing-2);
+  border-inline-end: var(--border-width) solid var(--color-accent);
+}
+
+.oc-applied-parts > :first-child {
+  padding-inline-start: 0;
+}
+
+.oc-applied-parts > :nth-child(2) {
+  flex: none;
+  opacity: 0.75;
+}
+
+.oc-filter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--spacing-1);
 }
 
 /*
@@ -419,13 +493,15 @@
   inline-size: 100%;
 }
 
-/* The row's hairline, under the last tab row of the header (an area's tabs over a record's keep one hairline). */
+/*
+ * No line under a tab row (product owner, 18 Dec 2026, "Linear gibi tertemiz"): the last tab row of the header keeps
+ * its 8 px of space below the pills, and the content starts under it with no rule between them.
+ */
 .oc-page-tabs:has(:is(.oc-area-nav, .astryx-tab-list)):not(:has(+ .oc-page-tabs)) {
   padding-block-end: var(--spacing-2);
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
-/* The hairline is the header's edge under a tab row: the scrolled header adds no second rule 12 px below it. */
+/* A header with a tab row draws no rule while scrolled either: the tabs and the filters stay on a clean edge. */
 .oc-layout-header-scrolled:has(.oc-page-tabs :is(.oc-area-nav, .astryx-tab-list), .oc-view-tabs[data-has-tabs="true"]) {
   box-shadow: none;
 }
@@ -453,8 +529,8 @@
 }
 
 .oc-page-tabs .astryx-tab[data-selected="selected"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -530,8 +606,8 @@
 }
 
 .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab[data-selected="selected"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -658,6 +734,10 @@
  * rows without a page of their own is revealed on hover and focus; it is always visible on coarse pointers, narrow
  * screens, or while it is busy (`data-busy`, set by `RowHoverActions`).
  */
+.oc-row-hover-actions > [data-oc-row-context] {
+  position: absolute;
+}
+
 .oc-row-hover-actions {
   display: inline-flex;
   align-items: center;
@@ -667,7 +747,7 @@
 }
 
 @media (hover: hover) and (width >= 40rem) {
-  .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
+  .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template, [data-oc-row-context])),
   .oc-divider-row .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
   .oc-list-row-item .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
     opacity: 0;
@@ -833,7 +913,7 @@ ol.oc-rows {
 .oc-setting-rows {
   margin: 0;
   padding: 0;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background-color: var(--color-background-surface);
 }
@@ -860,7 +940,7 @@ ol.oc-rows {
 }
 
 .oc-setting-row + .oc-setting-row {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-setting-row-text {
@@ -969,7 +1049,7 @@ ol.oc-rows {
 
 .oc-list-row-item[data-current="true"],
 .oc-list-row-item[data-interactive="true"][data-current="true"]:is(:hover, :focus-within:has(:focus-visible)) {
-  --oc-row-fill: var(--color-overlay-pressed);
+  --oc-row-fill: var(--oc-selected-bg);
 }
 
 /* A filled row hides the hairline above and below it, so its rounded box reads as one shape. */
@@ -1507,10 +1587,10 @@ button.oc-list-row-trigger {
 }
 
 /*
- * RowSection (tables spec; Linear's group headers; design-system fix round): the trigger is a plain group header, no
- * fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary, tabular), over a 1 px
- * hairline. Hover takes a subtle rounded fill, drawn behind it in the place a row's fill has (`--oc-row-reach`,
- * `--oc-row-inset`): on the page the header is as wide as the content column and its chevron sits `--spacing-3`
+ * RowSection (Linear's group headers, product owner 18 Dec 2026: Linear is the design reference): the trigger is a
+ * filled bar with no line under it: the chevron, the group's label (medium) and its count (secondary, tabular) on a
+ * rounded muted fill, drawn behind it in the place a row's fill has (`--oc-row-reach`, `--oc-row-inset`); hover lays
+ * the hover overlay over it. On the page the bar is as wide as the content column and its chevron sits `--spacing-3`
  * inside, where the rows' text starts.
  */
 .oc-row-section > button[aria-expanded] {
@@ -1522,7 +1602,7 @@ button.oc-list-row-trigger {
   padding-block: var(--spacing-2);
   padding-inline: var(--oc-row-inset, var(--spacing-3));
   border-radius: 0;
-  border-block-end: var(--border-width) solid var(--color-border);
+  border-block-end: 0;
   background-color: transparent;
 }
 
@@ -1533,7 +1613,7 @@ button.oc-list-row-trigger {
   inset-inline: calc(-1 * var(--oc-row-reach, 0px));
   z-index: -1;
   border-radius: var(--radius-element);
-  background-color: transparent;
+  background-color: var(--color-background-muted);
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
@@ -1543,11 +1623,11 @@ button.oc-list-row-trigger {
 }
 
 .oc-row-section > button[aria-expanded]:hover::before {
-  background-color: var(--color-overlay-hover);
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 /*
- * The header's own box is square, for its hairline, so the keyboard ring is drawn on the fill's rounded box instead:
+ * The header's own box is square, so the keyboard ring is drawn on the fill's rounded box instead:
  * a ring and a hover fill of one shape, as on a row.
  */
 .oc-row-section > button[aria-expanded]:focus-visible {
@@ -1561,6 +1641,34 @@ button.oc-list-row-trigger {
 
 .oc-row-section > button[aria-expanded] .astryx-text:first-child {
   font-weight: var(--font-weight-medium);
+}
+
+/* Share the band without putting a second button inside the collapse trigger. */
+.oc-group-with-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.oc-group-with-add > .oc-row-section {
+  display: contents;
+}
+
+.oc-group-with-add > .oc-row-section > button[aria-expanded] {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-inline-end: calc(var(--size-element-md) + var(--spacing-3));
+  min-block-size: var(--size-element-md);
+}
+
+.oc-group-with-add > .oc-row-section > :not(button) {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-group-with-add > :first-child {
+  grid-area: 1 / 2;
+  align-self: center;
+  margin-inline-end: var(--spacing-1);
+  z-index: 1;
 }
 
 /* The open group's first row sits a step under its header. */
@@ -1617,33 +1725,32 @@ button.oc-list-row-trigger {
   }
 
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex: 1 1 10rem;
+    flex: 1 1 var(--oc-filter-search-basis, 10rem);
+  }
+
+  /* Leave room for the result count beside Filters on phone rows that fold all facets. */
+  .oc-filter-bar[data-fold-facets="true"] {
+    --oc-filter-search-basis: 6rem;
+  }
+
+  /* A chosen scope in a folded phone filter bar is "on" too: the accent's current pair (DESIGN.md rule 17). */
+  .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
+    background-color: var(--oc-current-bg);
+    color: var(--oc-current-ink);
   }
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
    * what a 360 px phone needs to show the search's hint whole. */
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger {
     padding-inline: var(--spacing-2);
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) > span:first-child {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger > span:first-child {
     gap: var(--spacing-1);
-  }
-
-  /* A button that names its filter leaves the search its whole line, so the search's hint (`Search incidents`) is
-   * never cut to make room for the name: the button starts the next line, beside the sort. */
-  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex-basis: 100%;
   }
 
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) > * {
     inline-size: 100%;
-  }
-
-  /* The "Filters" button keeps its place beside the search; the applied filters take the line after the row's last
-   * control. Their wrapper takes no box, so both are items of the row. */
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(> .oc-filter-applied) {
-    display: contents;
   }
 
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-applied {
@@ -1756,4 +1863,81 @@ button.oc-list-row-trigger {
 .oc-catalogue-card-action {
   position: relative;
   z-index: 1;
+}
+
+/*
+ * A row with a meta line keeps its status, action and "⋯" centred on the title and the meta line together (owner's
+ * review, 18 Dec 2026), not on the title line alone. The head's items join the summary's grid: the title and the meta
+ * line in the first column, the end items beside both lines. A row whose meta line ends in a date keeps its status
+ * above the date, and a narrow row keeps the status under its title.
+ */
+@media (width >= 40rem) {
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)):has(> .oc-list-row-head:not([data-oc-row-columns])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    column-gap: 0;
+    row-gap: var(--spacing-0-5);
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) {
+    display: contents;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-title {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > :not(.oc-list-row-head) {
+    grid-column: 1;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-meta-line {
+    grid-row: 2;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > :is(.oc-list-row-status, .oc-list-row-action, .oc-list-row-menu) {
+    grid-row: 1 / span 2;
+    align-self: center;
+    margin-inline-start: var(--spacing-2);
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-status {
+    grid-column: 2;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-action {
+    grid-column: 3;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-menu {
+    grid-column: 4;
+  }
+}
+
+/* A list in a narrow pane keeps the stacked row of the narrow screen. */
+@media (width >= 40rem) {
+  @container oc-pane (width < 20rem) {
+    .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)):has(> .oc-list-row-head:not([data-oc-row-columns])) {
+      display: flex;
+    }
+
+    .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) {
+      display: flex;
+    }
+
+    .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > :is(.oc-list-row-status, .oc-list-row-action) {
+      margin-inline-start: 0;
+    }
+
+    .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-menu {
+      margin-inline-start: auto;
+    }
+  }
+}
+
+.oc-setting-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
 }

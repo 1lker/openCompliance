@@ -115,7 +115,7 @@ const ORIGINAL: &[WriteTool] = &[
     WriteTool {
         name: "add_comment",
         title: "Add a comment",
-        description: "Adds a comment as the member on a control, policy, risk, evidence request, vendor or test, which opens a thread, or replies in an open thread. The member's role must let them take part in the record's discussion. It mentions no one. Recorded in Activity.",
+        description: "Adds a comment as the member on a control, policy, risk, evidence request or vendor, which opens a thread, or replies in an open thread. The member's role must let them take part in the record's discussion. It mentions no one. Recorded in Activity.",
         record_change: false,
         extended: false,
         put: false,
@@ -124,20 +124,13 @@ const ORIGINAL: &[WriteTool] = &[
             Argument {
                 name: "record_kind",
                 description: "The kind of the record.",
-                kind: Kind::OneOf(&[
-                    "control",
-                    "policy",
-                    "risk",
-                    "evidence_request",
-                    "vendor",
-                    "test",
-                ]),
+                kind: Kind::OneOf(&["control", "policy", "risk", "evidence_request", "vendor"]),
                 place: Place::Body("recordKind"),
                 required: true,
             },
             Argument {
                 name: "record_id",
-                description: "The record's ID, from the tool that read it, such as get_risk; for a test, its rule identifier from list_tests.",
+                description: "The record's ID, from the tool that read it, such as get_risk.",
                 kind: Kind::Line(LINE_MAX),
                 place: Place::Body("recordId"),
                 required: true,

@@ -1,0 +1,43 @@
+.oc-activity-line,
+.oc-activity-line .oc-activity-event {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.oc-activity-actor {
+  flex: none;
+  max-inline-size: 30%;
+  min-inline-size: 0;
+}
+
+.oc-activity-actor .oc-person-text,
+.oc-activity-actor > .astryx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+
+.oc-activity-event a {
+  min-inline-size: 0;
+}
+
+.oc-activity-event .oc-text-link {
+  flex-shrink: 3;
+}
+
+.oc-activity-line > :last-child {
+  flex: none;
+}
+
+/* Reuse the theme's contrast-adjusted selection fill for the open event and keyboard focus. */
+.oc-register-table td:has(.oc-activity-line :is([aria-current="true"], :focus-visible)) {
+  --oc-row-fill: var(--oc-row-saved-bg, var(--color-accent-muted));
+}
+
+.oc-activity-line :focus-visible {
+  outline-color: var(--color-accent);
+}

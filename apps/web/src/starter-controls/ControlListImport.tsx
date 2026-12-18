@@ -84,7 +84,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
       </RadioList>
       <FileInput key={format} label={t("file")} value={file} isDisabled={isBusy}
         accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-        description={format === "csv"
+        labelTooltip={format === "csv"
           ? t("optionalHeaderRowSeparateMultipleRequirementCodesWith")
           : undefined}
         onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />

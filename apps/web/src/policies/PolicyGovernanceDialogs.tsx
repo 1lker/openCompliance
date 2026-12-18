@@ -168,7 +168,7 @@ export function ChangeReviewIntervalDialog({
         isIntegerOnly
         value={months}
         isDisabled={busy}
-        description={t("policies.intervalHint")}
+        labelTooltip={t("policies.intervalHint")}
         onChange={(value) => {
           committed.current.months = value ?? undefined;
           setMonths(value ?? undefined);
@@ -352,7 +352,7 @@ export function MarkPolicyReviewedDialog({
         label={t("policies.reviewNote")}
         value={note}
         isDisabled={busy}
-        description={
+        labelTooltip={
           policy.reviewIntervalMonths !== null
             ? t("policies.reviewSchedule", { months: formatInlineCount(policy.reviewIntervalMonths) })
             : t("policies.reviewNoteHint")
@@ -367,7 +367,7 @@ export function MarkPolicyReviewedDialog({
       {!hasInterval && (
         <DateField
           label={t("policies.nextReview")}
-          description={t("policies.nextReviewHint")}
+          labelTooltip={t("policies.nextReviewHint")}
           value={nextReviewOn}
           isDisabled={busy}
           onChange={(value) => {
@@ -533,7 +533,7 @@ export function ChangeEffectiveDateDialog({
     >
       <DateField
         label={t("policies.effectiveFrom")} utcSuffix={false}
-        description={t("policies.effectiveDateHint")}
+        labelTooltip={t("policies.effectiveDateHint")}
         value={effectiveFrom}
         isDisabled={busy}
         onChange={(value) => {

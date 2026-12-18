@@ -31,17 +31,20 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   A card uses a border, never a shadow: only floating layers cast one.
 - Status: `--color-{success,warning,error,info}` is step 9 (on-colour white, amber takes gray 12), `-muted` step 3,
   `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips and callouts: fill 2-3, ring 6, text 11.
-- Gray is a cool slate tinted toward the accent; the default accent is Green (`#1d6b45` light, `#2a7f57` dark, white
-  text on it). Accent only on the primary button, focus, selection, progress and the current marker, never for a
-  status. The current marker (current tab, current sidebar page) is `--oc-current-bg` with `--oc-current-ink`; never
-  a black pill, never a hand-made tint. Row links are primary ink. Semantic
+- Gray is neutral (chroma 0, Linear, 18 Dec 2026); the default accent is Indigo (`#5753c9` light, `#6562d8` dark,
+  white text on it), first in the picker; Green stays a choice. Accent on the primary button, focus, progress and every "on" state (current, chosen,
+  applied, pressed, selected: DESIGN.md rule 17), never for a status; never grey an on state. The current marker (current tab, current
+  sidebar page) is `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink); never a black pill, never
+  a hand-made tint. Sidebar page rows rest in secondary ink. Row links are primary ink. Semantic
   colours (success, warning, error) only through the status kit, notices and the severity grid.
+- Hairlines are `var(--border-width) solid var(--color-border)`: `--border-width` is 0.5 px (Linear's line). Never
+  write `1px` for a hairline border; a `box-shadow` ring or a 1-pixel box stays `1px` (browsers do not round those up).
 
 ## Type
 
 - Inter (`"Inter Variable"`, shipped as woff2) for all interface text, JetBrains Mono for identifiers; both come from
   `--font-family-*`, never a `font-family` in a stylesheet. Body tracking -0.006 em is set once on `body`.
-- Weights: 400 body, 500 labels, buttons and row titles, 600 every heading. Never 700 (`weight="bold"` is refused).
+- Weights: 450 body (`--font-weight-normal`, Linear's text weight), 500 labels, buttons and row titles, 600 every heading. Never 700 (`weight="bold"` is refused).
 - Five steps from Astryx tokens: 24 / 20 / 17 / 14 / 12 (supporting text 12 on a 16 px line, list meta 13 / 17).
   Two named exceptions set once in `src/ui`: the page title 24 / 32 (`--oc-page-title-size`, 22 / 28 below 640 px)
   and the region title 15 / 20. Nothing below 12 px; no display sizes.
@@ -67,7 +70,8 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 
 ## Focus
 
-- Buttons, links and tabs: 2 px solid outline at a 2 px offset (`--focus-outline-offset`), `:focus-visible` only.
+- Buttons, links and tabs: 1 px solid accent outline at a 1 px offset (`--focus-outline-width`, `--focus-outline-offset`;
+  Linear, 18 Dec 2026), `:focus-visible` only.
 - Fields: a 1 px ring-colour border plus a 3 px halo at 30% (`ui/forms/fields.css`).
 - Elements focused by script for announcement (`tabIndex={-1}`) draw no ring.
 

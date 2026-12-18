@@ -13,6 +13,7 @@ const workspaceReads = createPageReads(
     get brand() { return translate("settings.brandPart"); },
     get roles() { return translate("settings.rolesPart"); },
     get drafting() { return translate("settings.draftPart"); },
+    get testSelection() { return translate("testSelection.part"); },
     get setupCheck() { return translate("settings.setupPart"); },
     get signingKeys() { return translate("settings.keysPart"); },
     get restoreDrills() { return translate("settings.drillsPart"); },
@@ -21,6 +22,7 @@ const workspaceReads = createPageReads(
     loadTitle: {
       get language() { return i18n.t("workspaceLanguage.loadError"); },
       get drafting() { return translate("settings.draftLoad"); },
+      get testSelection() { return translate("testSelection.loadError"); },
       get auth() { return translate("settings.methodLoad"); },
       get brand() { return translate("settings.brandLoad"); },
       get roles() { return translate("settings.rolesLoad"); },
@@ -32,6 +34,7 @@ const workspaceReads = createPageReads(
     refreshTitle: {
       get language() { return i18n.t("workspaceLanguage.refreshError"); },
       get drafting() { return translate("settings.draftRefresh"); },
+      get testSelection() { return translate("testSelection.refreshError"); },
       get auth() { return translate("settings.methodRefresh"); },
       get brand() { return translate("settings.brandRefresh"); },
       get roles() { return translate("settings.rolesRefresh"); },

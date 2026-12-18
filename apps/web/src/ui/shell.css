@@ -8,7 +8,7 @@
 
 .signed-workspace .astryx-app-shell-sidenav {
   background-color: var(--oc-rail-bg);
-  border-inline-end: 1px solid var(--color-border);
+  border-inline-end: var(--border-width) solid var(--color-border);
 }
 
 .signed-workspace .astryx-layout-content[role="main"] {
@@ -56,9 +56,16 @@
   object-position: left center;
 }
 
-/* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
+/*
+ * The palette keeps its top edge where it opened while results narrow, as a launcher does. As Linear's (measured
+ * 18 Dec 2026): about 120 px from the top, up to 720 px wide, and nothing behind it dims; its shadow lifts it.
+ */
 dialog.oc-command-menu {
-  margin-block: min(14vh, calc(var(--spacing-12) * 2)) auto;
+  margin-block: min(14vh, 7.5rem) auto;
+}
+
+dialog.oc-command-menu::backdrop {
+  background: transparent;
 }
 
 .oc-command-label {
@@ -579,6 +586,28 @@ a.oc-inset-crumb:focus-visible {
   }
 }
 
+/*
+ * Navigation recedes (Linear, 18 Dec 2026: "don't compete for attention you haven't earned"): a page row rests in
+ * secondary ink and takes primary ink on hover and focus; the current page takes the current marker's accent ink. The workspace and account
+ * blocks (`.oc-sb-btn-lg`) keep primary ink.
+ */
+.oc-sb-btn:not(.oc-sb-btn-lg) {
+  color: var(--color-text-secondary);
+}
+
+.oc-sb-btn:not(.oc-sb-btn-lg, [data-active="true"]):is(:focus-visible, [aria-expanded="true"][aria-haspopup]),
+.oc-sb-sub-btn:not([aria-current="page"]):focus-visible {
+  color: var(--oc-sb-fg);
+}
+
+/* Only a real pointer hovers: a tap on a phone must not leave primary ink behind. */
+@media (hover: hover) {
+  .oc-sb-btn:not(.oc-sb-btn-lg, [data-active="true"]):hover,
+  .oc-sb-sub-btn:not([aria-current="page"]):hover {
+    color: var(--oc-sb-fg);
+  }
+}
+
 /* The current page is the current marker: the accent's soft fill with its strong ink, icon included. */
 .oc-sb-btn[data-active="true"] {
   background-color: var(--oc-current-bg);
@@ -715,7 +744,7 @@ a.oc-inset-crumb:focus-visible {
   inline-size: 100%;
   block-size: 32px;
   padding-inline: 7px 6px;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   overflow: hidden;
   border-radius: var(--radius-element);
   background-color: var(--color-background-surface);
@@ -759,7 +788,7 @@ a.oc-inset-crumb:focus-visible {
   flex: none;
   block-size: 20px;
   padding-inline: 6px;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-inner);
   background-color: var(--oc-rail-bg);
   box-sizing: border-box;
@@ -808,7 +837,7 @@ a.oc-inset-crumb:focus-visible {
   inline-size: calc(var(--oc-sb-row) - 28px);
   margin: var(--spacing-1) 14px 0;
   padding: 2px 10px;
-  border-inline-start: 1px solid var(--color-border);
+  border-inline-start: var(--border-width) solid var(--color-border);
   list-style: none;
   transform: translateX(1px);
 }
@@ -821,7 +850,7 @@ a.oc-inset-crumb:focus-visible {
   padding-inline: var(--spacing-2);
   border-radius: var(--radius-inner);
   overflow: hidden;
-  color: var(--oc-sb-fg);
+  color: var(--color-text-secondary);
   font-size: var(--text-body-size);
   line-height: 20px;
   text-decoration: none;
@@ -838,9 +867,6 @@ a.oc-inset-crumb:focus-visible {
 .oc-sb-sub-btn[aria-current="page"] {
   background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
-}
-
-.oc-sb-sub-btn[aria-current="page"] {
   font-weight: var(--font-weight-medium);
 }
 
@@ -1012,4 +1038,23 @@ a.oc-inset-crumb:focus-visible {
 /* The list fades out under the foot instead of being cut by it. */
 .oc-sb-content {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+
+[role="tooltip"]:has(.oc-shortcut-label) {
+  border-radius: var(--radius-element);
+}
+
+.oc-shortcut-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  font-size: calc(var(--text-supporting-size) - 1px);
+  line-height: var(--spacing-4);
+}
+
+.oc-shortcut-label kbd {
+  padding-inline: var(--spacing-1);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-inner);
+  font: inherit;
 }

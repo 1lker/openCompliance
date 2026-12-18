@@ -10,11 +10,10 @@ import {
   type LucideIcon,
   UserMinus,
 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { memberLabel } from "../members/memberText";
 import { DateText } from "./DateText";
-import { formatCount } from "./format";
 import { ListRow, RowHoverActions, Rows, UrgencyText } from "./layout";
 import { Mark } from "./marks/Mark";
 import { Person, type PersonRecord } from "./Person";
@@ -22,21 +21,6 @@ import "../my-work/work.css";
 
 export function WorkToolbar({ children }: { children: ReactNode }) {
   return <div className="work-toolbar">{children}</div>;
-}
-
-type Segment = { label: string; count: number; active: boolean; tooltip: string; toggle: () => void };
-
-export function WorkSegments({ items }: { items: Segment[] }) {
-  const { t } = useTranslation("workspace-admin");
-  return (
-    <div className="work-segments" role="group" aria-label={t("myWork.filters.byUrgency")}>
-      {items.map(({ label, count, active, tooltip, toggle }) => (
-        <button key={label} type="button" title={tooltip} aria-pressed={active} onClick={toggle}>
-          {label} <span>{formatCount(count)}</span>
-        </button>
-      ))}
-    </div>
-  );
 }
 
 /** One glyph per family of work, so a long queue can be scanned by what each row is. */
@@ -69,17 +53,19 @@ export type WorkGroupTone = "danger" | "attention" | "neutral";
  * the group's tone, the title, its count, and the chevron that folds the rows away. The band holds the group's
  * select-all box in the same slot as the row checkboxes.
  */
-export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, children }: {
+export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, isOpen, onOpenChange, children }: {
   title: string;
   headingId: string;
   tone?: WorkGroupTone;
   count?: ReactNode;
   meta?: ReactNode;
   selection?: ReactNode;
+  /** Whether the rows are visible; the band, its title and count stay. */
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
-  const [isOpen, setIsOpen] = useState(true);
   const bodyId = useId();
   return (
     <section className="work-group" aria-labelledby={headingId}>
@@ -92,7 +78,7 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
           aria-expanded={isOpen}
           aria-controls={bodyId}
           icon={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => onOpenChange(!isOpen)}
         />
         <span className="work-group-dot" data-tone={tone} aria-hidden="true" />
         <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>
@@ -115,7 +101,7 @@ type WorkListRowProps = {
   mark?: string;
   /** The row's kind of work, which picks its glyph when it has no connector mark. */
   glyph?: string;
-  /** How late the row is ("10 days late"), shown before its due date. */
+  /** How late the row is ("10 days late"): the due date's tooltip and what a screen reader hears before it. */
   lateness?: string | null;
   /** What a row that stands for several records counts ("9 checks"), shown where a single record shows its date. */
   tally?: string;
@@ -178,12 +164,11 @@ export function WorkListRow({
           ) : (
             <span className="work-status">{kind}</span>
           )}
-          <span className="work-date" title={late ? t("myWork.group.overdue") : due ? t("myWork.date.due") : since ? t("myWork.date.waitingSince") : undefined}>
+          <span className="work-date" title={late ? lateness ?? t("myWork.group.overdue") : due ? t("myWork.date.due") : since ? t("myWork.date.waitingSince") : undefined}>
             {due ? (
               <UrgencyText tone={late ? "danger" : "neutral"}>
-                {late && (lateness
-                  ? <span className="work-late">{lateness}</span>
-                  : <VisuallyHidden>{t("myWork.group.overdue")}{" "}</VisuallyHidden>)}
+                {/* The date column says it once, in the danger ink; how late it is stays in the tooltip and is read out. */}
+                {late && <VisuallyHidden>{lateness ?? t("myWork.group.overdue")}{" "}</VisuallyHidden>}
                 <DateText value={due} />
               </UrgencyText>
             ) : since ? <Trans ns="workspace-admin" i18nKey="myWork.date.sinceOn" components={{ date: <DateText value={since} /> }} /> : tally ?? null}

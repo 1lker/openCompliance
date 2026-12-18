@@ -196,7 +196,6 @@
     "missing": "Bu kurulumda henüz yönetici yok. İlk yöneticiyi oluşturmak için sunucunun başlatılırken gösterdiği kurulum bağlantısını açın.",
     "intro": "Çalışma alanınızın adını ve kendi adınızı girin. İlk yönetici siz olacaksınız. Diğer kullanıcıları Üyeler bölümünden davet edebilirsiniz.",
     "workspace": "Çalışma alanı adı",
-    "company": "Genellikle şirketinizin adıdır.",
     "name": "Adınız",
     "required": "Adınızı girin.",
     "email": "İş e-postası",
@@ -1367,7 +1366,6 @@
       "closedBy": "Kapatan",
       "completedBy": "Tamamlayan",
       "completionNote": "Tamamlama notu",
-      "noteHint": "Yapılanları açıklayın. Bu not görev kaydında saklanır.",
       "complete": "Tamamla",
       "more": "Bu görev için diğer işlemler",
       "required": "Yapılması gereken işi yazın.",
@@ -1387,7 +1385,6 @@
       "repeatHint": "Tekrarlanan görev, sorumlusu görevi tamamladığında yeniden oluşturulur.",
       "null": "Boş (NUL) karakteri kaldırın.",
       "explain": "Bu görevin neden geçerli olmadığını açıklayın.",
-      "reasonHint": "Gerekçe görev kaydında saklanır.",
       "limit": "En fazla {{limit}} karakter kullanın."
     },
     "owner": "Sorumlu",
@@ -1485,9 +1482,6 @@
     "within_one": "{{value}} gün içinde",
     "within_other": "{{value}} gün içinde",
     "range": {
-      "empty": "Toplam {{total}} öğeden 0 tanesi gösteriliyor",
-      "single": "Toplam {{total}} öğeden {{start}}. öğe gösteriliyor",
-      "multiple": "Toplam {{total}} öğeden {{start}}–{{end}} arası gösteriliyor",
       "pages": "{{title}} sayfaları",
       "selectAll": "{{title}} bölümündeki tüm öğeleri seç",
       "loading": "{{title}} yükleniyor",
@@ -1500,20 +1494,11 @@
     "refreshFailed": "İşleriniz yenilenemedi",
     "filters": {
       "clear": "Filtreleri temizle",
-      "within_one": "Son tarihi bugün veya önümüzdeki {{value}} gün içinde",
-      "within_other": "Son tarihi bugün veya önümüzdeki {{value}} gün içinde",
-      "asOf": "{{date}} itibarıyla",
-      "asOfWithDetail": "{{detail}}. {{date}} itibarıyla",
-      "today": "Yalnızca son günü bugün olanlar",
-      "week": "Bu hafta",
-      "later": "Daha sonra",
-      "laterDetail": "Yaklaşan veya son tarihi olmayan işler",
       "kind": "Tür",
       "urgency": "Aciliyet",
       "scope": "İş listesinin kapsamı",
       "queue": "İş listesini filtrele",
-      "search": "İşlerde ara",
-      "byUrgency": "Aciliyete göre filtrele"
+      "search": "İşlerde ara"
     },
     "title": "İşlerim",
     "toDo": "Yapılacaklar",
@@ -1758,7 +1743,6 @@
       "createTitle": "Yapay zekâ asistanı anahtarı oluştur",
       "create": "Anahtar oluştur",
       "name": "Ad",
-      "nameHint": "Etkinlik kaydında tanıyabileceğiniz bir ad kullanın.",
       "expiry": "Geçerlilik sonu (UTC)",
       "expiryHint": "Erişim bu günün başında sona erer.",
       "roleHint": "Asistanın yapabilecekleri rolünüzle sınırlıdır. Tüm okuma ve değişiklik işlemleri Etkinlik kaydına eklenir. Anahtar göründüğünde kopyalayın.",
@@ -2247,6 +2231,11 @@
       "entity": "Kurumsal birim",
       "environment": "Ortam"
     },
+    "kindHint": {
+      "system": "Bir ürün, hizmet, depo veya bulut hesabı.",
+      "entity": "Bir şirket, iştirak veya iş birimi.",
+      "environment": "Sistemlerin çalıştığı yer, örneğin üretim."
+    },
     "name": "Ad",
     "type": "Tür",
     "inScope": "Kapsamda olduğu dönem",
@@ -2404,7 +2393,6 @@
       "transient": "Geçici giriş verileri",
       "privateEvidence": "Özel kanıt kontrolü",
       "encryption": "Gizli şifreleme anahtarı kontrolü",
-      "notesHint": "Gözlemler, ortam ayrıntıları veya takip adımları.",
       "performedDate": "Tatbikat tarihi (UTC)",
       "performedTime": "Tatbikat saati (UTC)",
       "dateMissing": "Tatbikat tarihini UTC olarak girin.",
@@ -2562,9 +2550,7 @@
       "schedule": "Saklama planı",
       "keep": "Süresiz sakla",
       "delete": "Belirtilen gün sayısından sonra sil",
-      "period": "Saklama süresi (gün)",
-      "periodHint": "Gün sayısı pozitif tam sayı olmalıdır.",
-      "reasonHint": "Saklama planındaki bu değişiklikle birlikte etkinlik kaydına eklenir."
+      "period": "Saklama süresi (gün)"
     },
     "rules": {
       "records_one": "{{value}} kayıt",
@@ -2817,5 +2803,19 @@
     "pink": "Pembe",
     "orange": "Turuncu",
     "amber": "Kehribar"
+  },
+  "testSelection": {
+    "title": "Hangi testler sayılır",
+    "workspace": "Tüm connector'lar",
+    "needed": "Framework'lerimin istedikleri",
+    "every": "Tüm testler",
+    "followWorkspace": "Tüm connector'larla aynı",
+    "saved": "Hangi testlerin sayılacağı kaydedildi",
+    "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
+    "loading": "Hangi testlerin sayılacağı yükleniyor",
+    "unavailable": "Kullanılamıyor",
+    "part": "Hangi testler sayılır",
+    "loadError": "Hangi testlerin sayılacağı yüklenemedi",
+    "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
   }
 }

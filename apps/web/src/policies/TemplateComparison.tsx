@@ -36,6 +36,7 @@ export default function TemplateComparison({ access, policyId, template, onScope
 
   return (
     <Region
+      isDescriptionShown
       title={t("policies.templateAvailable", { value: formatInlineCount(template.latestVersion) })}
       headingId={headingId}
       description={t("policies.templateChanged", { title: template.title ?? t("policies.theTemplate"), version: formatInlineCount(template.version) })}

@@ -165,7 +165,7 @@ function TransferForm({ access, vendor, onAccessChange, destinations, onClose, o
   }
 
   const narrativeField = (field: typeof narratives[number]) => (
-    <TextArea key={field} label={t(`impact.${field}`)} description={t(`impact.${field}Hint`)}
+    <TextArea key={field} label={t(`impact.${field}`)} labelTooltip={t(`impact.${field}Hint`)}
       value={draft[field] ?? ""} rows={3} maxLength={2000} isDisabled={busy}
       onChange={value => change({ [field]: value })} status={status(draft[field])} />
   );

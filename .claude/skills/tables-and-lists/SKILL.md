@@ -25,11 +25,11 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   longest chip is a phrase). No header row, so word each fact to read alone (`Review 17 Jan 2027`); add a place only
   while a row of the list can fill it; never pass a width.
 - No line between rows (product owner, 17 Dec 2026), in a list, a log, a checkbox list and a table with column
-  headers alike: rows are told apart by space and the hover fill; a table keeps only the rule under its column names.
+  headers alike: rows are told apart by space and the hover fill; a table has no rule under its column names either (Linear, 18 Dec 2026).
   Pass no `hasDividers`, and never put an interactive Astryx `ListItem` or a raw `Table` in a screen. Never add a
   hairline between rows, and never draw a row as a card; no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
 - A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
-  runs from content edge to content edge, level with the tab line and the hairlines, and the text sits `--spacing-3`
+  runs from content edge to content edge, level with the tab row and the hairlines, and the text sits `--spacing-3`
   inside; inside a card the text stays on the card's content line and the fill reaches `--spacing-3` past it. Never
   give a row a negative margin, a square fill or a fill wider than its column (`--oc-row-reach`, `--oc-row-inset`).
 - Row title: medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
@@ -40,13 +40,13 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Columns
 
-- Headers 13 px (`--oc-text-meta-size`) medium, secondary ink, may wrap; never louder than a row title.
+- Headers 12 px (`--text-supporting-size`) normal weight, secondary ink, no rule under them (Linear, 18 Dec 2026), may wrap; never louder than a row title.
 - Number columns right-aligned with tabular figures (`hasTabularNumbers`). A status column only when rows can differ.
 - At 360 px (or when columns would scroll) registers stack to `narrowColumns`: title, then `reference · owner · status`.
 
 ## Groups
 
-- `RowSections` > `RowSection`: a plain header on a hairline (transparent, 1 px bottom border, medium label, count as
+- `RowSections` > `RowSection`: a filled bar with no line under it, as Linear's (rounded muted fill, no border, medium label, count as
   tabular secondary text, subtle hover). Needs-action group first and open; groups with nothing to do folded.
 - The group label names the state, so its rows drop that chip. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.

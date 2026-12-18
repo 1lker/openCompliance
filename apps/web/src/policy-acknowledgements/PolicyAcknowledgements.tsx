@@ -2123,7 +2123,7 @@ export default function PolicyAcknowledgements({
             <DateField
               label={t("ack.dueDateUtc")}
               isOptional
-              description={t("ack.dueWindowHint")}
+              labelTooltip={t("ack.dueWindowHint")}
               presentation="popover"
               value={addDueOn}
               isDisabled={addBusy}

@@ -124,7 +124,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await expect(detail.getByRole("heading", { name: "Assigned policy revision" })).toBeFocused();
   expect(await detail.locator("p").filter({ hasText: "<custody-text>" }).textContent()).toBe(first.content);
   await expect(page.locator("custody-text")).toHaveCount(0);
-  await expect(detail.getByLabel("Assigned policy metadata")).toContainText("17 Dec 2026");
+  await expect(detail.getByLabel(/^Assigned policy metadata/i)).toContainText("17 Dec 2026");
   await expect(detail).toContainText("I have read and understood this policy.");
   const submit = detail.getByRole("button", { name: "Acknowledge revision", exact: true });
   expect(writes).toEqual([]);
@@ -294,7 +294,8 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(historic.getByRole("link")).toHaveCount(0);
   await expect(historic.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Assign policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
   await drawer.getByRole("button", { name: /^People/ }).click();

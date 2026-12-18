@@ -77,7 +77,6 @@ export function CloseDecisionDialog({
     >
       <TextArea
         label={t("remediation.closureNote")}
-        description={t("remediation.explainDecision")}
         value={note}
         onChange={setNote}
         onBlur={() => setTouched(true)}

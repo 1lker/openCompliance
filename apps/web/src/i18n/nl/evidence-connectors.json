@@ -227,7 +227,6 @@
     "replacedWithREDACTEDInTheCopyThe": "In de kopie vervangen door [REDACTED]. Het oorspronkelijke bewijs blijft ongewijzigd.",
     "otherFieldsToHide": "Andere te verbergen velden",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Veldnamen uit het gedownloade bewijs, gescheiden door komma’s. Verbind bij een genest veld de twee namen met een punt, zoals in observations.actor.",
-    "recordedInActivityLogAlongsideTheCopy": "Wordt samen met de vingerafdruk van de kopie vastgelegd in het activiteitenlogboek.",
     "textValuesCanBeHiddenOnThe": "De server kan tekstwaarden alleen verbergen in plattetekstbestanden en CSV-documenten.",
     "theRedactedCopyMatchesTheOriginalVersion": "De afgeschermde kopie is gelijk aan de oorspronkelijke versie. Verwijder of maskeer ten minste één veld voordat je opslaat.",
     "thisDocumentVersionWasDeletedUnderRetention": "Deze documentversie is op grond van de bewaartermijn gewist en kan niet worden afgeschermd.",
@@ -551,7 +550,9 @@
     "answers": "Antwoorden",
     "revisions": "Versies",
     "documentVersionReference": "{{documentTitle}} · Versie {{version}}",
-    "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd."
+    "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd.",
+    "partPassed": "Geslaagd",
+    "partDidNotPass": "Niet geslaagd"
   },
   "connectors": {
     "checked": "Gecontroleerd",
@@ -1188,7 +1189,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Van de OAuth-app met clientreferenties die u in de 1Password-beheerconsole maakt"
+        "hint": "Integrations > Directory > OAuth Application, grant-type Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
@@ -1196,7 +1197,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "De 12-cijferige AWS-account-ID"
+        "hint": "12 cijfers, uit het accountmenu rechtsboven in de AWS-console"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "ID van toegangssleutel",
@@ -1204,7 +1205,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Geheime toegangssleutel",
-        "hint": "Het geheim van die toegangssleutel"
+        "hint": "Eén keer getoond, bij het maken van de toegangssleutel"
       },
       "AWS_ROLE_ARN": {
         "label": "ARN van rol met alleen leesrechten",
@@ -1220,19 +1221,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De ID van de directory (tenant)"
+        "hint": "Directory (tenant) ID, op de pagina Overview van de app-registratie"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnementen",
-        "hint": "Abonnements-ID’s, gescheiden door komma’s"
+        "hint": "Abonnements-ID's met komma's, uit az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client-ID) van de appregistratie"
+        "hint": "Application (client) ID, op de pagina Overview van de app-registratie"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van een clientgeheim, uit Certificates & secrets. Of hieronder een certificaat"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1252,7 +1253,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Persoonlijk toegangstoken",
-        "hint": "Alleen leesrechten voor één organisatie, in plaats van een app"
+        "hint": "Uit User settings > Personal access tokens; alleen-lezen, één organisatie; in plaats van een app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Subdomein van bedrijf",
@@ -1260,7 +1261,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API-sleutel",
-        "hint": "Een API-sleutel of hieronder een toegangstoken"
+        "hint": "Uit accountmenu > API Keys van een gebruiker met alleen leesrechten; of hieronder een toegangstoken"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth-toegangstoken",
@@ -1268,19 +1269,19 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "API-token met beperkt bereik",
-        "hint": "Alleen-lezen"
+        "hint": "Een Bitbucket-token met scopes uit id.atlassian.com > Security > API tokens, alleen lees-scopes"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "32 tekens, in het Cloudflare-dashboard onder de naam van uw account"
+        "hint": "32 tekens: druk in het Cloudflare-dashboard op Ctrl+K en kies Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-token voor account",
-        "hint": "Alleen-lezen"
+        "hint": "Alleen-lezen, uit Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
-        "hint": "Het adres van je cloud, bijvoorbeeld https://api.crowdstrike.com"
+        "hint": "Het API-adres van uw cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com of https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client-ID",
@@ -1292,7 +1293,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Bijvoorbeeld datadoghq.com or datadoghq.eu"
+        "hint": "Het domein in uw Datadog-adres, zoals datadoghq.com of datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API-sleutel",
@@ -1300,7 +1301,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Toepassingssleutel",
-        "hint": "De sleutel van een serviceaccount"
+        "hint": "Uit de Application Keys van het serviceaccount, beperkt tot de vier leesrechten"
       },
       "DEEL_TOKEN_FILE": {
         "label": "API-token voor organisatie",
@@ -1308,7 +1309,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token met alleen leesrechten",
-        "hint": "Een token met aangepast bereik"
+        "hint": "Begint met dop_v1_, uit API > Tokens met eigen leesscopes"
       },
       "FLEET_URL": {
         "label": "Serveradres",
@@ -1316,7 +1317,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Laat leeg om alle hosts te controleren"
+        "hint": "Het getal na team_id= in het adres van de teampagina. Leeg controleert alle hosts"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1328,11 +1329,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisatie-slug",
-        "hint": "De naam in het adres van uw Sentry-pagina's"
+        "hint": "De naam in uw Sentry-adres, zoals example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-token",
-        "hint": "Van een interne integratie met leestoegang tot leden"
+        "hint": "Uit Settings > Custom Integrations: een interne integratie met Member op Read"
       },
       "NOTION_NAME": {
         "label": "Naam van de Notion-workspace",
@@ -1340,7 +1341,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integratietoken",
-        "hint": "Van een interne integratie die gebruikersinformatie met e-mailadressen mag lezen"
+        "hint": "Het Internal Integration Secret van een integratie die gebruikersgegevens met e-mailadressen mag lezen"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1352,7 +1353,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Van een account dat elke space kan bekijken"
+        "hint": "Een klassiek token uit id.atlassian.com > Security > API tokens, van een account dat elke ruimte kan zien"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomein",
@@ -1364,15 +1365,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Uit het Beheercentrum, onder Apps en integraties"
+        "hint": "Uit Admin Center > Apps and integrations > APIs > Zendesk API"
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",
-        "hint": "De numerieke ID van de GitHub App"
+        "hint": "Op de instellingenpagina van de App op GitHub, onder About"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Installatie-ID",
-        "hint": "De numerieke ID van de appinstallatie"
+        "hint": "Het getal aan het eind van het adres van de installatiepagina van de App"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
@@ -1380,7 +1381,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Toegangstoken",
-        "hint": "Alleen met read_api"
+        "hint": "Uit Settings > Access tokens, alleen met read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisatie-ID",
@@ -1396,10 +1397,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
-        "hint": "Bijvoorbeeld C01234567"
+        "hint": "Google Beheerconsole > Accountinstellingen > Profiel. Zoals C01234567, niet my_customer"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuth-client-ID"
+        "label": "OAuth-client-ID",
+        "hint": "Google Auth Platform > Clients: een client van het type Web application met het omleidingsadres hierboven"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim"
@@ -1430,7 +1432,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mailadres van account",
-        "hint": "Met een persoonlijk API-token"
+        "hint": "Van het Atlassian-account waarvan het API-token is"
       },
       "JIRA_SITE_URL": {
         "label": "Siteadres",
@@ -1446,15 +1448,15 @@
       },
       "KANDJI_URL": {
         "label": "API-adres",
-        "hint": "Bijvoorbeeld https://example.api.kandji.io"
+        "hint": "De API URL van uw organisatie, onder Settings > Access, zoals https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Alleen-lezen"
+        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information en FileVault"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",
-        "hint": "Het adres van je regio, bijvoorbeeld https://us.api.knowbe4.com"
+        "hint": "Per regio: https://us.api.knowbe4.com of het adres voor eu, ca, uk of de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "API-sleutel voor rapportage",
@@ -1462,11 +1464,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisatie",
-        "hint": "De URL-sleutel van je Linear-organisatie"
+        "hint": "Het deel na linear.app/ in uw Linear-adres"
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Met een clientgeheim of hieronder een token"
+        "hint": "Uit Settings > API > OAuth Applications in Linear, met een client-secret; of hieronder een token"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
@@ -1486,7 +1488,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1502,7 +1504,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1518,7 +1520,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1530,7 +1532,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Client-ID van serviceaccount",
-        "hint": "Van een serviceaccount, via Access Manager > Applications > Service Accounts in Atlas"
+        "hint": "Van een serviceaccount, uit Identity & Access > Applications in Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Geheim voor serviceaccount",
@@ -1546,7 +1548,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "Organisatieadres",
-        "hint": "Bijvoorbeeld https://example.okta.com"
+        "hint": "Zoals https://example.okta.com, zonder -admin"
       },
       "OKTA_CLIENT_ID": {
         "label": "Client-ID van service-app",
@@ -1554,7 +1556,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM, RSA of P-256"
+        "hint": "PEM-privésleutel: de sleutel die Okta maakt (één keer getoond) of uw eigen RSA- of P-256-sleutel"
       },
       "OKTA_KEY_ID": {
         "label": "Sleutel-ID",
@@ -1562,11 +1564,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Regio",
-        "hint": "us of eu"
+        "hint": "us, of eu als uw PagerDuty-adres eindigt op .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-sleutel met alleen leesrechten",
-        "hint": "Een API-sleutel of hieronder een OAuth-app"
+        "hint": "Uit Integrations > API Access Keys, alleen-lezen; of hieronder een OAuth-app"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomein",
@@ -1582,7 +1584,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Je Qualys-platform, bijvoorbeeld US1"
+        "hint": "Uit het adres waarop u zich aanmeldt: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Gebruikersnaam",
@@ -1598,11 +1600,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "Met een sleutel voor het auditlogboek"
+        "hint": "De ID van uw Render-organisatie, alleen met een auditlogsleutel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-sleutel voor auditlogboek",
-        "hint": "Een auditlogsleutel van uw Render-organisatie, op de abonnementen Scale of Enterprise"
+        "hint": "Uit Organization Settings > Audit Logs > Audit Log API Keys, op Scale- of Enterprise-abonnementen"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API-token",
@@ -1610,11 +1612,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Begint met T of met E voor een Enterprise-organisatie"
+        "hint": "Het deel van app.slack.com/client/… dat met T begint, of E bij een Enterprise-organisatie"
       },
       "SLACK_CLIENT_ID": {
         "label": "Client-ID van app",
-        "hint": "Met een clientgeheim of hieronder een token"
+        "hint": "Uit Basic Information > App Credentials van de app, met een client-secret; of hieronder een token"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim voor app",
@@ -1622,19 +1624,19 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "OAuth-token van gebruiker",
-        "hint": "Begint met xoxp-"
+        "hint": "Van de pagina Install App van de app; begint met xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account-ID",
-        "hint": "Bijvoorbeeld myorg-myaccount"
+        "hint": "Zoals myorg-myaccount, uit uw accountmenu > Account > View account details in Snowsight"
       },
       "SNOWFLAKE_USER": {
         "label": "Gebruiker",
-        "hint": "Een servicegebruiker die inlogt met een sleutelpaar"
+        "hint": "Een servicegebruiker met aanmelding via sleutelpaar, zoals OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
-        "hint": "Alleen-lezen"
+        "hint": "Alleen-lezen, zoals OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
@@ -1642,11 +1644,11 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM"
+        "hint": "De PEM-privésleutel, zoals open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "Regio",
-        "hint": "Bijvoorbeeld SNYK-US-01"
+        "hint": "SNYK-US-01 voor app.snyk.io, of SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Token voor serviceaccount",
@@ -1654,7 +1656,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "Laat leeg om alle organisaties uit te lezen waartoe het token toegang geeft"
+        "hint": "Uit Settings > General van de organisatie. Leeg leest elke organisatie die het token bereikt"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-client-ID",
@@ -1670,7 +1672,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Toegangstoken met beperkt bereik",
-        "hint": "Alleen leesrechten, begint met sbp_"
+        "hint": "Alleen-lezen, begint met sbp_, uit Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Toegangssleutel",
@@ -1682,7 +1684,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Implementatie",
-        "hint": "Laat leeg voor cloud.tenable.com"
+        "hint": "Leeg voor cloud.tenable.com, of fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "Team-ID",
@@ -1691,6 +1693,18 @@
       "VERCEL_TOKEN_FILE": {
         "label": "Toegangstoken voor team",
         "hint": "Via Account Settings > Tokens in Vercel, beperkt tot dat team"
+      },
+      "AUTH0_DOMAIN": {
+        "hint": "Domain op het tabblad Settings van de app, zoals example.eu.auth0.com. Geen aangepast domein"
+      },
+      "AUTH0_CLIENT_ID": {
+        "hint": "Op hetzelfde tabblad Settings van de Machine to Machine-app"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "hint": "Uit Settings > Trust credentials > Credential > OAuth"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "hint": "Eén keer getoond; geef alleen Devices: Core met Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -1791,7 +1805,8 @@
       "unset": "Er is nog geen hervatpunt ingesteld.",
       "coverageHint": "De verzamelstatus geeft de brondekking aan. De controleresultaten worden apart beoordeeld.",
       "useCheckpoint": "Hervatpunt als begin gebruiken"
-    }
+    },
+    "whichTestsCount": "Welke tests tellen"
   },
   "providers": {
     "aws": {
@@ -1964,13 +1979,11 @@
       "decideUndecidedRepositoriesAndSetAProductionBranch": "Bepaal welke resterende repository’s binnen het bereik vallen en stel voor elke geselecteerde repository een productiebranch in om de dekkingscontroles te laten slagen.",
       "disabled": "Uitgeschakeld",
       "disconnectAzureDevOps": "Verbinding met Azure DevOps verbreken?",
-      "discoveredRepositoryContainingTheEmergencyPullRequest": "Gevonden repository met de pull request voor de spoedwijziging.",
       "emergencyChangeAwaitingRetrospectiveApproval": "Spoedwijziging wacht op goedkeuring achteraf",
       "emergencyChangeLabelIsNotSetYet": "Label voor spoedwijzigingen nog niet ingesteld",
       "emergencyChangeMissedItsRetrospectiveApprovalDeadline": "Termijn voor goedkeuring achteraf van spoedwijziging verstreken",
       "emergencyChangeRetrospectivelyApprovedInTime": "Spoedwijziging op tijd achteraf goedgekeurd",
       "emergencyChangeSettings": "Instellingen voor spoedwijzigingen",
-      "emergencyChangeSettingsForCompletedPullRequestsAnd": "Instellingen voor spoedwijzigingen bij voltooide pull requests en onafhankelijke goedkeuringen achteraf die in Open Compliance zijn vastgelegd.",
       "emergencyChangeSettingsRequireTestCatalogueAccessAsk": "Voor de instellingen voor spoedwijzigingen heb je toegang nodig tot de testcatalogus. Vraag een beheerder of compliancemanager om ze te bekijken of te wijzigen.",
       "emergencyChanges": "Spoedwijzigingen",
       "emergencyPullRequests": "Pull requests voor spoedwijzigingen",
@@ -2043,7 +2056,6 @@
       "runAzureDevOpsToDiscoverProjectsAndRepositories": "Voer Azure DevOps uit om projecten en repository’s in deze organisatie te vinden.",
       "runChecksAutomaticallyAtAFixedUTCInterval": "Voer na het verbinden automatisch controles uit met een vast interval (UTC).",
       "saveConfirmation": "Bevestiging opslaan",
-      "savesYourScopeDecisionForItIsRecorded": "Slaat je beslissing over het bereik van {{v0}} op in het activiteitenlogboek.",
       "scheduledRunsAreStoppedAndEarlierResultsStay2": "Geplande uitvoeringen zijn gestopt. Eerdere resultaten blijven leesbaar. Verbind Azure DevOps opnieuw om de toegangsgegevens te verifiëren en weer gegevens te verzamelen.",
       "scheduledRunsReadTheAzureDevOpsOrganisationAt": "Bij geplande uitvoeringen wordt de Azure DevOps-organisatie met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "serverConfigured": "Ingesteld op de server",
@@ -2215,7 +2227,6 @@
       "editBitbucketCloudConnection": "Bitbucket Cloud-verbinding bewerken",
       "editConnection": "Verbinding bewerken",
       "emailForBasicAuthenticationWithAScopedAtlassian": "E-mailadres voor Basic-authenticatie met een Atlassian-API-token met beperkte rechten.",
-      "emergencyPullRequestTitleMarkerAndRetrospectiveApproval": "Titelmarkering voor spoedwijzigingen en termijn voor goedkeuring achteraf bij de controle van samengevoegde pull requests.",
       "emergencyPullRequestTitleMarkerAndRetrospectiveApproval2": "Titelmarkering voor spoedwijzigingen en termijn voor goedkeuring achteraf. Er zijn geen standaardwaarden. Ingestelde waarden gelden vanaf de volgende uitvoering.",
       "emergencyPullRequestTitleMarkerAndRetrospectiveApproval3": "Titelmarkering voor spoedwijzigingen en termijn voor goedkeuring achteraf. Alleen leden met toegang tot de testinstellingen kunnen deze wijzigen.",
       "ensureTheAPITokenGrantsPullRequestRepository": "Zorg dat het API-token leestoegang geeft tot pull requests, repository’s en de werkruimte. Voer daarna opnieuw uit.",
@@ -2286,7 +2297,6 @@
       "repositoriesDiscoveredInThisBitbucketCloudWorkspaceSelect": "Repository’s die in deze Bitbucket Cloud-werkruimte zijn gevonden. Selecteer elke repository binnen het bereik met de bevestigde productiebranch of markeer deze als buiten bereik en geef een reden op.",
       "repositoryProductionBranchSetting": "Instelling voor de productiebranch van de repository",
       "saveConnection": "Verbinding opslaan",
-      "savesYourScopeDecisionForDecisionsAreRecorded": "Slaat je beslissing over het bereik van {{v0}} op. Beslissingen komen in het activiteitenlogboek.",
       "scheduledRunsAreStoppedAndTheStoredToken": "Geplande uitvoeringen zijn gestopt en het opgeslagen token is gewist. Eerdere uitvoeringen, controles en ontvangstbewijzen blijven leesbaar. Verbind een werkruimte opnieuw om weer gegevens te verzamelen.",
       "scheduledRunsCollectBitbucketCloudWorkspaceAndRepository": "Geplande uitvoeringen verzamelen met dit interval (UTC) bewijs uit de Bitbucket Cloud-werkruimte en de repository’s totdat je de planning uitschakelt.",
       "selectRepositoryInScope": "Repository selecteren (binnen bereik)",
@@ -3543,7 +3553,6 @@
       "runTests": "Tests uitvoeren",
       "saveScopeEntry": "Onderdeel van het toepassingsgebied opslaan",
       "saveThePrivateKeyNow": "Sla de privésleutel nu op",
-      "savesYourDecisionForItIsRecordedIn": "Slaat je beslissing over {{v0}} op in het activiteitenlogboek.",
       "scopeEntries": "onderdelen van het toepassingsgebied",
       "scopeEntrySavedAndSelected": "Onderdeel {{v0}} van het toepassingsgebied opgeslagen en geselecteerd.",
       "secretScanningAlerts": "Secret scanning alerts",
@@ -3552,7 +3561,6 @@
       "selectedCount_one": "{{amount}} geselecteerd",
       "selectedCount_other": "{{amount}} geselecteerd",
       "selectedWhenThisServerUpgraded": "Geselecteerd bij de upgrade van deze server",
-      "settingsOfTheGitHubOrganizationTheAppIs": "Instellingen van de GitHub-organisatie waarvoor de app is geïnstalleerd.",
       "setupGuide": "Installatiehandleiding",
       "singlePullRequest": "Eén pull request",
       "stale": "Verouderd",
@@ -3742,7 +3750,6 @@
       "projectSelected": "Project geselecteerd",
       "projectsChecked_one": "{{amount}} project gecontroleerd",
       "projectsChecked_other": "{{amount}} projecten gecontroleerd",
-      "projectsDiscoveredOnThisGitLabConnection": "Projecten die via deze GitLab-verbinding zijn gevonden.",
       "readProjectsProtectedBranchesApprovalRulesAndMerge": "Projecten, beveiligde branches, goedkeuringsregels en merge requests lezen. Scopes met schrijfrechten worden geweigerd.",
       "reconnectGitLab": "GitLab opnieuw verbinden",
       "recordIndependentPostMergeApprovalForAnEmergency": "Leg een onafhankelijke goedkeuring na het samenvoegen vast voor een GitLab-merge request met een spoedlabel. De server registreert het tijdstip in UTC en weigert onbekende projectidentiteiten en goedkeuring door de auteur zelf.",

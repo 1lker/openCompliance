@@ -1,3 +1,4 @@
+import { ShortcutTooltip } from "../ShortcutTooltip";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
@@ -45,6 +46,7 @@ import {
   isElementVisible,
   isUsableFallbackTarget,
 } from "./useRestoreOverlayFocus";
+import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_PEEK_WIDTH } from "./widths";
 
@@ -709,6 +711,8 @@ export function PeekPanel({
       onClose();
     }
   };
+  // A press on a quiet spot of the page beside the peek closes it; a covering peek has no page beside it.
+  useCloseOnOutsidePress(effectiveOpen && !isBusy && !compact && !inPane, dialogElRef, () => close(false));
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before `Drawer`'s non-modal
   // `showPopover()` runs so focus lands on the heading directly (not an inner span or close button
   // whose tooltip would absorb the next Escape keypress).
@@ -751,28 +755,41 @@ export function PeekPanel({
   ) : undefined;
   const navButtons = showNav ? (
     <>
-      <IconButton
-        label={t("shell.peekPrevious")}
-        tooltip={effectiveOpen ? t("shell.peekPreviousShortcut") : undefined}
-        variant="ghost"
-        icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
-        isDisabled={!onPrevious || isBusy || !effectiveOpen}
-        onClick={() => onPrevious?.()}
-      />
-      <IconButton
-        label={t("shell.peekNext")}
-        tooltip={effectiveOpen ? t("shell.peekNextShortcut") : undefined}
-        variant="ghost"
-        icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
-        isDisabled={!onNext || isBusy || !effectiveOpen}
-        onClick={() => onNext?.()}
-      />
+      <ShortcutTooltip label={t("shell.peekPrevious")} keys="K">
+        <IconButton
+          label={t("shell.peekPrevious")}
+          variant="ghost"
+          icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
+          isDisabled={!onPrevious || isBusy || !effectiveOpen}
+          onClick={() => onPrevious?.()}
+        />
+      </ShortcutTooltip>
+      <ShortcutTooltip label={t("shell.peekNext")} keys="J">
+        <IconButton
+          label={t("shell.peekNext")}
+          variant="ghost"
+          icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
+          isDisabled={!onNext || isBusy || !effectiveOpen}
+          onClick={() => onNext?.()}
+        />
+      </ShortcutTooltip>
     </>
   ) : null;
-  const endContent = showNav || activeHeaderEndContent ? (
+  const closeButton = !isBusy && !inPane ? (
+    <ShortcutTooltip label={t("shell.peekClose")} keys="Esc">
+      <IconButton
+        label={t("shell.peekClose")}
+        variant="ghost"
+        icon={<Icon icon="close" size="sm" color="inherit" />}
+        onClick={() => close(false)}
+      />
+    </ShortcutTooltip>
+  ) : null;
+  const endContent = showNav || activeHeaderEndContent || closeButton ? (
     <HStack gap={1} vAlign="center">
       {navButtons}
       {activeHeaderEndContent}
+      {closeButton}
     </HStack>
   ) : undefined;
   const header = inPane ? (
@@ -814,14 +831,7 @@ export function PeekPanel({
           )}
           <HStack gap={1} vAlign="center">
             {activeHeaderEndContent}
-            {!isBusy && (
-              <IconButton
-                label={t("shell.peekClose")}
-                variant="ghost"
-                icon={<Icon icon="close" size="sm" color="inherit" />}
-                onClick={() => close(false)}
-              />
-            )}
+            {closeButton}
           </HStack>
         </HStack>
         <VStack gap={1} className="oc-peek-header-title">
@@ -842,7 +852,6 @@ export function PeekPanel({
       subtitle={metaNode}
       endContent={endContent}
       hasDivider={false}
-      onOpenChange={isBusy ? undefined : close}
     />
   );
 

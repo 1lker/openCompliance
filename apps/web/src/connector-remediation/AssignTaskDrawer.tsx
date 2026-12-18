@@ -253,7 +253,7 @@ export default function AssignTaskDrawer({
             />
           )}
           <RadioList label={t("connectors.severityLabel")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
-            description={copy.severityDescription}
+            labelTooltip={copy.severityDescription}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
             {severities.map((item) => {
               const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
@@ -268,7 +268,7 @@ export default function AssignTaskDrawer({
               <Trans ns="evidence-connectors" i18nKey="connectors.defaultExpired" components={{ date: <DateText value={defaultDue} /> }} />
             </Text>
           )}
-          <DateField label={t("connectors.dueDate")} description={dueDescription}
+          <DateField label={t("connectors.dueDate")} labelTooltip={dueDescription}
             value={due} onChange={setDue}
             min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
             isDisabled={busy || !severity} />
@@ -277,7 +277,7 @@ export default function AssignTaskDrawer({
               onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
               maxLength={TEXT_MAX} isRequired isDisabled={busy}
               status={reasonProblem ? { type: "error", message: reasonProblem } : undefined}
-              description={defaultDue ? t("connectors.theDefaultForThisSeverityIs", { date: formatDate(defaultDue) }) : undefined} />
+              labelTooltip={defaultDue ? t("connectors.theDefaultForThisSeverityIs", { date: formatDate(defaultDue) }) : undefined} />
           )}
         </>
       )}

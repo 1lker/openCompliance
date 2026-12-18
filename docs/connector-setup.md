@@ -810,7 +810,7 @@ gcloud services enable admin.googleapis.com cloudidentity.googleapis.com \
   chromepolicy.googleapis.com chromemanagement.googleapis.com --project my-project
 ```
 
-These APIs need no extra licence. Without the Chrome APIs only the Chrome and device tests read insufficient evidence.
+These APIs need no extra licence. Without the Chrome APIs only the Chrome and device tests read insufficient evidence. The command on the connector's page also turns on the **Google Workspace Alert Center API** (`alertcenter.googleapis.com`), used only by the optional Alert Center test below; it does no harm when that test is not set up.
 
 **4. Set up the consent screen**
 
@@ -1027,7 +1027,7 @@ The **Connect Okta** form asks for **Org address**, **Service app client ID**, *
 3. On **General**, copy the **Client ID**. Under **Client Credentials** choose **Edit**, set **Client authentication** to **Public key / Private key**, choose **Add key** > **Generate new key**, and choose **PEM**. Copy the private key now: Okta shows it once. Clear **Require Demonstrating Proof of Possession (DPoP) header in token requests**. Choose **Save**.
 4. On **Okta API Scopes**, choose **Grant** for `okta.users.read`, `okta.roles.read`, `okta.groups.read` and `okta.policies.read`. Add `okta.logStreams.read` for the log streaming check.
 5. On **Admin roles**, choose **Edit assignments** and add **Read-only Administrator**. Also add a custom admin role with the permission **View roles, resources, and admin assignments** ([Create the API service app](#create-the-api-service-app), step 4, says why).
-6. In Open Compliance, open **Connectors** > **Okta**, choose **Connect Okta**, fill the values and paste the whole PEM key, from `-----BEGIN` to `END … KEY-----`. Choose **Save and connect**.
+6. In Open Compliance, open **Connectors** > **Okta**, choose **Connect Okta**, fill the values and paste the whole PEM key, from `-----BEGIN` to `END … KEY-----`, or choose **Choose file** under **Private key** and pick the saved key file. Choose **Save and connect**.
 7. On the **Okta** page choose **Run now**, then confirm or exclude each administrator under the roster, and run again.
 
 Connected looks like this: the page reads **Connected** with the last run. A scope the app lacks is named on the page and in the run, and the tests that need it read insufficient evidence.
@@ -1132,7 +1132,7 @@ The Rippling connector reads one Rippling company's people roster and the device
 
 The **Connect Rippling** form asks for one value: **API token**.
 
-1. Sign in to Rippling as a user who may create API tokens and who will stay with the company, ideally a dedicated service admin. Rippling revokes a token when its owner leaves.
+1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission who will stay with the company, ideally a dedicated service admin. Rippling revokes a token when its owner leaves. The user's permission profile must see every worker, department and device; the device check needs Rippling IT.
 2. Go to **Developer** > **API credentials** > **New API token**.
 3. Select only `workers.read`, `departments.read` and `devices.read`, and no `.read-write` scope ([Create the API token](#create-the-api-token) says why each is needed).
 4. Copy the token.
@@ -1236,55 +1236,49 @@ The **Connect Google Cloud** form asks for three values: **Organization ID** or 
 - **Every project of an organization:** you fill **Organization ID**. Open the project picker, select the organization (the row with the building icon) and copy its **ID**, a number such as `123456789012`. `gcloud organizations list` shows it too.
 - Fill one of the two, never both. With both, or neither, the server refuses the settings and the form says so.
 
-**2. Create the read-only service account**
+**2. Create the read-only service account and its key**
 
-1. In the Google Cloud console, open **Cloud Shell** (the `>_` button at the top right).
-2. Get the setup script and run it. For projects:
+1. In the Google Cloud console, open **Cloud Shell** (the `>_` button at the top right) as an **Owner** of the project.
+2. Download the setup script and run it. For projects:
 
    ```sh
-   git clone --depth 1 https://github.com/1lker/openCompliance && cd openCompliance
-   deploy/gcp/setup-read-only.sh --projects my-app-prod,my-app-staging \
-     --operator you@example.com --workspace default
+   curl -fsSLO https://raw.githubusercontent.com/1lker/openCompliance/main/deploy/gcp/setup-read-only.sh
+   bash setup-read-only.sh --projects my-app-prod,my-app-staging --key-file key.json
    ```
 
    For an organization, name the project that holds the service account with `--host-project`:
 
    ```sh
-   deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
-     --operator you@example.com --workspace default
+   bash setup-read-only.sh --organization 123456789012 --host-project my-ops-project --key-file key.json
    ```
 
-   `--operator` is your own Google account. `--workspace` only fills the settings the script prints; the app fills in the workspace itself, so `default` is fine here.
-3. The script turns on the read APIs, creates the service account `open-compliance-reader@<host project>.iam.gserviceaccount.com`, and gives it eight Google read-only roles and one custom role, `openComplianceReadOnly` ([Access the tests need](#access-the-tests-need) lists them). It gives no Owner, Editor or Viewer role and no access to data. It is safe to run again.
-4. The script ends with settings for a server and a `gcloud auth application-default login` step. Skip them: they are for [setting it up on the server](#set-up-with-the-script) instead of in the app.
+3. The script turns on the read APIs, creates the service account `open-compliance-reader@<host project>.iam.gserviceaccount.com`, and gives it eight Google read-only roles and one custom role, `openComplianceReadOnly` ([Access the tests need](#access-the-tests-need) lists them). It gives no Owner, Editor or Viewer role and no access to data. Then it writes one JSON key for that account to `key.json`, readable only by you, and prints what to enter in the form. It refuses to overwrite a file that already exists, and is otherwise safe to run again; a second run names the keys the account already has.
+4. Download the key to your computer: `cloudshell download key.json`.
 5. With `--organization`, the script turns the APIs on only in the host project. Turn them on in each other project with the `gcloud services enable` command under [Set up with the script](#set-up-with-the-script). A project where an API is off shows that API's tests as insufficient evidence, not as passed.
 
-To do the same by hand, follow [The same steps with gcloud](#the-same-steps-with-gcloud).
-
-**3. Create the service account key**
-
-In Cloud Shell, with your host project (the first project you listed, or `--host-project`):
+`--operator` and `--workspace` are only needed without `--key-file`, when you [set it up on the server](#set-up-with-the-script) with impersonation instead of a key. To do the same by hand, follow [The same steps with gcloud](#the-same-steps-with-gcloud), then create the key in Cloud Shell:
 
 ```sh
-gcloud iam service-accounts keys create open-compliance-key.json \
+gcloud iam service-accounts keys create key.json \
   --iam-account=open-compliance-reader@my-ops-project.iam.gserviceaccount.com
-cat open-compliance-key.json
 ```
 
 Or in the console: **IAM & Admin** > **Service Accounts** > `open-compliance-reader` > **Keys** > **Add key** > **Create new key** > **JSON** > **Create**. The browser downloads the file.
 
-If Google answers that key creation is not allowed, your organization enforces the policy **Disable service account key creation** (`iam.managed.disableServiceAccountKeyCreation`, or the older `iam.disableServiceAccountKeyCreation`). Google turns it on by default for organizations created since May 2024. You have two choices:
+**3. If Google refuses the key**
 
-- Ask an **Organization Policy Administrator** to open **IAM & Admin** > **Organization policies** with the host project selected, open the policy, choose **Manage policy** > **Override parent's policy** and set it to **Not enforced** for that project only. Create the key, then set the policy back. The key keeps working.
+If the script stops because Google does not allow key creation, your organization enforces the policy **Disable service account key creation** (`iam.managed.disableServiceAccountKeyCreation`, or the older `iam.disableServiceAccountKeyCreation`). Google turns it on by default for organizations created since May 2024. You have two choices:
+
+- Ask an **Organization Policy Administrator** to open **IAM & Admin** > **Organization policies** with the host project selected, open the policy, choose **Manage policy** > **Override parent's policy** and set it to **Not enforced** for that project only. Run the script again with a new file name, then set the policy back. The key keeps working.
 - Use no key: set the connector up on the server with impersonation or the identity of a Google Cloud VM ([Connect the server](#connect-the-server), `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` or `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY`). The app form only takes a key.
 
 **4. Connect it in Open Compliance**
 
 1. Open **Connectors** > **Google Cloud** and choose **Connect Google Cloud**.
-2. Fill **Organization ID** or **Projects** from step 1. Projects are separated by commas.
-3. In **Service account key**, paste the whole content of the JSON file, from the first `{` to the last `}`.
+2. Fill **Organization ID** or **Projects** from step 1, the same values you gave the script. Projects are separated by commas.
+3. Under **Service account key**, choose **Choose file** and pick `key.json`. Or paste the whole content of the file, from the first `{` to the last `}` (`cat key.json` in Cloud Shell).
 4. Choose **Save and connect**. The key is encrypted on the server and never shown again.
-5. Delete the key file: `rm open-compliance-key.json` in Cloud Shell, and the downloaded copy if you used the console.
+5. Delete the key file: `rm key.json` in Cloud Shell, and the downloaded copy on your computer.
 
 **5. Check that it works**
 
@@ -1933,11 +1927,11 @@ The JumpCloud connector reads one JumpCloud organisation through an administrato
 
 ### Connect JumpCloud step by step
 
-The **Connect JumpCloud** form asks for **Administrator API key** and, for an EU organisation, **Region** (`eu`).
+The **Connect JumpCloud** form asks for **Administrator API key** and, for an organisation in the EU or India, **Region** (`eu` or `in`).
 
-1. In the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** and add a dedicated administrator with the **Read Only** role ([Required read-only scopes](#required-read-only-scopes)).
-2. Sign in to the Admin Portal as that administrator. Open the account name at the bottom left > **My API Key** > **Generate New API Key**. The key starts with `jca_`. Note its expiry date.
-3. In Open Compliance, open **Connectors** > **JumpCloud**, choose **Connect JumpCloud**, paste the key, set **Region** if your organisation is in the EU, and choose **Save and connect**.
+1. In the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** and add a dedicated administrator with the **Read Only** role and **Enable API access** on ([Required read-only scopes](#required-read-only-scopes)).
+2. Sign in to the Admin Portal as that administrator. Open the account name at the bottom left > **My API Key** > **Generate New API Key**. The key starts with `jca_` and expires after 90 days by default. Note its expiry date.
+3. In Open Compliance, open **Connectors** > **JumpCloud**, choose **Connect JumpCloud**, paste the key, set **Region** to `eu` or `in` if your organisation is in the EU or India, and choose **Save and connect**.
 4. On the **JumpCloud** page, choose **Connect JumpCloud** once more. The server checks the key and seals it. A multi-tenant (MSP) administrator also picks the organisation there.
 
 Connected looks like this: the **JumpCloud** row on **Connectors** reads **Connected**, and the five checks show results after the first run.
@@ -2975,9 +2969,9 @@ An administrator can connect it from **Connectors** > **Tailscale** > **Connect*
 The **Connect Tailscale** form asks for **Tailnet name**, **OAuth client ID** and **OAuth client secret**.
 
 1. **Tailnet name:** in the Tailscale admin console, open **Settings** > **General** and copy the tailnet name, such as `example.com`.
-2. Go to **Settings** > **OAuth clients** > **Generate OAuth client**.
-3. Choose only **Devices: Core** with **Read**, and choose **Generate client**.
-4. Copy the **Client ID** and **Client secret** (shown once).
+2. Go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
+3. Select only **Devices: Core** with **Read**, and generate the credential.
+4. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **Tailscale**, choose **Connect Tailscale**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Tailscale** row on **Connectors** reads **Connected** and the key expiry check shows results.
@@ -2991,7 +2985,7 @@ Connected looks like this: the **Tailscale** row on **Connectors** reads **Conne
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID` | The OAuth client ID |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE` | Path to the regular file holding the OAuth client secret (<= 64 KiB) |
 
-With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/tailscale.yaml` mounts the secret file read-only at `/run/secrets/tailscale_client_secret`. In the Tailscale admin console, create an OAuth client under **Settings** > **OAuth clients** with only the **Devices: Core, Read** scope (`devices:core:read`); the secret is shown once and does not expire. Tagged devices, devices shared in from another tailnet and devices waiting for approval are out of scope: a tagged device's identity is its tag, and Tailscale turns key expiry off for it. Under **Tests** > **Settings**, **Excluded operating systems** (for example `linux`) leaves a whole operating system out. A device with key expiry turned off fails the check; a device that does not report the setting keeps the result at insufficient evidence rather than passing.
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/tailscale.yaml` mounts the secret file read-only at `/run/secrets/tailscale_client_secret`. In the Tailscale admin console, create an OAuth credential under **Settings** > **Trust credentials** (**Credential** > **OAuth**) with only the **Devices: Core, Read** scope (`devices:core:read`); the secret is shown once and does not expire. Tagged devices, devices shared in from another tailnet and devices waiting for approval are out of scope: a tagged device's identity is its tag, and Tailscale turns key expiry off for it. Under **Tests** > **Settings**, **Excluded operating systems** (for example `linux`) leaves a whole operating system out. A device with key expiry turned off fails the check; a device that does not report the setting keeps the result at insufficient evidence rather than passing.
 
 ## Auth0 setup
 
@@ -3250,7 +3244,7 @@ The Azure DevOps Services connector reads one cloud organisation (`https://dev.a
 
 The **Connect Azure DevOps** form takes a **Personal access token**, or an app's **Client ID** with a **Client secret** or **Client certificate**. A personal access token is the quickest.
 
-1. Open `https://dev.azure.com/<your organisation>` as a dedicated read-only user. The organisation name is the part after `dev.azure.com/`.
+1. Use a dedicated user of your organisation. In **Organization settings** > **Permissions**, give it **View audit log**. If you use Advanced Security, also give it **Advanced Security: View alerts** in **Project settings** > **Repositories** > **Security**. Turn on auditing in **Organization settings** > **Policies** > **Log Audit Events** (the organisation must be connected to Microsoft Entra ID). Open `https://dev.azure.com/<your organisation>` as that user; the organisation name is the part after `dev.azure.com/`.
 2. Open **User settings** (top right) > **Personal access tokens** > **New Token**.
 3. Under **Organization**, choose only your organisation (never **All accessible organizations**). Set an expiry. Under **Scopes**, choose **Custom defined** and tick only the read scopes in [Azure DevOps permissions and scopes](#azure-devops-permissions-and-scopes): **Code: Read**, **Project and Team: Read**, **Graph: Read**, **Member Entitlement Management: Read**, **Auditing: Read Audit Log** and **Advanced Security: Read**.
 4. Choose **Create** and copy the token (shown once).
@@ -3353,8 +3347,8 @@ The GitLab connector reads GitLab.com, GitLab Self-Managed, and GitLab Dedicated
 
 The **Connect GitLab** form asks for one value: **Access token**, with the `read_api` scope only. Open Compliance refuses a token with any other scope.
 
-1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. On GitLab.com Free, use a dedicated user's **Preferences** > **Access tokens** instead.
-2. Name it `Open Compliance`, set an expiry, choose the **Reporter** role for a group or project token, and tick only `read_api`.
+1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. You need the **Owner** role of the group (or **Maintainer** of the project). On GitLab.com Free, group and project tokens are not offered: use a dedicated user's **Preferences** > **Access tokens** instead, and the approval rule checks then read insufficient evidence.
+2. Name it `Open Compliance`, set an expiry, choose the **Maintainer** role for a group or project token, and tick only `read_api`. Reading protected branches needs **Maintainer**: with **Reporter** or **Developer**, the production branch approval rule check reads insufficient evidence.
 3. Choose **Create** and copy the token (shown once).
 4. In Open Compliance, open **Connectors** > **GitLab**, choose **Connect GitLab**, paste the token and choose **Save and connect**.
 5. On the **GitLab** page, choose **Connect GitLab** once more and enter your GitLab address if it is not `https://gitlab.com`. Then decide which projects are in scope.
@@ -3469,7 +3463,7 @@ The **Connect Deel** form asks for one value: **Organization API token**.
 3. Copy the token. It expires after 90 days by default.
 4. In Open Compliance, open **Connectors** > **Deel**, choose **Connect Deel**, paste the token and choose **Save and connect**.
 
-Creating a token needs Deel's Customer Due Diligence check to be complete. Connected looks like this: the **Deel** row on **Connectors** reads **Connected** and the roster check shows a result.
+Creating a token needs Deel's Customer Due Diligence check to be complete and the `developer_center.manage` permission. Connected looks like this: the **Deel** row on **Connectors** reads **Connected** and the roster check shows a result.
 
 ### Combining multiple HR sources
 
@@ -3659,15 +3653,15 @@ The **Connect 1Password** form asks for **API address**, **Account ID**, **Clien
 
 1. **API address:** by your 1Password region: `https://api.1password.com` (US), `https://api.1password.ca`, `https://api.1password.eu` or `https://api.ent.1password.com`.
 2. **Account ID:** in the 1Password admin console, the 26 uppercase letters and digits shown for your account.
-3. In the admin console, create an OAuth 2.0 client-credentials app for Open Compliance and give it only the two read scopes in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client): `users.view` and `audit-events.view`.
-4. Copy the **Client ID** and **Client secret**.
+3. In the admin console, go to **Integrations** > **Directory** > **OAuth Application**. Choose the grant type **Client credentials** and give it only **View users** and **View audit events** (the scopes `users.view` and `audit-events.view` in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client)).
+4. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **1Password**, choose **Connect 1Password**, fill the values and choose **Save and connect**.
 
 Accounts that use SCIM provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create the OAuth 2.0 API client
 
-1. In your 1Password Business or Enterprise admin console, create a dedicated OAuth 2.0 client-credentials app for Open Compliance and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
+1. In your 1Password Business or Enterprise admin console, go to **Integrations** > **Directory** > **OAuth Application** and create a dedicated client-credentials app for Open Compliance and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
 2. Grant only the following two read-only scopes:
 
    | Scope | UI label | What it lets the connector read |
@@ -3732,7 +3726,7 @@ It sends only read-only `GET` requests to the PagerDuty REST API v2 and writes n
 The **Connect PagerDuty** form asks for **Region** and a **Read-only API key** (or an OAuth app's **Subdomain**, **OAuth client ID** and **OAuth client secret**).
 
 1. **Region:** `us`, or `eu` if your PagerDuty address ends in `.eu.pagerduty.com`.
-2. In PagerDuty, go to **Integrations** > **API Access Keys** > **Create New API Key**.
+2. As an **Admin** or **Account Owner** in PagerDuty, go to **Integrations** > **API Access Keys** > **Create New API Key**. The audit trail check needs the Business or Enterprise plan and post-incident reviews need Professional or above; on other plans those checks read insufficient evidence.
 3. Tick **Read-only API Key**, name it `Open Compliance`, and copy the key (shown once).
 4. In Open Compliance, open **Connectors** > **PagerDuty**, choose **Connect PagerDuty**, fill **Region** and the key, and choose **Save and connect**.
 
@@ -4092,11 +4086,13 @@ The **Connect Snowflake** form asks for **Account identifier**, **User**, **Role
    ```sh
    openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out open-compliance-snowflake.p8 -nocrypt
    openssl rsa -in open-compliance-snowflake.p8 -pubout -out open-compliance-snowflake.pub
+   grep -v -- ----- open-compliance-snowflake.pub | tr -d '\n'; echo
    ```
 
-2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the body of `open-compliance-snowflake.pub` (without the `BEGIN` and `END` lines) as `RSA_PUBLIC_KEY`, and use one of your warehouses.
+   The last line prints the public key on one line.
+2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the printed public key as `RSA_PUBLIC_KEY`, and use one of your warehouses.
 3. **Account identifier:** in Snowsight, open your account menu at the bottom left > **Account** > **View account details**, and copy **Account identifier**, such as `myorg-myaccount`.
-4. In Open Compliance, open **Connectors** > **Snowflake**, choose **Connect Snowflake**. Fill the account identifier, **User** `OPEN_COMPLIANCE_SVC`, **Role** `OPEN_COMPLIANCE_READER`, your warehouse, and paste the whole content of `open-compliance-snowflake.p8` as **Private key**. Choose **Save and connect**.
+4. In Open Compliance, open **Connectors** > **Snowflake**, choose **Connect Snowflake**. Fill the account identifier, **User** `OPEN_COMPLIANCE_SVC`, **Role** `OPEN_COMPLIANCE_READER`, your warehouse, and for **Private key** choose **Choose file** and pick `open-compliance-snowflake.p8` (or paste all of it). Choose **Save and connect**.
 5. Delete the key files from your computer.
 
 Connected looks like this: the **Snowflake** row on **Connectors** reads **Connected** and the two checks show results.
@@ -4229,7 +4225,7 @@ An administrator can connect it from **Connectors** > **Sentry** > **Connect** i
 The **Connect Sentry** form asks for an optional **Sentry address**, **Organization slug** and **Auth token**.
 
 1. **Organization slug:** the name in your Sentry address, such as `example` in `example.sentry.io` or `sentry.io/organizations/example/`.
-2. In Sentry, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
+2. As a **Manager** or **Owner** of the Sentry organization, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
 3. Name it `Open Compliance`, set **Member** to **Read**, leave every other permission at **No Access**, and save.
 4. Under **Tokens**, copy the token.
 5. In Open Compliance, open **Connectors** > **Sentry**, choose **Connect Sentry**, leave **Sentry address** empty for sentry.io, fill the rest and choose **Save and connect**.
@@ -4257,7 +4253,7 @@ An administrator can connect it from **Connectors** > **Notion** > **Connect** i
 
 The **Connect Notion** form asks for **Notion workspace name** and **Integration token**.
 
-1. In Notion, go to **Settings** > **Connections** > **Develop or manage integrations** > **New integration**. Choose your workspace, name it `Open Compliance`, type **Internal**, and save.
+1. As a **Workspace Owner** in Notion, go to **Settings** > **Connections** > **Develop or manage integrations** > **New integration**. Choose your workspace, name it `Open Compliance`, type **Internal**, and save.
 2. Under **Capabilities**, clear every content capability you can, and under **User capabilities** choose **Read user information including email addresses**. Save.
 3. Copy the **Internal Integration Secret**. No page needs to be shared with it.
 4. In Open Compliance, open **Connectors** > **Notion**, choose **Connect Notion**, enter your Notion workspace name and the secret, and choose **Save and connect**.

@@ -149,12 +149,12 @@ test("approving another author's revision skips self-approval confirmation and D
   const approve = drawer.getByRole("radio", { name: /^Approve/ });
   const requestChanges = drawer.getByRole("radio", { name: /^Request changes/ });
   const effectiveFrom = drawer.getByLabel("Effective from", { exact: true });
-  const nextReview = drawer.getByLabel("Next review");
+  const nextReview = drawer.getByRole("combobox", { name: "Next review" });
   const submit = drawer.getByRole("button", { name: "Record review", exact: true });
   const status = drawer.getByRole("status").filter({ hasText: /\S/ });
 
   await approve.check();
-  await drawer.getByLabel("Review reason").fill("Reviewed independently.");
+  await drawer.getByLabel(/^Review reason/i).fill("Reviewed independently.");
   await effectiveFrom.fill("4 Jan 2027");
   await effectiveFrom.press("Enter");
   await expect(submit).toBeEnabled();
@@ -224,7 +224,7 @@ test("a new policy drawer explains disabled Save draft, restores focus on cancel
   const drawer = page.getByRole("dialog", { name: "New policy" });
   const save = drawer.getByRole("button", { name: "Save draft", exact: true });
   const status = drawer.getByRole("status").filter({ hasText: /\S/ });
-  await expect(drawer.getByLabel("Policy title")).toBeVisible();
+  await expect(drawer.getByLabel(/^Policy title/i)).toBeVisible();
   await expect(save).toBeDisabled();
   await expect(status).toContainText(/\S/);
   await drawer.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
@@ -236,13 +236,13 @@ test("a new policy drawer explains disabled Save draft, restores focus on cancel
   const titleReason = (await status.textContent())?.trim();
   expect(titleReason).toBeTruthy();
 
-  await drawer.getByLabel("Policy title").fill(created.title);
+  await drawer.getByLabel(/^Policy title/i).fill(created.title);
   await expect(save).toBeDisabled();
   const textReason = (await status.textContent())?.trim();
   expect(textReason).toBeTruthy();
   expect(textReason).not.toBe(titleReason);
 
-  await drawer.getByLabel("Policy text").fill(created.content);
+  await drawer.getByLabel(/^Policy text/i).fill(created.content);
   await expect(save).toBeEnabled();
   await expect(status).toHaveCount(0);
 

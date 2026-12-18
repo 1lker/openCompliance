@@ -294,7 +294,7 @@ function ReassignSystemTaskOwnerDialogBody({
         access={access}
         role="operator"
         label={t("dsr.assignee")}
-        description={t("dsr.chooseOperator")}
+        labelTooltip={t("dsr.chooseOperator")}
         value={ownerMemberId}
         onChange={(value) => {
           setOwnerMemberId(value);
@@ -397,7 +397,7 @@ function CloseSystemTaskDialogBody({
     >
       <TextArea
         label={t("dsr.closureNote")}
-        description={t("dsr.closureHint")}
+        labelTooltip={t("dsr.closureHint")}
         value={note}
         onChange={(value) => {
           setNote(value);

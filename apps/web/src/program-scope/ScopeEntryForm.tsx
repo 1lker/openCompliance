@@ -41,7 +41,8 @@ export function ScopeEntryFields({
   onInScopeFromChange?: (value: string) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
-  const scopeOptions = Object.entries(scopeKinds).map(([value, label]) => ({ value, label }));
+  // Each type says in one line what it is for, so nobody has to guess between System, Organizational entity and Environment.
+  const scopeOptions = Object.entries(scopeKinds).map(([value, label]) => ({ value, label, description: t(`scope.kindHint.${value}`) }));
   return (
     <>
       {!editing && (
@@ -56,7 +57,7 @@ export function ScopeEntryFields({
       {!editing && onInScopeFromChange && (
         <DateField label={t("scope.from")} isRequired isDisabled={busy}
           value={(inScopeFrom || undefined) as DateInputProps["value"]} onChange={(value) => onInScopeFromChange(value ?? "")}
-          description={t("scope.fromHint")}
+          labelTooltip={t("scope.fromHint")}
           status={submitted && !dayValid ? { type: "error", message: t("scope.chooseFirstDay") } : undefined} />
       )}
     </>

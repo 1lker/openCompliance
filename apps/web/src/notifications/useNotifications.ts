@@ -63,7 +63,7 @@ export function useNotifications(
 ) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const route = access ? parseNotificationsRoute(search) : { status: null, after: null };
-  const { status, after } = route;
+  const { status, after, q, destination } = route;
 
   const [state, setState] = useState<NotificationsState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -169,8 +169,8 @@ export function useNotifications(
   }, []);
 
   const setStatus = useCallback((nextStatus: DeliveryStatus | null) => {
-    onNavigateSearch(notificationsSearch({ status: nextStatus, after: null }), { replace: true });
-  }, [onNavigateSearch]);
+    onNavigateSearch(notificationsSearch({ q, destination, status: nextStatus, after: null }), { replace: true });
+  }, [onNavigateSearch, q, destination]);
 
   const send = useCallback(() => {
     if (!access) return;
@@ -194,7 +194,7 @@ export function useNotifications(
         setTestResult({ kind: "queued", settings: log.settings });
         if (routeRef.current.status !== null || routeRef.current.after !== null) {
           skipLoad.current = { scopeKey, attempt: attemptRef.current };
-          onNavigateSearch(notificationsSearch({ status: null, after: null }), { replace: true });
+          onNavigateSearch(notificationsSearch({ ...routeRef.current, status: null, after: null }), { replace: true });
         }
       },
       (error: unknown) => {
@@ -223,12 +223,12 @@ export function useNotifications(
   const parentOf = trail.key === trailKey ? trail.parentOf : {};
   const { pageNumber, previousAfter } = resolvePage(after, parentOf);
 
-  const firstPageHref = notificationsHref({ status, after: null });
+  const firstPageHref = notificationsHref({ q, destination, status, after: null });
   const getPageHref = useCallback((target: number) => {
-    if (target <= 1) return notificationsHref({ status, after: null });
-    if (target < pageNumber) return notificationsHref({ status, after: previousAfter });
-    return notificationsHref({ status, after: nextAfter });
-  }, [status, pageNumber, previousAfter, nextAfter]);
+    if (target <= 1) return notificationsHref({ q, destination, status, after: null });
+    if (target < pageNumber) return notificationsHref({ q, destination, status, after: previousAfter });
+    return notificationsHref({ q, destination, status, after: nextAfter });
+  }, [q, destination, status, pageNumber, previousAfter, nextAfter]);
 
   return {
     access,
@@ -242,6 +242,7 @@ export function useNotifications(
     after,
     nextAfter,
     pageNumber,
+    q,
     firstPageHref,
     getPageHref,
     setStatus,

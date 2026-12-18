@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useTranslation } from "react-i18next";
 import { HistoricalRatings, RatingsDateDialog } from "./HistoricalRatings";
@@ -6,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
-import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -28,6 +29,7 @@ import {
   ContentStack,
   EmptyState,
   FilterBar,
+  FilterFooter,
   NarrowFilters,
   Page,
   PageFailure,
@@ -50,9 +52,11 @@ import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import RiskForm from "./RiskForm";
-import RiskMatrix, { readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
+import RiskMatrix, { riskRating, readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
+import { ArrowUpRight, CircleCheck, Pencil, RotateCcw } from "lucide-react";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import RiskRegisterTable from "./RiskRegisterTable";
 import {
   buildRiskSearch,
@@ -72,6 +76,7 @@ import {
   reassignRiskOwners,
   type BulkRiskOwnerOutcome,
   type Risk,
+  type RiskLevel,
   type RiskListFilters,
   type RiskListPage,
   type RiskRatingFilter,
@@ -240,6 +245,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const items = useMemo(() => matches
     ? matches.slice(offset, offset + REGISTER_PAGE_SIZE)
     : records.page?.items ?? EMPTY_RISKS, [matches, offset, records.page]);
+  const groups = usePageGroups(access, "risks", {
+    rows: items, keyOf: facets.grouped ? ratingGroup : undefined, peekId: route.peekId,
+  });
   const hasMore = matches ? offset + REGISTER_PAGE_SIZE < matches.length : records.page?.hasMore ?? false;
   useEffect(() => {
     if (matches && !morePages && records.page && offset > 0 && offset >= matches.length) {
@@ -312,7 +320,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   }, [bulkTargets]);
 
   const { selectionConfig, selectionState } = useTableSelectionState({
-    data: items,
+    data: groups.visible,
     idKey: "id",
     selectedKeys,
     setSelectedKeys,
@@ -400,7 +408,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     }
   }, [formOpen, receiving]);
 
-  function edit(risk: "new" | Risk, id: string) {
+  function edit(risk: "new" | RiskLevel | Risk, id: string) {
     openerId.current = id;
     vm.openForm(risk);
   }
@@ -451,7 +459,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     searchBox.reset("");
     setActiveQuery("");
     clearSaved();
-    navigate(buildRiskSearch({ list }), { replace: true, settled: true });
+    navigate(buildRiskSearch({ list, facets: { grouped: facets.grouped, hidden: facets.hidden } }), { replace: true, settled: true });
   }
 
   function selectList(next: RiskList) {
@@ -525,12 +533,13 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   }
 
   const formDrawer = (
-    <OverlayPresence value={formOpen ? { initial: vm.initial } : null}>
+    <OverlayPresence value={formOpen ? { initial: vm.initial, rating: vm.initialRating } : null}>
       {(active) => (
         <RiskForm
           key={active.initial ? `${active.initial.id}:${active.initial.revision}` : "new"}
           access={access}
           initial={active.initial}
+          initialRating={active.rating}
           busy={vm.busy}
           conflict={vm.conflict}
           error={vm.error}
@@ -732,15 +741,41 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 
   const sortControl = (
     <SortMenu
+      settings={{
+        display: facets,
+        groupLabel: t("risks.rating"),
+        pageOnly: true,
+        properties: {
+          owner: t("risks.owner"),
+          rating: t("risks.rating"),
+          treatment: t("risks.treatment"),
+          threads: t("threadProperty"),
+        },
+        onDisplayChange: (display) => onNavigateSearch(
+          buildRiskSearch({ q: activeQuery, list, page: route.page, peekId: route.peekId, facets: { ...facets, ...display } }),
+          { replace: true, settled: true },
+        ),
+      }}
       options={sortOptions}
       value={sortOrder ?? "newest"}
       onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
     />
   );
 
+  // Only a matrix cell filters the complete set locally. Other facets already narrowed the server pages.
+  const matrixOnly = matches && morePages === false && !activeQuery && !hasFacetFilters && matches.length < allRisks.length;
   const filterBar = showFilterBar ? (
     <FilterBar
       label={t("risks.filter")}
+      committedSearch={activeQuery}
+      extraFilters={matrix ? [{
+        key: "matrix", facet: t("risks.matrix"),
+        value: matrix === "unassessed" ? t("risks.matrixUnassessed") : t("risks.matrixFilter", {
+          name: matrix.startsWith("inherent") ? t("risks.inherent") : t("risks.residual"),
+          likelihood: matrix.split("-")[1], impact: matrix.split("-")[2],
+        }),
+        clear: () => changeMatrix(null),
+      }] : undefined}
       count={(narrow || listCounts) && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       endContent={sortControl}
     >
@@ -761,28 +796,27 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 {secondaryFilterControls}
 </NarrowFilters>
       ) : secondaryFilterControls}
-      {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
+      {!matrixOnly && (isFiltered || hasNonDefaultSort) && items.length > 0 && (
         <Button label={t("risks.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
       )}
     </FilterBar>
   ) : undefined;
 
   const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("risks.bulkActions")}>
-      <TableSelectionToolbar
-        selection={selectionState}
-        label={t("risks.selectedRisks")}
-        clearLabel={t("risks.unselectAll")}
-        renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
-        startContent={(
-          <Button
-            label={t("risks.reassignOwner")}
-            variant="secondary"
-            onClick={openBulkReassign}
-          />
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("risks.bulkActions")}
+      selection={selectionState}
+      label={t("risks.selectedRisks")}
+      clearLabel={t("risks.unselectAll")}
+      renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
+      startContent={(
+        <Button
+          label={t("risks.reassignOwner")}
+          variant="secondary"
+          onClick={openBulkReassign}
+        />
+      )}
+    />
   ) : undefined;
 
   // Open and Closed are the tabs row, with the search, filters, sort and count at its right end (tabs.md, toolbar.md).
@@ -822,9 +856,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     />
   ) : undefined;
 
-  const peekIndex = route.peekId !== null ? items.findIndex((item) => item.id === route.peekId) : -1;
-  const previousRisk = peekIndex > 0 ? items[peekIndex - 1] : undefined;
-  const nextRisk = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1] : undefined;
+  const peekIndex = route.peekId !== null ? groups.visible.findIndex((item) => item.id === route.peekId) : -1;
+  const previousRisk = peekIndex > 0 ? groups.visible[peekIndex - 1] : undefined;
+  const nextRisk = peekIndex >= 0 && peekIndex < groups.visible.length - 1 ? groups.visible[peekIndex + 1] : undefined;
 
   const matrixView = morePages
     ? !loadMatrix
@@ -860,7 +894,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         peekId: route.peekId,
         previousId: previousRisk?.id,
         nextId: nextRisk?.id,
-        hasNavigation: peekIndex >= 0 && items.length > 1,
+        hasNavigation: peekIndex >= 0 && groups.visible.length > 1,
       } : null}>
         {(active) => (
           <RiskPeek
@@ -933,6 +967,37 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             openThreads={openThreads}
             matrix={matrix}
             risks={items}
+            groups={groups}
+            onAddRating={canManage && list === "open" && !loading && !formOpen ? edit : undefined}
+            selectAll={tablePlugins ? {
+              value: selectionConfig.getIsIndeterminate?.() ? "indeterminate" : selectionConfig.getIsAllSelected(),
+              isDisabled: false,
+              toggle: () => selectionConfig.onSelectAll({ isAllSelected: !selectionConfig.getIsAllSelected() }),
+            } : undefined}
+            rowMenu={(risk) => (
+              <RegisterRowMenu
+                label={t("risks.actionsFor", { title: risk.title })}
+                isDisabled={loading}
+                items={[
+                  {
+                    label: t("risks.openFullRecord"),
+                    icon: <ArrowUpRight size={16} />,
+                    onClick: () => onNavigateSearch(buildRiskSearch({ riskId: risk.id, q: activeQuery, list })),
+                  },
+                  ...(canManage && !risk.closure ? [
+                    { label: t("risks.reassess"), icon: <Pencil size={16} />, onClick: () => edit(risk, `risk-row-${risk.id}`) },
+                    {
+                      label: t("risks.closeRisk"), icon: <CircleCheck size={16} />, variant: "destructive" as const,
+                      onClick: () => setClosureAction({ risk, mode: "close" }),
+                    },
+                  ] : []),
+                  ...(canManage && risk.closure ? [{
+                    label: t("risks.reopenRisk"), icon: <RotateCcw size={16} />,
+                    onClick: () => setClosureAction({ risk, mode: "reopen" }),
+                  }] : []),
+                ]}
+              />
+            )}
             currentId={route.peekId}
             onOpenPeek={openPeek}
             pagination={<>{pageActions}{pager}</>}
@@ -988,6 +1053,13 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           {pageActions}
         </ContentStack>
       )}
+      {matrixOnly && (
+        <FilterFooter total={allRisks.length} matching={matches.length} onClear={matches.length ? handleClearFilters : undefined} />
+      )}
     </Page>
   );
+}
+
+function ratingGroup(risk: Risk) {
+  return riskRating(risk) ?? "unassessed";
 }

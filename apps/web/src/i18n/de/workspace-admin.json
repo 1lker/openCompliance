@@ -189,7 +189,6 @@
     "missing": "Diese Installation hat noch keinen Administrator. Öffnen Sie den beim Serverstart ausgegebenen Einrichtungslink, um den ersten Administrator anzulegen.",
     "intro": "Geben Sie den Namen des Arbeitsbereichs und Ihren eigenen Namen ein. Als erster Administrator laden Sie alle weiteren Personen unter „Mitglieder“ ein.",
     "workspace": "Name des Arbeitsbereichs",
-    "company": "In der Regel der Name Ihres Unternehmens.",
     "name": "Ihr Name",
     "required": "Geben Sie Ihren Namen ein.",
     "email": "Geschäftliche E-Mail-Adresse",
@@ -1195,7 +1194,6 @@
       "closedBy": "Geschlossen von",
       "completedBy": "Abgeschlossen von",
       "completionNote": "Abschlussnotiz",
-      "noteHint": "Was erledigt wurde. Die Notiz bleibt bei der Aufgabe.",
       "complete": "Abschließen",
       "more": "Weitere Aktionen für diese Aufgabe",
       "required": "Geben Sie ein, was zu tun ist.",
@@ -1215,7 +1213,6 @@
       "repeatHint": "Eine wiederkehrende Aufgabe erscheint nach Abschluss durch die verantwortliche Person erneut.",
       "null": "Entfernen Sie das Nullzeichen.",
       "explain": "Begründen Sie, warum diese Aufgabe nicht zutrifft.",
-      "reasonHint": "Die Begründung bleibt bei der Aufgabe gespeichert.",
       "limit": "Verwenden Sie höchstens {{limit}} Zeichen."
     },
     "owner": "Verantwortlich",
@@ -1313,9 +1310,6 @@
     "within_one": "Innerhalb von {{value}} Tag",
     "within_other": "Innerhalb von {{value}} Tagen",
     "range": {
-      "empty": "0 von {{total}}",
-      "single": "{{start}} von {{total}} angezeigt",
-      "multiple": "{{start}}–{{end}} von {{total}} angezeigt",
       "pages": "{{title}} Seiten",
       "selectAll": "Alle Einträge in {{title}} auswählen",
       "loading": "{{title}} wird geladen",
@@ -1328,20 +1322,11 @@
     "refreshFailed": "Ihre Aufgaben konnten nicht aktualisiert werden",
     "filters": {
       "clear": "Filter zurücksetzen",
-      "within_one": "Heute oder innerhalb von {{value}} Tag fällig",
-      "within_other": "Heute oder innerhalb von {{value}} Tagen fällig",
-      "asOf": "Stand: {{date}}",
-      "asOfWithDetail": "{{detail}}. Stand: {{date}}",
-      "today": "Nur heute fällig",
-      "week": "Diese Woche",
-      "later": "Später",
-      "laterDetail": "Anstehend oder ohne Fälligkeitsdatum",
       "kind": "Art",
       "urgency": "Dringlichkeit",
       "scope": "Umfang der Warteschlange",
       "queue": "Arbeitsliste filtern",
-      "search": "Arbeit durchsuchen",
-      "byUrgency": "Nach Dringlichkeit filtern"
+      "search": "Arbeit durchsuchen"
     },
     "title": "Meine Aufgaben",
     "toDo": "Zu erledigen",
@@ -1586,7 +1571,6 @@
       "createTitle": "Token für KI-Assistenten erstellen",
       "create": "Token erstellen",
       "name": "Name",
-      "nameHint": "Wählen Sie einen Namen, den Sie unter „Aktivität“ wiedererkennen.",
       "expiry": "Ablaufdatum (UTC)",
       "expiryHint": "Der Zugriff endet zu Beginn dieses Tages.",
       "roleHint": "Ihre Rolle begrenzt die Möglichkeiten des Assistenten. Unter „Aktivität“ werden alle Lesezugriffe und Änderungen protokolliert. Kopieren Sie das Token, sobald es erscheint.",
@@ -2075,6 +2059,11 @@
       "entity": "Organisationseinheit",
       "environment": "Umgebung"
     },
+    "kindHint": {
+      "system": "Ein Produkt, Dienst, Repository oder Cloud-Konto.",
+      "entity": "Ein Unternehmen, eine Tochter oder ein Bereich.",
+      "environment": "Wo Systeme laufen, etwa die Produktion."
+    },
     "name": "Name",
     "type": "Typ",
     "inScope": "Im Geltungsbereich",
@@ -2232,7 +2221,6 @@
       "transient": "Temporäre Anmeldedaten",
       "privateEvidence": "Prüfung privater Nachweise",
       "encryption": "Prüfung des Verschlüsselungsgeheimnisses",
-      "notesHint": "Beobachtungen, Angaben zur Umgebung oder Folgemaßnahmen.",
       "performedDate": "Durchführungsdatum (UTC)",
       "performedTime": "Uhrzeit der Durchführung (UTC)",
       "dateMissing": "Geben Sie das Durchführungsdatum in UTC ein.",
@@ -2390,9 +2378,7 @@
       "schedule": "Aufbewahrungsplan",
       "keep": "Unbefristet aufbewahren",
       "delete": "Nach festgelegter Anzahl von Tagen löschen",
-      "period": "Aufbewahrungsfrist (Tage)",
-      "periodHint": "Positive ganze Anzahl von Tagen.",
-      "reasonHint": "Wird zusammen mit dieser Änderung des Aufbewahrungsplans im Aktivitätsprotokoll erfasst."
+      "period": "Aufbewahrungsfrist (Tage)"
     },
     "rules": {
       "records_one": "{{value}} Datensatz",
@@ -2632,5 +2618,19 @@
     "pink": "Pink",
     "orange": "Orange",
     "amber": "Bernstein"
+  },
+  "testSelection": {
+    "title": "Welche Tests zählen",
+    "workspace": "Alle Connectors",
+    "needed": "Von meinen Frameworks benötigt",
+    "every": "Alle Tests",
+    "followWorkspace": "Wie alle Connectors",
+    "saved": "Gespeichert, welche Tests zählen",
+    "failed": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
+    "loading": "Lädt, welche Tests zählen",
+    "unavailable": "Nicht verfügbar",
+    "part": "Welche Tests zählen",
+    "loadError": "Konnte nicht laden, welche Tests zählen",
+    "refreshError": "Konnte nicht aktualisieren, welche Tests zählen"
   }
 }

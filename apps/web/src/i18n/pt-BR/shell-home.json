@@ -320,8 +320,6 @@
   "home": {
     "short": "{{percent}}% · {{met}} de {{total}}",
     "summary": "Resumo",
-    "nothingOverdue": "Nada em atraso",
-    "dueTodayCount": "{{value}} com prazo hoje",
     "ofTotal": "de {{total}}",
     "waitingUnit": "aguardando",
     "loadingYourWork": "Carregando seu trabalho",
@@ -652,8 +650,6 @@
   "inbox": {
     "trustQuestionnaire": "Novo questionário de segurança da Central de Confiança",
     "new": "Novas",
-    "earlierToday": "Hoje, mais cedo",
-    "older": "Anteriores",
     "couldNotMarkTheNotificationAs": "Não foi possível marcar a notificação como lida. Tente novamente.",
     "hideChecks": "Ocultar verificações",
     "showChecks": "Mostrar verificações",

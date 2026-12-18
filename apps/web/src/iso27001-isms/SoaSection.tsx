@@ -22,6 +22,7 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineFact,
   InlineFacts,
@@ -327,6 +328,12 @@ export default function SoaSection({
       if (link) selectedTriggerRef.current = link;
     }
   }, [selectedCode, detail]);
+
+  function clearFilters() {
+    setSearchTerm("");
+    setEntryFilter("all");
+    onNavigate({ domain: null }, true);
+  }
 
   const filteredEntries = useMemo(() => {
     const entries = detail?.entries ?? [];
@@ -820,6 +827,7 @@ export default function SoaSection({
           </Region>
 
           <Region
+            isDescriptionShown
             title={t("annexAControls93")}
             description={
               currentVersion?.status === "draft"
@@ -895,11 +903,7 @@ export default function SoaSection({
                       <Button
                         label={t("clearFilters")}
                         variant="secondary"
-                        onClick={() => {
-                          setSearchTerm("");
-                          setEntryFilter("all");
-                          onNavigate({ domain: null }, true);
-                        }}
+                        onClick={clearFilters}
                       />
                     )}
                   >
@@ -907,6 +911,7 @@ export default function SoaSection({
                 )}
               />
             )}
+            {detail && <FilterFooter total={detail.entries.length} matching={filteredEntries.length} onClear={filteredEntries.length ? clearFilters : undefined} />}
           </Region>
 
           {versions.length > 1 && (

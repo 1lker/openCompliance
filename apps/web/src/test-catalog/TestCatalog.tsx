@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -10,10 +11,8 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useOpenThreadCounts } from "../comments/queries";
-import { openThreadsFact } from "../comments/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
@@ -33,6 +32,7 @@ import {
   CountLinks,
   EmptyState as EmptyLine,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   NarrowFilters,
   InlineFacts,
@@ -72,6 +72,7 @@ import {
   ScopeResult,
   TEST_STATUS_OPTIONS,
   testEntryDisabled,
+  testEntryNotNeeded,
   testEntryResult,
   testEntryWaitsForSource,
   undecidedReason,
@@ -96,8 +97,8 @@ type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => v
 
 /**
  * The requirements a test supports, short (as Controls' requirement fact): the first two codes of the frameworks
- * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else how many
- * inactive frameworks it maps to; else nothing.
+ * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else nothing
+ * (inactive frameworks are listed only on the test's Mappings tab).
  */
 function supportsFact(
   entry: TestCatalogEntry,
@@ -105,15 +106,12 @@ function supportsFact(
   allFrameworks: boolean,
   explicitFrameworks: readonly string[],
 ): string | undefined {
-  const { shown, inactive, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
+  const { shown, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
   const groups = allFrameworks ? ordered : shown;
   const codes = [...new Set(groups.flatMap((group) => group.codes.map((requirement) => requirement.identifier)))];
   if (codes.length > 0) {
     const lead = codes.slice(0, 2).join(", ");
     return codes.length > 2 ? translate("tests.moreCodes", { lead, number: formatInlineCount(codes.length - 2) }) : lead;
-  }
-  if (!allFrameworks && inactive.length > 0) {
-    return translate("tests.inactive", { count: inactive.length, number: formatInlineCount(inactive.length) });
   }
   return undefined;
 }
@@ -135,11 +133,23 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
  * groups that need action start open. */
 const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence"];
 
-function resultSection(entry: TestCatalogEntry, reviewer: boolean): TestStatusFilter {
+/** The last group: connected tests the workspace does not count, because no active framework needs them. */
+const NOT_NEEDED = "not_needed";
+type CatalogSection = TestStatusFilter | typeof NOT_NEEDED;
+const SECTIONS: readonly CatalogSection[] = [...TEST_STATUS_VALUES, NOT_NEEDED];
+
+/** The rows a group lists: a result group its first page (its own filter shows the rest), the last group every row. */
+function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCatalogEntry[] }): TestCatalogEntry[] {
+  return section === NOT_NEEDED ? rows : rows.slice(0, CATALOG_PAGE_SIZE);
+}
+
+function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSection {
+  if (testEntryNotNeeded(entry, reviewer)) return NOT_NEEDED;
   return testEntryResult(entry, reviewer) ?? "disabled";
 }
 
-function sectionLabel(section: TestStatusFilter): ReactNode {
+function sectionLabel(section: CatalogSection): ReactNode {
+  if (section === NOT_NEEDED) return <Text color="secondary">{translate("tests.notNeeded")}</Text>;
   return section === "disabled" ? <LifecycleText kind="test" state="disabled" /> : <CheckResultBadge result={section} />;
 }
 
@@ -204,7 +214,7 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
     },
   ];
   return (
-    <Region
+    <Region isDescriptionShown
       title={t("tests.unknownTests")}
       headingId="unknown-tests-heading"
       description={t("tests.unknownDescription")}
@@ -244,7 +254,6 @@ function CatalogList({
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
-  const openThreads = useOpenThreadCounts(access, "test", entries.length > 0 && !reviewer).data;
   const hasActiveFrameworks = activeFrameworks !== null && activeFrameworks.size > 0;
   const showCustomTab = !reviewer
     || (custom.data?.total ?? 0) > 0
@@ -372,34 +381,25 @@ function CatalogList({
   const hasMore = pageStart + CATALOG_PAGE_SIZE < filtered.length;
   const showPagination = filtered.length > CATALOG_PAGE_SIZE || filters.page > 1;
 
-  // Without a result filter, every test the list shows, in its result's group; the groups replace the pages. The groups
-  // that need action open; when there is none, the first group opens, so the list never starts with every group folded.
+  // Without a result filter, show groups in place of pages, even when all results are quiet.
   const sections = useMemo(() => {
     if (filters.status.length > 0 || filters.page > 1 || filtered.length === 0) return null;
-    const groups = TEST_STATUS_VALUES
+    const groups = SECTIONS
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
-    const needsAction = groups.some(({ section }) => OPEN_SECTIONS.includes(section));
-    return groups.map((group, index) => {
-      const startsOpen = needsAction ? OPEN_SECTIONS.includes(group.section) : index === 0;
-      // A fold choice holds while whether the group starts open stays the same, so a filter that leaves a group the
-      // only one opens it again.
-      return { ...group, startsOpen, foldKey: `${group.section}:${startsOpen}` };
-    });
-  }, [filtered, filters.status.length, reviewer]);
-  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
-  const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {
-    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
-  }, []);
+    const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
+    return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
+  }, [filtered, filters.page, filters.status.length, reviewer]);
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "tests");
   const openGroups = useMemo(
-    () => (sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen),
-    [foldChoices, sections],
+    () => (sections ?? []).filter(({ section, startsOpen }) => groupOpen(section, startsOpen)),
+    [groupOpen, sections],
   );
   // A peek opened on a row of a folded group (a link, Back) opens that group, so the row it shows is in view.
   const peekFoldKey = sections && peekRuleId
-    ? sections.find(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE).some((entry) => entry.ruleId === peekRuleId))?.foldKey
+    ? sections.find((group) => sectionRows(group).some((entry) => entry.ruleId === peekRuleId))?.section
     : undefined;
-  const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ foldKey }) => foldKey === peekFoldKey);
+  const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ section }) => section === peekFoldKey);
   // Once for each test the peek opens on, so folding the group while the peek stays open holds.
   const openedForPeek = useRef<string | null>(null);
   useEffect(() => {
@@ -408,11 +408,11 @@ function CatalogList({
       return;
     }
     openedForPeek.current = peekRuleId;
-    if (peekGroupFolded) setGroupOpen(peekFoldKey, true);
-  }, [peekFoldKey, peekGroupFolded, peekRuleId, setGroupOpen]);
+    if (peekGroupFolded) setOpen(peekFoldKey, true);
+  }, [peekFoldKey, peekGroupFolded, peekRuleId, setOpen]);
   // The rows the peek steps through: the page shown, or the shown rows of the open groups in order.
   const shownRows = useMemo(
-    () => (sections ? openGroups.flatMap(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE)) : pageRows),
+    () => (sections ? openGroups.flatMap(sectionRows) : pageRows),
     [openGroups, pageRows, sections],
   );
 
@@ -465,7 +465,6 @@ function CatalogList({
     onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null), { replace: true, settled: true });
   }, [onNavigateSearch, resetSearch]);
 
-  const showThreads = filtered.some((entry) => openThreads?.get(entry.ruleId));
   const peekEntry = peekRuleId ? entries.find((entry) => entry.ruleId === peekRuleId) ?? null : null;
 
   // "No tests to show" follows the page actually shown: only an unfiltered custom-rules page with zero rules counts
@@ -494,7 +493,6 @@ function CatalogList({
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
-        const threads = openThreadsFact(openThreads?.get(entry.ruleId));
         const supports = supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework);
         const owner = ownerText(entry);
         return (
@@ -529,12 +527,11 @@ function CatalogList({
               { key: "owner", size: "person", content: owner },
               { key: "supports", size: "reference", content: supports },
               { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined },
-              ...(showThreads ? [{ key: "threads", size: "short" as const, content: threads }] : []),
               { key: "run", size: "time", content: <LastCompleteRunFact entry={entry} /> },
             ]}
             meta={<InlineFacts items={reason
-              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports, threads]
-              : [source, owner, supports, threads]} />}
+              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
+              : [source, owner, supports]} />}
             date={<LastCompleteRunFact entry={entry} />}
           />
         );
@@ -633,23 +630,25 @@ function CatalogList({
     if (sections) {
       return (
         <RowSections>
-          {sections.map(({ section, rows, foldKey }) => (
+          {sections.map(({ section, rows }) => (
             <RowSection
               key={section}
               label={sectionLabel(section)}
               count={rows.length}
-              isOpen={openGroups.some((group) => group.foldKey === foldKey)}
-              onOpenChange={(isOpen) => setGroupOpen(foldKey, isOpen)}
+              isOpen={openGroups.some((group) => group.section === section)}
+              onOpenChange={(isOpen) => toggleGroup(section, isOpen)}
             >
               <RegisterTable
                 kind="records"
-                aria-label={section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
-                data={rows.slice(0, CATALOG_PAGE_SIZE)}
+                aria-label={section === NOT_NEEDED
+                  ? t("tests.notNeeded")
+                  : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
+                data={sectionRows({ section, rows })}
                 idKey="ruleId"
                 columns={columns}
                 isOneColumnList
               />
-              {rows.length > CATALOG_PAGE_SIZE ? (
+              {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
                 <Actions isFlush>
                   <ActionLink
                     href={catalogHref({ ...filters, status: [section], page: 1 })}
@@ -707,7 +706,6 @@ function CatalogList({
     onlyWaitingTests,
     onPaginationClick,
     openPeek,
-    openThreads,
     pageRows,
     peekRuleId,
     resultCounts,
@@ -715,7 +713,7 @@ function CatalogList({
     searchable,
     openGroups,
     sections,
-    setGroupOpen,
+    toggleGroup,
     showPagination,
     t,
     updateFilters,
@@ -850,7 +848,7 @@ function CatalogList({
   );
 
   const builtInFilterBar = searchable ? (
-    <FilterBar label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
       <TextInput
         label={t("tests.searchTests")}
         isLabelHidden
@@ -874,7 +872,7 @@ function CatalogList({
   const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
     || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
-    <FilterBar label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}
       <TextInput
         label={hasTabs ? t("tests.searchRules") : t("tests.searchTests")}
@@ -974,6 +972,18 @@ function CatalogList({
     </>
   );
 
+  // Tests waiting for a source are hidden by the view itself, independently of the filters.
+  const builtInList = (
+    <>
+      {builtInTable}
+      <FilterFooter
+        total={showAll ? entries.length : entries.filter((entry) => !testEntryWaitsForSource(entry, reviewer)).length}
+        matching={filtered.length}
+        onClear={filtered.length || onlyWaitingTests ? clearFilters : undefined}
+      />
+    </>
+  );
+
   const customRulesSection = (
     <CustomRules
       access={access}
@@ -999,7 +1009,7 @@ function CatalogList({
         <ContentStack>
           {activeTab === "built-in" ? (
             <>
-              {builtInTable}
+              {builtInList}
               <UnknownRules rules={catalog.data.value.unknown} />
             </>
           ) : customRulesSection}
@@ -1015,7 +1025,7 @@ function CatalogList({
                 : t("tests.connectSource")}
             />
           )}
-          {builtInTable}
+          {builtInList}
           {customRulesSection}
           <UnknownRules rules={catalog.data.value.unknown} />
         </>

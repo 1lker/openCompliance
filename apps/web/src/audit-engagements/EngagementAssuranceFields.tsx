@@ -99,7 +99,7 @@ export function EngagementAssuranceFields({
     <>
       <Selector
         label={auditT("auditType")}
-        description={auditT("pointInTimeAuditsAreJudgedAtADate")}
+        labelTooltip={auditT("pointInTimeAuditsAreJudgedAtADate")}
         placeholder={auditT("chooseTheAuditType")}
         options={assuranceTypes().map(({ value: type, label, description }) => ({ value: type, label, description }))}
         value={value.type}
@@ -120,7 +120,7 @@ export function EngagementAssuranceFields({
       />
       <Selector
         label={auditT("frameworkPack")}
-        description={registerDescription(packs, auditT("packsThisWorkspaceImportedOrActivated"))}
+        labelTooltip={registerDescription(packs, auditT("packsThisWorkspaceImportedOrActivated"))}
         placeholder={packs.items.length > 0 ? auditT("chooseAPackAndEdition") : auditT("noFrameworkPacksRecordedYet")}
         options={frameworkPickerPacks(packs.items).map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: auditT("editionEdition", { edition: pack.edition }) }))}
         value={pickerPackValue(packs.items, value.pack)}

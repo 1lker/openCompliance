@@ -77,6 +77,7 @@ export function PublicSubprocessorsSection({
       headingId={PUBLIC_SECTIONS.subprocessors}
       level={2}
       description={t("visitor.vendors")}
+      isDescriptionShown
     >
       <PublicPanel>
       <RegisterTable

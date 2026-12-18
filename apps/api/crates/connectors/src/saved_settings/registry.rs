@@ -101,7 +101,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID",
                 "Client ID",
-                "Of the OAuth client-credentials app you create in the 1Password admin console"
+                "Integrations > Directory > OAuth Application, grant type Client credentials"
             ),
             secret(
                 "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
@@ -118,7 +118,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
                 "Account ID",
-                "The 12-digit AWS account ID"
+                "12 digits, from the account menu at the top right of the AWS console"
             ),
             optional(
                 "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID",
@@ -128,7 +128,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
                 "Secret access key",
-                "The secret of that access key"
+                "Shown once, when the access key is created"
             ),
             optional(
                 "OPEN_COMPLIANCE_AWS_ROLE_ARN",
@@ -155,22 +155,22 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_AZURE_TENANT_ID",
                 "Tenant ID",
-                "The directory (tenant) ID"
+                "Directory (tenant) ID, on the app registration's Overview page"
             ),
             text(
                 "OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS",
                 "Subscriptions",
-                "Comma-separated subscription IDs"
+                "Comma-separated subscription IDs, from az account list -o table"
             ),
             text(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_ID",
                 "Client ID",
-                "The app registration's application (client) ID"
+                "Application (client) ID, on the app registration's Overview page"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "A client secret's Value, from Certificates & secrets. Or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
@@ -187,12 +187,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_AUTH0_DOMAIN",
                 "Tenant domain",
-                "Such as example.eu.auth0.com"
+                "Domain on the application's Settings tab, such as example.eu.auth0.com. Not a custom domain"
             ),
             text(
                 "OPEN_COMPLIANCE_AUTH0_CLIENT_ID",
                 "Client ID",
-                "Of a machine-to-machine application"
+                "On the same Settings tab of the machine-to-machine application"
             ),
             secret(
                 "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",
@@ -224,7 +224,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
                 "Personal access token",
-                "Read-only, one organization; instead of an app"
+                "From User settings > Personal access tokens; read-only, one organization; instead of an app"
             ),
         ]
     ),
@@ -241,7 +241,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
                 "API key",
-                "An API key, or an access token below"
+                "From the account menu > API Keys of a view-only user; or an access token below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
@@ -257,7 +257,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
             "Scoped API token",
-            "Read-only"
+            "A scoped Bitbucket token from id.atlassian.com > Security > API tokens, read scopes only"
         ),]
     ),
     connection!(
@@ -268,12 +268,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
                 "Account ID",
-                "32 characters, shown in the Cloudflare dashboard under your account's name"
+                "32 characters: press Ctrl+K in the Cloudflare dashboard and choose Copy account ID"
             ),
             secret(
                 "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
                 "Account API token",
-                "Read-only"
+                "Read-only, from Manage account > Account API tokens"
             ),
         ]
     ),
@@ -285,7 +285,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
                 "API address",
-                "Your cloud's address, such as https://api.crowdstrike.com"
+                "Your cloud's API address: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com or https://api.laggar.gcw.crowdstrike.com"
             ),
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
@@ -307,7 +307,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_DATADOG_SITE",
                 "Site",
-                "Such as datadoghq.com or datadoghq.eu"
+                "The domain in your Datadog address, such as datadoghq.com or datadoghq.eu"
             ),
             secret(
                 "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
@@ -317,7 +317,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
                 "Application key",
-                "A service account's key"
+                "From the service account's Application Keys, scoped to the four read permissions"
             ),
         ]
     ),
@@ -338,7 +338,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
             "Read-only token",
-            "A custom-scoped token"
+            "Starts with dop_v1_, from API > Tokens with custom read scopes"
         ),]
     ),
     connection!(
@@ -354,7 +354,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_FLEET_TEAM_ID",
                 "Team ID",
-                "Leave empty to check every host"
+                "The number after team_id= in the team page's address. Empty checks every host"
             ),
             secret(
                 "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE",
@@ -376,12 +376,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SENTRY_ORGANIZATION",
                 "Organization slug",
-                "The name in the address of your Sentry pages"
+                "The name in your Sentry address, such as example in example.sentry.io"
             ),
             secret(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
                 "Auth token",
-                "Of an internal integration with read access to members"
+                "From Settings > Custom Integrations: an internal integration with Member set to Read"
             ),
         ]
     ),
@@ -398,7 +398,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_NOTION_TOKEN_FILE",
                 "Integration token",
-                "Of an internal integration that may read user information with email addresses"
+                "The Internal Integration Secret of an integration that may read user information with email addresses"
             ),
         ]
     ),
@@ -420,7 +420,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE",
                 "API token",
-                "Of an account that can view every space"
+                "A classic token from id.atlassian.com > Security > API tokens, of an account that can view every space"
             ),
         ]
     ),
@@ -442,7 +442,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
                 "API token",
-                "From Admin Center, under Apps and integrations"
+                "From Admin Center > Apps and integrations > APIs > Zendesk API"
             ),
         ]
     ),
@@ -454,12 +454,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_GITHUB_APP_ID",
                 "App ID",
-                "The numeric GitHub App ID"
+                "On the App's settings page on GitHub, under About"
             ),
             text(
                 "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID",
                 "Installation ID",
-                "The numeric ID of the App's installation"
+                "The number at the end of the App's installation page address"
             ),
             secret(
                 "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
@@ -475,7 +475,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
             "Access token",
-            "With read_api only"
+            "From Settings > Access tokens, with read_api only"
         ),]
     ),
     connection!(
@@ -508,12 +508,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
                 "Customer ID",
-                "Google Admin console, Account, Account settings. Such as C01234567"
+                "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
             ),
             text(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
                 "OAuth client ID",
-                "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application. In the same project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs"
+                "Google Auth Platform > Clients: a client of type Web application with the redirect address above"
             ),
             secret(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
@@ -572,7 +572,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
                 "Account email",
-                "With a personal API token"
+                "Of the Atlassian account the API token belongs to"
             ),
             optional(
                 "OPEN_COMPLIANCE_JIRA_SITE_URL",
@@ -606,12 +606,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_KANDJI_URL",
                 "API address",
-                "Such as https://example.api.kandji.io"
+                "Your organization's API URL, from Settings > Access, such as https://example.api.kandji.io"
             ),
             secret(
                 "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
                 "API token",
-                "Read-only"
+                "From Settings > Access > API Token, with only Device information and FileVault read permissions"
             ),
         ]
     ),
@@ -623,7 +623,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
                 "Reporting API address",
-                "Your region's address, such as https://us.api.knowbe4.com"
+                "By region: https://us.api.knowbe4.com, or the eu, ca, uk or de address"
             ),
             secret(
                 "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
@@ -640,12 +640,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
                 "Organization",
-                "Your Linear organization's URL key"
+                "The part after linear.app/ in your Linear address"
             ),
             optional(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
                 "OAuth client ID",
-                "With a client secret; or a token below"
+                "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
@@ -677,7 +677,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
@@ -704,7 +704,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
@@ -731,7 +731,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
@@ -753,7 +753,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
                 "Service account client ID",
-                "Of a service account, from Access Manager > Applications > Service Accounts in Atlas"
+                "Of a service account, from Identity & Access > Applications in Atlas"
             ),
             secret(
                 "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
@@ -787,7 +787,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_OKTA_ORG_URL",
                 "Org address",
-                "Such as https://example.okta.com"
+                "Such as https://example.okta.com, without -admin"
             ),
             text(
                 "OPEN_COMPLIANCE_OKTA_CLIENT_ID",
@@ -797,7 +797,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
                 "Private key",
-                "PEM, RSA or P-256"
+                "PEM private key: the one Okta generates (shown once) or your own RSA or P-256 key"
             ),
             optional(
                 "OPEN_COMPLIANCE_OKTA_KEY_ID",
@@ -811,11 +811,15 @@ pub const CONNECTIONS: &[Connection] = &[
         "PagerDuty",
         "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_PAGERDUTY_REGION", "Region", "us or eu"),
+            text(
+                "OPEN_COMPLIANCE_PAGERDUTY_REGION",
+                "Region",
+                "us, or eu if your PagerDuty address ends in .eu.pagerduty.com"
+            ),
             optional_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
                 "Read-only API key",
-                "An API key, or an OAuth app below"
+                "From Integrations > API Access Keys, read-only; or an OAuth app below"
             ),
             optional(
                 "OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN",
@@ -859,7 +863,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
                 "Platform",
-                "Your Qualys platform, such as US1"
+                "From the address you sign in at: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
             ),
             secret(
                 "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
@@ -886,12 +890,12 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_RENDER_ORG_ID",
                 "Organization ID",
-                "With an audit log key"
+                "Your Render organization's ID, only with an audit log key"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
                 "Audit log API key",
-                "An audit log key of your Render organization, on Scale or Enterprise plans"
+                "From Organization Settings > Audit Logs > Audit Log API Keys, on Scale or Enterprise plans"
             ),
         ]
     ),
@@ -930,12 +934,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SLACK_TEAM_ID",
                 "Team ID",
-                "Starts with T, or E for an Enterprise organization"
+                "The part of app.slack.com/client/… that starts with T, or E for an Enterprise organization"
             ),
             optional(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_ID",
                 "App client ID",
-                "With a client secret; or a token below"
+                "From the app's Basic Information > App Credentials, with a client secret; or a token below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
@@ -945,7 +949,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
                 "User OAuth token",
-                "Starts with xoxp-"
+                "From the app's Install App page; starts with xoxp-"
             ),
         ]
     ),
@@ -957,14 +961,18 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
                 "Account identifier",
-                "Such as myorg-myaccount"
+                "Such as myorg-myaccount, from your account menu > Account > View account details in Snowsight"
             ),
             text(
                 "OPEN_COMPLIANCE_SNOWFLAKE_USER",
                 "User",
-                "A service user with key-pair sign-in"
+                "A service user with key-pair sign-in, such as OPEN_COMPLIANCE_SVC"
             ),
-            text("OPEN_COMPLIANCE_SNOWFLAKE_ROLE", "Role", "Read-only"),
+            text(
+                "OPEN_COMPLIANCE_SNOWFLAKE_ROLE",
+                "Role",
+                "Read-only, such as OPEN_COMPLIANCE_READER"
+            ),
             text(
                 "OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE",
                 "Warehouse",
@@ -973,7 +981,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
                 "Private key",
-                "PEM"
+                "The PEM private key, such as open-compliance-snowflake.p8"
             ),
         ]
     ),
@@ -985,7 +993,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SNYK_REGION",
                 "Region",
-                "Such as SNYK-US-01"
+                "SNYK-US-01 for app.snyk.io, or SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
             ),
             secret(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
@@ -995,7 +1003,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_SNYK_ORG_ID",
                 "Organization ID",
-                "Empty reads every organization the token reaches"
+                "From the organization's Settings > General. Empty reads every organization the token reaches"
             ),
         ]
     ),
@@ -1029,7 +1037,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
                 "Scoped access token",
-                "Read-only, starts with sbp_"
+                "Read-only, starts with sbp_, from Account Settings > Access Tokens"
             ),
         ]
     ),
@@ -1046,12 +1054,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID",
                 "OAuth client ID",
-                "Shown when the OAuth client is created"
+                "From Settings > Trust credentials > Credential > OAuth"
             ),
             secret(
                 "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",
                 "OAuth client secret",
-                "Of an OAuth client with the devices:core:read scope"
+                "Shown once; give the credential only Devices: Core with Read"
             ),
         ]
     ),
@@ -1073,7 +1081,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
                 "Deployment",
-                "Empty for cloud.tenable.com"
+                "Empty for cloud.tenable.com, or fedcloud"
             ),
         ]
     ),

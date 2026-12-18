@@ -189,7 +189,6 @@
     "missing": "Deze installatie heeft nog geen beheerder. Open de installatielink die de server bij het opstarten toonde om de eerste beheerder aan te maken.",
     "intro": "Geef je werkruimte een naam en vul je eigen naam in. Je wordt de eerste beheerder en nodigt anderen uit via Leden.",
     "workspace": "Naam van werkruimte",
-    "company": "Meestal je bedrijfsnaam.",
     "name": "Je naam",
     "required": "Voer je naam in.",
     "email": "Zakelijk e-mailadres",
@@ -1195,7 +1194,6 @@
       "closedBy": "Gesloten door",
       "completedBy": "Voltooid door",
       "completionNote": "Notitie bij voltooiing",
-      "noteHint": "Wat er is gedaan. Dit blijft bij de taak bewaard.",
       "complete": "Voltooien",
       "more": "Meer acties voor deze taak",
       "required": "Beschrijf wat er moet gebeuren.",
@@ -1215,7 +1213,6 @@
       "repeatHint": "Een terugkerende taak verschijnt opnieuw nadat de eigenaar deze heeft voltooid.",
       "null": "Verwijder het nulteken.",
       "explain": "Geef aan waarom deze taak niet van toepassing is.",
-      "reasonHint": "Dit blijft vastgelegd bij de taak.",
       "limit": "Gebruik maximaal {{limit}} tekens."
     },
     "owner": "Eigenaar",
@@ -1313,9 +1310,6 @@
     "within_one": "Binnen {{value}} dag",
     "within_other": "Binnen {{value}} dagen",
     "range": {
-      "empty": "0 van {{total}}",
-      "single": "{{start}} van {{total}} getoond",
-      "multiple": "{{start}}–{{end}} van {{total}} getoond",
       "pages": "{{title}} pagina’s",
       "selectAll": "Alle items in {{title}} selecteren",
       "loading": "{{title}} laden",
@@ -1328,20 +1322,11 @@
     "refreshFailed": "Kan je werk niet vernieuwen",
     "filters": {
       "clear": "Filters wissen",
-      "within_one": "Vandaag of binnen {{value}} dag",
-      "within_other": "Vandaag of binnen {{value}} dagen",
-      "asOf": "Per {{date}}",
-      "asOfWithDetail": "{{detail}}. Per {{date}}",
-      "today": "Alleen vandaag af te ronden",
-      "week": "Deze week",
-      "later": "Later",
-      "laterDetail": "Binnenkort of zonder uiterste datum",
       "kind": "Type",
       "urgency": "Urgentie",
       "scope": "Bereik van wachtrij",
       "queue": "Werkwachtrij filteren",
-      "search": "Werk zoeken",
-      "byUrgency": "Filteren op urgentie"
+      "search": "Werk zoeken"
     },
     "title": "Mijn werk",
     "toDo": "Te doen",
@@ -1586,7 +1571,6 @@
       "createTitle": "Token voor AI-assistent aanmaken",
       "create": "Token aanmaken",
       "name": "Naam",
-      "nameHint": "Kies een naam die je herkent in Activiteit.",
       "expiry": "Vervalt op (UTC)",
       "expiryHint": "De toegang eindigt aan het begin van deze dag.",
       "roleHint": "Je rol bepaalt wat de assistent mag doen. Elke leesactie en wijziging wordt vastgelegd onder Activiteit. Kopieer het token zodra het verschijnt.",
@@ -2075,6 +2059,11 @@
       "entity": "Organisatieonderdeel",
       "environment": "Omgeving"
     },
+    "kindHint": {
+      "system": "Een product, dienst, repository of cloudaccount.",
+      "entity": "Een bedrijf, dochter of bedrijfsonderdeel.",
+      "environment": "Waar systemen draaien, zoals productie."
+    },
     "name": "Naam",
     "type": "Type",
     "inScope": "Binnen bereik",
@@ -2232,7 +2221,6 @@
       "transient": "Tijdelijke aanmeldgegevens",
       "privateEvidence": "Controle van afgeschermd bewijs",
       "encryption": "Controle van versleutelingsgeheim",
-      "notesHint": "Waarnemingen, omgevingsgegevens of vervolgacties.",
       "performedDate": "Uitvoeringsdatum (UTC)",
       "performedTime": "Uitvoeringstijd (UTC)",
       "dateMissing": "Voer de uitvoeringsdatum in UTC in.",
@@ -2390,9 +2378,7 @@
       "schedule": "Bewaarschema",
       "keep": "Onbeperkt bewaren",
       "delete": "Na een vast aantal dagen wissen",
-      "period": "Bewaartermijn (dagen)",
-      "periodHint": "Positief geheel aantal dagen.",
-      "reasonHint": "Wordt samen met deze wijziging van het bewaarschema vastgelegd in het activiteitenlogboek."
+      "period": "Bewaartermijn (dagen)"
     },
     "rules": {
       "records_one": "{{value}} record",
@@ -2632,5 +2618,19 @@
     "pink": "Roze",
     "orange": "Oranje",
     "amber": "Amber"
+  },
+  "testSelection": {
+    "title": "Welke tests tellen",
+    "workspace": "Alle connectors",
+    "needed": "Nodig voor mijn frameworks",
+    "every": "Alle tests",
+    "followWorkspace": "Zoals alle connectors",
+    "saved": "Opgeslagen welke tests tellen",
+    "failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
+    "loading": "Laden welke tests tellen",
+    "unavailable": "Niet beschikbaar",
+    "part": "Welke tests tellen",
+    "loadError": "Kon niet laden welke tests tellen",
+    "refreshError": "Kon niet vernieuwen welke tests tellen"
   }
 }

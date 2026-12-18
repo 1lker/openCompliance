@@ -1,0 +1,67 @@
+{
+  "googleWorkspace": {
+    "apis": "Attivare cinque API nel progetto Google Cloud in cui si crea il client OAuth: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management e Alert Center. Il link le attiva tutte; oppure sostituire PROJECT_ID e incollare questo in Cloud Shell.",
+    "enableApis": "Attiva le cinque API",
+    "consentScreen": "In Google Auth Platform, creare la schermata di consenso con pubblico Internal. In Data Access, aggiungere questi nove ambiti di sola lettura.",
+    "openAuthPlatform": "Apri Google Auth Platform",
+    "client": "In Clients, creare un client di tipo Web application. Aggiungere come URI di reindirizzamento autorizzato l'indirizzo mostrato dal modulo di connessione, poi copiare ID e segreto del client.",
+    "openClients": "Apri Clients",
+    "customerId": "Come super amministratore, aprire la Console di amministrazione Google, andare in Impostazioni account > Profilo e copiare l'ID cliente, ad esempio C01234567.",
+    "openAdminConsole": "Apri Console di amministrazione Google",
+    "connect": "Scegliere {{button}}, incollare l'ID cliente Google, l'ID e il segreto del client OAuth e salvare. Poi scegliere di nuovo {{pageButton}} e consentire l'accesso come super amministratore."
+  },
+  "microsoft": {
+    "openAdminCenter": "Apri l'interfaccia di amministrazione di Microsoft Entra",
+    "consent": "Scegliere Grant admin consent per il tenant. Serve un amministratore globale o un amministratore dei ruoli con privilegi.",
+    "secret": "In Certificates & secrets, creare un segreto client e copiarne subito il Value, non l'ID: viene mostrato una sola volta. Oppure caricare un certificato RSA e usarne il PEM con la chiave privata."
+  },
+  "entra": {
+    "register": "In App registrations, scegliere New registration solo per questa organizzazione. Copiare da Overview l'ID applicazione (client) e l'ID directory (tenant).",
+    "permissions": "In API permissions, aggiungere queste autorizzazioni applicazione di Microsoft Graph. La guida elenca le altre, che attivano gli altri controlli.",
+    "connect": "Scegliere {{button}}, inserire i valori e salvare. Poi eseguirlo e confermare o escludere ogni amministratore."
+  },
+  "intune": {
+    "register": "In App registrations, scegliere New registration solo per questa organizzazione. Copiare da Overview l'ID applicazione (client) e l'ID directory (tenant).",
+    "permissions": "In API permissions, aggiungere queste due autorizzazioni applicazione di Microsoft Graph.",
+    "connect": "Scegliere {{button}}, inserire i valori e salvare."
+  },
+  "defender": {
+    "register": "In App registrations, registrare un'app separata solo per questa organizzazione. Copiare da Overview l'ID applicazione (client) e l'ID directory (tenant).",
+    "permissions": "In API permissions, aggiungere queste autorizzazioni applicazione. WindowsDefenderATP si trova in APIs my organization uses. Machine.Read.All è obbligatoria; ognuna delle altre attiva un controllo.",
+    "connect": "Scegliere {{button}}, inserire i valori e salvare."
+  },
+  "okta": {
+    "app": "Come super amministratore nella Okta Admin Console, andare in Applications > Create App Integration e scegliere API Services. Copiare il Client ID.",
+    "key": "Impostare Client authentication su Public key / Private key, aggiungere una chiave con Generate new key e copiarla come PEM: Okta la mostra una sola volta. Deselezionare il requisito DPoP.",
+    "scopes": "In Okta API Scopes, concedere questi quattro. Aggiungere okta.logStreams.read per il controllo dello streaming dei log.",
+    "roles": "In Admin roles, assegnare Read-only Administrator e un ruolo personalizzato con View roles, resources, and admin assignments.",
+    "connect": "Scegliere {{button}}, inserire l'indirizzo Okta senza -admin, l'ID client e la chiave PEM e salvare. Poi eseguirlo e confermare o escludere ogni amministratore."
+  },
+  "auth0": {
+    "app": "Nella dashboard di Auth0, andare in Applications > Create Application e scegliere Machine to Machine Applications.",
+    "openDashboard": "Apri dashboard Auth0",
+    "scopes": "Autorizzarla per la Auth0 Management API con solo queste due autorizzazioni.",
+    "values": "Nella scheda Settings dell'applicazione, copiare Domain, Client ID e Client Secret. Usare il dominio proprio del tenant, non un dominio personalizzato.",
+    "connect": "Scegliere {{button}}, inserire i valori e salvare."
+  },
+  "jumpcloud": {
+    "admin": "Nel JumpCloud Admin Portal, andare in Settings > Administrators e aggiungere un amministratore con ruolo Read Only ed Enable API access attivo.",
+    "openAdminPortal": "Apri JumpCloud Admin Portal",
+    "key": "Accedere come quell'amministratore, aprire il menu account in basso a sinistra > My API Key e generare una chiave. Inizia con jca_ e scade dopo 90 giorni per impostazione predefinita.",
+    "connect": "Scegliere {{button}}, incollare la chiave, impostare Region su eu o in se l'organizzazione è nell'UE o in India e salvare.",
+    "finish": "Scegliere ancora una volta {{pageButton}} in questa pagina. Un amministratore multi-tenant sceglie lì l'organizzazione."
+  },
+  "onepassword": {
+    "app": "In 1Password Business o Enterprise, andare in Integrations > Directory > OAuth Application, scegliere Client credentials e concedere solo View users e View audit events.",
+    "openAdminConsole": "Apri 1Password",
+    "values": "Copiare ID e segreto del client (il segreto viene mostrato una volta) e annotare l'Account ID di 26 caratteri e l'indirizzo API della propria regione.",
+    "connect": "Scegliere {{button}}, inserire i valori e salvare."
+  },
+  "tailscale": {
+    "tailnet": "Nella console di amministrazione Tailscale, copiare il nome della tailnet da Settings > General, ad esempio example.com.",
+    "openGeneral": "Apri Settings > General",
+    "credential": "In Settings > Trust credentials, scegliere Credential > OAuth, selezionare solo Devices: Core con Read e generarla. Copiare ID e segreto del client: il segreto viene mostrato una volta.",
+    "openTrustCredentials": "Apri Trust credentials",
+    "connect": "Scegliere {{button}}, inserire i valori e salvare."
+  }
+}

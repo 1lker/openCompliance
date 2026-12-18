@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText, searchText } from "./connectorText";
 import { i18n } from "../i18n";
@@ -7,7 +8,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorCatalogue } from "../connector-coverage/ConnectorCatalogue";
 import ConnectorPeek from "../connector-coverage/ConnectorPeek";
@@ -23,6 +24,7 @@ import {
   DividerRows,
   EmptyState,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineRow,
   MachineText,
@@ -147,8 +149,7 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
 ];
 
 /**
- * The group a row is listed in. A row still reading its state waits with the connected ones, where its pending status
- * stays in view, rather than in a folded group.
+ * The group a row is listed in. A row still reading its state waits with the connected ones until its state is known.
  */
 function sectionOf(row: ConnectorListRow): SectionId {
   if (needsAttention(row)) return "attention";
@@ -161,20 +162,15 @@ function sectionOf(row: ConnectorListRow): SectionId {
 
 type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
 
-/**
- * The groups that have rows. Needs attention, Finish connecting and Connected start open; Not connected starts folded, unless it is the only
- * group, so the list never starts with every group folded.
- */
-function sectionGroups(rows: readonly ConnectorListRow[]): SectionGroup[] {
+function sectionGroups(rows: readonly ConnectorListRow[], searching: boolean): SectionGroup[] {
   const groups = SECTIONS
     .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
     .filter((group) => group.rows.length > 0);
-  return groups.map((group) => {
-    const startsOpen = group.id !== "not_connected" || groups.length === 1;
-    // A fold choice holds while whether the group starts open stays the same, so a search that leaves a group the only
-    // one opens it again.
-    return { ...group, startsOpen, foldKey: `${group.id}:${startsOpen}` };
-  });
+  return groups.map((group) => ({
+    ...group,
+    startsOpen: searching || group.id === "attention" || group.id === "unfinished",
+    foldKey: searching ? `search:${group.id}` : group.id,
+  }));
 }
 
 function sortConnectorRows(rows: readonly ConnectorListRow[]): ConnectorListRow[] {
@@ -292,22 +288,19 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   }), [sortedRows, statusFilter, categoryFilter, needle, language]);
 
   const groups = useMemo(
-    () => (statusFilter === "all" ? sectionGroups(filteredRows) : undefined),
-    [statusFilter, filteredRows],
+    () => (statusFilter === "all" ? sectionGroups(filteredRows, needle.length > 0 || categoryFilter !== "all") : undefined),
+    [statusFilter, filteredRows, needle, categoryFilter],
   );
-  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
-  const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {
-    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
-  }, []);
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "connectors");
   const sections = useMemo<ConnectorSection[] | undefined>(
     () => groups?.map(({ id, label, rows: groupRows, startsOpen, foldKey }) => ({
       id,
       label,
       rows: groupRows,
-      isOpen: foldChoices[foldKey] ?? startsOpen,
-      onOpenChange: (isOpen: boolean) => setGroupOpen(foldKey, isOpen),
+      isOpen: groupOpen(foldKey, startsOpen),
+      onOpenChange: (isOpen: boolean) => toggleGroup(foldKey, isOpen),
     })),
-    [groups, foldChoices, setGroupOpen],
+    [groups, groupOpen, toggleGroup],
   );
   // A change can move a row to another group, which draws it again and drops the control that opened its dialog; the
   // dialog then returns focus to the row, or to its group when the group is folded.
@@ -552,7 +545,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   );
 
   const filterBar = (
-    <FilterBar label={t("connectors.filterConnectors")} count={countText}>
+    <FilterBar foldOnNarrow label={t("connectors.filterConnectors")} count={countText}>
       <TextInput
         label={t("connectors.searchConnectors")}
         isLabelHidden
@@ -640,6 +633,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               </EmptyState>
             )}
           />
+        )}
+        {!adding && hasFilters && (
+          <FilterFooter total={listRows.length} matching={filteredRows.length}
+            onClear={filteredRows.length ? () => updateFilters("", "all", "all") : undefined} />
         )}
         {!adding && result && <ValidationResult result={result} />}
       </Page>

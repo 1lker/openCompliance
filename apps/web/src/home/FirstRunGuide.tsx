@@ -92,10 +92,15 @@ export function guidesFirstRun(access: WorkspaceAccess): boolean {
  * an open step, Home offers the flow in one row; a workspace that is set up never sees it, and a failed read leaves
  * it out. Hiding the row is remembered on this device; Settings, Workspace offers it back.
  */
-export default function FirstRunGuide({ access, onOpen }: {
+export default function FirstRunGuide({ access, onOpen, isOfferShown = true }: {
   access: WorkspaceAccess;
   /** Opens the first sign-in flow over Home. */
   onOpen: () => void;
+  /**
+   * Whether Home shows the "Finish setting up" row. Home leaves it out while its setup checklist card names the same
+   * steps; the flow still opens on its own on the administrator's first sign-in.
+   */
+  isOfferShown?: boolean;
 }) {
   const { t } = useTranslation("onboarding");
   const [hidden, setHidden] = useState(() => firstRunHidden(access));
@@ -111,7 +116,7 @@ export default function FirstRunGuide({ access, onOpen }: {
     if (opens) onOpen();
   }, [opens, onOpen]);
 
-  if (hidden || !profile.isSuccess || opens || firstOpenStep(profile.data) === undefined) return null;
+  if (!isOfferShown || hidden || !profile.isSuccess || opens || firstOpenStep(profile.data) === undefined) return null;
   return (
     <Region
       title={t("resume.title")}

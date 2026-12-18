@@ -27,6 +27,7 @@ export default function ExampleRoleChooser({
   if (roles.state.kind !== "ready") return null;
   return (
     <Region
+      isDescriptionShown
       title={t("example.title")}
       headingId="example-role-heading"
       description={roles.state.roster.readOnly

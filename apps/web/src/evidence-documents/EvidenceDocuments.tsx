@@ -245,7 +245,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   // The list's quiet filters and count at the right end of the Evidence tabs row (toolbar spec), shown once the list
   // has documents or a filter is on, as the filter row was.
   const filterBar = !documentUnavailable && list.kind === "ready" && (list.value.total > 0 || filtered) ? (
-    <FilterBar
+    <FilterBar foldOnNarrow
       label={t("evidence.filterDocuments")}
       count={evidenceCount("documents", list.value.total)}
     >
@@ -339,7 +339,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   return (
     <Page
       type="register"
-      tabs={<EvidenceSections current="documents" hasDivider={false} end={filterBar} />}
+      tabs={<EvidenceSections current="documents" end={filterBar} />}
       notice={notice}
       overlays={overlays}
     >

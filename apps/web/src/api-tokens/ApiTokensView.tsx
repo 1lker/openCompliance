@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
@@ -6,17 +7,17 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ActionLink,
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -274,14 +275,11 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const [createError, setCreateError] = useState<ApiTokenFailure>();
   const [task, setTask] = useState<Task>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
-  const [search, setSearch] = useState("");
+  const search = useListSearch(t("searchAPITokens"));
   const seenRequest = useRef(createRequest);
   const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const tokens = vm.register?.tokens;
-  const searchInputRef = useCallback((input: HTMLInputElement | null) => {
-    if (input) input.maxLength = TITLE_MAX;
-  }, []);
-  const trimmedSearch = search.trim();
+  const trimmedSearch = search.q;
   const visibleTokens = trimmedSearch ? tokens?.filter((token) => tokenMatchesSearch(token, trimmedSearch)) ?? [] : tokens ?? [];
 
   const canCreate = Boolean(vm.register) && vm.status !== "unavailable";
@@ -360,7 +358,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     }
     setCreating(false);
     if (trimmedSearch && !tokenMatchesSearch(result.token, trimmedSearch)) {
-      setSearch("");
+      search.clear();
     }
     toast.done(t(service ? "serviceCreated" : "apiTokenCreated"));
     if (result.value) setTask({ kind: "value", token: result.token, value: result.value });
@@ -488,7 +486,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   return (
     <Page type="register" notice={notice} overlays={overlays}>
       <SettingRows aria-label={t("services")}>
-        <SettingRow label={t("services")} description={t("servicesHint")}
+        <SettingRow label={t("services")} labelTooltip={t("servicesHint")}
           value={<Button id="create-service-account" label={t("createService")} variant="secondary" isDisabled={!canCreate} onClick={() => {
             toast.clearFailures();
             setPreset(undefined);
@@ -497,6 +495,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
             setCreating(true);
           }} />} />
       </SettingRows>
+      <FilterBar committedSearch={search.q} label={t("filterAPITokens")} count={count ? countText : undefined}>{search.input}</FilterBar>
       {count === 0 && vm.page === 1 ? (
         <EmptyState
           title={t("noAPITokensYet")}
@@ -507,20 +506,6 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
         <ContentStack as="section" aria-label={t("workspaceAPITokens")}>
           {count > 0 ? (
             <>
-              <FilterBar label={t("filterAPITokens")} count={countText}>
-                <TextInput
-                  ref={searchInputRef}
-                  label={t("searchAPITokens")}
-                  isLabelHidden
-                  placeholder={t("searchAPITokens")}
-                  type="search"
-                  enterKeyHint="search"
-                  startIcon="search"
-                  hasClear
-                  value={search}
-                  onChange={(value) => setSearch(value.replace(/\0/g, "").slice(0, TITLE_MAX))}
-                />
-              </FilterBar>
               {visibleCount > 0 ? (
                 <TokenTable
                   tokens={visibleTokens}
@@ -537,11 +522,13 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                     title={isPaged ? t("noPageMatches") : t("noAPITokensMatch")}
                     description={t("searchHint")}
                     headingLevel={2}
-                    actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setSearch("")} />}
+                    actions={<Button label={t("clearSearch")} variant="secondary" onClick={search.clear} />}
                   />
                   {pagination}
                 </>
               )}
+              {!isPaged && <FilterFooter total={count} matching={visibleCount}
+                onClear={visibleCount ? search.clear : undefined} />}
             </>
           ) : (
             <>

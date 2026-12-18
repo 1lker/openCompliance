@@ -54,7 +54,7 @@ export function CreateEngagementVendors({ id, access, selected, disabled, canFit
         triggerDisplay="labels"
         id={id}
         label={auditT("vendors")}
-        description={auditT("theAuditTeamReadsEachVendorSRecordReviews")}
+        labelTooltip={auditT("theAuditTeamReadsEachVendorSRecordReviews")}
         placeholder={loading ? auditT("loadingVendors") : options.length > 0 ? auditT("pickFromTheVendorRegister") : auditT("noVendorsInTheRegisterYet")}
         options={options}
         value={selectedIds}

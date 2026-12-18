@@ -76,7 +76,7 @@
   gap: var(--spacing-2);
   padding-block: var(--spacing-1-5);
   padding-inline: var(--spacing-4) var(--spacing-2);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-settings-dialog-body {
@@ -88,7 +88,7 @@
 /* SideNav sets its width but no flex-shrink, so without this the pane would take its width back. */
 .oc-settings-dialog-nav {
   flex-shrink: 0;
-  border-inline-end: 1px solid var(--color-border);
+  border-inline-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-settings-dialog-nav-divider {
@@ -101,7 +101,8 @@
 }
 
 .oc-settings-nav-item[aria-current="page"] {
-  background-color: var(--color-overlay-pressed);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-normal);
 }
 

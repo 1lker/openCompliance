@@ -238,7 +238,7 @@ async function expectStageDone(page: Page, stageTitle: string) {
 
 async function signInUi(page: Page, path: string, code: string) {
   await page.goto(path);
-  const input = page.getByLabel("Sign-in link or code");
+  const input = page.getByLabel(/^Sign-in link or code/i);
   await expect(input).toBeVisible();
   await input.fill(code);
   const sessionCreated = page.waitForResponse(
@@ -278,7 +278,7 @@ async function expectSignedInOwner(scope: Page | Locator, fieldLabel: string) {
 }
 
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {
-  await scope.getByLabel(label).fill(isoDate);
+  await scope.getByRole("combobox", { name: label }).fill(isoDate);
 }
 
 async function openRecord(page: Page, title: string) {
@@ -367,11 +367,11 @@ test(
         mimeType: "text/csv",
         buffer: Buffer.from("identifier,title,parent\nOPS-1,Production change control,\n"),
       });
-      await importDrawer.getByLabel("Framework identifier").fill("internal-ops");
-      await importDrawer.getByLabel("Framework name").fill("Internal operations");
-      await importDrawer.getByLabel("Edition").fill("2026");
-      await importDrawer.getByLabel("Source note").fill("Workspace operations baseline");
-      await importDrawer.getByLabel("Licence note").fill("Internal use");
+      await importDrawer.getByLabel(/^Framework identifier/i).fill("internal-ops");
+      await importDrawer.getByLabel(/^Framework name/i).fill("Internal operations");
+      await importDrawer.getByLabel(/^Edition/i).fill("2026");
+      await importDrawer.getByLabel(/^Source note/i).fill("Workspace operations baseline");
+      await importDrawer.getByLabel(/^Licence note/i).fill("Internal use");
       await importDrawer.getByRole("button", { name: "Check file", exact: true }).click();
       const importSubmit = importDrawer.getByRole("button", { name: "Import and activate", exact: true });
       await expect(importSubmit).toBeVisible();
@@ -492,8 +492,8 @@ test(
       await page.getByRole("button", { name: "New policy", exact: true }).click();
       const policyDrawer = page.getByRole("dialog", { name: "New policy", exact: true });
       await expect(policyDrawer).toBeVisible();
-      await policyDrawer.getByLabel("Policy title").fill(policyTitle);
-      await policyDrawer.getByLabel("Policy text").fill("Production changes require documented review and approval.");
+      await policyDrawer.getByLabel(/^Policy title/i).fill(policyTitle);
+      await policyDrawer.getByLabel(/^Policy text/i).fill("Production changes require documented review and approval.");
       await policyDrawer.getByRole("button", { name: "Save draft", exact: true }).click();
       await expect(policyDrawer).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
@@ -513,7 +513,7 @@ test(
       const reviewDrawer = page.getByRole("dialog", { name: "Review revision", exact: true });
       await expect(reviewDrawer).toBeVisible();
       await reviewDrawer.getByRole("radio", { name: /^Approve\b/ }).check();
-      await reviewDrawer.getByLabel("Review reason").fill("Approved for workspace operations.");
+      await reviewDrawer.getByLabel(/^Review reason/i).fill("Approved for workspace operations.");
       await fillDate(reviewDrawer, "Effective from", await browserToday(page));
       await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
       const confirmApprove = page.getByRole("alertdialog");
@@ -565,7 +565,7 @@ test(
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
       });
-      await uploadDrawer.getByLabel("Title").fill(documentTitle);
+      await uploadDrawer.getByLabel(/^Title/i).fill(documentTitle);
       await uploadDrawer.getByRole("button", { name: "Upload document", exact: true }).click();
       await expect(uploadDrawer).toBeHidden();
 
@@ -598,19 +598,14 @@ test(
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
-      // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
-      const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
-      if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+      await page.getByRole("button", { name: "More policy actions", exact: true }).click();
       const peopleRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/program/policy-audience/people"
           && response.request().method() === "GET"
           && response.status() === 200,
       );
-      await (assignInMenu
-        ? page.getByRole("menuitem", { name: "Assign policy", exact: true })
-        : page.getByRole("button", { name: "Assign policy", exact: true })
-      ).click();
+      await page.getByRole("menuitem", { name: "Assign policy", exact: true }).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
       await expect(assignDrawer).toBeVisible();

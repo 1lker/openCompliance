@@ -152,7 +152,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
       />
       <TextArea
         label={t("myWork.task.details")}
-        description={t("myWork.task.detailsHint")}
+        labelTooltip={t("myWork.task.detailsHint")}
         value={details}
         onChange={(next) => { setDetails(next); requestId.current = createRequestId(); }}
         maxLength={TEXT_MAX}
@@ -189,7 +189,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
       />
       <Selector
         label={t("myWork.task.repeatLabel")}
-        description={t("myWork.task.repeatHint")}
+        labelTooltip={t("myWork.task.repeatHint")}
         value={repeat}
         isDisabled={busy}
         onChange={(value) => {

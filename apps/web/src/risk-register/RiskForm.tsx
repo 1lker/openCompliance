@@ -20,7 +20,7 @@ import RiskScopePicker from "./RiskScopePicker";
 import { useIso27001Active } from "./useIso27001Active";
 import {
   ANNEX_A_CODES, impactScores, likelihoodScores, normalizeRisk, RISK_SCORES, riskScoresOf, treatmentStrategies,
-  type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
+  type Risk, type RiskLevel, type RiskDefinition, type RiskField, type RiskScopeSelection,
 } from "./transport";
 
 function scoreText(score: number | null): string | null {
@@ -41,10 +41,11 @@ function sameCodeSet(left: readonly string[], right: readonly string[]): boolean
 }
 
 export default function RiskForm({
-  access, initial, busy, conflict, error, onOwnerAccessError, onScopeAccessError, save, reload, cancel,
+  access, initial, initialRating, busy, conflict, error, onOwnerAccessError, onScopeAccessError, save, reload, cancel,
 }: {
   access: WorkspaceAccess;
   initial?: Risk;
+  initialRating?: RiskLevel;
   busy: boolean;
   conflict: boolean;
   error: string;
@@ -69,7 +70,7 @@ export default function RiskForm({
   const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
   const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
   const [scopeEntries, setScopeEntries] = useState<RiskScopeSelection[]>(initial?.scopeEntries ?? []);
-  const initialScores = riskScoresOf(initial ?? {});
+  const initialScores = riskScoresOf(initial ?? { likelihood: initialRating, impact: initialRating });
   const [likelihood, setLikelihood] = useState<string | null>(scoreText(initialScores.likelihood));
   const [impact, setImpact] = useState<string | null>(scoreText(initialScores.impact));
   const [residualLikelihood, setResidualLikelihood] = useState<string | null>(scoreText(initialScores.residualLikelihood));
@@ -245,7 +246,7 @@ export default function RiskForm({
         <FieldPair>
         <Selector
           label={t("risks.residualLikelihood")}
-          description={t("risks.residualLikelihoodHint")}
+          labelTooltip={t("risks.residualLikelihoodHint")}
           placeholder={t("risks.notSet")}
           options={likelihoodOptions}
           value={residualLikelihood}
@@ -257,7 +258,7 @@ export default function RiskForm({
         />
         <Selector
           label={t("risks.residualImpact")}
-          description={t("risks.residualImpactHint")}
+          labelTooltip={t("risks.residualImpactHint")}
           placeholder={t("risks.notSet")}
           options={impactOptions}
           value={residualImpact}
@@ -271,7 +272,7 @@ export default function RiskForm({
         {asksAnnexA && <MultiSelector
           triggerDisplay="labels"
           label={t("risks.annexCodes")}
-          description={t("risks.annexHint")}
+          labelTooltip={t("risks.annexHint")}
           placeholder={t("risks.chooseAnnex")}
           options={annexAOptions}
           value={annexACodes}

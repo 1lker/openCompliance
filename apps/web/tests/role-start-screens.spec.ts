@@ -90,7 +90,7 @@ test.describe("each role starts on its own work", () => {
     test(`a ${access.role} signing in with a code lands on My work without reading Overview`, async ({ page }) => {
       const reads = await routeWorkspace(page, access, { signedIn: false });
       await page.goto("/");
-      await page.getByLabel("Sign-in link or code").fill("a".repeat(64));
+      await page.getByLabel(/^Sign-in link or code/i).fill("a".repeat(64));
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page).toHaveURL("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();

@@ -6,12 +6,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MobileNav } from "@astryxdesign/core/MobileNav";
 import { SideNavRenderContext } from "@astryxdesign/core/SideNav";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { ShortcutTooltip } from "../ShortcutTooltip";
 import { use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useIsCompact } from "../breakpoints";
 import {
   CommandMenu,
   followRailHref,
+  shortcutAria,
   shortcutText,
   useCommandMenuShortcut,
   type RecordCommand,
@@ -232,21 +233,18 @@ export function WorkspaceShellFrame({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggleSidebar]);
 
-  // The crumb names where the page sits, never the page itself (its own heading does that).
+  // The crumb names where the page sits, never the page itself (its own heading does that). The top pages (Home, My
+  // work, Inbox, the public pages) sit right under the workspace, so the workspace's name stands alone: the rail's
+  // "Overview" label is a group of the rail, not a place to go.
   const selectedGroup = navGroups.find((group) => group.items.some((item) => item.isSelected));
+  const atTop = Boolean(inbox?.isSelected) || selectedGroup?.id === "primary" || Boolean(publicLinks?.some((item) => item.isSelected));
   const crumb = pinnedFooterNav?.isSelected
     ? t("nav.workspace")
-    : inbox?.isSelected || selectedGroup?.id === "primary" || publicLinks?.some((item) => item.isSelected)
-      ? t("nav.overview")
-      : selectedGroup?.title;
+    : atTop ? undefined : selectedGroup?.title;
   // Every step of the row is a way there: the workspace's name leads to the start page, the section's to its first page.
   const primaryItems = navGroups.find((group) => group.id === "primary")?.items;
   const homeHref = (primaryItems?.find((item) => item.key === "overview") ?? primaryItems?.[0] ?? publicLinks?.[0])?.href;
-  const crumbHref = pinnedFooterNav?.isSelected
-    ? pinnedFooterNav.href
-    : inbox?.isSelected || selectedGroup?.id === "primary" || publicLinks?.some((item) => item.isSelected)
-      ? homeHref
-      : selectedGroup?.items[0]?.href;
+  const crumbHref = pinnedFooterNav?.isSelected ? pinnedFooterNav.href : selectedGroup?.items[0]?.href;
 
   const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
@@ -302,18 +300,22 @@ export function WorkspaceShellFrame({
         sideNav={sideNav}
       >
         <header className="oc-inset-header">
-          <Tooltip content={isCompact ? t("shell.openNavigation") : t("shell.toggleShortcut", { shortcut: shortcutText().replace("K", "B") })} placement="below">
+          <ShortcutTooltip
+            label={isCompact ? t("shell.openNavigation") : t("shell.toggle")}
+            keys={shortcutText().replace("K", "B")}
+          >
             <button
               ref={mobileToggleRef}
               type="button"
               className="oc-sb-trigger"
               aria-label={t("shell.toggle")}
+              aria-keyshortcuts={shortcutAria().replace("K", "B")}
               aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
               onClick={toggleSidebar}
             >
               <SidebarTriggerGlyph />
             </button>
-          </Tooltip>
+          </ShortcutTooltip>
           <span className="oc-inset-sep" aria-hidden="true" />
           {/* The way back to where the user came from (`TopBarBack`), before the workspace's name. */}
           <div ref={setBackSlot} className="oc-inset-back" />

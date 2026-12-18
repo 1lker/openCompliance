@@ -515,6 +515,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       overlays={overlays}
     >
       <Region
+        isDescriptionShown
         title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testCount) })}
         description={active || latestRun !== null

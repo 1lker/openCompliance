@@ -465,7 +465,7 @@ export function DpiaRecordDrawer({
             value={draft.description}
             rows={4}
             isDisabled={busy}
-            description={t("processing.processingDescriptionHint")}
+            labelTooltip={t("processing.processingDescriptionHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, description: value }));
               clearError("description");
@@ -479,7 +479,7 @@ export function DpiaRecordDrawer({
             value={draft.necessityAndProportionality}
             rows={4}
             isDisabled={busy}
-            description={t("processing.necessityHint")}
+            labelTooltip={t("processing.necessityHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, necessityAndProportionality: value }));
               clearError("necessityAndProportionality");
@@ -511,7 +511,7 @@ export function DpiaRecordDrawer({
             value={draft.measures}
             rows={4}
             isDisabled={busy}
-            description={t("processing.mitigationHint")}
+            labelTooltip={t("processing.mitigationHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, measures: value }));
               clearError("measures");
@@ -522,7 +522,7 @@ export function DpiaRecordDrawer({
 
           <TextArea
             label={t("processing.residualRisk")}
-            description={t("processing.residualRiskHint")}
+            labelTooltip={t("processing.residualRiskHint")}
             value={draft.residualRisk}
             rows={3}
             isDisabled={busy}
@@ -543,7 +543,7 @@ export function DpiaRecordDrawer({
             value={draft.dpoAdvice}
             rows={3}
             isDisabled={busy}
-            description={t("processing.dpoAdviceHint")}
+            labelTooltip={t("processing.dpoAdviceHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, dpoAdvice: value }));
               clearError("dpoAdvice");

@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,10 +14,10 @@ import { viewPaths } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
 import { RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatCount, parseInstant } from "../ui/format";
-import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
+import { formatCount } from "../ui/format";
+import { Actions, EmptyState, FilterBar, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
-import { StatusMark } from "../ui/status/StatusMark";
+import { UnreadTitle } from "../ui/status/UnreadTitle";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -26,17 +27,6 @@ function categoryLabel(category: string): string {
     ? categoryText[category as NotificationCategory].label
     : t("notifications.notification");
 }
-
-type InboxSection = "new" | "today" | "yesterday" | "older";
-
-const SECTION_ORDER: readonly InboxSection[] = ["new", "today", "yesterday", "older"];
-
-const SECTION_LABELS: Record<InboxSection, string> = {
-  get new() { return t("inbox.new"); },
-  get today() { return t("inbox.earlierToday"); },
-  get yesterday() { return t("home.yesterday"); },
-  get older() { return t("inbox.older"); },
-};
 
 /** The event one collection run records once per check it found failed. */
 const RUN_EVENT = "check_failed";
@@ -75,23 +65,6 @@ function failedChecks(item: InboxItem): number {
 /** Where a run of failed checks opens: the failed results, as the count on Home and the email for the run do. */
 const FAILED_CHECKS_PATH = "/evidence?result=failed";
 
-/** The midnight that starts the viewer's own day, `daysBack` days before `now`. */
-function startOfLocalDay(now: number, daysBack: number): number {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  day.setDate(day.getDate() - daysBack);
-  return day.getTime();
-}
-
-/** An entry with an unread event is New, a failed run included; the rest go by the day of their newest event in the viewer's time zone. */
-function inboxSection(entry: InboxEntry, now: number): InboxSection {
-  if (entry.items.some((item) => item.readAt === null)) return "new";
-  const at = parseInstant(entry.newest.createdAt)?.getTime();
-  if (at === undefined) return "older";
-  if (at >= startOfLocalDay(now, 0)) return "today";
-  return at >= startOfLocalDay(now, 1) ? "yesterday" : "older";
-}
-
 export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation("shell-home");
   const queryClient = useQueryClient();
@@ -119,13 +92,14 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const now = Date.now();
-  const entries = groupRuns(items);
-  const sections = SECTION_ORDER.map((section) => ({
-    section,
-    rows: entries.filter((entry) => inboxSection(entry, now) === section),
-  })).filter(({ rows }) => rows.length > 0);
-  // How many times `Show older` brought rows into each section; a section it brought rows into opens again.
-  const [reopened, setReopened] = useState<Partial<Record<InboxSection, number>>>({});
+  const search = useListSearch(t("inbox.searchLoaded"));
+  function runTitle(entry: InboxEntry) {
+    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
+    return t("inbox.failed", { count, value: formatCount(count) });
+  }
+  const entries = groupRuns(items).filter((entry) => !search.q
+    || (entry.items.length > 1 && search.matches(runTitle(entry)))
+    || entry.items.some((item) => search.matches(inboxTitle(item), categoryLabel(item.category))));
 
   function open(opened: InboxItem[], linkPath: string) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
@@ -150,8 +124,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         key={item.id}
         href={item.linkPath}
         onActivate={() => open([item], item.linkPath)}
-        title={item.readAt === null ? <strong>{title}</strong> : title}
-        status={item.readAt === null ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
+        title={<UnreadTitle title={title} isUnread={item.readAt === null} label={t("inbox.new")} />}
         meta={categoryLabel(item.category)}
         date={<RelativeTime value={item.createdAt} now={now} isCompact />}
       />
@@ -160,8 +133,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
 
   function runRows(entry: InboxEntry) {
     const { newest } = entry;
-    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
-    const title = t("inbox.failed", { count, value: formatCount(count) });
+    const title = runTitle(entry);
     const isUnread = entry.items.some((item) => item.readAt === null);
     const isShown = shownRuns.has(entry.key);
     return [
@@ -169,8 +141,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         key={entry.key}
         href={FAILED_CHECKS_PATH}
         onActivate={() => open(entry.items, FAILED_CHECKS_PATH)}
-        title={isUnread ? <strong>{title}</strong> : title}
-        status={isUnread ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
+        title={<UnreadTitle title={title} isUnread={isUnread} label={t("inbox.new")} />}
         meta={categoryLabel(newest.category)}
         date={<RelativeTime value={newest.createdAt} now={now} isCompact />}
         body={(
@@ -189,21 +160,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   }
 
   function showOlder() {
-    const loaded = inbox.data?.pages.length ?? 0;
-    void inbox.fetchNextPage().then(({ data }) => {
-      if (!data || data.pages.length <= loaded) return;
-      const arrived = new Set(data.pages.slice(loaded).flatMap((page) => page.items).map((item) => item.id));
-      const landed = new Set(
-        groupRuns(data.pages.flatMap((page) => page.items))
-          .filter((entry) => entry.items.some((item) => arrived.has(item.id)))
-          .map((entry) => inboxSection(entry, Date.now())),
-      );
-      setReopened((current) => {
-        const next = { ...current };
-        for (const section of landed) next[section] = (next[section] ?? 0) + 1;
-        return next;
-      });
-    });
+    void inbox.fetchNextPage();
   }
 
   const markAll = unread > 0 ? (
@@ -219,11 +176,11 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   ) : undefined;
 
   if (inbox.status === "pending") {
-    return <Page type="register"><DividerRowsSkeleton rows={6} label={t("loading.loadingYourInbox")} /></Page>;
+    return <Page type="overview"><DividerRowsSkeleton rows={6} label={t("loading.loadingYourInbox")} /></Page>;
   }
   if (inbox.status === "error" && (!inbox.data || inbox.error instanceof InboxScopeError || isAuthError(inbox.error))) {
     return (
-      <Page type="register">
+      <Page type="overview">
         <PageFailure kind="load" title={t("inbox.couldNotLoadYourInbox")} onRetry={retry} />
       </Page>
     );
@@ -231,8 +188,9 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
 
   return (
     <Page
-      type="register"
+      type="overview"
       secondaryActions={markAll}
+      toolbar={<FilterBar committedSearch={search.q}>{search.input}</FilterBar>}
       notice={refreshFailed ? (
         <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
       ) : undefined}
@@ -244,25 +202,13 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         >
           {t("states.nothingHereYetEventsYouChose")}
         </EmptyState>
+      ) : !entries.length ? (
+        <EmptyState variant="no-results" headingLevel={2} />
       ) : (
-        <ContentStack>
-          {sections.map(({ section, rows }, index) => {
-            // New opens, or the newest day when nothing is unread; the key folds or opens a section again when that changes.
-            const isOpen = index === 0 || reopened[section] !== undefined;
-            return (
-              <RowSection
-                key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
-                label={SECTION_LABELS[section]}
-                count={section === "new" ? Math.max(unread, rows.length) : rows.length}
-                defaultIsOpen={isOpen}
-              >
-                <Rows aria-label={SECTION_LABELS[section]}>
-                  {rows.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
-                </Rows>
-              </RowSection>
-            );
-          })}
-        </ContentStack>
+        // One list, newest first, as Linear's inbox: an unread row carries its dot, so no "New" heading repeats it.
+        <Rows aria-label={t("nav.inbox")}>
+          {entries.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
+        </Rows>
       )}
       {inbox.hasNextPage && (
         <Actions>

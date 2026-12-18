@@ -189,7 +189,6 @@
     "missing": "Esta instalação ainda não tem administrador. Abra o link de configuração exibido pelo servidor na inicialização para criar o primeiro.",
     "intro": "Informe o nome do espaço de trabalho e o seu. Você será o primeiro administrador e poderá convidar os demais em Membros.",
     "workspace": "Nome do espaço de trabalho",
-    "company": "Geralmente, o nome da sua empresa.",
     "name": "Seu nome",
     "required": "Digite seu nome.",
     "email": "E-mail profissional",
@@ -1211,7 +1210,6 @@
       "closedBy": "Encerrada por",
       "completedBy": "Concluída por",
       "completionNote": "Nota de conclusão",
-      "noteHint": "O que foi feito. Fica registrado na tarefa.",
       "complete": "Concluir",
       "more": "Mais ações para esta tarefa",
       "required": "Digite o que precisa ser feito.",
@@ -1231,7 +1229,6 @@
       "repeatHint": "Uma tarefa recorrente volta quando o responsável a conclui.",
       "null": "Remova o caractere nulo.",
       "explain": "Informe por que esta tarefa não se aplica.",
-      "reasonHint": "A informação fica no registro da tarefa.",
       "limit": "Use no máximo {{limit}} caracteres."
     },
     "owner": "Responsável",
@@ -1340,9 +1337,6 @@
     "within_other": "Em até {{value}} dias",
     "within_many": "Em até {{value}} dias",
     "range": {
-      "empty": "0 de {{total}}",
-      "single": "Exibindo {{start}} de {{total}}",
-      "multiple": "Exibindo {{start}}–{{end}} de {{total}}",
       "pages": "Páginas de {{title}}",
       "selectAll": "Selecionar todos os itens de {{title}}",
       "loading": "Carregando {{title}}",
@@ -1355,21 +1349,11 @@
     "refreshFailed": "Não foi possível atualizar seu trabalho",
     "filters": {
       "clear": "Limpar filtros",
-      "within_one": "Vence hoje ou em até {{value}} dia",
-      "within_other": "Vence hoje ou em até {{value}} dias",
-      "within_many": "Vence hoje ou em até {{value}} dias",
-      "asOf": "Em {{date}}",
-      "asOfWithDetail": "{{detail}}. Em {{date}}",
-      "today": "Somente com prazo hoje",
-      "week": "Esta semana",
-      "later": "Mais tarde",
-      "laterDetail": "Próximos ou sem prazo",
       "kind": "Tipo",
       "urgency": "Urgência",
       "scope": "Escopo da fila",
       "queue": "Filtrar fila de trabalho",
-      "search": "Pesquisar trabalho",
-      "byUrgency": "Filtrar por urgência"
+      "search": "Pesquisar trabalho"
     },
     "title": "Meu trabalho",
     "toDo": "A fazer",
@@ -1617,7 +1601,6 @@
       "createTitle": "Criar token de assistente de IA",
       "create": "Criar token",
       "name": "Nome",
-      "nameHint": "Use um nome que você reconheça em Atividade.",
       "expiry": "Expira em (UTC)",
       "expiryHint": "O acesso termina no início deste dia.",
       "roleHint": "Sua função limita o que o assistente pode fazer. Cada leitura e alteração fica registrada em Atividade. Copie o token quando ele aparecer.",
@@ -2129,6 +2112,11 @@
       "entity": "Entidade organizacional",
       "environment": "Ambiente"
     },
+    "kindHint": {
+      "system": "Um produto, serviço, repositório ou conta de nuvem.",
+      "entity": "Uma empresa, subsidiária ou unidade de negócio.",
+      "environment": "Onde os sistemas rodam, como produção."
+    },
     "name": "Nome",
     "type": "Tipo",
     "inScope": "No escopo",
@@ -2289,7 +2277,6 @@
       "transient": "Dados temporários de login",
       "privateEvidence": "Verificação das evidências privadas",
       "encryption": "Verificação do segredo de criptografia",
-      "notesHint": "Observações, detalhes do ambiente ou ações de acompanhamento.",
       "performedDate": "Data de realização (UTC)",
       "performedTime": "Hora de realização (UTC)",
       "dateMissing": "Informe a data de realização em UTC.",
@@ -2448,9 +2435,7 @@
       "schedule": "Cronograma de retenção",
       "keep": "Manter por tempo indeterminado",
       "delete": "Excluir após um número definido de dias",
-      "period": "Período de retenção (dias)",
-      "periodHint": "Número inteiro positivo de dias.",
-      "reasonHint": "Consta no Registro de atividades com esta alteração no cronograma de retenção."
+      "period": "Período de retenção (dias)"
     },
     "rules": {
       "records_one": "{{value}} registro",
@@ -2697,5 +2682,19 @@
     "pink": "Rosa",
     "orange": "Laranja",
     "amber": "Âmbar"
+  },
+  "testSelection": {
+    "title": "Quais testes contam",
+    "workspace": "Todos os conectores",
+    "needed": "Exigidos pelos meus frameworks",
+    "every": "Todos os testes",
+    "followWorkspace": "Igual a todos os conectores",
+    "saved": "Quais testes contam foi salvo",
+    "failed": "Não foi possível salvar a alteração. Tente de novo.",
+    "loading": "Carregando quais testes contam",
+    "unavailable": "Indisponível",
+    "part": "Quais testes contam",
+    "loadError": "Não foi possível carregar quais testes contam",
+    "refreshError": "Não foi possível atualizar quais testes contam"
   }
 }

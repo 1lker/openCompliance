@@ -123,7 +123,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
   ) : (
     <FormSection title={t("risks.risks")} description={t("risks.commonHint")}>
       <PersonPicker access={access} role="operator" label={t("risks.owner")} value={owner}
-        description={t("risks.ownerHintForCommon")}
+        labelTooltip={t("risks.ownerHintForCommon")}
         onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
       <InlineRow>
         <Text role="status" hasTabularNumbers>
@@ -155,7 +155,8 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
                 <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
                   description={(
                     <TightStack>
-                      <Text color="secondary">{entry.riskStatement}</Text>
+                      {/* The scenario opens once the risk is picked: titles and ratings are enough to compare. */}
+                      {selected.includes(entry.id) && <Text color="secondary">{entry.riskStatement}</Text>}
                       <InlineFacts items={[riskRatingCompact(entry) ?? undefined, controlsFact(entry)]} />
                     </TightStack>
                   )} />

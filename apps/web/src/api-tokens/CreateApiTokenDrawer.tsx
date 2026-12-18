@@ -231,7 +231,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
       disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <FormSection title={t("basics")} description={t("shownOnce")}>
       <TextInput label={t("name")} value={name} isDisabled={busy} hasAutoFocus
-        description={t(service ? "serviceNameHint" : "nameHint")}
+        labelTooltip={t(service ? "serviceNameHint" : "nameHint")}
         onChange={(value) => { setName(value); clearProblem("name"); }}
         onBlur={() => {
           const found = name.trim() ? nameProblem(name) : null;
@@ -240,7 +240,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
         status={fieldStatus(shown, "name")} />
       <DateField label={t("expiresOnUTC")} value={expiresOn} isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
-        description={t("expiryHint", { end: formatDate(expiry.latestExpiresOn) })}
+        labelTooltip={t("expiryHint", { end: formatDate(expiry.latestExpiresOn) })}
         onChange={(value) => { setExpiresOn(value); setFieldError(null); clearProblem("expiresOn"); }}
         onEntryErrorChange={(entry) => {
           setDateRejected(entry !== null);
