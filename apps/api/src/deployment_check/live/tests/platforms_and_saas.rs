@@ -228,7 +228,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
             rules::{Inputs, Outcome, Receipt, SourceError},
         };
         let client = Clerk::new(origin.join("/v1/").unwrap()).unwrap();
-        let sentinel = format!("synthetic-{}", server.address.port());
+        let sentinel = format!("synthetic-{}", origin.port().unwrap());
         let key = AuthToken::new(&sentinel).unwrap();
         let until = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
         let wrong = client.list_members(&key, "ins_Other", until).await;

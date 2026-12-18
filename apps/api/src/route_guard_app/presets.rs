@@ -447,10 +447,10 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/sentinelone/runs"),
         (Method::POST, "/api/connectors/sentinelone/schedule"),
         (Method::GET, "/api/connectors/clerk"),
-        (Method::GET, "/api/connectors/sentry"),
         (Method::POST, "/api/connectors/clerk/runs"),
-        (Method::POST, "/api/connectors/sentry/runs"),
         (Method::POST, "/api/connectors/clerk/schedule"),
+        (Method::GET, "/api/connectors/sentry"),
+        (Method::POST, "/api/connectors/sentry/runs"),
         (Method::POST, "/api/connectors/sentry/schedule"),
         (Method::GET, "/api/connectors/notion"),
         (Method::POST, "/api/connectors/notion/runs"),
@@ -1273,12 +1273,12 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 213] = [
     ),
     (Preset::Contributor, "GET", SENTINELONE, Pinned::Refused),
     // And Clerk.
-    // And Sentry.
     (Preset::Administrator, "GET", CLERK, Pinned::Admitted),
-    (Preset::Administrator, "GET", SENTRY, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", CLERK, Pinned::Refused),
-    (Preset::ComplianceManager, "GET", SENTRY, Pinned::Refused),
     (Preset::Contributor, "GET", CLERK, Pinned::Refused),
+    // And Sentry.
+    (Preset::Administrator, "GET", SENTRY, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SENTRY, Pinned::Refused),
     (Preset::Contributor, "GET", SENTRY, Pinned::Refused),
     // And Notion.
     (Preset::Administrator, "GET", NOTION, Pinned::Admitted),

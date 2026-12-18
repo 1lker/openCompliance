@@ -252,7 +252,12 @@ impl Clerk {
                 {
                     return Err(SourceError::PaginationGap);
                 }
-                if !valid_id(&membership.role.replace(['-', '_'], ""), "org:") {
+                if !membership.role.strip_prefix("org:").is_some_and(|role| {
+                    !role.is_empty()
+                        && role
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                }) {
                     return Err(SourceError::InvalidResponse);
                 }
                 if membership.role != "org:admin" {

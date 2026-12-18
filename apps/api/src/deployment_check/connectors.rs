@@ -195,9 +195,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
-                    OptionalConfiguration::clerk(
-                        crate::clerk::Config::load(&runtime.policy, oidc,)
-                    ),
+                    OptionalConfiguration::clerk(crate::clerk::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::sentry(crate::sentry::Config::load(
                         &runtime.policy,
                         oidc,

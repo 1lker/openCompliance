@@ -4195,6 +4195,32 @@ Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Con
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
 
+## Clerk setup
+
+**Clerk has no read-only instance secret key.** The key also permits writes. Open Compliance sends only GET requests to `https://api.clerk.com/v1` and follows no redirects. Use a dedicated key so you can revoke it separately.
+
+### Connect Clerk step by step
+
+1. In Clerk Dashboard, choose the application and environment you want to check. Use the [workspace Owner role or, on Business, Admin](https://clerk.com/docs/guides/dashboard/manage-team-access). The application must use [Organizations](https://clerk.com/docs/guides/organizations/configure) and have at least one user with the built-in `org:admin` role for a passing result.
+2. Under **Configure** > **API keys**, add a secret key for Open Compliance. [Copy it when shown](https://clerk.com/changelog/2026-10-19-secret-keys-visible-only-on-creation) and store it securely. There are no read scopes to select.
+3. On a trusted server, call [GET /v1/instance](https://clerk.com/docs/reference/backend/instance/get) using the key as a bearer credential. Copy the returned `id` starting with `ins_`. Keep the key out of command history and logs.
+4. With shared OIDC sign-in enabled, open **Connectors** > **Clerk** > **Connect Clerk** as an administrator. Enter the instance ID and secret key, then choose **Save and connect**. Alternatively, configure the server settings below.
+5. Choose **Run now** and open **Clerk organization administrator MFA**. Check the result and coverage separately from connection health. Enable a schedule if you want repeat runs.
+
+### Clerk settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_CLERK_WORKSPACE` | Private workspace ID, excluding `demo` |
+| `OPEN_COMPLIANCE_CLERK_INSTANCE_ID` | Expected instance ID, checked before each collection |
+| `OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE` | Path to a regular file containing the secret key, at most 64 KiB |
+
+With Docker Compose, include `deploy/compose/clerk.yaml` to mount the file at `/run/secrets/clerk_secret_key`. The server reads it on each run.
+
+The check (`clerk.admin-mfa@1`) pages through [organization memberships](https://clerk.com/docs/reference/backend/organization/get-instance-organization-membership-list) and reads [each distinct administrator](https://clerk.com/docs/reference/backend/user/get-user) once. A reported `two_factor_enabled: false` fails the check. A pass requires complete evidence and MFA enabled for every administrator. Missing users, missing MFA status, an empty administrator list or interrupted reads cannot produce a pass. Receipts retain administrator IDs, display names when available and MFA status for offline replay.
+
+This measures enrollment for the [built-in organization administrator role](https://clerk.com/docs/guides/organizations/control-access/role-sets). It excludes custom roles and Clerk Dashboard staff. The [Backend API](https://clerk.com/docs/reference/backend-api/2026-08-20) instance read does not expose instance-wide MFA enforcement, password policy or maximum session lifetime. Review those settings separately in Clerk Dashboard.
+
 ## Sentry setup
 
 The Sentry connector reads the members of one Sentry organization (`GET /api/0/organizations/{organization}/members/`, on sentry.io or a self-hosted Sentry) through the Bearer auth token of an internal integration, and evaluates **Sentry member two-factor authentication** (`sentry.members-two-factor@1`): every accepted member must have two-factor authentication turned on, or sign in through the organization's SSO provider where you confirmed that the provider enforces multi-factor authentication. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Sentry, and reads no project, event or issue data. Like the other enterprise connectors it refuses to start in public demo mode.
