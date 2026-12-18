@@ -5,5 +5,80 @@
     "runScript": "İlk satırdaki PROJECT_ID'yi değiştirin, sonra hepsini Cloud Shell'e yapıştırın. Okuma API'lerini açar, open-compliance-reader hizmet hesabını 8 görüntüleyici rolü ve bir özel rolle (salt okunur, veri erişimi yok) oluşturur ve anahtarını key.json olarak indirir.",
     "organization": "Bir kuruluşun tüm projeleri için bunun yerine kurulum betiğini --organization ile çalıştırın.",
     "connect": "Connect Google Cloud'u seçin, aynı proje kimliğini girin, key.json dosyasını seçip kaydedin. Sonra key.json dosyasını bilgisayarınızdan silin."
+  },
+  "aws": {
+    "openCloudShell": "AWS CloudShell'i IAM kullanıcısı ve ilkesi oluşturabilen bir kullanıcıyla açın.",
+    "openCloudShellLink": "CloudShell'i aç",
+    "runCommands": "Bunları CloudShell'e yapıştırın. AWS'nin salt okunur SecurityAudit ilkesi ve bir geri yükleme işi okumasıyla open-compliance-reader IAM kullanıcısını oluşturur, sonra hesap kimliğini ve yeni bir erişim anahtarını yazdırır.",
+    "connect": "Connect AWS'yi seçin. Hesap kimliğini, erişim anahtarı kimliğini ve gizli erişim anahtarını, kullandığınız bölgeleri (ör. eu-central-1,us-east-1) girin. Rol alanlarını boş bırakıp kaydedin.",
+    "role": "Bunun yerine başka bir hesaptaki bir rol üzerinden okumak için rolü kurulum kılavuzundaki gibi oluşturun."
+  },
+  "azure": {
+    "openCloudShell": "Azure Cloud Shell'i (Bash) aboneliklerin Sahibi (Owner) olarak açın. Microsoft Graph onayı için Genel Yönetici veya Ayrıcalıklı Rol Yöneticisi gerekir.",
+    "openCloudShellLink": "Cloud Shell'i aç",
+    "runCommands": "İlk satırdaki SUBSCRIPTION_ID'yi değiştirin (birden çoksa virgülle; az account list -o table gösterir), sonra hepsini yapıştırın. Her abonelikte Reader rolü ve salt okunur Graph izni User.Read.All ile open-compliance-read-only uygulama kaydını oluşturur, sonra kiracı kimliğini, istemci kimliğini ve bir istemci sırrını yazdırır.",
+    "connect": "Connect Azure'u seçin, kiracı kimliğini, istemci kimliğini ve istemci sırrını çıktıdan kopyalayın, aynı abonelik kimliklerini girip kaydedin."
+  },
+  "cloudflare": {
+    "createToken": "Cloudflare panosunda Manage account > Account API tokens > Create token > Start from scratch'i açın.",
+    "openDashboard": "Cloudflare panosunu aç",
+    "permissions": "İki ilke ekleyin: Entire Account için Account Settings: Read, All Domains için Zone: Read, Zone Settings: Read ve Zone WAF: Read. Bir bitiş tarihi koyup belirteci oluşturun.",
+    "accountId": "Hesap kimliğini kopyalayın: Ctrl+K'ye (Mac'te Cmd+K) basıp Copy account ID'yi seçin.",
+    "connect": "Connect Cloudflare'i seçin, hesap kimliğini ve belirteci girip kaydedin."
+  },
+  "digitalocean": {
+    "createToken": "DigitalOcean'da okunacak ekibe geçin, sonra API > Tokens > Generate New Token'ı açın.",
+    "openTokens": "API belirteçlerini aç",
+    "scopes": "Bir bitiş tarihi koyun, Custom Scopes'u seçin ve yalnızca bu okuma kapsamlarını işaretleyin. Read Only'yi veya secret:read'i asla seçmeyin: gizli değerleri okuyabilirler.",
+    "connect": "Connect DigitalOcean'ı seçin, belirteci (dop_v1_…) yapıştırıp kaydedin. Sonra bu sayfada Connect DigitalOcean'ı bir kez daha seçin."
+  },
+  "heroku": {
+    "user": "Çok faktörlü girişi açık, çoklu oturum açma (SSO) kullanıcısı olmayan ayrı bir Heroku kullanıcısı kullanın ve Heroku CLI'ı kurun.",
+    "getCli": "Heroku CLI'ı edinin",
+    "createToken": "Salt okunur bir belirteç oluşturun ve yazdırdığı Token'ı kopyalayın. read-protected, global veya yazma kapsamı asla eklemeyin.",
+    "connect": "Connect Heroku'yu seçin, belirteci yapıştırıp kaydedin. Sonra bu sayfada Connect Heroku'yu bir kez daha seçin."
+  },
+  "render": {
+    "createKey": "Render Dashboard'da Account Settings > API Keys > Create API Key'i açın ve çalışma alanınızı seçin.",
+    "openApiKeys": "API anahtarlarını aç",
+    "permissions": "Clear all'u seçin, sonra yalnızca bu satırlara Read verin. Read only hazır ayarını asla seçmeyin: sırları okuyabilir.",
+    "auditLog": "İsteğe bağlı, Scale veya Enterprise'da: bir Org Owner, Organization Settings > Audit Logs > Audit Log API Keys altında bir denetim günlüğü anahtarı oluşturur.",
+    "connect": "Connect Render'ı seçin, API anahtarını (denetim günlüğü anahtarı oluşturduysanız onunla birlikte kuruluş kimliğini de) yapıştırıp kaydedin. Sonra bu sayfada Connect Render'ı bir kez daha seçip çalışma alanını seçin."
+  },
+  "vercel": {
+    "teamId": "Vercel'de ekibin Settings > General sayfasını açın ve Team ID'yi (team_…) kopyalayın.",
+    "member": "Settings > Members altında Viewer rolüyle (Pro'da Pro Viewer) ve iki adımlı girişi açık ayrı bir üye ekleyin.",
+    "createToken": "O üye olarak oturum açıp Account Settings > Tokens altında ekibinizle sınırlı, bitiş tarihli bir belirteç oluşturun.",
+    "openTokens": "Belirteçleri aç",
+    "connect": "Connect Vercel'i seçin, ekip kimliğini ve belirteci girip kaydedin."
+  },
+  "netlify": {
+    "teamSlug": "Ekip kısa adını kopyalayın: ekibinizin Netlify adresinde /teams/ sonrasındaki kısım.",
+    "createToken": "Ayrı bir ekip Sahibi (Owner) olarak (Developer daha az kontrol alır) bitiş tarihli bir kişisel erişim belirteci oluşturun. Netlify'da salt okunur belirteç yoktur; Open Compliance yalnızca okur.",
+    "openTokens": "Erişim belirteçlerini aç",
+    "saml": "Ekip SAML çoklu oturum açma kullanıyorsa belirteç formunda Allow access to my SAML-based Netlify team'i de işaretleyin. Belirteci (nfp_…) kopyalayın.",
+    "connect": "Connect Netlify'ı seçin, ekip kısa adını ve belirteci girip kaydedin."
+  },
+  "supabase": {
+    "orgSlug": "Kuruluşunuzu Supabase'de açın ve kısa adı kopyalayın: adreste /org/ sonrasındaki kısım.",
+    "openDashboard": "Supabase panosunu aç",
+    "createToken": "Account Settings > Access Tokens altında o kuruluş için bitiş tarihli yeni bir belirteç oluşturun.",
+    "openTokens": "Erişim belirteçlerini aç",
+    "permissions": "Yalnızca bu izinlere Read only verin. Read and write veya bir sır iznini asla vermeyin.",
+    "connect": "Connect Supabase'i seçin, kısa adı ve belirteci (sbp_…) girip kaydedin."
+  },
+  "mongodbAtlas": {
+    "orgId": "Atlas'a Organization Owner olarak girin ve Organization Settings'ten 24 karakterlik kimliği kopyalayın.",
+    "openAtlas": "Atlas'ı aç",
+    "serviceAccount": "Identity & Access > Applications > Add new > Service Account altında yalnızca Organization Read Only ile open-compliance-read-only oluşturun. İstemci kimliğini ve sırrı kopyalayın: Atlas sırrı bir kez gösterir.",
+    "accessList": "Kuruluşunuz Admin API için IP erişim listesi istiyorsa bu sunucunun giden IP adresini hizmet hesabına ekleyin.",
+    "connect": "Connect MongoDB Atlas'ı seçin, üç değeri girip kaydedin. Sonra bu sayfada Connect MongoDB Atlas'ı bir kez daha seçin."
+  },
+  "snowflake": {
+    "keyPair": "Bilgisayarınızda bir anahtar çifti oluşturun. Son satır ortak anahtarı tek satırda yazdırır.",
+    "runSql": "Snowsight'ta ACCOUNTADMIN olarak bu SQL'i çalıştırın. COMPUTE_WH'yi kendi ambarınızla, PUBLIC_KEY'i yazdırılan ortak anahtarla değiştirin.",
+    "openSnowsight": "Snowsight'ı aç",
+    "account": "Hesap tanımlayıcısını (ör. myorg-myaccount) hesap menüsü > Account > View account details'ten kopyalayın.",
+    "connect": "Connect Snowflake'i seçin. Hesap tanımlayıcısını, kullanıcı OPEN_COMPLIANCE_SVC'yi, rol OPEN_COMPLIANCE_READER'ı ve ambarı girin, özel anahtar olarak open-compliance-snowflake.p8'i seçip kaydedin. Sonra iki anahtar dosyasını da silin."
   }
 }

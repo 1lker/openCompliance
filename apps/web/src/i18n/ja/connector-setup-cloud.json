@@ -5,5 +5,80 @@
     "runScript": "1行目のPROJECT_IDを置き換えてから、すべてをCloud Shellに貼り付けます。読み取りAPIを有効にし、サービスアカウントopen-compliance-readerを8つの閲覧者ロールと1つのカスタムロール（読み取り専用、データアクセスなし）で作成し、キーをkey.jsonとしてダウンロードします。",
     "organization": "組織のすべてのプロジェクトを対象にする場合は、代わりに設定スクリプトを--organization付きで実行します。",
     "connect": "Connect Google Cloudを選び、同じプロジェクトIDを入力し、key.jsonを選んで保存します。その後、コンピューターからkey.jsonを削除します。"
+  },
+  "aws": {
+    "openCloudShell": "IAM ユーザーとポリシーを作成できるユーザーで AWS CloudShell を開きます。",
+    "openCloudShellLink": "CloudShell を開く",
+    "runCommands": "これを CloudShell に貼り付けます。AWS の読み取り専用ポリシー SecurityAudit と復元ジョブの読み取り 1 つを持つ IAM ユーザー open-compliance-reader を作成し、アカウント ID と新しいアクセスキーを表示します。",
+    "connect": "Connect AWS を選び、アカウント ID、アクセスキー ID、シークレットアクセスキー、使用するリージョン(例: eu-central-1,us-east-1)を入力します。ロールの欄は空のまま保存します。",
+    "role": "代わりに別のアカウントのロール経由で読み取るには、セットアップガイドのとおりにロールを作成します。"
+  },
+  "azure": {
+    "openCloudShell": "サブスクリプションの所有者として Azure Cloud Shell(Bash)を開きます。Microsoft Graph の同意にはグローバル管理者または特権ロール管理者が必要です。",
+    "openCloudShellLink": "Cloud Shell を開く",
+    "runCommands": "1 行目の SUBSCRIPTION_ID を置き換え(複数はカンマ区切り。az account list -o table で表示)、すべて貼り付けます。各サブスクリプションの Reader と読み取り専用の Graph 権限 User.Read.All を持つアプリ登録 open-compliance-read-only を作成し、テナント ID、クライアント ID、クライアントシークレットを表示します。",
+    "connect": "Connect Azure を選び、出力からテナント ID、クライアント ID、クライアントシークレットをコピーし、同じサブスクリプション ID を入力して保存します。"
+  },
+  "cloudflare": {
+    "createToken": "Cloudflare ダッシュボードで Manage account > Account API tokens > Create token > Start from scratch を開きます。",
+    "openDashboard": "Cloudflare ダッシュボードを開く",
+    "permissions": "ポリシーを 2 つ追加します。Entire Account に Account Settings: Read、All Domains に Zone: Read、Zone Settings: Read、Zone WAF: Read。有効期限を設定してトークンを作成します。",
+    "accountId": "アカウント ID をコピーします。Ctrl+K(Mac では Cmd+K)を押して Copy account ID を選びます。",
+    "connect": "Connect Cloudflare を選び、アカウント ID とトークンを入力して保存します。"
+  },
+  "digitalocean": {
+    "createToken": "DigitalOcean で読み取るチームに切り替え、API > Tokens > Generate New Token を開きます。",
+    "openTokens": "API トークンを開く",
+    "scopes": "有効期限を設定し、Custom Scopes を選んでこの読み取りスコープだけをチェックします。Read Only や secret:read は選ばないでください。シークレットの値を読み取れます。",
+    "connect": "Connect DigitalOcean を選び、トークン(dop_v1_…)を貼り付けて保存します。続けてこのページでもう一度 Connect DigitalOcean を選びます。"
+  },
+  "heroku": {
+    "user": "シングルサインオンのユーザーではなく、多要素サインインを有効にした専用の Heroku ユーザーを使い、Heroku CLI をインストールします。",
+    "getCli": "Heroku CLI を入手",
+    "createToken": "読み取り専用トークンを作成し、表示された Token をコピーします。read-protected、global、書き込みスコープは追加しないでください。",
+    "connect": "Connect Heroku を選び、トークンを貼り付けて保存します。続けてこのページでもう一度 Connect Heroku を選びます。"
+  },
+  "render": {
+    "createKey": "Render Dashboard で Account Settings > API Keys > Create API Key を開き、ワークスペースを選びます。",
+    "openApiKeys": "API キーを開く",
+    "permissions": "Clear all を選び、これらの行だけに Read を付与します。Read only プリセットは選ばないでください。シークレットを読み取れます。",
+    "auditLog": "任意(Scale または Enterprise): Org Owner が Organization Settings > Audit Logs > Audit Log API Keys で監査ログキーを作成します。",
+    "connect": "Connect Render を選び、API キー(監査ログキーを作成した場合は組織 ID も)を貼り付けて保存します。続けてこのページでもう一度 Connect Render を選び、ワークスペースを選びます。"
+  },
+  "vercel": {
+    "teamId": "Vercel でチームの Settings > General を開き、Team ID(team_…)をコピーします。",
+    "member": "Settings > Members で、Viewer ロール(Pro では Pro Viewer)と 2 段階サインインを持つ専用メンバーを追加します。",
+    "createToken": "そのメンバーでサインインし、Account Settings > Tokens でチームに限定した有効期限付きのトークンを作成します。",
+    "openTokens": "トークンを開く",
+    "connect": "Connect Vercel を選び、チーム ID とトークンを入力して保存します。"
+  },
+  "netlify": {
+    "teamSlug": "チームスラッグをコピーします。チームの Netlify アドレスの /teams/ の後の部分です。",
+    "createToken": "専用のチーム Owner として(Developer ではチェックが少なくなります)、有効期限付きの個人アクセストークンを作成します。Netlify に読み取り専用トークンはありません。Open Compliance は読み取りのみ行います。",
+    "openTokens": "アクセストークンを開く",
+    "saml": "チームが SAML シングルサインオンを使う場合は、トークンのフォームで Allow access to my SAML-based Netlify team もチェックします。トークン(nfp_…)をコピーします。",
+    "connect": "Connect Netlify を選び、チームスラッグとトークンを入力して保存します。"
+  },
+  "supabase": {
+    "orgSlug": "Supabase で組織を開き、スラッグをコピーします。アドレスの /org/ の後の部分です。",
+    "openDashboard": "Supabase ダッシュボードを開く",
+    "createToken": "Account Settings > Access Tokens で、その組織用の有効期限付きの新しいトークンを生成します。",
+    "openTokens": "アクセストークンを開く",
+    "permissions": "これらの権限だけに Read only を付与します。Read and write やシークレットの権限は付与しないでください。",
+    "connect": "Connect Supabase を選び、スラッグとトークン(sbp_…)を入力して保存します。"
+  },
+  "mongodbAtlas": {
+    "orgId": "Organization Owner として Atlas にサインインし、Organization Settings から 24 文字の ID をコピーします。",
+    "openAtlas": "Atlas を開く",
+    "serviceAccount": "Identity & Access > Applications > Add new > Service Account で、Organization Read Only だけを持つ open-compliance-read-only を作成します。クライアント ID とシークレットをコピーします。シークレットは一度しか表示されません。",
+    "accessList": "組織が Admin API に IP アクセスリストを求める場合は、このサーバーの送信元 IP アドレスをサービスアカウントに追加します。",
+    "connect": "Connect MongoDB Atlas を選び、3 つの値を入力して保存します。続けてこのページでもう一度 Connect MongoDB Atlas を選びます。"
+  },
+  "snowflake": {
+    "keyPair": "お使いのコンピューターでキーペアを作成します。最後の行は公開鍵を 1 行で表示します。",
+    "runSql": "Snowsight で ACCOUNTADMIN としてこの SQL を実行します。COMPUTE_WH をお使いのウェアハウスに、PUBLIC_KEY を表示された公開鍵に置き換えます。",
+    "openSnowsight": "Snowsight を開く",
+    "account": "アカウントメニュー > Account > View account details から、myorg-myaccount のようなアカウント識別子をコピーします。",
+    "connect": "Connect Snowflake を選びます。アカウント識別子、ユーザー OPEN_COMPLIANCE_SVC、ロール OPEN_COMPLIANCE_READER、ウェアハウスを入力し、秘密鍵として open-compliance-snowflake.p8 を選んで保存します。その後、両方の鍵ファイルを削除します。"
   }
 }

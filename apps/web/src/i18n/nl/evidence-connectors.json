@@ -1196,7 +1196,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "De 12-cijferige AWS-account-ID"
+        "hint": "12 cijfers, uit het accountmenu rechtsboven in de AWS-console"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "ID van toegangssleutel",
@@ -1204,7 +1204,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Geheime toegangssleutel",
-        "hint": "Het geheim van die toegangssleutel"
+        "hint": "Eén keer getoond, bij het maken van de toegangssleutel"
       },
       "AWS_ROLE_ARN": {
         "label": "ARN van rol met alleen leesrechten",
@@ -1220,19 +1220,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De ID van de directory (tenant)"
+        "hint": "Directory (tenant) ID, op de pagina Overview van de app-registratie"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnementen",
-        "hint": "Abonnements-ID’s, gescheiden door komma’s"
+        "hint": "Abonnements-ID's met komma's, uit az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client-ID) van de appregistratie"
+        "hint": "Application (client) ID, op de pagina Overview van de app-registratie"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van een clientgeheim, uit Certificates & secrets. Of hieronder een certificaat"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1272,11 +1272,11 @@
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "32 tekens, in het Cloudflare-dashboard onder de naam van uw account"
+        "hint": "32 tekens: druk in het Cloudflare-dashboard op Ctrl+K en kies Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-token voor account",
-        "hint": "Alleen-lezen"
+        "hint": "Alleen-lezen, uit Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
@@ -1308,7 +1308,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token met alleen leesrechten",
-        "hint": "Een token met aangepast bereik"
+        "hint": "Begint met dop_v1_, uit API > Tokens met eigen leesscopes"
       },
       "FLEET_URL": {
         "label": "Serveradres",
@@ -1530,7 +1530,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Client-ID van serviceaccount",
-        "hint": "Van een serviceaccount, via Access Manager > Applications > Service Accounts in Atlas"
+        "hint": "Van een serviceaccount, uit Identity & Access > Applications in Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Geheim voor serviceaccount",
@@ -1598,11 +1598,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "Met een sleutel voor het auditlogboek"
+        "hint": "De ID van uw Render-organisatie, alleen met een auditlogsleutel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-sleutel voor auditlogboek",
-        "hint": "Een auditlogsleutel van uw Render-organisatie, op de abonnementen Scale of Enterprise"
+        "hint": "Uit Organization Settings > Audit Logs > Audit Log API Keys, op Scale- of Enterprise-abonnementen"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API-token",
@@ -1626,15 +1626,15 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account-ID",
-        "hint": "Bijvoorbeeld myorg-myaccount"
+        "hint": "Zoals myorg-myaccount, uit uw accountmenu > Account > View account details in Snowsight"
       },
       "SNOWFLAKE_USER": {
         "label": "Gebruiker",
-        "hint": "Een servicegebruiker die inlogt met een sleutelpaar"
+        "hint": "Een servicegebruiker met aanmelding via sleutelpaar, zoals OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
-        "hint": "Alleen-lezen"
+        "hint": "Alleen-lezen, zoals OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
@@ -1642,7 +1642,7 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM"
+        "hint": "De PEM-privésleutel, zoals open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "Regio",
@@ -1670,7 +1670,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Toegangstoken met beperkt bereik",
-        "hint": "Alleen leesrechten, begint met sbp_"
+        "hint": "Alleen-lezen, begint met sbp_, uit Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Toegangssleutel",
