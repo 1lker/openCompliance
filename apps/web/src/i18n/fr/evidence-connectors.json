@@ -827,7 +827,6 @@
     "turnedOffItsTestsStopRunning": "{{name}} désactivé. Ses tests ne s’exécutent plus.",
     "connect": "Connecter {{name}}",
     "saveAndConnect": "Enregistrer et connecter",
-    "settingsCouldNotBeRead": "Impossible de lire les paramètres de {{name}}.",
     "turnOn": "Activer {{name}}",
     "isTurnedOff": "{{name}} est désactivé",
     "itsTestsDoNotRunEvenIf": "Ses tests ne s’exécutent pas, même si le serveur le configure. Activez-le pour le connecter.",

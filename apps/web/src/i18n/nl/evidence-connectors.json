@@ -816,7 +816,6 @@
     "turnedOffItsTestsStopRunning": "{{name}} uitgeschakeld. De bijbehorende tests stoppen.",
     "connect": "Verbinding maken met {{name}}",
     "saveAndConnect": "Opslaan en verbinden",
-    "settingsCouldNotBeRead": "Kan de instellingen voor {{name}} niet lezen.",
     "turnOn": "{{name}} inschakelen",
     "isTurnedOff": "{{name}} is uitgeschakeld",
     "itsTestsDoNotRunEvenIf": "De tests worden niet uitgevoerd, ook als de server de configuratie verzorgt. Schakel de connector in om verbinding te maken.",
