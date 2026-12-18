@@ -8,7 +8,7 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
     let token_path = directory.path().join("rippling-token");
     let token_file = token_path.to_str().unwrap();
 
-    let disabled = rippling::load_with(&policy, true, lookup(&[]));
+    let disabled = rippling::load_with(&policy, lookup(&[]));
     let probes = rippling::probes(&disabled, Scope::Installation).await;
     assert_probe(
         &probes[0],
@@ -19,7 +19,6 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let public_demo = rippling::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
     );
     let probes = rippling::probes(&public_demo, Scope::Installation).await;
@@ -30,22 +29,8 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
         "public_demo",
     );
 
-    let no_oidc = rippling::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
-    );
-    let probes = rippling::probes(&no_oidc, Scope::Installation).await;
-    assert_probe(
-        &probes[0],
-        ProbeId::RipplingConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-
     let missing_workspace = rippling::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", token_file)]),
     );
     let probes = rippling::probes(&missing_workspace, Scope::Installation).await;
@@ -64,7 +49,6 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let missing_token_file = rippling::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
     );
     let probes = rippling::probes(&missing_token_file, Scope::Installation).await;
@@ -91,7 +75,6 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let configured = rippling::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", token_file),
@@ -160,7 +143,7 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
     let secret_file = secret_path.to_str().unwrap();
     let cert_file = cert_path.to_str().unwrap();
 
-    let disabled = entra::load_with(&policy, true, lookup(&[]));
+    let disabled = entra::load_with(&policy, lookup(&[]));
     assert_probe(
         &entra::probes(&disabled, Scope::Installation).await[0],
         ProbeId::EntraConnection,
@@ -170,7 +153,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
 
     let public_demo = entra::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -178,18 +160,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
         ProbeId::EntraConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = entra::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &entra::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::EntraConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code, expected_setting) in [
@@ -241,7 +211,7 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
             "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
         ),
     ] {
-        let setup = entra::load_with(&policy, true, lookup(&settings));
+        let setup = entra::load_with(&policy, lookup(&settings));
         let probes = entra::probes(&setup, Scope::Installation).await;
         assert_probe(
             &probes[0],
@@ -258,7 +228,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
 
     let secret_setup = entra::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
@@ -295,7 +264,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
 
     let cert_setup = entra::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
@@ -330,7 +298,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
     for retired_value in [account, "not-a-guid-secret-token", " , "] {
         let with_secret = entra::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
@@ -363,7 +330,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
 
         let with_cert = entra::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
@@ -391,7 +357,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
     let missing_secret = directory.path().join("missing-entra-secret");
     let unreadable_with_retired = entra::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
@@ -413,7 +378,6 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
     // Empty "" counts as unset, both alongside active settings and standalone.
     let empty_with_secret = entra::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_ENTRA_TENANT_ID", tenant),
@@ -428,11 +392,8 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
         Status::Ok,
         "client_secret_configured",
     );
-    let empty_standalone = entra::load_with(
-        &policy,
-        true,
-        lookup(&[("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", "")]),
-    );
+    let empty_standalone =
+        entra::load_with(&policy, lookup(&[("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", "")]));
     assert_probe(
         &entra::probes(&empty_standalone, Scope::Installation).await[0],
         ProbeId::EntraConnection,
@@ -440,17 +401,15 @@ async fn entra_probe_reports_configured_missing_setting_unreadable_and_workspace
         "not_enabled",
     );
 
-    // Standalone OPEN_COMPLIANCE_ENTRA_ACCOUNTS (valid or malformed, even in public demo or
-    // without OIDC): Installation warns without failing readiness; Workspace stays Skipped.
-    for (p, oidc, standalone_value) in [
-        (&policy, true, account),
-        (&policy, true, "not-a-guid-standalone-token"),
-        (&policy, false, "not-a-guid-no-oidc"),
-        (&demo, true, "not-a-guid-public-demo"),
+    // Standalone OPEN_COMPLIANCE_ENTRA_ACCOUNTS (valid or malformed, even in public demo):
+    // Installation warns without failing readiness; Workspace stays Skipped.
+    for (p, standalone_value) in [
+        (&policy, account),
+        (&policy, "not-a-guid-standalone-token"),
+        (&demo, "not-a-guid-public-demo"),
     ] {
         let standalone = entra::load_with(
             p,
-            oidc,
             lookup(&[("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", standalone_value)]),
         );
         let install_probes = entra::probes(&standalone, Scope::Installation).await;
@@ -481,7 +440,7 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
     let key_path = directory.path().join("okta-key.pem");
     let key_file = key_path.to_str().unwrap();
 
-    let disabled = okta::load_with(&policy, true, lookup(&[]));
+    let disabled = okta::load_with(&policy, lookup(&[]));
     assert_probe(
         &okta::probes(&disabled, Scope::Installation).await[0],
         ProbeId::OktaConnection,
@@ -491,7 +450,6 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
 
     let public_demo = okta::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -499,18 +457,6 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
         ProbeId::OktaConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = okta::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &okta::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::OktaConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code, expected_setting) in [
@@ -553,7 +499,7 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
             "OPEN_COMPLIANCE_OKTA_KEY_ID",
         ),
     ] {
-        let setup = okta::load_with(&policy, true, lookup(&settings));
+        let setup = okta::load_with(&policy, lookup(&settings));
         let probes = okta::probes(&setup, Scope::Installation).await;
         assert_probe(
             &probes[0],
@@ -570,7 +516,6 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
 
     let configured = okta::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
@@ -627,7 +572,7 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
     let secret_ok = || Ok(Some(EncryptionSecret::from_bytes(&[7; 32])));
     let secret_none = || Ok(None);
 
-    let disabled = jumpcloud::load_with(&policy, true, lookup(&[]), secret_ok);
+    let disabled = jumpcloud::load_with(&policy, lookup(&[]), secret_ok);
     assert_probe(
         &jumpcloud::probes(&disabled, Scope::Installation).await[0],
         ProbeId::JumpcloudConnection,
@@ -637,7 +582,6 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
 
     let public_demo = jumpcloud::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]),
         secret_ok,
     );
@@ -646,19 +590,6 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
         ProbeId::JumpcloudConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = jumpcloud::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]),
-        secret_ok,
-    );
-    assert_probe(
-        &jumpcloud::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::JumpcloudConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, use_secret, expected_code, expected_setting) in [
@@ -695,9 +626,9 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
         ),
     ] {
         let setup = if use_secret {
-            jumpcloud::load_with(&policy, true, lookup(&settings), secret_ok)
+            jumpcloud::load_with(&policy, lookup(&settings), secret_ok)
         } else {
-            jumpcloud::load_with(&policy, true, lookup(&settings), secret_none)
+            jumpcloud::load_with(&policy, lookup(&settings), secret_none)
         };
         let probes = jumpcloud::probes(&setup, Scope::Installation).await;
         assert_probe(
@@ -715,7 +646,6 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
 
     let missing_key_file = jumpcloud::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]),
         secret_ok,
     );
@@ -728,7 +658,6 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
 
     let unreadable_secret = jumpcloud::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
@@ -748,7 +677,6 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
 
     let configured = jumpcloud::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
@@ -789,7 +717,6 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
 
     let directory_as_key = jumpcloud::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
             (
@@ -906,7 +833,6 @@ async fn rippling_entra_and_okta_probes_never_leak_secrets_to_output_or_logs() {
         let mut all = Vec::new();
         let rippling_setup = rippling::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
                 (
@@ -921,7 +847,6 @@ async fn rippling_entra_and_okta_probes_never_leak_secrets_to_output_or_logs() {
 
         let entra_secret_setup = entra::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 (
@@ -946,7 +871,6 @@ async fn rippling_entra_and_okta_probes_never_leak_secrets_to_output_or_logs() {
 
         let entra_cert_setup = entra::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
                 (
@@ -971,7 +895,6 @@ async fn rippling_entra_and_okta_probes_never_leak_secrets_to_output_or_logs() {
 
         let okta_setup = okta::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
@@ -1103,7 +1026,7 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
     let key_secret = "bamboohr-live-probe-key-sentinel-9a8b7c";
     let token_secret = "bamboohr-live-probe-token-sentinel-1d2e3f";
 
-    let disabled = bamboohr::load_with(&policy, true, lookup(&[]));
+    let disabled = bamboohr::load_with(&policy, lookup(&[]));
     assert_probe(
         &bamboohr::probes(&disabled, Scope::Installation).await[0],
         ProbeId::BamboohrConnection,
@@ -1114,7 +1037,6 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
         &bamboohr::probes(
             &bamboohr::load_with(
                 &demo,
-                true,
                 lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
             ),
             Scope::Installation,
@@ -1128,21 +1050,6 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
         &bamboohr::probes(
             &bamboohr::load_with(
                 &policy,
-                false,
-                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
-            ),
-            Scope::Installation,
-        )
-        .await[0],
-        ProbeId::BamboohrConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-    assert_probe(
-        &bamboohr::probes(
-            &bamboohr::load_with(
-                &policy,
-                true,
                 lookup(&[
                     ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "bad.host"),
@@ -1162,7 +1069,6 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
     // Dedicated Issue when both credential files are set.
     let dual = bamboohr::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
@@ -1192,7 +1098,6 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
     // API key mode: missing -> invalid (colon) -> valid -> workspace isolation.
     let key_setup = bamboohr::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
@@ -1234,7 +1139,6 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
     // OAuth access token mode: missing -> valid.
     let token_setup = bamboohr::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
@@ -1273,7 +1177,7 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
     let token_file = dir.path().join("deel-token");
     let token_secret = "deel-live-probe-token-sentinel-4f5e6d";
 
-    let disabled = deel::load_with(&policy, true, lookup(&[]));
+    let disabled = deel::load_with(&policy, lookup(&[]));
     assert_probe(
         &deel::probes(&disabled, Scope::Installation).await[0],
         ProbeId::DeelConnection,
@@ -1284,7 +1188,6 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
         &deel::probes(
             &deel::load_with(
                 &demo,
-                true,
                 lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
             ),
             Scope::Installation,
@@ -1298,21 +1201,6 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
         &deel::probes(
             &deel::load_with(
                 &policy,
-                false,
-                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
-            ),
-            Scope::Installation,
-        )
-        .await[0],
-        ProbeId::DeelConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-    assert_probe(
-        &deel::probes(
-            &deel::load_with(
-                &policy,
-                true,
                 lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
             ),
             Scope::Workspace("northwind"),
@@ -1325,7 +1213,6 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
 
     let setup = deel::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
             (

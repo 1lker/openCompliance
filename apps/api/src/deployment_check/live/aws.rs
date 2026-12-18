@@ -38,11 +38,6 @@ pub(super) fn refusal(error: ConfigError) -> Probe {
             "public_demo",
             "The public demo cannot read an AWS account. Remove the OPEN_COMPLIANCE_AWS_* settings.",
         ),
-        ConfigError::SignInRequired => Probe::failed(
-            ProbeId::AwsAccount,
-            "shared_sign_in_required",
-            "Configure shared OIDC sign-in before enabling the AWS connector.",
-        ),
         ConfigError::Invalid(setting) => {
             let (code, hint) = match setting {
                 "OPEN_COMPLIANCE_AWS_WORKSPACE" => (

@@ -70,7 +70,7 @@ fn config(workspace: &str) -> Arc<Config> {
         ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
         ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", ACCOUNT.to_owned()),
     ]);
-    Config::from_settings(|key| values.get(key).cloned(), false, true)
+    Config::from_settings(|key| values.get(key).cloned(), false)
         .unwrap()
         .unwrap()
 }

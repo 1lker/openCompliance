@@ -24,7 +24,6 @@ const PRIVATE_KEY_FILE: &str = SETTINGS[5];
 pub(crate) enum Issue {
     PublicDemo,
     ApprovalExample,
-    SignInRequired,
     Workspace,
     Account,
     User,
@@ -34,34 +33,30 @@ pub(crate) enum Issue {
     Invalid,
 }
 
-pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
-    load_with(policy, shared_oidc, crate::config::setting)
+pub(crate) fn load(policy: &AccessPolicy) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, crate::config::setting)
 }
 
 pub(crate) fn load_with(
     policy: &AccessPolicy,
-    shared_oidc: bool,
     read: impl Fn(&str) -> Option<String>,
 ) -> ConnectorSetup<Arc<Config>, Issue> {
-    match Config::from_settings(policy, shared_oidc, &read) {
+    match Config::from_settings(policy, super::SHARED_OIDC, &read) {
         Ok(None) => ConnectorSetup::Disabled,
         Ok(Some(config)) => ConnectorSetup::Ready(config),
         Err(error) => ConnectorSetup::Invalid {
             workspace: configured_workspace(WORKSPACE, &read),
-            issue: classify(policy, shared_oidc, &error.to_string()),
+            issue: classify(policy, &error.to_string()),
         },
     }
 }
 
-fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+fn classify(policy: &AccessPolicy, message: &str) -> Issue {
     if policy.public_demo {
         return Issue::PublicDemo;
     }
     if policy.approval_example {
         return Issue::ApprovalExample;
-    }
-    if !shared_oidc {
-        return Issue::SignInRequired;
     }
     if has_setting_prefix(message, WORKSPACE) {
         Issue::Workspace
@@ -136,11 +131,6 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             id,
             "approval_example",
             "The approval example cannot hold Snowflake credentials. Remove the OPEN_COMPLIANCE_SNOWFLAKE_* settings.",
-        ),
-        Issue::SignInRequired => Probe::failed(
-            id,
-            "shared_sign_in_required",
-            "Configure shared OIDC sign-in before enabling the Snowflake connector.",
         ),
         Issue::Workspace => Probe::failed(
             id,

@@ -25,7 +25,6 @@ export type ConnectorSettings = {
   turnedOff: boolean;
   refusal?: string;
   canSaveSecrets: boolean;
-  singleSignOn: boolean;
   unreadable: string[];
 };
 
@@ -87,7 +86,6 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     || typeof payload.turnedOff !== "boolean"
     || (payload.refusal !== undefined && typeof payload.refusal !== "string")
     || typeof payload.canSaveSecrets !== "boolean"
-    || typeof payload.singleSignOn !== "boolean"
     || !Array.isArray(payload.unreadable) || !payload.unreadable.every((key) => typeof key === "string")
   ) {
     throw new Error("Invalid connector settings");
@@ -97,7 +95,6 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     turnedOff: payload.turnedOff,
     ...(payload.refusal === undefined ? {} : { refusal: payload.refusal }),
     canSaveSecrets: payload.canSaveSecrets,
-    singleSignOn: payload.singleSignOn,
     unreadable: payload.unreadable,
   };
 }

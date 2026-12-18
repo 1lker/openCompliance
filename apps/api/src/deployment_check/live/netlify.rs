@@ -17,38 +17,33 @@ use super::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Issue {
     PublicDemo,
-    SignInRequired,
     Workspace,
     AccountSlug,
     TokenFile,
     Invalid,
 }
 
-pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
-    load_with(policy, shared_oidc, crate::config::setting)
+pub(crate) fn load(policy: &AccessPolicy) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, crate::config::setting)
 }
 
 pub(crate) fn load_with(
     policy: &AccessPolicy,
-    shared_oidc: bool,
     read: impl Fn(&str) -> Option<String>,
 ) -> ConnectorSetup<Arc<Config>, Issue> {
-    match Config::from_settings(policy, shared_oidc, &read) {
+    match Config::from_settings(policy, super::SHARED_OIDC, &read) {
         Ok(None) => ConnectorSetup::Disabled,
         Ok(Some(config)) => ConnectorSetup::Ready(config),
         Err(error) => ConnectorSetup::Invalid {
             workspace: configured_workspace("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", &read),
-            issue: classify(policy, shared_oidc, &error.to_string()),
+            issue: classify(policy, &error.to_string()),
         },
     }
 }
 
-fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+fn classify(policy: &AccessPolicy, message: &str) -> Issue {
     if policy.public_demo {
         return Issue::PublicDemo;
-    }
-    if !shared_oidc {
-        return Issue::SignInRequired;
     }
     if has_setting_prefix(message, "OPEN_COMPLIANCE_NETLIFY_WORKSPACE") {
         Issue::Workspace
@@ -114,11 +109,6 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             id,
             "public_demo",
             "The public demo cannot read Netlify. Remove the OPEN_COMPLIANCE_NETLIFY_* settings or turn the public demo off.",
-        ),
-        Issue::SignInRequired => Probe::failed(
-            id,
-            "shared_sign_in_required",
-            "Configure shared OIDC sign-in before enabling the Netlify connector.",
         ),
         Issue::Workspace => Probe::failed(
             id,
@@ -201,7 +191,7 @@ mod tests {
         let token_path = dir.path().join("netlify-token");
         let token_file = token_path.to_str().unwrap();
 
-        let disabled = load_with(&policy, true, lookup(&[]));
+        let disabled = load_with(&policy, lookup(&[]));
         assert_probe(
             &probes(&disabled, Scope::Installation).await[0],
             Status::Skipped,
@@ -210,7 +200,6 @@ mod tests {
 
         let demo_setup = load_with(
             &demo,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
@@ -226,30 +215,23 @@ mod tests {
                 .contains("OPEN_COMPLIANCE_NETLIFY_*")
         );
 
-        let no_oidc = load_with(
+        // An invalid setup bound to another workspace stays hidden in a workspace-scoped check.
+        let no_token = load_with(
             &policy,
-            false,
             lookup(&[
                 ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
-                ("OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE", token_file),
             ]),
         );
         assert_probe(
-            &probes(&no_oidc, Scope::Installation).await[0],
-            Status::Failed,
-            "shared_sign_in_required",
-        );
-        // An invalid setup bound to another workspace stays hidden in a workspace-scoped check.
-        assert_probe(
-            &probes(&no_oidc, Scope::Workspace("other")).await[0],
+            &probes(&no_token, Scope::Workspace("other")).await[0],
             Status::Skipped,
             "not_enabled",
         );
         assert_probe(
-            &probes(&no_oidc, Scope::Workspace("northwind")).await[0],
+            &probes(&no_token, Scope::Workspace("northwind")).await[0],
             Status::Failed,
-            "shared_sign_in_required",
+            "token_file_missing",
         );
 
         for (settings, expected_code, expected_setting) in [
@@ -280,7 +262,7 @@ mod tests {
                 "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
             ),
         ] {
-            let setup = load_with(&policy, true, lookup(&settings));
+            let setup = load_with(&policy, lookup(&settings));
             let result = probes(&setup, Scope::Installation).await;
             assert_probe(&result[0], Status::Failed, expected_code);
             assert!(
@@ -298,7 +280,6 @@ mod tests {
 
         let configured = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
@@ -357,7 +338,6 @@ mod tests {
         let output = async {
             let setup = load_with(
                 &policy,
-                true,
                 lookup(&[
                     ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),

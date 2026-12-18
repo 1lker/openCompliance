@@ -17,38 +17,33 @@ use super::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Issue {
     PublicDemo,
-    SignInRequired,
     Workspace,
     OrgSlug,
     TokenFile,
     Invalid,
 }
 
-pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
-    load_with(policy, shared_oidc, crate::config::setting)
+pub(crate) fn load(policy: &AccessPolicy) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, crate::config::setting)
 }
 
 pub(crate) fn load_with(
     policy: &AccessPolicy,
-    shared_oidc: bool,
     read: impl Fn(&str) -> Option<String>,
 ) -> ConnectorSetup<Arc<Config>, Issue> {
-    match Config::from_settings(policy, shared_oidc, &read) {
+    match Config::from_settings(policy, super::SHARED_OIDC, &read) {
         Ok(None) => ConnectorSetup::Disabled,
         Ok(Some(config)) => ConnectorSetup::Ready(config),
         Err(error) => ConnectorSetup::Invalid {
             workspace: configured_workspace("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", &read),
-            issue: classify(policy, shared_oidc, &error.to_string()),
+            issue: classify(policy, &error.to_string()),
         },
     }
 }
 
-fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+fn classify(policy: &AccessPolicy, message: &str) -> Issue {
     if policy.public_demo {
         return Issue::PublicDemo;
-    }
-    if !shared_oidc {
-        return Issue::SignInRequired;
     }
     if has_setting_prefix(message, "OPEN_COMPLIANCE_SUPABASE_WORKSPACE") {
         Issue::Workspace
@@ -116,11 +111,6 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             "public_demo",
             "The public demo cannot read Supabase. Remove the OPEN_COMPLIANCE_SUPABASE_* settings or turn the public demo off.",
         ),
-        Issue::SignInRequired => Probe::failed(
-            id,
-            "shared_sign_in_required",
-            "Configure shared OIDC sign-in before enabling the Supabase connector.",
-        ),
         Issue::Workspace => Probe::failed(
             id,
             "workspace_missing",
@@ -170,29 +160,19 @@ mod tests {
         let token_path = directory.path().join("supabase-token");
         let token_file = token_path.to_str().unwrap();
 
-        let disabled = load_with(&policy, true, lookup(&[]));
+        let disabled = load_with(&policy, lookup(&[]));
         let result = probes(&disabled, Scope::Installation).await;
         assert_probe(&result[0], Status::Skipped, "not_enabled");
 
         let public_demo = load_with(
             &demo,
-            true,
             lookup(&[("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind")]),
         );
         let result = probes(&public_demo, Scope::Installation).await;
         assert_probe(&result[0], Status::Failed, "public_demo");
 
-        let no_oidc = load_with(
-            &policy,
-            false,
-            lookup(&[("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind")]),
-        );
-        let result = probes(&no_oidc, Scope::Installation).await;
-        assert_probe(&result[0], Status::Failed, "shared_sign_in_required");
-
         let missing_workspace = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
                 ("OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE", token_file),
@@ -209,7 +189,6 @@ mod tests {
 
         let demo_workspace = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "demo"),
                 ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
@@ -221,7 +200,6 @@ mod tests {
 
         let missing_org_slug = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE", token_file),
@@ -240,7 +218,6 @@ mod tests {
 
         let bad_org_slug = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "bad/slug"),
@@ -252,7 +229,6 @@ mod tests {
 
         let missing_token_file = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
@@ -275,7 +251,6 @@ mod tests {
 
         let configured = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
@@ -320,7 +295,6 @@ mod tests {
         std::fs::write(&token_path, good_secret).unwrap();
         let setup = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", org_slug),
@@ -334,7 +308,6 @@ mod tests {
         collected.extend(probes(&setup, Scope::Installation).await);
         for issue in [
             Issue::PublicDemo,
-            Issue::SignInRequired,
             Issue::Workspace,
             Issue::OrgSlug,
             Issue::TokenFile,

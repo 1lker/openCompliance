@@ -180,10 +180,7 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(slack_connector::schedule::run(state.pool.clone(), config)));
     let azure = enabled_or_off("Azure", azure::Config::load(&state.access, oidc));
-    let aws = enabled_or_off(
-        "AWS",
-        aws_connector::Config::load(state.access.public_demo, oidc),
-    );
+    let aws = enabled_or_off("AWS", aws_connector::Config::load(state.access.public_demo));
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
