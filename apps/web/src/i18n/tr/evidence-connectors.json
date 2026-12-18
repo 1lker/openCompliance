@@ -1385,7 +1385,6 @@
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
-        "hint": "anthropic.io için boş bırakın; kendi barındırdığınız Anthropic için https://anthropic.example.com gibi"
         "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
       },
       "SENTRY_ORGANIZATION": {
