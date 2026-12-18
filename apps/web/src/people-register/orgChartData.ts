@@ -5,6 +5,7 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { listPeople, type RegisterPerson } from "./transport";
 import { peopleKeys } from "./queries";
 import type { components } from "../generated/schema";
 
@@ -40,7 +41,7 @@ async function readChart(access: WorkspaceAccess, q: string, page: number, signa
 
 export function orgChartQuery(access: WorkspaceAccess, q: string, page: number) {
   return queryOptions({
-    queryKey: [...peopleKeys.all(access), "org-chart", q, page] as const,
+    queryKey: [...peopleKeys.chart(access), q, page] as const,
     queryFn: ({ signal }) => readChart(access, q, page, withRequestTimeout(signal)),
   });
 }
@@ -69,4 +70,54 @@ function chartTeams(people: ChartPerson[]) {
     team.count++;
   }
   return Array.from(teams.values());
+}
+
+export type TreePerson = Pick<RegisterPerson, "id" | "displayName" | "email" | "department" | "manager" | "memberRole"> & {
+  page: number;
+};
+
+/** The active register already returns each reporting line, role and the page for the record
+ * link. Join all pages before drawing branches so a later manager never appears unassigned. */
+export function organisationQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: [...peopleKeys.chart(access), "tree"] as const,
+    queryFn: async ({ signal }) => {
+      const directory = new Map<string, TreePerson>();
+      for (let page = 1; ; page++) {
+        const result = await listPeople(access, { page, status: "active", q: "", group: null, overdue: false }, withRequestTimeout(signal));
+        for (const { id, displayName, department, email, manager, memberRole } of result.people) {
+          directory.set(id, { id, displayName, department, email, manager, memberRole, page });
+        }
+        if (!result.people.length || page * result.pageSize >= result.total) break;
+      }
+      return [...directory.values()];
+    },
+  });
+}
+
+/** A root with reports heads a tree. A person with neither an active manager nor reports
+ * waits in the unassigned lane. No directory order or single chief executive is assumed. */
+export function reportingLines(people: TreePerson[]) {
+  const reports = new Map<string, TreePerson[]>();
+  const directory = new Map(people.map(person => [person.id, person]));
+  const roots: TreePerson[] = [];
+  for (const person of people) {
+    const manager = person.manager && directory.get(person.manager.id);
+    if (!manager) {
+      roots.push(person);
+      continue;
+    }
+    const team = reports.get(manager.id) ?? [];
+    team.push(person);
+    reports.set(manager.id, team);
+  }
+  const byDepartment = (a: TreePerson, b: TreePerson) =>
+    (a.department ?? "").localeCompare(b.department ?? "") || a.displayName.localeCompare(b.displayName);
+  for (const team of reports.values()) team.sort(byDepartment);
+  roots.sort(byDepartment);
+  return {
+    reports,
+    leaders: roots.filter(person => reports.has(person.id)),
+    unassigned: roots.filter(person => !reports.has(person.id)),
+  };
 }

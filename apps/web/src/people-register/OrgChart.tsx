@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import OrganisationTree from "./OrganisationTree";
 import { useTranslation } from "react-i18next";
 import { inlineCount } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
@@ -15,12 +18,32 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { orgChartQuery } from "./orgChartData";
 import { peopleHref, type PeopleRoute } from "./route";
 
-export default function OrgChart({ access, route, onNavigate, onScopeError }: {
+type ChartProps = {
   access: WorkspaceAccess;
   route: PeopleRoute;
   onNavigate: (next: Partial<PeopleRoute>) => void;
   onScopeError: (failure: unknown) => void;
-}) {
+};
+
+export default function OrgChart(props: ChartProps) {
+  const { t } = useTranslation("people");
+  const [grouped, setGrouped] = useState(props.route.page > 1);
+  const switcher = (
+    <SegmentedControl label={t("orgChart.view")} value={grouped ? "groups" : "tree"}
+      onChange={(mode) => {
+        setGrouped(mode === "groups");
+        if (props.route.page !== 1) props.onNavigate({ page: 1 });
+      }}>
+      <SegmentedControlItem value="tree" label={t("orgChart.tree")} />
+      <SegmentedControlItem value="groups" label={t("orgChart.groups")} />
+    </SegmentedControl>
+  );
+  return grouped
+    ? <GroupedChart {...props} switcher={switcher} />
+    : <OrganisationTree {...props} switcher={switcher} />;
+}
+
+function GroupedChart({ access, route, onNavigate, onScopeError, switcher }: ChartProps & { switcher: React.ReactNode }) {
   const { t } = useTranslation("people");
   const options = orgChartQuery(access, route.q, route.page);
   const { withdrawn, readByHand } = useScopeWithdrawal({
@@ -41,6 +64,7 @@ export default function OrgChart({ access, route, onNavigate, onScopeError }: {
         <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search" enterKeyHint="search"
           placeholder={t("orgChart.searchPeople")}
           value={search.draft} onChange={search.onChange} onKeyDown={search.onKeyDown} />
+        {switcher}
       </FilterBar>
       {query.isError && data && (
         <PageFailure kind="refresh" title={t("orgChart.couldNotRefreshTheOrganisationChart")}
@@ -53,7 +77,7 @@ export default function OrgChart({ access, route, onNavigate, onScopeError }: {
           isRetrying={query.isRefetching} onRetry={retry} />
       ) : !data.count && route.page > 1 ? (
         <EmptyState variant="no-results" action={(
-          <Button label={t("orgChart.firstPage")} variant="ghost" onClick={() => onNavigate({ page: 1 })} />
+          <Button label={t("orgChart.firstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />
         )}>{t("orgChart.noPeopleOnThisPage")}</EmptyState>
       ) : !data.count && !route.q ? (
         <EmptyState variant="first-use">
@@ -61,7 +85,7 @@ export default function OrgChart({ access, route, onNavigate, onScopeError }: {
         </EmptyState>
       ) : !data.count ? (
         <EmptyState variant="no-results" action={(
-          <Button label={t("orgChart.clearSearch")} variant="ghost" onClick={() => search.onChange("")} />
+          <Button label={t("orgChart.clearSearch")} variant="secondary" onClick={() => search.onChange("")} />
         )}>
           {t("orgChart.noPeopleMatchYourSearch")}
         </EmptyState>
