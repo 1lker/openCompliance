@@ -307,7 +307,7 @@ export default function TrainingDrawer({
           value={materialFile}
           onChange={(next) => setMaterialFile(Array.isArray(next) ? next[0] ?? null : next)}
           accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-          labelTooltip={training?.materialFile && !materialFile
+          description={training?.materialFile && !materialFile
             ? t("trainingDrawer.currentFile", { name: training.materialFile.fileName })
             : fileLimits ? t("trainingDrawer.fileHint", { types: allowedTypesText(fileLimits), limit: formatBytes(fileLimits.maxBytes) }) : undefined}
           status={status("file")}

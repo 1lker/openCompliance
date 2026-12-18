@@ -112,7 +112,7 @@ export default function AcceptanceDecisionForm({
           endContent={<Button type="button" label={t("risks.reload")} variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
       <RadioList label={t("risks.decision")} value={decision ?? ""} isDisabled={busy}
-        labelTooltip={notIndependent ? riskApproverRefusals[notIndependent] : undefined}
+        description={notIndependent ? riskApproverRefusals[notIndependent] : undefined}
         status={fieldStatus(problems, "decision") ?? (decision !== "approved" ? refusalStatus : undefined)}
         onChange={(value) => {
           if (value !== "approved" && value !== "rejected") return;

@@ -163,7 +163,7 @@ export default function EditAccessSettingsDialog({
       />
       <TextArea
         label={t("access.auto")}
-        labelTooltip={emailAvailable
+        description={emailAvailable
           ? t("access.domains")
           : t("access.noMail")}
         value={domains}

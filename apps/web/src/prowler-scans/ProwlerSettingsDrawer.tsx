@@ -290,7 +290,7 @@ export function ProwlerSettingsDrawer({
 
           <TextInput
             label={t("prowler.editSettings.accountId")}
-            labelTooltip={accountDescription}
+            description={accountDescription}
             placeholder={t("prowler.editSettings.exampleId")}
             inputMode="numeric"
             value={accountEditable ? awsAccountId : (settings.expectedAccountId ?? settings.configuredAwsConnectorAccountId ?? "")}

@@ -83,7 +83,7 @@ export function RecordFixDrawer({
       disabledReason={missing}
       error={error || undefined}
     >
-      <FormSection title={t("document")} description={isReplacing ? t("replacesTheUnverifiedFixDocumentEarlierFixDocuments") : t("uploadsTheFixDocumentSoProgramManagementCan")}>
+      <FormSection isDescriptionShown title={t("document")} description={isReplacing ? t("replacesTheUnverifiedFixDocumentEarlierFixDocuments") : t("uploadsTheFixDocumentSoProgramManagementCan")}>
         <FileInput
           label={t("fixDocument")}
           value={file}

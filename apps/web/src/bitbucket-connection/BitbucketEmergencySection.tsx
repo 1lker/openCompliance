@@ -312,6 +312,7 @@ export function BitbucketEmergencySettingsSection({
 
   return (
     <Region
+      isDescriptionShown
       title={t("providers.common.emergencyChangeSettings2")}
       description={
         canEdit

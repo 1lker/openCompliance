@@ -399,7 +399,7 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
         onChange={setReference} />
       <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
         onChange={(value) => setAttachment(value ?? null)} hasClear isOptional isDisabled={write.busy || documents.isPending}
-        labelTooltip={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />
+        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />
     </FormDrawer>
   );
 }

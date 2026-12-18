@@ -90,7 +90,8 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
         {tracker && (
           <TextInput
             label={t(`taskSync.token.${provider}`)}
-            labelTooltip={[t(`taskSync.tokenHint.${provider}`), kept].filter(Boolean).join(" ")}
+            labelTooltip={t(`taskSync.tokenHint.${provider}`)}
+            description={kept || undefined}
             type="password"
             autoComplete="off"
             value={token}
@@ -102,7 +103,8 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
         )}
         <TextInput
           label={t("taskSync.signingSecret")}
-          labelTooltip={[t(`taskSync.secretHint.${provider}`), kept].filter(Boolean).join(" ")}
+          labelTooltip={t(`taskSync.secretHint.${provider}`)}
+          description={kept || undefined}
           type="password"
           autoComplete="off"
           value={secret}

@@ -216,7 +216,7 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
           isDisabled={busy}
           isOptional={editing !== null}
           placeholder={editing ? editing.targetHint : text.placeholder}
-          labelTooltip={editing
+          description={editing
             ? t("destinations.editUrlHelp")
             : t("destinations.urlHelp")}
           status={submitted && urlProblem ? { type: "error", message: urlProblem } : undefined}

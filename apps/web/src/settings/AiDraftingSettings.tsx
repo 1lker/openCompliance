@@ -155,7 +155,7 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
         isRequired isDisabled={busy} />
       <TextInput label={t("settings.key")} type="password" autoComplete="new-password" value={apiKey}
         onChange={setApiKey} isDisabled={busy}
-        labelTooltip={saved.hasKey && !changedEndpoint ? t("settings.keyKept") : undefined} />
+        description={saved.hasKey && !changedEndpoint ? t("settings.keyKept") : undefined} />
       {saved.hasKey && !apiKey && changedEndpoint && <Text>{t("settings.changeEndpoint")}</Text>}
     </FormDrawer>
   );

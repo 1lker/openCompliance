@@ -243,7 +243,7 @@ function QuestionField({
           <DateField
             label={label}
             utcSuffix={false}
-            labelTooltip={comparedToToday ? tVendor("pastDateHint") : undefined}
+            description={comparedToToday ? tVendor("pastDateHint") : undefined}
             value={scalarValue ? toDateValue(scalarValue) : undefined}
             isDisabled={isReadOnly}
             onChange={(next) => {

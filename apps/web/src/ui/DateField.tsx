@@ -86,7 +86,7 @@ export function DateField({
   return (
     <DateInput
       {...props}
-      label={utcDateLabel(label, props.labelTooltip, utcSuffix)}
+      label={utcDateLabel(label, typeof props.description === "string" ? props.description : undefined, utcSuffix)}
       ref={input}
       status={showsRejection ? undefined : status}
       onEntryErrorChange={onEntryErrorChange ?? trackRejection}

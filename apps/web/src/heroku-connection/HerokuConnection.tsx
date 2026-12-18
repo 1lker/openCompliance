@@ -369,6 +369,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
       {connected ? (
         <>
           <Region
+            isDescriptionShown
             title={t("providers.common.tests")}
             meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testCount) })}
             description={latestRun === null
@@ -419,6 +420,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         <>
           {latestRun ? (
             <Region
+              isDescriptionShown
               title={t("providers.common.tests")}
               meta={t("providers.common.tests2", { v0: connectorCount(testCount) })}
               description={t("providers.heroku.earlierResultsRecordedBeforeHerokuWasDisconnectedReconnect")}
@@ -431,6 +433,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             </Region>
           ) : (
             <Region
+              isDescriptionShown
               title={t("providers.common.tests")}
               meta={t("providers.common.tests2", { v0: connectorCount(testCount) })}
               description={t("providers.heroku.connectHerokuToVerifyTheServerTokenFile")}

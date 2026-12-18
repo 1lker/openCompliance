@@ -160,7 +160,7 @@ function GitlabConnectDrawerInner({
         isOptional
         rows={4}
         placeholder={t("providers.gitlab.certificateHeader")}
-        labelTooltip={connection?.hasPrivateCa
+        description={connection?.hasPrivateCa
           ? t("providers.gitlab.aPrivateCABundleIsCurrentlyStoredOn")
           : t("providers.gitlab.optionalPEMEncodedCABundleForSelfManaged")}
         value={caCertPem}

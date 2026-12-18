@@ -378,6 +378,7 @@ export function ChangeImplementationDrawer({
       )}
 
       <FormSection
+        isDescriptionShown
         title={t("changes.implementation")}
         description={isEmergencyAwaitingPostHoc
           ? t("changes.emergencyHelp")

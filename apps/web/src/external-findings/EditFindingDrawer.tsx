@@ -140,7 +140,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
           value={title}
           onChange={setTitle}
           isDisabled={busy || locked}
-          labelTooltip={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}
+          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}
           status={submitted && titleError ? { type: "error", message: titleError } : undefined}
         />
         <TextArea
@@ -150,7 +150,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
           isDisabled={busy || locked}
           rows={4}
           maxLength={TEXT_MAX}
-          labelTooltip={locked ? t("fixedOnceTheOriginalReportIsRecorded") : t("whatWasTestedAndWhere")}
+          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : t("whatWasTestedAndWhere")}
           status={submitted && scopeError ? { type: "error", message: scopeError } : undefined}
         />
       </FormSection>

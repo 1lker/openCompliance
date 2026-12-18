@@ -643,6 +643,7 @@ export default function MigrationRehearsal({
       </Region>
 
       <Region
+        isDescriptionShown
         title={t("migrations.outside")}
         meta={formatInlineCount(preview.outsidePeriodEvidence.length)}
         description={

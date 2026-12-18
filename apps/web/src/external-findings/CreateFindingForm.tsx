@@ -71,7 +71,7 @@ export function CreateFindingForm({
       disabledReason={validation.missing}
       error={error || undefined}
     >
-      <FormSection title={t("basics")} description={regressionOf ? t("newRegression", { title: regressionOf.title }) : undefined}>
+      <FormSection isDescriptionShown title={t("basics")} description={regressionOf ? t("newRegression", { title: regressionOf.title }) : undefined}>
         <TextInput
           label={t("title")}
           value={title}

@@ -311,6 +311,7 @@ export function GitlabEmergencySettingsRegion({
 
   return (
     <Region
+      isDescriptionShown
       title={t("providers.common.emergencyChangeSettings2")}
       description={canChangeSettings
         ? t("providers.gitlab.emergencyMergeRequestAndProductionBranchApprovalParameters")

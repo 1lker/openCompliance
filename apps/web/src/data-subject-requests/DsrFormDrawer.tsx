@@ -428,7 +428,7 @@ function DsrFormDrawerBody({
           <TextInput
             label={t("dsr.pseudonymousRef")}
             isOptional
-            labelTooltip={t("dsr.referenceHint")}
+            description={t("dsr.referenceHint")}
             value={fields.requesterRef}
             onChange={set("requesterRef")}
             status={submitted && refError ? { type: "error", message: refError } : undefined}
@@ -567,6 +567,7 @@ function DsrFormDrawerBody({
 
       {canReadRequesterDetails && (
         <FormSection
+          isDescriptionShown
           title={t("dsr.restrictedRequester")}
           description={request?.anonymisedAt
             ? t("dsr.closedAnonymized")

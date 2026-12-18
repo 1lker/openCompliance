@@ -478,7 +478,7 @@ export function ChangeRecordFormDrawer({
       <FieldPair>
       <Selector
         label={t("changes.system")}
-        labelTooltip={systemDescription}
+        description={systemDescription}
         placeholder={systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
         value={values.systemScopeEntryId || null}
         options={systemOptions}
@@ -504,7 +504,7 @@ export function ChangeRecordFormDrawer({
 
       <RadioList
         label={t("changes.changeType")}
-        labelTooltip={isEmergencyLocked
+        description={isEmergencyLocked
           ? t("changes.emergencyPermanent")
           : undefined}
         value={values.changeType}

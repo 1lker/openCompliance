@@ -1160,7 +1160,7 @@ function CreateEngagementForm({
 
             <PersonPicker
               label={auditT("leadReviewer")}
-              labelTooltip={reviewerDirectory.status === "error"
+              description={reviewerDirectory.status === "error"
                 ? auditT("reviewersCouldNotBeLoadedInviteTheAuditTeam")
                 : auditT("canCompleteTheEngagement")}
               placeholder={reviewerOptions.length > 0 ? auditT("searchByName") : auditT("noReviewersInThisWorkspaceYet")}

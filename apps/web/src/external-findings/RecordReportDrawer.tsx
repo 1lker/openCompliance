@@ -134,7 +134,7 @@ export function RecordReportDrawer({
       <FormSection title={t("reportDocument")}>
         <RadioList
           label={t("reportDocument")}
-          labelTooltip={fileLimits === null
+          description={fileLimits === null
             ? t("fileStorageIsNotSetUpHere")
             : undefined}
           value={documentMode}

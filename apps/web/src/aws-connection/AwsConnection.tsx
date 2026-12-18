@@ -645,6 +645,7 @@ export default function AwsConnection({ access }: {
       overlays={overlays}
     >
       <Region
+        isDescriptionShown
         title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}

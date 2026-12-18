@@ -297,6 +297,7 @@ function Reminders({ settings, workspaceSettings, access, onChanged }: {
   if (!shown) return null;
   return (
     <SettingsGroup
+      isDescriptionShown
       title={t("notifications.reminders")}
       headingId="notifications-reminders"
       description={workspaceSettings ? undefined : t("notifications.managed")}
@@ -653,6 +654,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
   }
   return (
     <SettingsGroup
+      isDescriptionShown
       title={t("notifications.channels")}
       headingId="notifications-channels"
       description={t("notifications.managed")}

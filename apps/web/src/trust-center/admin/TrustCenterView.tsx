@@ -1137,6 +1137,7 @@ export default function TrustCenterView({
                 />
               ))}
               <ToggleRow
+                isDescriptionShown
                 title={t("privacyRequests")}
                 description={canManageIntake ? t("privacyDescription") : t("privacyAdminOnly")}
                 checked={overview.settings.privacyRequestsEnabled}
@@ -1144,6 +1145,7 @@ export default function TrustCenterView({
                 onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
               />
               <ToggleRow
+                isDescriptionShown
                 title={t("uploads")}
                 description={canManageIntake ? t("uploadsHint") : t("uploadsAdmin")}
                 checked={overview.settings.questionnaireUploadsEnabled}

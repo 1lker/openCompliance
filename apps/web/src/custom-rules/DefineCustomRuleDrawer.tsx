@@ -153,7 +153,7 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
         <TextInput label={t("rules.identifier")} value={rule.id} isReadOnly />
       ) : (
         <TextInput label={t("rules.identifier")} value={id} isDisabled={busy} hasAutoFocus
-          labelTooltip={t("rules.idHint")}
+          description={t("rules.idHint")}
           onChange={(value) => { setId(value); clear("id"); }} onBlur={() => blur("id", Boolean(id.trim()))}
           status={problemStatus(problems, fieldError, "id")} />
       )}

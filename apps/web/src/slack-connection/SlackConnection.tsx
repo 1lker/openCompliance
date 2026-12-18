@@ -516,6 +516,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       {connected ? (
         <>
           <Region
+            isDescriptionShown
             title={t("providers.common.tests")}
             description={!connected.enterpriseInstall
               ? t("providers.slack.slackShowsSSOSignInOnlyToAn")

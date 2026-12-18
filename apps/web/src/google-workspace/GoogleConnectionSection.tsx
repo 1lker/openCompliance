@@ -70,6 +70,7 @@ export default function GoogleConnectionSection({
 
   return (
     <Region
+      isDescriptionShown
       title={t("providers.common.access")}
       description={allGranted ? undefined : description}
     >

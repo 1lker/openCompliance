@@ -123,6 +123,7 @@ export default function GitHubRepositories({
   return (
     <>
       <Region
+        isDescriptionShown
         title={t("providers.common.repositories")}
         headingId={headingId}
         isFocusTarget

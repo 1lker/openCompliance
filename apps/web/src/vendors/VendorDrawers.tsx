@@ -176,7 +176,7 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
   const { t } = useTranslation("vendors");
   return (
     <TextArea label={t("reasonThereIsNoDataProcessingAgreement")}
-      labelTooltip={t("missingDpaHint")}
+      description={t("missingDpaHint")}
       value={value} onChange={onChange} rows={3} maxLength={TEXT_MAX} isDisabled={isDisabled} />
   );
 }

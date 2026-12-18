@@ -80,6 +80,7 @@ export function FollowUpComposer({
 
   return (
     <Region
+      isDescriptionShown
       title={t("followUpRequests")}
       level={3}
       headingId="follow-ups-heading"

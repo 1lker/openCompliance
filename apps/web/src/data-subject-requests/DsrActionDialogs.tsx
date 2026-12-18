@@ -794,7 +794,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
       <TextInput
         label={t("dsr.evidenceReference")}
         isOptional
-        labelTooltip={t("dsr.evidenceHint")}
+        description={t("dsr.evidenceHint")}
         value={evidenceRef}
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy || closureBlocked}
@@ -970,7 +970,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
         type="text"
         inputMode="numeric"
         placeholder={t("dsr.notSet")}
-        labelTooltip={settings.retentionDays === null
+        description={settings.retentionDays === null
           ? t("dsr.retentionUnset")
           : t("dsr.currentRetention", { count: settings.retentionDays, value: formatNumber(settings.retentionDays) })}
         value={retentionText}
