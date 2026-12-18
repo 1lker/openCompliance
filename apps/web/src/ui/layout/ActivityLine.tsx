@@ -11,7 +11,7 @@ export function ActivityLine({ actor, children, time }: {
   return (
     <div className="oc-activity-line">
       <div className="oc-activity-actor">{actor}</div>
-      <Text type="supporting" color="secondary" className="oc-activity-event">{children}</Text>
+      <div className="oc-activity-event">{children}</div>
       <Text type="supporting" color="secondary" hasTabularNumbers>{time}</Text>
     </div>
   );

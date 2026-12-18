@@ -8,7 +8,6 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -479,9 +478,13 @@ export default function WorkspaceActivity({
       header: t("activity"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (event) => {
-        const actor = eventActor(event);
+        const source = eventActor(event);
+        const actor = typeof source === "string" && source === access.memberId && access.displayName
+          ? { id: source, displayName: access.displayName }
+          : source;
         const action = actionLabel(event);
-        const records = narrow ? [] : namedTargets(event).filter((target) => target.link);
+        // On phones the peek carries the record links so the action keeps the available width.
+        const records = narrow ? [] : namedTargets(event);
         return (
           <ActivityLine
             actor={isSystemActor(actor)
@@ -491,24 +494,32 @@ export default function WorkspaceActivity({
                 : <Person person={actor} inline size="supporting" nameContent={actor.id === access.memberId ? t("you") : undefined} />}
             time={<DateText value={event.recordedAt} relative showsRecordedValue />}
           >
-            <Tooltip content={action}>
-              <Link
-                href={activityHref({ ...parsed, peekId: event.id })}
-                color="inherit"
-                aria-current={parsed.peekId === event.id ? "true" : undefined}
-                onClick={(ev) => {
-                  if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-                  ev.preventDefault();
-                  openPeek(event.id);
-                }}
-              >
-                {action}
-              </Link>
-            </Tooltip>
+            <Link
+              href={activityHref({ ...parsed, peekId: event.id })}
+              type="supporting"
+              color="secondary"
+              maxLines={1}
+              tooltip={action}
+              aria-current={parsed.peekId === event.id ? "true" : undefined}
+              onClick={(ev) => {
+                if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+                ev.preventDefault();
+                openPeek(event.id);
+              }}
+            >
+              {action}
+            </Link>
             {records.map(({ label, link, value }) => link && (
-              <Tooltip key={link.href} content={value}>
-                <TextLink href={link.href} aria-label={`${label}: ${value}`}><bdi>{value}</bdi></TextLink>
-              </Tooltip>
+              <TextLink
+                key={`${label}-${link.href}`}
+                href={link.href}
+                type="supporting"
+                maxLines={1}
+                tooltip={value}
+                aria-label={`${label}: ${value}`}
+              >
+                <bdi>{value}</bdi>
+              </TextLink>
             ))}
           </ActivityLine>
         );

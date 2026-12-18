@@ -8,21 +8,25 @@
 }
 
 .oc-activity-actor {
+  flex: none;
   max-inline-size: 30%;
   min-inline-size: 0;
 }
 
 .oc-activity-actor .oc-person-text,
-.oc-activity-event a {
+.oc-activity-actor > .astryx-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-inline-size: 0;
 }
 
-.oc-activity-event a:first-child {
-  flex-shrink: 0;
-  max-inline-size: 100%;
+.oc-activity-event a {
+  min-inline-size: 0;
+}
+
+.oc-activity-event .oc-text-link {
+  flex-shrink: 3;
 }
 
 .oc-activity-line > :last-child {
