@@ -109,15 +109,30 @@ export default function EvidenceScreen() {
         cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
         filters={filters}
-        check={session.selected}
+        // Only a check the URL names opens its record; the list opens checks in a peek.
+        // A stale earlier check never stands in for the one the URL names.
+        check={requestedCheckId && session.selected?.id === requestedCheckId ? session.selected : undefined}
+        fullRecordId={requestedCheckId}
         retentionDueAt={session.selectedRetentionDueAt}
         retentionHolders={session.selectedBlockers}
-        openingId={session.openingId ?? undefined}
-        detailFailed={session.detailFailed}
+        openingId={requestedCheckId ? session.openingId ?? undefined : undefined}
+        detailFailed={requestedCheckId ? session.detailFailed : false}
         failedCheckId={session.failedCheckId ?? undefined}
         missingCheckId={session.unavailable ? requestedCheckId : undefined}
         onRetryDetail={session.refresh}
         followUpId={evidenceRoute.followUpId}
+        peekId={requestedCheckId || !access ? null : new URLSearchParams(search).get("peek")?.trim() || null}
+        // The public demo has no member to read a peek with: its rows open the full record.
+        onPeekChange={access ? (checkId) => {
+          const params = new URLSearchParams(search);
+          if (checkId) params.set("peek", checkId);
+          else params.delete("peek");
+          if (!params.has("view")) params.set("view", "evidence");
+          // Switching between checks replaces the entry; closing unwinds to the list it opened from.
+          onNavigateSearch(`?${params}`, checkId
+            ? { replace: new URLSearchParams(search).has("peek"), settled: true }
+            : { unwindPeek: true, settled: true });
+        } : undefined}
         access={access}
         confirmedReview404={session.confirmedReview404}
         openDetail={session.requested !== undefined}

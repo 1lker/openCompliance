@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
@@ -8,11 +7,12 @@ import type { RetentionBlocker } from "../evidence-retention/types";
 import { hrefForViewSearch } from "../routes/paths";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Page, PageFailure, SplitView } from "../ui/layout";
+import { ContentStack, Page, PageFailure } from "../ui/layout";
 import { RecordNotFound } from "../ui/states";
 import { CheckDetail } from "./CheckDetail";
+import CheckPeek from "./CheckPeek";
 import { CheckFilters, CheckTable, type CheckSearchBridge } from "./CheckTable";
-import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, hasActiveEvidenceFilters, type EvidenceFilters } from "./route";
+import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, openCheckSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
 function focusCompactDetail(target: HTMLElement | null) {
@@ -31,8 +31,11 @@ export default function EvidenceWorkspace({
   detailFailed = false,
   failedCheckId,
   missingCheckId,
+  fullRecordId,
   onRetryDetail,
   followUpId,
+  peekId = null,
+  onPeekChange,
   access,
   confirmedReview404,
   openDetail,
@@ -65,10 +68,16 @@ export default function EvidenceWorkspace({
   failedCheckId?: string;
   /** The check the URL names whose detail read answered 404: the list stays and the detail says it was not found. */
   missingCheckId?: string;
+  /** The check the URL names (`?check=`): its full record replaces the list, also while it is read. */
+  fullRecordId?: string;
   /** Retries reading the failed check detail. */
   onRetryDetail?: () => void;
   /** Optional auditor follow-up ID deep-linked from My work or a shared URL. */
   followUpId?: string | null;
+  /** The check the list's peek shows, from the URL; the list stays in place under it. */
+  peekId?: string | null;
+  /** Opens a check in the peek beside the list, or closes the peek with `null`. */
+  onPeekChange?: (checkId: string | null) => void;
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
@@ -89,7 +98,6 @@ export default function EvidenceWorkspace({
   const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
-  const [listCollapsed, setListCollapsed] = useState(false);
   const searchBridge = useRef<CheckSearchBridge | null>(null);
   useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail ? check?.title : undefined);
 
@@ -114,18 +122,24 @@ export default function EvidenceWorkspace({
   }
   const detailReady = revealed && !detailData.initialPending;
 
+  // The full record replaces the list (opened from its peek, a link, Back or Forward), so focus moves to the record
+  // at every width.
+  useEffect(() => {
+    if (fullRecordId) focusDetailRef.current = true;
+  }, [fullRecordId]);
+
   useEffect(() => {
     if (!detailReady) return;
     if (detailId !== undefined && focusDetailRef.current) {
       focusDetailRef.current = false;
-      focusCompactDetail(headingRef.current);
+      headingRef.current?.focus();
     }
   }, [detailId, detailReady]);
 
   useEffect(() => {
     if (!detailFailed || !focusDetailRef.current) return;
     focusDetailRef.current = false;
-    focusCompactDetail(failedDetailRef.current);
+    failedDetailRef.current?.focus();
   }, [detailFailed, failedCheckId]);
 
   useEffect(() => {
@@ -150,45 +164,15 @@ export default function EvidenceWorkspace({
   }
 
   const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
+  const pageSearch = evidencePageSearch(cursor, filters);
 
-  // The filters act on the list, so they leave the tabs row while a check stands in the list's place.
-  const checkFilters = onFiltersChange && !(listCollapsed && (check || openingId || detailFailed || missingCheckId)) ? (
-    <CheckFilters
-      cursor={cursor}
-      filters={filters}
-      checksCount={checks.length}
-      searchBridge={searchBridge}
-      onFiltersChange={onFiltersChange}
-    />
-  ) : undefined;
-
-  return (
-    <Page type="split" tabs={tabs?.(checkFilters)}>
-      <SplitView
-        list={(
-          <CheckTable
-            checks={checks}
-            cursor={cursor}
-            selectedId={openingId ?? check?.id ?? failedCheckId ?? ""}
-            filters={filters}
-            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
-            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
-            selectedLinkRef={selectedLinkRef}
-            detailShown={Boolean(check) && !detailData.initialPending}
-            searchBridge={searchBridge}
-            onSelect={(selected) => {
-              onSelect(selected);
-              focusDetailRef.current = true;
-              window.requestAnimationFrame(() => {
-                if (!headingRef.current) return;
-                focusDetailRef.current = false;
-                focusCompactDetail(headingRef.current);
-              });
-            }}
-            onFiltersChange={onFiltersChange}
-          />
-        )}
-        detail={check ? (
+  // A check named in the URL (`?check=`) is its full record, a page of its own with a way back to the list. The list
+  // opens a check in the standard side peek instead (`?peek=`), like every other list (Linear's peek).
+  const isFullRecord = Boolean(fullRecordId || check || openingId || detailFailed || missingCheckId);
+  if (isFullRecord) {
+    return (
+      <Page type="register" tabs={tabs?.(undefined)}>
+        {check ? (
           detailData.initialPending ? (
             <CheckDetailPending />
           ) : (
@@ -203,7 +187,7 @@ export default function EvidenceWorkspace({
               confirmedReview404={confirmedReview404}
               detailData={detailData}
               headingRef={headingRef}
-              showBack={listCollapsed}
+              showBack
               onEvidenceSynced={onEvidenceSynced}
               onReviewNotFound={onReviewNotFound}
               onAccessChange={onAccessChange}
@@ -223,16 +207,58 @@ export default function EvidenceWorkspace({
           </ContentStack>
         ) : missingCheckId ? (
           <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: checksHref, label: t("evidence.backToChecks") }} />
-        ) : hasActiveEvidenceFilters(filters) && checks.length === 0 && !listCollapsed ? (
-          <ContentStack as="section" aria-label={t("evidence.noCheckSelected")}>
-            <Text color="secondary">{t("evidence.adjustOrClearTheFiltersToInspect")}</Text>
-          </ContentStack>
-        ) : undefined}
-        detailKey={openingId ?? check?.id ?? failedCheckId ?? missingCheckId}
-        detailLabel={t("evidence.selectedCheck")}
-        compactLayout="replace"
-        onCollapsedChange={setListCollapsed}
+        ) : (
+          <CheckDetailPending />
+        )}
+      </Page>
+    );
+  }
+
+  const checkFilters = onFiltersChange ? (
+    <CheckFilters
+      cursor={cursor}
+      filters={filters}
+      checksCount={checks.length}
+      searchBridge={searchBridge}
+      onFiltersChange={onFiltersChange}
+    />
+  ) : undefined;
+  const peekIndex = peekId ? checks.findIndex((item) => item.id === peekId) : -1;
+  const peekSummary = peekIndex >= 0 ? checks[peekIndex] : undefined;
+
+  return (
+    <Page type="register" tabs={tabs?.(checkFilters)}>
+      <CheckTable
+        checks={checks}
+        cursor={cursor}
+        selectedId={peekId ?? ""}
+        filters={filters}
+        newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
+        olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
+        selectedLinkRef={selectedLinkRef}
+        detailShown={false}
+        searchBridge={searchBridge}
+        onSelect={(selected) => {
+          if (onPeekChange) onPeekChange(selected.id);
+          else onSelect(selected);
+        }}
+        onFiltersChange={onFiltersChange}
       />
+      {access && peekId && (
+        <CheckPeek
+          access={access}
+          checkId={peekId}
+          openHref={hrefForViewSearch(openCheckSearch(pageSearch, { id: peekId }))}
+          fallbackTitle={peekSummary?.title}
+          focusKey={peekId}
+          omitRowFacts
+          hasNavigation={checks.length > 1 && peekIndex >= 0}
+          onPrevious={peekIndex > 0 ? () => onPeekChange?.(checks[peekIndex - 1]!.id) : undefined}
+          onNext={peekIndex >= 0 && peekIndex < checks.length - 1 ? () => onPeekChange?.(checks[peekIndex + 1]!.id) : undefined}
+          onAccessError={onAccessChange}
+          onClose={() => onPeekChange?.(null)}
+        />
+      )}
     </Page>
   );
 }

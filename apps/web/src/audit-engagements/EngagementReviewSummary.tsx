@@ -17,7 +17,7 @@ function formatKindSummary(entry: ReviewKindSummary): string {
 /**
  * Engagement-wide review-state summary rendered above the active engagement section: counts across
  * every pinned reviewable evidence kind from the engagement's feedback ledger, plus a compact
- * breakdown by evidence kind.
+ * breakdown by evidence kind when there is more than one kind (one kind would repeat the totals).
  */
 export function EngagementReviewSummary({ summary }: { summary: ReviewSummary }) {
   const { t: auditT } = useTranslation("audit-engagements");
@@ -33,7 +33,7 @@ export function EngagementReviewSummary({ summary }: { summary: ReviewSummary })
       <ContentStack>
         <StackedBar parts={parts.map(({ key, count, swatch }) => ({ key, count, swatch }))} />
         <StatLegend label={auditT("reviewSummary")} items={parts} />
-        {byKind.length > 0 && (
+        {byKind.length > 1 && (
           <InlineFacts items={byKind.map(formatKindSummary)} />
         )}
       </ContentStack>

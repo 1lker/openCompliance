@@ -29,3 +29,15 @@ export function CheckResultBadge({ result, size }: { result: CheckResult; size?:
     ? <StatusMark form="badge" tone={spec.tone} label={spec.label} size={size} />
     : <StatusMark form={spec.form} label={spec.label} size={size} />;
 }
+
+/**
+ * A result as its mark and word, never a chip: a list group's label ("Failed 52"). The group says the result once,
+ * so the rows under it leave their own result chip out (Linear's group headers).
+ */
+export function CheckResultText({ result, size }: { result: CheckResult; size?: StatusTextSize }) {
+  const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
+  if (spec.form !== "badge") return <StatusMark form={spec.form} label={spec.label} size={size} appearance="plain" />;
+  return spec.tone === "error"
+    ? <StatusMark form="failure" label={spec.label} size={size} appearance="plain" />
+    : <StatusMark form="plain" icon="oc:evidenceGap" label={spec.label} size={size} appearance="plain" />;
+}

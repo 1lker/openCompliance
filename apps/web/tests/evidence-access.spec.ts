@@ -71,6 +71,9 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     await expectAccountRole(reviewPage, "Reviewer");
     await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
     await expect(reviewPage.getByRole("link", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
+    // The list opens a check in its peek; the full record holds the export.
+    await reviewPage.getByRole("link", { name: /Alpha shared check/ }).click();
+    await reviewPage.getByText("Open full record", { exact: true }).click();
     await expect(reviewPage.getByText("Alpha observation detail")).toBeVisible();
     await expect(reviewPage.getByText("Beta observation detail")).toHaveCount(0);
     const download = reviewPage.waitForEvent("download");
@@ -111,6 +114,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   await page.goto("/?view=evidence");
   await expectAccountRole(page, operatorChipLabel);
   await page.getByRole("link", { name: /Alpha shared check/ }).click();
+  await page.getByText("Open full record", { exact: true }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
@@ -130,9 +134,11 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(mismatch.status()).toBe(404);
   expect(await mismatch.json()).toEqual({ error: "not_found" });
 
-  await page.reload();
+  // The full record of the alpha check is open; the list is read again from its own address with the new cookie.
+  await page.goto("/?view=evidence");
   await expectAccountRole(page, operatorChipLabel);
   await page.getByRole("link", { name: /Beta shared check/ }).click();
+  await page.getByText("Open full record", { exact: true }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),
     page.waitForEvent("download"),
@@ -283,13 +289,11 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   let overviewGets = 0;
   let checksGets = 0;
-  let sharedCheckGets = 0;
   page.on("request", (request) => {
     if (request.method() !== "GET") return;
     const pathname = new URL(request.url()).pathname;
     if (pathname === "/api/overview") overviewGets += 1;
     if (pathname === "/api/check-summaries") checksGets += 1;
-    if (pathname === "/api/checks/shared") sharedCheckGets += 1;
   });
 
   const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {
@@ -334,6 +338,11 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   });
   const originalSidebar = await sidebar.elementHandle();
 
+  // A row opens the check's peek; its full record is opened from there after access narrows.
+  await revokedLink.click();
+  const openFullRecord = page.getByText("Open full record", { exact: true });
+  await expect(openFullRecord).toBeVisible();
+
   // Revoke and re-issue access for the EXACT SAME { workspaceId, memberId, role } with only "shared".
   compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
   const narrowCode = compose("app", ["open-compliance-api", "issue-access", "alpha", reviewer, "reviewer", "shared"]);
@@ -350,7 +359,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
     "Download evidence",
     "Download verification bundle",
   ]);
-  await revokedLink.click();
+  await openFullRecord.click();
   await expect(page).toHaveURL("/evidence?check=private");
   await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByText("Alpha internal check")).toHaveCount(0);
@@ -377,14 +386,12 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
-  // Forward opens a check on the page read after the 404 above, so only that check is read again.
-  const sharedReadsBeforeForward = sharedCheckGets;
+  // Forward shows the list again; a check is read only when one is opened.
   await startLeakWatch("/evidence", ["Alpha internal check"]);
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
-  await expect.poll(() => sharedCheckGets).toBeGreaterThan(sharedReadsBeforeForward);
   expect(overviewGets).toBe(0);
   expect(await readLeaks()).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe(spaMarker);

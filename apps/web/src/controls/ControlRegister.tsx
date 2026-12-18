@@ -139,10 +139,12 @@ function frameworkFact(control: Control, activeFrameworks: number): string | und
 }
 
 /** The next review as words; a late or near review is ranked by ink, not by an icon. */
-function ReviewFact({ control }: { control: Control }) {
+function ReviewFact({ control, inOverdueGroup = false }: { control: Control; inOverdueGroup?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
   const date = nextReviewDate(control);
   if (!date) return null;
+  // The "Review overdue" group's header already says it, so its rows give only the date.
+  if (control.reviewState === "overdue" && inOverdueGroup) return <DateText value={date} />;
   if (control.reviewState === "overdue") {
     return <Text type="supporting" color="primary">{t("reviewOverdue")} <DateText value={date} /></Text>;
   }
@@ -161,6 +163,21 @@ function RowStatus({ control }: { control: Control }) {
     return <StatusMark form="plain" label={t("excluded")} />;
   }
   return <ControlEvidenceState control={control} compact />;
+}
+
+/** Whether a row's status says exactly what its group's header says, so the row leaves it out (said once, like Linear). */
+function statusRepeatsGroup(control: Control, group: ControlSectionKey | null): boolean {
+  const state = control.health?.state;
+  switch (group) {
+    case "check_failed":
+      return state === "check_failed";
+    case "no_evidence":
+      return state === "never_provided";
+    case "current":
+      return state === "current" && control.applicability !== "excluded";
+    default:
+      return false;
+  }
 }
 
 function samePeek(left: ControlsRegisterRoute["peek"], right: ControlsRegisterRoute["peek"]): boolean {
@@ -697,24 +714,33 @@ export default function ControlRegister({
     ? t("openThreadCount", { count, value: formatInlineCount(count) })
     : undefined);
   const shown = visibleProperties(route);
-  const rowMeta = (control: Control) => [
+  const rowMeta = (control: Control, group: ControlSectionKey | null) => [
     shown("owner") && ownerFact(control),
     // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
     shown("references") && frameworkFact(control, frameworkNames(frameworks).length),
-    shown("review") && nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
+    shown("review") && nextReviewDate(control)
+      ? <ReviewFact key="review" control={control} inOverdueGroup={group === "review_overdue"} />
+      : undefined,
   ].filter((item) => Boolean(item));
 
-  const rowColumns = (control: Control): RowColumn[] => [
+  const rowColumns = (control: Control, group: ControlSectionKey | null): RowColumn[] => [
     { key: "references", size: "reference", content: frameworkFact(control, frameworkNames(frameworks).length) },
     { key: "owner", size: "person", content: ownerFact(control) },
-    { key: "review", size: "date", content: nextReviewDate(control) ? <ReviewFact control={control} /> : undefined },
+    {
+      key: "review",
+      size: "date",
+      content: nextReviewDate(control)
+        ? <ReviewFact control={control} inOverdueGroup={group === "review_overdue"} />
+        : undefined,
+    },
     // A place for open threads only while a row of the list has one, so no register carries an empty column.
     ...(openThreads && openThreads.size > 0
       ? [{ key: "threads", size: "text" as const, content: openThreadsText(openThreads.get(control.id)) }]
       : []),
   ];
 
-  const columns: TableColumn<Control>[] = [
+  // A grouped list's rows leave out what their group's header already says.
+  const columnsFor = (group: ControlSectionKey | null): TableColumn<Control>[] => [
     {
       key: "title",
       header: t("control"),
@@ -722,9 +748,9 @@ export default function ControlRegister({
       renderCell: (control) => (
         <RowSummary
           title={titleLink(control)}
-          status={<RowStatus control={control} />}
-          meta={<InlineFacts items={rowMeta(control)} />}
-          columns={rowColumns(control).filter(({ key }) => shown(key))}
+          status={statusRepeatsGroup(control, group) ? undefined : <RowStatus control={control} />}
+          meta={<InlineFacts items={rowMeta(control, group)} />}
+          columns={rowColumns(control, group).filter(({ key }) => shown(key))}
           statusSize="long"
           // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
           date={shown("threads") && openThreadsText(openThreads?.get(control.id))}
@@ -1063,7 +1089,7 @@ export default function ControlRegister({
                       aria-busy={filtering || groupsPending}
                       data={rows}
                       idKey="id"
-                      columns={columns}
+                      columns={columnsFor(section.key)}
                       isOneColumnList
                       plugins={tablePlugins}
                       hasSelectAll={false}
@@ -1096,7 +1122,7 @@ export default function ControlRegister({
               aria-busy={filtering}
               data={controls}
               idKey="id"
-              columns={columns}
+              columns={columnsFor(null)}
               isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}

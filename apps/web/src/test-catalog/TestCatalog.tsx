@@ -51,7 +51,7 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { personFact, personName } from "../ui/Person";
-import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, CheckResultBadge, CheckResultText } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -150,7 +150,7 @@ function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSecti
 
 function sectionLabel(section: CatalogSection): ReactNode {
   if (section === NOT_NEEDED) return <Text color="secondary">{translate("tests.notNeeded")}</Text>;
-  return section === "disabled" ? <LifecycleText kind="test" state="disabled" /> : <CheckResultBadge result={section} />;
+  return section === "disabled" ? <LifecycleText kind="test" state="disabled" /> : <CheckResultText result={section} />;
 }
 
 /** Values of the Framework filter that are not a framework: which frameworks' codes the rows show. */
@@ -484,7 +484,8 @@ function CatalogList({
     // end slot of that line, under the result. A test whose source is not connected gives that in its source's place
     // and does not say how it runs, since it does not run. A result that could not decide gives its reason second, in ink, in
     // place of how it runs, so a phone's cut line keeps it.
-    const columns: TableColumn<TestCatalogEntry>[] = [{
+    // Inside a result group the header already names the result, so its rows do not say it again.
+    const columnsFor = (inResultGroup: boolean): TableColumn<TestCatalogEntry>[] => [{
       key: "title",
       header: t("tests.test"),
       width: proportional(1, { minWidth: 0 }),
@@ -520,7 +521,7 @@ function CatalogList({
                 )}
               </Mark>
             )}
-            status={<NarrowEntryState entry={entry} reviewer={reviewer} />}
+            status={inResultGroup ? undefined : <NarrowEntryState entry={entry} reviewer={reviewer} />}
             statusSize="long"
             columns={[
               { key: "source", size: "text", content: source },
@@ -645,7 +646,7 @@ function CatalogList({
                   : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
                 data={sectionRows({ section, rows })}
                 idKey="ruleId"
-                columns={columns}
+                columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"))}
                 isOneColumnList
               />
               {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
@@ -675,7 +676,7 @@ function CatalogList({
           aria-label={t("tests.tests")}
           data={pageRows}
           idKey="ruleId"
-          columns={columns}
+          columns={columnsFor(false)}
           isOneColumnList
           emptyState={emptyTable}
           pagination={showPagination ? (

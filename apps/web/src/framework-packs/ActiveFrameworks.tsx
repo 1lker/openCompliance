@@ -53,6 +53,8 @@ function entryMeta(entry: FrameworkEntry): ReactNode {
     const origin = (entry.pack.origin === "custom" || entry.pack.assignedIdentifiers) ? <OriginLabel pack={entry.pack} /> : null;
     return origin ? <>{formatPackEdition(entry.pack)} · {origin}</> : formatPackEdition(entry.pack);
   }
+  // One active category is named in place of its own row, which would repeat the framework's bar and figure.
+  if (entry.active.length === 1) return entry.active[0]!.label;
   return translate("categoriesShown", { value: entry.active.length, second: entry.members.filter((member) => member.pack).length });
 }
 
@@ -133,7 +135,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const addable = entry.members.filter((member) => member.pack && !member.pack.active);
   return {
     ...base,
-    children: entry.active.map((member) => {
+    children: entry.active.length < 2 ? [] : entry.active.map((member) => {
       const part = member.pack as PackSummary;
       return {
         key: member.framework,

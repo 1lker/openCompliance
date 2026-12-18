@@ -23,7 +23,7 @@ import { RecordNavigation, useRecordPanel, type PanelSection } from "../ui/layou
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
@@ -1699,15 +1699,7 @@ export function EngagementDetailSheet({
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
-  const removedReviewerCount = detail.reviewers.length - activeReviewerCount;
   const pendingSignInCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn).length;
-  const teamSummaryItems: readonly (ReactNode | false)[] = activeReviewerCount === 0 && removedReviewerCount === 0
-    ? [auditT("noReviewersInvitedYet")]
-    : [
-        activeReviewerCount > 0 ? translate("counts.activeReviewer", { count: activeReviewerCount, value: inlineCount(activeReviewerCount) }) : auditT("noActiveReviewers"),
-        removedReviewerCount > 0 ? auditT("removedreviewercountRemoved", { removedReviewerCount: inlineCount(removedReviewerCount) }) : false,
-      ];
-
   const reviewSummaryTotal = detail.reviewSummary
     ? detail.reviewSummary.accepted
       + detail.reviewSummary.waitingForReview
@@ -1715,34 +1707,6 @@ export function EngagementDetailSheet({
       + detail.reviewSummary.notProvided
     : 0;
   const hasReviewSummary = Boolean(canReadPinned && detail.reviewSummary && reviewSummaryTotal > 0);
-  const checkCount = selections.filter((selection) => selection.kind === "check").length;
-  const reportCount = selections.length - checkCount;
-  const selectedEvidenceParts = [
-    checkCount > 0 ? translate("counts.check", { count: checkCount, value: inlineCount(checkCount) }) : false,
-    reportCount > 0 ? translate("counts.externalReport", { count: reportCount, value: inlineCount(reportCount) }) : false,
-    manualSelections.length > 0 ? translate("counts.manualEvidenceItem", { count: manualSelections.length, value: inlineCount(manualSelections.length) }) : false,
-    prowlerEvidence.length > 0 ? translate("counts.prowlerResult", { count: prowlerEvidence.length, value: inlineCount(prowlerEvidence.length) }) : false,
-    documentVersions.length > 0 ? translate("counts.document", { count: documentVersions.length, value: inlineCount(documentVersions.length) }) : false,
-    pinnedControls.length > 0 ? translate("counts.control", { count: pinnedControls.length, value: inlineCount(pinnedControls.length) }) : false,
-  ].filter((item): item is string => Boolean(item));
-
-  const scopeCount = engagement.scopeEntries?.length ?? 0;
-  const assuranceChangeCount = engagement.assuranceChanges?.length ?? 0;
-  const governanceParts = [
-    pinnedPolicies.length > 0 ? translate("counts.policy", { count: pinnedPolicies.length, value: inlineCount(pinnedPolicies.length) }) : false,
-    pinnedPolicyRosters.length > 0 ? translate("counts.policyRoster", { count: pinnedPolicyRosters.length, value: inlineCount(pinnedPolicyRosters.length) }) : false,
-    detail.risks && detail.risks.length > 0 ? translate("counts.risk", { count: detail.risks.length, value: inlineCount(detail.risks.length) }) : false,
-    detail.vendorIds && detail.vendorIds.length > 0 ? translate("counts.vendor", { count: detail.vendorIds.length, value: inlineCount(detail.vendorIds.length) }) : false,
-    govRecordCount > 0 ? translate("counts.governanceRecord", { count: govRecordCount, value: inlineCount(govRecordCount) }) : false,
-    scopeCount > 0 ? translate("counts.scopeEntry", { count: scopeCount, value: inlineCount(scopeCount) }) : false,
-    assuranceChangeCount > 0 ? translate("counts.assuranceChange", { count: assuranceChangeCount, value: inlineCount(assuranceChangeCount) }) : false,
-    selectedIsoSoa ? auditT("iso27001SoA") : false,
-    selectedRiskSnapshots.length > 0 ? translate("counts.riskSnapshot", { count: selectedRiskSnapshots.length, value: inlineCount(selectedRiskSnapshots.length) }) : false,
-    pinnedStatement ? auditT("applicabilityStatement") : false,
-    canReadPinned && detail.githubWindowSample ? auditT("githubCollectionWindow") : false,
-  ].filter((item): item is string => Boolean(item));
-
-  const includedRecordParts = [...selectedEvidenceParts, ...governanceParts];
   const accessEnded = !locked && engagement.state === "access_ended";
   const accessScheduled = !locked && engagement.state === "access_scheduled";
   const reviewOpen = !draft && !locked && !accessEnded && !accessScheduled;
@@ -2016,16 +1980,8 @@ export function EngagementDetailSheet({
 
         {isOverview && (
           <Region title={auditT("overview")} headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
+            {/* The team and the included records are counted once, on their own sections' tabs. */}
             <Facts placement="page" aria-label={auditT("engagementStatusSummary")}>
-              <MetadataListItem label={auditT("auditTeam")}>
-                <InlineFacts tone="body" items={teamSummaryItems} />
-              </MetadataListItem>
-              <MetadataListItem label={auditT("includedRecords")}>
-                <InlineFacts
-                  tone="body"
-                  items={includedRecordParts.length > 0 ? includedRecordParts : [auditT("noneSelectedYet")]}
-                />
-              </MetadataListItem>
               <MetadataListItem label={auditT("auditOpinion")}>
                 <Text>{opinionFact()}</Text>
               </MetadataListItem>
