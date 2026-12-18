@@ -431,6 +431,21 @@
     "exportCSV": "Exportar CSV",
     "peopleViews": "Visualizações de Pessoas"
   },
+  "catalogue": {
+    "title": "Treinamentos integrados",
+    "review": "Revisar treinamento",
+    "choose": "Escolha um tema para continuar.",
+    "language": "Idioma da lição",
+    "en": "Inglês",
+    "tr": "Turco",
+    "topic": "Tema",
+    "required": "Informe o texto da lição.",
+    "lesson": "Lição",
+    "hint": "Você pode adaptar o texto antes de atribuí-lo.",
+    "text": "Texto",
+    "textHint": "As pessoas leem a lição diretamente em Meu trabalho.",
+    "complete": "Leia a lição e reflita sobre o exemplo antes de marcar o treinamento como concluído."
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "O arquivo está vazio.",

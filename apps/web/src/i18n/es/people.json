@@ -431,6 +431,21 @@
     "exportCSV": "Exportar CSV",
     "peopleViews": "Vistas de Personas"
   },
+  "catalogue": {
+    "title": "Formaciones integradas",
+    "review": "Revisar la formación",
+    "choose": "Elija un tema para continuar.",
+    "language": "Idioma de la lección",
+    "en": "Inglés",
+    "tr": "Turco",
+    "topic": "Tema",
+    "required": "Introduzca el texto de la lección.",
+    "lesson": "Lección",
+    "hint": "Puede adaptar el texto antes de asignarlo.",
+    "text": "Texto",
+    "textHint": "Las personas leen la lección directamente en «Mi trabajo».",
+    "complete": "Lea la lección y reflexione sobre el ejemplo antes de marcar la formación como completada."
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "El archivo está vacío.",

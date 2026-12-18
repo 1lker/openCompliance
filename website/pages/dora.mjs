@@ -56,6 +56,6 @@ export default guide({
   related: [
     ["/nis2", "NIS2", "Cybersecurity duties for other critical sectors."],
     ["/iso-27001", "ISO 27001", "A common base for the ICT risk management framework."],
-    ["/frameworks", "All frameworks", "29 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", "30 framework packs ready to activate."],
   ],
 });

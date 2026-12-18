@@ -287,7 +287,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 33] = [
+const SHIPPED: [(&str, &str); 34] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("aicpa-soc2-availability-2017.json"),
     shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
@@ -321,6 +321,7 @@ const SHIPPED: [(&str, &str); 33] = [
     shipped_pack!("21-cfr-part-11-2026.json"),
     shipped_pack!("ferpa-2026.json"),
     shipped_pack!("fr-hds-2.0.json"),
+    shipped_pack!("iso-22301-2019.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -586,6 +587,12 @@ mod tests {
                     "2.0",
                     "021b3d3281e1a76ff710b05770542bdf2cc857dfecae5bd9e634309b21acd012",
                     31
+                ),
+                (
+                    "iso-22301",
+                    "2019",
+                    "c15f14d129d7c36f6253860bb7b73acec02d36ce0811ea70451b3fb9f36a0d25",
+                    36
                 ),
             ]
         );

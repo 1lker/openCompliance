@@ -431,6 +431,21 @@
     "exportCSV": "Exporter en CSV",
     "peopleViews": "Vues de l’annuaire"
   },
+  "catalogue": {
+    "title": "Formations intégrées",
+    "review": "Examiner la formation",
+    "choose": "Choisissez un sujet pour continuer.",
+    "language": "Langue de la leçon",
+    "en": "Anglais",
+    "tr": "Turc",
+    "topic": "Sujet",
+    "required": "Saisissez le texte de la leçon.",
+    "lesson": "Leçon",
+    "hint": "Vous pouvez adapter le texte avant de l’attribuer.",
+    "text": "Texte",
+    "textHint": "Les personnes lisent la leçon directement dans « Mon travail ».",
+    "complete": "Lisez la leçon et réfléchissez à l’exemple avant de marquer la formation comme terminée."
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "Ce fichier est vide.",

@@ -81489,6 +81489,33 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "controlId",
+            "in": "query",
+            "description": "The control of kind=evidence, and of one control's kind=evidence-requests",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "For kind=tasks: mine (default), everyone or no_owner",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "For kind=tasks: one due date group, to continue it with after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -136704,7 +136731,7 @@
           },
           {
             "type": "object",
-            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive,\nthe VDA ISA workbook or the ISO/IEC 42001:2023 English EPUB.",
+            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive,\nthe VDA ISA workbook, the CIS Controls workbook or the ISO/IEC 42001:2023 English EPUB.",
             "required": [
               "publisher",
               "content",
@@ -167666,6 +167693,7 @@
         "description": "Whose file an import reads.",
         "enum": [
           "bsi_c5",
+          "cis_controls",
           "vda_isa",
           "iso_iec_42001"
         ]

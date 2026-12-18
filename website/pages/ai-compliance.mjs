@@ -89,6 +89,6 @@ export default guide({
   related: [
     ["/gdpr", "GDPR", "Personal data in training and inference."],
     ["/iso-27001", "ISO 27001", "The management system ISO/IEC 42001 builds on."],
-    ["/frameworks", "All frameworks", "29 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", "30 framework packs ready to activate."],
   ],
 });
