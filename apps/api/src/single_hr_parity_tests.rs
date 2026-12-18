@@ -500,6 +500,12 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
         })
         .unwrap(),
     );
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            "user/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "bob@northwind.example",
+        )]));
     assert_persisted_origin_main_parity(
         "azure-devops single-HR complete",
         &ws_complete,

@@ -637,12 +637,21 @@ pub(crate) fn repo_coverage_judged(
                 selected_count = selected_count.saturating_add(1);
                 if !repo.accessible {
                     details.missing_selected.push(repo.full_name());
+                    details
+                        .failures
+                        .push((repo.repository_id.clone(), repo.full_name()));
                 } else {
                     if repo.is_disabled == Some(true) {
                         details.disabled_selected.push(repo.full_name());
+                        details
+                            .failures
+                            .push((repo.repository_id.clone(), repo.full_name()));
                     }
                     if repo.is_in_maintenance == Some(true) {
                         details.in_maintenance_selected.push(repo.full_name());
+                        details
+                            .failures
+                            .push((repo.repository_id.clone(), repo.full_name()));
                     }
                     if repo.effective_production_branch().is_none() {
                         details.no_production_branch.push(repo.full_name());
@@ -657,6 +666,9 @@ pub(crate) fn repo_coverage_judged(
             None => {
                 if repo.accessible {
                     details.undecided.push(repo.full_name());
+                    details
+                        .failures
+                        .push((repo.repository_id.clone(), repo.full_name()));
                 }
             }
         }
