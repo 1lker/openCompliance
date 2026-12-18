@@ -2527,6 +2527,17 @@
     "ownershipAndSchedule": "Ownership and schedule",
     "checks": "Checks"
   },
+  "areas": {
+    "title": "Areas in the menu",
+    "hint": "Every area is in the menu. Hide the ones this workspace does not use.",
+    "hidden": "Hidden: {{areas}}",
+    "edit": "Choose areas",
+    "save": "Save areas",
+    "saved": "Areas in the menu saved",
+    "failed": "Could not save the areas. Try again.",
+    "listLabel": "Areas this workspace uses",
+    "listHint": "An area you untick leaves the menu for every member. Its pages and records stay, and you can bring it back here."
+  },
   "branding": {
     "title": "Workspace branding",
     "hint": "Set the product name and accent for this workspace.",

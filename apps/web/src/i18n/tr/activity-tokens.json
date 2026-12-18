@@ -528,6 +528,7 @@
     "vulnerability_updated": "Güvenlik açığı güncellendi",
     "work_marked_not_relevant": "İlgisiz olarak işaretlendi",
     "workspace_brand_changed": "Çalışma alanının marka ayarları değiştirildi",
+    "workspace_areas_changed": "Menüdeki alanlar değiştirildi",
     "workspace_logo_changed": "Çalışma alanının logosu değiştirildi",
     "member_name_changed": "Üye kendi adını değiştirdi",
     "workspace_name_changed": "Çalışma alanının adı değiştirildi",

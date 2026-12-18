@@ -21,6 +21,7 @@ import { useActionToast } from "../ui/feedback";
 import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
 import RolesSection from "./RolesSection";
+import { WorkspaceAreasRow } from "./WorkspaceAreasRow";
 import { WorkspaceBrandRow } from "./WorkspaceBrandRow";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
@@ -171,6 +172,9 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {showsBrand && (canRename || brand?.website) && websiteRow}
           {showsBrand && (canRename || brand?.logo) && logoRow}
           {showsBrand && canRename && brand && <WorkspaceBrandRow access={access} brand={brand} />}
+          {showsBrand && meets(access, "workspace_administration:workspace") && brand && (
+            <WorkspaceAreasRow access={access} brand={brand} />
+          )}
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
           <SettingRow label={t("settings.signIn")} description={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}

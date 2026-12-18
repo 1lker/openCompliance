@@ -11,6 +11,8 @@ export type WorkspaceBrand = {
   brandAccent?: string;
   website: string | null;
   logo: { mediaType: string; updatedAt: string } | null;
+  /** The areas this workspace does not use: they leave the navigation, and their pages and records stay. */
+  hiddenAreas: readonly string[];
 };
 
 /** The logo types the server keeps; it decides from the file's leading bytes, so this only guides the picker. */
@@ -20,7 +22,10 @@ export const LOGO_MAX_BYTES = 256 * 1024;
 
 function decodeBrand(value: unknown): WorkspaceBrand {
   if (!isRecord(value)) throw new Error("Invalid workspace brand");
-  const { website, logo, productName, brandAccent } = value;
+  const { website, logo, productName, brandAccent, hiddenAreas } = value;
+  if (hiddenAreas !== undefined && !(Array.isArray(hiddenAreas) && hiddenAreas.every((area) => typeof area === "string"))) {
+    throw new Error("Invalid workspace areas");
+  }
   if ((productName !== undefined && typeof productName !== "string")
     || (brandAccent !== undefined && typeof brandAccent !== "string")) throw new Error("Invalid workspace branding");
   if (website !== null && typeof website !== "string") throw new Error("Invalid workspace website");
@@ -29,6 +34,7 @@ function decodeBrand(value: unknown): WorkspaceBrand {
   }
   return {
     website,
+    hiddenAreas: (hiddenAreas as string[] | undefined) ?? [],
     ...(productName && { productName }),
     ...(brandAccent && { brandAccent }),
     logo: logo === null ? null : { mediaType: logo.mediaType as string, updatedAt: logo.updatedAt as string },
@@ -60,6 +66,16 @@ export async function saveWorkspaceBrand(access: WorkspaceAccess, productName: s
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ productName: productName.trim(), brandAccent }),
+    signal: withRequestTimeout(),
+  }), access);
+}
+
+/** Saves the areas the workspace leaves out of its navigation; an empty list shows every area. */
+export async function saveWorkspaceAreas(access: WorkspaceAccess, hidden: readonly string[]) {
+  return savedBrand(await send("/api/workspace/areas", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hidden }),
     signal: withRequestTimeout(),
   }), access);
 }

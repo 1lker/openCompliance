@@ -2758,10 +2758,17 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({"productName":"Northwind","brandAccent":"teal"}),
         event: Some("workspace_brand_changed"),
     };
+    let areas = Writer {
+        name: "set workspace areas",
+        method: Method::PUT,
+        path: "/api/workspace/areas",
+        body: |_, _| json!({"hidden":["incidents","privacy"]}),
+        event: Some("workspace_areas_changed"),
+    };
     for writer in writers()
         .into_iter()
         .chain(template_writers())
-        .chain([branding])
+        .chain([branding, areas])
     {
         // Every writer starts from a signed-in operator in preview mode, the old mode.
         crate::oidc_store::activate_policy(&pool, None, true)

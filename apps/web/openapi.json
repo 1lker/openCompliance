@@ -90641,6 +90641,87 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/areas": {
+      "put": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "setWorkspaceAreas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceAreas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The areas left out of the navigation saved. Their pages and records stay. Saving the list the workspace already has changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The list names an area that cannot be hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators choose the areas, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The areas could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/brand": {
       "get": {
         "tags": [
@@ -198625,14 +198706,40 @@
           "needs_update"
         ]
       },
+      "WorkspaceAreas": {
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas to leave out of the navigation; an empty list shows every area."
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkspaceBrand": {
         "type": "object",
+        "required": [
+          "hiddenAreas"
+        ],
         "properties": {
           "brandAccent": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "hiddenAreas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas this workspace does not use. They are left out of the navigation only: their\npages still open by address and their records are kept."
           },
           "logo": {
             "oneOf": [

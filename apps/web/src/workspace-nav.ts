@@ -324,6 +324,30 @@ export const workflowNavGroups = [
   items: readonly ViewKey[];
 }[];
 
+/**
+ * The areas a workspace may leave out of its navigation (Settings, Workspace, "Areas in the menu"), in the rail's
+ * order; the server keeps the same list (`HIDEABLE_AREAS`). An area every program needs is not here. A hidden area
+ * only leaves the rail: its pages still open by address, and its records stay.
+ */
+export const HIDEABLE_AREAS = [
+  "vulnerabilities",
+  "people",
+  "risk-register",
+  "governance",
+  "vendors",
+  "incidents",
+  "changes",
+  "access-reviews",
+  "internal-audits",
+  "privacy",
+  "trust-center",
+] as const satisfies readonly ViewKey[];
+
+/** The name an area carries in the rail. */
+export function areaLabel(key: (typeof HIDEABLE_AREAS)[number]): string {
+  return key === "internal-audits" ? t("nav.correctiveActions") : views[key].label;
+}
+
 /** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
@@ -480,6 +504,8 @@ export type ResolveWorkflowNavOptions = {
   privacyActive?: boolean;
   /** True when the workspace has at least one data subject request or processing activity. */
   hasPrivacyRecords?: boolean;
+  /** The areas the workspace chose not to use; the one being viewed stays in the rail. */
+  hiddenAreas?: readonly string[];
 };
 
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
@@ -521,6 +547,7 @@ export function resolveWorkflowNavGroups(
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
+        if (selectedKey !== itemKey && options?.hiddenAreas?.includes(itemKey)) continue;
         let href: string = views[itemKey].href;
         if (itemKey === "privacy") {
           if (!showPrivacy) continue;

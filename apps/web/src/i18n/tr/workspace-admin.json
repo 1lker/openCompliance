@@ -2527,6 +2527,17 @@
     "ownershipAndSchedule": "Sahiplik ve takvim",
     "checks": "Doğrulamalar"
   },
+  "areas": {
+    "title": "Menüdeki alanlar",
+    "hint": "Tüm alanlar menüde. Bu çalışma alanının kullanmadıklarını gizleyin.",
+    "hidden": "Gizli: {{areas}}",
+    "edit": "Alanları seç",
+    "save": "Alanları kaydet",
+    "saved": "Menüdeki alanlar kaydedildi",
+    "failed": "Alanlar kaydedilemedi. Yeniden deneyin.",
+    "listLabel": "Bu çalışma alanının kullandığı alanlar",
+    "listHint": "İşaretini kaldırdığınız alan tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur, buradan geri getirebilirsiniz."
+  },
   "branding": {
     "title": "Çalışma alanı markası",
     "hint": "Bu çalışma alanının ürün adını ve vurgu rengini belirleyin.",
