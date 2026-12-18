@@ -31,7 +31,7 @@ use super::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -2533,6 +2533,68 @@ fn error_observations(
     facts
 }
 
+fn resource(kind: &str, id: &str) -> Option<FailingResource> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return None;
+    }
+    Some(FailingResource::new(format!("{kind}/{id}"), id))
+}
+
+fn failed_projects(
+    inputs: &Inputs,
+    assessment: &MonitoredAssessment,
+) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.stale_scan != 0
+        || assessment.not_decided != 0
+        || !refused_scms_missing_from(inputs, assessment.scope_source).is_empty()
+    {
+        return None;
+    }
+    let mut targets = BTreeSet::new();
+    for repo in &assessment.repositories {
+        if repo.outcome == Outcome::Failed {
+            // A missing target or a repository without projects has no project ID to accept.
+            if repo.inactive_projects == 0 {
+                return None;
+            }
+            targets.extend(repo.target_ids.iter().map(String::as_str));
+        }
+    }
+    inputs
+        .projects
+        .iter()
+        .filter(|project| {
+            project
+                .target_id
+                .as_deref()
+                .is_some_and(|id| targets.contains(id))
+        })
+        .map(|project| resource("project", &project.id))
+        .collect()
+}
+
+fn overdue_issues(inputs: &Inputs, assessment: &SlaAssessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.monitored_recent_repositories != assessment.in_scope_repositories
+        || !refused_scms_missing_from(inputs, assessment.scope_source).is_empty()
+        || assessment
+            .open_findings
+            .iter()
+            .any(|finding| finding.deadline_days.is_none())
+    {
+        return None;
+    }
+    assessment
+        .open_findings
+        .iter()
+        .filter(|finding| finding.overdue)
+        .map(|finding| resource("issue", &finding.id))
+        .collect()
+}
+
 /// Builds the connector-contract [`CheckResult`] for `snyk.repositories-monitored@1` using a
 /// pre-evaluated compact judged payload so `store::write_run` never re-runs rule evaluation.
 pub(crate) fn monitored_result_with_judged(
@@ -2651,7 +2713,11 @@ pub(crate) fn monitored_result_with_judged(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    portable::fit_check(workspace, ordered.len(), keeping)
+    let result = portable::fit_check(workspace, ordered.len(), keeping);
+    portable::without_unfit_resources(
+        workspace,
+        result.with_failing_resources(failed_projects(inputs, assessment)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `snyk.repositories-monitored@1`, trimming
@@ -2862,7 +2928,11 @@ pub(crate) fn sla_result_with_judged(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    portable::fit_check(workspace, item_observations.len(), keeping)
+    let result = portable::fit_check(workspace, item_observations.len(), keeping);
+    portable::without_unfit_resources(
+        workspace,
+        result.with_failing_resources(overdue_issues(inputs, assessment)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `snyk.critical-high-within-sla@1`, trimming
