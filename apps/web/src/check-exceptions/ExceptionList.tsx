@@ -110,7 +110,9 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
   }, [failure, onAccessChange]);
 
   const facts = counts ? countFacts(scope, counts) : [];
+  // The Open and Closed tabs sit at the end of the Evidence sections row, as the other Evidence tabs' filters do.
   const toolbar = (
+    <EvidenceSections current="exceptions" end={(
     <ViewTabs
       label={t("exceptions.status")}
       level="secondary"
@@ -124,10 +126,11 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
       )}
       end={facts.length > 0 ? <InlineFacts items={facts} /> : undefined}
     />
+    )} />
   );
 
   return (
-    <Page type="register" tabs={<EvidenceSections current="exceptions" />} toolbar={toolbar}>
+    <Page type="register" toolbar={toolbar}>
       <ContentStack>
         {query.isPending ? (
           <PageSkeleton kind="register" label={t("exceptions.loadingList")} />
