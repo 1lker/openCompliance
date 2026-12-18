@@ -660,6 +660,11 @@
     "dueHelp": "Work due within this many days is listed in digests. Empty lists overdue work only."
   },
   "inbox": {
+    "selectNotification": "Select a notification to read it here.",
+    "unavailable": "This notification is no longer available.",
+    "resizePane": "Resize notification pane",
+    "openRecord": "Open record",
+    "viewFailedChecks": "View failed checks",
     "searchLoaded": "Search loaded notifications",
     "trustQuestionnaire": "New security questionnaire from the Trust Center",
     "new": "New",
