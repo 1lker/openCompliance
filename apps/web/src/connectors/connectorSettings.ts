@@ -16,6 +16,8 @@ export type ConnectorSettingField = {
   hint: string;
   secret: boolean;
   optional: boolean;
+  /** One of the form's alternatives: one of them is needed, so none is optional by itself. */
+  alternative: boolean;
   source: ConnectorSettingSource;
   value?: string;
 };
@@ -109,6 +111,7 @@ function isField(value: unknown): value is ConnectorSettingField {
     && typeof value.hint === "string"
     && typeof value.secret === "boolean"
     && typeof value.optional === "boolean"
+    && typeof value.alternative === "boolean"
     && typeof value.source === "string" && SOURCES.has(value.source)
     && (value.value === undefined || (typeof value.value === "string" && !value.secret));
 }

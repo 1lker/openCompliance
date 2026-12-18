@@ -53,7 +53,7 @@
   "vercel": {
     "teamId": "Dans Vercel, ouvrez Settings > General de l'équipe et copiez Team ID (team_…).",
     "member": "Sous Settings > Members, ajoutez un membre dédié avec le rôle Viewer (Pro Viewer sur Pro) et la connexion en deux étapes.",
-    "createToken": "Connecté en tant que ce membre, créez un jeton sous Account Settings > Tokens, limité à votre équipe, avec une expiration.",
+    "createToken": "Connecté en tant que ce membre, créez un jeton sous Account Settings > Tokens, limité à votre équipe, avec une expiration. Dans Scope, choisissez l’équipe et All Projects, pas un seul projet : un jeton de projet ne peut lire ni les membres, ni les certificats, ni les réglages de l’équipe.",
     "openTokens": "Ouvrir les jetons",
     "connect": "Choisissez Connect Vercel, saisissez l'ID d'équipe et le jeton, puis enregistrez."
   },

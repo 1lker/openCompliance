@@ -828,6 +828,7 @@
     "secretChanged": "Het versleutelingsgeheim van de server is sinds het opslaan gewijzigd. Voer de sleutel opnieuw in.",
     "keysAreEncryptedOnTheServerAnd": "De server versleutelt de sleutels en toont ze daarna nooit meer.",
     "enterThe": "Voer {{name}} in.",
+    "fillInOneOf": "Een van deze is nodig: {{names}}.",
     "turnOff": "Uitschakelen",
     "enterEachRepositoryAsOwnerNameOne": "Voer elke repository in als owner/name, één per regel.",
     "enterAFileNameOrPathInside": "Voer een bestandsnaam of pad binnen de map voor connectorgeheimen in.",

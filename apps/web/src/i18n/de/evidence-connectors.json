@@ -828,6 +828,7 @@
     "secretChanged": "Das Verschlüsselungsgeheimnis des Servers hat sich seit dem Speichern geändert. Geben Sie den Schlüssel erneut ein.",
     "keysAreEncryptedOnTheServerAnd": "Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
     "enterThe": "Füllen Sie das Feld „{{name}}“ aus.",
+    "fillInOneOf": "Eines davon wird benötigt: {{names}}.",
     "turnOff": "Deaktivieren",
     "enterEachRepositoryAsOwnerNameOne": "Geben Sie pro Zeile ein Repository im Format owner/name an.",
     "enterAFileNameOrPathInside": "Geben Sie einen Dateinamen oder Pfad innerhalb des Verzeichnisses für Konnektorgeheimnisse ein.",

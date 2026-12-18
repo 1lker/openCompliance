@@ -15,6 +15,9 @@ pub struct Field {
     pub secret: bool,
     /// The connector starts without it.
     pub optional: bool,
+    /// One of the form's alternatives: the connector needs one of them (an API key or an OAuth
+    /// app, a client secret or a certificate), so none is optional by itself.
+    pub alternative: bool,
     /// One line under the field: the shape of the value or where to find it.
     pub hint: &'static str,
 }
@@ -36,6 +39,7 @@ const fn text(key: &'static str, label: &'static str, hint: &'static str) -> Fie
         label,
         secret: false,
         optional: false,
+        alternative: false,
         hint,
     }
 }
@@ -46,6 +50,7 @@ const fn optional(key: &'static str, label: &'static str, hint: &'static str) ->
         label,
         secret: false,
         optional: true,
+        alternative: false,
         hint,
     }
 }
@@ -56,6 +61,7 @@ const fn secret(key: &'static str, label: &'static str, hint: &'static str) -> F
         label,
         secret: true,
         optional: false,
+        alternative: false,
         hint,
     }
 }
@@ -66,6 +72,19 @@ const fn optional_secret(key: &'static str, label: &'static str, hint: &'static 
         label,
         secret: true,
         optional: true,
+        alternative: false,
+        hint,
+    }
+}
+
+/// A secret that is one of the form's alternatives.
+const fn either_secret(key: &'static str, label: &'static str, hint: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        secret: true,
+        optional: true,
+        alternative: true,
         hint,
     }
 }
@@ -167,12 +186,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "Application (client) ID, on the app registration's Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
                 "Client secret",
                 "A client secret's Value, from Certificates & secrets. Or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key, instead of a secret"
@@ -211,17 +230,17 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "With a client secret or certificate"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE",
                 "Client secret",
                 "From the app registration's Certificates & secrets page in Microsoft Entra"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
                 "Personal access token",
                 "From User settings > Personal access tokens; read-only, one organization; instead of an app"
@@ -238,12 +257,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Company subdomain",
                 "The part before .bamboohr.com"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
                 "API key",
                 "From the account menu > API Keys of a view-only user; or an access token below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
                 "OAuth access token",
                 "A Bearer token from your BambooHR OAuth app, instead of an API key"
@@ -642,7 +661,7 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Organization",
                 "The part after linear.app/ in your Linear address"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
                 "API key",
                 "From Settings > Account > Security & Access in Linear, created with Read only; or an OAuth access token with the read scope"
@@ -652,7 +671,7 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OAuth client ID",
                 "Only for a Linear OAuth app, with its client secret; leave empty when you use an API key"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
                 "OAuth client secret",
                 "Of a Linear OAuth app with Client credentials turned on and the read scope only"
@@ -674,12 +693,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "The Application (client) ID on the same Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
                 "Client secret",
                 "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
@@ -701,12 +720,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "The Application (client) ID on the same Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
                 "Client secret",
                 "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
@@ -728,12 +747,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "The Application (client) ID on the same Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
                 "Client secret",
                 "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
@@ -816,7 +835,7 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Region",
                 "us, or eu if your PagerDuty address ends in .eu.pagerduty.com"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
                 "Read-only API key",
                 "From Integrations > API Access Keys, read-only; or an OAuth app below"
@@ -831,7 +850,7 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OAuth client ID",
                 "Of a private OAuth app, from Integrations > App Registration in PagerDuty"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
                 "OAuth client secret",
                 "Shown when that app's OAuth credentials are created"
@@ -941,12 +960,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "App client ID",
                 "From the app's Basic Information > App Credentials, with a client secret; or a token below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
                 "App client secret",
                 "Needs an HTTPS address"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
                 "User OAuth token",
                 "From the app's Install App page; starts with xoxp-"

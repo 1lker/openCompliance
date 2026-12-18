@@ -133,9 +133,22 @@ function changesOf(fields: readonly ConnectorSettingField[], draft: Draft, remov
   return changes;
 }
 
-/** The required fields still empty after this submit. */
-function missingOf(fields: readonly ConnectorSettingField[], draft: Draft): ConnectorSettingField[] {
-  return fields.filter((field) => !field.optional && field.source === "unset" && (draft[field.key] ?? "").trim() === "");
+/** Whether the form holds a value for the field after this submit: one entered now, or a saved one that is not being removed. */
+function isFilled(field: ConnectorSettingField, draft: Draft, removed: ReadonlySet<string>): boolean {
+  if ((draft[field.key] ?? "").trim() !== "") return true;
+  return field.source !== "unset" && !(removed.has(field.key) && isRemovable(field));
+}
+
+/**
+ * The fields still empty after this submit: each required one, and every alternative when none of them is filled
+ * (an API key or an OAuth app, a client secret or a certificate: the connector needs one).
+ */
+function missingOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
+  const alternatives = fields.filter((field) => field.alternative);
+  const needsAlternative = alternatives.length > 0 && !alternatives.some((field) => isFilled(field, draft, removed));
+  return fields.filter((field) => field.alternative
+    ? needsAlternative
+    : !field.optional && field.source === "unset" && (draft[field.key] ?? "").trim() === "");
 }
 
 /**
@@ -225,7 +238,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
 
   function submit() {
     setSubmitted(true);
-    if (save.isPending || missingOf(current.fields, draft).length > 0) return;
+    if (save.isPending || missingOf(current.fields, draft, removed).length > 0) return;
     const changes = changesOf(current.fields, draft, removed);
     if (changes.length === 0) {
       setIsOpen(false);
@@ -256,7 +269,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   }
 
   const isDirty = isOpen && changesOf(current.fields, draft, removed).length > 0;
-  const missing = new Set(submitted ? missingOf(current.fields, draft).map((field) => field.key) : []);
+  const missing = new Set(submitted ? missingOf(current.fields, draft, removed).map((field) => field.key) : []);
 
   const problems = (
     <>
@@ -277,6 +290,10 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
         />
       )}
     </>
+  );
+
+  const alternativeNames = new Intl.ListFormat(i18n.language, { type: "disjunction" }).format(
+    current.fields.filter((field) => field.alternative).map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
   );
 
   const drawer = (
@@ -308,9 +325,12 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
             description: fieldDescription(field, name, isRemoved),
             value: isRemoved ? "" : draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
-            isOptional: field.optional || (field.secret && field.source === "app"),
+            // One of the alternatives is needed, so none of them reads "Optional".
+            isOptional: (field.optional && !field.alternative) || (field.secret && field.source === "app"),
             isDisabled: save.isPending || field.source === "environment" || isRemoved,
-            status: missing.has(field.key) ? { type: "error" as const, message: t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) } : undefined,
+            status: missing.has(field.key)
+              ? { type: "error" as const, message: field.alternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) }
+              : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
           const removal = isRemovable(field) && (

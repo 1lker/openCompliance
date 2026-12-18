@@ -839,6 +839,7 @@
     "secretChanged": "El secreto de cifrado del servidor cambió desde que se guardó la clave. Vuelva a introducirla.",
     "keysAreEncryptedOnTheServerAnd": "Las claves se cifran en el servidor y no se vuelven a mostrar.",
     "enterThe": "Complete el campo «{{name}}».",
+    "fillInOneOf": "Se necesita uno de estos: {{names}}.",
     "turnOff": "Desactivar",
     "enterEachRepositoryAsOwnerNameOne": "Introduzca un repositorio por línea con el formato owner/name.",
     "enterAFileNameOrPathInside": "Introduzca un nombre de archivo o una ruta dentro del directorio de secretos de conectores.",

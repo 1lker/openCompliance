@@ -839,6 +839,7 @@
     "secretChanged": "O segredo de criptografia do servidor mudou desde que a chave foi salva. Informe a chave novamente.",
     "keysAreEncryptedOnTheServerAnd": "O servidor criptografa as chaves e não volta a exibi-las.",
     "enterThe": "Preencha o campo “{{name}}”.",
+    "fillInOneOf": "Um destes é necessário: {{names}}.",
     "turnOff": "Desativar",
     "enterEachRepositoryAsOwnerNameOne": "Informe os repositórios no formato owner/name, um por linha.",
     "enterAFileNameOrPathInside": "Informe um nome de arquivo ou caminho dentro do diretório de segredos dos conectores.",

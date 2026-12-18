@@ -839,6 +839,7 @@
     "secretChanged": "Le secret de chiffrement du serveur a changé depuis l’enregistrement de la clé. Saisissez-la à nouveau.",
     "keysAreEncryptedOnTheServerAnd": "Les clés sont chiffrées sur le serveur et ne seront plus affichées.",
     "enterThe": "Renseignez le champ {{name}}.",
+    "fillInOneOf": "L’un de ces champs est nécessaire : {{names}}.",
     "turnOff": "Désactiver",
     "enterEachRepositoryAsOwnerNameOne": "Saisissez un dépôt par ligne au format owner/name.",
     "enterAFileNameOrPathInside": "Saisissez un nom de fichier ou un chemin dans le répertoire des secrets des connecteurs.",

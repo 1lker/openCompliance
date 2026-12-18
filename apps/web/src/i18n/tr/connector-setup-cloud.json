@@ -53,7 +53,7 @@
   "vercel": {
     "teamId": "Vercel'de ekibin Settings > General sayfasını açın ve Team ID'yi (team_…) kopyalayın.",
     "member": "Settings > Members altında Viewer rolüyle (Pro'da Pro Viewer) ve iki adımlı girişi açık ayrı bir üye ekleyin.",
-    "createToken": "O üye olarak oturum açıp Account Settings > Tokens altında ekibinizle sınırlı, bitiş tarihli bir belirteç oluşturun.",
+    "createToken": "O üye olarak oturum açıp Account Settings > Tokens altında ekibinizle sınırlı, bitiş tarihli bir belirteç oluşturun. Scope'ta ekibi ve All Projects'i seçin, tek bir projeyi değil: proje belirteci üyeleri, sertifikaları ve ekip ayarlarını okuyamaz.",
     "openTokens": "Belirteçleri aç",
     "connect": "Connect Vercel'i seçin, ekip kimliğini ve belirteci girip kaydedin."
   },

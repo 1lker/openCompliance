@@ -839,6 +839,7 @@
     "secretChanged": "Anahtar kaydedildikten sonra sunucunun şifreleme anahtarı değişti. Anahtarı tekrar girin.",
     "keysAreEncryptedOnTheServerAnd": "Anahtarlar sunucuda şifrelenir ve bir daha gösterilmez.",
     "enterThe": "{{name}} alanını doldurun.",
+    "fillInOneOf": "Bunlardan biri gerekli: {{names}}.",
     "turnOff": "Devre dışı bırak",
     "enterEachRepositoryAsOwnerNameOne": "Her kod deposunu ayrı bir satıra sahip/ad biçiminde girin.",
     "enterAFileNameOrPathInside": "Entegrasyon gizli bilgileri dizinindeki bir dosyanın adını veya yolunu girin.",

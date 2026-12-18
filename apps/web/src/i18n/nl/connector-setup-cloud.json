@@ -53,7 +53,7 @@
   "vercel": {
     "teamId": "Open in Vercel de Settings > General van het team en kopieer Team ID (team_…).",
     "member": "Voeg onder Settings > Members een apart lid toe met de rol Viewer (Pro Viewer op Pro) en aanmelding in twee stappen.",
-    "createToken": "Maak, aangemeld als dat lid, onder Account Settings > Tokens een token voor uw team met een vervaldatum.",
+    "createToken": "Maak, aangemeld als dat lid, onder Account Settings > Tokens een token voor uw team met een vervaldatum. Kies bij Scope het team en All Projects, niet één project: een projecttoken kan geen leden, certificaten of teaminstellingen lezen.",
     "openTokens": "Tokens openen",
     "connect": "Kies Connect Vercel, vul de team-ID en het token in en sla op."
   },

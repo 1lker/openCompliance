@@ -839,6 +839,7 @@
     "secretChanged": "Il segreto di crittografia del server è cambiato dopo il salvataggio. Inserire di nuovo la chiave.",
     "keysAreEncryptedOnTheServerAnd": "Le chiavi vengono cifrate sul server e non vengono più mostrate.",
     "enterThe": "Compilare il campo «{{name}}».",
+    "fillInOneOf": "Ne serve uno: {{names}}.",
     "turnOff": "Disattiva",
     "enterEachRepositoryAsOwnerNameOne": "Inserire un repository per riga nel formato owner/name.",
     "enterAFileNameOrPathInside": "Inserire il nome o il percorso di un file nella directory dei segreti dei connettori.",

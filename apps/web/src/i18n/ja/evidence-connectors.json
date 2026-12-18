@@ -828,6 +828,7 @@
     "secretChanged": "保存後にサーバーの暗号化用シークレットが変更されました。キーを再入力してください。",
     "keysAreEncryptedOnTheServerAnd": "キーはサーバーで暗号化され、再表示されません。",
     "enterThe": "{{name}}を入力してください。",
+    "fillInOneOf": "次のいずれかが必要です: {{names}}。",
     "turnOff": "無効にする",
     "enterEachRepositoryAsOwnerNameOne": "各リポジトリを「owner/name」の形式で1行に1つずつ入力してください。",
     "enterAFileNameOrPathInside": "コネクタ用シークレットディレクトリ内のファイル名またはパスを入力してください。",

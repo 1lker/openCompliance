@@ -839,6 +839,7 @@
     "secretChanged": "The server's encryption secret changed since it was saved. Enter the key again.",
     "keysAreEncryptedOnTheServerAnd": "Keys are encrypted on the server and never shown again.",
     "enterThe": "Enter the {{name}}.",
+    "fillInOneOf": "One of these is needed: {{names}}.",
     "turnOff": "Turn off",
     "enterEachRepositoryAsOwnerNameOne": "Enter each repository as owner/name, one per line.",
     "enterAFileNameOrPathInside": "Enter a file name or path inside the connector secret directory.",

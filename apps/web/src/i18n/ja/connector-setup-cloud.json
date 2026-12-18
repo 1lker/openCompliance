@@ -53,7 +53,7 @@
   "vercel": {
     "teamId": "Vercel でチームの Settings > General を開き、Team ID(team_…)をコピーします。",
     "member": "Settings > Members で、Viewer ロール(Pro では Pro Viewer)と 2 段階サインインを持つ専用メンバーを追加します。",
-    "createToken": "そのメンバーでサインインし、Account Settings > Tokens でチームに限定した有効期限付きのトークンを作成します。",
+    "createToken": "そのメンバーでサインインし、Account Settings > Tokens でチームに限定した有効期限付きのトークンを作成します。Scope ではチームと All Projects を選び、1 つのプロジェクトは選びません。プロジェクトのトークンではメンバー、証明書、チーム設定を読み取れません。",
     "openTokens": "トークンを開く",
     "connect": "Connect Vercel を選び、チーム ID とトークンを入力して保存します。"
   },

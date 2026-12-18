@@ -1721,7 +1721,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/connectors/github/settings", {
     access: operator,
     provider: "github",
-    fields: [{ key: "OPEN_COMPLIANCE_GITHUB_APP_ID", label: "App ID", hint: "", secret: false, optional: false, source: "unset" }],
+    fields: [{ key: "OPEN_COMPLIANCE_GITHUB_APP_ID", label: "App ID", hint: "", secret: false, optional: false, alternative: false, source: "unset" }],
     turnedOff: false,
     canSaveSecrets: true,
     unreadable: [],
