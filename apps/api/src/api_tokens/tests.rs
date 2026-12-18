@@ -2278,6 +2278,27 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                     (
                         Method::POST,
                         format!("/api/trust-center/access-requests/{request}/link"),
+                        actor.clone(),
+                    ),
+                    (
+                        Method::POST,
+                        "/api/trust-center/documents".to_owned(),
+                        json!({
+                            "workspaceId": w, "memberId": manager,
+                            "requestId": "embedded-publish", "documentId": "1"
+                        }),
+                    ),
+                    (
+                        Method::PUT,
+                        format!("/api/trust-center/documents/{request}"),
+                        json!({
+                            "workspaceId": w, "memberId": manager,
+                            "publicTitle": "Updated title"
+                        }),
+                    ),
+                    (
+                        Method::POST,
+                        format!("/api/trust-center/documents/{request}/withdraw"),
                         actor,
                     ),
                     (
