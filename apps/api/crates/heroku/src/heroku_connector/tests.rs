@@ -364,6 +364,13 @@ async fn end_to_end_northwind_collection_passes_all_28_rules_and_redacts_every_s
     assert_eq!(resource.id, "app/app-prod-1");
     assert_eq!(resource.name, "renamed");
 
+    inputs.teams_error = Some(SourceError::PaginationGap);
+    let partial = evaluate_all(&inputs, now, now);
+    let result = find_rule(&partial, locks);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(result.failing_resources().is_empty());
+    inputs.teams_error = None;
+
     // Neither an unknown lock state nor an unsafe identifier may leave a selectable subset.
     for (locked, id) in [
         (None, "app-fir-1"),
@@ -378,6 +385,19 @@ async fn end_to_end_northwind_collection_passes_all_28_rules_and_redacts_every_s
         assert_eq!(result.outcome(), Outcome::Failed);
         assert!(result.failing_resources().is_empty());
     }
+
+    let apps = inputs.team_apps.get_mut("team-nw-1").unwrap();
+    let template = apps[0].clone();
+    *apps = (0..=crate::connector_contract::FAILING_RESOURCES_MAX)
+        .map(|index| super::client::TeamApp {
+            id: format!("app-{index}"),
+            ..template.clone()
+        })
+        .collect();
+    let oversized = evaluate_all(&inputs, now, now);
+    let result = find_rule(&oversized, locks);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(result.failing_resources().is_empty());
 }
 
 #[test]

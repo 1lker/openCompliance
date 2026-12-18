@@ -2223,6 +2223,7 @@ pub(crate) fn eval_enterprise_audit_trail_active(ctx: &EvalContext<'_>) -> Check
             continue;
         };
         let events_ok = inputs.enterprise_events.contains_key(&ent.id);
+        failures.incomplete |= !events_ok;
         let recent_valid = archives.iter().any(|archive| {
             let ym = (archive.year, archive.month);
             (ym == current_ym || ym == prev_ym)
@@ -2450,6 +2451,7 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
         };
         let missing_count = required_count.saturating_sub(present_count);
 
+        failures.incomplete |= pre_creation_months > 0;
         if missing_count > 0 {
             const SAMPLE_LIMIT: usize = 12;
             let mut missing_sample = Vec::new();
