@@ -37,13 +37,9 @@ const secretProblemTexts: Record<SecretProblem, string> = {
  * GitHub and Google Workspace pages):
  * - not connected: nobody set it up, or an operator disconnected it;
  * - not checked yet: its settings are present and no validation, consent or run has reached the source, so it is
-<<<<<<< HEAD
- *   not called connected and is listed under Finish connecting;
-=======
  *   not called connected and is listed under Finish connecting. The inventory lists a connector whose settings are
  *   saved and whose own page still asks for a step (choosing the account, app or repositories it reads) as not
  *   collecting: that is this state too, with the phrase that the step is on its page;
->>>>>>> origin/main
  * - connected and verified: the latest validation or run reached the source;
  * - needs attention: the latest attempt was refused, unreachable or partial, with the provider's reason category.
  */
