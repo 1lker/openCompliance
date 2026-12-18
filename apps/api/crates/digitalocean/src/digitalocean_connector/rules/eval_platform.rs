@@ -89,7 +89,7 @@ pub(super) fn database_trusted_sources_restricted(
         ));
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for db in &inputs.databases {
         if let Some(err) = db.firewall_error {
@@ -119,7 +119,7 @@ pub(super) fn database_trusted_sources_restricted(
         });
         let non_compliant = rules.is_empty() || wildcard;
         if non_compliant {
-            failing = failing.saturating_add(1);
+            failures.record("database", &db.id, &db.name);
         }
         observations.push(obs(
             format!("db-fw-{}", db.id),
@@ -143,6 +143,7 @@ pub(super) fn database_trusted_sources_restricted(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -153,7 +154,7 @@ pub(super) fn database_trusted_sources_restricted(
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} Managed Database cluster(s) for Trusted Sources; {failing} unrestricted.",
@@ -179,7 +180,7 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
         ));
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut undetermined = false;
 
     for db in &inputs.databases {
@@ -216,8 +217,9 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
         }
 
         if conn_ssl_fail || cache_ssl_fail {
-            failing = failing.saturating_add(1);
-        } else if conn_ssl_unknown || cache_ssl_unknown {
+            failures.record("database", &db.id, &db.name);
+        }
+        if conn_ssl_unknown || cache_ssl_unknown {
             undetermined = true;
         }
 
@@ -244,6 +246,8 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
         ));
     }
 
+    failures.incomplete |= undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if undetermined {
@@ -256,7 +260,7 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} Managed Database cluster(s) for TLS enforcement; {failing} non-compliant.",
@@ -314,13 +318,13 @@ pub(super) fn database_supported_version(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.databases.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!("eolWarningDays={warning_days} is out of representable range."),
             blocking_settings: Vec::new(),
         };
     };
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut undetermined = false;
 
     // End of Availability (EOA) removes a version from new cluster creation
@@ -371,7 +375,7 @@ pub(super) fn database_supported_version(
                 .is_some_and(|h| !h.trim().is_empty());
         let non_compliant = past_or_near_eol || unsupported_by_options || !has_maint;
         if non_compliant {
-            failing = failing.saturating_add(1);
+            failures.record("database", &db.id, &db.name);
         } else if version_unconfirmed {
             undetermined = true;
         }
@@ -446,6 +450,8 @@ pub(super) fn database_supported_version(
         ));
     }
 
+    failures.incomplete |= undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if undetermined {
@@ -458,7 +464,7 @@ pub(super) fn database_supported_version(
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} Managed Database cluster(s) for supported versions; {failing} non-compliant.",
@@ -506,7 +512,7 @@ pub(super) fn database_backups_present(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.databases.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxBackupAgeHours parameter is not configured.".to_owned(),
             blocking_settings: vec!["Maximum backup age"],
@@ -526,14 +532,14 @@ pub(super) fn database_backups_present(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.databases.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!("maxBackupAgeHours={max_hours} is out of representable range."),
             blocking_settings: Vec::new(),
         };
     };
     let newborn_window = TimeDelta::hours(24);
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut undetermined = false;
     let mut off_cluster_backup_evaluated = 0_usize;
 
@@ -589,7 +595,7 @@ pub(super) fn database_backups_present(
                     }
                 }
                 Some(p) if p.eq_ignore_ascii_case("off") => {
-                    failing = failing.saturating_add(1);
+                    failures.record("database", &db.id, &db.name);
                     observations.push(obs(
                         format!("db-bak-{}", db.id),
                         format!("Database {} ({})", db.name, db.engine),
@@ -654,7 +660,7 @@ pub(super) fn database_backups_present(
                         observed_at,
                     ));
                 } else {
-                    failing = failing.saturating_add(1);
+                    failures.record("database", &db.id, &db.name);
                     observations.push(obs(
                         format!("db-bak-{}", db.id),
                         format!("Database {} ({})", db.name, db.engine),
@@ -669,7 +675,7 @@ pub(super) fn database_backups_present(
                 let age_hours = age.num_hours().max(0);
                 let stale = age > limit;
                 if stale {
-                    failing = failing.saturating_add(1);
+                    failures.record("database", &db.id, &db.name);
                 }
                 observations.push(obs(
                     format!("db-bak-{}", db.id),
@@ -694,7 +700,7 @@ pub(super) fn database_backups_present(
         }
     }
 
-    if !is_v1 && failing == 0 && !undetermined && off_cluster_backup_evaluated == 0 {
+    if !is_v1 && failures.count == 0 && !undetermined && off_cluster_backup_evaluated == 0 {
         undetermined = true;
         if inputs.databases_error.is_none() {
             let detail = if inputs.databases.is_empty() {
@@ -714,6 +720,8 @@ pub(super) fn database_backups_present(
         }
     }
 
+    failures.incomplete |= undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if undetermined {
@@ -726,7 +734,7 @@ pub(super) fn database_backups_present(
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} Managed Database cluster(s) against {max_hours}h backup limit; {failing} non-compliant.",
@@ -793,7 +801,7 @@ pub(super) fn database_high_availability(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "No production Managed Database scope parameters configured.".to_owned(),
             blocking_settings: vec![
@@ -805,7 +813,7 @@ pub(super) fn database_high_availability(
     }
 
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut plan_gated = false;
     let mut undetermined = false;
 
@@ -839,7 +847,7 @@ pub(super) fn database_high_availability(
                 db.engine.trim().to_ascii_lowercase().as_str(),
                 "advanced_pg" | "advanced_mysql"
             ) {
-                failing = failing.saturating_add(1);
+                failures.record("database", &db.id, &db.name);
                 observations.push(obs(
                     format!("db-ha-{}", db.id),
                     format!("Database {} ({})", db.name, db.engine),
@@ -883,7 +891,7 @@ pub(super) fn database_high_availability(
                         observed_at,
                     ));
                 } else if advanced_edition {
-                    failing = failing.saturating_add(1);
+                    failures.record("database", &db.id, &db.name);
                     observations.push(obs(
                         format!("db-ha-{}", db.id),
                         format!("Database {} ({})", db.name, db.engine),
@@ -935,7 +943,7 @@ pub(super) fn database_high_availability(
                         observed_at,
                     ));
                 } else if advanced_edition {
-                    failing = failing.saturating_add(1);
+                    failures.record("database", &db.id, &db.name);
                     observations.push(obs(
                         format!("db-ha-{}", db.id),
                         format!("Database {} ({})", db.name, db.engine),
@@ -977,6 +985,8 @@ pub(super) fn database_high_availability(
         }
     }
 
+    failures.incomplete |= plan_gated || undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if plan_gated || undetermined {
@@ -989,7 +999,7 @@ pub(super) fn database_high_availability(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} production Managed Database cluster(s) for HA; {failing} failed."
@@ -1019,7 +1029,7 @@ pub(super) fn database_logsink_and_audit_logging(
         ));
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut undetermined = false;
 
     for db in &inputs.databases {
@@ -1125,7 +1135,7 @@ pub(super) fn database_logsink_and_audit_logging(
         }
 
         if cluster_failed {
-            failing = failing.saturating_add(1);
+            failures.record("database", &db.id, &db.name);
         }
         let status_note = if cluster_failed {
             if is_v1 {
@@ -1165,6 +1175,8 @@ pub(super) fn database_logsink_and_audit_logging(
         ));
     }
 
+    failures.incomplete |= undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if undetermined {
@@ -1177,7 +1189,7 @@ pub(super) fn database_logsink_and_audit_logging(
         coverage,
         evaluated,
         evaluated_count: inputs.databases.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} Managed Database cluster(s) for audit logging and Logsinks; {failing} failed.",
@@ -1234,7 +1246,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
         .iter()
         .filter_map(|s| parse_k8s_minor(s))
         .collect();
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut missing_options = false;
 
     for cluster in &inputs.doks_clusters {
@@ -1262,7 +1274,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
                 .is_some_and(|t| !t.trim().is_empty());
         let non_compliant = !version_supported || !cluster.auto_upgrade || !has_maint;
         if non_compliant {
-            failing = failing.saturating_add(1);
+            failures.record("doks", &cluster.id, &cluster.name);
         }
         let detail = if is_v1 {
             format!(
@@ -1304,6 +1316,8 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
         ));
     }
 
+    failures.incomplete |= missing_options;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if missing_options {
@@ -1316,7 +1330,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
         coverage,
         evaluated,
         evaluated_count: inputs.doks_clusters.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} DOKS cluster(s) for supported version and auto-upgrade; {failing} non-compliant.",
@@ -1374,7 +1388,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "No production DOKS scope parameters configured.".to_owned(),
             blocking_settings: vec!["Production DOKS cluster IDs", "Production tags"],
@@ -1382,7 +1396,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
     }
 
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut ha_unsubscribed = false;
 
     for cluster in &inputs.doks_clusters {
@@ -1396,7 +1410,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
         }
         evaluated_count = evaluated_count.saturating_add(1);
         if !cluster.surge_upgrade {
-            failing = failing.saturating_add(1);
+            failures.record("doks", &cluster.id, &cluster.name);
             observations.push(obs(
                 format!("doks-ha-{}", cluster.id),
                 format!("DOKS {}", cluster.name),
@@ -1431,6 +1445,8 @@ pub(super) fn doks_ha_and_surge_upgrade(
         }
     }
 
+    failures.incomplete |= ha_unsubscribed;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if ha_unsubscribed {
@@ -1443,7 +1459,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} production DOKS cluster(s) for HA and surge upgrades; {failing} failed."
@@ -1485,7 +1501,7 @@ pub(super) fn doks_network_isolation_and_cpf(
     }
 
     let require_isolated = params.require_isolated_workers.unwrap_or(false);
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut gated = false;
 
     for cluster in &inputs.doks_clusters {
@@ -1506,7 +1522,7 @@ pub(super) fn doks_network_isolation_and_cpf(
             .is_some_and(|cpf| cpf.enabled && !cpf_wildcard);
 
         if !has_vpc || cpf_wildcard {
-            failing = failing.saturating_add(1);
+            failures.record("doks", &cluster.id, &cluster.name);
             observations.push(obs(
                 format!("doks-net-{}", cluster.id),
                 format!("DOKS {}", cluster.name),
@@ -1532,7 +1548,7 @@ pub(super) fn doks_network_isolation_and_cpf(
                     observed_at,
                 ));
             } else {
-                failing = failing.saturating_add(1);
+                failures.record("doks", &cluster.id, &cluster.name);
                 observations.push(obs(
                     format!("doks-net-{}", cluster.id),
                     format!("DOKS {}", cluster.name),
@@ -1571,6 +1587,8 @@ pub(super) fn doks_network_isolation_and_cpf(
         }
     }
 
+    failures.incomplete |= gated;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if gated {
@@ -1583,7 +1601,7 @@ pub(super) fn doks_network_isolation_and_cpf(
         coverage,
         evaluated,
         evaluated_count: inputs.doks_clusters.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} DOKS cluster(s) for VPC and Control Plane Firewall; {failing} failed.",
@@ -1613,7 +1631,7 @@ pub(super) fn doks_sso_enforced(
         ));
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut not_configured = false;
 
     for cluster in &inputs.doks_clusters {
@@ -1636,7 +1654,7 @@ pub(super) fn doks_sso_enforced(
                 ));
             }
             Some(sso) if sso.enabled => {
-                failing = failing.saturating_add(1);
+                failures.record("doks", &cluster.id, &cluster.name);
                 observations.push(obs(
                     format!("doks-sso-{}", cluster.id),
                     format!("DOKS {}", cluster.name),
@@ -1663,7 +1681,7 @@ pub(super) fn doks_sso_enforced(
                         observed_at,
                     ));
                 } else {
-                    failing = failing.saturating_add(1);
+                    failures.record("doks", &cluster.id, &cluster.name);
                     observations.push(obs(
                         format!("doks-sso-{}", cluster.id),
                         format!("DOKS {}", cluster.name),
@@ -1679,6 +1697,8 @@ pub(super) fn doks_sso_enforced(
         }
     }
 
+    failures.incomplete |= not_configured;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if not_configured {
@@ -1691,7 +1711,7 @@ pub(super) fn doks_sso_enforced(
         coverage,
         evaluated,
         evaluated_count: inputs.doks_clusters.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} DOKS cluster(s) for OIDC SSO enforcement; {failing} failed.",

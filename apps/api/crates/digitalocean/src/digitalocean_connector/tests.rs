@@ -103,6 +103,26 @@ fn rule_29_app_platform_secrets_encrypted() {
     assert_eq!(fail.outcome(), Outcome::Failed);
     assert_replayable(&fail);
 
+    let mut second = fail_inputs.apps[0].clone();
+    second.id = "app-2".to_owned();
+    second.name = "worker".to_owned();
+    fail_inputs.apps.push(second);
+    let both = eval(APP_PLATFORM_SECRETS_ENCRYPTED, &fail_inputs);
+    assert_eq!(
+        both.failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        ["app/app-1", "app/app-2"]
+    );
+    assert_replayable(&both);
+    fail_inputs.apps[1].id.clear();
+    assert!(
+        eval(APP_PLATFORM_SECRETS_ENCRYPTED, &fail_inputs)
+            .failing_resources()
+            .is_empty()
+    );
+
     // InsufficientEvidence: secretKeyPatterns unset
     let mut unset = passing_inputs(now);
     unset.parameters.secret_key_patterns = None;
@@ -133,6 +153,16 @@ fn rule_30_secrets_manager_rotation_hygiene() {
     let fail = eval(SECRETS_MANAGER_ROTATION_HYGIENE, &fail_inputs);
     assert_eq!(fail.outcome(), Outcome::Failed);
     assert_replayable(&fail);
+
+    assert_eq!(fail.failing_resources()[0].id, "secret/nyc3/stripe-api-key");
+    let mut unknown = fail_inputs.secrets_metadata[0].clone();
+    unknown.name = "other".to_owned();
+    unknown.created_at = None;
+    unknown.updated_at = None;
+    fail_inputs.secrets_metadata.push(unknown);
+    let mixed = eval(SECRETS_MANAGER_ROTATION_HYGIENE, &fail_inputs);
+    assert_eq!(mixed.outcome(), Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
 
     // InsufficientEvidence (OutOfLicence): Secrets Manager unused (0 secrets) — NEVER Fail!
     let mut unused = passing_inputs(now);

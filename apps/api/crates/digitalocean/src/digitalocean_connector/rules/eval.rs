@@ -51,7 +51,7 @@ pub(super) fn spaces_keys_least_privilege(
         .flatten()
         .map(String::as_str)
         .collect();
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for key in &inputs.spaces_keys {
         let has_fullaccess = key
@@ -61,7 +61,7 @@ pub(super) fn spaces_keys_least_privilege(
         let is_approved = approved.contains(key.name.trim());
         let non_compliant = has_fullaccess && !is_approved;
         if non_compliant {
-            failing = failing.saturating_add(1);
+            failures.spaces_key(key);
         }
         let grants_summary = if key.grants.is_empty() {
             "none".to_owned()
@@ -97,6 +97,7 @@ pub(super) fn spaces_keys_least_privilege(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -108,7 +109,7 @@ pub(super) fn spaces_keys_least_privilege(
         coverage,
         evaluated,
         evaluated_count: total,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {total} Spaces access keys; {failing} unapproved fullaccess key(s)."
@@ -151,7 +152,7 @@ pub(super) fn spaces_keys_rotated(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.spaces_keys.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxSpacesKeyAgeDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Maximum Spaces key age"],
@@ -171,13 +172,13 @@ pub(super) fn spaces_keys_rotated(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.spaces_keys.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!("maxSpacesKeyAgeDays={max_days} is out of representable range."),
             blocking_settings: Vec::new(),
         };
     };
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut missing_timestamp = false;
 
     for key in &inputs.spaces_keys {
@@ -200,7 +201,7 @@ pub(super) fn spaces_keys_rotated(
                 let age_days = age.num_days().max(0);
                 let stale = age > limit;
                 if stale {
-                    failing = failing.saturating_add(1);
+                    failures.spaces_key(key);
                 }
                 observations.push(obs(
                     format!("spaces-key-{}", key.access_key),
@@ -220,6 +221,8 @@ pub(super) fn spaces_keys_rotated(
         }
     }
 
+    failures.incomplete |= missing_timestamp;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if missing_timestamp {
@@ -233,7 +236,7 @@ pub(super) fn spaces_keys_rotated(
         coverage,
         evaluated,
         evaluated_count: total,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {total} Spaces access keys against {max_days}-day limit; {failing} overdue."
@@ -261,7 +264,7 @@ pub(super) fn ssh_keys_strong_algorithms(
         ));
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut undetermined = false;
     let mut missing_min_rsa_bits = false;
 
@@ -323,7 +326,7 @@ pub(super) fn ssh_keys_strong_algorithms(
                             ));
                         }
                         (Some(min_bits), Some(bits)) => {
-                            failing = failing.saturating_add(1);
+                            failures.record("ssh-key", &key.id.to_string(), &key.name);
                             observations.push(obs(
                                 format!("ssh-key-{}", key.id),
                                 format!("SSH key {}", key.name),
@@ -350,7 +353,7 @@ pub(super) fn ssh_keys_strong_algorithms(
                         }
                     }
                 } else {
-                    failing = failing.saturating_add(1);
+                    failures.record("ssh-key", &key.id.to_string(), &key.name);
                     observations.push(obs(
                         format!("ssh-key-{}", key.id),
                         format!("SSH key {}", key.name),
@@ -366,6 +369,8 @@ pub(super) fn ssh_keys_strong_algorithms(
         }
     }
 
+    failures.incomplete |= undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if undetermined {
@@ -379,7 +384,7 @@ pub(super) fn ssh_keys_strong_algorithms(
         coverage,
         evaluated,
         evaluated_count: total,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {total} team SSH key(s); {failing} weak or deprecated key(s)."
@@ -426,7 +431,7 @@ pub(super) fn ssh_keys_approved_inventory(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.ssh_keys.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "approvedSshKeyFingerprints parameter is not configured.".to_owned(),
             blocking_settings: vec!["Approved SSH key fingerprints"],
@@ -434,13 +439,13 @@ pub(super) fn ssh_keys_approved_inventory(
     };
 
     let approved: BTreeSet<&str> = approved_list.iter().map(String::as_str).collect();
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for key in &inputs.ssh_keys {
         let fp = key.fingerprint.trim().to_ascii_lowercase();
         let ok = approved.contains(fp.as_str());
         if !ok {
-            failing = failing.saturating_add(1);
+            failures.record("ssh-key", &key.id.to_string(), &key.name);
         }
         observations.push(obs(
             format!("ssh-key-{}", key.id),
@@ -460,6 +465,7 @@ pub(super) fn ssh_keys_approved_inventory(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -471,7 +477,7 @@ pub(super) fn ssh_keys_approved_inventory(
         coverage,
         evaluated,
         evaluated_count: total,
-        failing_count: failing,
+        failures,
         observations,
         description: format!("Evaluated {total} team SSH key(s); {failing} unapproved key(s)."),
         blocking_settings: Vec::new(),
@@ -586,7 +592,7 @@ pub(super) fn log_export_configured(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "No external DigitalOcean log forwarding paths are provisioned."
                 .to_owned(),
@@ -594,7 +600,7 @@ pub(super) fn log_export_configured(
         };
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut has_passing_path = false;
     let mut has_undetermined_path = false;
     let mut missing_min_log_retention = false;
@@ -685,7 +691,7 @@ pub(super) fn log_export_configured(
                 observed_at,
             ));
         } else {
-            failing = failing.saturating_add(1);
+            failures.unnamed();
             observations.push(obs(
                 "insights-log-export",
                 "Insights log export",
@@ -727,7 +733,7 @@ pub(super) fn log_export_configured(
                     let below = retention.is_some_and(|days| days < min_days);
                     if below {
                         sink_failed = true;
-                        failing = failing.saturating_add(1);
+                        failures.record("monitoring-sink", &sink.id, &sink.name);
                     } else if retention.is_none() {
                         unknown_retention = true;
                     }
@@ -779,6 +785,8 @@ pub(super) fn log_export_configured(
         }
     }
 
+    failures.incomplete |= has_undetermined_path;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if has_undetermined_path {
@@ -799,7 +807,7 @@ pub(super) fn log_export_configured(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} external log forwarding configuration(s); {failing} non-compliant."
@@ -858,7 +866,7 @@ pub(super) fn microvm_tokens_expire(
             coverage,
             evaluated: Outcome::Passed,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "Observed {} MicroVM(s) with 0 live access tokens.",
@@ -868,14 +876,14 @@ pub(super) fn microvm_tokens_expire(
         };
     }
 
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut missing_param = false;
     let mut missing_max_token_lifetime = false;
 
     for token in &tokens {
         match token.expires_at {
             None => {
-                failing = failing.saturating_add(1);
+                failures.scoped("microvm-token", &token.micro_vm_id, &token.id, &token.name);
                 observations.push(obs(
                     format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
                     format!("MicroVM token {}", token.name),
@@ -926,7 +934,12 @@ pub(super) fn microvm_tokens_expire(
                         Some(limit) => {
                             let exceeds = lifetime > limit;
                             if exceeds {
-                                failing = failing.saturating_add(1);
+                                failures.scoped(
+                                    "microvm-token",
+                                    &token.micro_vm_id,
+                                    &token.id,
+                                    &token.name,
+                                );
                             }
                             observations.push(obs(
                                 format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
@@ -953,6 +966,8 @@ pub(super) fn microvm_tokens_expire(
         }
     }
 
+    failures.incomplete |= missing_param;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if missing_param {
@@ -965,7 +980,7 @@ pub(super) fn microvm_tokens_expire(
         coverage,
         evaluated,
         evaluated_count: tokens.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} MicroVM access token(s); {failing} non-expiring or over-limit.",
@@ -1015,7 +1030,7 @@ pub(super) fn firewall_no_open_admin_ports(
         .map(String::as_str)
         .collect();
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut unparseable_ports = false;
 
     for fw in &inputs.firewalls {
@@ -1054,7 +1069,7 @@ pub(super) fn firewall_no_open_admin_ports(
             }
         }
         if !violations.is_empty() {
-            failing = failing.saturating_add(1);
+            failures.record("firewall", &fw.id, &fw.name);
         }
         observations.push(obs(
             format!("firewall-{}", fw.id),
@@ -1076,6 +1091,8 @@ pub(super) fn firewall_no_open_admin_ports(
         ));
     }
 
+    failures.incomplete |= unparseable_ports;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if unparseable_ports {
@@ -1088,7 +1105,7 @@ pub(super) fn firewall_no_open_admin_ports(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} Cloud Firewall(s) for open SSH/RDP; {failing} exposed."
@@ -1132,7 +1149,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.firewalls.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "sensitivePorts parameter is not configured.".to_owned(),
             blocking_settings: vec!["Sensitive ports"],
@@ -1146,7 +1163,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
         .map(String::as_str)
         .collect();
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut unparseable_ports = false;
 
     for fw in &inputs.firewalls {
@@ -1188,7 +1205,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
             }
         }
         if !violations.is_empty() {
-            failing = failing.saturating_add(1);
+            failures.record("firewall", &fw.id, &fw.name);
         }
         observations.push(obs(
             format!("firewall-{}", fw.id),
@@ -1208,6 +1225,8 @@ pub(super) fn firewall_no_open_sensitive_ports(
         ));
     }
 
+    failures.incomplete |= unparseable_ports;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if unparseable_ports {
@@ -1220,7 +1239,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} Cloud Firewall(s) for sensitive ports; {failing} exposed."
@@ -1279,7 +1298,7 @@ pub(super) fn droplets_have_firewall(
         .collect();
 
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for droplet in &inputs.droplets {
         let is_active = droplet.status.eq_ignore_ascii_case("active");
@@ -1310,7 +1329,7 @@ pub(super) fn droplets_have_firewall(
             .map(|fw| fw.id.as_str())
             .collect();
         if matched.is_empty() {
-            failing = failing.saturating_add(1);
+            failures.record("droplet", &droplet.id.to_string(), &droplet.name);
         }
         observations.push(obs(
             format!("droplet-{}", droplet.id),
@@ -1333,6 +1352,7 @@ pub(super) fn droplets_have_firewall(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -1343,7 +1363,7 @@ pub(super) fn droplets_have_firewall(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} active public-facing Droplet(s); {failing} unprotected."
@@ -1412,7 +1432,7 @@ pub(super) fn vpc_custom_isolation(
         .collect();
 
     let mut evaluated_members = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut unresolved_default_members = 0_usize;
     let mut saw_droplet_member = false;
     let mut saw_db_member = false;
@@ -1565,7 +1585,9 @@ pub(super) fn vpc_custom_isolation(
         evaluated_members = evaluated_members.saturating_add(matching_members.len());
         let in_default = vpc.is_default && !matching_members.is_empty();
         if in_default {
-            failing = failing.saturating_add(matching_members.len());
+            for member in &matching_members {
+                failures.record("vpc-member", &member.urn, &member.name);
+            }
         }
         if vpc.is_default && !unresolved_members.is_empty() {
             unresolved_default_members =
@@ -1661,6 +1683,8 @@ pub(super) fn vpc_custom_isolation(
         }
     }
 
+    failures.incomplete |= unresolved_default_members > 0;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if unresolved_default_members > 0 {
@@ -1692,7 +1716,7 @@ pub(super) fn vpc_custom_isolation(
         coverage,
         evaluated,
         evaluated_count: evaluated_members,
-        failing_count: failing,
+        failures,
         observations,
         description,
         blocking_settings: Vec::new(),
@@ -1732,7 +1756,7 @@ pub(super) fn lb_https_and_redirect(
         .map(String::as_str)
         .collect();
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     // DO OpenAPI v2 (`components.schemas.load_balancer`) defaults `type` to `REGIONAL` and
     // `network` to `EXTERNAL`, with `forwarding_rules[].entry_protocol` in
@@ -1783,7 +1807,7 @@ pub(super) fn lb_https_and_redirect(
             .any(|r| r.entry_protocol.trim().eq_ignore_ascii_case("http"));
         let ok = has_https && all_https_configured && (!has_http || lb.redirect_http_to_https);
         if !ok {
-            failing = failing.saturating_add(1);
+            failures.record("load-balancer", &lb.id, &lb.name);
         }
         observations.push(obs(
             format!("lb-{}", lb.id),
@@ -1808,6 +1832,7 @@ pub(super) fn lb_https_and_redirect(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -1818,7 +1843,7 @@ pub(super) fn lb_https_and_redirect(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} external HTTP/HTTPS Load Balancer(s); {failing} non-compliant."
@@ -1853,7 +1878,7 @@ pub(super) fn lb_strong_tls_cipher_policy(
         .map(String::as_str)
         .collect();
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut missing_policy = false;
 
     for lb in &inputs.load_balancers {
@@ -1884,7 +1909,7 @@ pub(super) fn lb_strong_tls_cipher_policy(
                 ));
             }
             Some(policy) if policy.eq_ignore_ascii_case("DEFAULT") => {
-                failing = failing.saturating_add(1);
+                failures.record("load-balancer", &lb.id, &lb.name);
                 observations.push(obs(
                     format!("lb-cipher-{}", lb.id),
                     format!("Load Balancer {}", lb.name),
@@ -1912,6 +1937,8 @@ pub(super) fn lb_strong_tls_cipher_policy(
         }
     }
 
+    failures.incomplete |= missing_policy;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if missing_policy {
@@ -1924,7 +1951,7 @@ pub(super) fn lb_strong_tls_cipher_policy(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} TLS-terminating Load Balancer(s); {failing} using DEFAULT policy."
