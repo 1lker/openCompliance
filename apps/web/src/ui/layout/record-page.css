@@ -423,3 +423,33 @@
 .oc-detail-page [role="tabpanel"] > ul.oc-rows > li::after {
   display: none;
 }
+
+@media (width < 40rem) {
+  .oc-phone-tabs,
+  .oc-area-nav {
+    position: relative;
+    display: flex;
+    align-items: center;
+    column-gap: var(--spacing-1);
+    min-inline-size: 0;
+  }
+
+  .oc-phone-tabs .astryx-tab-list,
+  .oc-area-nav .oc-area-nav-list {
+    min-inline-size: 0;
+    overflow: clip;
+    overflow-clip-margin: var(--spacing-1-5);
+  }
+
+  .oc-tabs-more {
+    flex: none;
+  }
+
+  .oc-phone-tabs .astryx-tab.oc-folded-tab,
+  .oc-area-nav .oc-folded-tab {
+    position: absolute;
+    inset-inline-start: 0;
+    inline-size: max-content;
+    visibility: hidden;
+  }
+}

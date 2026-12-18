@@ -25,7 +25,7 @@ export type ViewTabsProps = {
  * The tabs row of a list page (tabs.md, toolbar.md): plain text tabs that are links (`aria-current="page"` on the
  * current one, a thin ink underline, no rule under the row), with the list's quiet filters and count at the right end
  * of the same row, so a list page has the title row and this row before its first record. Below 640 px the tabs keep
- * their own row and scroll sideways inside it; the end slot goes under them. A filter bar in an end slot that sits
+ * their own row and fold overflow into a menu; the end slot goes under them. A filter bar in an end slot that sits
  * beside the tabs stays at the right end; one that has moved under them starts at the left edge, like the filter row of
  * a list with no tabs (the row carries `data-end-wrapped` while that is so). A count alone is not a filter and stays at
  * the right end either way.

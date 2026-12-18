@@ -31,7 +31,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Search, facets and sort over a list | `FilterBar` + `FilterSelector` + `SortMenu`, `NarrowFilters` below 40rem | Selectors with a `variant`, a separate sort row |
 | Paging | `Pager` (via `RegisterTable pagination`) or `RecordPages` / `CursorPagination` | Astryx `Pagination`, "Load more" on a record list |
 | Page frame, title, tabs | `Page` (`type`, `title`, `tabs`, `breadcrumbs`) and `PageHeader` | Hand-made headers, `Text as="h1"` |
-| Tabs | `TabList` (via `Page tabs`), `AreaNav`, `ViewTabs` (`level="secondary"` for a segmented row) | `role="tablist"` on a `div`, underline-only tabs |
+| Tabs | `TabList` (via `Page tabs`), `AreaNav`, `ViewTabs` (`level="secondary"` for a segmented row). Below 640 px the current tab stays visible and overflow goes into “N more”. | `role="tablist"` on a `div`, underline-only tabs |
 | Create or edit | `FormDrawer` (`size="wide"` for tables, pickers, long text; `size="page"` for one long document, the policy editor) | An inline form, a route for a form |
 | One field or a reason | `FormDialog` / `ReasonDialog` | A drawer for one field |
 | Confirm something hard to undo | `ConfirmDialog` | `window.confirm`, a destructive button on the page |
