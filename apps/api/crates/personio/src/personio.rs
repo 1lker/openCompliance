@@ -137,6 +137,13 @@ impl Config {
     }
 }
 
+/// The workspace the deployment's Personio settings name, whether or not the rest of them are
+/// valid: that workspace's people roster must wait for Personio rather than read the other HR
+/// sources as if they were complete.
+pub fn configured_workspace() -> Option<String> {
+    setting(WORKSPACE).filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
+}
+
 /// Who started a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -225,6 +232,7 @@ pub async fn observe(
         parameters: RosterParameters::from_settings(settings),
         people: Vec::new(),
         people_error: None,
+        employments_error: None,
     };
 
     let token = secret_file::read(&config.secret_file)
@@ -241,6 +249,7 @@ pub async fn observe(
             let listing = config.personio.list_people(&token, deadline).await;
             inputs.people = listing.people;
             inputs.people_error = listing.error;
+            inputs.employments_error = listing.employments_error;
             match listing.error {
                 Some(SourceError::Authentication) => Some(Failure::TokenRefused),
                 Some(SourceError::Unavailable) if inputs.people.is_empty() => {

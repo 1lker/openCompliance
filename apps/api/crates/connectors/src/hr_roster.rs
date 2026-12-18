@@ -507,6 +507,7 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::Rippling => "Rippling",
         Provider::Bamboohr => "BambooHR",
         Provider::Deel => "Deel",
+        Provider::Personio => "Personio",
         other => other.as_str(),
     }
 }
@@ -1120,7 +1121,7 @@ pub fn compose(rows: Vec<(Provider, bool, Roster)>) -> Latest {
 pub fn is_provider(provider: Provider) -> bool {
     matches!(
         provider,
-        Provider::Rippling | Provider::Bamboohr | Provider::Deel
+        Provider::Rippling | Provider::Bamboohr | Provider::Deel | Provider::Personio
     )
 }
 
@@ -1144,6 +1145,22 @@ pub fn set_configured_providers(entries: impl IntoIterator<Item = (String, Provi
         .write()
         .unwrap_or_else(|err| err.into_inner());
     *guard = next;
+}
+
+/// Adds one configured HR provider to the startup registration, for an HR connector that lives
+/// outside the crate that calls [`set_configured_providers`]. Call it after that function, which
+/// replaces the whole registration.
+pub fn add_configured_provider(workspace: String, provider: Provider) {
+    if !is_provider(provider) {
+        return;
+    }
+    let mut guard = CONFIGURED_PROVIDERS
+        .write()
+        .unwrap_or_else(|err| err.into_inner());
+    guard
+        .entry(workspace)
+        .or_default()
+        .insert(provider.as_str(), provider);
 }
 
 /// Configured HR providers registered for `workspace`, in canonical `provider.as_str()` order.

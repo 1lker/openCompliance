@@ -2489,7 +2489,7 @@ With Docker Compose, `compose.yaml` forwards all four variables and `deploy/comp
 
 ## Personio setup
 
-The Personio connector reads the people of one Personio account with a read-only API credential, and evaluates **Personio people roster is complete** (`personio.roster-complete@1`): every active person must have an email recorded, no person may have an unspecified status, and the listing must have been read in full. Each run exchanges the credential's client ID and secret for a short-lived access token (`POST https://api.personio.de/v2/auth/token`), then reads every page of `GET /v2/persons`. Redirects are disabled and nothing is written to Personio. It keeps only each person's ID, email and status: never names, salaries, absences, documents or custom attributes. Like the other enterprise connectors it refuses to start in public demo mode.
+The Personio connector reads the people of one Personio account with a read-only API credential, and evaluates **Personio people roster is complete** (`personio.roster-complete@1`): every active person must have an email recorded, no person may have an unspecified status, and the listing must have been read in full. Each run exchanges the credential's client ID and secret for a short-lived access token (`POST https://api.personio.de/v2/auth/token`), then reads every page of `GET /v2/persons`. Redirects are disabled and nothing is written to Personio. It keeps only each person's ID, email, status, employment dates and supervisor ID: never names, salaries, absences, documents or custom attributes. Like the other enterprise connectors it refuses to start in public demo mode.
 
 An administrator can connect it from **Connectors** > **Personio** > **Connect** in the app, or with the settings below.
 
@@ -2503,7 +2503,7 @@ An administrator can connect it from **Connectors** > **Personio** > **Connect**
 
 With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/personio.yaml` mounts the secret file read-only at `/run/secrets/personio_client_secret`. In Personio, open **Settings** > **Integrations** > **API credentials**, create a credential, and give it read access to **Persons** only. People whose status is inactive are counted and left out of scope. A status the check does not recognize, a missing scope, a listing that stopped before its last page or a failed read keeps the result at insufficient evidence rather than passing.
 
-This connector does not yet feed the people roster that the leaver and account-linking tests of other connectors read; those tests still use BambooHR, Deel or Rippling.
+Each run also reads the latest employment of every person (`GET /v2/persons/{id}/employments`, one request per person) for its status, start date, end date and supervisor, and publishes the people roster that the leaver and account-linking tests of other connectors read, as BambooHR, Deel and Rippling do. A person on leave counts as active, a person in onboarding as not started, and an inactive person as a leaver. When any employment cannot be read, no roster is published for that run and those tests record insufficient evidence instead of deciding on part of the people. When more than one HR system is connected, their rosters are combined and people whose records disagree are reported, not guessed.
 
 ## CrowdStrike Falcon setup
 

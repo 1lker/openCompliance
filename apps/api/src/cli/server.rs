@@ -146,6 +146,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     let hr_connectors = open_compliance_hr::load_hr_connectors(&access, true);
     open_compliance_hr::register_configured_hr_providers(&hr_connectors);
+    if let Some(workspace) = crate::personio::configured_workspace() {
+        open_compliance_connectors::hr_roster::add_configured_provider(
+            workspace,
+            connector_contract::Provider::Personio,
+        );
+    }
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }

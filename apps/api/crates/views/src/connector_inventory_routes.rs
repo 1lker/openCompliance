@@ -1754,7 +1754,6 @@ async fn set_connected(
                     | Provider::Sentinelone
                     | Provider::Tailscale
                     | Provider::Auth0
-                    | Provider::Personio
             )
         {
             lock_provider(&mut tx, &member.workspace_id, bootstrap.provider)
