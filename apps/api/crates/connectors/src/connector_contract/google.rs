@@ -124,16 +124,22 @@ pub fn admin_result(
     let part = |key: &str, label: &str, part: admins::Part, verb: &str| Observation {
         key: key.to_owned(),
         label: label.to_owned(),
-        detail: format!(
-            "{} of {} active administrators in the roster {verb}. This part {}.",
-            part.satisfied,
-            part.total,
-            if part.passed() {
-                "passed"
-            } else {
-                "did not pass"
-            }
-        ),
+        // With nobody confirmed in the roster nothing was looked at, which is not a failed part.
+        detail: if part.total == 0 {
+            "No active administrator is confirmed in the roster yet, so this part was not checked."
+                .to_owned()
+        } else {
+            format!(
+                "{} of {} active administrators in the roster {verb}. This part {}.",
+                part.satisfied,
+                part.total,
+                if part.passed() {
+                    "passed"
+                } else {
+                    "did not pass"
+                }
+            )
+        },
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     };
