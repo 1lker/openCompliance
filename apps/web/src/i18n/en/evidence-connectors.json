@@ -3198,6 +3198,7 @@
       "verificationStoppedBeforeRecordingChangesReconnectDigitalOceanTo": "Verification stopped before recording changes. Reconnect DigitalOcean to switch accounts."
     },
     "emailDomains": {
+      "exampleRun": "Example run on synthetic data.",
       "actionsForOn": "Actions for {{v0}} on {{v1}}",
       "addADomainFirst": "Add a domain first.",
       "addADomainToCheckItsPublicDNS": "Add a domain to check its public DNS records. No credentials needed.",
