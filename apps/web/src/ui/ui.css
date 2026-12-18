@@ -1859,16 +1859,7 @@ a:has(.oc-break-at-separators) {
   }
 }
 
-/*
- * DESIGN.md pattern 10: while Page pins its header (>= 40rem wide and >= 40rem tall), a bulk selection
- * toolbar takes the filter row's slot on the page content line without changing header height or shifting
- * the table; whenever Page unpins its header (useIsAutoHeightViewport: < 40rem wide or < 40rem tall /
- * root text-zoomed), it sits after its table and sticks to the bottom edge across the full width so
- * scrolling rows never show at its side. Astryx's TableSelectionToolbar renders a Section that escapes
- * parent --container-padding-* via negative margins; resetting those tokens on the inner wrapper stops
- * left-margin bleed, upward overlap with PageHeader subtitles or dividers, and downward bottom-edge
- * clipping when sticky.
- */
+/* Keep the filter row in place while the selection changes. */
 .oc-selection-toolbar-slot {
   display: grid;
   align-items: center;
@@ -1877,68 +1868,46 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
-.oc-selection-toolbar-slot-layer {
-  grid-area: 1 / 1;
-  min-inline-size: 0;
-}
-
-/* A tabs row in the slot sits at the slot's top, on the same line as a tabs row outside one (a page's other tabs). */
-.oc-selection-toolbar-slot-layer:has(> .oc-view-tabs) {
+.oc-selection-toolbar-slot > .oc-view-tabs {
   align-self: start;
 }
 
-.oc-selection-toolbar-slot-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.oc-selection-toolbar-slot-active {
-  align-self: start;
-}
-
+/* Pattern 10. Reset the surrounding Section gutters so the toolbar fits its contents. */
 .oc-selection-toolbar {
-  inline-size: 100%;
-  min-inline-size: 0;
-}
-
-.oc-selection-toolbar-inner {
   --container-padding-inline-start: 0px;
   --container-padding-inline-end: 0px;
   --container-padding-block-start: 0px;
   --container-padding-block-end: 0px;
-  inline-size: 100%;
-  min-inline-size: 0;
-  border-radius: var(--radius-element);
-  overflow: clip;
+  position: fixed;
+  z-index: 4;
+  inset-inline: var(--spacing-2);
+  inset-block-end: calc(var(--spacing-4) + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 2 * var(--spacing-2));
+  box-sizing: border-box;
+  padding-inline: var(--spacing-4) var(--spacing-2);
+  background: var(--color-background-surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-low);
 }
 
-.oc-selection-toolbar-sticky {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
-  margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
-  margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
-  inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
-  background-color: var(--color-background-surface);
-  border-block-start: 1px solid var(--color-border);
+.oc-selection-toolbar .astryx-section {
+  padding: 0;
 }
 
-.oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
-  border-radius: var(--radius-none);
+.oc-selection-toolbar [role="toolbar"] {
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
 }
 
-/*
- * While the sticky toolbar is held at the bottom edge over rows that scroll under it, it floats, so it takes the low
- * elevation of a popover (DESIGN.md "Foundations", elevation); resting after its table it is part of the page and
- * casts none. Browsers without scroll-state queries keep the hairline alone.
- */
-.oc-selection-toolbar-sticky {
-  container-type: scroll-state;
+.oc-page-layout:has(.oc-selection-toolbar) .oc-page-regions {
+  padding-block-end: calc(var(--size-element-sm) + 3 * var(--spacing-4) + env(safe-area-inset-bottom));
 }
 
-@container scroll-state(stuck: bottom) {
-  .oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
-    box-shadow: var(--shadow-low);
+@media (width < 40rem) {
+  /* A longer selection limit or all-matching label can put actions on a second line. */
+  .oc-page-layout:has(.oc-selection-toolbar) .oc-page-regions {
+    padding-block-end: calc(2 * var(--size-element-sm) + 5 * var(--spacing-4) + env(safe-area-inset-bottom));
   }
 }
 

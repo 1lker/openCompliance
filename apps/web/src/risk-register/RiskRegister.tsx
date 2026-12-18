@@ -6,7 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
-import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -782,21 +782,20 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   ) : undefined;
 
   const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("risks.bulkActions")}>
-      <TableSelectionToolbar
-        selection={selectionState}
-        label={t("risks.selectedRisks")}
-        clearLabel={t("risks.unselectAll")}
-        renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
-        startContent={(
-          <Button
-            label={t("risks.reassignOwner")}
-            variant="secondary"
-            onClick={openBulkReassign}
-          />
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("risks.bulkActions")}
+      selection={selectionState}
+      label={t("risks.selectedRisks")}
+      clearLabel={t("risks.unselectAll")}
+      renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
+      startContent={(
+        <Button
+          label={t("risks.reassignOwner")}
+          variant="secondary"
+          onClick={openBulkReassign}
+        />
+      )}
+    />
   ) : undefined;
 
   // Open and Closed are the tabs row, with the search, filters, sort and count at its right end (tabs.md, toolbar.md).
