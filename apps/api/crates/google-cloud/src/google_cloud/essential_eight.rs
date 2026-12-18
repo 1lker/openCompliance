@@ -535,9 +535,9 @@ pub const CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_PLAN_COVERAGE_AND_JOBS.version,
             checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against the workspace retention and freshness settings (ISM-1511).",
-            passes_when: "Minimum backup retention days and maximum backup age hours are set on this test's Settings page, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age. Not applicable when the project does not use Backup and DR (no vault, plan or association) (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "Minimum backup retention days and maximum backup age hours are set on this test's Settings page, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age.",
             fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the configured minimum, or the latest successful backup exceeds the configured maximum age.",
-            insufficient_when: "Minimum backup retention days or maximum backup age hours is unset (with no unconditional failure), backup plans or vaults exist but no association does, a rule is FIRST_BACKUP_PENDING, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
+            insufficient_when: "Minimum backup retention days or maximum backup age hours is unset (with no unconditional failure), no associations exist, a rule is FIRST_BACKUP_PENDING, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
         RuleVersion {
             version: BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1.version,
@@ -557,7 +557,7 @@ pub const CATALOG_BACKUPDR_RESTORE_OPERATIONS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_RESTORE_OPERATIONS.version,
             checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the restore-testing interval set on this test's Settings page (ISM-1515).",
-            passes_when: "The restore-testing interval is set on this test's Settings page and at least one completed Backup and DR restore operation succeeded without error within that interval. Not applicable when the project does not use Backup and DR (no vault, plan or association) (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "The restore-testing interval is set on this test's Settings page and at least one completed Backup and DR restore operation succeeded without error within that interval.",
             fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
             insufficient_when: "The restore-testing interval is unset, no restore operation appears in the bounded Operations API history within the interval, or Backup and DR APIs are disabled or unreadable.",
         },
@@ -1988,19 +1988,8 @@ fn no_backup_vaults(snapshot: &Snapshot) -> bool {
     snapshot.backup_vaults.gaps.is_empty() && active_vaults(snapshot).is_empty()
 }
 
-/// The project does not use Backup and DR: no backup vault, backup plan or backup plan
-/// association exists, and every listing finished.
-fn backup_and_dr_unused(snapshot: &Snapshot) -> bool {
-    no_backup_vaults(snapshot)
-        && snapshot.backup_plans.gaps.is_empty()
-        && snapshot.backup_plans.items.is_empty()
-        && snapshot.backup_plan_associations.gaps.is_empty()
-        && snapshot.backup_plan_associations.items.is_empty()
-}
-
 const NO_VAULTS_DETAIL: &str =
     "The project has no Backup and DR backup vault, so this test does not apply.";
-const BACKUP_AND_DR_UNUSED_DETAIL: &str = "The project does not use Backup and DR (no backup vault, plan or plan association), so this test does not apply.";
 
 fn active_vaults(snapshot: &Snapshot) -> Vec<&Value> {
     listed(&snapshot.backup_vaults)
@@ -4004,10 +3993,6 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupPlanCoverageInputs {
-    /// The read finished and the project has none of what this test checks, so the test does
-    /// not apply. Absent on runs recorded before this field existed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    none_exist: bool,
     no_associations: bool,
     unconditional_failure: bool,
     has_empty_plan_rules: bool,
@@ -4023,9 +4008,6 @@ struct BackupPlanCoverageInputs {
 
 impl BackupPlanCoverageInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
-        if self.none_exist && !self.no_associations {
-            return false;
-        }
         if self.no_associations {
             return !self.unconditional_failure
                 && !self.has_empty_plan_rules
@@ -4058,9 +4040,6 @@ fn backupdr_plan_coverage_outcome(
     settings: &Settings,
     now: DateTime<Utc>,
 ) -> Outcome {
-    if inputs.none_exist {
-        return Outcome::NotApplicable;
-    }
     if inputs.no_associations {
         return Outcome::InsufficientEvidence;
     }
@@ -4138,17 +4117,12 @@ fn backupdr_plan_coverage_and_jobs(
             facts.push(Fact {
                 key: "no-backup-associations".to_owned(),
                 label: "No backup plan associations",
-                detail: if backup_and_dr_unused(snapshot) {
-                    BACKUP_AND_DR_UNUSED_DETAIL
-                } else {
-                    "No Backup and DR backup plan associations exist in the project."
-                }
-                .to_owned(),
+                detail: "No Backup and DR backup plan associations exist in the project."
+                    .to_owned(),
                 source: BACKUP_DR_PLAN_SOURCE,
             });
         }
         let inputs = BackupPlanCoverageInputs {
-            none_exist: backup_and_dr_unused(snapshot),
             no_associations: true,
             unconditional_failure: false,
             has_empty_plan_rules: false,
@@ -4384,7 +4358,6 @@ fn backupdr_plan_coverage_and_jobs(
     }
 
     let inputs = BackupPlanCoverageInputs {
-        none_exist: false,
         no_associations: snapshot.backup_plan_associations.items.is_empty(),
         unconditional_failure,
         has_empty_plan_rules,
@@ -4413,10 +4386,6 @@ fn backupdr_plan_coverage_and_jobs(
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupRestoreOpsInputs {
-    /// The read finished and the project has none of what this test checks, so the test does
-    /// not apply. Absent on runs recorded before this field existed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    none_exist: bool,
     has_invalid_restore_time: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     latest_succeeded_restore: Option<DateTime<Utc>>,
@@ -4426,13 +4395,6 @@ struct BackupRestoreOpsInputs {
 
 impl BackupRestoreOpsInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
-        if self.none_exist
-            && (self.has_invalid_restore_time
-                || self.latest_succeeded_restore.is_some()
-                || self.latest_failed_restore.is_some())
-        {
-            return false;
-        }
         self.latest_succeeded_restore
             .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
             && self
@@ -4446,9 +4408,6 @@ fn backupdr_restore_ops_outcome(
     settings: &Settings,
     now: DateTime<Utc>,
 ) -> Outcome {
-    if inputs.none_exist {
-        return Outcome::NotApplicable;
-    }
     let Some(interval_days) = settings.days(RESTORE_TEST_INTERVAL_DAYS.key) else {
         return Outcome::InsufficientEvidence;
     };
@@ -4556,28 +4515,14 @@ fn backupdr_restore_operations(
         }
     }
 
-    let none_exist = backup_and_dr_unused(snapshot)
-        && gaps.is_empty()
-        && !has_invalid_restore_time
-        && latest_succeeded_restore.is_none()
-        && latest_failed_restore.is_none();
-    if none_exist {
-        facts.push(Fact {
-            key: "backup-and-dr-unused".to_owned(),
-            label: "Backup and DR not used",
-            detail: BACKUP_AND_DR_UNUSED_DETAIL.to_owned(),
-            source: BACKUP_DR_OPS_SOURCE,
-        });
-    }
     let inputs = BackupRestoreOpsInputs {
-        none_exist,
         has_invalid_restore_time,
         latest_succeeded_restore,
         latest_failed_restore,
     };
     let outcome = backupdr_restore_ops_outcome(&inputs, settings, now);
 
-    if interval_days.is_none() && !none_exist {
+    if interval_days.is_none() {
         facts.push(Fact {
             key: "missing-restore-test-interval-days".to_owned(),
             label: "Restore test interval unset",

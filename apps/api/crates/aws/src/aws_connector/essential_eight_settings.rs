@@ -1940,7 +1940,8 @@ pub(crate) struct BackupVaultAccessInputs {
 impl BackupVaultAccessInputs {
     fn consistent(&self) -> bool {
         if self.none_exist
-            && (self.any_region_list_error
+            && (self.region_count == 0
+                || self.any_region_list_error
                 || !self.iam_read
                 || self.any_iam_policy_unread
                 || !self.vaults.is_empty())
@@ -2467,10 +2468,6 @@ fn judge_ssm_os_currency(judged: &Judged<'_>) -> Option<Outcome> {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupPlanCoverageInputs {
-    /// Every listing finished and none of what this test checks exists, so it does not apply.
-    /// Absent on runs recorded before this field existed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) none_exist: bool,
     pub(crate) region_count: usize,
     pub(crate) total_plans: usize,
     pub(crate) total_protected: usize,
@@ -2485,15 +2482,6 @@ pub(crate) struct BackupPlanCoverageInputs {
 
 impl BackupPlanCoverageInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
-        if self.none_exist
-            && (self.total_plans > 0
-                || self.total_protected > 0
-                || self.any_list_error
-                || self.any_gap_or_unproven
-                || self.unconditional_failures > 0)
-        {
-            return false;
-        }
         if self.total_plans == 0 && self.min_finite_retention_days.is_some() {
             return false;
         }
@@ -2517,9 +2505,6 @@ fn backup_plan_coverage_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
-    if inputs.none_exist {
-        return Outcome::NotApplicable;
-    }
     let min_retention = settings.days(PLAN_BACKUP_MIN_RETENTION_DAYS.key);
     let max_job_age = settings.days(BACKUP_MAX_JOB_AGE_DAYS.key);
     let retention_failed = match (min_retention, inputs.min_finite_retention_days) {
@@ -2598,7 +2583,10 @@ pub(crate) struct BackupVaultLockInputs {
 impl BackupVaultLockInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         if self.none_exist
-            && (self.total_vaults > 0 || self.any_list_error || self.any_gap_or_unproven)
+            && (self.region_count == 0
+                || self.total_vaults > 0
+                || self.any_list_error
+                || self.any_gap_or_unproven)
         {
             return false;
         }
@@ -2866,10 +2854,6 @@ pub(crate) struct RecordedPlanRuleResilience {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupVaultResilienceInputs {
-    /// Every listing finished and none of what this test checks exists, so it does not apply.
-    /// Absent on runs recorded before this field existed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) none_exist: bool,
     pub(crate) region_count: usize,
     pub(crate) total_vaults: usize,
     pub(crate) total_plans: usize,
@@ -2886,14 +2870,6 @@ pub(crate) struct BackupVaultResilienceInputs {
 
 impl BackupVaultResilienceInputs {
     fn consistent(&self) -> bool {
-        if self.none_exist
-            && (self.total_vaults > 0
-                || self.total_plans > 0
-                || self.any_list_error
-                || self.any_gap)
-        {
-            return false;
-        }
         if self.total_vaults == 0
             && (self.unencrypted_vaults > 0
                 || self.non_cmk_vaults > 0
@@ -2920,9 +2896,6 @@ fn backup_vault_resilience_outcome(
     inputs: &BackupVaultResilienceInputs,
     settings: &Settings,
 ) -> Outcome {
-    if inputs.none_exist {
-        return Outcome::NotApplicable;
-    }
     let mode = settings
         .label(BACKUP_RESILIENCE_MODE.key)
         .and_then(|raw| BackupResilienceMode::parse(&raw));

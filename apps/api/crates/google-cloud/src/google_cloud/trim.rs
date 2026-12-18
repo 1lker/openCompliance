@@ -110,7 +110,6 @@ pub(crate) const GAP_LABELS: &[&str] = &[
     "Restore timestamp unreadable",
     "Restore test interval unset",
     "No restore operations observed",
-    "Backup and DR not used",
     "Unparseable retention duration",
     "Unparseable effectiveTime",
     "BackupVault location unreadable",
