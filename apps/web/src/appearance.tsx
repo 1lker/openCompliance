@@ -621,7 +621,7 @@ const appMotion = { tempo: 1, character: "crisp" } as const;
  * (`var(--color-accent-muted)`). In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary
  * text below 4.5:1, so selected and saved rows take the 20 stop of the same hue there. Tables that select rows turn
  * off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it. `RegisterTable` draws its own
- * selected and peek-open rows with `--color-overlay-pressed` (`src/ui/ui.css`).
+ * selected and peek-open rows with `--oc-selected-bg`, the same wash (`src/ui/ui.css`).
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
@@ -663,13 +663,17 @@ const indigoInkTokens = {
  * with primary ink.
  */
 function currentMarkerTokens(value: Accent): Record<string, string | [string, string]> {
-  return { ...currentPairTokens(value), "--oc-selected-bg": `light-dark(var(--color-accent-muted), ${accents[value].palette.dark["20"]})` };
+  const selected = value === "monochrome"
+    ? "var(--color-overlay-pressed)"
+    : `light-dark(var(--color-accent-muted), ${accents[value].palette.dark["20"]})`;
+  return { ...currentPairTokens(value), "--oc-selected-bg": selected };
 }
 
 /**
  * The fill of a selected or peek-open row (`--oc-selected-bg`): the accent's muted fill in light mode and its 20 stop in
  * dark mode, the same wash a checkbox-selected Astryx table row takes (`selectedRowComponents`), so secondary ink keeps
- * 4.5:1 on it.
+ * 4.5:1 on it (4.8:1 or more light, 5.8:1 dark). Monochrome's muted fill would leave secondary ink at 4.2:1, so its
+ * selected row keeps the pressed overlay.
  */
 function currentPairTokens(value: Accent): Record<string, string | [string, string]> {
   if (value === "monochrome") {

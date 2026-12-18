@@ -226,7 +226,16 @@
 .oc-filter-bar .oc-filter-chip-active {
   border-color: transparent;
   background-color: var(--oc-current-bg);
+}
+
+/* As specific as the primary-ink rule above (its `:has()` branch sets the specificity of all three), so it wins, open too. */
+:is(.oc-filter-bar .oc-filter-chip-active, .oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"])).oc-filter-chip-active {
   color: var(--oc-current-ink);
+}
+
+.oc-filter-bar .oc-filter-chip-active:hover {
+  background-color: var(--oc-current-bg);
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 .oc-filter-bar .oc-filter-chip-active .oc-filter-chip-facet,
@@ -347,7 +356,13 @@
   gap: var(--spacing-1);
 }
 
-/* Applied filters under a narrow register's search (`NarrowFilters`): removable tokens that wrap, never a column. */
+/* Applied filters under a narrow register's search (`NarrowFilters`): removable tokens that wrap, never a column. Each
+ * is an applied filter, so it takes the accent's current pair like the wide row's chips (DESIGN.md rule 17). */
+.oc-filter-applied .oc-filter-applied-token {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
 .oc-filter-applied {
   display: flex;
   flex-wrap: wrap;

@@ -409,6 +409,7 @@ function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
       {applied.map((item, index) => (
         <Token
           key={item.key}
+          className="oc-filter-applied-token"
           label={item.text}
           onRemove={() => {
             removedRef.current = { index, bar: groupRef.current?.closest<HTMLElement>(".oc-filter-bar") ?? null };
