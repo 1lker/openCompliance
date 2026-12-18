@@ -47,6 +47,8 @@ pub struct SettingField {
     /// A token, key or password: never sent back, only whether it is set.
     secret: bool,
     optional: bool,
+    /// One of the form's alternatives: one of them is needed, so none is optional by itself.
+    alternative: bool,
     source: SettingSource,
     /// The current value of a non-secret setting.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -136,6 +138,7 @@ async fn view(
             hint: current.field.hint,
             secret: current.field.secret,
             optional: current.field.optional,
+            alternative: current.field.alternative,
             source: match current.source {
                 Source::Environment => SettingSource::Environment,
                 Source::App => SettingSource::App,
