@@ -2084,7 +2084,7 @@ The **Connect Vercel** form asks for **Team ID** and **Team access token**.
 
 1. **Team ID:** in Vercel, open the team, then **Settings** > **General**, and copy **Team ID** (`team_…`).
 2. Add a dedicated member with the **Viewer** role (Enterprise **Viewer**, or **Pro Viewer** on Pro) under **Settings** > **Members**, and turn on two-factor authentication for it.
-3. Signed in as that member, open **Account Settings** > **Tokens** and choose **Create**. Choose your team as the scope and set an expiry date. Do not use a full-account token.
+3. Signed in as that member, open **Account Settings** > **Tokens** and choose **Create**. In **Scope** choose your team and **All Projects**, not a single project: a project token cannot read members, certificates or team settings. Set an expiry date. Do not use a full-account token.
 4. Copy the token.
 5. In Open Compliance, open **Connectors** > **Vercel**, choose **Connect Vercel**, fill both values and choose **Save and connect**.
 
