@@ -122,7 +122,12 @@ export function installReturn(search: string): { returned: boolean; rest: string
   return { returned: true, rest: `?${params.toString()}` };
 }
 
-export type AppInstallations = { appSaved: boolean; installations: { id: string; account: string | null }[] };
+export type AppInstallations = {
+  appSaved: boolean;
+  /** Where the App is installed from, when GitHub gave the App's page. */
+  installUrl: string | null;
+  installations: { id: string; account: string | null }[];
+};
 
 /** Where the saved App is installed, read by the server from GitHub as the App. */
 export async function findInstallations(scope: RepositoryScope, signal: AbortSignal): Promise<AppInstallations> {
@@ -132,7 +137,8 @@ export async function findInstallations(scope: RepositoryScope, signal: AbortSig
     body: JSON.stringify({ workspaceId: scope.workspaceId, memberId: scope.memberId }),
     signal,
   });
-  if (!isRecord(payload) || typeof payload.appSaved !== "boolean" || !Array.isArray(payload.installations)) {
+  if (!isRecord(payload) || typeof payload.appSaved !== "boolean" || !Array.isArray(payload.installations)
+    || (payload.appUrl !== null && typeof payload.appUrl !== "string")) {
     throw new Error("Invalid GitHub App installations");
   }
   const installations = payload.installations.map((entry: unknown) => {
@@ -142,7 +148,8 @@ export async function findInstallations(scope: RepositoryScope, signal: AbortSig
     }
     return { id: entry.id, account: entry.account };
   });
-  return { appSaved: payload.appSaved, installations };
+  const app = payload.appUrl === null ? null : validGitHubAppUrl(payload.appUrl);
+  return { appSaved: payload.appSaved, installUrl: app ? githubAppInstallUrl(app) : null, installations };
 }
 
 /** Validates that a GitHub App page URL uses the strict `https://github.com/apps/<slug>` origin and path. */

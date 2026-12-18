@@ -568,6 +568,23 @@ impl GitHubTransport {
             .bearer_auth(credentials.assertion()?);
         decode(self.send(request, true).await?).await
     }
+
+    /// The App's own page on GitHub (`https://github.com/apps/<slug>`), read as the App, so
+    /// the page can link to its install page from any browser.
+    /// https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app
+    pub async fn app_page(&self, app_id: NonZeroU64, pem: &[u8]) -> Result<String, SourceError> {
+        #[derive(Deserialize)]
+        struct App {
+            html_url: String,
+        }
+        let credentials = super::AppCredentials::new(app_id, NonZeroU64::MIN, pem)?;
+        let request = self
+            .client
+            .get(self.url(&["app"]))
+            .bearer_auth(credentials.assertion()?);
+        let app: App = decode(self.send(request, true).await?).await?;
+        valid_github_app_html_url(&app.html_url).ok_or(SourceError::InvalidResponse)
+    }
 }
 
 #[cfg(test)]

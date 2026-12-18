@@ -134089,12 +134089,20 @@
         "type": "object",
         "required": [
           "appSaved",
+          "appUrl",
           "installations"
         ],
         "properties": {
           "appSaved": {
             "type": "boolean",
             "description": "Whether an App ID and private key are saved, so the App could be asked."
+          },
+          "appUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it."
           },
           "installations": {
             "type": "array",
