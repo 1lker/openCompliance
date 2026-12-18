@@ -91,6 +91,8 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 7. The first run lists every administrator it found under **Administrator roster**. None is confirmed yet, so the run is incomplete: the screen reads **Connected · Last run incomplete**, and **Last complete run** reads **None yet**. Confirm or exclude each administrator ([Administrator roster](#administrator-roster)), then choose **Start collection** again. Waiting for a scheduled run needs **Enable schedule** first: the schedule starts disabled, and **Google Workspace** offers **Enable schedule** when the encryption secret from steps 3 to 5 is set.
 8. That run is complete: the screen reads **Connected · Verified** with its time and shows the run with its coverage and outcome. **Open check** opens the run's check, which is also listed under **Tests**.
 
+If the first run reads **Needs attention · A permission is missing** although every scope under **Access** reads **Granted**, Google refused the reads for another reason: the Admin SDK API, the Cloud Identity API, the Chrome Policy API or the Chrome Management API is not enabled in the Google Cloud project that holds the OAuth client, or the account that gave the consent is not a super admin. The server log names each refused read with Google's reason, such as `SERVICE_DISABLED` or `accessNotConfigured` (`sudo opencompliance logs app` on an installed server). Enable the APIs or consent again as a super admin, then choose **Run again**.
+
 ### Connection states
 
 GitHub, Google Workspace and **Connectors** name a connection's state with the same words. The status comes first; the phrase after it says which state it is.

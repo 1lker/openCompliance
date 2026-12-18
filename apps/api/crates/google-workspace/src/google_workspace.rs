@@ -609,7 +609,10 @@ impl Directory {
                 404 => return Ok(None),
                 code => match classify_http_error(code, body.as_deref().ok()) {
                     HttpFailure::RetryableQuota => {}
-                    HttpFailure::Error(error) => return Err(error),
+                    HttpFailure::Error(error) => {
+                        log_refusal(&url, code, body.as_deref().ok(), &error);
+                        return Err(error);
+                    }
                 },
             }
             if doublings > BACKOFF_DOUBLINGS {
@@ -661,7 +664,10 @@ async fn post_json_with(
             404 => return Err(SourceError::Unavailable),
             code => match classify_http_error(code, body.as_deref().ok()) {
                 HttpFailure::RetryableQuota => {}
-                HttpFailure::Error(error) => return Err(error),
+                HttpFailure::Error(error) => {
+                    log_refusal(&url, code, body.as_deref().ok(), &error);
+                    return Err(error);
+                }
             },
         }
         if doublings > BACKOFF_DOUBLINGS {
@@ -719,6 +725,61 @@ struct GoogleErrorReason {
 struct GoogleErrorInfo {
     #[serde(default)]
     reason: Option<String>,
+}
+
+/// The reason words Google gave for a refusal (`SERVICE_DISABLED`, `accessNotConfigured`,
+/// `forbidden`...), for the log only. Free text such as `message` is never read: it can name a
+/// person or a project.
+fn refusal_reasons(body: &[u8]) -> String {
+    let word = |value: Option<String>| {
+        value.filter(|value| {
+            (1..=64).contains(&value.len())
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+    };
+    let Ok(envelope) = serde_json::from_slice::<GoogleErrorEnvelope>(body) else {
+        return String::new();
+    };
+    let mut reasons: Vec<String> = match envelope.error {
+        Some(GoogleErrorField::Code(code)) => word(Some(code)).into_iter().collect(),
+        Some(GoogleErrorField::Detail(detail)) => word(detail.status)
+            .into_iter()
+            .chain(detail.errors.into_iter().filter_map(|e| word(e.reason)))
+            .chain(detail.details.into_iter().filter_map(|e| word(e.reason)))
+            .collect(),
+        None => Vec::new(),
+    };
+    reasons.dedup();
+    reasons.truncate(6);
+    reasons.join(",")
+}
+
+/// Says in the server log which Google read was refused and with which reason words, so an
+/// operator can tell an API that is not enabled from an account that may not read. A path part
+/// that names a person or a group is left out.
+fn log_refusal(url: &Url, status: u16, body: Option<&[u8]>, error: &SourceError) {
+    // The part after `users` or `groups` names one person or group, also when it is a number.
+    let mut names_one = false;
+    let path: String = url
+        .path()
+        .split('/')
+        .map(|part| {
+            let hidden = names_one || part.contains('@');
+            names_one = matches!(part, "users" | "groups");
+            if hidden { "-" } else { part }
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    tracing::warn!(
+        host = url.host_str().unwrap_or_default(),
+        path,
+        status,
+        reasons = body.map(refusal_reasons).unwrap_or_default(),
+        outcome = ?error,
+        "Google refused a read"
+    );
 }
 
 fn is_auth_error(body: &[u8]) -> bool {

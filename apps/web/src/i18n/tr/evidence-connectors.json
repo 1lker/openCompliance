@@ -1449,7 +1449,7 @@
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Google Cloud konsolu, API'ler ve Hizmetler, Kimlik bilgileri: Web uygulaması türünde bir OAuth istemcisi"
+        "hint": "Google Cloud konsolu, API'ler ve Hizmetler, Kimlik bilgileri: Web uygulaması türünde bir OAuth istemcisi. Aynı projede Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API'lerini açın"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
@@ -3903,7 +3903,7 @@
       "theConnectionCouldNotBeReadTryAgain": "Bağlantı okunamadı. Tekrar deneyin."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "Salt okuma izni verilmedi veya Google bir okuma isteğini reddetti.",
+      "aReadOnlyScopeWasNotGrantedOr": "Google bir okumayı reddetti. Aşağıdaki izinlerin hepsinin verildiğini, OAuth istemcisinin bulunduğu Google Cloud projesinde Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API'lerinin açık olduğunu ve onayı bir süper yöneticinin verdiğini kontrol edin. Sonra yeniden çalıştırın.",
       "aRequiredTestSettingIsNotSet": "Zorunlu bir test ayarı yapılmadı.",
       "accountsRead": "Okunan hesaplar",
       "accountsTotal_one": "{{amount}} hesap",
