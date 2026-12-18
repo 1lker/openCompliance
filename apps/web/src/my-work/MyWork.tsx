@@ -274,13 +274,9 @@ function itemCount(count: number): string {
   return translate("myWork.items", { count, value: formatInlineCount(count) });
 }
 
-/** The group's count: every record when the whole group is loaded, else its total; the pager under the rows says which page is shown. */
+/** The group's count, in records as Home and the queue's total count them; the pager under the rows says which page is shown. */
 function groupCountLabel(view: GroupPageView): string {
-  const { page, group } = view;
-  if (page === 1 && group.nextCursor === null && group.items.length === group.total) {
-    return formatCount(groupRecords(group));
-  }
-  return formatCount(group.total);
+  return formatCount(groupRecords(view.group));
 }
 
 function bulkFailureKey(failure: unknown): string {

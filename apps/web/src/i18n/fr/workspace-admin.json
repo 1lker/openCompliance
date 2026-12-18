@@ -1349,7 +1349,6 @@
     "refreshFailed": "Impossible d’actualiser votre travail",
     "filters": {
       "clear": "Effacer les filtres",
-      "within_many": "Échéance aujourd’hui ou d’ici {{value}} jours",
       "kind": "Type",
       "urgency": "Urgence",
       "scope": "Périmètre de la file",

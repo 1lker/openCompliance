@@ -722,19 +722,22 @@ const trustCenterChangedFieldLabels = {
 } as const;
 
 /**
- * The event's records with the label of the one record the event's name already starts with marked as said, so a row
- * reads "Change record created  Restrict forwarding…" and not "Change record created  Change record: Restrict…".
+ * Events whose name is a record's own change ("change_record_created", "incident_state_changed"): their one named
+ * record is that record, so its kind label repeats the event's name. Events about a part of a record
+ * ("risk_treatment_item_created", "incident_timeline_recorded") or a setting stay out, since their named record is the
+ * parent and its label says so.
+ */
+const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|processing_activity|asset)_(?:created|recorded|updated|closed|reopened|revised|retired|approved|rejected|implemented|imported|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+
+/**
+ * The event's records with the label of its one record marked as said when the event is that record's own change, so
+ * a row reads "Change record created  Restrict forwarding…" and not "Change record created  Change record: Restrict…".
  */
 export function namedTargetsOnce(event: ActivityEvent): NamedTarget[] {
   const named = namedTargets(event);
-  const action = actionLabel(event).toLocaleLowerCase(i18n.language);
   const primary = named.filter((target) => !target.supporting);
-  if (primary.length !== 1) return named;
-  return named.map((target) => (
-    target === primary[0] && action.startsWith(`${target.label.toLocaleLowerCase(i18n.language)} `)
-      ? { ...target, isKindSaid: true }
-      : target
-  ));
+  if (primary.length !== 1 || !RECORD_OWN_EVENT.test(event.kind)) return named;
+  return named.map((target) => (target === primary[0] ? { ...target, isKindSaid: true } : target));
 }
 
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */

@@ -1349,7 +1349,6 @@
     "refreshFailed": "Não foi possível atualizar seu trabalho",
     "filters": {
       "clear": "Limpar filtros",
-      "within_many": "Vence hoje ou em até {{value}} dias",
       "kind": "Tipo",
       "urgency": "Urgência",
       "scope": "Escopo da fila",

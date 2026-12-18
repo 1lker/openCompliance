@@ -114,7 +114,7 @@
 .work-list .oc-list-row-head {
   display: grid;
   /* The owner column holds the "No owner" mark of a record that needs one, so it is as wide as that mark. */
-  grid-template-columns: minmax(0, 1fr) 9rem 8.5rem 6rem var(--size-element-md);
+  grid-template-columns: minmax(0, 1fr) 9rem 11rem 6rem var(--size-element-md);
   gap: var(--spacing-3);
   align-items: center;
   color: var(--color-text-secondary);
@@ -235,7 +235,7 @@
 @media (width >= 40rem) {
   @container work-list (width < 50rem) {
     .work-list .oc-list-row-head {
-      grid-template-columns: minmax(0, 1fr) 8.5rem 6rem var(--size-element-md);
+      grid-template-columns: minmax(0, 1fr) 11rem 6rem var(--size-element-md);
       grid-template-areas: "title date owner menu" "kind date owner menu";
       row-gap: var(--spacing-0-5);
     }

@@ -1349,7 +1349,6 @@
     "refreshFailed": "Impossibile aggiornare il lavoro personale",
     "filters": {
       "clear": "Azzera filtri",
-      "within_many": "In scadenza oggi o entro {{value}} giorni",
       "kind": "Tipo",
       "urgency": "Urgenza",
       "scope": "Ambito della coda",
