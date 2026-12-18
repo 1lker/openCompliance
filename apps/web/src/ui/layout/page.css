@@ -1631,6 +1631,15 @@ button.oc-list-row-trigger {
     --oc-filter-search-basis: 6rem;
   }
 
+  /* Keep the selected scope and applied facets distinct from resting controls when filters fold. */
+  .oc-view-tabs:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav-link[aria-current="page"],
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-overflow-trigger:is([data-active="true"], [aria-expanded="true"]),
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-applied > *,
+  .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
+    background-color: var(--color-accent-muted);
+    color: var(--color-text-accent);
+  }
+
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
    * what a 360 px phone needs to show the search's hint whole. */
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {

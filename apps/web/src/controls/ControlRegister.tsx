@@ -839,7 +839,7 @@ export default function ControlRegister({
     <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
   );
   const filterBar = showToolbar ? (
-    <FilterBar label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar foldOnNarrow label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden
@@ -853,7 +853,7 @@ export default function ControlRegister({
         onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
-        <NarrowFilters activeCount={route.owner === access.memberId && secondaryFilterCount === 1 ? 0 : secondaryFilterCount}>
+        <NarrowFilters activeCount={secondaryFilterCount} activeInTab={route.owner === access.memberId}>
           {secondaryFilterControls}
           {clearAction}
         </NarrowFilters>

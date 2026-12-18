@@ -320,7 +320,7 @@ export default function TraceabilitySection({
         )}
       >
         {rows.length > 0 && (
-          <FilterBar overflowLabels={overflowLabels}
+          <FilterBar foldOnNarrow overflowLabels={overflowLabels}
             label={t("filterTraceabilityChains")}
             count={filteredRows.length === rows.length
               ? t("riskCount", { count: rows.length, length: formatCount(rows.length) })

@@ -429,7 +429,9 @@ function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
  * several it counts them ("Filters (2)") and each is a removable chip on a line under the search, so no applied filter
  * is hidden behind the button. A screen's own `triggerLabel` is the text for every other case.
  */
-export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
+export function NarrowFilters({ activeCount, activeInTab, label = translate("moreFilters"), triggerLabel, children }: {
+  /** A single active facet already named by the selected tab needs only the count on the trigger. */
+  activeInTab?: boolean;
   triggerLabel?: string;
   activeCount: number;
   label?: string;
@@ -437,9 +439,10 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
 }) {
   const [open, setOpen] = useState(false);
   const filters = flattenChildren(children);
-  const activeName = activeCount === 1 ? singleActiveFilterName(filters) : null;
+  const namedByTab = activeInTab && activeCount === 1;
+  const activeName = !namedByTab && activeCount === 1 ? singleActiveFilterName(filters) : null;
   // The button names a lone filter itself; from two on, the chips name them.
-  const applied = activeName === null && activeCount > 0 ? appliedFilters(filters) : [];
+  const applied = !namedByTab && activeName === null && activeCount > 0 ? appliedFilters(filters) : [];
   return (
     <>
     <Popover
@@ -798,7 +801,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels, 
               className="oc-filter-bar-item"
               data-oc-filter-slot="leading"
             >
-              {foldFacets && isValidElement<React.ComponentProps<typeof TextInput>>(item) && item.type === TextInput
+              {foldFacets && filterItems.length > 0 && isValidElement<React.ComponentProps<typeof TextInput>>(item) && item.type === TextInput
                 ? cloneElement(item, { type: "search", placeholder: translate("filterSearch") })
                 : enhanceToolbarControl(item)}
             </div>
