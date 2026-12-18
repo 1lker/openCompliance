@@ -290,7 +290,10 @@ pub(super) async fn load(state: &AppState) -> Result<Option<Config>, sqlx::Error
                 config.linear = one.linear.or(config.linear);
                 config.asana = one.asana.or(config.asana);
             }
-            None => tracing::warn!(provider, "Task sync provider disabled: saved configuration is not usable"),
+            None => tracing::warn!(
+                provider,
+                "Task sync provider disabled: saved configuration is not usable"
+            ),
         }
     }
     let any = config.slack.is_some() || config.linear.is_some() || config.asana.is_some();
@@ -473,7 +476,9 @@ fn require_changeable(state: &AppState) -> Result<(), AppError> {
         return Err(errors::conflict(ErrorCode::ConnectorUnavailable));
     }
     if super::from_file() {
-        return Err(errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment));
+        return Err(errors::conflict(
+            ErrorCode::ConnectorSettingSetByEnvironment,
+        ));
     }
     Ok(())
 }
@@ -744,13 +749,14 @@ pub(crate) async fn remove(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let provider = provider(&provider_name)?;
     require_changeable(&state)?;
-    let removed = sqlx::query("DELETE FROM task_sync_settings WHERE workspace_id = $1 AND provider = $2")
-        .bind(&member.workspace_id)
-        .bind(provider)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .rows_affected();
+    let removed =
+        sqlx::query("DELETE FROM task_sync_settings WHERE workspace_id = $1 AND provider = $2")
+            .bind(&member.workspace_id)
+            .bind(provider)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .rows_affected();
     if removed > 0 {
         sqlx::query("DELETE FROM task_sync_links WHERE workspace_id = $1 AND provider = $2")
             .bind(&member.workspace_id)
