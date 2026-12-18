@@ -3,7 +3,7 @@
 //!
 //! Environment settings stay the bootstrap. The inventory records the active choices and
 //! lets an operator change the resource selection and the secret reference at runtime,
-//! validate, and disconnect without losing any earlier run, check or receipt. Connection
+//! and disconnect without losing any earlier run, check or receipt. Connection
 //! health is its own state, recorded through [`crate::connector_contract::health`] and never
 //! merged with coverage or a check result.
 
@@ -320,7 +320,6 @@ pub struct Disconnection {
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorActions)]
 pub(crate) struct Actions {
-    validate: bool,
     change_scope: bool,
     rotate_secret: bool,
 }
@@ -488,7 +487,6 @@ pub async fn describe(
         collected_resource,
         secret_problem: bootstrap.secret_problem.filter(|_| connected),
         actions: Actions {
-            validate: connected && bootstrap.runtime_changes,
             change_scope: connected && bootstrap.runtime_changes,
             rotate_secret: connected && bootstrap.runtime_changes && bootstrap.rotatable,
         },

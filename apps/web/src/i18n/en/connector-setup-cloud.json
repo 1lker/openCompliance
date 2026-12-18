@@ -66,13 +66,13 @@
     "connect": "Choose Connect Netlify, enter the team slug and the token, and save."
   },
   "supabase": {
-    "access": "The token acts with your own Supabase role. On Team and Enterprise plans, use a dedicated member with the Read-Only role.",
+    "access": "Use an account that can read the organization and all its projects. A scoped token cannot expand your access.",
     "orgSlug": "Open your organization in Supabase and copy the slug: the part after /org/ in the address.",
     "openDashboard": "Open Supabase dashboard",
-    "createToken": "Under Account Settings > Access Tokens, generate a new token for that organization, with an expiry.",
+    "createToken": "In Access Tokens, create a scoped token for this organization and all its projects. Set an expiry date.",
     "openTokens": "Open access tokens",
-    "permissions": "Grant Read only on only these permissions. Never grant Read and write or a secret permission.",
-    "connect": "Choose Connect Supabase, enter the slug and the token (sbp_…), and save."
+    "permissions": "Select Read only for these nine permissions. Leave everything else unchecked, including Project settings, Logs and all secret and write permissions.",
+    "connect": "Choose Connect Supabase, enter the slug and scoped token (sbp_fc…), then save."
   },
   "mongodbAtlas": {
     "access": "You need the Organization Owner role in MongoDB Atlas.",

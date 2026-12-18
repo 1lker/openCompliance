@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useTranslation } from "react-i18next";
@@ -39,6 +40,7 @@ import {
   ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { visibleProperties } from "../ui/listDisplay";
 import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -209,6 +211,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const risksTableRef = useRef<HTMLTableElement>(null);
+  const pendingSortFocus = useRef(false);
   const pendingTableFocus = useRef(false);
   const wasReceipt = useRef(false);
   const loadedScopeRef = useRef<string | null>(null);
@@ -318,6 +321,16 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       table.focus({ preventScroll: true });
     }
   }, [bulkTargets]);
+
+  // Sorting can replace the whole risk table with a skeleton. Return keyboard focus only
+  // if the user hasn't moved on while the ordered page was loading.
+  useLayoutEffect(() => {
+    if (!pendingSortFocus.current || loading) return;
+    pendingSortFocus.current = false;
+    if (document.activeElement === document.body) {
+      risksTableRef.current?.querySelector<HTMLButtonElement>("th[aria-sort] button")?.focus();
+    }
+  }, [loading, sortOrder]);
 
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: groups.visible,
@@ -739,6 +752,20 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </>
   );
 
+  const currentSort = sortOrder ?? "newest";
+  const shown = visibleProperties(facets);
+  const changeSort = (sort: RiskSort) => changeFacets({ sort: parseSortOrder(sort) });
+  const sortFromHeader = (sort: RiskSort) => {
+    pendingSortFocus.current = true;
+    changeSort(sort);
+  };
+  const sortHeaders = {
+    title: sortHeader(currentSort, sortFromHeader, t("risks.risk"), "title_asc", "title_desc"),
+    facts: shown("rating") ? [{
+      key: "rating",
+      ...sortHeader(currentSort, sortFromHeader, t("risks.rating"), "rating_asc", "rating_desc"),
+    }] : [],
+  };
   const sortControl = (
     <SortMenu
       settings={{
@@ -757,8 +784,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         ),
       }}
       options={sortOptions}
-      value={sortOrder ?? "newest"}
-      onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
+      value={currentSort}
+      onChange={changeSort}
     />
   );
 
@@ -964,6 +991,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         <ContentStack>
           {matrixView}
           <RiskRegisterTable
+            sortHeaders={sortHeaders}
             openThreads={openThreads}
             matrix={matrix}
             risks={items}

@@ -1,7 +1,7 @@
 //! Supabase connector: a read-only Scoped Personal Access Token reads one Supabase organization,
 //! its members, non-branch projects, database network restrictions, SSL enforcement, backups,
 //! Security Advisor findings, Storage buckets and project Auth MFA settings. One run evaluates all
-//! 11 checks on the schedule an operator enables or on demand, keeping a receipt that replays
+//! 15 checks on the schedule an operator enables or on demand, keeping a receipt that replays
 //! offline.
 
 pub mod client;
@@ -289,7 +289,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Reads the Supabase organization and its active non-branch projects with no database access,
-/// evaluating all 11 checks with `roster` and `settings`.
+/// evaluating all 15 checks with `roster` and `settings`.
 pub async fn observe(
     config: &Config,
     roster: Option<hr_roster::Recorded>,
@@ -542,7 +542,7 @@ pub struct Claim {
     fence: i64,
 }
 
-/// Stores a run in the caller's transaction: all 11 checks through the connector contract,
+/// Stores a run in the caller's transaction: all 15 checks through the connector contract,
 /// health, the run row with its check summaries and receipt, and (for manual runs) its Activity
 /// event. Refused when the connector was disconnected while the run read.
 pub async fn store_run(

@@ -22,8 +22,8 @@ pub(crate) const READ_ONLY_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/cloud-platform.read-only",
     "https://www.googleapis.com/auth/compute.readonly",
 ];
-/// IAM and the Cloud SQL Admin API accept no read-only scope. The service account's roles
-/// keep these calls read-only.
+/// IAM and the Cloud SQL Admin API accept no read-only scope, and Cloud Storage reads a bucket's
+/// allow policy only under this one. The service account's roles keep these calls read-only.
 pub(crate) const PLATFORM_SCOPES: &[&str] = &["https://www.googleapis.com/auth/cloud-platform"];
 
 const TOKEN_URI: &str = "https://oauth2.googleapis.com/token";

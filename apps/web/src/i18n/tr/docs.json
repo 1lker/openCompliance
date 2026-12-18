@@ -36,7 +36,7 @@
   "offline-verification": "Denetim paketini teslim etme",
   "trust-center": "Güven Merkezi",
   "integration": "API ve platform entegrasyonu",
-  "api": "API belirteçleri",
+  "api": "API anahtarları",
   "embedding": "Başka bir platforma yerleştirme",
   "cli": "Komut satırı istemcisi",
   "operate": "İşletim ve güvenlik",

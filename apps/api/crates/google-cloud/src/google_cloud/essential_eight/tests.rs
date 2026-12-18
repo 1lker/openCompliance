@@ -392,7 +392,7 @@ fn e8_compliant() -> Recorded {
 
     // Security Command Center v2
     source.set(
-        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/global/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
         Ok(json!({ "listFindingsResults": [{
             "finding": {
                 "name": format!("projects/{PROJECT}/sources/1/locations/global/findings/f1"),
@@ -487,7 +487,7 @@ fn e8_compliant() -> Recorded {
         }] })),
     );
     source.set(
-        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"),
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/global/findings?{SCC_THREAT_FILTER_QUERY}"),
         Ok(json!({ "listFindingsResults": [{
             "finding": {
                 "name": format!("projects/{PROJECT}/sources/2/locations/global/findings/t1"),

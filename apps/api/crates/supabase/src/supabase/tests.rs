@@ -1,4 +1,4 @@
-//! Unit tests for the Supabase collector, client, config, all 11 rules, plan gating,
+//! Unit tests for the Supabase collector, client, config, all 15 rules, plan gating,
 //! permissions, rate limits and offline replay. No test calls live Supabase.
 
 use std::time::Duration;
@@ -61,7 +61,7 @@ fn default_hr_roster() -> crate::hr_roster::Recorded {
 }
 
 #[tokio::test]
-async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secrets() {
+async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secrets() {
     let fake = FakeSupabase::start().await;
     let (_dir, file) = token_file();
     let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
@@ -130,7 +130,7 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
         assert_eq!(orig_bundle.check_id, rep_bundle.check_id);
     }
 
-    // Portable verification across all 11 rules (judged + non-judged).
+    // Portable verification across all 15 rules (judged + non-judged).
     verify_all_portable(&collected.results);
 
     // No token or auth config secrets anywhere in receipt or exports.
@@ -145,6 +145,40 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
                 serde_json::to_string(&portable::export(WORKSPACE, result).unwrap()).unwrap();
             assert!(!exported.contains(secret), "export leaked {secret}");
         }
+    }
+
+    // Historical receipts keep their original check set and portable identities.
+    let mut historical = roundtrip.clone();
+    historical.checks.truncate(11);
+    historical.rule_versions.insert(
+        rules::AUTH_MFA_ENABLED.id.to_owned(),
+        rules::AUTH_MFA_ENABLED_V1.version.to_owned(),
+    );
+    for rule in &ALL[11..] {
+        historical.rule_versions.remove(rule.id);
+    }
+    assert_eq!(historical.replay(WORKSPACE).unwrap().len(), 11);
+
+    // Disabled settings fail independently of an incomplete reading.
+    for (setting, outcome) in [
+        (Some(false), Outcome::Failed),
+        (None, Outcome::InsufficientEvidence),
+    ] {
+        let mut inputs = roundtrip.inputs.clone();
+        for snapshot in inputs.project_snapshots.values_mut() {
+            if let Some(auth) = &mut snapshot.auth_config {
+                auth.mfa_max_enrolled_factors = setting.map(|_| 0);
+                auth.password_hibp_enabled = setting;
+                auth.password_min_length = setting.map(|_| 7);
+                auth.mailer_autoconfirm = setting.map(|_| true);
+                auth.refresh_token_rotation_enabled = setting;
+            }
+        }
+        let results = rules::evaluate_all(WORKSPACE, &inputs);
+        for check in &results[10..] {
+            assert_eq!(check.outcome(), outcome);
+        }
+        verify_all_portable(&results);
     }
 
     // Unknown receipt version refuses replay.
@@ -269,7 +303,7 @@ fn config_validates_env_vars_refuses_demo_and_unshared_oidc_and_hides_secrets() 
 
     // Check every constant permission is declared in PERMISSIONS and covered by rules.
     assert_eq!(rules::PERMISSIONS.len(), 9);
-    assert_eq!(rules::CATALOG.len(), 11);
+    assert_eq!(rules::CATALOG.len(), 15);
     assert!(rules::PERMISSIONS.contains(&ORGANIZATION_ADMIN_READ));
     assert!(!rules::PERMISSIONS.contains(&"organizations_read"));
     assert!(rules::PERMISSIONS.contains(&ORGANIZATION_PROJECTS_READ));

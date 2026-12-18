@@ -390,7 +390,7 @@ export function RowSummary({
           <div className="oc-list-row-title">{title}</div>
           <div className="oc-list-row-columns" id={metaId}>
             {columns.map((column) => (
-              <div key={column.key} className="oc-list-row-column" data-size={column.size}>
+              <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
                   <Text type="supporting" color="secondary">{column.content}</Text>
                 )}

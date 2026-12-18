@@ -16,18 +16,6 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
   { view: "assets", get label() { return connectorText("connectors.assets"); } },
 ];
 
-/**
- * Connectors whose row and catalogue card on Connectors open the Connect form in place: the ones that were added before
- * they had a page. Each has its page too, where the same form is offered.
- */
-const ROW_CONNECT_PROVIDERS = ["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet", "sentry", "notion", "confluence", "zendesk"] as const satisfies readonly ConnectorProvider[];
-export type RowConnectProvider = (typeof ROW_CONNECT_PROVIDERS)[number];
-
-/** True for a connector whose row on Connectors carries its Connect. */
-export function connectsFromRow(provider: ConnectorProvider): provider is RowConnectProvider {
-  return (ROW_CONNECT_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
-}
-
 export const PROVIDER_VIEW = {
   github: "github",
   google_workspace: "google-workspace",

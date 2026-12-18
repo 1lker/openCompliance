@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
@@ -100,7 +101,7 @@ import {
   wholeRegister,
   type ControlSectionKey,
 } from "./controlSections";
-import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
+import { isFreshnessState, type BulkControlOwnerOutcome, type Control, type ControlSort } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -836,6 +837,14 @@ export default function ControlRegister({
     </>
   );
 
+  const changeSort = (sort: ControlSort) => updateFilters({ sort: parseControlSort(sort) });
+  const sortHeaders = {
+    title: sortHeader(effectiveSort, changeSort, t("control"), "title_asc", "title_desc"),
+    facts: shown("review") ? [{
+      key: "review",
+      ...sortHeader(effectiveSort, changeSort, t("nextReview"), "next_review_asc", "next_review_desc"),
+    }] : [],
+  };
   const sortControl = (
     <SortMenu
       settings={{
@@ -852,10 +861,7 @@ export default function ControlRegister({
       }}
       options={SORT_OPTIONS}
       value={effectiveSort}
-      onChange={(value) => {
-        const next = value === DEFAULT_CONTROL_SORT ? undefined : parseControlSort(value);
-        updateFilters({ sort: next });
-      }}
+      onChange={changeSort}
     />
   );
 
@@ -1090,6 +1096,7 @@ export default function ControlRegister({
                       data={rows}
                       idKey="id"
                       columns={columnsFor(section.key)}
+                      sortHeaders={sortHeaders}
                       isOneColumnList
                       plugins={tablePlugins}
                       hasSelectAll={false}
@@ -1123,6 +1130,7 @@ export default function ControlRegister({
               data={controls}
               idKey="id"
               columns={columnsFor(null)}
+              sortHeaders={sortHeaders}
               isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}

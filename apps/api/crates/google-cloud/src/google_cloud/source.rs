@@ -164,7 +164,9 @@ impl SourceError {
             Self::RateLimited => "Google limited the requests",
             Self::PaginationGap => "a listing could not be read to its last page",
             Self::PartialListing => "Google reported that a listing may be incomplete",
-            Self::Unavailable => "Google could not be reached",
+            Self::Unavailable => {
+                "Google did not answer the read, or answered that it could not serve it"
+            }
             Self::ResponseTooLarge => {
                 open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
             }
@@ -330,7 +332,15 @@ impl Fetch for Google {
                 .bearer_auth(token(*scope))
                 .json(body),
         };
-        let response = builder.send().await.map_err(|_| SourceError::Unavailable)?;
+        let response = builder.send().await.map_err(|error| {
+            tracing::warn!(
+                read = %read_name(&resolved_url),
+                timed_out = error.is_timeout(),
+                connect = error.is_connect(),
+                "Google could not be reached for a Google Cloud read"
+            );
+            SourceError::Unavailable
+        })?;
         let status = response.status();
         let bytes = open_compliance_core::connector_response_limit::read_response_body(
             response, None, None,
@@ -357,9 +367,39 @@ impl Fetch for Google {
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
                 .unwrap_or(Value::Null);
-            Err(classify(status, &body))
+            let refusal = classify(status, &body);
+            // Google's reason codes only, never its message or the response body: the codes say
+            // whether a role, a token scope or a disabled API refused the read.
+            // A resource that is not there is an ordinary answer, not a refusal worth a line.
+            if refusal == SourceError::NotFound {
+                return Err(refusal);
+            }
+            let (error_status, detail_reasons, legacy_reasons) = normalized_reasons(&body["error"]);
+            tracing::warn!(
+                status = status.as_u16(),
+                read = %read_name(&resolved_url),
+                google_status = %error_status.unwrap_or_default().chars().take(48).collect::<String>(),
+                reasons = %detail_reasons
+                    .iter()
+                    .chain(&legacy_reasons)
+                    .take(6)
+                    .map(|reason| reason.chars().take(48).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                refusal = ?refusal,
+                "Google refused a Google Cloud read"
+            );
+            Err(refusal)
         }
     }
+}
+
+/// The host and path of a request, without its query, for the server log.
+fn read_name(url: &str) -> String {
+    reqwest::Url::parse(url).map_or_else(
+        |_| String::new(),
+        |url| format!("{}{}", url.host_str().unwrap_or_default(), url.path()),
+    )
 }
 
 /// What a read returned and what it could not read.

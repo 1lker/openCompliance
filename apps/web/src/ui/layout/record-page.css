@@ -3,7 +3,7 @@
  * ("Properties panel" direction):
  * - Back link and breadcrumb on one quiet line: "‹ My work | Program › Controls", no underlines.
  * - Tabs are pills on a hairline; the current tab is filled.
- * - Content sections (`Region`s and row lists straight in a tab) are cards with a tinted title bar.
+ * - Content sections (`Region`s) have no frame: their title sits on a rounded muted band; row lists straight in a tab are cards.
  * - The record's facts sit in a Properties card beside the content (sticky) from 1024 px, above it below that.
  */
 
@@ -322,12 +322,8 @@
   line-height: var(--text-label-leading);
   color: var(--color-text-primary);
 }
-/* The pane is narrower than a page: its title bars are a step lower. */
-.oc-detail-pane > .oc-region:not([data-title-hidden="true"]) > .oc-region-header {
-  padding-block: var(--spacing-2);
-}
 
-/* A timeline that opens a pane card starts at the card's own inset, and ends on it; its entries sit closer. */
+/* A timeline that opens a pane section starts at the section's own inset, and ends on it; its entries sit closer. */
 .oc-detail-pane > .oc-region .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
   padding-block: var(--spacing-3);
 }
@@ -345,63 +341,63 @@
 }
 
 /*
- * A section of the pane that draws its own heading (a workflow, a review) is the same card: the row that holds its
- * heading is the tinted title bar. The closed Details is a plain card.
+ * ── Sections (product owner, 18 Dec 2026, Linear's group band; replaces the section cards of 16 Dec) ──
+ * A top-level section of a record, connection or pane is not a card: no frame, no hairline. Its title sits on a
+ * rounded muted band, the band a list's group header has (`RowSection`), 36 px tall and as wide as the content
+ * column. The section's content sits `--spacing-3` in, so the title, the rows' text and any prose start on one line;
+ * the section is a row-reach context (`page.css`), so a row's fill reaches back out to the content edge, level with
+ * the band, the tab row and the search field (§4.3), and never past it.
  */
-.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties),
-.oc-detail-pane > .astryx-collapsible {
-  padding: var(--spacing-4) var(--spacing-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
-  overflow: hidden;
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
+  gap: var(--spacing-2);
 }
-.oc-detail-pane > .astryx-collapsible {
-  padding-block: var(--spacing-2);
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header,
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
+  box-sizing: border-box;
+  min-block-size: var(--spacing-9);
+  padding: var(--spacing-0-5) var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+/* A region's header is a block: its rows stand centred in the band. A pane's own heading row keeps its own direction. */
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
+  align-items: center;
+}
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header):not(.astryx-banner-frame),
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(:first-child):not(.astryx-banner-frame) {
+  padding-inline: var(--spacing-3);
+}
+/* A pane section that draws its own heading (a workflow, a review) is the same section; the closed Details stays a plain card. */
+/* Its blocks keep their own gap; only the first one under the band comes up to the band's 8 px. */
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) + * {
+  margin-block-start: calc(var(--spacing-2) - var(--spacing-4));
 }
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > .astryx-divider:first-child {
   display: none;
 }
-.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
-  margin: calc(var(--spacing-4) * -1) calc(var(--spacing-5) * -1) 0;
+.oc-detail-pane > .astryx-collapsible {
   padding: var(--spacing-2) var(--spacing-5);
-  min-block-size: calc(var(--spacing-8) + var(--spacing-3));
-  align-items: center;
-  background: var(--color-background-muted);
-  border-block-end: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+  overflow: hidden;
 }
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) .astryx-heading:is(h3) {
   font-size: var(--text-label-size);
   line-height: var(--text-label-leading);
   font-weight: var(--font-weight-semibold, 600);
 }
-
-/* ── Section cards ── */
-:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
-  gap: 0;
-  overflow: hidden;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
-}
-:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
-  padding: var(--spacing-3) var(--spacing-5);
-  background: var(--color-background-muted);
-  border-block-end: var(--border-width) solid var(--color-border);
-}
-:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
-  padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
-}
-/* A card that holds its title bar alone (a section with nothing in it yet, only its action) ends on the bar. */
-:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:last-child {
-  border-block-end: 0;
-}
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title :is(h2, h3) {
   font-weight: var(--font-weight-semibold, 600);
 }
 /*
- * A heading inside a card's body names a part of that card, so it never reads larger than the card's own title
- * (15 px in the title bar): it takes the label step, semibold (§4.10 "Cards: one anatomy").
+ * A heading inside a section names a part of it, so it never reads larger than the section's own title
+ * (15 px on the band): it takes the label step, semibold (§4.10 "Cards: one anatomy").
  */
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) .astryx-heading:is(h3, h4) {
   font-size: var(--text-label-size);
@@ -422,4 +418,47 @@
 .oc-detail-page [role="tabpanel"] > ul.oc-rows > li::before,
 .oc-detail-page [role="tabpanel"] > ul.oc-rows > li::after {
   display: none;
+}
+
+@media (width < 40rem) {
+  .oc-phone-tabs,
+  .oc-area-nav {
+    position: relative;
+    display: flex;
+    align-items: center;
+    column-gap: var(--spacing-1);
+    min-inline-size: 0;
+  }
+
+  .oc-phone-tabs .astryx-tab-list,
+  .oc-area-nav .oc-area-nav-list {
+    min-inline-size: 0;
+    overflow: clip;
+    overflow-clip-margin: var(--spacing-1-5);
+  }
+
+  /* A long translation can need two lines even with only the current pill and the menu. */
+  .oc-area-nav-list:not([data-measuring]) .oc-area-nav-item:has([aria-current="page"]),
+  .oc-phone-tabs .astryx-tab-strip:not([data-measuring]) .astryx-tab[data-selected="selected"] {
+    max-inline-size: 100%;
+  }
+
+  .oc-area-nav-list:not([data-measuring]) .oc-area-nav-link[aria-current="page"],
+  .oc-phone-tabs .astryx-tab-strip:not([data-measuring]) .astryx-tab[data-selected="selected"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    block-size: auto;
+  }
+
+  .oc-tabs-more {
+    flex: none;
+  }
+
+  .oc-phone-tabs .astryx-tab.oc-folded-tab,
+  .oc-area-nav .oc-folded-tab {
+    position: absolute;
+    inset-inline-start: 0;
+    inline-size: max-content;
+    visibility: hidden;
+  }
 }

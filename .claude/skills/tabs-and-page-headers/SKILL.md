@@ -44,7 +44,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 - Primary rows (`Page tabs` / `TabList`, `AreaNav`, header `ViewTabs`): 28 px pills (`--size-element-sm`, min width
   `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight, with no line under the row. The current tab is the
   current marker: `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink) at medium weight (product owner, 18 Dec 2026: the accent shows wherever it can); its count at 85% opacity.
-- The row starts at the content edge and fades at an overflowing end. On touch and below 640 px tabs are 32 px with a
+- The row starts at the content edge and fades at an overflowing end from 640 px up. Below 640 px keep the current tab visible and fold overflow into one “N more” pill menu. On touch and below 640 px tabs are 32 px with a
   44 px hit area.
 - Secondary rows (`ViewTabs level="secondary"` or inside the page's regions) are a segmented control: muted track,
   current segment on the surface with a shadow.
@@ -55,10 +55,10 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 ## Regions
 
 - `Region`: title 15 / 20 semibold `h2` (`h3` for `level={3}`), count beside it, actions at the end of the title row
-  (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content.
-- Flat pages: regions 32 px apart, no dividers. Record and connection pages: each titled region a card with a tinted
-  title bar, 16 px apart (connection tint dropped below 640 px). Nothing bordered inside a card.
-- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` cards (DESIGN.md "Reading pane of a split view").
+  (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content (8 px under a section band).
+- Flat pages: regions 32 px apart, no dividers. Record and connection pages: each titled region a section whose title sits
+  on a rounded muted band (a list group's band, as wide as the content column, title and content 12 px in), no frame, no hairline.
+- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` sections on muted bands (DESIGN.md "Reading pane of a split view").
 - `SplitView` only for the audit evidence review and the requirement tree (no `ResizeHandle` or
   `useResizable` in screens, lint).
 - One scroller per view: the page's content at a desktop width, the shell's panel on a phone, never both. Do not put

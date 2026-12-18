@@ -40,7 +40,7 @@ const github: Connector = {
   nextRunAt: "2026-12-04T06:00:00Z",
   collectedResource: { resource: "northwind/payments-api", selected: true },
   secretProblem: null,
-  actions: { validate: true, changeScope: true, rotateSecret: true },
+  actions: { changeScope: true, rotateSecret: true },
 };
 
 const google: Connector = {
@@ -59,7 +59,7 @@ const google: Connector = {
   nextRunAt: null,
   collectedResource: null,
   secretProblem: null,
-  actions: { validate: false, changeScope: false, rotateSecret: false },
+  actions: { changeScope: false, rotateSecret: false },
 };
 
 /** Google Cloud reads two projects through a service account it impersonates; the inventory names the setting that chooses it. */
@@ -79,7 +79,7 @@ const googleCloud: Connector = {
   nextRunAt: "2026-12-05T09:00:00Z",
   collectedResource: null,
   secretProblem: null,
-  actions: { validate: false, changeScope: false, rotateSecret: false },
+  actions: { changeScope: false, rotateSecret: false },
 };
 
 /** What the Google Cloud page reads for itself. */

@@ -217,7 +217,7 @@ function SkeletonFact({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * A section card as a detail page draws it (`record-page.css`): the tinted title bar with the title's line, then rows.
+ * A section as a detail page draws it (`record-page.css`): the muted band with the title's line, then rows.
  * On a page that draws regions without frames it is the region's title line over its rows.
  */
 function RegionCardSkeleton({ rows, titleWidth = "9rem" }: { rows: number; titleWidth?: string }) {
@@ -232,7 +232,7 @@ function RegionCardSkeleton({ rows, titleWidth = "9rem" }: { rows: number; title
 }
 
 /**
- * Companion skeleton for a record page's content column: the first section card with its rows and the start of the
+ * Companion skeleton for a record page's content column: the first section with its rows and the start of the
  * next (DESIGN.md 4.9, Record page). The frame around it (header, tabs, Properties panel) is `PageSkeleton kind="record"`.
  */
 export function RecordSkeletonBody() {
@@ -769,7 +769,7 @@ export type OverviewSkeletonLayout = "tiles" | "catalogue";
  * - `register`: the filter row (view tabs, search, filters, sort) on one line with its hairline, then rows at the
  *   register's row height, as many as fill the window (`rows` when the count is known);
  * - `record`: the header (wayfinding line, title bar, actions), the tab row, the summary line (`hasSummary`), the
- *   section cards and the Properties panel beside them from the same container width as the record;
+ *   sections and the Properties panel beside them from the same container width as the record;
  * - `overview`: count tiles in `TileGrid` over a list, or the catalogue (`overview="catalogue"`);
  * - `dashboard`: Home's two columns (`HomeFocus`) with its cards.
  * Rendered inside a `Page` (a screen's own frame), it draws only its body.
@@ -818,7 +818,7 @@ export function PageSkeleton({
   headerActions?: readonly HeaderActionSkeleton[];
   /** Whether the record has the Properties panel beside its content (1200 frame); without it the frame is 960. */
   hasProperties?: boolean;
-  /** A record's content: section cards, or the count tiles of a record that opens on its overview (ISO 27001). */
+  /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
   recordBody?: "regions" | "tiles";
   /** The record's name fits one line even on a phone (a framework's), so the title bar keeps one line there too. */
   isTitleShort?: boolean;
