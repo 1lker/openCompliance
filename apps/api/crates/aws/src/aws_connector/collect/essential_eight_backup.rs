@@ -59,7 +59,7 @@ use crate::{
             ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead, Source,
         },
     },
-    connector_contract::{Coverage, Outcome},
+    connector_contract::{Coverage, CoverageState, Outcome},
     test_settings::{self, Settings, State, Value as SettingValue},
 };
 
@@ -1072,7 +1072,11 @@ pub(crate) fn backup_vault_access_controls(
         "AWS Backup ListBackupVaults, DescribeBackupVault, GetBackupVaultAccessPolicy and IAM GetAccountAuthorizationDetails",
         verdicts,
     );
-    let none_exist = total_vaults == 0 && !any_list_error;
+    let none_exist = total_vaults == 0
+        && !any_list_error
+        && iam_error.is_none()
+        && iam_unread.is_empty()
+        && eval.coverage.state() == CoverageState::Complete;
     if none_exist {
         eval = not_applicable_when_none(
             eval,
@@ -1447,7 +1451,8 @@ pub(crate) fn backup_plan_coverage_and_jobs(
         && total_protected == 0
         && !any_list_error
         && !any_gap_or_unproven
-        && unconditional_failures == 0;
+        && unconditional_failures == 0
+        && eval.coverage.state() == CoverageState::Complete;
     if none_exist {
         eval = not_applicable_when_none(
             eval,
@@ -1799,8 +1804,10 @@ pub(crate) fn backup_restore_testing(
         "AWS Backup ListProtectedResources and ListRestoreJobs",
         verdicts,
     );
-    let none_exist =
-        total_protected == 0 && !any_list_error && !recorded_regions.iter().any(|r| r.unproven);
+    let none_exist = total_protected == 0
+        && !any_list_error
+        && !recorded_regions.iter().any(|r| r.unproven)
+        && eval.coverage.state() == CoverageState::Complete;
     if none_exist {
         eval = not_applicable_when_none(
             eval,
@@ -1992,7 +1999,10 @@ pub(crate) fn backup_vault_lock_immutability(
         "AWS Backup ListBackupVaults and DescribeBackupVault",
         verdicts,
     );
-    let none_exist = total_vaults == 0 && !any_list_error && !any_gap_or_unproven;
+    let none_exist = total_vaults == 0
+        && !any_list_error
+        && !any_gap_or_unproven
+        && eval.coverage.state() == CoverageState::Complete;
     if none_exist {
         eval = not_applicable_when_none(
             eval,
@@ -2339,7 +2349,11 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
         "AWS Backup ListBackupVaults, DescribeBackupVault, ListRecoveryPointsByBackupVault, ListBackupPlans and GetBackupPlan",
         verdicts,
     );
-    let none_exist = total_vaults == 0 && total_plans == 0 && !any_list_error && !any_gap;
+    let none_exist = total_vaults == 0
+        && total_plans == 0
+        && !any_list_error
+        && !any_gap
+        && eval.coverage.state() == CoverageState::Complete;
     if none_exist {
         eval = not_applicable_when_none(
             eval,

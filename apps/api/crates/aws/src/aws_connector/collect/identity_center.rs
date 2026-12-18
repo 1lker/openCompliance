@@ -116,9 +116,6 @@ pub(crate) struct PermissionSetRead {
     pub(crate) assignments: BTreeMap<String, Result<Vec<IdentityCenterAssignment>, CallError>>,
 }
 
-/// Why the three AWS IAM Identity Center tests do not apply: the account does not use it.
-const NO_INSTANCE_DETAIL: &str = "No AWS IAM Identity Center instance exists in the selected Regions, so this test does not apply.";
-
 fn instance_label(instance: &IdentityCenterInstance) -> String {
     if let Some(name) = instance.name.as_deref().map(str::trim)
         && !name.is_empty()
@@ -636,7 +633,6 @@ pub(crate) fn privileged_access_approved(
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedPrivilegedAccess {
             has_active_instance: false,
-            no_instance: false,
             read_incomplete: false,
             unproven: false,
             admin_principals: Vec::new(),
@@ -1112,19 +1108,16 @@ pub(crate) fn privileged_access_approved(
         ));
     }
 
-    let no_instance = !has_active_instance && !read_incomplete && non_active_count == 0;
-    if no_instance {
+    if !has_active_instance && !read_incomplete && non_active_count == 0 {
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            NO_INSTANCE_DETAIL,
+            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
             PRIVILEGED_SOURCE,
         ));
     }
 
-    evaluation.outcome = if no_instance {
-        Outcome::NotApplicable
-    } else if approved_setting.is_none() {
+    evaluation.outcome = if approved_setting.is_none() {
         Outcome::InsufficientEvidence
     } else if has_unapproved {
         Outcome::Failed
@@ -1140,7 +1133,6 @@ pub(crate) fn privileged_access_approved(
 
     let judged = serde_json::to_value(JudgedPrivilegedAccess {
         has_active_instance,
-        no_instance,
         read_incomplete,
         unproven,
         admin_principals,
@@ -1382,7 +1374,6 @@ pub(crate) fn leavers_deactivated(
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
             has_active_instance: false,
-            no_instance: false,
             read_incomplete: false,
             roster_ready: false,
             users_listed: 0,
@@ -1607,12 +1598,11 @@ pub(crate) fn leavers_deactivated(
     };
     let roster_ready = complete_roster.is_some();
 
-    let no_instance = !has_active_instance && !read_incomplete && non_active_count == 0;
-    if no_instance {
+    if !has_active_instance && !read_incomplete && non_active_count == 0 {
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            NO_INSTANCE_DETAIL,
+            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
             LEAVERS_SOURCE,
         ));
     } else if has_active_instance && users_listed == 0 && !read_incomplete {
@@ -1625,14 +1615,9 @@ pub(crate) fn leavers_deactivated(
     }
 
     let Some(recorded) = complete_roster.filter(|_| has_active_instance && users_listed > 0) else {
-        evaluation.outcome = if no_instance {
-            Outcome::NotApplicable
-        } else {
-            Outcome::InsufficientEvidence
-        };
+        evaluation.outcome = Outcome::InsufficientEvidence;
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
             has_active_instance,
-            no_instance,
             read_incomplete,
             roster_ready,
             users_listed,
@@ -1670,7 +1655,6 @@ pub(crate) fn leavers_deactivated(
         };
         let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
             has_active_instance,
-            no_instance,
             read_incomplete,
             roster_ready: true,
             users_listed,
@@ -1917,7 +1901,6 @@ pub(crate) fn leavers_deactivated(
 
     let judged = serde_json::to_value(JudgedIdentityCenterLeavers {
         has_active_instance,
-        no_instance,
         read_incomplete,
         roster_ready: true,
         users_listed,
@@ -1947,7 +1930,6 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
     if reads.regions.is_empty() {
         let judged = serde_json::to_value(JudgedSessionDuration {
             has_active_instance: false,
-            no_instance: false,
             read_incomplete: false,
             unproven: false,
             permission_set_count: 0,
@@ -2145,12 +2127,11 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         ));
     }
 
-    let no_instance = !has_active_instance && !read_incomplete && non_active_count == 0;
-    if no_instance {
+    if !has_active_instance && !read_incomplete && non_active_count == 0 {
         evaluation.facts.push(fact(
             "identity-center-summary",
             "AWS IAM Identity Center",
-            NO_INSTANCE_DETAIL,
+            "No AWS IAM Identity Center instance is visible to this account in the selected Regions. An organization instance is visible only to the management account and a delegated administrator, so connect one of those if the organization uses Identity Center; a member account cannot prove the result.",
             SESSION_SOURCE,
         ));
     } else if has_active_instance && permission_set_count == 0 && !read_incomplete && !unproven {
@@ -2162,9 +2143,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         ));
     }
 
-    evaluation.outcome = if no_instance {
-        Outcome::NotApplicable
-    } else if limit_secs.is_none() {
+    evaluation.outcome = if limit_secs.is_none() {
         Outcome::InsufficientEvidence
     } else if any_failed {
         Outcome::Failed
@@ -2180,7 +2159,6 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
 
     let judged = serde_json::to_value(JudgedSessionDuration {
         has_active_instance,
-        no_instance,
         read_incomplete,
         unproven,
         permission_set_count,

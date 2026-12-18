@@ -1939,7 +1939,12 @@ pub(crate) struct BackupVaultAccessInputs {
 
 impl BackupVaultAccessInputs {
     fn consistent(&self) -> bool {
-        if self.none_exist && (self.any_region_list_error || !self.vaults.is_empty()) {
+        if self.none_exist
+            && (self.any_region_list_error
+                || !self.iam_read
+                || self.any_iam_policy_unread
+                || !self.vaults.is_empty())
+        {
             return false;
         }
         if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {

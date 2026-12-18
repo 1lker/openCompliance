@@ -2783,20 +2783,6 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
         && snapshot.web_scanner_configs.items.is_empty()
         && !container_scanning_enabled
     {
-        if gaps.is_empty() && snapshot.gke_clusters.items.is_empty() && !failed && !undecided {
-            // Every listing finished and the project has nothing to scan.
-            facts.push(Fact {
-                key: "no-scanner-evidence".to_owned(),
-                label: "No active vulnerability scanner targets",
-                detail: "The project runs no Compute Engine VM, Web Security Scanner config or GKE cluster, so there is nothing to scan and this test does not apply.".to_owned(),
-                source: SCAN_CADENCE_SOURCE,
-            });
-            return Evaluation {
-                outcome: Outcome::NotApplicable,
-                coverage: coverage(observed_any, &gaps),
-                facts,
-            };
-        }
         undecided = true;
         facts.push(Fact {
             key: "no-scanner-evidence".to_owned(),
@@ -4571,7 +4557,7 @@ fn backupdr_restore_operations(
     }
 
     let none_exist = backup_and_dr_unused(snapshot)
-        && snapshot.backup_operations.gaps.is_empty()
+        && gaps.is_empty()
         && !has_invalid_restore_time
         && latest_succeeded_restore.is_none()
         && latest_failed_restore.is_none();
