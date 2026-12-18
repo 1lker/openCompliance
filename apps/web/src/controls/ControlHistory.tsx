@@ -92,7 +92,7 @@ function absentAfterLabel(field: string): string {
 
 function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
   return entries?.find(
-    (entry) => entry.ruleId === rule || entry.versions.some((version) => version.version === rule),
+    (entry) => entry.ruleId === rule || entry.version === rule || entry.earlierVersions.includes(rule),
   )?.title;
 }
 
