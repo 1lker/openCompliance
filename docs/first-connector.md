@@ -10,7 +10,7 @@ Sign in as an administrator. Have a system in **Settings → Program scope** and
 
 ## Verify the selection
 
-Choose **Verify repositories**. Select the repository and map it to your system. Return to **Connectors** and choose **Validate**. If the repository is missing, check both the installation selection on GitHub and the [workspace selection](connector-setup.md#select-repositories).
+Choose **Verify repositories**. Select the repository and map it to your system; the GitHub page then shows which repositories it reaches. If the repository is missing, check both the installation selection on GitHub and the [workspace selection](connector-setup.md#select-repositories).
 
 ## Inspect a check
 

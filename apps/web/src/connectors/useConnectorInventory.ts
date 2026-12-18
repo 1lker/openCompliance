@@ -11,7 +11,7 @@ import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { onConnectorsReloaded } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import {
-  changeScope, loadInventoryRead, rotateSecretReference, setConnected, validateConnector,
+  changeScope, loadInventoryRead, rotateSecretReference, setConnected,
   type Connector, type ConnectorProvider, type ConnectorRefusal, type Validation,
 } from "./transport";
 
@@ -140,7 +140,6 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     status,
     busy,
     reload: load,
-    validate: (provider: ConnectorProvider) => run(() => validateConnector(access, provider)),
     changeScope: (provider: ConnectorProvider, resources: string[]) => run(() => changeScope(access, provider, resources)),
     rotate: (provider: ConnectorProvider, reference: string) => run(() => rotateSecretReference(access, provider, reference)),
     setConnected: (provider: ConnectorProvider, connected: boolean) => run(

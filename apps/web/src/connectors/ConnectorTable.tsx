@@ -33,7 +33,7 @@ import {
 } from "./transport";
 import type { ConnectorListRow, ConnectorRow, FileImportRow, OwnRead, SummaryTone } from "./useConnectorRows";
 
-export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
+export type ConnectorAction = "scope" | "rotate" | "disconnect" | "reconnect";
 
 /** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
 export type ConnectorSection = {
@@ -208,6 +208,11 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
+  // A working connection whose last run did not read everything is listed under Needs attention: its mark says the
+  // same as the group and the rows beside it, never "Connected" (the row's own fact names why).
+  if (health === "verified" && row.kind === "inventory" && lastRunIncomplete(row.connector)) {
+    return <ConnectorHealthText state="degraded" size="supporting" />;
+  }
   if ((health === "verified" && groupId === "connected") || (health === "not_configured" && groupId === "not_connected")) return null;
   return <ConnectorHealthText state={health} size="supporting" />;
 }
@@ -433,9 +438,8 @@ function collectionActions(
 }
 
 function actionsFor(connector: Connector, onAction: (action: ConnectorAction) => void): MoreMenuProps["items"] {
-  const hasRuntimeActions = connector.actions.validate || connector.actions.changeScope || connector.actions.rotateSecret;
+  const hasRuntimeActions = connector.actions.changeScope || connector.actions.rotateSecret;
   return [
-    ...(connector.actions.validate ? [{ label: connectorText("connectors.validateDetail"), onClick: () => onAction("validate") }] : []),
     ...(connector.actions.changeScope ? [{ label: connectorText("connectors.changeScope"), onClick: () => onAction("scope") }] : []),
     ...(connector.actions.rotateSecret ? [{ label: connectorText("connectors.rotateSecret"), onClick: () => onAction("rotate") }] : []),
     ...collectionActions(connector, onAction, hasRuntimeActions),
