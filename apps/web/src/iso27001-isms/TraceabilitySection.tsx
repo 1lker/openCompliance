@@ -312,6 +312,10 @@ export default function TraceabilitySection({
         {rows.length > 0 && (
           <FilterBar overflowLabels={overflowLabels}
             label={t("filterTraceabilityChains")}
+            extraFilters={breaksOnly ? [{
+              key: "breaks", facet: t("traceabilityFilter"), value: t("withBreaks"),
+              clear: () => onNavigate({ section: "traceability", state: null, q: searchField.takeCommittedDraft() || null }, true),
+            }] : undefined}
             count={filteredRows.length === rows.length
               ? t("riskCount", { count: rows.length, length: formatCount(rows.length) })
               : t("ofRisk", { count: rows.length, length: formatCount(filteredRows.length), length2: formatCount(rows.length) })}

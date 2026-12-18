@@ -287,7 +287,12 @@ export function ProwlerExpectedScopeRegion({
           <FilterBar
             label={t("prowler.scope.filter")}
             count={countText}
-            endContent={hasLocalFilter ? (
+            extraFilters={stateFilter !== "all" ? [{
+              key: "state", facet: t("prowler.scope.state"),
+              value: stateFilter === "assessed" ? t("prowler.scope.assessed") : t("prowler.scope.notAssessed"),
+              clear: () => setStateFilter("all"),
+            }] : undefined}
+            endContent={hasLocalFilter && visibleRows.length === assessments.length ? (
               <Button
                 label={t("prowler.clearFilters")}
                 variant="ghost"

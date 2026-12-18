@@ -354,7 +354,7 @@
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-regular);
+  font-weight: var(--font-weight-normal);
 }
 
 .oc-applied-parts {
@@ -377,7 +377,7 @@
 
 .oc-applied-parts > :nth-child(2) {
   flex: none;
-  color: var(--color-text-tertiary);
+  color: var(--oc-gray-10);
 }
 
 .oc-filter-footer {

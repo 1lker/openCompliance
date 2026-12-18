@@ -28,6 +28,7 @@ import {
   ContentStack,
   EmptyState,
   FilterBar,
+  FilterFooter,
   NarrowFilters,
   Page,
   PageFailure,
@@ -738,9 +739,20 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     />
   );
 
+  // Only a matrix cell filters the complete set locally. Other facets already narrowed the server pages.
+  const matrixOnly = matches && morePages === false && !activeQuery && !hasFacetFilters && matches.length < allRisks.length;
   const filterBar = showFilterBar ? (
     <FilterBar
       label={t("risks.filter")}
+      committedSearch={activeQuery}
+      extraFilters={matrix ? [{
+        key: "matrix", facet: t("risks.matrix"),
+        value: matrix === "unassessed" ? t("risks.matrixUnassessed") : t("risks.matrixFilter", {
+          name: matrix.startsWith("inherent") ? t("risks.inherent") : t("risks.residual"),
+          likelihood: matrix.split("-")[1], impact: matrix.split("-")[2],
+        }),
+        clear: () => changeMatrix(null),
+      }] : undefined}
       count={(narrow || listCounts) && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       endContent={sortControl}
     >
@@ -761,7 +773,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 {secondaryFilterControls}
 </NarrowFilters>
       ) : secondaryFilterControls}
-      {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
+      {!matrixOnly && (isFiltered || hasNonDefaultSort) && items.length > 0 && (
         <Button label={t("risks.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
       )}
     </FilterBar>
@@ -987,6 +999,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           )}
           {pageActions}
         </ContentStack>
+      )}
+      {matrixOnly && (
+        <FilterFooter total={allRisks.length} matching={matches.length} onClear={matches.length ? handleClearFilters : undefined} />
       )}
     </Page>
   );

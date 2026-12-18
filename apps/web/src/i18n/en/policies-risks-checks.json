@@ -1313,6 +1313,8 @@
     "residual": "Residual",
     "matrixCell_one": "{{name}}: {{likelihood}} likelihood, {{impact}} impact, {{band}} risk, {{value}} risk",
     "matrixCell_other": "{{name}}: {{likelihood}} likelihood, {{impact}} impact, {{band}} risk, {{value}} risks",
+    "matrixUnassessed": "Unassessed",
+    "matrixFilter": "{{name}} risk, likelihood {{likelihood}}, impact {{impact}}",
     "matrixLabel": "{{name}} risk matrix, likelihood by impact",
     "matrixHint": "Rows are likelihood, columns impact, from 1 to 5.",
     "unassessedButton": "Unassessed {{value}}",

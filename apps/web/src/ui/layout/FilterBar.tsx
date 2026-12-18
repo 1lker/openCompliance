@@ -478,6 +478,8 @@ export function FilterFooter({ total, matching, onClear }: {
 }
 
 export type FilterBarProps = {
+  /** Filters outside the standard selectors, such as a selected matrix cell. */
+  extraFilters?: readonly AppliedFilter[];
   /** For searches applied on Enter, use the committed term instead of the input draft. */
   committedSearch?: string;
   overflowLabels?: { more: string; trigger: (activeCount: number) => string };
@@ -506,7 +508,7 @@ export type FilterBarProps = {
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, committedSearch, count, endContent, children, overflowLabels }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels }: FilterBarProps) {
   const narrow = useIsNarrow();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
@@ -610,7 +612,7 @@ export function FilterBar({ label, committedSearch, count, endContent, children,
     isValidElement<{ children: ReactNode }>(item) && item.type === NarrowFilters
       ? flattenChildren(item.props.children)
       : [item],
-  ), committedSearch);
+  ), committedSearch).concat(extraFilters ?? []);
 
   useEffect(() => {
     if (overflowIndexes.length === 0 && filtersOpen) {

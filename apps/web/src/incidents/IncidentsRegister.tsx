@@ -28,6 +28,7 @@ import {
   StatTile,
   TileGrid,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   MachineText,
   NarrowFilters,
@@ -882,6 +883,9 @@ function IncidentsList({
               />
             ) : undefined}
           />
+        )}
+        {page && filtered && !list.isFetching && !list.isError && (
+          <FilterFooter total={modeTotal} matching={page.total} onClear={page.total ? clearFilters : undefined} />
         )}
       </ContentStack>
     </Page>
