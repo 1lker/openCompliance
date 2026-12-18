@@ -2827,5 +2827,21 @@
     "part": "Which tests count",
     "loadError": "Could not load which tests count",
     "refreshError": "Could not refresh which tests count"
+  },
+  "sessions": {
+    "idle": "Sign out after no use for",
+    "max": "Sign in again at least every",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "saved": "Session length saved",
+    "failed": "Could not save the session length. Try again.",
+    "loading": "Loading session length",
+    "part": "session length",
+    "loadError": "Could not load session length",
+    "refreshError": "Session length could not be refreshed"
   }
 }

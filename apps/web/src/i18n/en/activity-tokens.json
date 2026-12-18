@@ -546,6 +546,7 @@
     "workspace_brand_changed": "Workspace branding changed",
     "workspace_areas_changed": "Optional areas changed",
     "test_selection_changed": "Which tests count changed",
+    "session_settings_changed": "Session length changed",
     "workspace_logo_changed": "Workspace logo changed",
     "member_name_changed": "Member changed their name",
     "workspace_name_changed": "Workspace name changed",

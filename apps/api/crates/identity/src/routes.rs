@@ -10,7 +10,7 @@ use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members, my_name,
     oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
-use crate::{embedding, scim};
+use crate::{embedding, scim, session_settings};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -121,6 +121,12 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/language-settings",
             route_guard::get(Members(ANY_MEMBER), language_settings::read),
+        )
+        .route(
+            "/workspace/session-settings",
+            route_guard::get(Members(ADMINISTER), session_settings::show)
+                .put(DirectMembers(ADMINISTER), session_settings::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/me/language",

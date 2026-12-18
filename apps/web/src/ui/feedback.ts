@@ -108,6 +108,12 @@ export interface ActionToast {
   failed: (message: string, options?: FailedOptions) => void;
   /** Closes every lasting error toast. A screen calls it when it opens a form, so no toast covers the form. */
   clearFailures: () => void;
+  /**
+   * Something the person should know before it happens, such as a session about to end. The toast stays until it
+   * is dismissed, its action is pressed or the returned function is called; `id` names it, so a newer one with
+   * the same `id` replaces it in place.
+   */
+  lasting: (id: string, message: string, action?: { label: string; run: () => void }) => () => void;
 }
 
 /**
@@ -227,6 +233,24 @@ export function useActionToast(): ActionToast {
         held.current.set(uniqueID, hide);
         failures.set(uniqueID, hide);
         requestAnimationFrame(raiseToastViewport);
+      },
+      lasting(id, message, next) {
+        const uniqueID = `lasting:${id}`;
+        const dismiss = { current: () => {} };
+        const hide = showToast({
+          body: message,
+          endContent: next ? action(next.label, next.run, dismiss) : undefined,
+          uniqueID,
+          isAutoHide: false,
+          onHide: () => {
+            if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
+          },
+        });
+        dismiss.current = hide;
+        shown.set(uniqueID, hide);
+        held.current.set(uniqueID, hide);
+        requestAnimationFrame(raiseToastViewport);
+        return hide;
       },
       clearFailures() {
         const open = [...failures.values()];

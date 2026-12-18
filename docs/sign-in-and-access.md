@@ -2,7 +2,7 @@
 
 ## Members and evidence access
 
-The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
+The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default owner operator
@@ -23,6 +23,12 @@ Reissuing a code replaces unused codes for that membership. Revocation removes i
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep bundled PostgreSQL credentials confined to the internal Compose `backend` network and supply a unique `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (or use `deploy/compose/external-postgres.yaml`). Only `deploy/compose/approval-example.yaml` embeds a local synthetic password.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
+
+## How long a session lasts
+
+A session ends after a time without use, and at the latest a fixed time after sign-in, however it was started (a sign-in link, the identity provider or SAML). Out of the box that is 24 hours without use and 7 days in all. A workspace administrator changes both under **Settings > Workspace**: **Sign out after no use for** (1 hour to 7 days) and **Sign in again at least every** (1 day to 30 days). A change applies to sessions that are already open, and Activity records it.
+
+Only a press, a key or a scroll counts as use. A tab left open does not keep its session alive. Five minutes before a session ends the app says when; before the idle limit, **Stay signed in** or any use of the page keeps it.
 
 ## Shared sign-in with OIDC
 

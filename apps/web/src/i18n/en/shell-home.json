@@ -1884,5 +1884,10 @@
     "removeDestination": "Remove destination",
     "rotateHelp": "The current secret stops working at once: every request after this is signed with the new one, so your endpoint refuses them until it has it.",
     "rotateSecret": "Rotate secret"
+  },
+  "session": {
+    "ending": "You will be signed out at {{time}} unless you keep working.",
+    "signInAgain": "You will be signed out at {{time}}. Save your work, then sign in again.",
+    "stay": "Stay signed in"
   }
 }

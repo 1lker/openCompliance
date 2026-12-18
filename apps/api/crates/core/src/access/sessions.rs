@@ -5,7 +5,8 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
@@ -317,6 +318,58 @@ pub async fn sign_out(
         tx.commit().await.map_err(errors::database_unavailable)?;
     }
     Ok((StatusCode::NO_CONTENT, state.access.session_cookies("", 0)))
+}
+
+/// When the browser's session ends.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionLifetime {
+    /// The session ends then unless the browser reports its reader again before.
+    expires_at: DateTime<Utc>,
+    /// The session ends then however much it is used: the reader signs in again.
+    sign_in_again_at: DateTime<Utc>,
+}
+
+/// The browser reports that its reader is there. A session ends after the workspace's time
+/// without such a report, so a tab left open does not keep it alive by its own background reads.
+#[utoipa::path(
+    post,
+    path = "/api/session/activity",
+    operation_id = "recordSessionActivity",
+    responses(
+        (status = 200, description = "The session was extended; when it ends now", body = SessionLifetime),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 500, description = "The session could not be extended", body = ApiError)
+    )
+)]
+pub async fn record_activity(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionLifetime>, AppError> {
+    let (mut tx, _member) = super::guard(&state, &headers).await?;
+    // Only the browser's own session reports activity, never a token acting for a member.
+    let digest = state
+        .access
+        .session_digest(&headers)
+        .ok_or_else(unauthorized)?;
+    let (expires_at, sign_in_again_at) = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>)>(
+        "UPDATE sessions SET last_active_at = statement_timestamp(),
+             expires_at = session_expiry(workspace_id, started_at, statement_timestamp())
+         WHERE digest = $1 AND expires_at > statement_timestamp()
+         RETURNING expires_at,
+             started_at + make_interval(mins => session_max_minutes(workspace_id))",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(unauthorized)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SessionLifetime {
+        expires_at,
+        sign_in_again_at,
+    }))
 }
 
 pub async fn end_browser_sessions(

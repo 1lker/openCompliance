@@ -2827,5 +2827,21 @@
     "part": "Hangi testler sayılır",
     "loadError": "Hangi testlerin sayılacağı yüklenemedi",
     "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
+  },
+  "sessions": {
+    "idle": "Şu kadar kullanılmazsa oturumu kapat",
+    "max": "En geç şu sürede yeniden giriş iste",
+    "minutes_one": "{{count}} dakika",
+    "minutes_other": "{{count}} dakika",
+    "hours_one": "{{count}} saat",
+    "hours_other": "{{count}} saat",
+    "days_one": "{{count}} gün",
+    "days_other": "{{count}} gün",
+    "saved": "Oturum süresi kaydedildi",
+    "failed": "Oturum süresi kaydedilemedi. Tekrar deneyin.",
+    "loading": "Oturum süresi yükleniyor",
+    "part": "oturum süresi",
+    "loadError": "Oturum süresi yüklenemedi",
+    "refreshError": "Oturum süresi yenilenemedi"
   }
 }

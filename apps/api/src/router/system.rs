@@ -9,7 +9,7 @@ use crate::limits;
 use crate::ops_health;
 use crate::ops_metrics;
 use crate::route_guard::Requirement::{DirectMembers, Members, Public};
-use crate::route_guard::{self, ADMINISTER, ApiRoutes};
+use crate::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes};
 use crate::setup_check;
 
 pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
@@ -89,6 +89,10 @@ pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
                 access::sign_out,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/session/activity",
+            route_guard::post(Members(ANY_MEMBER), access::record_activity),
         )
         .merge(approval_example::switch::routes(access))
 }

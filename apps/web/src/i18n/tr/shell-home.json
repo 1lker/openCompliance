@@ -1884,5 +1884,10 @@
     "removeDestination": "Hedefi kaldır",
     "rotateHelp": "Geçerli anahtar hemen devre dışı kalır. Bundan sonraki tüm istekler yeni anahtarla imzalanır. Uç noktanız yeni anahtar tanımlanana kadar bu istekleri reddeder.",
     "rotateSecret": "Anahtarı yenile"
+  },
+  "session": {
+    "ending": "Çalışmaya devam etmezseniz oturumunuz {{time}} itibarıyla kapanacak.",
+    "signInAgain": "Oturumunuz {{time}} itibarıyla kapanacak. Çalışmanızı kaydedip yeniden giriş yapın.",
+    "stay": "Oturumu açık tut"
   }
 }

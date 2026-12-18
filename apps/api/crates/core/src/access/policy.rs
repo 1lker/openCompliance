@@ -11,8 +11,10 @@ use crate::{AppError, ErrorCode, errors, oidc_store};
 pub const DEMO_WORKSPACE: &str = "demo";
 /// The workspace the approval example seeds.
 pub const WORKSPACE: &str = "approval-example";
-/// Matches the default expiry of the sessions table.
-pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
+/// How long the browser keeps the session cookie: the longest session a workspace may choose
+/// (`workspace_session_settings.max_minutes`). The server ends the session itself, by the
+/// workspace's limits (`session_expiry` in the database), usually long before the cookie goes.
+pub const SESSION_MAX_AGE_SECONDS: u32 = 30 * 24 * 60 * 60;
 
 #[derive(Clone)]
 pub struct AccessPolicy {

@@ -997,6 +997,39 @@ async fn signing_in_over_an_expired_session_records_that_it_ended() {
     let app = app(&pool);
     let workspace = access::random_token().unwrap();
     let expired = sign_in(&pool, &app, &workspace, "diego", Role::Reviewer).await;
+
+    // Until then the session follows its reader: a report of activity moves its end to a full
+    // idle limit from now, and never past the longest session counted from the sign-in.
+    let minutes_left = |lifetime: &Value, field: &str| {
+        let end = chrono::DateTime::parse_from_rfc3339(lifetime[field].as_str().unwrap()).unwrap();
+        (end.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_minutes()
+    };
+    sqlx::query(
+        "UPDATE sessions SET last_active_at = statement_timestamp() - interval '23 hours',
+             expires_at = statement_timestamp() + interval '1 hour'
+         WHERE workspace_id = $1 AND member_id = 'diego'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, lifetime) = call(&app, "POST", "/api/session/activity", &expired, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!((1430..=1440).contains(&minutes_left(&lifetime, "expiresAt")));
+    assert!((10070..=10080).contains(&minutes_left(&lifetime, "signInAgainAt")));
+    sqlx::query(
+        "UPDATE sessions SET started_at = statement_timestamp() - interval '7 days' + interval '30 minutes'
+         WHERE workspace_id = $1 AND member_id = 'diego'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, lifetime) = call(&app, "POST", "/api/session/activity", &expired, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!((20..=30).contains(&minutes_left(&lifetime, "expiresAt")));
+    assert_eq!(lifetime["expiresAt"], lifetime["signInAgainAt"]);
+
     sqlx::query(
         "UPDATE sessions SET expires_at = statement_timestamp() - interval '1 minute'
          WHERE workspace_id = $1 AND member_id = 'diego'",
