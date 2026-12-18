@@ -3,6 +3,7 @@
 
 mod archive;
 mod bsi_c5;
+mod cis_controls;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod iso_42001;
@@ -23,6 +24,8 @@ use crate::limits::TEXT_MAX;
 pub enum Publisher {
     /// BSI C5, from the BSI's machine-readable ZIP archive of YAML files.
     BsiC5,
+    /// CIS Critical Security Controls, from the CIS Excel workbook.
+    CisControls,
     /// VDA ISA, from the ENX/VDA Excel workbook.
     VdaIsa,
     /// ISO/IEC 42001:2023, from the English EPUB.
@@ -35,6 +38,7 @@ pub enum Publisher {
 pub(crate) fn parse(publisher: Publisher, bytes: Vec<u8>) -> Result<ValidPack, Vec<PackProblem>> {
     let file = match publisher {
         Publisher::BsiC5 => bsi_c5::read(bytes),
+        Publisher::CisControls => cis_controls::read(bytes),
         Publisher::VdaIsa => vda_isa::read(bytes),
         Publisher::IsoIec42001 => iso_42001::read(bytes),
     }

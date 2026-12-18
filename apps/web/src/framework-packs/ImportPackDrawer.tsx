@@ -79,6 +79,10 @@ const publisherFiles: Record<Publisher, { accept: string; description: string }>
     accept: ".zip,application/zip",
     get description() { return translate("theBSISMachineReadableC5ArchiveC5"); },
   },
+  cis_controls: {
+    accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    get description() { return translate("theCISControlsWorkbookUnchanged"); },
+  },
   iso_iec_42001: {
     accept: ".epub,application/epub+zip",
     get description() { return translate("chooseYourLicensedEnglishISOIEC420012023"); },
@@ -219,6 +223,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
           <RadioListItem value="json" label={t("packFileJSON")} />
           <RadioListItem value="bsi_c5" label={t("bsiC5Archive")} />
           <RadioListItem value="vda_isa" label={t("vdaISAWorkbook")} />
+          <RadioListItem value="cis_controls" label={t("cisControlsWorkbook")} />
           <RadioListItem value="iso_iec_42001" label={t("isoIEC42001EPUB")} />
         </RadioList>
         <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}

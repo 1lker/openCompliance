@@ -4,7 +4,7 @@ import { detail, faq, icon, markup, screenshot } from "../lib/html.mjs";
 import { ctaBand } from "../lib/layout.mjs";
 
 const features = [
-  ["layers", "29 frameworks", "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with 171 starter controls already mapped."],
+  ["layers", "30 frameworks", "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with 171 starter controls already mapped."],
   ["plug", "43 read-only connectors", "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
   ["file", "Policies people actually sign", "29 policy templates, versioned revisions and acknowledgements that each person finds in their own list."],
   ["alert", "Risks, vendors and incidents", "A risk register with a 58-risk starter library, vendor reviews, incidents, changes, vulnerabilities and access reviews."],
@@ -120,7 +120,7 @@ export default {
   <div class="wrap">
     <div class="section-head center">
       <p class="eyebrow">Frameworks</p>
-      <h2 id="frameworks-title">One program, 29 frameworks</h2>
+      <h2 id="frameworks-title">One program, 30 frameworks</h2>
       <p>Map a control once and see it count toward every framework it supports. Activate only what applies to you.</p>
     </div>
     <ul class="chips">${frameworks.map((f) => markup`<li>${f.page ? markup`<a href="${f.page}">${f.name}</a>` : markup`<span>${f.name}</span>`}</li>`)}</ul>

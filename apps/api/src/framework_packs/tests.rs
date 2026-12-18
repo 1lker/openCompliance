@@ -156,7 +156,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 33);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 34);
     assert!(
         list["packs"]
             .as_array()
@@ -1305,6 +1305,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "fr-hds",
             "ftc-safeguards",
             "hipaa-security-rule",
+            "iso-22301",
             "iso-iec-27001",
             "iso-iec-27701",
             "iso-iec-42001",
@@ -1737,6 +1738,13 @@ async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
             32,
         ),
         ("import-c5", "bsi_c5", c5.clone(), "bsi-c5", 3),
+        (
+            "import-cis",
+            "cis_controls",
+            fixtures::cis_workbook(),
+            "cis-controls",
+            3,
+        ),
         (
             "import-isa",
             "vda_isa",

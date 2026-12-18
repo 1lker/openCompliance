@@ -136491,7 +136491,7 @@
           },
           {
             "type": "object",
-            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive,\nthe VDA ISA workbook or the ISO/IEC 42001:2023 English EPUB.",
+            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive,\nthe VDA ISA workbook, the CIS Controls workbook or the ISO/IEC 42001:2023 English EPUB.",
             "required": [
               "publisher",
               "content",
@@ -167453,6 +167453,7 @@
         "description": "Whose file an import reads.",
         "enum": [
           "bsi_c5",
+          "cis_controls",
           "vda_isa",
           "iso_iec_42001"
         ]
