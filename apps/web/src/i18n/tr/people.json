@@ -178,7 +178,7 @@
     "proofTooLarge": "Dosya {{size}} sınırını aşıyor.",
     "chooseASmallerFile": "Boyut sınırına uyan bir dosya seçin veya dosyayı kaldırın.",
     "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
-    "proofTitle": "İşten çıkış kanıtı: {{person}}, {{item}}"
+    "proofTitle": "İşten ayrılma kanıtı: {{person}}, {{item}}"
   },
   "managerDialog": {
     "managerUpdated": "Yönetici güncellendi.",
@@ -360,7 +360,7 @@
     "workspaceMember": "Çalışma alanı üyesi",
     "hrRoster": "İK personel listesi",
     "addedByHand": "Elle eklendi",
-    "operator": "Yönetici",
+    "operator": "Operatör",
     "auditor": "Denetçi",
     "tester": "Test uzmanı",
     "participant": "Katılımcı",
@@ -831,7 +831,7 @@
     "wrongType": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu dosya türü kabul edilmiyor.",
     "tooLarge": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Yükleme sınırı aşıldı.",
     "noStorage": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu sunucuda dosya depolama alanı yok.",
-    "attachFailed": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Yeniden denemek için yorumu silip tekrar ekleyin.",
+    "attachFailed": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Tekrar denemek için yorumu silip yeniden ekleyin.",
     "evidenceRequest": "kanıt talebi",
     "aMember": "bir üye",
     "unnamedMember": "Adsız üye",
