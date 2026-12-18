@@ -1082,6 +1082,7 @@
     "fixedDueDate": "Son tarih {{item}} kaydedilirken belirlendi.",
     "utcTodayOrLaterFixedOnceThe": "UTC, bugün veya sonrası. Görev kaydedildikten sonra değiştirilemez.",
     "changeOwner": "Sorumluyu değiştir",
+    "severityLabel": "Önem derecesi",
     "severity": {
       "critical": "Kritik",
       "high": "Yüksek",

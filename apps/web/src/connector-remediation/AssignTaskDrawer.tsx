@@ -230,7 +230,7 @@ export default function AssignTaskDrawer({
           <TightStack>
             <Facts placement="stack">
               {task?.severity && (
-                <MetadataListItem label={t("connectors.severity")}>
+                <MetadataListItem label={t("connectors.severityLabel")}>
                   <Text>{SEVERITY_LABEL[task.severity]}</Text>
                 </MetadataListItem>
               )}
@@ -252,7 +252,7 @@ export default function AssignTaskDrawer({
               onRetry={() => readDefaults(new AbortController().signal)}
             />
           )}
-          <RadioList label={t("connectors.severity")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
+          <RadioList label={t("connectors.severityLabel")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
             description={copy.severityDescription}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
             {severities.map((item) => {

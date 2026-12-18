@@ -293,7 +293,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             </MetadataListItem>
           )}
           {task.severity && (
-            <MetadataListItem label={t("connectors.severity")}><Text>{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
+            <MetadataListItem label={t("connectors.severityLabel")}><Text>{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
           )}
           {!closed && (
             <MetadataListItem label={t("connectors.due")}>
