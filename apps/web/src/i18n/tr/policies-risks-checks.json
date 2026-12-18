@@ -1681,7 +1681,7 @@
     "retry": "Tekrar dene",
     "drafting": "Takip talebi taslağı oluşturma",
     "consequence": "Takip talepleri için otomatik taslak oluşturulamıyor. Kurulum tamamlanana kadar talepleri kendiniz yazın.",
-    "operatorAdvice": "Bir çalışma alanı yöneticisi, takip talebi taslaklarını Ayarlar'daki yapay zekâ taslakları bölümünden açar.",
+    "operatorAdvice": "Bir çalışma alanı yöneticisi, takip talebi taslaklarını Ayarlar'daki yapay zekâ taslakları bölümünden açar. Yine de kapalı kalırsa sunucunun kendi model ayarlarına sunucu yöneticisinin bakması gerekir.",
     "instructions": "Bu kontrolde eksik olan kanıtı istemek için bir taslak oluşturun. Onaylamadan önce taslağı ve atıfta bulunduğu kaynakları inceleyin.",
     "saveFailed": "Karar kaydedilemedi. Tekrar deneyin.",
     "outdated": "Siz açtıktan sonra taslak veya kontrol değişti. Güncel taslağı görmek için paneli kapatın.",

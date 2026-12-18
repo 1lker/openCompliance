@@ -1681,7 +1681,7 @@
     "retry": "Retry",
     "drafting": "Follow-up drafting",
     "consequence": "Follow-up requests cannot be drafted for you. Write them yourself until it is set up.",
-    "operatorAdvice": "A workspace administrator turns follow-up drafting on under AI drafting in Settings.",
+    "operatorAdvice": "A workspace administrator turns follow-up drafting on under AI drafting in Settings. If it stays off, the server's own model settings need the server administrator.",
     "instructions": "Draft a request for the evidence this check is missing. You review the draft and the sources it cites before approving it.",
     "saveFailed": "The decision could not be saved. Try again.",
     "outdated": "The draft or the check changed since you opened it. Close the drawer to see the current draft.",

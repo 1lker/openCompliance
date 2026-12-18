@@ -56,4 +56,4 @@ Your provider's own terms decide what it keeps. Check them, or use a model you h
 
 ## Check follow-ups and the server setting
 
-A check follow-up uses the workspace's AI drafting settings. An installation that sets `OPEN_COMPLIANCE_DRAFT_MODEL_URL` and `OPEN_COMPLIANCE_DRAFT_MODEL` in the server's environment keeps using that model for check follow-ups in every workspace; see the [connector and check plan](connector-and-check-plan.md). Policy and questionnaire drafts always use the workspace's settings.
+A check follow-up uses the workspace's AI drafting settings. An installation that sets `OPEN_COMPLIANCE_DRAFT_MODEL_URL` and `OPEN_COMPLIANCE_DRAFT_MODEL` in the server's environment keeps using that model for check follow-ups in every workspace, and if those server settings are incomplete or unsafe, check follow-ups stay off in every workspace whatever a workspace has set up; see the [connector and check plan](connector-and-check-plan.md). Policy and questionnaire drafts always use the workspace's settings.
