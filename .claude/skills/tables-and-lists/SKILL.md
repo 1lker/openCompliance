@@ -40,7 +40,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Columns
 
-- Headers 13 px (`--oc-text-meta-size`) medium, secondary ink, may wrap; never louder than a row title.
+- Headers 12 px (`--text-supporting-size`) normal weight, secondary ink, no rule under them (Linear, 18 Dec 2026), may wrap; never louder than a row title.
 - Number columns right-aligned with tabular figures (`hasTabularNumbers`). A status column only when rows can differ.
 - At 360 px (or when columns would scroll) registers stack to `narrowColumns`: title, then `reference · owner · status`.
 

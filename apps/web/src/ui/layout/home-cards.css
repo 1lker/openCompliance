@@ -10,7 +10,7 @@
   flex-direction: column;
   min-inline-size: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
@@ -65,7 +65,7 @@
   gap: var(--spacing-2) var(--spacing-4);
   min-block-size: var(--spacing-12);
   padding: var(--spacing-1-5) var(--spacing-5);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
@@ -109,7 +109,7 @@
 }
 
 .oc-home-group + .oc-home-group {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-home-group-head {
@@ -249,7 +249,7 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 1px;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-border);
 }
@@ -607,7 +607,7 @@
 
 .oc-home-meters[data-headed="true"]:not(:first-child) {
   padding-block-start: var(--spacing-4);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-home-meter {
@@ -679,7 +679,7 @@
 
 .oc-home-panel {
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
   padding: var(--spacing-5);
