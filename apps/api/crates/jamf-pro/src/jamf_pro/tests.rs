@@ -105,6 +105,49 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
     assert!(fake.queries()[0].contains("section=DISK_ENCRYPTION"));
     assert!(fake.queries()[0].contains("section=APPLICATIONS"));
     assert!(fake.queries()[0].contains("section=GROUP_MEMBERSHIPS"));
+
+    let mut inputs = receipt.inputs.clone();
+    let mac = inputs
+        .computers
+        .iter_mut()
+        .find(|mac| mac.id == MAC_ENCRYPTED)
+        .unwrap();
+    mac.filevault_state = Some("UNENCRYPTED".to_owned());
+    mac.applications = Some(Vec::new());
+    let mut second = mac.clone();
+    second.id = "202".to_owned();
+    inputs.computers.push(second);
+    inputs.expected_total_computers = Some(inputs.computers.len() as u64);
+    let checks = |inputs: &rules::Inputs| {
+        [
+            rules::filevault_result(
+                WORKSPACE,
+                inputs,
+                &rules::assess_filevault(inputs),
+                &collected.filevault_settings,
+                collected.started_at,
+            ),
+            rules::antimalware_result(
+                WORKSPACE,
+                inputs,
+                &rules::assess_antimalware(inputs),
+                &collected.antimalware_settings,
+                collected.started_at,
+            ),
+        ]
+    };
+    for check in checks(&inputs) {
+        let resources = check.failing_resources();
+        assert_eq!(resources.len(), 2);
+        assert_eq!(resources[0].id, "computer/101");
+        assert_eq!(resources[0].name, MAC_ENCRYPTED);
+        assert_eq!(resources[1].id, "computer/202");
+    }
+    inputs.computers.last_mut().unwrap().report_date = None;
+    for check in checks(&inputs) {
+        assert_eq!(check.outcome(), Outcome::Failed.contract());
+        assert!(check.failing_resources().is_empty());
+    }
 }
 
 #[derive(Clone, Default)]
