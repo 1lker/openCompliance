@@ -56,7 +56,7 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 - `MultiSelector` in a form: `triggerDisplay="labels"` (`count` is for filter bars).
 - Choices: `RadioList` for 2–5 exclusive options, `Selector` above 5, `CheckboxList` for independent options, `Switch`
   only for a setting that saves at once. Never `SegmentedControl` as a form value or to move between steps.
-- Field focus: 1 px ring-colour border plus a 3 px halo at 30% (`fields.css`); buttons and links keep the 2 px outline.
+- Field focus: 1 px ring-colour border plus a 3 px halo at 30% (`fields.css`); buttons and links take the 1 px outline.
 - Error-summary links have no underline.
 
 ## Peek
