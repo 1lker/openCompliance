@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { ConnectorProvider } from "./transport";
 
 /** Where a connection setting's value comes from. */
@@ -71,12 +72,14 @@ const RELOAD_ASK_MS = 1_000;
  * while the server restarts is asked again. Undefined when the server has not loaded them again in time.
  */
 export async function settingsAfterReload(access: WorkspaceAccess, provider: ConnectorProvider,
-  before: string | null): Promise<ConnectorSettings | undefined> {
+  before: string | null, signal: AbortSignal): Promise<ConnectorSettings | undefined> {
   const until = Date.now() + RELOAD_WAIT_MS;
-  while (Date.now() < until) {
+  while (Date.now() < until && !signal.aborted) {
     await new Promise((resolve) => window.setTimeout(resolve, RELOAD_ASK_MS));
     try {
-      const current = decodeConnectorSettings(await requestControlPayload(settingsPath(provider), access, {}));
+      const current = decodeConnectorSettings(
+        await requestControlPayload(settingsPath(provider), access, { signal: withRequestTimeout(signal, RELOAD_ASK_MS * 5) }),
+      );
       if (current.loadedAt !== before) return current;
     } catch {
       // The server is between two loads; ask again.

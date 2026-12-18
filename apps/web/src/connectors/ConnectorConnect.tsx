@@ -115,6 +115,9 @@ export function ConnectorConnect({
   const [isOpen, setIsOpenState] = useState(asDrawer);
   // A save waits for the server to load its connectors again; by then the drawer may have been closed.
   const openNow = useRef(asDrawer);
+  // The wait stops when the page goes away.
+  const waiting = useRef<AbortController | null>(null);
+  useEffect(() => () => waiting.current?.abort(), []);
   const [draft, setDraft] = useState<Draft>({});
   const [drafted, setDrafted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -143,7 +146,8 @@ export function ConnectorConnect({
     // refused value is shown here, next to what was typed, instead of the connector staying silently off.
     mutationFn: async (changes: ConnectorSettingChange[]) => {
       const saved = await saveConnectorSettings(access, provider, changes);
-      const reloaded = await settingsAfterReload(access, provider, saved.loadedAt);
+      waiting.current = new AbortController();
+      const reloaded = await settingsAfterReload(access, provider, saved.loadedAt, waiting.current.signal);
       return { next: reloaded ?? saved, reloaded: reloaded !== undefined };
     },
     onSuccess: ({ next, reloaded }) => {

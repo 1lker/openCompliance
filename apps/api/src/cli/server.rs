@@ -265,9 +265,13 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     let reload = tokio::spawn({
         let stop = stop.clone();
         let mut reloads = saved_settings::reloads();
+        let stoppers = tasks.stoppers();
         async move {
             reloads.borrow_and_update();
             reloads.changed().await.ok()?;
+            for stopper in stoppers {
+                stopper.abort();
+            }
             // The request that asked for the reload gets its answer first.
             tokio::time::sleep(RELOAD_DELAY).await;
             tracing::info!("Connector settings changed; loading the connectors again");
