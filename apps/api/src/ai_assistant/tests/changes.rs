@@ -120,6 +120,499 @@ pub(super) async fn record_grant(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
+    let pool = database().await;
+    let app = app(
+        &pool,
+        Some(open_compliance_core::api_tokens::Settings {
+            requests_per_minute: 500,
+            ..Default::default()
+        }),
+    );
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (_, legacy) = changing_token(&app, &manager, "legacy").await;
+    let policy = json!({"idempotency_key":"policy", "title": "Access", "content": "Review access quarterly."});
+    let names = tool_names(&app, &legacy).await;
+    assert!(names.iter().any(|name| name == "create_task"));
+    assert!(!names.iter().any(|name| name == "create_policy"));
+    let denied = rpc(
+        &app,
+        &legacy,
+        1,
+        "tools/call",
+        json!({"name": "create_policy", "arguments": policy}),
+    )
+    .await;
+    assert_eq!(denied.body["error"]["code"], -32602);
+
+    let replay = record_token(&app, &manager, "legacy").await;
+    assert_eq!(replay.status, StatusCode::CONFLICT);
+    let fresh = record_token(&app, &manager, "fresh").await;
+    assert_eq!(fresh.status, StatusCode::OK);
+    assert_eq!(fresh.body["token"]["allowsRecordChanges"], true);
+    let key = fresh.body["value"].as_str().unwrap();
+    let names = tool_names(&app, key).await;
+    assert!(names.iter().any(|n| n == "create_policy"));
+    // Even with fresh consent, neither discovery nor direct calls expose approvals.
+    for name in [
+        "review_policy",
+        "publish_policy",
+        "approve_vendor",
+        "review_evidence_request",
+        "review_corrective_action",
+        "update_access_review",
+        "sign_off_access_review",
+        "release_audit",
+        "complete_audit",
+        "close_incident",
+    ] {
+        assert!(!names.iter().any(|n| n == name), "{name}");
+        let denied = rpc(&app, key, 2, "tools/call", json!({"name": name})).await;
+        assert_eq!(denied.body["error"]["code"], -32602, "{name}");
+    }
+    let (failed, text) = call(&app, key, "create_policy", policy).await;
+    assert!(!failed, "{text}");
+    let marked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND api_token_id = $2 AND ai_assistant_tool = 'create_policy'
+           AND kind = 'policy_revision_recorded'",
+    )
+    .bind(&workspace)
+    .bind(
+        fresh.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(marked, 1);
+
+    // Original record consent cannot be replayed into a broader grant.
+    assert_eq!(
+        record_grant(&app, &manager, "fresh", true).await.status,
+        StatusCode::CONFLICT
+    );
+    let expanded = record_grant(&app, &manager, "registers", true).await;
+    assert_eq!(
+        expanded.body["token"]["allowsExtendedRecords"], true,
+        "{}",
+        expanded.status
+    );
+    let writer = expanded.body["value"].as_str().unwrap();
+    let extended_names = tool_names(&app, writer).await;
+    for name in [
+        "publish_cookie_notice",
+        "publish_trust_center_update",
+        "get_data_subject_requester",
+    ] {
+        assert!(extended_names.iter().any(|n| n == name), "{name}");
+        assert!(!names.iter().any(|n| n == name), "{name}");
+    }
+    let hidden = rpc(
+        &app,
+        key,
+        3,
+        "tools/call",
+        json!({"name":"get_data_subject_requester","arguments":{"id":"1"}}),
+    )
+    .await;
+    assert_eq!(hidden.body["error"]["code"], -32602);
+    let (failed, text) = call(
+        &app,
+        writer,
+        "get_data_subject_requester",
+        json!({"id":"9223372036854775807"}),
+    )
+    .await;
+    assert!(failed && text.starts_with("Not found"), "{text}");
+    let public_update = json!({"title":"Example","body":"Example text"});
+    let (failed, text) = call(&app, writer, "publish_trust_center_update", public_update).await;
+    assert!(failed && text.contains("idempotency_key"), "{text}");
+    let approver = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "approver",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
+    let restricted = record_grant(&app, &approver, "restricted", true).await;
+    let restricted = restricted.body["value"].as_str().unwrap();
+    let offered = tool_names(&app, restricted).await;
+    for name in [
+        "publish_cookie_notice",
+        "publish_trust_center_update",
+        "create_asset",
+        "update_asset",
+        "create_planned_audit",
+        "create_change",
+        "update_change",
+        "submit_change",
+        "propose_exception",
+        "add_evidence_item",
+        "record_manual_evidence",
+        "create_custom_rule",
+        "update_custom_rule",
+        "create_data_subject_request",
+        "update_data_subject_request",
+        "create_finding",
+        "update_finding",
+        "set_framework_activation",
+        "create_governance_record",
+        "update_governance_record",
+        "create_hipaa_assessment",
+        "complete_incident_follow_up",
+        "create_internal_audit",
+        "update_internal_audit",
+        "create_security_objective",
+        "update_security_objective",
+        "create_isms_record",
+        "update_isms_record",
+        "create_soa_version",
+        "update_soa_version",
+        "create_management_review",
+        "update_management_review",
+        "create_processing_activity",
+        "update_processing_activity",
+        "create_applicability_statement",
+        "create_offboarding_system",
+        "set_person_manager",
+        "create_person",
+        "create_policy_group",
+        "update_responsibility",
+        "create_risk_snapshot",
+        "create_risk_treatment_item",
+        "update_risk_treatment_item",
+        "create_scope_entry",
+        "update_scope_entry",
+        "create_training",
+        "update_training",
+        "record_training_completion",
+        "create_questionnaire_answer",
+        "update_questionnaire_answer",
+        "record_restore_drill",
+        "assign_remediation",
+        "record_remediation_fix",
+        "place_legal_hold",
+        "create_questionnaire",
+        "answer_questionnaire_question",
+        "change_test_owner",
+        "update_trust_center_document",
+        "record_transfer_assessment",
+        "create_vulnerability",
+        "update_vulnerability",
+        "assign_audit_request",
+        "create_audit_population",
+        "create_document_redaction",
+        "create_management_review_action",
+        "record_audit_finding",
+        "append_incident_timeline_entry",
+        "update_incident_exercise",
+        "create_message_template",
+        "update_message_template",
+        "update_audit_phases",
+        "respond_audit_follow_up",
+        "create_policy_round",
+        "create_policy_exclusion",
+        "respond_check_follow_up",
+        "replace_vendor_services",
+        "replace_vendor_stakeholders",
+        "replace_vendor_subprocessors",
+        "replace_vendor_agreements",
+    ] {
+        assert!(!names.iter().any(|old| old == name), "{name}");
+        assert!(!offered.iter().any(|tool| tool == name), "{name}");
+        // Even a fully authorised writer cannot redirect the request.
+        let (failed, text) = call(&app, writer, name, json!({"workspace_id":"outside"})).await;
+        assert!(failed && text.contains("not an argument"), "{name}: {text}");
+        for (token, reason) in [(key, "additional registers"), (restricted, "role")] {
+            let refused = rpc(
+                &app,
+                token,
+                2,
+                "tools/call",
+                json!({"name": name, "arguments": {"workspace_id": "outside"}}),
+            )
+            .await;
+            assert_eq!(
+                refused.body["error"]["code"], -32602,
+                "{name}: {}",
+                refused.text
+            );
+            assert!(
+                refused.body["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains(reason),
+                "{name}: {}",
+                refused.text
+            );
+        }
+    }
+
+    for (name, args) in [
+        (
+            "submit_change",
+            json!({"change_id":"systems","idempotency_key":"reserved"}),
+        ),
+        ("retire_policy", json!({"policy_id":"templates"})),
+        (
+            "update_change",
+            json!({"change_id":"settings","category":"cloud-console-and-iam","change_type":"normal","title":"Change"}),
+        ),
+    ] {
+        let (failed, text) = call(&app, writer, name, args).await;
+        assert!(
+            failed && text.contains("Reserved path segment"),
+            "{name}: {text}"
+        );
+    }
+
+    let attempts = events(&pool, &workspace, "ai_assistant_write_refused").await;
+    assert!(
+        attempts.iter().any(
+            |(member, tool, _)| member == "manager" && tool.as_deref() == Some("submit_change")
+        )
+    );
+    // A route without a native request ID reserves the key in its mutation transaction.
+    let create = "create_offboarding_system";
+    let mut args = json!({"name":"Example system", "kind":"system"});
+    let (failed, text) = call(&app, writer, create, args.clone()).await;
+    assert!(failed && text.contains("idempotency_key"), "{text}");
+    args["idempotency_key"] = json!("system-retry");
+    let (a, b) = tokio::join!(
+        call(&app, writer, create, args.clone()),
+        call(&app, writer, create, args.clone()),
+    );
+    assert!(!a.0 && !b.0, "{a:?} {b:?}");
+    let results = [a.1, b.1].map(|text| serde_json::from_str::<Value>(&text).unwrap());
+    assert_eq!(
+        results.iter().filter(|row| row["replayed"] == true).count(),
+        1
+    );
+    assert_eq!(
+        results
+            .iter()
+            .filter(|row| row["system"]["id"].is_string())
+            .count(),
+        1
+    );
+    args["name"] = json!("Different system");
+    let (failed, text) = call(&app, writer, create, args.clone()).await;
+    assert!(failed && text.contains("idempotency_key_reused"), "{text}");
+
+    // The live receipt blocks changed input for 30 days. Expiry permits
+    // reuse before the sweeper runs, and the replacement has its own window.
+    let expire = "UPDATE ai_assistant_write_receipts
+        SET expires_at = statement_timestamp() - interval '1 minute'
+        WHERE workspace_id = $1 AND expires_at BETWEEN
+            statement_timestamp() + interval '719 hours' AND statement_timestamp() + interval '720 hours'";
+    assert_eq!(
+        sqlx::query(expire)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    let (failed, text) = call(&app, writer, create, args.clone()).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["system"]["name"],
+        "Different system"
+    );
+    let (failed, text) = call(&app, writer, create, args).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"replayed":true})
+    );
+    assert_eq!(
+        sqlx::query(expire)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    open_compliance_core::route_guard::record_writes::purge_expired(&pool)
+        .await
+        .unwrap();
+    let remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ai_assistant_write_receipts WHERE workspace_id=$1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining, 0);
+
+    let person = json!({"idempotency_key":"person","display_name":"Example Person","email":"person@example.test"});
+    let (failed, text) = call(&app, writer, "create_person", person).await;
+    assert!(!failed, "{text}");
+    let created: Value = serde_json::from_str(&text).unwrap();
+    let person_id = &created["person"]["id"];
+    assert_eq!(created["person"]["email"], "person@example.test");
+    let (failed, text) = call(
+        &app,
+        writer,
+        "create_policy_group",
+        json!({"idempotency_key":"group","name":"Example team","person_ids":[person_id]}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let group: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(group["group"]["members"][0]["email"], "person@example.test");
+    let args = json!({"id":group["group"]["id"]});
+    for (connection, personal) in [(key, false), (writer, true)] {
+        let (failed, text) = call(&app, connection, "get_policy_group", args.clone()).await;
+        assert!(!failed, "{text}");
+        assert_eq!(text.contains("person@example.test"), personal);
+        assert_eq!(text.contains("Example Person"), personal);
+    }
+
+    // Repeating a create with the same key uses the route's receipt. A second
+    // workspace cannot see or edit that ID, even with the new grant.
+    let input = json!({"question":"Who reviews changes?", "answer":"The service owner.", "idempotency_key":"example"});
+    let (failed, text) = call(&app, writer, "create_questionnaire_answer", input.clone()).await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["access"]["memberId"], "manager");
+    let id = &saved["answer"]["id"];
+    let (failed, text) = call(&app, writer, "create_questionnaire_answer", input).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        &serde_json::from_str::<Value>(&text).unwrap()["answer"]["id"],
+        id
+    );
+    let other = access::random_token().unwrap();
+    let outside = sign_in(
+        &pool,
+        &app,
+        &other,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &outside, true).await.status, StatusCode::OK);
+    let other_grant = record_grant(&app, &outside, "registers", true).await;
+    let foreign = other_grant.body["value"].as_str().unwrap();
+    // Browser calls still require an origin. MCP calls have no browser and
+    // must reach the record checks through the same authenticated guard.
+    let review = (chrono::Utc::now().date_naive() + chrono::Days::new(30)).to_string();
+    let input =
+        json!({"name":"Example inventory","review_due_on":review,"idempotency_key":"stock"});
+    let (failed, text) = call(&app, writer, "create_asset", input.clone()).await;
+    assert!(!failed, "{text}");
+    let asset = serde_json::from_str::<Value>(&text).unwrap()["asset"]["id"].clone();
+    let (failed, text) = call(&app, writer, "create_asset", input).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["asset"]["id"],
+        asset
+    );
+    let update = json!({"asset_id":asset,"classification":[],"review_due_on":review,"description":"Tracked"});
+    let (failed, text) = call(&app, writer, "update_asset", update.clone()).await;
+    assert!(!failed, "{text}");
+    let (failed, text) = call(
+        &app,
+        writer,
+        "record_remediation_fix",
+        json!({
+            "idempotency_key":"fix","remediation_id":"9223372036854775807","document_id":"1","document_version":1
+        }),
+    )
+    .await;
+    assert!(failed && text.starts_with("Not found"), "{text}");
+    for (tool, field, record, mut args) in [
+        ("get_asset", "id", &asset, json!({})),
+        ("update_asset", "asset_id", &asset, update),
+        ("get_questionnaire_answer", "id", id, json!({})),
+        (
+            "update_questionnaire_answer",
+            "questionnaire_answer_id",
+            id,
+            json!({"question":"Who reviews changes?", "answer":"Different", "revision":1}),
+        ),
+    ] {
+        args[field] = record.clone();
+        let result = call(&app, foreign, tool, args.clone()).await;
+        assert!(
+            result.0 && result.1.starts_with("Not found"),
+            "{tool}: {result:?}"
+        );
+        args[field] = json!("9223372036854775807");
+        assert_eq!(result, call(&app, foreign, tool, args).await);
+    }
+    let recorded: (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE kind <> 'ai_assistant_write_refused'),
+                count(*) FILTER (WHERE kind = 'ai_assistant_write_refused')
+         FROM access_events WHERE workspace_id=$1 AND member_id='manager'
+           AND ai_assistant_tool='create_questionnaire_answer' AND api_token_id=$2",
+    )
+    .bind(&workspace)
+    .bind(
+        expanded.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // One refused workspace override, then the create and its matching retry.
+    assert_eq!(recorded, (2, 1));
+
+    // An expanded grant can edit an existing task but cannot overwrite a newer version.
+    let mut task = json!({
+        "title": "Review accounts",
+        "owner_member_id": "manager",
+        "due_on": (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string(),
+        "repeat": "none",
+    });
+    let (failed, text) = call(&app, &legacy, "create_task", {
+        let mut args = task.clone();
+        args["idempotency_key"] = json!("review-accounts");
+        args
+    })
+    .await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    task["task_id"] = saved["id"].clone();
+    task["expected_version"] = saved["version"].clone();
+    task["title"] = json!("Review administrator accounts");
+    let (failed, text) = call(&app, key, "update_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    task["title"] = json!("Stale edit");
+    let (failed, text) = call(&app, key, "update_task", task).await;
+    assert!(failed && text.contains("revision_changed"), "{text}");
+    let id = json!({"task_id": saved["id"]});
+    let (failed, text) = call(&app, key, "get_task", id.clone()).await;
+    assert!(!failed && text.contains("Review administrator accounts"));
+    let (failed, text) = call(&app, key, "complete_task", id).await;
+    assert!(!failed, "{text}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn record_writes_hide_foreign_tasks_and_evidence_requests_as_missing() {
     let pool = database().await;
     let app = app(&pool, None);

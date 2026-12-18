@@ -16,7 +16,11 @@ on:
     paths:
       - "deploy/cloud/**"
       - "compose*.yaml"
+      - "deploy/compose/**"
+      - "deploy/nginx/**"
       - ".github/workflows/deploy-checks.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/image.yml"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +54,7 @@ jobs:
     # Builds the image from this commit and runs the host script's steps against it. It takes over an
     # hour, so no pull request waits for it: it runs on main after a merge that changes the deploy
     # files, and when started by hand.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.repository.private)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:

@@ -478,6 +478,74 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn access_ends_the_day_after_its_end_date_with_an_explanation() {
+    let team = Team::new().await;
+    let lead = team.reviewer("lead", "Priya Shah").await;
+    let second = team.reviewer("second", "Mina Kaya").await;
+    let selection = team.check("approval").await;
+    let id = team.create("window", Some("lead"), &[selection]).await;
+    let (status, _) = team
+        .invite(
+            &id,
+            "invite-second",
+            json!({"kind": "member", "memberId": "second"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    team.release(&id).await;
+    let end_on = |days: i32| {
+        sqlx::query(
+            "UPDATE audit_engagements SET access_ends_on = (now() AT TIME ZONE 'UTC')::date + $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&team.workspace)
+        .bind(&id)
+        .bind(days)
+        .execute(&team.pool)
+    };
+
+    // The end date itself is still inside the window.
+    end_on(0).await.unwrap();
+    for cookie in [&lead, &second] {
+        assert_eq!(session(&team, cookie).await.0, StatusCode::OK);
+        assert_eq!(
+            call(&team.app, &format!("{ENGAGEMENTS}/{id}"), cookie, None)
+                .await
+                .0,
+            StatusCode::OK
+        );
+    }
+
+    end_on(-1).await.unwrap();
+    for (cookie, member) in [(&lead, "lead"), (&second, "second")] {
+        let (status, refusal) = call(&team.app, &format!("{ENGAGEMENTS}/{id}"), cookie, None).await;
+        assert_eq!(
+            (status, refusal["error"].clone()),
+            (StatusCode::UNAUTHORIZED, json!("access_ended"))
+        );
+        let (status, refusal) = session(&team, cookie).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{refusal}");
+        assert_eq!(refusal["accessEnded"]["reason"], "ended");
+        assert_eq!(
+            refusal["accessEnded"]["engagementTitle"],
+            "Northwind SOC 2 fieldwork"
+        );
+        assert_eq!(refusal["accessEnded"]["invitedByDisplayName"], "Ilker Yoru");
+        assert_eq!(team.sessions(member).await, 0);
+        assert_eq!(session(&team, cookie).await.0, StatusCode::UNAUTHORIZED);
+
+        // A new sign-in is refused with the same explanation and starts no session.
+        assert_eq!(
+            refused_sign_in(&team, member).await["accessEnded"]["reason"],
+            "ended"
+        );
+    }
+    let row = team.listed(&team.operator, &id).await.unwrap();
+    assert_eq!(row["state"], "access_ended");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
     let team = Team::new().await;
     let auditor = team.reviewer("auditor", "Priya Shah").await;
@@ -666,6 +734,57 @@ async fn migration_keeps_an_existing_reviewer_access_exactly() {
         assert_eq!(listed, ["open"]);
     })
     .await;
+}
+
+/// The explanation at sign-in names an engagement only when the reviewer could open it.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_access_ended_explanation_never_names_an_engagement_the_reviewer_could_not_open() {
+    let team = Team::new().await;
+    team.reviewer("drafted", "Mina Kaya").await;
+    team.reviewer("removed", "Daniel Okafor").await;
+    let selection = team.check("approval").await;
+    let draft = team
+        .create(
+            "confidential",
+            Some("drafted"),
+            std::slice::from_ref(&selection),
+        )
+        .await;
+    let (status, body) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{draft}/revoke"),
+            "operator",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let refusal = refused_sign_in(&team, "drafted").await;
+    assert_eq!(refusal["accessEnded"]["reason"], "revoked");
+    assert_eq!(refusal["accessEnded"]["engagementTitle"], Value::Null);
+
+    let released = team
+        .create(
+            "released",
+            Some("removed"),
+            std::slice::from_ref(&selection),
+        )
+        .await;
+    team.release(&released).await;
+    let (status, body) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{released}/reviewers/removed/remove"),
+            "operator",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let refusal = refused_sign_in(&team, "removed").await;
+    assert_eq!(refusal["accessEnded"]["reason"], "removed");
+    assert_eq!(refusal["accessEnded"]["engagementTitle"], Value::Null);
+    assert_eq!(refusal["accessEnded"]["invitedByDisplayName"], "Ilker Yoru");
 }
 
 #[tokio::test]

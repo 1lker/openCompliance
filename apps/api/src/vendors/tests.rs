@@ -18,6 +18,8 @@ use crate::{
     my_work,
 };
 
+mod comments;
+
 const VENDORS: &str = "/api/vendors";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
@@ -569,6 +571,247 @@ async fn reviewer_never_sees_the_risk_links_of_findings() {
         finding["riskId"].is_null() && finding["riskTitle"].is_null(),
         "{finding}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn approver_only_sees_finding_risk_links_for_readable_risks() {
+    let fx = fixture(None).await;
+    let (status, added) = call(
+        &fx.app,
+        "/api/members",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "add-approver-alex",
+            "newMemberId": "alex",
+            "displayName": "Alex Approver",
+            "contactEmail": null,
+            "role": "operator",
+            "presets": ["approver"],
+            "oidcSubject": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let access_code = added["accessCode"]["code"].as_str().unwrap();
+    let sign_in_response = fx
+        .app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": access_code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sign_in_response.status(), StatusCode::NO_CONTENT);
+    let approver = sign_in_response
+        .headers()
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    let create_risk = |req: &str, title: &str, owner: &str, strategy: &str| {
+        let app = fx.app.clone();
+        let workspace = fx.workspace.clone();
+        let operator = fx.operator.clone();
+        let req = req.to_owned();
+        let title = title.to_owned();
+        let owner = owner.to_owned();
+        let strategy = strategy.to_owned();
+        async move {
+            let (status, created) = call(
+                &app,
+                "/api/program/risks",
+                Some(&operator),
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "priya",
+                    "requestId": req,
+                    "title": title,
+                    "riskStatement": "Synthetic risk statement.",
+                    "ownerMemberId": owner,
+                    "likelihood": "low",
+                    "impact": "medium",
+                    "treatment": {
+                        "strategy": strategy,
+                        "rationale": "Tracked in the risk register."
+                    }
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            created["risk"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+
+    let unreadable_id = create_risk(
+        "vendor-unreadable-risk",
+        "Sensitive unowned manager risk",
+        "priya",
+        "mitigate",
+    )
+    .await;
+    let owned_id = create_risk(
+        "vendor-owned-risk",
+        "Approver owned risk",
+        "alex",
+        "mitigate",
+    )
+    .await;
+    let acceptance_id = create_risk(
+        "vendor-acceptance-risk",
+        "Governance acceptance risk",
+        "priya",
+        "accept",
+    )
+    .await;
+    let review_on = fx.today.checked_add_days(Days::new(30)).unwrap();
+    let (status, proposed) = call(
+        &fx.app,
+        &format!("/api/program/risks/{acceptance_id}/acceptances"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "vendor-acceptance-proposal",
+            "expectedRevision": 1,
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Residual exposure stays within appetite.",
+            "reviewOn": review_on.to_string()
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+
+    let reassigned_id = create_risk(
+        "vendor-reassigned-risk",
+        "Reassigned away risk",
+        "alex",
+        "mitigate",
+    )
+    .await;
+    let (status, revised) = call(
+        &fx.app,
+        &format!("/api/program/risks/{reassigned_id}/revisions"),
+        Some(&fx.operator),
+        Some(json!({
+            "expectedRevision": 1,
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": "vendor-reassigned-rev2",
+            "title": "Reassigned away risk",
+            "riskStatement": "Synthetic risk statement.",
+            "ownerMemberId": "priya",
+            "likelihood": "low",
+            "impact": "medium",
+            "treatment": {
+                "strategy": "mitigate",
+                "rationale": "Tracked in the risk register."
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+
+    let vendor = fx
+        .create("approver-linked", "Ledger cloud", "none", "processor")
+        .await;
+    let vendor = fx.tier(&vendor, "no", "no").await;
+    let report = fx.document_version("SOC 2 report").await;
+    let (status, recorded) = fx
+        .change(
+            &vendor,
+            "reviews",
+            "approver-review",
+            json!({
+                "reviewedOn": fx.today.to_string(),
+                "report": report,
+                "decision": "continue",
+                "findings": [
+                    {"title": "Unowned manager risk finding", "riskId": unreadable_id},
+                    {"title": "Approver owned risk finding", "riskId": owned_id},
+                    {"title": "Governance acceptance finding", "riskId": acceptance_id},
+                    {"title": "Reassigned away finding", "riskId": reassigned_id},
+                    {"title": "Unlinked finding"}
+                ]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+
+    let assert_no_risk_link = |finding: &Value| {
+        assert!(
+            finding["riskId"].is_null() && finding["riskTitle"].is_null(),
+            "{finding}"
+        );
+    };
+    let assert_risk_link = |finding: &Value, id: &str, title: &str| {
+        assert_eq!(finding["riskId"], id, "{finding}");
+        assert_eq!(finding["riskTitle"], title, "{finding}");
+    };
+
+    let detail = fx.read(&vendor).await;
+    let recorded_findings = recorded["review"]["findings"].as_array().unwrap();
+    let detail_findings = detail["reviews"][0]["findings"].as_array().unwrap();
+    let expected_links = [
+        (0, unreadable_id.as_str(), "Sensitive unowned manager risk"),
+        (1, owned_id.as_str(), "Approver owned risk"),
+        (2, acceptance_id.as_str(), "Governance acceptance risk"),
+        (3, reassigned_id.as_str(), "Reassigned away risk"),
+    ];
+    for findings in [recorded_findings, detail_findings] {
+        assert_eq!(findings.len(), 5);
+        for (index, id, title) in expected_links {
+            assert_risk_link(&findings[index], id, title);
+        }
+        assert_no_risk_link(&findings[4]);
+    }
+
+    let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
+    let (status, body) = call(&fx.app, &path, Some(&approver), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["reviews"][0]["report"]["documentId"],
+        report["documentId"]
+    );
+    assert_eq!(body["reviews"][0]["documentsNotShared"], 0);
+    let approver_findings = body["reviews"][0]["findings"].as_array().unwrap();
+    assert_eq!(approver_findings.len(), 5);
+    assert_no_risk_link(&approver_findings[0]);
+    assert_risk_link(&approver_findings[1], &owned_id, "Approver owned risk");
+    assert_risk_link(
+        &approver_findings[2],
+        &acceptance_id,
+        "Governance acceptance risk",
+    );
+    assert_no_risk_link(&approver_findings[3]);
+    assert_no_risk_link(&approver_findings[4]);
+
+    for (risk_id, expected_status) in [
+        (&unreadable_id, StatusCode::NOT_FOUND),
+        (&reassigned_id, StatusCode::NOT_FOUND),
+        (&owned_id, StatusCode::OK),
+        (&acceptance_id, StatusCode::OK),
+    ] {
+        let (status, risk_body) = call(
+            &fx.app,
+            &format!("/api/program/risks/{risk_id}"),
+            Some(&approver),
+            None,
+        )
+        .await;
+        assert_eq!(status, expected_status, "{risk_id}: {risk_body}");
+    }
 }
 
 /// Another workspace never sees a workspace's catalog vendor through `?catalogVendorId=` or direct

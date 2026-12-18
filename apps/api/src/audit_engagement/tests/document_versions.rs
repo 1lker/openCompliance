@@ -107,6 +107,13 @@ impl Fixture {
         )
     }
 
+    fn withdraw(&self, version: i32) -> String {
+        format!(
+            "{ENGAGEMENTS}/{}/documents/{}/versions/{version}/withdraw",
+            self.engagement, self.document
+        )
+    }
+
     fn pins(&self, control: &str) -> String {
         format!("/api/controls/{control}/document-pins")
     }
@@ -455,6 +462,120 @@ async fn reviewer_downloads_selected_version_matching_frozen_digest() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, FIRST);
     assert_eq!(digest(&bytes), selected["digest"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn withdrawn_access_denies_download_and_lists_who_and_when() {
+    let f = fixture().await;
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&f.app, &f.withdraw(1), &f.auditor, Some(f.actor("auditor"))).await,
+        wrong_role
+    );
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(1),
+            &f.outsider,
+            Some(f.actor("outsider"))
+        )
+        .await,
+        wrong_role
+    );
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(1),
+            &f.participant,
+            Some(f.actor("participant"))
+        )
+        .await,
+        wrong_role
+    );
+    assert_eq!(
+        call(&f.app, &f.withdraw(1), &f.tester, Some(f.actor("tester"))).await,
+        wrong_role
+    );
+    let foreign_actor = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "reason": "Out of scope"
+    });
+    assert_eq!(
+        call(&f.app, &f.withdraw(1), &f.foreign, Some(foreign_actor)).await,
+        hidden
+    );
+    let operator_withdraw = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "reason": "Superseded before handoff"
+    });
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(2),
+            &f.operator,
+            Some(operator_withdraw.clone())
+        )
+        .await,
+        hidden
+    );
+
+    let (status, withdrawn) = call(
+        &f.app,
+        &f.withdraw(1),
+        &f.operator,
+        Some(operator_withdraw.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(withdrawn["selection"]["withdrawnByMemberId"], "operator");
+    assert!(withdrawn["selection"]["withdrawnAt"].is_string());
+    let (status, again) = call(&f.app, &f.withdraw(1), &f.operator, Some(operator_withdraw)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["selection"], withdrawn["selection"]);
+
+    let (status, _) = request(
+        &f.app,
+        Method::GET,
+        &f.download(1),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let listed = &detail["documentVersions"][0];
+    assert_eq!(listed["withdrawnByMemberId"], "operator");
+    assert_eq!(listed["withdrawnAt"], withdrawn["selection"]["withdrawnAt"]);
+    assert_eq!(listed["documentTitle"], "Withdrawn document");
+    assert_eq!(listed["fileName"], "");
+    assert_eq!(listed["sizeBytes"], 0);
+    assert!(listed["digest"].is_null(), "{listed}");
+    assert!(listed["withdrawnBy"]["active"].is_null(), "{listed}");
+
+    let (status, op_detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{op_detail}");
+    let op_listed = &op_detail["documentVersions"][0];
+    assert_eq!(op_listed["digest"], digest(FIRST));
+    assert_eq!(op_listed["withdrawnBy"]["id"], "operator");
+    assert_eq!(op_listed["withdrawnBy"]["active"], true);
 }
 
 #[tokio::test]

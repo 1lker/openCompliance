@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -15,15 +16,16 @@ use open_compliance_google_workspace::{
 use serde_json::json;
 
 use super::{
-    AD_BLOCKER_EXTENSION_IDS, CHROME_SUPPORT_DATE_OVERRIDES, EssentialEightTestSettings, JUDGES,
-    MAX_SYNC_AGE_DAYS, OS_SUPPORT_DATE_OVERRIDES, PARAMETERS, REQUIRED_POLICY_SCHEMAS, RULES,
-    UNSUPPORTED_EXTENSION_IDS, results,
+    AD_BLOCKER_EXTENSION_IDS, CHROME_BROWSER_POLICIES, CHROME_BROWSER_VERSION_EXTENSIONS,
+    CHROME_SUPPORT_DATE_OVERRIDES, CHROMEOS_MOBILE_OS_EOL, CHROMEOS_MOBILE_OS_RELEASE_CURRENCY,
+    EssentialEightTestSettings, JUDGES, MAX_SYNC_AGE_DAYS, OS_SUPPORT_DATE_OVERRIDES, PARAMETERS,
+    REQUIRED_POLICY_SCHEMAS, RULES, UNSUPPORTED_EXTENSION_IDS, results,
 };
 use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome,
         google_directory::Run,
-        portable::{self},
+        portable::{self, Bundle, FORMAT},
     },
     test_settings::{Settings, Value},
 };
@@ -181,6 +183,24 @@ fn replay(result: &CheckResult) -> Outcome {
     bundle.replay_judged(RULES, &JUDGES).unwrap().outcome
 }
 
+fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bundle {
+    use sha2::{Digest, Sha256};
+    let mut document = result.document().unwrap();
+    edit(&mut document);
+    document.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&document).unwrap());
+    Bundle {
+        format: FORMAT.to_owned(),
+        workspace_id: "northwind".to_owned(),
+        check_id: format!(
+            "{}-{}",
+            result.collection().rule.check_prefix,
+            hex_lower(digest)
+        ),
+        record: document,
+    }
+}
+
 #[test]
 fn all_three_rules_pass_and_replay_offline_when_configured_and_compliant() {
     let granted = all_scopes();
@@ -286,6 +306,134 @@ fn all_three_rules_fail_and_replay_offline_on_violations() {
         );
         assert_eq!(replay(result), Outcome::Failed);
     }
+}
+
+#[test]
+fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
+    let granted = all_scopes();
+    let [policies, devices, reports, device_currency] =
+        results(&run(&granted), &passing_reading(), &configured_settings());
+
+    // 1. Forging outcome from passed to failed is rejected.
+    for result in [&policies, &devices, &reports, &device_currency] {
+        let forged = edited(result, |doc| {
+            doc["outcome"] = json!("failed");
+        });
+        assert!(
+            forged.replay_judged(RULES, &JUDGES).is_err(),
+            "{}",
+            result.collection().rule.id
+        );
+    }
+
+    // 2. Checked arithmetic overflow on DeviceOsInputs (`activeChromeos + activeMobile`) rejected.
+    let overflow_devices = edited(&devices, |doc| {
+        doc["judged"]["activeChromeos"] = json!(usize::MAX);
+        doc["judged"]["activeMobile"] = json!(1);
+    });
+    assert!(overflow_devices.replay_judged(RULES, &JUDGES).is_err());
+
+    // 3. Impossible count (`expiredChromeos > activeChromeos`) rejected.
+    let impossible_expired = edited(&devices, |doc| {
+        doc["judged"]["expiredChromeos"] = json!(5);
+        doc["outcome"] = json!("failed");
+    });
+    assert!(impossible_expired.replay_judged(RULES, &JUDGES).is_err());
+
+    // 4. Duplicate / unsorted extension table, duplicate / out-of-bounds indices, and unreferenced
+    // table entries in ChromePolicyInputs rejected.
+    let dup_ext_table = edited(&policies, |doc| {
+        doc["judged"]["extensions"] = json!([AD_BLOCKER_ID, AD_BLOCKER_ID]);
+    });
+    assert!(dup_ext_table.replay_judged(RULES, &JUDGES).is_err());
+    let dup_ext_idx = edited(&policies, |doc| {
+        doc["judged"]["orgUnits"][0]["forceInstalledExtensions"] = json!([0, 0]);
+    });
+    assert!(dup_ext_idx.replay_judged(RULES, &JUDGES).is_err());
+    let oob_schema_idx = edited(&policies, |doc| {
+        doc["judged"]["orgUnits"][0]["mandatorySchemas"] = json!([99]);
+    });
+    assert!(oob_schema_idx.replay_judged(RULES, &JUDGES).is_err());
+    let unreferenced_ext = edited(&policies, |doc| {
+        doc["judged"]["extensions"] = json!([AD_BLOCKER_ID, BAD_EXT_ID]);
+    });
+    assert!(unreferenced_ext.replay_judged(RULES, &JUDGES).is_err());
+
+    // 5. Denormalized uppercase setting in recorded settings rejected.
+    let denorm_setting = edited(&policies, |doc| {
+        doc["settings"][0]["value"]["names"] = json!([AD_BLOCKER_ID.to_ascii_uppercase()]);
+    });
+    assert!(denorm_setting.replay_judged(RULES, &JUDGES).is_err());
+
+    // 6. Inconsistent ChromeReportsInputs (`read: false` with active browsers) rejected.
+    let bad_reports = edited(&reports, |doc| {
+        doc["judged"]["read"] = json!(false);
+    });
+    assert!(bad_reports.replay_judged(RULES, &JUDGES).is_err());
+
+    // 7. DeviceOsInputs tampering: removing oldestLastSync or observedVersions when
+    // missingTelemetry == 0 and total_active > 0 is rejected, and future oldestLastSync is
+    // rejected (283-36).
+    let stripped_sync = edited(&devices, |doc| {
+        doc["judged"]
+            .as_object_mut()
+            .unwrap()
+            .remove("oldestLastSync");
+    });
+    assert!(stripped_sync.replay_judged(RULES, &JUDGES).is_err());
+    let future_sync = edited(&devices, |doc| {
+        doc["judged"]["oldestLastSync"] = json!("2099-01-01T00:00:00Z");
+    });
+    assert!(future_sync.replay_judged(RULES, &JUDGES).is_err());
+    let stripped_versions = edited(&devices, |doc| {
+        doc["judged"]["observedVersions"] = json!([]);
+    });
+    assert!(stripped_versions.replay_judged(RULES, &JUDGES).is_err());
+
+    // 8. ChromeReportsInputs tampering: empty observedMajors, unconfigured matched extension, or
+    // matched count exceeding activeAppCount are rejected.
+    let stripped_majors = edited(&reports, |doc| {
+        doc["judged"]["observedMajors"] = json!([]);
+    });
+    assert!(stripped_majors.replay_judged(RULES, &JUDGES).is_err());
+    let unconfigured_match = edited(&reports, |doc| {
+        doc["judged"]["matchedUnsupportedExtensions"] = json!([AD_BLOCKER_ID]);
+        doc["outcome"] = json!("failed");
+    });
+    assert!(unconfigured_match.replay_judged(RULES, &JUDGES).is_err());
+    let impossible_matched = edited(&reports, |doc| {
+        doc["judged"]["activeAppCount"] = json!(0);
+        doc["judged"]["activeExtensionCount"] = json!(0);
+        doc["judged"]["matchedUnsupportedExtensions"] = json!([BAD_EXT_ID]);
+        doc["outcome"] = json!("failed");
+    });
+    assert!(impossible_matched.replay_judged(RULES, &JUDGES).is_err());
+
+    // 9. Duplicate observation keys in any portable export bundle are rejected (283-1).
+    let dup_obs_key = edited(&policies, |doc| {
+        let mut copy = doc["observations"][0].clone();
+        copy["detail"] = json!("conflicting detail with the same key");
+        doc["observations"].as_array_mut().unwrap().push(copy);
+    });
+    assert!(dup_obs_key.replay_judged(RULES, &JUDGES).is_err());
+
+    // Confirm rule IDs match expected stable names.
+    assert_eq!(
+        CHROME_BROWSER_POLICIES.id,
+        "google-workspace.chrome-browser-policies"
+    );
+    assert_eq!(
+        CHROMEOS_MOBILE_OS_EOL.id,
+        "google-workspace.chromeos-mobile-os-eol"
+    );
+    assert_eq!(
+        CHROME_BROWSER_VERSION_EXTENSIONS.id,
+        "google-workspace.chrome-browser-version-extensions"
+    );
+    assert_eq!(
+        CHROMEOS_MOBILE_OS_RELEASE_CURRENCY.id,
+        "google-workspace.chromeos-mobile-os-release-currency"
+    );
 }
 
 #[test]

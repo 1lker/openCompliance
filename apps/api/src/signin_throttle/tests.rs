@@ -1,6 +1,7 @@
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::Path,
+    time::Duration,
 };
 
 use axum::{
@@ -106,6 +107,313 @@ async fn post_session(
         serde_json::from_slice(&bytes).unwrap()
     };
     (status, retry_after, cookie, payload)
+}
+
+async fn get_json(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity_event_and_recover_after_window()
+ {
+    let pool = test_pool().await;
+    let workspace = format!("throttle-src-{}", &access::random_token().unwrap()[..16]);
+    let valid_code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
+    let (app, clock) = throttled_app(
+        pool.clone(),
+        Settings {
+            source_max_attempts: 3,
+            source_window_seconds: 60,
+            member_max_attempts: 10,
+            member_window_seconds: 60,
+            trusted_proxies: Vec::new(),
+        },
+    );
+    let source = unique_test_ip();
+    let wrong_codes: Vec<String> = (0..5).map(|_| access::random_token().unwrap()).collect();
+
+    for wrong in &wrong_codes[..3] {
+        let (status, retry_after, _, body) =
+            post_session(&app, source, None, json!({ "code": wrong })).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(retry_after.is_none());
+        assert_eq!(body, json!({ "error": "sign_in_required" }));
+    }
+
+    // Attempts 4 and 5 from the same source are throttled with 429 + Retry-After.
+    for wrong in &wrong_codes[3..] {
+        let (status, retry_after, _, body) =
+            post_session(&app, source, None, json!({ "code": wrong })).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body, json!({ "error": "rate_limited" }));
+        assert!(
+            retry_after.is_some_and(|seconds| (1..=60).contains(&seconds)),
+            "expected Retry-After in 1..=60, got {retry_after:?}"
+        );
+    }
+
+    // Even the valid code is blocked while the source window is active, and is NOT consumed.
+    let (status, retry_after, _, body) =
+        post_session(&app, source, None, json!({ "code": valid_code })).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body, json!({ "error": "rate_limited" }));
+    assert!(retry_after.is_some_and(|seconds| (1..=60).contains(&seconds)));
+
+    // Exactly ONE summarized Activity event exists for this source burst, and never exposes any
+    // wrong or valid access code.
+    #[derive(sqlx::FromRow)]
+    struct ThrottledEventRow {
+        workspace_id: String,
+        member_id: String,
+        sign_in_throttle_scope: String,
+        sign_in_throttle_attempts: i32,
+        sign_in_throttle_window_seconds: i32,
+        audit_item_id: Option<String>,
+        row_json: String,
+    }
+    let rows: Vec<ThrottledEventRow> = sqlx::query_as(
+        "SELECT workspace_id, member_id, sign_in_throttle_scope, sign_in_throttle_attempts,
+                sign_in_throttle_window_seconds, audit_item_id, to_jsonb(e)::text AS row_json
+         FROM access_events e
+         WHERE kind = $1 AND sign_in_throttle_source = $2",
+    )
+    .bind(THROTTLED_EVENT_KIND)
+    .bind(source.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 1, "expected exactly one summarized event");
+    let row = &rows[0];
+    assert_ne!(row.workspace_id, access::DEMO_WORKSPACE);
+    assert!(
+        crate::valid_id(&row.member_id),
+        "member_id must satisfy Activity ID rules: {:?}",
+        row.member_id
+    );
+    assert_eq!(row.sign_in_throttle_scope, "source");
+    assert_eq!(row.sign_in_throttle_attempts, 3);
+    assert_eq!(row.sign_in_throttle_window_seconds, 60);
+    assert!(row.audit_item_id.is_none());
+    for secret in wrong_codes.iter().chain(std::iter::once(&valid_code)) {
+        assert!(
+            !row.row_json.contains(secret),
+            "access code leaked into access_events row"
+        );
+    }
+
+    // Once the throttle window elapses, the valid code works cleanly.
+    clock.advance(Duration::from_secs(60));
+    let (status, _, cookie, _) =
+        post_session(&app, source, None, json!({ "code": valid_code })).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let cookie = cookie.expect("session cookie returned after window expires");
+    let (session_status, session) = get_json(&app, "/api/session", &cookie).await;
+    assert_eq!(session_status, StatusCode::OK);
+    assert_eq!(session["workspaceId"], workspace);
+    assert_eq!(session["memberId"], "operator");
+
+    // Without a verified target on a shared installation, enforce the same limit but
+    // never expose the source address to any company.
+    let shared = app_for_mode(pool.clone(), true).layer(Extension(SignInThrottle::with_clock(
+        Settings {
+            source_max_attempts: 1,
+            ..Settings::default()
+        },
+        clock.clock(),
+    )));
+    for input in [
+        json!({"code":wrong_codes[0]}),
+        json!({"code":wrong_codes[0],"workspaceId":workspace,"memberId":"operator"}),
+    ] {
+        let source = unique_test_ip();
+        for expected in [StatusCode::UNAUTHORIZED, StatusCode::TOO_MANY_REQUESTS] {
+            let (status, _, _, _) = post_session(&shared, source, None, input.clone()).await;
+            assert_eq!(status, expected);
+        }
+        let leaked = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM access_events WHERE sign_in_throttle_source = $1)",
+        )
+        .bind(source.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!leaked);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_and_emit_one_workspace_activity_event()
+ {
+    let pool = test_pool().await;
+    let workspace = format!("throttle-mem-{}", &access::random_token().unwrap()[..16]);
+    let operator_code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
+    let target_code =
+        crate::members::codes::issue_code(&pool, &workspace, "alice", Role::Tester, None)
+            .await
+            .unwrap();
+    let (app, clock) = throttled_app(
+        pool.clone(),
+        Settings {
+            source_max_attempts: 10,
+            source_window_seconds: 120,
+            member_max_attempts: 3,
+            member_window_seconds: 120,
+            trusted_proxies: Vec::new(),
+        },
+    );
+
+    let wrong_codes: Vec<String> = (0..4).map(|_| access::random_token().unwrap()).collect();
+    let alice_attempt_ips = [unique_test_ip(), unique_test_ip(), unique_test_ip()];
+    for (wrong, ip) in wrong_codes[..3].iter().zip(alice_attempt_ips) {
+        let (status, retry_after, _, body) = post_session(
+            &app,
+            ip,
+            None,
+            json!({ "code": wrong, "workspaceId": workspace, "memberId": "alice" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(retry_after.is_none());
+        assert_eq!(body, json!({ "error": "sign_in_required" }));
+    }
+
+    // Attempt 4 from a brand-new IP is throttled by the per-member limit.
+    let (status, retry_after, _, body) = post_session(
+        &app,
+        unique_test_ip(),
+        None,
+        json!({ "code": wrong_codes[3], "workspaceId": workspace, "memberId": "alice" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body, json!({ "error": "rate_limited" }));
+    assert!(retry_after.is_some_and(|seconds| (1..=120).contains(&seconds)));
+
+    // Presenting Alice's real code (without workspaceId/memberId) from yet another IP is also
+    // throttled and does NOT consume the valid code.
+    let alice_ip = unique_test_ip();
+    let (status, retry_after, _, body) =
+        post_session(&app, alice_ip, None, json!({ "code": target_code })).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body, json!({ "error": "rate_limited" }));
+    assert!(retry_after.is_some_and(|seconds| (1..=120).contains(&seconds)));
+
+    // Operator signs in from another IP and inspects Activity: exactly ONE summarized
+    // sign_in_throttled event for Alice (ignoring any parallel test's system-scoped source event
+    // attributed when this workspace was transiently the sole active private workspace), never
+    // exposing any code.
+    let (op_status, _, op_cookie, _) = post_session(
+        &app,
+        unique_test_ip(),
+        None,
+        json!({ "code": operator_code }),
+    )
+    .await;
+    assert_eq!(op_status, StatusCode::NO_CONTENT);
+    let op_cookie = op_cookie.unwrap();
+    let (activity_status, activity) = get_json(&app, "/api/workspace/activity", &op_cookie).await;
+    assert_eq!(activity_status, StatusCode::OK);
+    let throttled_events: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| {
+            event["kind"] == THROTTLED_EVENT_KIND && event["memberId"] != SYSTEM_MEMBER_ID
+        })
+        .collect();
+    assert_eq!(throttled_events.len(), 1);
+    assert_eq!(throttled_events[0]["memberId"], "alice");
+    assert!(throttled_events[0]["auditItemId"].is_null());
+    let activity_text = activity.to_string();
+    for secret in wrong_codes.iter().chain(std::iter::once(&target_code)) {
+        assert!(!activity_text.contains(secret));
+    }
+
+    let own_ip_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE kind = $1 AND sign_in_throttle_source IN ($2, $3, $4)",
+    )
+    .bind(THROTTLED_EVENT_KIND)
+    .bind(alice_attempt_ips[0].to_string())
+    .bind(alice_attempt_ips[1].to_string())
+    .bind(alice_attempt_ips[2].to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(own_ip_events, 1);
+
+    let (scope, attempts, window_seconds): (String, i32, i32) = sqlx::query_as(
+        "SELECT sign_in_throttle_scope, sign_in_throttle_attempts, sign_in_throttle_window_seconds
+         FROM access_events
+         WHERE workspace_id = $1 AND member_id = 'alice' AND kind = $2",
+    )
+    .bind(&workspace)
+    .bind(THROTTLED_EVENT_KIND)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(scope, "member");
+    assert_eq!(attempts, 3);
+    assert_eq!(window_seconds, 120);
+
+    // Unknown workspace/member targets throttle identically without leaking existence or failing DB writes.
+    let ghost_workspace = format!("ghost-ws-{}", &access::random_token().unwrap()[..12]);
+    for _ in 0..3 {
+        let (status, _, _, body) = post_session(
+            &app,
+            unique_test_ip(),
+            None,
+            json!({
+                "code": access::random_token().unwrap(),
+                "workspaceId": ghost_workspace,
+                "memberId": "ghost"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body, json!({ "error": "sign_in_required" }));
+    }
+    let (ghost_status, ghost_retry, _, ghost_body) = post_session(
+        &app,
+        unique_test_ip(),
+        None,
+        json!({
+            "code": access::random_token().unwrap(),
+            "workspaceId": ghost_workspace,
+            "memberId": "ghost"
+        }),
+    )
+    .await;
+    assert_eq!(ghost_status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(ghost_body, json!({ "error": "rate_limited" }));
+    assert!(ghost_retry.is_some());
+
+    // After the window elapses, Alice's valid code succeeds.
+    clock.advance(Duration::from_secs(120));
+    let (status, _, alice_cookie, _) =
+        post_session(&app, alice_ip, None, json!({ "code": target_code })).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(alice_cookie.is_some());
 }
 
 #[tokio::test]

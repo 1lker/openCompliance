@@ -5,6 +5,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
+use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -14,6 +15,8 @@ use crate::{
     access::{self, AccessPolicy, Role},
     capabilities::{Preset, UNCHANGED_INTERNAL_MEMBER},
 };
+
+mod sort;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const CHANGES: &str = "/api/changes";
@@ -182,6 +185,49 @@ async fn seed_scope_entry(
     answer.body["entry"]["id"].as_str().unwrap().to_owned()
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn seed_evidence_document_with_classification(
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    request_id: &str,
+    title: &str,
+    file_name: &str,
+    classification: &str,
+    digest_char: char,
+) -> String {
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+             (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, $2, $3::evidence_document_classification, $4, $4, $5)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(title)
+    .bind(classification)
+    .bind(member)
+    .bind(request_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+             (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+              file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 128, 'application/pdf', $4, $5, $6)",
+    )
+    .bind(workspace)
+    .bind(doc_id)
+    .bind(digest_char.to_string().repeat(64))
+    .bind(file_name)
+    .bind(member)
+    .bind(format!("{request_id}-v1"))
+    .execute(pool)
+    .await
+    .unwrap();
+    doc_id.to_string()
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn csv_import_preview_validation_and_idempotent_reimport_creates_no_duplicates() {
@@ -314,6 +360,223 @@ async fn csv_import_preview_validation_and_idempotent_reimport_creates_no_duplic
     let normal_row = rows.iter().find(|r| r["externalRef"] == "CHG-100").unwrap();
     assert_eq!(normal_row["state"], "implemented_without_approval");
     assert_eq!(normal_row["implementedWithoutApproval"], true);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn participant_can_request_and_submit_but_cannot_approve_implement_import_or_edit_settings() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "op",
+        "Operator One",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let participant = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "part",
+        "Pat Participant",
+        Role::Participant,
+        &[],
+    )
+    .await;
+
+    let system_id = seed_scope_entry(
+        &app,
+        &operator,
+        &workspace,
+        "op",
+        "sys-sso",
+        "Corporate IdP",
+    )
+    .await;
+
+    // Operator creates a separate change (participant must NOT see it).
+    let op_chg = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&operator),
+        Some(json!({
+            "requestId": "op-only-1",
+            "title": "Operator internal change",
+            "category": "saas-security-configuration",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    let op_chg_id = op_chg.body["change"]["id"].as_str().unwrap().to_owned();
+
+    // Participant can list active systems to select a target system.
+    let systems = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/systems"),
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(systems.status, StatusCode::OK, "{}", systems.text);
+    assert_eq!(systems.body["systems"][0]["id"], system_id);
+
+    // Acceptance 6: Participant can create and submit a change request.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&participant),
+        Some(json!({
+            "requestId": "part-chg-1",
+            "title": "Enable Okta phishing-resistant MFA",
+            "description": "Require FIDO2 for admin group.",
+            "systemScopeEntryId": system_id,
+            "category": "idp-and-sso-policies",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let part_id = created.body["change"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        created.body["change"]["requester"]["displayName"],
+        "Pat Participant"
+    );
+    // Membership `active` status is stripped for non-operators.
+    assert!(created.body["change"]["requester"].get("active").is_none());
+
+    let submitted = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{part_id}/submit"),
+        Auth::Session(&participant),
+        Some(json!({ "requestId": "part-sub-1" })),
+    )
+    .await;
+    assert_eq!(submitted.status, StatusCode::OK, "{}", submitted.text);
+    assert_eq!(submitted.body["change"]["state"], "awaiting_approval");
+
+    // Participant can read workspace settings without seeing member active status.
+    let set_win = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&operator),
+        Some(json!({ "emergencyApprovalWindowHours": 24 })),
+    )
+    .await;
+    assert_eq!(set_win.status, StatusCode::OK, "{}", set_win.text);
+    let part_settings = send(
+        &app,
+        Method::GET,
+        CHANGES,
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(part_settings.status, StatusCode::OK);
+    assert_eq!(
+        part_settings.body["settings"]["emergencyApprovalWindowHours"],
+        24
+    );
+    assert!(
+        part_settings.body["settings"]["updatedBy"]
+            .get("active")
+            .is_none()
+    );
+
+    // Participant sees only their own change in list; gets byte-identical 404 on operator's change.
+    let part_list = send(
+        &app,
+        Method::GET,
+        CHANGES,
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(part_list.status, StatusCode::OK);
+    assert_eq!(part_list.body["total"], 1);
+    assert_eq!(part_list.body["changes"][0]["id"], part_id);
+
+    let other_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{op_chg_id}"),
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    let missing_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/9007199254740991"),
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(other_detail.status, StatusCode::NOT_FOUND);
+    assert_eq!(other_detail.text, missing_detail.text);
+
+    // Acceptance 6: Participant CANNOT approve, reject, implement, close, import, or change settings.
+    for (method, path, body) in [
+        (
+            Method::POST,
+            format!("{CHANGES}/{part_id}/approve"),
+            json!({ "requestId": "p-app" }),
+        ),
+        (
+            Method::POST,
+            format!("{CHANGES}/{part_id}/reject"),
+            json!({ "requestId": "p-rej", "reason": "No" }),
+        ),
+        (
+            Method::POST,
+            format!("{CHANGES}/{part_id}/implement"),
+            json!({ "requestId": "p-impl", "actualAt": "2026-12-06T12:00:00Z", "outcome": "successful" }),
+        ),
+        (
+            Method::POST,
+            format!("{CHANGES}/{part_id}/close"),
+            json!({ "requestId": "p-close" }),
+        ),
+        (
+            Method::POST,
+            format!("{CHANGES}/imports/preview"),
+            json!({ "sourceName": "Jira", "csvText": "title,category,change_type\nA,dns-tls-and-email-auth,normal\n" }),
+        ),
+        (
+            Method::PUT,
+            format!("{CHANGES}/settings"),
+            json!({ "emergencyApprovalWindowHours": 12 }),
+        ),
+    ] {
+        let refused = send(&app, method, &path, Auth::Session(&participant), Some(body)).await;
+        assert_eq!(
+            (refused.status, refused.error()),
+            (StatusCode::FORBIDDEN, "role_not_allowed"),
+            "path={path}: {}",
+            refused.text
+        );
+    }
+
+    // Operator can approve the participant's submitted change.
+    let approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{part_id}/approve"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "op-app-part" })),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
+    assert_eq!(approved.body["change"]["state"], "approved");
 }
 
 #[tokio::test]
@@ -1297,6 +1560,295 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         "rejected edit: {}",
         edit_rejected.text
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn linked_evidence_document_visibility_enforced_for_participant_and_reviewer() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "op",
+        "Op Owner",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let participant = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "part",
+        "Pat Requester",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let reviewer = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "auditor",
+        "External Auditor",
+        Role::Reviewer,
+        &[],
+    )
+    .await;
+
+    let restricted_doc = seed_evidence_document_with_classification(
+        &pool,
+        &workspace,
+        "op",
+        "doc-restricted",
+        "Restricted Firewall Export",
+        "fw-secret.pdf",
+        "restricted",
+        'b',
+    )
+    .await;
+    let selected_doc = seed_evidence_document_with_classification(
+        &pool,
+        &workspace,
+        "op",
+        "doc-selected",
+        "Selected Audit Proof",
+        "selected-proof.pdf",
+        "confidential",
+        'c',
+    )
+    .await;
+
+    // Participant requests a change; operator implements it with both evidence documents linked.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&participant),
+        Some(json!({
+            "requestId": "vis-part-chg",
+            "title": "Update production firewall rules",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let change_id = created.body["change"]["id"].as_str().unwrap().to_owned();
+
+    let approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/approve"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "vis-app" })),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
+
+    let implemented = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/implement"),
+        Auth::Session(&operator),
+        Some(json!({
+            "requestId": "vis-impl",
+            "actualAt": "2026-12-06T12:00:00Z",
+            "outcome": "successful",
+            "evidenceDocumentIds": [restricted_doc, selected_doc],
+        })),
+    )
+    .await;
+    assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
+
+    // Operator sees both linked documents.
+    let op_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(op_detail.status, StatusCode::OK);
+    assert_eq!(
+        op_detail.body["evidenceDocuments"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(op_detail.body["change"]["evidenceDocumentCount"], 2);
+
+    // Participant NEVER receives linked evidence document metadata.
+    let part_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(part_detail.status, StatusCode::OK, "{}", part_detail.text);
+    assert_eq!(part_detail.body["evidenceDocuments"], json!([]));
+    assert_eq!(part_detail.body["change"]["evidenceDocumentCount"], 0);
+    assert!(!part_detail.text.contains("Restricted Firewall Export"));
+    assert!(!part_detail.text.contains("fw-secret.pdf"));
+    assert!(!part_detail.text.contains("Selected Audit Proof"));
+
+    // Sample the change into an open audit engagement for the reviewer, WITHOUT selecting documents yet.
+    let eng_id = "eng-doc-vis";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+              created_by_member_id, request_id, request_digest,
+              released_at, released_by_member_id)
+         VALUES ($1, $2, 'Doc Visibility Audit', DATE '2026-01-01', DATE '2026-12-31', 'auditor',
+                 'op', 'eng-doc-vis-req', decode(repeat('22', 32), 'hex'),
+                 statement_timestamp(), 'op')",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'auditor', true, 'op')",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_changes (workspace_id, engagement_id, change_id)
+         VALUES ($1, $2, $3::bigint)",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .bind(&change_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Reviewer sees NO document details while neither version is selected into their engagement.
+    let rev_before = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_before.status, StatusCode::OK, "{}", rev_before.text);
+    assert_eq!(rev_before.body["evidenceDocuments"], json!([]));
+    assert_eq!(rev_before.body["change"]["evidenceDocumentCount"], 0);
+    assert!(!rev_before.text.contains("Restricted Firewall Export"));
+    assert!(!rev_before.text.contains("Selected Audit Proof"));
+
+    // Create a control, pin selected_doc v1, and select that version into the reviewer's engagement.
+    let ctrl = send(
+        &app,
+        Method::POST,
+        "/api/controls",
+        Auth::Session(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "vis-ctrl-1",
+            "title": "Non-code change control",
+            "objective": "Verify non-code change evidence.",
+            "scope": "Production",
+            "ownerMemberId": "op",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-03-01",
+        })),
+    )
+    .await;
+    assert_eq!(ctrl.status, StatusCode::CREATED, "{}", ctrl.text);
+    let ctrl_id = ctrl.body["control"]["id"].as_str().unwrap().to_owned();
+
+    let pin = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{ctrl_id}/document-pins"),
+        Auth::Session(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "vis-pin-1",
+            "expectedRevision": 1,
+            "documentId": selected_doc,
+            "version": 1,
+            "evidenceOn": "2026-12-06",
+        })),
+    )
+    .await;
+    assert_eq!(pin.status, StatusCode::CREATED, "{}", pin.text);
+    let pin_id: i64 = pin.body["pin"]["id"].as_str().unwrap().parse().unwrap();
+
+    sqlx::query(
+        "INSERT INTO audit_engagement_document_versions
+             (workspace_id, engagement_id, control_id, pin_id, document_id, document_version,
+              content_digest, evidence_on)
+         SELECT workspace_id, $2, control_id, id, document_id, document_version, content_digest, evidence_on
+         FROM control_document_pins
+         WHERE workspace_id = $1 AND id = $3",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .bind(pin_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Reviewer now sees ONLY selected_doc, and still NEVER sees restricted_doc.
+    let rev_after = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_after.status, StatusCode::OK, "{}", rev_after.text);
+    let rev_docs = rev_after.body["evidenceDocuments"].as_array().unwrap();
+    assert_eq!(rev_docs.len(), 1, "{}", rev_after.text);
+    assert_eq!(rev_docs[0]["documentId"], selected_doc);
+    assert_eq!(rev_docs[0]["title"], "Selected Audit Proof");
+    assert_eq!(rev_after.body["change"]["evidenceDocumentCount"], 1);
+    assert!(!rev_after.text.contains("Restricted Firewall Export"));
+    assert!(!rev_after.text.contains("fw-secret.pdf"));
+
+    // Withdrawing the selection removes visibility again.
+    sqlx::query(
+        "UPDATE audit_engagement_document_versions
+         SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = 'op'
+         WHERE workspace_id = $1 AND engagement_id = $2 AND pin_id = $3",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .bind(pin_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rev_withdrawn = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_withdrawn.status, StatusCode::OK);
+    assert_eq!(rev_withdrawn.body["evidenceDocuments"], json!([]));
+    assert_eq!(rev_withdrawn.body["change"]["evidenceDocumentCount"], 0);
 }
 
 #[tokio::test]

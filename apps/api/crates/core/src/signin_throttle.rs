@@ -445,6 +445,11 @@ where
             }
         }
     }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.buckets.len()
+    }
 }
 
 #[derive(Default)]
@@ -990,5 +995,136 @@ impl ManualClock {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         *guard += delta;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv6Addr;
+
+    use axum::http::HeaderValue;
+
+    use super::*;
+
+    fn headers_with_xff(values: &[&str]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for value in values {
+            headers.append("x-forwarded-for", HeaderValue::from_str(value).unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn x_forwarded_for_is_ignored_unless_peer_is_a_trusted_proxy() {
+        let untrusted_peer = SocketAddr::from(([203, 0, 113, 10], 43210));
+        let spoofed = headers_with_xff(&["198.51.100.5"]);
+
+        // Default (no trusted proxies): ignores X-Forwarded-For completely.
+        assert_eq!(
+            resolve_source_ip(Some(untrusted_peer), &spoofed, &[]),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10))
+        );
+
+        let proxies = vec![
+            IpNetwork::parse("172.16.0.0/12").unwrap(),
+            IpNetwork::parse("127.0.0.1").unwrap(),
+        ];
+
+        // Direct untrusted peer cannot spoof X-Forwarded-For even when proxies are configured.
+        assert_eq!(
+            resolve_source_ip(Some(untrusted_peer), &spoofed, &proxies),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10))
+        );
+
+        // Trusted proxy peer: takes rightmost untrusted IP, ignoring client-spoofed leftmost IP.
+        let proxy_peer = SocketAddr::from(([172, 18, 0, 3], 55000));
+        let chained = headers_with_xff(&["192.0.2.99, 198.51.100.42, 127.0.0.1"]);
+        assert_eq!(
+            resolve_source_ip(Some(proxy_peer), &chained, &proxies),
+            IpAddr::V4(Ipv4Addr::new(198, 51, 100, 42))
+        );
+
+        // IPv4-mapped IPv6 peer matches IPv4 trusted CIDR.
+        let mapped_proxy = SocketAddr::from(("::ffff:172.18.0.3".parse::<Ipv6Addr>().unwrap(), 80));
+        assert_eq!(
+            resolve_source_ip(
+                Some(mapped_proxy),
+                &headers_with_xff(&["::ffff:198.51.100.7"]),
+                &proxies
+            ),
+            IpAddr::V4(Ipv4Addr::new(198, 51, 100, 7))
+        );
+
+        // Malformed X-Forwarded-For falls back to peer IP.
+        assert_eq!(
+            resolve_source_ip(Some(proxy_peer), &headers_with_xff(&["garbage"]), &proxies),
+            IpAddr::V4(Ipv4Addr::new(172, 18, 0, 3))
+        );
+    }
+
+    #[test]
+    fn flood_of_distinct_sources_and_targets_never_evicts_live_buckets() {
+        let clock = ManualClock::new();
+        let throttle = SignInThrottle::with_clock(
+            Settings {
+                source_max_attempts: 10,
+                source_window_seconds: 1800,
+                member_max_attempts: 10,
+                member_window_seconds: 1800,
+                trusted_proxies: Vec::new(),
+            },
+            clock.clock(),
+        );
+        let attacker_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1));
+        let fresh_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 2));
+        let alice = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "alice".to_owned(),
+        };
+
+        for _ in 0..9 {
+            assert!(throttle.record_failure(attacker_ip, Some(&alice)).is_none());
+        }
+        assert!(throttle.check_source(attacker_ip).is_none());
+        assert!(throttle.check_member(&alice).is_none());
+
+        // Advance slightly so attacker_ip and alice are strictly the oldest live entries, then
+        // flood with more than 16,384 distinct sources and member targets inside the same window.
+        clock.advance(Duration::from_secs(1));
+        for index in 0..16_500u32 {
+            let flood_ip = IpAddr::V4(Ipv4Addr::from(0x0a00_0000u32 + index));
+            let flood_member = MemberTarget {
+                workspace_id: "acme".to_owned(),
+                member_id: format!("flood-{index}"),
+            };
+            assert!(
+                throttle
+                    .record_failure(flood_ip, Some(&flood_member))
+                    .is_none()
+            );
+        }
+
+        // Neither Alice's live failure count nor attacker_ip's live failure count was evicted.
+        let member_summary = throttle
+            .record_failure(fresh_ip, Some(&alice))
+            .expect("10th attempt must still trip member throttle after flood");
+        assert_eq!(member_summary.scope, ThrottleScope::Member);
+        assert_eq!(member_summary.attempts, 10);
+        assert!(throttle.check_member(&alice).is_some());
+
+        let source_summary = throttle
+            .record_failure(attacker_ip, None)
+            .expect("10th attempt must still trip source throttle after flood");
+        assert_eq!(source_summary.scope, ThrottleScope::Source);
+        assert_eq!(source_summary.attempts, 10);
+        assert!(throttle.check_source(attacker_ip).is_some());
+
+        // Once the window expires, checking prunes all expired entries.
+        clock.advance(Duration::from_secs(1800));
+        assert!(throttle.check_source(attacker_ip).is_none());
+        assert!(throttle.check_member(&alice).is_none());
+        let state = throttle.state.lock().unwrap();
+        assert_eq!(state.sources.len(), 0);
+        assert_eq!(state.members.len(), 0);
     }
 }

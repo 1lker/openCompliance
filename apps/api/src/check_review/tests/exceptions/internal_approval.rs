@@ -20,6 +20,24 @@ async fn migrated() -> PgPool {
     crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
+/// The workspace activity event that records the approval of `exception`.
+async fn decision_event(app: &Router, operator: &str, exception: &str) -> Value {
+    kind_event(app, operator, "check_exception_approved", exception).await
+}
+
+/// The workspace activity event of `kind` that names `exception`.
+async fn kind_event(app: &Router, operator: &str, kind: &str, exception: &str) -> Value {
+    let (status, activity) = call(app, "/api/workspace/activity", operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == kind && event["auditItemId"] == exception)
+        .cloned()
+        .unwrap_or_else(|| panic!("no {kind} event for {exception}: {activity}"))
+}
+
 /// Whether any person object in `value` carries its membership status.
 fn names_status(value: &Value) -> bool {
     match value {
@@ -135,6 +153,184 @@ async fn asked_decisions(app: &Router, cookie: &str) -> Vec<String> {
         .filter(|item| item["kind"] == "exception_decision")
         .map(|item| item["id"].as_str().unwrap().to_owned())
         .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_an_independent_internal_approver_decides_and_the_auditor_reads_the_decision() {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let owner = login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let controller = login(&app, &pool, &workspace, "controller", Role::Operator, None).await;
+    let contributor = login(&app, &pool, &workspace, "contributor", Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner','contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'contributor'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let foreign = login(
+        &app,
+        &pool,
+        &foreign_workspace,
+        "approver",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let check = failed_check(&pool, &workspace, 7, false).await;
+    let check_digest = digest(&app, &operator, &check).await;
+    let auditor = login(
+        &app,
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some(&check),
+    )
+    .await;
+
+    // A control the controller owns takes this check as evidence.
+    let (status, control) = call(
+        &app,
+        "/api/controls",
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"evidence-control",
+            "title":"Release approval","objective":"Approve releases.","scope":"Production",
+            "ownerMemberId":"controller","applicability":"applicable","nextReviewOn":"2028-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap();
+    let (status, linked) = call(
+        &app,
+        &format!("/api/controls/{control_id}/evidence-links"),
+        &operator,
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","expectedRevision":1,
+            "checkId":check,"evidenceRevisionDigest":check_digest}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+
+    let route = format!("/api/checks/{check}/exceptions");
+    let read = format!("{route}?evidenceRevisionDigest={check_digest}");
+    let expires = (Utc::now() + Duration::days(20)).to_rfc3339();
+    let (status, proposed) = call(
+        &app,
+        &route,
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"proposal",
+            "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason":"Release while the second approver is on leave.","expiresAt":expires
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let id = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let decision = format!("{route}/{id}/decision");
+    let body = |member: &str, request: &str| {
+        json!({"workspaceId":workspace,"memberId":member,"requestId":request,
+            "evidenceRevisionDigest":check_digest,"decision":"approved",
+            "reason":"Second approval resumes on return."})
+    };
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+
+    // The auditor, and an internal member whose presets do not grant approval, are refused before
+    // the decision is read.
+    assert_eq!(
+        call(&app, &decision, &auditor, Some(body("auditor", "a"))).await,
+        wrong_role
+    );
+    assert_eq!(
+        call(
+            &app,
+            &decision,
+            &contributor,
+            Some(body("contributor", "c"))
+        )
+        .await,
+        wrong_role
+    );
+    // Another workspace's approver reads it as missing.
+    let mut foreign_body = body("approver", "f");
+    foreign_body["workspaceId"] = json!(foreign_workspace);
+    assert_eq!(
+        call(&app, &decision, &foreign, Some(foreign_body)).await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    // The proposer, the exception owner and the owner of the control the check is evidence for
+    // are each told why they are refused.
+    for (member, session, refusal) in [
+        ("operator", &operator, "approver_is_proposer"),
+        ("owner", &owner, "approver_is_exception_owner"),
+        ("controller", &controller, "approver_owns_control"),
+    ] {
+        assert_eq!(
+            call(&app, &decision, session, Some(body(member, "self"))).await,
+            (StatusCode::FORBIDDEN, json!({ "error": refusal })),
+            "{member}"
+        );
+    }
+    // An independent approver cannot claim the single-operator mark.
+    let mut marked = body("approver", "marked");
+    marked["singleOperator"] = json!(true);
+    assert_eq!(
+        call(&app, &decision, &approver, Some(marked)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+    // A decision on a revision the check has moved past is refused.
+    let mut stale = body("approver", "stale");
+    stale["evidenceRevisionDigest"] = json!(format!("sha256:{}", "1".repeat(64)));
+    assert_eq!(
+        call(&app, &decision, &approver, Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let (status, decided) = call(&app, &decision, &approver, Some(body("approver", "ok"))).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    let recorded = &decided["exception"]["decision"];
+    assert_eq!(recorded["decidedByMemberId"], "approver");
+    assert_eq!(recorded["decidedAs"], "operator");
+    assert_eq!(recorded["singleOperator"], false);
+
+    // The auditor reads the proposer, the approver, the reason and the expiry, and cannot change
+    // the decision.
+    let (status, seen) = call(&app, &read, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    let exception = &seen["exception"];
+    assert_eq!(exception["state"], "approved");
+    assert_eq!(exception["proposedBy"]["id"], "operator");
+    assert_eq!(exception["decision"]["decidedBy"]["id"], "approver");
+    assert_eq!(
+        exception["decision"]["reason"],
+        "Second approval resumes on return."
+    );
+    assert_eq!(exception["expiresAt"], proposed["exception"]["expiresAt"]);
+    let mut rejection = body("auditor", "reject");
+    rejection["decision"] = json!("rejected");
+    assert_eq!(
+        call(&app, &decision, &auditor, Some(rejection)).await,
+        wrong_role
+    );
+
+    // The activity log names the approver, the proposer and the rule that allowed the decision.
+    let event = decision_event(&app, &operator, &id).await;
+    assert_eq!(event["memberId"], "approver");
+    assert_eq!(event["checkId"], json!(check));
+    assert_eq!(event["exceptionDecision"]["proposedBy"]["id"], "operator");
+    assert_eq!(event["exceptionDecision"]["decidedAs"], "operator");
+    assert_eq!(event["exceptionDecision"]["singleOperator"], false);
 }
 
 /// A decision an external reviewer recorded before exceptions were approved internally keeps its

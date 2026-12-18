@@ -1207,6 +1207,8 @@ mod policy_acknowledgements;
 
 mod policy_distribution;
 
+mod policy_files;
+
 mod policy_governance;
 
 mod scoped_readiness;

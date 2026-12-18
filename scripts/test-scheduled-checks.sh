@@ -47,4 +47,6 @@ docker run --rm --pull never --network "${project}_backend" \
     -e "OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL=postgres://portable:${pg_password}@db:5432/portable" \
     -e "OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL=postgres://portable:${pg_password}@db:5432/portable" \
     "$image" cargo test --offline --locked --release -- --ignored --test-threads=1 \
-    github_schedule_store::tests github_schedule::catch_up_tests
+    github_schedule_store::tests operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows \
+    postgres_partial_attempts_contiguous_windows_and_replays \
+    github_schedule::catch_up_tests

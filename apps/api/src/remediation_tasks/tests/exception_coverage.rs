@@ -293,3 +293,71 @@ async fn coverage_reads_refuse_other_roles_and_workspaces() {
         "approver"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_reviewer_of_a_renewal_sees_the_renewed_exception_but_not_its_runs() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let now = Utc::now();
+    let excepted = f
+        .google_run("C03northwind", now - Duration::hours(10), &[false], None)
+        .await;
+    let reviewer = f
+        .login(&w, "reviewer", Role::Reviewer, Some(&excepted))
+        .await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
+    let exception = f
+        .exception(&excepted, &operator, &approver, Some("approved"), 9)
+        .await;
+    let covered = f
+        .google_run("C03northwind", now - Duration::hours(2), &[false], None)
+        .await;
+    let auditor = f.login(&w, "auditor", Role::Reviewer, Some(&covered)).await;
+    // The exception expired; the renewal is proposed on the covered run the auditor reviews.
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET proposed_at = statement_timestamp() - interval '11 hours',
+             expires_at = statement_timestamp() - interval '1 hour'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(exception.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let digest = f.digest(&covered, &operator).await;
+    let route = format!("/api/checks/{covered}/exceptions");
+    let read = format!("{route}?evidenceRevisionDigest={digest}");
+    let (_, before) = f.call(&read, &auditor, None).await;
+    assert_eq!(before["earlier"], json!([]));
+    let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
+    let (status, renewal) = f
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"renew",
+                "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+                "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"The keys are late.",
+                "expiresAt":expires,"renewsExceptionId":exception}),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{renewal}");
+    let (status, reading) = f.call(&read, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{reading}");
+    assert_eq!(
+        reading["exception"]["renewsExceptionId"],
+        exception.as_str()
+    );
+    assert_eq!(reading["earlier"].as_array().unwrap().len(), 1);
+    assert_eq!(reading["earlier"][0]["id"], exception.as_str());
+    assert_eq!(reading["earlier"][0]["state"], "expired");
+    // The runs the renewed exception covered stay with the reviewers of its own run.
+    let runs = format!("/api/checks/{excepted}/exceptions/{exception}/covered-runs");
+    assert_eq!(f.call(&runs, &auditor, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(f.call(&runs, &reviewer, None).await.0, StatusCode::OK);
+}

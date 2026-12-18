@@ -33,6 +33,7 @@ use crate::{
 
 mod destinations;
 mod github_installation;
+mod invitation_email;
 mod preferences;
 
 const NOTIFICATIONS: &str = "/api/notifications";

@@ -176,6 +176,13 @@ async fn detail(Fixture(source): Fixture<Synthetic>, UrlPath(number): UrlPath<u6
     .into_response()
 }
 
+fn fixture_scope() -> Scope {
+    Scope {
+        installation_id: NonZeroU64::new(INSTALLATION_ID).unwrap(),
+        repository_id: NonZeroU64::new(REPOSITORY_ID).unwrap(),
+    }
+}
+
 struct Harness {
     pool: PgPool,
     state: AppState,
@@ -325,6 +332,13 @@ fn settings() -> CatchUpSettings {
     }
 }
 
+/// `count` merges spread evenly from `start`, `spacing` apart.
+fn merges(start: DateTime<Utc>, count: i64, spacing: TimeDelta) -> Vec<DateTime<Utc>> {
+    (1..=count)
+        .map(|index| start + spacing * i32::try_from(index).unwrap())
+        .collect()
+}
+
 async fn oidc_session(test: &Harness, member: &str, role: Role, check: Option<&str>) -> String {
     let policy = test.state.access.oidc.as_ref().unwrap();
     let mut tx = test.pool.begin().await.unwrap();
@@ -414,5 +428,91 @@ async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_op
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(test.checkpoint().await, Some(reached));
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
+    let start = now() - TimeDelta::days(2);
+    let due = start + TimeDelta::hours(24);
+    let test = harness(merges(start, 10, TimeDelta::hours(1))).await;
+    test.place(start, due).await;
+    let connection = crate::github_routes::connection(&test.state).unwrap();
+    let generation = test.state.access.oidc.as_ref().unwrap().generation;
+    let claim = || async {
+        let mut tx = test.pool.begin().await.unwrap();
+        let job = schedules::claim(
+            &mut tx,
+            &test.workspace,
+            NonZeroU64::new(INSTALLATION_ID).unwrap(),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        job
+    };
+    let stale = claim().await.unwrap();
+    assert!(claim().await.is_none(), "a leased run is not claimed twice");
+    sqlx::query(
+        "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let current = claim().await.unwrap();
+    assert!(current.fence > stale.fence);
+
+    // The job selects the configured repository at upgrade before it collects any window.
+    let scope = fixture_scope();
+    let mut database = test.pool.acquire().await.unwrap();
+    crate::github_repositories::select_at_upgrade(
+        &mut database,
+        &test.workspace,
+        scope.installation_id,
+        scope.repository_id,
+        "example/app",
+        None,
+    )
+    .await
+    .unwrap();
+    drop(database);
+
+    let middle = start + TimeDelta::hours(12);
+    let mut late = ScheduledWindows {
+        state: &test.state,
+        connection,
+        job: &stale,
+        scope: fixture_scope(),
+        generation,
+        check_ids: Vec::new(),
+        results: Vec::new(),
+    };
+    assert!(matches!(
+        late.collect(start, middle).await.unwrap(),
+        Step::ClaimLost
+    ));
+    assert_eq!(test.checkpoint().await, None);
+    let mut owner = ScheduledWindows {
+        state: &test.state,
+        connection,
+        job: &current,
+        scope: fixture_scope(),
+        generation,
+        check_ids: Vec::new(),
+        results: Vec::new(),
+    };
+    assert!(matches!(
+        owner.collect(start, middle).await.unwrap(),
+        Step::Recorded { complete: true, .. }
+    ));
+    assert_eq!(test.checkpoint().await, Some(middle));
+    assert!(matches!(
+        late.collect(middle, due).await.unwrap(),
+        Step::ClaimLost
+    ));
+    assert_eq!(test.checkpoint().await, Some(middle));
     test.server.abort();
 }

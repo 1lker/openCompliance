@@ -189,6 +189,85 @@ async fn a_completed_version_refuses_every_change() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_risk_link_and_an_assessment_read_only_within_the_workspace() {
+    let pool = database().await;
+    let priya = operator(&pool, "priya").await;
+    let id = assessment(&pool, &priya).await;
+    let own = risk(&pool, &priya.workspace_id).await;
+    let outsider = operator(&pool, "olga").await;
+    let foreign = risk(&pool, &outsider.workspace_id).await;
+    let link = |risk: &str| LinkHipaaThreatRisk {
+        risk_id: risk.to_owned(),
+    };
+
+    let unrated = call!(pool, |db| store::link(db, &priya, id, LAPTOP, &link(&own)));
+    assert_eq!(
+        refused(unrated),
+        (StatusCode::CONFLICT, ErrorCode::ThreatNotApplicable)
+    );
+    call!(pool, |db| store::rate(
+        db,
+        &priya,
+        id,
+        LAPTOP,
+        &rating_input(false, None, None)
+    ))
+    .unwrap();
+    let not_applicable = call!(pool, |db| store::link(db, &priya, id, LAPTOP, &link(&own)));
+    assert_eq!(
+        refused(not_applicable),
+        (StatusCode::CONFLICT, ErrorCode::ThreatNotApplicable)
+    );
+    call!(pool, |db| store::rate(
+        db,
+        &priya,
+        id,
+        LAPTOP,
+        &rating_input(true, Some(2), Some(2))
+    ))
+    .unwrap();
+
+    let missing = refused(call!(pool, |db| store::link(
+        db,
+        &priya,
+        id,
+        LAPTOP,
+        &link("999999999999")
+    )));
+    assert_eq!(missing, (StatusCode::NOT_FOUND, ErrorCode::NotFound));
+    let other_workspace = refused(call!(pool, |db| store::link(
+        db,
+        &priya,
+        id,
+        LAPTOP,
+        &link(&foreign)
+    )));
+    assert_eq!(other_workspace, missing);
+
+    let linked = call!(pool, |db| store::link(db, &priya, id, LAPTOP, &link(&own))).unwrap();
+    assert_eq!(linked.risk_id.as_deref(), Some(own.as_str()));
+    assert_eq!(
+        events(&pool, &priya.workspace_id, "hipaa_sra_risk_linked").await,
+        1
+    );
+
+    // The outsider's workspace has no such assessment.
+    let read = refused(call!(pool, |db| store::read(db, &outsider, id, None)));
+    assert_eq!(read, missing);
+    let answer = refused(call!(pool, |db| store::answer(
+        db,
+        &outsider,
+        id,
+        ENCRYPTION,
+        &answer_input(SafeguardStatus::Implemented, "")
+    )));
+    assert_eq!(answer, missing);
+    let complete = refused(call!(pool, |db| store::complete(db, &outsider, id)));
+    assert_eq!(complete, missing);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() {
     let pool = database().await;
     let priya = operator(&pool, "priya").await;
