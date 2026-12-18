@@ -15,8 +15,10 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        leavers::fit_within_export,
         portable::{self, Judge, Judged},
     },
     hr_roster::{MatchKey, Person, Recorded, Roster, Status},
@@ -1337,6 +1339,34 @@ fn format_day(value: NaiveDate) -> String {
     value.format("%-d %b %Y").to_string()
 }
 
+/// Use only Cloudflare IDs for both matching and display. A gap or one unusable ID
+/// rules out resource scope for the entire check, even when other failures are known.
+fn name_failures<'a>(
+    workspace: &str,
+    result: CheckResult,
+    kind: &str,
+    fully_judged: bool,
+    ids: impl Iterator<Item = &'a str>,
+) -> CheckResult {
+    if result.outcome() != ContractOutcome::Failed
+        || result.collection().coverage.state() != CoverageState::Complete
+        || !fully_judged
+    {
+        return result;
+    }
+    let mut resources = Vec::new();
+    for id in ids {
+        if resources.len() == FAILING_RESOURCES_MAX
+            || id != id.trim()
+            || !super::valid_account_id(id)
+        {
+            return result;
+        }
+        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
+}
+
 /// Bounds a list of per-resource observations inside `portable::MAX_BYTES` using binary search,
 /// matching `rippling` and `google_directory`.
 fn fit_observations<T>(
@@ -1670,7 +1700,7 @@ fn check_admins_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         Some(true) => 2u8,
     });
 
-    fit_observations(workspace, &ordered, |kept| {
+    let result = fit_observations(workspace, &ordered, |kept| {
         let mut observations = facts.clone();
         for admin in &ordered[..kept] {
             let email = admin.member.primary_email().unwrap_or("no email");
@@ -1714,7 +1744,16 @@ fn check_admins_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
                 admins.len()
             ),
         )
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        "member",
+        unknown_count == 0,
+        admins.iter().filter_map(|admin| {
+            (admin.member.two_factor_enabled == Some(false)).then_some(admin.member.id.as_str())
+        }),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1919,7 +1958,8 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
     }
 
     let mut listed_items: Vec<(&Member, bool)> = non_compliant_members
-        .into_iter()
+        .iter()
+        .copied()
         .map(|member| (member, false))
         .chain(excluded_members.into_iter().map(|member| (member, true)))
         .collect();
@@ -1931,7 +1971,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         ))
     });
 
-    fit_observations(workspace, &listed_items, |kept| {
+    let result = fit_observations(workspace, &listed_items, |kept| {
         let mut observations = facts.clone();
         for &(member, was_excluded) in &listed_items[..kept] {
             let email = member.primary_email().unwrap_or("no email");
@@ -1992,7 +2032,18 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         .with_blocking_settings([EXCLUDED_MEMBER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        "member",
+        non_compliant_members
+            .iter()
+            .all(|member| member.two_factor_enabled.is_some()),
+        non_compliant_members
+            .iter()
+            .map(|member| member.id.as_str()),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2715,7 +2766,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         .count();
     let listable_total = total.saturating_add(conflict_facts.len());
     let judged_value = serde_json::to_value(&judged_inputs).unwrap_or_default();
-    crate::connector_contract::leavers::fit_within_export(workspace, listable_total, |kept| {
+    let result = fit_within_export(workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
         let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
         let kept_rest = kept
@@ -2864,7 +2915,17 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         .with_blocking_settings([LEAVER_GRACE_DAYS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        "member",
+        conflicts == 0 && undecided_count == 0,
+        leavers
+            .iter()
+            .filter(|leaver| leaver.standing == LeaverStanding::StillMemberAfterGrace)
+            .flat_map(|leaver| leaver.members.iter().map(|member| member.id.as_str())),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -3372,7 +3433,7 @@ fn check_zone_setting(
         ))
     });
 
-    fit_observations(workspace, &evals, |kept| {
+    let result = fit_observations(workspace, &evals, |kept| {
         let mut observations = facts.clone();
         for eval in &evals[..kept] {
             let detail = match (eval.standing, eval.error, eval.value) {
@@ -3445,7 +3506,19 @@ fn check_zone_setting(
         .with_blocking_settings([EXEMPT_ZONES.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        "zone",
+        evals
+            .iter()
+            .all(|eval| eval.standing != SettingStanding::Unknown),
+        evals
+            .iter()
+            .filter(|eval| eval.standing == SettingStanding::NonCompliant)
+            .map(|eval| eval.zone.id.as_str()),
+    )
 }
 
 fn check_ssl_mode_full_strict(workspace: &str, inputs: &Inputs) -> CheckResult {
@@ -4573,7 +4646,7 @@ fn check_waf_managed_rules_enabled_with_version(
         ))
     });
 
-    fit_observations(workspace, &evals, |kept| {
+    let result = fit_observations(workspace, &evals, |kept| {
         let mut observations = facts.clone();
         for eval in &evals[..kept] {
             observations.push(Observation {
@@ -4605,7 +4678,17 @@ fn check_waf_managed_rules_enabled_with_version(
             observations,
             format!("WAF managed rulesets across {active_zones} active Cloudflare zones."),
         )
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        "zone",
+        true,
+        evals
+            .iter()
+            .filter(|eval| eval.standing == WafZoneStanding::NotEnforcing)
+            .map(|eval| eval.zone.id.as_str()),
+    )
 }
 
 fn results_with_waf_version(
