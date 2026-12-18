@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import {
   Children,
@@ -253,6 +254,7 @@ export function Facts({
   items,
   children,
 }: FactsProps) {
+  const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
   const placement = useContext(RecordPropertiesContext) ? "peek" : requestedPlacement;
   // On a side panel's tinted body the record's facts are its Properties card: a grid of label-over-value cells.
@@ -386,7 +388,7 @@ export function Facts({
     if (!asPanelCard) return list;
     return (
       <section className="oc-panel-card oc-panel-properties" aria-labelledby={propertiesHeadingId}>
-        <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={propertiesHeadingId}>Properties</Text>
+        <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
         <PanelSurfaceContext.Provider value="card">{list}</PanelSurfaceContext.Provider>
       </section>
     );
