@@ -16,7 +16,7 @@ use super::Failure;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
@@ -1513,6 +1513,70 @@ fn summary_facts(
     facts
 }
 
+fn failing_resources(inputs: &Inputs, assessment: &Assessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.indexes.is_empty()
+        || assessment.archives.is_empty()
+        || assessment.unknown_archives > 0
+    {
+        return None;
+    }
+
+    let mut resources = Vec::new();
+    for index in &assessment.indexes {
+        match index.standing {
+            IndexStanding::UnsetThreshold => return None,
+            IndexStanding::MeetsRetention => continue,
+            IndexStanding::NoRetention | IndexStanding::ShortRetention => {
+                resources.push(FailingResource::new(
+                    format!("log-index/{}", index.name),
+                    &index.name,
+                ));
+            }
+        }
+    }
+    // One working archive or one active detection satisfies its entire requirement.
+    if assessment.working_archives == 0 {
+        for archive in &assessment.archives {
+            resources.push(FailingResource::new(
+                format!("archive/{}", archive.id),
+                format!("Archive {}", archive.id),
+            ));
+        }
+    }
+    if assessment.enabled_detection_rules_total == 0 {
+        let before = resources.len();
+        for rule in &inputs.security_rules {
+            if !rule.is_deleted && rule.is_cloud_siem_rule() && !rule.is_enabled {
+                resources.push(FailingResource::new(
+                    format!("security-rule/{}", rule.id),
+                    format!("Security rule {}", rule.id),
+                ));
+            }
+        }
+        for monitor in &inputs.monitors {
+            if !monitor.is_deleted
+                && !monitor.is_draft
+                && monitor.is_log_or_security_alert()
+                && monitor.is_muted_all_at(inputs.observed_at)
+            {
+                if monitor.id <= 0 {
+                    return None;
+                }
+                resources.push(FailingResource::new(
+                    format!("monitor/{}", monitor.id),
+                    format!("Monitor {}", monitor.id),
+                ));
+            }
+        }
+        if resources.len() == before {
+            return None;
+        }
+    }
+    Some(resources)
+}
+
 /// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)`,
 /// `.with_settings(...)`, and `.with_blocking_settings(...)`, and binary-searching listed detail
 /// observations so the export always fits within `portable::MAX_BYTES` (64 KiB).
@@ -1531,6 +1595,7 @@ pub fn result(
     let (_, judged_inputs) = evaluate(inputs, &parameters);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
+    let resources = failing_resources(inputs, assessment);
     let facts = summary_facts(inputs, assessment, finished_at, false);
 
     // Prioritize non-passing items first so binary-search trimming preserves failing findings.
@@ -1599,6 +1664,7 @@ pub fn result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(resources.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
