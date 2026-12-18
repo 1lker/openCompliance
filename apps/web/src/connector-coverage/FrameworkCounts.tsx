@@ -9,7 +9,7 @@ import { packKey } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
 import { EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { SegmentedBar } from "../ui/SegmentedBar";
+import { SegmentedBar, SegmentLegend } from "../ui/SegmentedBar";
 import {
   completeRunCountLabel, incompleteRunCountLabel, manualOnlyCountLabel, noAutomatedTest,
 } from "./counting";
@@ -49,6 +49,15 @@ function combineFamilies(frameworks: readonly CoverageFramework[]): CoverageFram
   return rows;
 }
 
+/** The three parts every framework's bar has, in the order the bar draws them. */
+function parts(framework?: CoverageFramework) {
+  return [
+    { label: completeRunCountLabel(), count: framework?.covered ?? 0, variant: "accent" as const },
+    { label: incompleteRunCountLabel(), count: framework ? Math.max(framework.withTest - framework.covered, 0) : 0, variant: "warning" as const },
+    { label: manualOnlyCountLabel(), count: framework?.manualOnly ?? 0, variant: "neutral" as const },
+  ];
+}
+
 /**
  * For each active framework, one bar of its requirements in three parts: a connected test whose
  * latest run read its whole scope, an automated test (one that maps to the requirement directly)
@@ -74,15 +83,8 @@ export default function FrameworkCounts({ frameworks: packs }: { frameworks: Cov
               : <Text as="span" type="supporting" color="secondary" hasTabularNumbers>{t("connectors.automatedCount", { fraction: countOf(framework.withTest, framework.requirementCount) })}</Text>,
           ]}
         />
-        <SegmentedBar
-          total={framework.requirementCount}
-          tone="solid"
-          segments={[
-            { label: completeRunCountLabel(), count: framework.covered, variant: "accent" },
-            { label: incompleteRunCountLabel(), count: Math.max(framework.withTest - framework.covered, 0), variant: "warning" },
-            { label: manualOnlyCountLabel(), count: framework.manualOnly, variant: "neutral" },
-          ]}
-        />
+        {/* The parts are named once above the list; each bar shows its counts (DESIGN.md: nothing said twice). */}
+        <SegmentedBar total={framework.requirementCount} tone="solid" segments={parts(framework)} isCountOnlyLegend={rows.length > 1} />
       </TightStack>
     ),
   }];
@@ -99,6 +101,8 @@ export default function FrameworkCounts({ frameworks: packs }: { frameworks: Cov
           {t("connectors.noFrameworkIsActiveDetail")}
         </EmptyState>
       ) : (
+        <>
+        {rows.length > 1 && <SegmentLegend segments={parts()} tone="solid" />}
         <RegisterTable
           kind="records"
           aria-label={t("connectors.requirementsByFramework")}
@@ -107,6 +111,7 @@ export default function FrameworkCounts({ frameworks: packs }: { frameworks: Cov
           columns={columns}
           isOneColumnList
         />
+        </>
       )}
     </Region>
   );
