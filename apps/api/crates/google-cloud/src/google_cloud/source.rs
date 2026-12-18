@@ -368,8 +368,10 @@ impl Fetch for Google {
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
                 .unwrap_or(Value::Null);
             let refusal = classify(status, &body);
-            // Google's reason codes only, never its message or the response body: the codes say
-            // whether a role, a token scope or a disabled API refused the read.
+            // Google's reason codes, never the response body: the codes say whether a role, a
+            // token scope or a disabled API refused the read. Its message is logged for a 400
+            // only, cut short: there it names what in our own request Google found invalid, and
+            // no code says that.
             // A resource that is not there is an ordinary answer, not a refusal worth a line.
             if refusal == SourceError::NotFound {
                 return Err(refusal);
@@ -387,6 +389,17 @@ impl Fetch for Google {
                     .collect::<Vec<_>>()
                     .join(","),
                 refusal = ?refusal,
+                invalid_request = %if status == StatusCode::BAD_REQUEST {
+                    body["error"]["message"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .chars()
+                        .filter(|character| !character.is_control())
+                        .take(240)
+                        .collect::<String>()
+                } else {
+                    String::new()
+                },
                 "Google refused a Google Cloud read"
             );
             Err(refusal)
