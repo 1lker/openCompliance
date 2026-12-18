@@ -390,6 +390,7 @@ export default function GoogleDirectoryRunSection({
         <TestsTable latest={latest} />
         {/* What the run read: open when the run failed (which accounts failed), folded when the page notice says why it could not decide. */}
         <Collapsible
+          key={latest.id}
           defaultIsOpen={latest.receipt.check.outcome === "failed"}
           trigger={<Text as="span" type="label" weight="semibold">{t("providers.googleWorkspace.runDetails")}</Text>}
         >
