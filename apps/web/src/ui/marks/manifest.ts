@@ -442,7 +442,7 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     owner: "Vercel Inc.",
     sourceUrl: "https://vercel.com/geist/brands",
     guidelinesUrl: "https://vercel.com/geist/brands",
-    rule: "Vercel's own triangle symbol from its Geist brands page, as its round icon: a white triangle in a black circle, one file for light and dark (product owner's pick, 18 Dec 2026).",
+    rule: "Vercel's own triangle symbol from its Geist brands page, as its round icon: a white triangle in a black circle on light, the inverse on dark (product owner's pick, 18 Dec 2026).",
     checkedOn: "2026-12-18",
   },
   cloudflare: {
@@ -2644,7 +2644,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-light.png", "light", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-light.png"),
   assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-dark.png", "dark", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-dark.png"),
   assetOf("connector", "supabase", connectorMarks.supabase, "supabase.svg", "any", 109, 113),
-  assetOf("connector", "vercel", connectorMarks.vercel, "vercel.svg", "any", 100, 100),
+  assetOf("connector", "vercel", connectorMarks.vercel, "vercel-light.svg", "light", 100, 100),
+  assetOf("connector", "vercel", connectorMarks.vercel, "vercel-dark.svg", "dark", 100, 100),
   assetOf("connector", "cloudflare", connectorMarks.cloudflare, "cloudflare.svg", "any", 341, 156, "https://www.cloudflare.com/logo.svg"),
   assetOf("connector", "netlify", connectorMarks.netlify, "netlify-light.svg", "light", 365, 361),
   assetOf("connector", "netlify", connectorMarks.netlify, "netlify-dark.svg", "dark", 365, 361),
