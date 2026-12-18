@@ -60,6 +60,9 @@ pub struct ConnectionDetails {
     enterprise_scope_missing: bool,
     /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
     sso_enforces_mfa: bool,
+    /// The operator confirmed that nobody signs in to this workspace through SSO. Off an
+    /// Enterprise install, a member with two-factor authentication off then fails the test.
+    sso_not_used: bool,
     interval_hours: i32,
     #[schema(required = true)]
     max_owners_and_admins: Option<i32>,
@@ -144,6 +147,7 @@ async fn view(
                         .any(|scope| scope == ADMIN_USERS_READ),
                 enterprise_install: stored.enterprise_install,
                 sso_enforces_mfa: stored.sso_enforces_mfa,
+                sso_not_used: stored.sso_not_used,
                 plan: Plan::parse(&stored.plan).unwrap_or(Plan::NotEnterprise),
                 team_id: stored.read_team_id,
                 team_name: stored.team_name,
@@ -274,6 +278,11 @@ pub struct ChoiceRequest {
     /// sign-in counts for the two-factor tests on the Enterprise path.
     #[serde(default)]
     sso_enforces_mfa: bool,
+    /// Nobody signs in to this workspace through SSO. Slack shows SSO sign-in only on the
+    /// Enterprise path; with this confirmed, two-factor authentication being off fails the
+    /// two-factor tests on every other plan. Not accepted together with `ssoEnforcesMfa`.
+    #[serde(default)]
+    sso_not_used: bool,
 }
 
 impl ChoiceRequest {
@@ -281,6 +290,7 @@ impl ChoiceRequest {
         // The same interval bounds as the GitHub schedule.
         if !INTERVAL_HOURS.contains(&self.interval_hours)
             || self.max_owners_and_admins.is_some_and(|limit| limit < 0)
+            || (self.sso_not_used && self.sso_enforces_mfa)
         {
             return Err(errors::invalid_code(ErrorCode::InvalidSlackSchedule));
         }
@@ -289,6 +299,7 @@ impl ChoiceRequest {
             max_owners_and_admins: self.max_owners_and_admins,
             enterprise_install: self.enterprise_install,
             sso_enforces_mfa: self.sso_enforces_mfa,
+            sso_not_used: self.sso_not_used,
         })
     }
 }
