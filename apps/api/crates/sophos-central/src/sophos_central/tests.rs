@@ -62,6 +62,53 @@ fn unreadable_listing_and_missing_roster_stay_insufficient_evidence_never_pass()
     let now = Utc::now();
     let settings = configured_settings(7, 0, vec![]);
 
+    let mut inputs = base_inputs(now);
+    inputs.roster = Some(roster(
+        Provider::JamfPro,
+        true,
+        vec![device(
+            COVERED,
+            Some("SN-1"),
+            Some("mac-1.corp.example"),
+            Platform::Macos,
+        )],
+    ));
+    inputs.endpoints = vec![Endpoint {
+        id: "ep-1".to_owned(),
+        endpoint_type: Some("computer".to_owned()),
+        hostname: Some("mac-1.corp.example".to_owned()),
+        serial_number: None,
+        os_is_server: Some(false),
+        os_platform: Some("macOS".to_owned()),
+        os_name: None,
+        health_overall: Some("bad".to_owned()),
+        threats_status: None,
+        services_status: None,
+        last_seen_at: Some(now),
+        tamper_protection_enabled: Some(true),
+    }];
+
+    let check = |inputs: &Inputs| {
+        result(
+            "northwind",
+            inputs,
+            &assess(inputs, &settings),
+            &settings,
+            now,
+        )
+    };
+    verify_portable(&inputs, &settings, Outcome::Failed);
+    assert_eq!(check(&inputs).failing_resources()[0].id, "endpoint/ep-1");
+    let mut mixed = inputs.clone();
+    mixed.roster.as_mut().unwrap().roster.devices.push(device(
+        "dev-unknown",
+        Some("SN-2"),
+        None,
+        Platform::Other,
+    ));
+    assert_eq!(check(&mixed).outcome(), Outcome::Failed.contract());
+    assert!(check(&mixed).failing_resources().is_empty());
+
     for (error, expected_reason) in [
         (
             SourceError::Authentication,
@@ -80,32 +127,8 @@ fn unreadable_listing_and_missing_roster_stay_insufficient_evidence_never_pass()
             CoverageReason::SourceUnavailable,
         ),
     ] {
-        let mut inputs = base_inputs(now);
-        inputs.roster = Some(roster(
-            Provider::JamfPro,
-            true,
-            vec![device(
-                COVERED,
-                Some("SN-1"),
-                Some("mac-1.corp.example"),
-                Platform::Macos,
-            )],
-        ));
-        inputs.endpoints = vec![Endpoint {
-            id: "ep-1".to_owned(),
-            endpoint_type: Some("computer".to_owned()),
-            hostname: Some("mac-1.corp.example".to_owned()),
-            serial_number: None,
-            os_is_server: Some(false),
-            os_platform: Some("macOS".to_owned()),
-            os_name: None,
-            health_overall: Some("good".to_owned()),
-            threats_status: None,
-            services_status: None,
-            last_seen_at: Some(now),
-            tamper_protection_enabled: Some(true),
-        }];
         inputs.endpoints_error = Some(error);
+        assert!(check(&inputs).failing_resources().is_empty());
         let assessment = assess(&inputs, &settings);
         assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
         assert_eq!(assessment.coverage, CoverageState::Partial);
