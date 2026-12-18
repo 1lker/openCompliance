@@ -1,4 +1,7 @@
 {
+  "openAtExport": "Open at export",
+  "completedAtExport": "Completed at export",
+  "revokedAtExport": "Revoked at export",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Changes and viewed events",
