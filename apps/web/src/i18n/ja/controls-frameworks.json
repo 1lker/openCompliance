@@ -725,6 +725,8 @@
   "noActiveFrameworks": "有効なフレームワークはありません",
   "loadingFrameworks": "フレームワークを読み込み中",
   "chooseAnActiveFrameworkText": "有効なフレームワークを選択",
+  "expandAll": "すべて展開",
+  "collapseAll": "すべて折りたたむ",
   "requirements": "要求事項",
   "searchRequirements": "要求事項を検索",
   "matchesCodeTitleOrSectionPressEnterTo": "コード、タイトル、セクションで検索します。Enterキーを押してください。",

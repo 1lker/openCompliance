@@ -738,6 +738,8 @@
   "noActiveFrameworks": "Sin marcos activos",
   "loadingFrameworks": "Cargando marcos",
   "chooseAnActiveFrameworkText": "Elegir un marco activo",
+  "expandAll": "Expandir todo",
+  "collapseAll": "Contraer todo",
   "requirements": "Requisitos",
   "searchRequirements": "Buscar requisitos",
   "matchesCodeTitleOrSectionPressEnterTo": "Busca por código, título o sección. Pulse Intro para buscar.",

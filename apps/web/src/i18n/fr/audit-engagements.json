@@ -1,4 +1,9 @@
 {
+  "registerRecords": "Obligations et systèmes d’IA",
+  "pinObligation": "Sélectionner des obligations",
+  "pinSystem": "Sélectionner des systèmes d’IA",
+  "pinHelp": "Les examinateurs ne voient que la révision sélectionnée. Les fiches liées doivent être partagées séparément.",
+  "pinnedRevision": "{{title}} · Révision {{number}}",
   "draft": "Brouillon",
   "released": "Publiée",
   "accessScheduled": "Accès planifié",

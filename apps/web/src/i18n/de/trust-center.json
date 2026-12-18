@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Veröffentlichte Dokumente einbetten",
+    "hint": "Kopieren Sie das Snippet in Ihre Website, um öffentliche Titel und Zusammenfassungen aufzulisten.",
+    "code": "Einbettungscode kopieren",
+    "json": "JSON anzeigen",
+    "copied": "Einbettungscode kopiert"
+  },
   "link": {
     "subject": "{{title}} – angeforderte Dokumente",
     "body": "Guten Tag {{name}},\n\nhier können Sie die angeforderten Dokumente öffnen:\n{{link}}\n",
@@ -390,7 +397,13 @@
     "index": "Indexierung durch Suchmaschinen",
     "indexHint": "Suchmaschinen dürfen die sichtbare Seite auflisten, wenn sie öffentliche Inhalte enthält.",
     "frameworks": "Regelwerke anzeigen",
-    "frameworksHint": "Aktive Regelwerke mit ihrem Status auf der öffentlichen Seite auflisten."
+    "frameworksHint": "Aktive Regelwerke mit ihrem Status auf der öffentlichen Seite auflisten.",
+    "sections": {
+      "commitments": "Sicherheitszusagen anzeigen",
+      "faqs": "Fragen und Antworten anzeigen",
+      "links": "Links anzeigen"
+    },
+    "sectionHint": "Deaktivieren Sie die Option, um diesen Abschnitt nicht auf der öffentlichen Seite zu zeigen. Ihre Inhalte bleiben erhalten."
   },
   "edit": "Bearbeiten",
   "icon": {
@@ -515,5 +528,48 @@
       "in_use": "Im Einsatz",
       "ended": "Beendet"
     }
-  }
+  },
+  "commitment": {
+    "title": "Sicherheitszusagen",
+    "public": "Sicherheitszusagen auf der öffentlichen Seite",
+    "add": "Zusage hinzufügen",
+    "edit": "Zusage bearbeiten",
+    "save": "Zusage speichern",
+    "name": "Titel",
+    "nameHint": "Eine kurze Aussage, etwa „Daten werden im Ruhezustand verschlüsselt“.",
+    "description": "Beschreibung",
+    "missingName": "Geben Sie einen Titel ein.",
+    "line": "Der Titel darf nur eine Zeile lang sein.",
+    "missingDescription": "Geben Sie eine Beschreibung ein.",
+    "editItem": "{{title}} bearbeiten",
+    "actions": "Aktionen für {{title}}",
+    "empty": "Noch keine Zusagen. Beschreiben Sie in wenigen kurzen Karten, wie Sie Daten schützen, damit Besucher dies lesen, bevor sie ein Dokument öffnen.",
+    "remove": "Diese Zusage entfernen?",
+    "removeHint": "„{{title}}“ wird von der öffentlichen Seite entfernt.",
+    "removeAction": "Zusage entfernen",
+    "added": "Zusage hinzugefügt",
+    "saved": "Zusage gespeichert",
+    "removed": "Zusage entfernt",
+    "group": "Gruppe",
+    "groupHint": "Nebeneinanderliegende Karten mit derselben Gruppe teilen sich auf der öffentlichen Seite eine Überschrift, etwa „Zugriffskontrolle“.",
+    "label": "Label",
+    "labelHint": "Ein oder zwei Wörter über dem Titel, etwa „Verschlüsselung“.",
+    "icon": "Symbol",
+    "oneLine": "Verwenden Sie nur eine Zeile.",
+    "icons": {
+      "shield": "Schild",
+      "lock": "Schloss",
+      "key": "Schlüssel",
+      "eye": "Auge",
+      "server": "Server",
+      "database": "Datenbank",
+      "cloud": "Cloud",
+      "code": "Code",
+      "bug": "Käfer",
+      "people": "Personen",
+      "document": "Dokument",
+      "monitoring": "Überwachung"
+    }
+  },
+  "cancel": "Abbrechen"
 }

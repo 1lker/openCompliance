@@ -725,6 +725,8 @@
   "noActiveFrameworks": "Keine aktiven Regelwerke",
   "loadingFrameworks": "Regelwerke werden geladen",
   "chooseAnActiveFrameworkText": "Aktives Regelwerk auswählen",
+  "expandAll": "Alle ausklappen",
+  "collapseAll": "Alle einklappen",
   "requirements": "Anforderungen",
   "searchRequirements": "Anforderungen suchen",
   "matchesCodeTitleOrSectionPressEnterTo": "Suche nach Code, Titel oder Abschnitt. Drücken Sie zum Suchen die Eingabetaste.",
