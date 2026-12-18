@@ -25,8 +25,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
@@ -42,6 +42,41 @@ pub(crate) const SOURCE_NAME: &str = "Azure DevOps Services REST API";
 // =============================================================================
 // Shared validation & normalization helpers
 // =============================================================================
+
+// Never turn a missing source ID into a shared key such as "repository/".
+fn resource(kind: &str, id: &str, name: &str) -> Option<FailingResource> {
+    if id.trim().is_empty()
+        || id.trim() != id
+        || id.chars().any(char::is_control)
+        || name.chars().any(char::is_control)
+    {
+        return None;
+    }
+    Some(FailingResource::new(format!("{kind}/{id}"), name))
+}
+
+fn named_target(result: CheckResult, kind: &str, complete: bool) -> CheckResult {
+    let collection = result.collection();
+    let target = &collection.target;
+    let resources = if complete && collection.coverage.state() == CoverageState::Complete {
+        resource(kind, &target.id, &target.name).map(|item| vec![item])
+    } else {
+        None
+    };
+    result.with_failing_resources(resources)
+}
+
+// Attach the full set after fitting observations. Never accept a trimmed prefix.
+fn named_failures(
+    workspace: &str,
+    result: CheckResult,
+    resources: Option<Vec<FailingResource>>,
+) -> CheckResult {
+    if result.collection().coverage.state() != CoverageState::Complete {
+        return result;
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
+}
 
 pub(crate) fn valid_short_text(value: &str) -> bool {
     let trimmed = value.trim();
@@ -871,7 +906,7 @@ pub(crate) fn min_reviewers_check(
         source: format!("{SOURCE_NAME}, {}", target.name),
         observed_at: finished_at,
     }];
-    CheckResult::new(
+    let result = CheckResult::new(
         Collection {
             rule: MIN_REVIEWERS_POLICY,
             target: target.clone(),
@@ -891,7 +926,8 @@ pub(crate) fn min_reviewers_check(
     )
     .with_settings(settings.clone())
     .with_blocking_settings([PARAM_MIN_REVIEWERS_RANGE.key])
-    .with_judged(judged_value)
+    .with_judged(judged_value);
+    named_target(result, "repository", !judged.any_missing_count)
 }
 
 fn judge_min_reviewers(input: &Judged<'_>) -> Option<Outcome> {
@@ -996,7 +1032,7 @@ pub(crate) fn creator_vote_check(
         source: format!("{SOURCE_NAME}, {}", target.name),
         observed_at: finished_at,
     }];
-    CheckResult::new(
+    let result = CheckResult::new(
         Collection {
             rule: CREATOR_VOTE_NOT_COUNTED,
             target: target.clone(),
@@ -1014,7 +1050,12 @@ pub(crate) fn creator_vote_check(
         observations,
         format!("{} on {}.", CREATOR_VOTE_NOT_COUNTED.title, target.name),
     )
-    .with_judged(judged_value)
+    .with_judged(judged_value);
+    named_target(
+        result,
+        "repository",
+        !judged.any_missing_creator_vote_counts,
+    )
 }
 
 fn judge_creator_vote(input: &Judged<'_>) -> Option<Outcome> {
@@ -1417,10 +1458,30 @@ pub(crate) fn collection_admins_check(
         .with_judged(judged_value)
     };
 
+    let failures = || {
+        if judged.unexpanded_group_count != 0
+            || !unexpanded_groups.is_empty()
+            || judged.unresolved_member_count != 0
+            || judged.omitted_unapproved_count != 0
+        {
+            return None;
+        }
+        let approved = settings.names(PARAM_APPROVED_COLLECTION_ADMINS.key)?;
+        judged
+            .members
+            .iter()
+            .filter(|m| !admin_member_is_approved(m, &approved))
+            .map(|m| resource("administrator", &m.descriptor, &admin_member_label(m)))
+            .collect()
+    };
+
     // Phase 1: keep all `members` in `judged` and binary-search observations to fit 64 KiB.
     let first_pass = fitting(workspace, named_total, |kept| build_with(kept, judged));
     if portable::fits(workspace, &first_pass) {
-        return (first_pass, judged.clone());
+        return (
+            named_failures(workspace, first_pass, failures()),
+            judged.clone(),
+        );
     }
 
     // Phase 2: trim `members` (dropping approved members first, then unapproved) into exact
@@ -1475,7 +1536,10 @@ pub(crate) fn collection_admins_check(
     let fitted_result = fitting(workspace, named_total, |kept| {
         build_with(kept, &fitted_judged)
     });
-    (fitted_result, fitted_judged)
+    (
+        named_failures(workspace, fitted_result, failures()),
+        fitted_judged,
+    )
 }
 
 fn judge_collection_admins(input: &Judged<'_>) -> Option<Outcome> {
@@ -1511,6 +1575,7 @@ fn is_zero(value: &usize) -> bool {
 /// source provenance, incomplete-roster details, and multi-HR conflict observations.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct HrUsersLinkedContext {
+    leavers: Vec<(String, String)>,
     pub findings: Vec<(String, String, Option<String>)>,
     pub matched_people: Vec<(String, String, String)>,
     pub conflicts: Vec<hr_roster::PersonConflict>,
@@ -1714,6 +1779,7 @@ pub(crate) fn build_judged_users_linked<'a>(
     let mut other_status_count: usize = 0;
     let mut hr_conflict_user_count: usize = 0;
     let mut unmatched_users = Vec::new();
+    let mut leavers = Vec::new();
     let mut hr_findings = Vec::new();
     let mut matched_people = Vec::new();
 
@@ -1757,6 +1823,7 @@ pub(crate) fn build_judged_users_linked<'a>(
                 }
             }
             HrUserMatch::Leaver { person_id, source } => {
+                leavers.push((user.id.clone(), label.clone()));
                 leaver_count = leaver_count.saturating_add(1);
                 if is_multi_hr {
                     hr_findings.push((
@@ -1843,6 +1910,7 @@ pub(crate) fn build_judged_users_linked<'a>(
             omitted_unmatched_insufficient_count: 0,
         },
         HrUsersLinkedContext {
+            leavers,
             findings: hr_findings,
             matched_people,
             conflicts,
@@ -2179,10 +2247,45 @@ pub(crate) fn users_linked_check(
         .with_judged(judged_value)
     };
 
+    let failures = || {
+        if judged.ambiguous_count != 0
+            || judged.other_status_count != 0
+            || judged.hr_roster_conflict_count != 0
+            || judged.hr_conflict_user_count != 0
+            || judged.omitted_unmatched_failed_count != 0
+            || judged.omitted_unmatched_insufficient_count != 0
+            || hr_context.leavers.len() != judged.leaver_count
+        {
+            return None;
+        }
+        let mut resources = hr_context
+            .leavers
+            .iter()
+            .map(|(id, label)| resource("user", id, label))
+            .collect::<Option<Vec<_>>>()?;
+        if !judged.unmatched_users.is_empty() {
+            let approved = settings.names(PARAM_APPROVED_SERVICE_IDENTITIES.key)?;
+            for user in &judged.unmatched_users {
+                if !unmatched_is_approved_service(user, &approved) {
+                    let label = user_label(
+                        user.principal_name.as_deref(),
+                        user.mail_address.as_deref(),
+                        &user.id,
+                    );
+                    resources.push(resource("user", &user.id, &label)?);
+                }
+            }
+        }
+        Some(resources)
+    };
+
     // Phase 1: keep all `unmatched_users` in `judged` and trim observations to fit 64 KiB.
     let first_pass = fitting(workspace, total_listable, |kept| build_with(kept, judged));
     if portable::fits(workspace, &first_pass) {
-        return (first_pass, judged.clone());
+        return (
+            named_failures(workspace, first_pass, failures()),
+            judged.clone(),
+        );
     }
 
     // Phase 2: trim `unmatched_users` into exact `omitted_*` counters so replay produces the
@@ -2247,7 +2350,10 @@ pub(crate) fn users_linked_check(
     let fitted_result = fitting(workspace, total_listable, |kept| {
         build_with(kept, &fitted_judged)
     });
-    (fitted_result, fitted_judged)
+    (
+        named_failures(workspace, fitted_result, failures()),
+        fitted_judged,
+    )
 }
 
 fn judge_users_linked(input: &Judged<'_>) -> Option<Outcome> {
@@ -2352,7 +2458,7 @@ pub(crate) fn public_project_check(
         source: format!("{SOURCE_NAME}, {}", target.name),
         observed_at: finished_at,
     }];
-    CheckResult::new(
+    let result = CheckResult::new(
         Collection {
             rule: PUBLIC_PROJECTS_APPROVED,
             target: target.clone(),
@@ -2372,7 +2478,8 @@ pub(crate) fn public_project_check(
     )
     .with_settings(settings.clone())
     .with_blocking_settings([PARAM_APPROVED_PUBLIC_PROJECTS.key])
-    .with_judged(judged_value)
+    .with_judged(judged_value);
+    named_target(result, "project", true)
 }
 
 fn judge_public_project(input: &Judged<'_>) -> Option<Outcome> {
@@ -2405,6 +2512,7 @@ pub struct JudgedRepoCoverage {
 /// Named repository issues attached as observations (trimmed via `fitting` to <= 64 KiB).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RepoCoverageDetails {
+    pub(crate) failures: Vec<(String, String)>,
     pub missing_selected: Vec<String>,
     pub undecided: Vec<String>,
     pub disabled_selected: Vec<String>,
@@ -2531,7 +2639,7 @@ pub(crate) fn repos_covered_check(
     }
     let total_named = items.len();
 
-    fitting(workspace, total_named, |kept| {
+    let result = fitting(workspace, total_named, |kept| {
         let mut observations = vec![Observation {
             key: "repo-coverage-summary".to_owned(),
             label: "Repository scope coverage".to_owned(),
@@ -2582,7 +2690,18 @@ pub(crate) fn repos_covered_check(
             ),
         )
         .with_judged(judged_value.clone())
-    })
+    });
+    let resources =
+        if judged.no_production_branch_count == 0 && details.failures.len() == total_named {
+            details
+                .failures
+                .iter()
+                .map(|(id, name)| resource("repository", id, name))
+                .collect()
+        } else {
+            None
+        };
+    named_failures(workspace, result, resources)
 }
 
 fn judge_repos_covered(input: &Judged<'_>) -> Option<Outcome> {
@@ -2640,6 +2759,15 @@ impl JudgedAdvSecEnablement {
     }
 }
 
+fn product_flag(judged: &JudgedAdvSecEnablement, product: &str) -> Option<Option<bool>> {
+    Some(match product.trim().to_ascii_lowercase().as_str() {
+        "code_security" => judged.code_security_enabled,
+        "secret_protection" => judged.secret_protection_enabled,
+        "push_protection" => judged.block_pushes,
+        _ => return None,
+    })
+}
+
 pub fn evaluate_advsec_scanning(
     judged: &JudgedAdvSecEnablement,
     settings: &Settings,
@@ -2677,16 +2805,11 @@ pub fn evaluate_advsec_scanning(
     let mut off = Vec::new();
     let mut null_flags = Vec::new();
     for product in &required {
-        let flag = match product.trim().to_ascii_lowercase().as_str() {
-            "code_security" => judged.code_security_enabled,
-            "secret_protection" => judged.secret_protection_enabled,
-            "push_protection" => judged.block_pushes,
-            _ => {
-                return (
-                    Outcome::InsufficientEvidence,
-                    format!("unknown required Advanced Security product '{product}'"),
-                );
-            }
+        let Some(flag) = product_flag(judged, product) else {
+            return (
+                Outcome::InsufficientEvidence,
+                format!("unknown required Advanced Security product '{product}'"),
+            );
         };
         match flag {
             Some(true) => {}
@@ -2749,7 +2872,7 @@ pub(crate) fn advsec_scanning_check(
         source: format!("{SOURCE_NAME}, {}", target.name),
         observed_at: finished_at,
     }];
-    CheckResult::new(
+    let result = CheckResult::new(
         Collection {
             rule: ADVSEC_SCANNING_ENABLED,
             target: target.clone(),
@@ -2769,7 +2892,15 @@ pub(crate) fn advsec_scanning_check(
     )
     .with_settings(settings.clone())
     .with_blocking_settings([PARAM_ADVSEC_REQUIRED_PRODUCTS.key])
-    .with_judged(judged_value)
+    .with_judged(judged_value);
+    let complete = settings
+        .names(PARAM_ADVSEC_REQUIRED_PRODUCTS.key)
+        .is_some_and(|products| {
+            products
+                .iter()
+                .all(|p| product_flag(judged, p).flatten().is_some())
+        });
+    named_target(result, "repository", complete)
 }
 
 fn judge_advsec_scanning(input: &Judged<'_>) -> Option<Outcome> {
@@ -2862,11 +2993,23 @@ fn check_alert_summary_sla(
     Some((false, missing_msg))
 }
 
-fn format_overdue_alerts(
+fn alert_resources(overdue: &[(i64, String)], complete: bool) -> Option<Vec<FailingResource>> {
+    if !complete {
+        return None;
+    }
+    overdue
+        .iter()
+        .map(|(id, _)| {
+            (*id > 0).then(|| FailingResource::new(format!("alert/{id}"), format!("Alert #{id}")))
+        })
+        .collect()
+}
+
+fn overdue_alerts(
     alerts: &[AdvSecAlert],
     days: Option<u16>,
     as_of: DateTime<Utc>,
-) -> Vec<String> {
+) -> Vec<(i64, String)> {
     let Some(sla_days) = days else {
         return Vec::new();
     };
@@ -2880,13 +3023,16 @@ fn format_overdue_alerts(
             continue;
         };
         if as_of > deadline {
-            overdue.push(format!(
-                "alert #{} ({}, {}, first seen {}, due {})",
+            overdue.push((
                 alert.alert_id,
-                alert.alert_type,
-                alert.severity,
-                first_seen.to_rfc3339(),
-                deadline.to_rfc3339()
+                format!(
+                    "alert #{} ({}, {}, first seen {}, due {})",
+                    alert.alert_id,
+                    alert.alert_type,
+                    alert.severity,
+                    first_seen.to_rfc3339(),
+                    deadline.to_rfc3339()
+                ),
             ));
         }
     }
@@ -2995,12 +3141,12 @@ pub(crate) fn advsec_vulns_check(
     } else {
         coverage
     };
-    let mut overdue = format_overdue_alerts(
+    let mut overdue = overdue_alerts(
         critical_alerts,
         settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key),
         finished_at,
     );
-    overdue.extend(format_overdue_alerts(
+    overdue.extend(overdue_alerts(
         high_alerts,
         settings.days(PARAM_ADVSEC_HIGH_DAYS.key),
         finished_at,
@@ -3016,7 +3162,7 @@ pub(crate) fn advsec_vulns_check(
     let judged_value = serde_json::to_value(judged).expect("JudgedAdvSecVulns serializes");
     let total_named = overdue.len();
 
-    fitting(workspace, total_named, |kept| {
+    let result = fitting(workspace, total_named, |kept| {
         let mut observations = vec![Observation {
             key: "advsec-vulns-summary".to_owned(),
             label: "Critical and high Advanced Security alerts".to_owned(),
@@ -3024,7 +3170,7 @@ pub(crate) fn advsec_vulns_check(
             source: format!("{SOURCE_NAME}, {}", target.name),
             observed_at: finished_at,
         }];
-        for (idx, item) in overdue.iter().take(kept).enumerate() {
+        for (idx, (_, item)) in overdue.iter().take(kept).enumerate() {
             observations.push(Observation {
                 key: format!("overdue-vuln-{idx}"),
                 label: "Overdue alert".to_owned(),
@@ -3069,7 +3215,18 @@ pub(crate) fn advsec_vulns_check(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(judged_value.clone())
-    })
+    });
+    let resources = alert_resources(
+        &overdue,
+        judged.listing_complete
+            && judged.critical.missing_date_count == 0
+            && judged.high.missing_date_count == 0
+            && (judged.critical.alert_count == 0
+                || settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key).is_some())
+            && (judged.high.alert_count == 0
+                || settings.days(PARAM_ADVSEC_HIGH_DAYS.key).is_some()),
+    );
+    named_failures(workspace, result, resources)
 }
 
 fn judge_advsec_vulns(input: &Judged<'_>) -> Option<Outcome> {
@@ -3172,7 +3329,7 @@ pub(crate) fn advsec_secrets_check(
     } else {
         coverage
     };
-    let overdue = format_overdue_alerts(
+    let overdue = overdue_alerts(
         secret_alerts,
         settings.days(PARAM_ADVSEC_SECRET_DAYS.key),
         finished_at,
@@ -3188,7 +3345,7 @@ pub(crate) fn advsec_secrets_check(
     let judged_value = serde_json::to_value(judged).expect("JudgedAdvSecSecrets serializes");
     let total_named = overdue.len();
 
-    fitting(workspace, total_named, |kept| {
+    let result = fitting(workspace, total_named, |kept| {
         let mut observations = vec![Observation {
             key: "advsec-secrets-summary".to_owned(),
             label: "Advanced Security secret alerts".to_owned(),
@@ -3196,7 +3353,7 @@ pub(crate) fn advsec_secrets_check(
             source: format!("{SOURCE_NAME}, {}", target.name),
             observed_at: finished_at,
         }];
-        for (idx, item) in overdue.iter().take(kept).enumerate() {
+        for (idx, (_, item)) in overdue.iter().take(kept).enumerate() {
             observations.push(Observation {
                 key: format!("overdue-secret-{idx}"),
                 label: "Overdue secret alert".to_owned(),
@@ -3241,7 +3398,12 @@ pub(crate) fn advsec_secrets_check(
         .with_settings(settings.clone())
         .with_blocking_settings([PARAM_ADVSEC_SECRET_DAYS.key])
         .with_judged(judged_value.clone())
-    })
+    });
+    let resources = alert_resources(
+        &overdue,
+        judged.listing_complete && judged.secrets.missing_date_count == 0,
+    );
+    named_failures(workspace, result, resources)
 }
 
 fn judge_advsec_secrets(input: &Judged<'_>) -> Option<Outcome> {
