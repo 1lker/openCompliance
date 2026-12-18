@@ -429,7 +429,13 @@
     "phaseEnds": "{{phase}} endet am {{date}}",
     "phaseStarts": "{{phase}} beginnt am {{date}}",
     "phaseWasDue": "{{phase}} war am {{date}} fällig",
-    "nextPhase": "Danach: {{phase}} ab {{date}}"
+    "nextPhase": "Danach: {{phase}} ab {{date}}",
+    "tests": "Tests",
+    "failedTests": "Fehlgeschlagene Tests",
+    "testsWithInsufficientEvidence": "Tests mit unzureichenden Nachweisen",
+    "passedTests": "Bestandene Tests",
+    "noTestHasRunYet": "Noch kein Test ist gelaufen.",
+    "openTests": "Tests öffnen"
   },
   "notifications": {
     "digest": "Zusammenfassung",

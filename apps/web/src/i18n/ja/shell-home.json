@@ -429,7 +429,13 @@
     "phaseEnds": "{{phase}}の終了日 {{date}}",
     "phaseStarts": "{{phase}}の開始日 {{date}}",
     "phaseWasDue": "{{phase}}の期限は{{date}}でした",
-    "nextPhase": "次: {{phase}}（{{date}}から）"
+    "nextPhase": "次: {{phase}}（{{date}}から）",
+    "tests": "テスト",
+    "failedTests": "失敗したテスト",
+    "testsWithInsufficientEvidence": "証拠が不十分なテスト",
+    "passedTests": "合格したテスト",
+    "noTestHasRunYet": "まだ実行されたテストはありません。",
+    "openTests": "テストを開く"
   },
   "notifications": {
     "digest": "ダイジェスト",

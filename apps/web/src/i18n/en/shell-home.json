@@ -466,7 +466,13 @@
     "phaseEnds": "{{phase}} ends {{date}}",
     "phaseStarts": "{{phase}} starts {{date}}",
     "phaseWasDue": "{{phase}} was due {{date}}",
-    "nextPhase": "Next: {{phase}} from {{date}}"
+    "nextPhase": "Next: {{phase}} from {{date}}",
+    "tests": "Tests",
+    "failedTests": "Failed tests",
+    "testsWithInsufficientEvidence": "Tests with insufficient evidence",
+    "passedTests": "Passed tests",
+    "noTestHasRunYet": "No test has run yet.",
+    "openTests": "Open Tests"
   },
   "notifications": {
     "searchLog": "Search messages on this page",

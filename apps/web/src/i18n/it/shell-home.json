@@ -439,7 +439,13 @@
     "phaseEnds": "{{phase}}: termina il {{date}}",
     "phaseStarts": "{{phase}}: inizia il {{date}}",
     "phaseWasDue": "{{phase}}: scadeva il {{date}}",
-    "nextPhase": "Poi: {{phase}} dal {{date}}"
+    "nextPhase": "Poi: {{phase}} dal {{date}}",
+    "tests": "Test",
+    "failedTests": "Test non superati",
+    "testsWithInsufficientEvidence": "Test con evidenze insufficienti",
+    "passedTests": "Test superati",
+    "noTestHasRunYet": "Nessun test è ancora stato eseguito.",
+    "openTests": "Apri Test"
   },
   "notifications": {
     "digest": "Riepilogo",
