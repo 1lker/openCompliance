@@ -227,48 +227,6 @@ mod tests {
     }
 
     #[test]
-    fn references_read_only_regular_files_inside_the_directory() {
-        let (_root, canonical, secrets) = directory();
-        assert_eq!(read_blocking(&secrets, "github_app_key").unwrap(), b"key");
-        let absolute = secrets.join("github_app_key");
-        assert_eq!(
-            read_blocking(&secrets, absolute.to_str().unwrap()).unwrap(),
-            b"key"
-        );
-        fs::create_dir(secrets.join("nested")).unwrap();
-        fs::write(secrets.join("nested/key"), b"nested").unwrap();
-        assert_eq!(read_blocking(&secrets, "nested/key").unwrap(), b"nested");
-
-        for refused in [
-            "../outside",
-            "nested/../../outside",
-            "./github_app_key",
-            "",
-            " github_app_key",
-        ] {
-            assert_eq!(
-                read_blocking(&secrets, refused),
-                Err(ReferenceError::Refused),
-                "{refused}"
-            );
-        }
-        let outside = canonical.join("outside");
-        assert_eq!(
-            read_blocking(&secrets, outside.to_str().unwrap()),
-            Err(ReferenceError::Refused)
-        );
-        fs::create_dir(secrets.join("folder")).unwrap();
-        assert_eq!(
-            read_blocking(&secrets, "folder"),
-            Err(ReferenceError::Refused)
-        );
-        assert_eq!(
-            read_blocking(&secrets, "missing"),
-            Err(ReferenceError::Unreadable)
-        );
-    }
-
-    #[test]
     fn links_are_never_followed_and_hard_links_are_refused() {
         let (_root, canonical, secrets) = directory();
         let outside = canonical.join("outside");

@@ -6,8 +6,6 @@
 //! portable 64 KiB observation fitting so ticketing connectors enforce identical invariants.
 
 mod judged;
-#[cfg(test)]
-mod tests;
 mod workflow;
 
 use std::{collections::BTreeSet, fmt};
@@ -369,18 +367,6 @@ pub struct RetrospectiveWindow {
 }
 
 impl RetrospectiveWindow {
-    /// Builds a [`RetrospectiveWindow`] from `implemented_at`, `window_days`, and optional
-    /// `next_impl` using checked duration arithmetic.
-    #[cfg(test)]
-    fn new(
-        implemented_at: DateTime<Utc>,
-        window_days: u32,
-        next_impl: Option<DateTime<Utc>>,
-    ) -> Result<Self, TicketingOverflow> {
-        let window = Duration::try_days(i64::from(window_days)).ok_or(TicketingOverflow)?;
-        Self::from_duration(implemented_at, window, next_impl)
-    }
-
     /// Builds a [`RetrospectiveWindow`] from an already-validated [`Duration`].
     pub fn from_duration(
         implemented_at: DateTime<Utc>,

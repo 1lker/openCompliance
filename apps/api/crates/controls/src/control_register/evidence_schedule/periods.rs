@@ -807,6 +807,3 @@ impl RequestPeriod {
         self.covered
     }
 }
-
-#[cfg(test)]
-mod tests {}

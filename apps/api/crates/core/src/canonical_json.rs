@@ -33,6 +33,3 @@ pub fn canonical_sha256_prefixed(value: &Value) -> String {
     let bytes = serde_json::to_vec(&sorted).expect("JSON value serializes deterministically");
     sha256_prefixed(&bytes)
 }
-
-#[cfg(test)]
-mod tests {}

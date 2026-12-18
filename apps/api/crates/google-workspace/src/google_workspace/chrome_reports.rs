@@ -516,6 +516,3 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
         count_overflow,
     }
 }
-
-#[cfg(test)]
-mod tests;

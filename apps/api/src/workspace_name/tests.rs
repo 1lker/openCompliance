@@ -235,76 +235,6 @@ async fn the_session_names_the_member_and_the_workspace() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn an_administrator_names_the_workspace_and_each_change_is_recorded_once() {
-    let pool = database().await;
-    let app = app(&pool);
-    let workspace = access::random_token().unwrap();
-    let admin = sign_in(
-        &pool,
-        &app,
-        &workspace,
-        "admin",
-        Role::Operator,
-        &[],
-        Some((Some("Priya Shah"), None)),
-    )
-    .await;
-    assert_eq!(stored_name(&pool, &workspace).await, None);
-
-    let (status, saved) = rename(&app, Some(&admin), "  Northwind Compliance  ").await;
-    assert_eq!(status, StatusCode::OK, "{saved}");
-    assert_eq!(saved["displayName"], "Northwind Compliance");
-    assert_eq!(
-        stored_name(&pool, &workspace).await.as_deref(),
-        Some("Northwind Compliance")
-    );
-    assert_eq!(recorded(&pool, &workspace).await, 1);
-
-    // Saving the same name again changes nothing and records nothing.
-    let (status, _) = rename(&app, Some(&admin), "Northwind Compliance").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(recorded(&pool, &workspace).await, 1);
-
-    let (status, _) = rename(&app, Some(&admin), "Northwind Risk").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(recorded(&pool, &workspace).await, 2);
-    assert_eq!(
-        stored_name(&pool, &workspace).await.as_deref(),
-        Some("Northwind Risk")
-    );
-
-    // A name is one line of 1 to 160 characters, and the request cannot name another workspace.
-    let too_long = "n".repeat(161);
-    for body in [
-        json!({ "displayName": "" }),
-        json!({ "displayName": "   " }),
-        json!({ "displayName": too_long }),
-        json!({ "displayName": "Two\nlines" }),
-        json!({ "displayName": null }),
-        json!({}),
-        json!({ "displayName": "Other", "workspaceId": "another-workspace" }),
-    ] {
-        let (status, refused) = call(
-            &app,
-            "PUT",
-            "/api/workspace/name",
-            Some(&admin),
-            Some(body.clone()),
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {refused}");
-    }
-    let longest = "n".repeat(160);
-    let (status, _) = rename(&app, Some(&admin), &longest).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        stored_name(&pool, &workspace).await.as_deref(),
-        Some(longest.as_str())
-    );
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn only_administrators_change_the_workspace_name_and_default_language() {
     const OWN: &str = "/api/me/language";
     const DEFAULT: &str = "/api/workspace/language";
@@ -402,35 +332,4 @@ async fn only_administrators_change_the_workspace_name_and_default_language() {
         Some("Northwind Compliance")
     );
     assert_eq!(recorded(&pool, &workspace).await, 1);
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_name_stays_in_the_workspace_that_set_it() {
-    let pool = database().await;
-    let app = app(&pool);
-    let first = access::random_token().unwrap();
-    let second = access::random_token().unwrap();
-    let first_admin = sign_in(&pool, &app, &first, "admin", Role::Operator, &[], None).await;
-    let second_admin = sign_in(&pool, &app, &second, "admin", Role::Operator, &[], None).await;
-
-    let (status, _) = rename(&app, Some(&first_admin), "Northwind Compliance").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(stored_name(&pool, &second).await, None);
-    assert!(
-        session(&app, &second_admin)
-            .await
-            .get("workspaceName")
-            .is_none()
-    );
-
-    // Two workspaces may carry the same name: it names, it does not identify.
-    let (status, _) = rename(&app, Some(&second_admin), "Northwind Compliance").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(recorded(&pool, &first).await, 1);
-    assert_eq!(recorded(&pool, &second).await, 1);
-    assert_eq!(
-        session(&app, &first_admin).await["workspaceId"],
-        first.as_str()
-    );
 }

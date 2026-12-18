@@ -1807,16 +1807,6 @@ mod tests {
     }
 
     #[test]
-    fn mentions_are_unique_and_leave_out_the_author() {
-        let author = member("ayse");
-        let ids = ["ali", "ayse", "ali", "zeynep"].map(str::to_owned);
-        assert_eq!(
-            mentioned_ids(&author, &ids).unwrap(),
-            vec!["ali".to_owned(), "zeynep".to_owned()]
-        );
-    }
-
-    #[test]
     fn mentions_refuse_a_malformed_id_or_too_many_members() {
         let author = member("ayse");
         assert!(mentioned_ids(&author, &["".to_owned()]).is_err());

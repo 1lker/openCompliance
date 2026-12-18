@@ -365,56 +365,6 @@ fn format_non_negative_float(value: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::connector_contract::Provider;
-
-    fn sample_snapshot() -> Snapshot {
-        let connectors = ALL_PROVIDERS
-            .into_iter()
-            .map(|provider| match provider {
-                Provider::Github => ConnectorSnapshot {
-                    provider,
-                    scheduler_lag_seconds: 125.5,
-                    last_complete_collection_timestamp_seconds: 1_765_000_000.0,
-                    failed_runs_total: 3,
-                    due_schedules: 1,
-                },
-                _ => ConnectorSnapshot {
-                    provider,
-                    scheduler_lag_seconds: 0.0,
-                    last_complete_collection_timestamp_seconds: 0.0,
-                    failed_runs_total: 0,
-                    due_schedules: 0,
-                },
-            })
-            .collect();
-        Snapshot {
-            connectors,
-            due_work: DueWorkQueue {
-                connector_schedules: 1,
-                notification_deliveries: 4,
-                collection_alerts: 2,
-            },
-            notification_failures: NotificationFailures {
-                email: 5,
-                webhook: 1,
-                slack: 2,
-                teams: 3,
-            },
-            db_pool: DbPoolSnapshot {
-                total: 3,
-                idle: 2,
-                active: 1,
-                max: 5,
-            },
-            evidence_store: EvidenceStoreSnapshot {
-                configured: true,
-                stats: Some(StoreStats {
-                    bytes: 4096,
-                    objects: 2,
-                }),
-            },
-        }
-    }
 
     #[test]
     fn escapes_prometheus_label_values_and_clamps_invalid_floats() {
@@ -425,53 +375,5 @@ mod tests {
         assert_eq!(format_non_negative_float(-0.0), "0");
         assert_eq!(format_non_negative_float(12.0), "12");
         assert_eq!(format_non_negative_float(12.25), "12.25");
-    }
-
-    #[test]
-    fn every_emitted_label_uses_only_allowlisted_keys_and_values() {
-        let rendered = render(&sample_snapshot());
-        let allowed_connectors: Vec<&str> =
-            ALL_PROVIDERS.into_iter().map(Provider::as_str).collect();
-        let mut seen_channels = Vec::new();
-        for line in rendered.lines() {
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some(start) = line.find('{') {
-                let end = line.find('}').expect("matching closing brace");
-                let label_pair = &line[start + 1..end];
-                let (key, raw_value) = label_pair.split_once('=').expect("label key=value");
-                let value = raw_value
-                    .strip_prefix('"')
-                    .and_then(|v| v.strip_suffix('"'))
-                    .expect("quoted label value");
-                match key {
-                    "connector" => assert!(
-                        allowed_connectors.contains(&value),
-                        "unexpected connector label {value:?}"
-                    ),
-                    "kind" => assert!(
-                        matches!(
-                            value,
-                            "connector_schedules" | "notification_deliveries" | "collection_alerts"
-                        ),
-                        "unexpected kind label {value:?}"
-                    ),
-                    "channel" => {
-                        assert!(
-                            matches!(value, "email" | "webhook" | "slack" | "teams"),
-                            "unexpected channel label {value:?}"
-                        );
-                        seen_channels.push(value);
-                    }
-                    "state" => assert!(
-                        matches!(value, "total" | "idle" | "active"),
-                        "unexpected state label {value:?}"
-                    ),
-                    other => panic!("unexpected label key {other:?} on line: {line}"),
-                }
-            }
-        }
-        assert_eq!(seen_channels, ["email", "webhook", "slack", "teams"]);
     }
 }

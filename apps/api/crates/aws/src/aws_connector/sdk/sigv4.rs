@@ -378,12 +378,6 @@ pub(super) struct SignInput<'a> {
     pub(super) extra_headers: &'a [(&'a str, &'a str)],
 }
 
-#[cfg(test)]
-pub(super) fn test_signing_time() -> DateTime<Utc> {
-    use chrono::TimeZone;
-    Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).unwrap()
-}
-
 /// Computes the AWS SigV4 signing headers (`x-amz-date`, `x-amz-content-sha256`, optional
 /// `x-amz-security-token`, and `authorization`) for one HTTPS request.
 pub(super) fn sign_headers(

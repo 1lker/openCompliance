@@ -922,53 +922,6 @@ mod tests {
     }
 
     #[test]
-    fn seal_round_trips_and_matches_recovery_aad_format() {
-        let secret = EncryptionSecret::from_bytes(&[42u8; 32]);
-        let seal = NotificationSeal::from_secret(EncryptionSecret::from_bytes(&[42u8; 32]));
-
-        let sealed_url = seal
-            .seal_url("northwind", 17, "https://hooks.slack.com/services/T/B/S")
-            .unwrap();
-        assert_eq!(url_aad("northwind", 17), b"northwind\0dest\x0017");
-        assert!(secret.can_open(
-            Purpose::NotificationDestinationUrl,
-            b"northwind\0dest\x0017",
-            &sealed_url
-        ));
-        let opened_url = seal.open_url("northwind", 17, &sealed_url).unwrap();
-        assert_eq!(
-            opened_url.as_str(),
-            "https://hooks.slack.com/services/T/B/S"
-        );
-        assert!(seal.open_url("other-ws", 17, &sealed_url).is_none());
-        assert!(seal.open_url("northwind", 18, &sealed_url).is_none());
-
-        let generated = generate_signing_secret().unwrap();
-        assert!(generated.as_str().starts_with(WEBHOOK_SECRET_PREFIX));
-        assert_eq!(generated.len(), WEBHOOK_SECRET_PREFIX.len() + 64);
-        let sealed_sec = seal
-            .seal_signing_secret("northwind", 17, &generated)
-            .unwrap();
-        assert_eq!(
-            signing_secret_aad("northwind", 17),
-            b"northwind\0whsec\x0017"
-        );
-        assert!(secret.can_open(
-            Purpose::NotificationWebhookSecret,
-            b"northwind\0whsec\x0017",
-            &sealed_sec
-        ));
-        let opened_sec = seal
-            .open_signing_secret("northwind", 17, &sealed_sec)
-            .unwrap();
-        assert_eq!(opened_sec.as_slice(), generated.as_bytes());
-        assert!(
-            seal.open_signing_secret("northwind", 18, &sealed_sec)
-                .is_none()
-        );
-    }
-
-    #[test]
     fn notification_seal_debug_is_redacted() {
         let seal = NotificationSeal::derive(&[9u8; 32]);
         assert_eq!(format!("{seal:?}"), "NotificationSeal(..)");

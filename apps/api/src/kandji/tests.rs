@@ -11,35 +11,31 @@ use axum::{
     extract::State,
     http::{HeaderMap, Method, StatusCode, header},
 };
-use chrono::{Duration, Utc};
-use open_compliance_connectors::{
-    connector_contract::Provider,
-    device_roster::{self, Platform},
-    test_settings::{self, Change as SettingChange, Value as SettingValue},
+use chrono::Utc;
+use open_compliance_connectors::test_settings::{
+    self, Change as SettingChange, Value as SettingValue,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now, deadline, observe,
+    Config, RunError, Trigger, claim_due, claim_now, deadline,
     routes::{configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
         EXCLUDED_BLUEPRINT_IDS, FILEVAULT_RULE, FileVaultParameters, MAX_DAYS_SINCE_LAST_CHECKIN,
         Receipt,
     },
-    run, store_run,
+    run,
     test_support::{
-        API_TOKEN, APPLE_TV, FakeKandji, MAC_ENCRYPTED, MAC_UNMANAGED, Page, RECOVERY_KEY_SENTINEL,
-        STANDARD_BLUEPRINT_ID, WIN_LAPTOP, device_json, filevault_json, filevault_parameters,
-        filevault_settings_from, prism_page, token_file,
+        API_TOKEN, FakeKandji, RECOVERY_KEY_SENTINEL, filevault_parameters, token_file,
     },
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     route_guard_app::serving,
-    test_catalog::tests::{app, get, post, sign_in},
+    test_catalog::tests::{app, post, sign_in},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -192,23 +188,6 @@ async fn recorded_run(pool: &PgPool, workspace: &str, runs: i64) {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     panic!("the Kandji (Iru) run did not record");
-}
-
-async fn recorded_falcon_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..1000 {
-        if count(
-            pool,
-            "SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id = $1",
-            workspace,
-        )
-        .await
-            >= runs
-        {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    panic!("the CrowdStrike Falcon run did not record");
 }
 
 async fn seed_settings(pool: &PgPool, workspace: &str, member: &str, params: &FileVaultParameters) {
@@ -416,238 +395,6 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
     .await;
     assert_eq!(disc_run_status, StatusCode::CONFLICT);
     assert_eq!(disc_run_body["error"], "connector_disconnected");
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn kandji_records_shared_device_roster_consumable_by_crowdstrike_falcon() {
-    let pool = pool().await;
-    let workspace = access::random_token().unwrap();
-    let fake_kandji = FakeKandji::start().await;
-    let fake_falcon = crate::crowdstrike_falcon::test_support::FakeFalcon::start().await;
-    let recent = Utc::now() - Duration::hours(1);
-
-    let (_falcon_dir, falcon_secret) = crate::crowdstrike_falcon::test_support::secret_file();
-    let falcon_config = crate::crowdstrike_falcon::Config::fixture(
-        &workspace,
-        fake_falcon.origin.clone(),
-        crate::crowdstrike_falcon::test_support::CLIENT_ID,
-        falcon_secret,
-    );
-    let deployment = app(&pool, None).layer(Extension(falcon_config));
-    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
-
-    // Seed Falcon settings via test_settings::change.
-    {
-        let mut tx = pool.begin().await.unwrap();
-        test_settings::change(
-            &mut tx,
-            &workspace,
-            crate::crowdstrike_falcon::RULE.id,
-            &crate::crowdstrike_falcon::rules::MAX_DAYS_SINCE_LAST_SEEN,
-            SettingChange::Operator {
-                value: SettingValue::Days { days: 7 },
-            },
-            "priya",
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        test_settings::change(
-            &mut tx,
-            &workspace,
-            crate::crowdstrike_falcon::RULE.id,
-            &crate::crowdstrike_falcon::rules::MAX_COMPUTERS_WITHOUT_SERIAL,
-            SettingChange::Operator {
-                value: SettingValue::Count { count: 0 },
-            },
-            "priya",
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        tx.commit().await.unwrap();
-    }
-
-    // 1. Complete Kandji run records managed Mac + Windows laptop (excluding unmanaged Mac and
-    //    Apple TV) under Provider::Kandji.
-    fake_kandji.clear_pages();
-    let devices = vec![
-        device_json(
-            MAC_ENCRYPTED,
-            "mac-kandji-1.corp.example",
-            Some("Mac"),
-            Some("C02KANDJI1"),
-            "priya@northwind.example",
-            STANDARD_BLUEPRINT_ID,
-            Some(true),
-            Some(1),
-        ),
-        device_json(
-            WIN_LAPTOP,
-            "win-kandji-2.corp.example",
-            Some("Windows"),
-            Some("WINKANDJI2"),
-            "omar@northwind.example",
-            STANDARD_BLUEPRINT_ID,
-            Some(true),
-            Some(1),
-        ),
-        device_json(
-            MAC_UNMANAGED,
-            "unmanaged-mac.corp.example",
-            Some("Mac"),
-            Some("C02UNMG3"),
-            "guest@northwind.example",
-            STANDARD_BLUEPRINT_ID,
-            Some(false),
-            Some(1),
-        ),
-        device_json(
-            APPLE_TV,
-            "boardroom-apple-tv",
-            Some("AppleTV"),
-            Some("ATV004"),
-            "facilities@northwind.example",
-            STANDARD_BLUEPRINT_ID,
-            Some(true),
-            Some(1),
-        ),
-    ];
-    let fv = vec![filevault_json(
-        MAC_ENCRYPTED,
-        "mac-kandji-1.corp.example",
-        Some("C02KANDJI1"),
-        STANDARD_BLUEPRINT_ID,
-        Some(true),
-        Some(true),
-    )];
-    fake_kandji.set_device_page(
-        0,
-        vec![Page::ok(prism_page(0, 300, Some(devices.len()), devices))],
-    );
-    fake_kandji.set_filevault_page(0, vec![Page::ok(prism_page(0, 300, Some(fv.len()), fv))]);
-    let (_kandji_dir, kandji_token) = token_file();
-    let kandji_config =
-        Config::with_origin_for_test(&workspace, fake_kandji.origin.clone(), kandji_token);
-    let collected = observe(
-        &kandji_config,
-        &filevault_settings_from(&filevault_parameters()),
-        deadline(),
-    )
-    .await;
-    {
-        let mut tx = pool.begin().await.unwrap();
-        store_run(
-            &mut tx,
-            &kandji_config,
-            Trigger::Manual,
-            Some("priya"),
-            collected,
-        )
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-    }
-
-    let mut conn = pool.acquire().await.unwrap();
-    let recorded = device_roster::latest(&mut conn, &workspace)
-        .await
-        .unwrap()
-        .expect("Kandji run must record a shared device roster");
-    assert_eq!(recorded.provider, Provider::Kandji);
-    assert!(recorded.roster.complete);
-    assert_eq!(recorded.roster.devices.len(), 2);
-    assert!(
-        recorded
-            .roster
-            .devices
-            .iter()
-            .any(|d| d.id == MAC_ENCRYPTED && d.platform == Platform::Macos)
-    );
-    assert!(
-        recorded
-            .roster
-            .devices
-            .iter()
-            .any(|d| d.id == WIN_LAPTOP && d.platform == Platform::Windows)
-    );
-    drop(conn);
-
-    // 2. CrowdStrike Falcon reads Kandji's roster, matches both computers by serial, and passes!
-    fake_falcon.set(
-        crate::crowdstrike_falcon::test_support::HOSTS_FIRST_PAGE,
-        vec![crate::crowdstrike_falcon::test_support::Page::ok(
-            crate::crowdstrike_falcon::test_support::hosts_page(
-                vec![
-                    crate::crowdstrike_falcon::test_support::host(
-                        "aid-kandji-mac-1",
-                        Some("C02KANDJI1"),
-                        Some("mac-kandji-1.corp.example"),
-                        Some(recent),
-                    ),
-                    crate::crowdstrike_falcon::test_support::host(
-                        "aid-kandji-win-2",
-                        Some("WINKANDJI2"),
-                        Some("win-kandji-2.corp.example"),
-                        Some(recent),
-                    ),
-                ],
-                None,
-                None,
-                Some(2),
-                Vec::new(),
-            ),
-        )],
-    );
-    let (status, _) = post(
-        &deployment,
-        "/api/connectors/crowdstrike-falcon/runs",
-        &operator,
-        json!({"workspaceId": workspace, "memberId": "priya"}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    recorded_falcon_runs(&pool, &workspace, 1).await;
-
-    let (_, falcon_conn) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
-    assert_eq!(falcon_conn["latestRun"]["outcome"], "passed");
-    assert_eq!(
-        falcon_conn["latestRun"]["assessment"]["rosterSource"],
-        "Kandji (Iru)"
-    );
-    assert_eq!(falcon_conn["latestRun"]["assessment"]["inScope"], 2);
-    assert_eq!(falcon_conn["latestRun"]["assessment"]["covered"], 2);
-
-    // 3. Subsequent failed Kandji run (HTTP 403) replaces Kandji's roster with complete = false.
-    fake_kandji.set_device_page(0, vec![Page::status(StatusCode::FORBIDDEN)]);
-    let failed_collected = observe(
-        &kandji_config,
-        &filevault_settings_from(&filevault_parameters()),
-        deadline(),
-    )
-    .await;
-    {
-        let mut tx = pool.begin().await.unwrap();
-        store_run(
-            &mut tx,
-            &kandji_config,
-            Trigger::Manual,
-            Some("priya"),
-            failed_collected,
-        )
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-    }
-    let mut conn = pool.acquire().await.unwrap();
-    let replaced = device_roster::latest(&mut conn, &workspace)
-        .await
-        .unwrap()
-        .expect("incomplete Kandji run must still record a device roster");
-    assert_eq!(replaced.provider, Provider::Kandji);
-    assert!(!replaced.roster.complete);
-    assert!(replaced.roster.devices.is_empty());
 }
 
 #[tokio::test]

@@ -653,6 +653,3 @@ pub async fn finish_job(
     health::record(transaction, workspace, Provider::Github, change).await?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {}

@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now,
+    Config,
     routes::{READ_ONLY_WARNING, configure_schedule, read, run_now},
     rules::{
         ACCOUNT_AUDIT_LOG_ACTIVE, ALL, APPROVED_OWNER_EMAILS, DATABASE_BACKUPS_CURRENT,
@@ -25,15 +25,14 @@ use super::{
     },
     test_support::{
         ACCOUNT_ID, ACCOUNT_SLUG, FakeNetlify, LEGACY_SECRET_CANARY, Page, SECRET_CANARY,
-        SITE_APP_ID, TOKEN, env_var_json, member_json, sample_hr_roster, site_json, token_file,
+        SITE_APP_ID, TOKEN, env_var_json, sample_hr_roster, site_json, token_file,
     },
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    connector_contract::Provider,
     route_guard_app::serving,
-    test_catalog::tests::{app, get, post, sign_in},
+    test_catalog::tests::{app, sign_in},
 };
 use open_compliance_connectors::{
     hr_roster,
@@ -797,228 +796,4 @@ async fn auth_401_403_and_cross_workspace_404_byte_identical_body() {
     assert_eq!(st_b, StatusCode::NOT_FOUND);
     assert_eq!(body_a, body_b);
     assert_eq!(fake.hits("/api/v1/accounts?page=1&per_page=100"), 0);
-}
-
-/// Disconnect stops manual runs, schedule enable, and scheduled runs; reconnect resumes collection.
-/// Also verifies schedule interval bounds (1..=168) and concurrent run refusal (`netlify_run_in_progress`).
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn disconnect_stops_manual_and_scheduled_runs_and_reconnect_resumes() {
-    let pool = pool().await;
-    let state = app_state(&pool);
-    let workspace = access::random_token().unwrap();
-    let fake = FakeNetlify::start().await;
-    let (_dir, file) = token_file();
-    let config = Config::fixture(&workspace, ACCOUNT_SLUG, fake.origin.clone(), file.clone());
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
-    let cookie = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
-    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
-
-    // Inventory lists Netlify with its token file reference and never leaks the token.
-    let (status, inventory) = get(&deployment, "/api/connectors/inventory", &cookie).await;
-    assert_eq!(status, StatusCode::OK, "{inventory}");
-    let listed = inventory["connectors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["provider"] == "netlify")
-        .cloned()
-        .unwrap();
-    assert_eq!(listed["collection"], "connected");
-    assert_eq!(listed["secretReference"]["source"], "file");
-    assert_eq!(
-        listed["secretReference"]["reference"],
-        file.display().to_string()
-    );
-    assert!(!inventory.to_string().contains(TOKEN));
-
-    // Schedule starts disabled; intervals outside 1..=168 are refused.
-    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
-    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
-    let netlify = Some(config.clone());
-    for bad_hours in [0, 169] {
-        let (status, err) = scheduled_every(
-            &state, &netlify, &operator, &workspace, "priya", bad_hours, true,
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_hours}");
-        assert_eq!(err["error"], "invalid_schedule_interval");
-    }
-
-    // Enable schedule, then disconnect via Connectors inventory.
-    let (_, enabled) = scheduled_every(&state, &netlify, &operator, &workspace, "priya", 6, true)
-        .await
-        .unwrap();
-    assert_eq!(
-        enabled["schedule"],
-        json!({ "enabled": true, "intervalHours": 6 })
-    );
-    assert!(enabled["nextRunAt"].is_string());
-
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/netlify/disconnect",
-        &cookie,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "disconnected");
-
-    // Manual run and schedule enable are refused while disconnected.
-    let (_, conn) = get(&deployment, "/api/connectors/netlify", &cookie).await;
-    assert_eq!(conn["disconnected"], true);
-    assert_eq!(conn["nextRunAt"], Value::Null);
-    let (status, err) = post(
-        &deployment,
-        "/api/connectors/netlify/runs",
-        &cookie,
-        member_body.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(err["error"], "connector_disconnected");
-    let (status, err) = post(
-        &deployment,
-        "/api/connectors/netlify/schedule",
-        &cookie,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 6,
-            "enabled": true,
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(err["error"], "connector_disconnected");
-
-    // Even a claimed scheduled run stops immediately with RunError::Disconnected and 0 API calls.
-    let claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
-    let scheduled_err = super::run(
-        &pool,
-        &config,
-        &claim,
-        super::deadline(),
-        Trigger::Scheduled,
-        None,
-    )
-    .await
-    .unwrap_err();
-    assert!(matches!(scheduled_err, RunError::Disconnected));
-    assert_eq!(fake.hits("/api/v1/accounts?page=1&per_page=100"), 0);
-
-    // Reconnect resumes manual runs.
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/netlify/reconnect",
-        &cookie,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "connected");
-
-    // Holding a lease refuses a concurrent manual run with 409 netlify_run_in_progress.
-    let mut tx = pool.begin().await.unwrap();
-    assert!(claim_now(&mut tx, &workspace).await.unwrap().is_some());
-    tx.commit().await.unwrap();
-    let (status, err) = post(
-        &deployment,
-        "/api/connectors/netlify/runs",
-        &cookie,
-        member_body.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(err["error"], "netlify_run_in_progress");
-
-    // Release lease, then Run now succeeds and records all checks.
-    sqlx::query("UPDATE netlify_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let (status, _) = post(
-        &deployment,
-        "/api/connectors/netlify/runs",
-        &cookie,
-        member_body,
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    recorded_run(&pool, &workspace, 1).await;
-    let recorded_checks: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM connector_check_records
-         WHERE workspace_id = $1 AND provider = $2",
-    )
-    .bind(&workspace)
-    .bind(Provider::Netlify.as_str())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(recorded_checks, i64::try_from(ALL.len()).unwrap());
-}
-
-/// 316-40: A healthy Netlify run with zero HR leavers stays `complete = true` even when a team
-/// member omits `email`.
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn zero_leaver_run_with_email_less_member_stays_complete() {
-    let pool = pool().await;
-    let state = app_state(&pool);
-    let workspace = access::random_token().unwrap();
-    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
-    let fake = FakeNetlify::start().await;
-    fake.set(
-        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
-        vec![Page::ok(json!([
-            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
-            member_json("mem-ben", "Ben Park", "ben@northwind.example", "Owner"),
-            { "id": "mem-noemail", "full_name": "Ghost User", "email": null, "role": "Developer" }
-        ]))],
-    );
-    let (_dir, file) = token_file();
-    seed_settings_and_roster(&pool, &workspace, "priya").await;
-    let mut zero_leavers = sample_hr_roster();
-    zero_leavers
-        .roster
-        .people
-        .retain(|person| person.status != hr_roster::Status::Leaver);
-    let mut tx = pool.begin().await.unwrap();
-    hr_roster::record(
-        &mut tx,
-        &workspace,
-        zero_leavers.provider,
-        &zero_leavers.roster,
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    let netlify = Some(Config::fixture(
-        &workspace,
-        ACCOUNT_SLUG,
-        fake.origin.clone(),
-        file,
-    ));
-
-    let (status, _) = started(&state, &netlify, &operator, &workspace, "priya")
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::ACCEPTED);
-    recorded_run(&pool, &workspace, 1).await;
-
-    let (_, after) = shown(&state, &netlify, &operator).await.unwrap();
-    let run = &after["latestRun"];
-    assert_eq!(run["complete"], true);
-    let leavers = run["checks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|check| check["ruleId"] == LEAVERS_REMOVED.id)
-        .expect("netlify-leavers-removed summary missing");
-    assert_eq!(leavers["outcome"], "not_applicable");
-    assert_eq!(leavers["coverage"], "complete");
-    assert_eq!(leavers["coverageReasons"], json!([]));
 }

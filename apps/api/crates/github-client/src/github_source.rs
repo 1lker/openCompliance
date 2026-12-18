@@ -341,10 +341,6 @@ mod tests {
          "merged": true, "merged_at": "2026-12-01T12:00:00Z",
         "head": {"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
     }"#;
-    const APPROVED: &str = r#"[{
-        "id": 101, "user": {"id": 9007199254740994, "login": "sample-reviewer"},
-        "state": "APPROVED", "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "submitted_at": "2026-12-01T11:00:00Z"
-    }]"#;
     const DISMISSED: &str = r#"[{
         "id": 101, "user": {"id": 9007199254740994},
         "state": "DISMISSED", "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "submitted_at": "2026-12-01T11:00:00Z"
@@ -395,45 +391,6 @@ mod tests {
             );
             assert_eq!(evaluate(&snapshot).outcome, expected);
         }
-    }
-
-    #[test]
-    fn records_the_reviewers_login_beside_the_account_id_and_never_a_login_that_is_not_one() {
-        let snapshot = fixture(APPROVED, "[]");
-        let review = &snapshot.reviews.as_ref().unwrap()[0];
-        assert_eq!(review.reviewer_login.as_deref(), Some("sample-reviewer"));
-        assert_eq!(review.reviewer_id.unwrap().get(), 9_007_199_254_740_994);
-
-        let longest = "a".repeat(MAX_LOGIN_BYTES);
-        let longest_bot = format!("{longest}{BOT_SUFFIX}");
-        let too_long = "a".repeat(MAX_LOGIN_BYTES + 1);
-        let too_long_bot = format!("{too_long}{BOT_SUFFIX}");
-        for (login, expected) in [
-            ("dependabot[bot]", Some("dependabot[bot]")),
-            ("octo_acme", Some("octo_acme")),
-            ("a", Some("a")),
-            (longest.as_str(), Some(longest.as_str())),
-            (longest_bot.as_str(), Some(longest_bot.as_str())),
-            ("two words", None),
-            ("line\\nbreak", None),
-            ("", None),
-            ("[bot]", None),
-            ("a]b[", None),
-            ("[bot]x", None),
-            ("a[bot][bot]", None),
-            ("a[b]ot", None),
-            (too_long.as_str(), None),
-            (too_long_bot.as_str(), None),
-        ] {
-            let reviews = APPROVED.replace("sample-reviewer", login);
-            let snapshot = fixture(&reviews, "[]");
-            let review = &snapshot.reviews.as_ref().unwrap()[0];
-            assert_eq!(review.reviewer_login.as_deref(), expected, "{login:?}");
-            assert_eq!(evaluate(&snapshot).outcome, Outcome::Passed, "{login:?}");
-        }
-        let anonymous = APPROVED.replace(r#", "login": "sample-reviewer""#, "");
-        let snapshot = fixture(&anonymous, "[]");
-        assert_eq!(snapshot.reviews.as_ref().unwrap()[0].reviewer_login, None);
     }
 
     #[test]

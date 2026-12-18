@@ -1605,6 +1605,3 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
 
     eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
-
-#[cfg(test)]
-mod tests {}

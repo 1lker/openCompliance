@@ -383,6 +383,3 @@ pub(crate) fn s3_retention_days_checked(days: Option<i32>, years: Option<i32>) -
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests {}

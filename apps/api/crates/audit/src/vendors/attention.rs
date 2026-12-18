@@ -93,6 +93,3 @@ pub fn items(due: &str) -> String {
         scheduled = scheduled("v"),
     )
 }
-
-#[cfg(test)]
-mod tests {}

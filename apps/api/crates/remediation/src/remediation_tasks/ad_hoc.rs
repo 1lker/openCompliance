@@ -684,6 +684,3 @@ async fn another_manager(db: &mut PgConnection, member: &Member) -> Result<bool,
     .await
     .map_err(database_unavailable)
 }
-
-#[cfg(test)]
-mod tests {}

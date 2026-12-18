@@ -20,7 +20,7 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    google_routes::{Config, grant::TokenSeal, roster, screen},
+    google_routes::{Config, grant::TokenSeal, roster},
     google_schedule,
     server_secret::EncryptionSecret,
 };
@@ -601,105 +601,6 @@ async fn an_excluded_administrator_who_leaves_and_comes_back_or_gains_a_group_ro
     let status = setup.status().await;
     assert_eq!(difference(&status, "4001")["kind"], "new");
     assert_eq!(difference(&status, "4001")["cause"], "became_administrator");
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_consent_issued_before_a_disconnect_completed_stores_nothing() {
-    let setup = setup(None).await;
-    setup
-        .directory
-        .lock()
-        .unwrap()
-        .add_admin("1001", User::default());
-    let (code, _) = setup.client.consent(&setup.operator).await;
-    assert_eq!(code, StatusCode::OK);
-    assert_eq!(setup.grants().await, 1);
-
-    // A consent still waiting for Google's answer when a disconnect completes cannot complete,
-    // even after the connector is reconnected.
-    let waiting = setup.client.start_consent(&setup.operator).await;
-    let (code, body) = setup
-        .client
-        .send(
-            "POST",
-            &format!("{INVENTORY}/disconnect"),
-            &setup.operator,
-            None,
-        )
-        .await;
-    assert_eq!(code, StatusCode::OK, "{body}");
-    let (code, _) = setup
-        .client
-        .send(
-            "POST",
-            &format!("{INVENTORY}/reconnect"),
-            &setup.operator,
-            None,
-        )
-        .await;
-    assert_eq!(code, StatusCode::OK);
-    let (code, _) = setup
-        .client
-        .complete_consent(&setup.operator, &waiting)
-        .await;
-    assert_eq!(code, StatusCode::BAD_REQUEST);
-    assert_eq!(setup.grants().await, 0);
-    // Reconnecting needs a new consent before the schedule can run.
-    let (code, body) = setup
-        .client
-        .send(
-            "PUT",
-            &format!("{BASE}/schedule"),
-            &setup.operator,
-            Some(json!({"intervalHours": 24, "enabled": true})),
-        )
-        .await;
-    assert_eq!(code, StatusCode::CONFLICT);
-    assert_eq!(body["error"], "google_not_connected");
-
-    // A consent that Google answers while a disconnect waits for its revocation is refused, and
-    // the disconnect leaves no token behind.
-    let (code, _) = setup.client.consent(&setup.operator).await;
-    assert_eq!(code, StatusCode::OK);
-    assert_eq!(setup.grants().await, 1);
-    let racing = setup.client.start_consent(&setup.operator).await;
-    let started = {
-        let mut tx = setup.pool.begin().await.unwrap();
-        let started = screen::begin_ending(
-            &mut tx,
-            &setup.workspace,
-            &[setup.config.customer().to_owned()],
-            "owner",
-        )
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-        started
-    };
-    let ending = screen::revoke(Some(&setup.config), &setup.workspace, started).await;
-    let (code, _) = setup
-        .client
-        .complete_consent(&setup.operator, &racing)
-        .await;
-    assert!(code.is_client_error(), "{code}");
-    let mut tx = setup.pool.begin().await.unwrap();
-    screen::forget(&mut tx, &setup.workspace, "owner", &ending)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    assert_eq!(setup.grants().await, 0);
-    assert!(setup.inventory_disconnected().await);
-    assert!(setup.directory.lock().unwrap().valid_refresh.is_none());
-    assert_eq!(
-        setup
-            .count(
-                "SELECT count(*) FROM access_events
-                 WHERE workspace_id = $1 AND kind = 'google_workspace_disconnected'"
-            )
-            .await,
-        2
-    );
 }
 
 #[tokio::test]

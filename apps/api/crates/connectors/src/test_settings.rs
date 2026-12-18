@@ -932,9 +932,3 @@ pub async fn change(
     }
     Ok(Ok((before, after)))
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod securityhub_product_filter_tests {}

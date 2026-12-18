@@ -1787,6 +1787,3 @@ pub async fn snapshot(
         log_buckets,
     }
 }
-
-#[cfg(test)]
-mod tests {}

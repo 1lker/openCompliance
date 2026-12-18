@@ -367,6 +367,3 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
         verdicts,
     )
 }
-
-#[cfg(test)]
-mod tests {}

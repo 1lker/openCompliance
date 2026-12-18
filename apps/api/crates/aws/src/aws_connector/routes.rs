@@ -1134,6 +1134,3 @@ pub async fn configure_schedule(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
-
-#[cfg(test)]
-mod tests {}

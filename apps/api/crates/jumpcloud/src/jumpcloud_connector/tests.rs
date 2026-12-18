@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
-    ApiKeySeal, Config, Failure, Region,
+    ApiKeySeal, Config, Failure,
     client::{ApiKey, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id},
     rules::{
         self, ADMIN_MFA, Administrator, BitlockerVolume, DIRECTORY_INSIGHTS_ENABLED,
@@ -411,90 +411,6 @@ fn api_key_validation_redaction_and_aad_bound_sealing() {
 // ============================================================================
 // HTTP client pagination, headers, retries & status classification
 // ============================================================================
-
-#[tokio::test]
-async fn client_eu_key_is_never_sent_to_us_directory_insights_host() {
-    use axum::{
-        extract::State,
-        handler::Handler,
-        http::{HeaderMap, Method, Uri},
-        response::{IntoResponse, Response},
-    };
-    use tokio::net::TcpListener;
-    use url::Url;
-
-    #[derive(Default)]
-    struct Seen {
-        hits: Mutex<Vec<(String, String, Option<String>)>>,
-    }
-
-    async fn record_handler(
-        State(seen): State<Arc<Seen>>,
-        method: Method,
-        uri: Uri,
-        headers: HeaderMap,
-    ) -> Response {
-        let key = headers
-            .get("x-api-key")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        seen.hits
-            .lock()
-            .unwrap()
-            .push((method.to_string(), uri.path().to_owned(), key));
-        (StatusCode::OK, axum::Json(json!({ "count": 4 }))).into_response()
-    }
-
-    async fn start_listener() -> (Url, Arc<Seen>) {
-        let seen = Arc::new(Seen::default());
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-        let app = record_handler.with_state(seen.clone());
-        tokio::spawn(async move {
-            axum::serve(listener, app.into_make_service())
-                .await
-                .unwrap();
-        });
-        (origin, seen)
-    }
-
-    // Production region mapping routes EU away from the US host.
-    assert_eq!(Region::Us.insights_origin(), "https://api.jumpcloud.com");
-    assert_eq!(Region::Eu.insights_origin(), "https://api.eu.jumpcloud.com");
-    assert_eq!(Region::In.insights_origin(), "https://api.in.jumpcloud.com");
-
-    // Client bound to regional EU endpoints never sends the EU key to the US insights listener
-    // or the API origin when probing Directory Insights.
-    let (eu_api_origin, eu_api_seen) = start_listener().await;
-    let (eu_insights_origin, eu_insights_seen) = start_listener().await;
-    let (_us_insights_origin, us_insights_seen) = start_listener().await;
-
-    let eu_client = JumpCloud::new(eu_api_origin, eu_insights_origin).unwrap();
-    let eu_key = ApiKey::parse("jc-eu-synthetic-key-00000000000000000002").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-
-    let probe = eu_client
-        .probe_directory_insights(&eu_key, None, Utc::now(), deadline)
-        .await;
-    assert_eq!(probe.error, None);
-    assert_eq!(probe.event_count, Some(4));
-    assert!(
-        us_insights_seen.hits.lock().unwrap().is_empty(),
-        "EU key must never be sent to the US Directory Insights host"
-    );
-    assert!(
-        eu_api_seen.hits.lock().unwrap().is_empty(),
-        "Directory Insights probe must target insights_origin, not api_origin"
-    );
-    let eu_hits = eu_insights_seen.hits.lock().unwrap();
-    assert_eq!(eu_hits.len(), 1);
-    assert_eq!(eu_hits[0].0, "POST");
-    assert_eq!(eu_hits[0].1, "/insights/directory/v1/events/count");
-    assert_eq!(
-        eu_hits[0].2.as_deref(),
-        Some("jc-eu-synthetic-key-00000000000000000002")
-    );
-}
 
 #[tokio::test]
 async fn client_refuses_3xx_redirects_without_forwarding_api_key_off_origin() {

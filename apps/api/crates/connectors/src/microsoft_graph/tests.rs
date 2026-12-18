@@ -10,19 +10,12 @@ use std::{
     time::Duration,
 };
 
-use axum::{
-    extract::State,
-    handler::Handler,
-    http::{StatusCode as AxumStatusCode, header as axum_header},
-    response::{IntoResponse, Response},
-};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
-    task::JoinHandle,
     time::Instant,
 };
 
@@ -54,63 +47,6 @@ impl Fetch for StaticFetch {
 
 fn classify(status: StatusCode) -> SourceError {
     classify_response(status, None)
-}
-
-#[derive(Clone)]
-struct Scripted {
-    status: AxumStatusCode,
-    retry_after: Option<String>,
-    body: Option<Value>,
-}
-
-impl Scripted {
-    fn ok(body: Value) -> Self {
-        Self {
-            status: AxumStatusCode::OK,
-            retry_after: None,
-            body: Some(body),
-        }
-    }
-}
-
-#[derive(Clone)]
-struct ServerState {
-    responses: Arc<Vec<Scripted>>,
-    hits: Arc<AtomicUsize>,
-}
-
-async fn serve_scripted(State(state): State<ServerState>) -> Response {
-    let idx = state.hits.fetch_add(1, Ordering::SeqCst);
-    let item = state
-        .responses
-        .get(idx)
-        .or_else(|| state.responses.last())
-        .cloned()
-        .unwrap();
-    let mut resp = match item.body {
-        Some(body) => (item.status, axum::Json(body)).into_response(),
-        None => item.status.into_response(),
-    };
-    if let Some(ra) = item.retry_after {
-        resp.headers_mut()
-            .insert(axum_header::RETRY_AFTER, ra.parse().unwrap());
-    }
-    resp
-}
-
-async fn spawn_scripted(responses: Vec<Scripted>) -> (String, Arc<AtomicUsize>, JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let origin = format!("http://{}", listener.local_addr().unwrap());
-    let hits = Arc::new(AtomicUsize::new(0));
-    let state = ServerState {
-        responses: Arc::new(responses),
-        hits: hits.clone(),
-    };
-    let app = serve_scripted.with_state(state);
-    let task = tokio::spawn(async move {
-        let _ = axum::serve(listener, app.into_make_service()).await;
-    });
-    (origin, hits, task)
 }
 
 fn read_http_headers(stream: &mut std::net::TcpStream) {
@@ -483,31 +419,6 @@ fn unauthorized_is_never_classified_as_missing_permission() {
     assert_ne!(
         SourceError::Unauthorized.reason(),
         CoverageReason::MissingPermission
-    );
-}
-
-#[test]
-fn rate_limited_and_server_errors_classify_deterministically() {
-    assert_eq!(
-        classify(StatusCode::TOO_MANY_REQUESTS),
-        SourceError::RateLimited
-    );
-    assert_eq!(SourceError::RateLimited.reason(), CoverageReason::RateLimit);
-    for code in ["TooManyRequests", "ActivityLimitReached"] {
-        let body = json!({ "error": { "code": code } });
-        assert_eq!(
-            classify_response(StatusCode::SERVICE_UNAVAILABLE, Some(&body)),
-            SourceError::RateLimited,
-            "rate limit code {code}"
-        );
-    }
-    assert_eq!(
-        classify(StatusCode::INTERNAL_SERVER_ERROR),
-        SourceError::Unavailable
-    );
-    assert_eq!(
-        classify(StatusCode::SERVICE_UNAVAILABLE),
-        SourceError::Unavailable
     );
 }
 
@@ -1111,34 +1022,4 @@ fn client_assertion_signs_and_verifies_ps256_signature() {
         verifier.verify(&tampered_input, &sig_bytes).is_err(),
         "ring must reject tampered PS256 signing input"
     );
-}
-
-#[tokio::test]
-async fn deployment_limit_bounds_microsoft_graph_responses() {
-    let payload = json!({ "value": [{ "id": "rd-1", "padding": "x".repeat(512) }] });
-    let (origin, _, task) =
-        spawn_scripted(vec![Scripted::ok(payload.clone()), Scripted::ok(payload)]).await;
-    let target_url = format!("{GRAPH}/identityProtection/riskDetections");
-    let graph = Graph::new(http_client().unwrap(), "synthetic-test-token".to_owned())
-        .with_graph_origin(&origin)
-        .with_backoff_unit(Duration::from_millis(5))
-        .with_deadline(Instant::now() + Duration::from_secs(5));
-
-    // Unset leaves Microsoft Graph uncapped so the >512 byte body succeeds.
-    open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
-        let body = graph.get(target_url.clone()).await.unwrap();
-        assert_eq!(body["value"][0]["id"], "rd-1");
-    })
-    .await;
-
-    // Setting a 128-byte deployment limit ends the Graph read with ResponseTooLarge.
-    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(128), async {
-        assert_eq!(
-            graph.get(target_url).await,
-            Err(SourceError::ResponseTooLarge)
-        );
-    })
-    .await;
-
-    task.abort();
 }

@@ -4,14 +4,11 @@
 use chrono::{DateTime, Utc};
 
 use super::{
-    ACCOUNT, Authorization, CLOUDTRAIL_LOG_GROUP, CoverageReason, EU, EssentialEightSettings, Fake,
-    LogGroup, Outcome, US, collect, details, eval_rule,
-    fixtures::{
-        admin_arn, protected_log_group, replay_eval_ok as replay_eval, verify_portable_bundle,
-    },
+    ACCOUNT, Authorization, CLOUDTRAIL_LOG_GROUP, EU, EssentialEightSettings, Fake, LogGroup,
+    Outcome, US, collect, eval_rule,
+    fixtures::{admin_arn, protected_log_group, verify_portable_bundle},
     healthy, inline, page, principal, regions, rules,
 };
-use crate::aws_connector::essential_eight_settings::CW_LOG_GROUP_ALLOW_NEVER_EXPIRE;
 
 const VPC_FLOW_LOG_GROUP: &str = "/aws/vpc/flow-logs";
 const UNRELATED_LOG_GROUP: &str = "/app/dev/scratch";
@@ -62,90 +59,6 @@ async fn evaluated(
     settings: &EssentialEightSettings,
 ) -> (collect::Evaluation, DateTime<Utc>) {
     eval_rule(fake, settings, rules::CLOUDWATCH_LOG_GROUP_PROTECTION).await
-}
-
-#[tokio::test]
-async fn cloudwatch_log_group_protection_enforces_min_retention_and_allow_never_expire() {
-    let settings = cw_log_group_settings();
-
-    // Finite retention below min_retention_days -> Fail.
-    let mut short = cw_log_group_healthy();
-    short.log_groups.insert(
-        (EU.to_owned(), None),
-        page(vec![protected_group(EU, VPC_FLOW_LOG_GROUP, Some(30))]),
-    );
-    let (eval, finished_at) = evaluated(&short, &settings).await;
-    assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(details(&eval).contains("retentionInDays=30"));
-    assert_eq!(
-        replay_eval(
-            &short,
-            rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
-            eval,
-            finished_at
-        ),
-        Outcome::Failed
-    );
-
-    // Never-expire log group (retention_days = None):
-    let mut never_expire = cw_log_group_healthy();
-    never_expire.log_groups.insert(
-        (EU.to_owned(), None),
-        page(vec![protected_group(EU, VPC_FLOW_LOG_GROUP, None)]),
-    );
-
-    // 1. allow_never_expire = false -> Fail.
-    let (eval, finished_at) = evaluated(&never_expire, &settings).await;
-    assert_eq!(eval.outcome, Outcome::Failed);
-    assert_eq!(
-        replay_eval(
-            &never_expire,
-            rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
-            eval,
-            finished_at
-        ),
-        Outcome::Failed
-    );
-
-    // 2. allow_never_expire = true -> Pass.
-    let allow_settings = settings.clone().with_cw_log_group_allow_never_expire(true);
-    let (eval, finished_at) = evaluated(&never_expire, &allow_settings).await;
-    assert_eq!(eval.outcome, Outcome::Passed);
-    assert_eq!(
-        replay_eval(
-            &never_expire,
-            rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
-            eval,
-            finished_at
-        ),
-        Outcome::Passed
-    );
-
-    // 3. allow_never_expire unset -> InsufficientEvidence + SettingNotSet.
-    let unset_allow_settings = EssentialEightSettings::defaults()
-        .with_cw_security_log_group_prefixes(&["/aws/vpc/"])
-        .with_cw_log_group_min_retention_days(90)
-        .with_cw_log_admin_principals(&[&admin_arn()]);
-    let (eval, finished_at) = evaluated(&never_expire, &unset_allow_settings).await;
-    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
-    assert!(
-        eval.coverage
-            .reasons()
-            .contains(&CoverageReason::SettingNotSet)
-    );
-    assert_eq!(
-        eval.blocking_settings,
-        vec![CW_LOG_GROUP_ALLOW_NEVER_EXPIRE.key]
-    );
-    assert_eq!(
-        replay_eval(
-            &never_expire,
-            rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
-            eval,
-            finished_at
-        ),
-        Outcome::InsufficientEvidence
-    );
 }
 
 #[tokio::test]

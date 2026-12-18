@@ -91,6 +91,3 @@ pub(crate) fn format_duration_secs(secs: u64) -> String {
     }
     parts.join(" ")
 }
-
-#[cfg(test)]
-mod tests {}

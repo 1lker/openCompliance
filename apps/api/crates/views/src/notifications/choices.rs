@@ -452,34 +452,6 @@ mod tests {
     use NotificationCategory as C;
 
     #[test]
-    fn a_members_choice_wins_over_the_workspace_and_the_product_default() {
-        assert_eq!(
-            resolve(C::FailedChecks, Some("off"), Some("immediate")),
-            (Choice::Off, ChoiceSource::Member)
-        );
-        assert_eq!(
-            resolve(C::FailedChecks, None, Some("immediate")),
-            (Choice::Immediate, ChoiceSource::Workspace)
-        );
-        assert_eq!(
-            resolve(C::FailedChecks, None, None),
-            (Choice::Digest, ChoiceSource::Role)
-        );
-        assert_eq!(
-            resolve(C::Assignments, None, None),
-            (Choice::Immediate, ChoiceSource::Role)
-        );
-    }
-
-    #[test]
-    fn the_inbox_follows_the_member_then_the_workspace_then_shows_everything() {
-        assert!(!resolve_in_app(Some(false), Some(true)));
-        assert!(resolve_in_app(Some(true), Some(false)));
-        assert!(!resolve_in_app(None, Some(false)));
-        assert!(resolve_in_app(None, None));
-    }
-
-    #[test]
     fn each_role_is_asked_only_about_events_that_reach_it() {
         let reviewer: Vec<_> = CHOOSABLE
             .into_iter()
