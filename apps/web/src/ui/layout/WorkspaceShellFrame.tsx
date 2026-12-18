@@ -331,7 +331,7 @@ export function WorkspaceShellFrame({
             )}
           </nav>
           {/* The page's own breadcrumb trail (`TopBarTrail`): it follows the workspace's name in place of the section's. */}
-          <div ref={setTrailSlot} className="oc-inset-trail" />
+          <div ref={setTrailSlot} className="oc-inset-trail" data-oc-nav="top" />
         </header>
         <div className="oc-inset-body">
           <TopBarBackSlotContext value={backSlot}>

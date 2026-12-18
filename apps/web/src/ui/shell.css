@@ -232,6 +232,10 @@ dialog.oc-command-menu {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+
+  .oc-inset-back .oc-arrival-back a {
+    justify-content: center;
+  }
 }
 
 .oc-inset-back::after {
@@ -282,7 +286,7 @@ a.oc-inset-crumb:hover {
 a.oc-inset-crumb-root:focus-visible,
 a.oc-inset-crumb:focus-visible {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 /* One "›" between every step of the row, the section's name and the page's trail alike. */

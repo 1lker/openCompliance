@@ -3,7 +3,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
 import "../ui.css";
-import type { BreadcrumbSegment } from "./PageHostContext";
+import { usePageHostContext, type BreadcrumbSegment } from "./PageHostContext";
 
 export type WayfindingBreadcrumbsProps = {
   /** Accessible name for the `<Breadcrumbs>` landmark when not supplied by `screenBreadcrumbs`. */
@@ -124,7 +124,8 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
  */
 export function WayfindingBreadcrumbs(props: WayfindingBreadcrumbsProps): ReactNode {
   const { t } = useTranslation("shell-home");
-  return buildTrail(props, props.label ?? t("shell.location")).node;
+  const areaHrefs = usePageHostContext()?.areaHrefs;
+  return buildTrail(props, props.label ?? t("shell.location"), areaHrefs).node;
 }
 
 export type TrailParent = { label: string; href: string };
@@ -143,7 +144,10 @@ const NO_TRAIL: { node: ReactNode; parent?: TrailParent } = { node: null };
 function buildTrail(
   { areaBreadcrumbs, screenBreadcrumbs, hasAreaTabs = false, title }: WayfindingBreadcrumbsProps,
   label: string,
+  areaHrefs?: Readonly<Record<string, string>>,
 ): { node: ReactNode; parent?: TrailParent } {
+  // An area's name (an ancestor with no page of its own) leads to the area's first page.
+  const areaHrefOf = (text: string): string | undefined => areaHrefs?.[normalizeLabel(text)];
   if (isValidElement<BreadcrumbsElementProps>(screenBreadcrumbs) && screenBreadcrumbs.type === Breadcrumbs) {
     const screenItems = flattenBreadcrumbChildren(screenBreadcrumbs.props.children);
     const firstItem = screenItems[0];
@@ -181,14 +185,13 @@ function buildTrail(
     const ancestors = trimTitleRepeats(trail, title, extractPlainText, isNavigableItem);
     if (!ancestors.some(isNavigableItem)) return NO_TRAIL;
 
-    const normalizedItems = ancestors.map((item, index) => {
+    const normalizedItems = ancestors.map((item) => {
       if (!isValidElement<BreadcrumbItemElementProps>(item) || item.type !== BreadcrumbItem) {
         return item;
       }
       const { children } = item.props;
       if (isNavigableItem(item)) return cloneElement(item, { isCurrent: false }, children);
-      // An area's name (always one of the leading segments) leads to the area's first page.
-      const areaHref = prefixSegments[index]?.areaHref;
+      const areaHref = areaHrefOf(extractPlainText(item));
       return areaHref
         ? cloneElement(item, { isCurrent: false, href: areaHref }, children)
         : cloneElement(item, { isCurrent: false }, unlinkedLabel(children));
@@ -241,7 +244,7 @@ function buildTrail(
     node: (
       <Breadcrumbs label={label} className={WAYFINDING_CLASS}>
         {ancestors.map((segment, index) => {
-          const href = segment.href ?? segment.areaHref;
+          const href = segment.href ?? areaHrefOf(segment.label);
           return (
             <BreadcrumbItem key={`${index}-${segment.label}`} href={href} isCurrent={false}>
               {href ? segment.label : unlinkedLabel(segment.label)}

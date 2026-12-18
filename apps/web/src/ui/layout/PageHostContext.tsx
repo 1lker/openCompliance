@@ -5,12 +5,6 @@ import type { PageType } from "./Page";
 export type BreadcrumbSegment = {
   label: string;
   href?: string;
-  /**
-   * Where an area's name leads when the area has no page of its own (its first page in the sidebar). The crumb is
-   * drawn as a link to it, but the area still counts as an ancestor without a page when the trail decides whether it
-   * has anything to show.
-   */
-  areaHref?: string;
 };
 
 export type ArrivalBackLinkData = {
@@ -32,6 +26,11 @@ export type PageHostOverrides = {
   fallbackMark?: MarkRef;
   /** Area-down breadcrumb prefix segments (e.g. `[{ label: "Program" }, { label: "Controls", href: "/controls" }]`). */
   areaBreadcrumbs?: readonly BreadcrumbSegment[];
+  /**
+   * Where an area's name in a trail leads: the area's first page in the sidebar, by the area's name in lower case. The
+   * workspace shell supplies it; an area without a page of its own is drawn as a link to it.
+   */
+  areaHrefs?: Readonly<Record<string, string>>;
   /** Area-level tab bar (Connectors, Privacy, Audits, Framework tabs) rendered in `LayoutHeader`. */
   areaTabs?: ReactNode;
   /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
@@ -63,6 +62,7 @@ export function PageHostProvider({
   mark,
   fallbackMark,
   areaBreadcrumbs,
+  areaHrefs,
   areaTabs,
   isNarrowPane,
   arrivalBack,
@@ -79,6 +79,7 @@ export function PageHostProvider({
       mark: mark !== undefined ? mark : parent?.mark,
       fallbackMark: fallbackMark !== undefined ? fallbackMark : parent?.fallbackMark,
       areaBreadcrumbs: areaBreadcrumbs !== undefined ? areaBreadcrumbs : parent?.areaBreadcrumbs,
+      areaHrefs: areaHrefs !== undefined ? areaHrefs : parent?.areaHrefs,
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
@@ -92,6 +93,7 @@ export function PageHostProvider({
       mark,
       fallbackMark,
       areaBreadcrumbs,
+      areaHrefs,
       areaTabs,
       isNarrowPane,
       arrivalBack,
