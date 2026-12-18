@@ -2636,9 +2636,9 @@
   "testSelection": {
     "title": "Welke tests tellen",
     "workspace": "Alle connectors",
-    "needed": "Alleen wat mijn frameworks nodig hebben",
+    "needed": "Nodig voor mijn frameworks",
     "every": "Alle tests",
-    "followWorkspace": "Zoals alle connectors ({{choice}})",
+    "followWorkspace": "Zoals alle connectors",
     "saved": "Opgeslagen welke tests tellen",
     "failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
     "loading": "Laden welke tests tellen",

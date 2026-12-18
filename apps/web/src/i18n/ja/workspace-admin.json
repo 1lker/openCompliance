@@ -2636,9 +2636,9 @@
   "testSelection": {
     "title": "カウントするテスト",
     "workspace": "すべてのコネクタ",
-    "needed": "有効なフレームワークに必要なもののみ",
+    "needed": "フレームワークに必要なもの",
     "every": "すべてのテスト",
-    "followWorkspace": "すべてのコネクタと同じ（{{choice}}）",
+    "followWorkspace": "すべてのコネクタと同じ",
     "saved": "カウントするテストを保存しました",
     "failed": "変更を保存できませんでした。もう一度お試しください。",
     "loading": "カウントするテストを読み込み中",

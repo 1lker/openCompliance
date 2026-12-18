@@ -2821,9 +2821,9 @@
   "testSelection": {
     "title": "Which tests count",
     "workspace": "All connectors",
-    "needed": "Only what my frameworks need",
+    "needed": "Needed by my frameworks",
     "every": "Every test",
-    "followWorkspace": "Same as all connectors ({{choice}})",
+    "followWorkspace": "Same as all connectors",
     "saved": "Saved which tests count",
     "failed": "Could not save the change. Try again.",
     "loading": "Loading which tests count",

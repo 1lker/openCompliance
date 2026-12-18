@@ -2701,9 +2701,9 @@
   "testSelection": {
     "title": "Tests pris en compte",
     "workspace": "Tous les connecteurs",
-    "needed": "Seulement ce que mes référentiels exigent",
+    "needed": "Exigés par mes référentiels",
     "every": "Tous les tests",
-    "followWorkspace": "Comme tous les connecteurs ({{choice}})",
+    "followWorkspace": "Comme tous les connecteurs",
     "saved": "Tests pris en compte enregistrés",
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
     "loading": "Chargement des tests pris en compte",

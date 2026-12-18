@@ -2636,9 +2636,9 @@
   "testSelection": {
     "title": "Welche Tests zählen",
     "workspace": "Alle Connectors",
-    "needed": "Nur was meine Frameworks brauchen",
+    "needed": "Von meinen Frameworks benötigt",
     "every": "Alle Tests",
-    "followWorkspace": "Wie alle Connectors ({{choice}})",
+    "followWorkspace": "Wie alle Connectors",
     "saved": "Gespeichert, welche Tests zählen",
     "failed": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
     "loading": "Lädt, welche Tests zählen",

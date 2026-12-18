@@ -92,7 +92,7 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
                 presentation="adaptive"
                 value={pending?.provider === provider ? pending.mode ?? WORKSPACE : mode ?? WORKSPACE}
                 options={[
-                  { value: WORKSPACE, label: t("testSelection.followWorkspace", { choice: modeLabel(selection.mode) }) },
+                  { value: WORKSPACE, label: t("testSelection.followWorkspace") },
                   ...options,
                 ]}
                 isLoading={save.isPending && pending?.provider === provider}

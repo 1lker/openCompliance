@@ -2701,9 +2701,9 @@
   "testSelection": {
     "title": "Quais testes contam",
     "workspace": "Todos os conectores",
-    "needed": "Só o que meus frameworks exigem",
+    "needed": "Exigidos pelos meus frameworks",
     "every": "Todos os testes",
-    "followWorkspace": "Igual a todos os conectores ({{choice}})",
+    "followWorkspace": "Igual a todos os conectores",
     "saved": "Quais testes contam foi salvo",
     "failed": "Não foi possível salvar a alteração. Tente de novo.",
     "loading": "Carregando quais testes contam",

@@ -2821,9 +2821,9 @@
   "testSelection": {
     "title": "Hangi testler sayılır",
     "workspace": "Tüm connector'lar",
-    "needed": "Sadece framework'lerimin gerektirdikleri",
+    "needed": "Framework'lerimin istedikleri",
     "every": "Tüm testler",
-    "followWorkspace": "Tüm connector'larla aynı ({{choice}})",
+    "followWorkspace": "Tüm connector'larla aynı",
     "saved": "Hangi testlerin sayılacağı kaydedildi",
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "loading": "Hangi testlerin sayılacağı yükleniyor",

@@ -2701,9 +2701,9 @@
   "testSelection": {
     "title": "Qué pruebas cuentan",
     "workspace": "Todos los conectores",
-    "needed": "Solo lo que necesitan mis marcos",
+    "needed": "Lo que piden mis marcos",
     "every": "Todas las pruebas",
-    "followWorkspace": "Igual que todos los conectores ({{choice}})",
+    "followWorkspace": "Igual que todos",
     "saved": "Se guardó qué pruebas cuentan",
     "failed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
     "loading": "Cargando qué pruebas cuentan",
