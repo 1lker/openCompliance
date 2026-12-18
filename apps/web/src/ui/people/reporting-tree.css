@@ -1,0 +1,271 @@
+.org-chart {
+  container-type: inline-size;
+  --org-line: var(--oc-gray-8);
+  --org-gap: var(--spacing-5);
+  --org-indent: var(--spacing-6);
+  --org-tint: var(--oc-green-3);
+  --org-stroke: var(--oc-green-7);
+  --org-ink: var(--oc-green-11);
+}
+
+.org-controls, .org-zoom, .org-fold {
+  display: flex;
+  align-items: center;
+}
+
+.org-controls {
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  margin-block-end: var(--spacing-3);
+}
+
+.org-filters { flex: 1 1 30rem; min-inline-size: 0; }
+
+.org-zoom {
+  margin-inline-start: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-1);
+}
+
+.org-zoom output {
+  min-inline-size: 4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.org-zoom svg, .org-fold svg { width: 1rem; height: 1rem; }
+
+.org-canvas {
+  display: flex;
+  overflow: auto;
+  height: clamp(31rem, calc(100dvh - 27rem), 46rem);
+  background: var(--color-background-body);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  cursor: grab;
+}
+
+.org-canvas:active { cursor: grabbing; }
+
+.org-tree {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-6);
+  flex: none;
+  inline-size: max-content;
+  padding: var(--spacing-5);
+  margin: auto;
+}
+
+.org-branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.org-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--spacing-1);
+  width: 100%;
+  min-height: 5rem;
+  padding: var(--spacing-3);
+  padding-inline-end: 2.75rem;
+  background: var(--color-background-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  overflow-wrap: anywhere;
+  cursor: auto;
+}
+
+.org-card a { max-inline-size: 100%; }
+.org-card .oc-person-text { font-weight: var(--font-weight-semibold); }
+.org-card[data-match=true] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.org-role { color: var(--color-text-secondary); font-size: var(--oc-text-meta-size); }
+.org-department {
+  color: var(--org-ink);
+  font-size: var(--text-supporting-size);
+  max-inline-size: 100%;
+}
+
+.org-menu { position: absolute; inset-block-start: var(--spacing-1); inset-inline-end: var(--spacing-1); }
+.org-fold {
+  position: absolute;
+  inset-block-end: calc(-1 * var(--spacing-4));
+  inset-inline-start: var(--org-indent);
+  transform: translateX(-50%);
+  z-index: 1;
+  cursor: pointer;
+  justify-content: center;
+  gap: var(--spacing-1);
+  min-width: 2.75rem;
+  min-height: 2rem;
+  border: var(--border-width) solid var(--org-stroke);
+  border-radius: var(--radius-full);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-size: var(--text-supporting-size);
+}
+.org-fold:hover { background: var(--org-tint); }
+.org-fold:focus-visible, .org-canvas:focus-visible { outline: 2px solid var(--focus-outline-color); }
+
+.org-branch[data-level="0"] > .org-card {
+  width: 17rem;
+  border-color: var(--org-line);
+}
+
+.org-branch[data-level="0"] > .org-card .org-fold { inset-inline-start: 50%; }
+.org-branch[data-level="1"] {
+  width: 19rem;
+  margin-inline: var(--spacing-2);
+  padding: var(--spacing-4);
+  box-sizing: border-box;
+  border-radius: var(--radius-container);
+  background: var(--org-tint);
+}
+
+.org-branch[data-level="1"]:nth-child(3n+1) {
+  --org-tint: var(--oc-gray-3);
+  --org-stroke: var(--oc-gray-7);
+  --org-ink: var(--oc-gray-11);
+}
+
+.org-branch[data-level="1"]:nth-child(3n) {
+  --org-tint: var(--oc-blue-3);
+  --org-stroke: var(--oc-blue-7);
+  --org-ink: var(--oc-blue-11);
+}
+
+.org-branch[data-level="1"] > .org-card {
+  min-height: 6rem;
+  padding-block-end: var(--spacing-5);
+  border-color: var(--org-stroke);
+}
+
+.org-branch[data-level="1"] > .org-card .org-department { order: -1; }
+
+/* The first fork spans the centres of the outermost columns. */
+.org-children { position: relative; display: flex; width: 100%; flex-direction: column; }
+.org-branch[data-level="0"] > .org-children {
+  flex-direction: row;
+  align-items: flex-start;
+  padding-top: calc(2 * var(--org-gap));
+}
+
+.org-branch[data-level="0"] > .org-children::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: var(--org-gap);
+  border-left: var(--border-width) solid var(--org-line);
+}
+
+.org-branch[data-level="1"]::before, .org-branch[data-level="1"]::after {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--org-gap));
+  left: 50%;
+  width: calc(50% + var(--spacing-2));
+  height: var(--org-gap);
+  border-top: var(--border-width) solid var(--org-line);
+}
+
+.org-branch[data-level="1"]::before { left: calc(-1 * var(--spacing-2)); }
+.org-branch[data-level="1"]::after { border-left: var(--border-width) solid var(--org-line); }
+.org-branch[data-level="1"]:first-child::before { display: none; }
+.org-branch[data-level="1"]:last-child::after { border-top: none; }
+
+/* Below each lead the vertical guide ends at the last report. Cap the indent so
+   long reporting chains leave enough room for names and the keyboard actions. */
+.org-children .org-children > .org-branch {
+  padding-block-start: var(--org-gap);
+  padding-inline-start: calc(var(--org-indent) + var(--spacing-4));
+}
+.org-children .org-children > .org-branch::before,
+.org-children .org-children > .org-branch:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--org-indent);
+  border-inline-start: var(--border-width) solid var(--org-stroke);
+  pointer-events: none;
+}
+.org-children .org-children > .org-branch::before {
+  height: calc(var(--org-gap) + 2.5rem);
+  width: var(--spacing-4);
+  border-block-end: var(--border-width) solid var(--org-stroke);
+  border-end-start-radius: var(--radius-element);
+}
+.org-children .org-children > .org-branch::after { height: 100%; }
+.org-children .org-children .org-children > .org-branch { --org-indent: var(--spacing-2); }
+.org-children .org-children .org-children .org-children > .org-branch {
+  padding-inline-start: 0;
+}
+.org-children .org-children .org-children .org-children > .org-branch::after { display: none; }
+
+.org-unassigned {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  margin-top: var(--spacing-4);
+  background: var(--color-background-body);
+  border: var(--border-width) dashed var(--color-border-emphasized);
+  border-radius: var(--radius-container);
+}
+.org-unassigned strong { color: var(--color-text-secondary); font-size: var(--text-supporting-size); }
+
+@container (max-width: 40rem) {
+  .org-canvas { display: block; height: auto; }
+  .org-tree { flex-direction: column; inline-size: calc(100cqw - 2px); padding: var(--spacing-3); box-sizing: border-box; }
+  .org-branch[data-level="0"], .org-branch[data-level="0"] > .org-card { width: 100%; }
+  .org-branch[data-level="0"] > .org-children { flex-direction: column; padding-top: 0; }
+  .org-branch[data-level="0"] > .org-children::before { display: none; }
+  .org-branch[data-level="1"] {
+    margin: var(--spacing-4) 0 0 var(--spacing-4);
+    width: calc(100% - var(--spacing-4));
+    padding: var(--spacing-3);
+    --org-indent: var(--spacing-3);
+  }
+  .org-branch[data-level="1"]::before, .org-branch[data-level="1"]:first-child::before {
+    display: block;
+    top: calc(-1 * var(--spacing-4));
+    left: calc(-1 * var(--spacing-2));
+    border: 0;
+    border-left: var(--border-width) solid var(--org-line);
+    border-bottom: var(--border-width) solid var(--org-line);
+    height: calc(var(--spacing-4) + 3rem);
+    width: var(--spacing-2);
+  }
+  .org-branch[data-level="1"]::after {
+    top: 0;
+    left: calc(-1 * var(--spacing-2));
+    height: 100%;
+    width: 0;
+    border-top: none;
+  }
+  .org-branch[data-level="1"]:last-child::after { display: none; }
+  .org-card { min-height: 6rem; padding-inline-end: 3.25rem; }
+  .org-card .org-fold, .org-branch[data-level="0"] > .org-card .org-fold {
+    inset: auto var(--spacing-1) var(--spacing-1) auto;
+    transform: none;
+    min-height: 2.75rem;
+    border: 0;
+    color: var(--org-ink);
+  }
+}

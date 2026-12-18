@@ -738,6 +738,8 @@
   "noActiveFrameworks": "Aucun référentiel actif",
   "loadingFrameworks": "Chargement des référentiels",
   "chooseAnActiveFrameworkText": "Choisir un référentiel actif",
+  "expandAll": "Tout développer",
+  "collapseAll": "Tout réduire",
   "requirements": "Exigences",
   "searchRequirements": "Rechercher des exigences",
   "matchesCodeTitleOrSectionPressEnterTo": "Recherche par code, titre ou section. Appuyez sur Entrée pour lancer la recherche.",

@@ -1,4 +1,9 @@
 {
+  "uploads": "Cuestionarios de seguridad",
+  "uploadsHint": "Permita que los visitantes envíen archivos CSV o XLSX. El equipo recibe cada cuestionario en la bandeja de entrada.",
+  "uploadsAdmin": "Solo los administradores del espacio de trabajo pueden cambiar quién puede enviar cuestionarios.",
+  "uploadsEnabled": "Envío de cuestionarios activado",
+  "uploadsDisabled": "Envío de cuestionarios desactivado",
   "activityPublished": "Novedad publicada en el Centro de confianza",
   "privacyRequests": "Solicitudes de privacidad",
   "privacyDescription": "Permita que los visitantes presenten solicitudes de ejercicio de derechos. Cada solicitud inicia un plazo de respuesta y se asigna a un miembro con acceso a privacidad.",

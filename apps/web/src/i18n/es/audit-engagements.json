@@ -1,4 +1,9 @@
 {
+  "registerRecords": "Obligaciones y sistemas de IA",
+  "pinObligation": "Seleccionar obligaciones",
+  "pinSystem": "Seleccionar sistemas de IA",
+  "pinHelp": "Los revisores solo ven la revisión seleccionada. Los registros vinculados deben compartirse por separado.",
+  "pinnedRevision": "{{title}} · Revisión {{number}}",
   "draft": "Borrador",
   "released": "Publicado",
   "accessScheduled": "Acceso programado",

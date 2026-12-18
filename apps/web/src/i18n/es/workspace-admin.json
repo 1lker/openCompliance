@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Acceso incrustado",
+    "off": "Ningún sitio puede mostrar este espacio de trabajo en un marco.",
+    "enabled": "Solo los sitios de la lista permitida pueden mostrar este espacio de trabajo.",
+    "edit": "Gestionar sitios",
+    "loading": "Cargando los sitios permitidos",
+    "save": "Guardar sitios",
+    "saved": "Sitios permitidos guardados",
+    "failed": "No se pudieron cargar los sitios permitidos.",
+    "saveFailed": "No se pudieron guardar los sitios. Inténtelo de nuevo.",
+    "origins": "Orígenes HTTPS permitidos",
+    "hint": "Introduzca hasta 16 orígenes, uno por línea, como https://portal.example.org. Al quitar un sitio finalizan sus sesiones incrustadas. Deje el campo en blanco para bloquear todos los sitios.",
+    "invalid": "Use solo https:// seguido del host y un puerto opcional. Quite rutas, barras finales y comodines."
+  },
   "cancel": "Cancelar",
   "settings": {
     "drafting": "Redacción con IA",
@@ -1476,6 +1490,12 @@
       "limited": "Leer, comentar y crear tareas",
       "limitedHint": "Comentar registros y asignar nuevas tareas.",
       "records": "Leer y gestionar registros",
+      "extended": "Gestionar registros adicionales",
+      "recordsSummary": "Crear y editar diez tipos de registros.",
+      "extendedSummary": "Incluye datos personales, publicación pública, correo y respuestas a auditores.",
+      "includedRecords": "Registros incluidos",
+      "extendedDetails": "Permisos adicionales",
+      "extendedHint": "Leer y cambiar datos personales, incluidos nombres, correos, direcciones y números de teléfono. Publicar públicamente avisos de cookies y novedades del Centro de confianza. Enviar correos a suscriptores y empleados, asignar acuses de recibo de políticas y formaciones, editar la biblioteca de respuestas, compartir poblaciones de auditoría y responder a los auditores.",
       "recordsHint": "También permite gestionar controles, políticas, riesgos, proveedores, tareas, acciones correctivas, incidentes, solicitudes de evidencia, auditorías y revisiones de accesos. Las aprobaciones y firmas se realizan en la aplicación.",
       "manage": "Gestionar registros",
       "comment": "Comentarios y tareas nuevas"
@@ -2571,5 +2591,29 @@
     "basics": "Datos básicos",
     "ownershipAndSchedule": "Responsabilidad y programación",
     "checks": "Comprobaciones"
+  },
+  "branding": {
+    "title": "Marca del espacio de trabajo",
+    "hint": "Defina el nombre del producto y el color de énfasis de este espacio de trabajo.",
+    "edit": "Editar marca",
+    "save": "Guardar marca",
+    "saved": "Marca del espacio de trabajo guardada",
+    "name": "Nombre del producto",
+    "nameHint": "Deje el campo en blanco para usar el nombre habitual en la barra lateral y en la pestaña del navegador.",
+    "accent": "Color de énfasis",
+    "accentHint": "Cada color tiene tonos claros y oscuros que mantienen el texto legible.",
+    "personal": "Usar la preferencia de cada miembro",
+    "failed": "No se pudo guardar la marca. Inténtelo de nuevo.",
+    "nameError": "Use una sola línea de hasta 64 caracteres.",
+    "contrast": "Elija un color de la lista. El texto de énfasis necesita un contraste mínimo de 4,5 a 1 en los modos claro y oscuro.",
+    "green": "Verde",
+    "indigo": "Índigo",
+    "monochrome": "Monocromo",
+    "blue": "Azul",
+    "teal": "Verde azulado",
+    "cyan": "Cian",
+    "pink": "Rosa",
+    "orange": "Naranja",
+    "amber": "Ámbar"
   }
 }

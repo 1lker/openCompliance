@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText } from "../ui/DateText";
+import { DateText, DaysAgo } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
@@ -242,7 +242,8 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    return item.waitingSince ? { status: <UrgencyText><WorkDate message="checkedOn" value={item.waitingSince} /></UrgencyText> } : {};
+    // The value is a calendar day, so the row counts days ("Today", "2 d ago") and keeps the date as the element's title.
+    return item.waitingSince ? { status: <UrgencyText><DaysAgo value={item.waitingSince} asOf={asOf} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
   if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
@@ -290,6 +291,18 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
   if (name && !machineName.test(name) && !name.startsWith("example:")) return name;
   if (account.targetId.startsWith("example:")) return translate("myWork.checks.example");
   return translate("myWork.checks.ending", { suffix: (name || account.targetId).slice(-4) });
+}
+
+/**
+ * A check's source line as the row shows it. Where the source ends in an ARN after its account, Region and service
+ * ("210987654321 · eu-central-1 · rds · arn:aws:rds:…:db:example-replica"), the row names the resource alone
+ * ("example-replica") and its tooltip keeps the whole line. Any other line is an account's name and stays whole.
+ */
+function resourceName(detail: string): string {
+  const parts = detail.split(" · ");
+  const last = parts.at(-1)!.trim();
+  if (parts.length < 2 || !last.startsWith("arn:")) return detail;
+  return last.split(/[:/]/).filter(Boolean).at(-1) ?? detail;
 }
 
 /** The selection a queue offers a member who may act on many items at once. */
@@ -424,7 +437,8 @@ export function WorkRows({
           metaText.push(ownerFact(item));
         }
         if (detailText) {
-          metaFacts.push(detailText);
+          // A check's source names its resource at the end of a path; the row shows that name and its tooltip the whole path.
+          metaFacts.push(source ? resourceName(detailText) : detailText);
           metaText.push(detailText);
         }
         if (step) {

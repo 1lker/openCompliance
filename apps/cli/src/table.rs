@@ -54,16 +54,21 @@ pub fn list(kind: &str, page: &Value, messages: &Value) -> String {
                 .find(|v| !v.is_null())
                 .unwrap_or(&Value::Null)
         };
-        let owner = first(&["owner", "reviewer"]);
+        let owner = first(&["owner", "reviewer", "assignee", "recordedBy"]);
         rows.push(vec![
             cell(&record["id"]),
-            cell(first(&["title", "name", "systemName"])),
+            cell(first(&["title", "name", "systemName", "prompt"])),
             cell(owner.get("displayName").unwrap_or(owner)),
-            cell(first(&["revision", "currentRevision"])),
+            cell(
+                match first(&["revision", "currentRevision", "controlRevision"]) {
+                    Value::Null => &record["currentVersion"]["version"],
+                    version => version,
+                },
+            ),
             cell(match kind {
                 "risks" => &record["treatment"]["strategy"],
                 "controls" => &record["applicability"],
-                _ => first(&["status", "currentState", "state"]),
+                _ => first(&["status", "currentState", "state", "group", "classification"]),
             }),
         ]);
     }

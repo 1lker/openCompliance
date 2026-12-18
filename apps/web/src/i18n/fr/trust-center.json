@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Intégrer les documents publiés",
+    "hint": "Copiez l’extrait dans votre site web pour afficher les titres et résumés publics.",
+    "code": "Copier le code d’intégration",
+    "json": "Voir le JSON",
+    "copied": "Code d’intégration copié"
+  },
   "link": {
     "subject": "{{title}} : documents demandés",
     "body": "Bonjour {{name}},\n\nVous pouvez consulter les documents demandés ici :\n{{link}}\n",
@@ -397,7 +404,13 @@
     "index": "Indexation par les moteurs de recherche",
     "indexHint": "Autoriser les moteurs de recherche à répertorier la page visible si elle contient des éléments publics.",
     "frameworks": "Afficher les référentiels",
-    "frameworksHint": "Afficher les référentiels actifs et leur statut sur la page publique."
+    "frameworksHint": "Afficher les référentiels actifs et leur statut sur la page publique.",
+    "sections": {
+      "commitments": "Afficher les engagements de sécurité",
+      "faqs": "Afficher les questions et réponses",
+      "links": "Afficher les liens"
+    },
+    "sectionHint": "Désactivez l’option pour retirer cette section de la page publique. Ce que vous avez écrit est conservé."
   },
   "edit": "Modifier",
   "icon": {
@@ -522,5 +535,48 @@
       "in_use": "Actif",
       "ended": "Relation terminée"
     }
-  }
+  },
+  "commitment": {
+    "title": "Engagements de sécurité",
+    "public": "Engagements de sécurité sur la page publique",
+    "add": "Ajouter un engagement",
+    "edit": "Modifier l’engagement",
+    "save": "Enregistrer l’engagement",
+    "name": "Titre",
+    "nameHint": "Une courte affirmation, par exemple « Les données sont chiffrées au repos ».",
+    "description": "Description",
+    "missingName": "Saisissez un titre.",
+    "line": "Le titre doit tenir sur une seule ligne.",
+    "missingDescription": "Saisissez une description.",
+    "editItem": "Modifier {{title}}",
+    "actions": "Actions pour {{title}}",
+    "empty": "Aucun engagement pour le moment. Expliquez en quelques cartes courtes comment vous protégez les données, afin que les visiteurs le lisent avant d’ouvrir un document.",
+    "remove": "Retirer cet engagement ?",
+    "removeHint": "« {{title}} » disparaît de la page publique.",
+    "removeAction": "Retirer l’engagement",
+    "added": "Engagement ajouté",
+    "saved": "Engagement enregistré",
+    "removed": "Engagement retiré",
+    "group": "Groupe",
+    "groupHint": "Les cartes voisines du même groupe partagent un titre sur la page publique, par exemple « Contrôle d’accès ».",
+    "label": "Libellé",
+    "labelHint": "Un ou deux mots au-dessus du titre, par exemple « Chiffrement ».",
+    "icon": "Icône",
+    "oneLine": "Limitez-vous à une seule ligne.",
+    "icons": {
+      "shield": "Bouclier",
+      "lock": "Cadenas",
+      "key": "Clé",
+      "eye": "Œil",
+      "server": "Serveur",
+      "database": "Base de données",
+      "cloud": "Nuage",
+      "code": "Code",
+      "bug": "Bogue",
+      "people": "Personnes",
+      "document": "Document",
+      "monitoring": "Surveillance"
+    }
+  },
+  "cancel": "Annuler"
 }
