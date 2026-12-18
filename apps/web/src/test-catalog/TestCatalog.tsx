@@ -31,6 +31,7 @@ import {
   CountLinks,
   EmptyState as EmptyLine,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   NarrowFilters,
   InlineFacts,
@@ -980,6 +981,18 @@ function CatalogList({
     </>
   );
 
+  // Tests waiting for a source are hidden by the view itself, independently of the filters.
+  const builtInList = (
+    <>
+      {builtInTable}
+      <FilterFooter
+        total={showAll ? entries.length : entries.filter((entry) => !testEntryWaitsForSource(entry, reviewer)).length}
+        matching={filtered.length}
+        onClear={filtered.length || onlyWaitingTests ? clearFilters : undefined}
+      />
+    </>
+  );
+
   const customRulesSection = (
     <CustomRules
       access={access}
@@ -1005,7 +1018,7 @@ function CatalogList({
         <ContentStack>
           {activeTab === "built-in" ? (
             <>
-              {builtInTable}
+              {builtInList}
               <UnknownRules rules={catalog.data.value.unknown} />
             </>
           ) : customRulesSection}
@@ -1021,7 +1034,7 @@ function CatalogList({
                 : t("tests.connectSource")}
             />
           )}
-          {builtInTable}
+          {builtInList}
           {customRulesSection}
           <UnknownRules rules={catalog.data.value.unknown} />
         </>

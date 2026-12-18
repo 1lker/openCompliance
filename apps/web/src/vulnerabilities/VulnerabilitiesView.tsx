@@ -729,6 +729,7 @@ export default function VulnerabilitiesView({
 
   const filterToolbar = stacked ? (
     <FilterBar
+      committedSearch={route.filters.q ?? ""}
       label={t("vulnerabilities.filter")}
       count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
       endContent={sortControl}
@@ -741,7 +742,7 @@ export default function VulnerabilitiesView({
       {clearFiltersButton}
     </FilterBar>
   ) : (
-    <FilterBar label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
+    <FilterBar committedSearch={route.filters.q ?? ""} label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
       {foundDateFields}

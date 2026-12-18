@@ -13,6 +13,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import {
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -345,6 +346,8 @@ export function ProwlerExpectedScopeRegion({
               idKey={(row) => `${row.itemKind}:${row.itemKey}`}
             />
           )}
+          <FilterFooter total={assessments.length} matching={visibleRows.length}
+            onClear={visibleRows.length ? () => { setStateFilter("all"); setKindFilter(null); } : undefined} />
         </ContentStack>
       )}
     </Region>

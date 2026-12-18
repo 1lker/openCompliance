@@ -120,7 +120,7 @@
     flex: none;
   }
 
-  /* Applied filters the row had no room for: one more line under it. The controls give way instead of the end slot
+  /* Applied filters: one more line under it. The controls give way instead of the end slot
    * wrapping, so the row above stays the single line it was. */
   .oc-filter-bar[data-overflow-managed="true"][data-applied-line="true"] {
     flex-wrap: wrap;
@@ -329,7 +329,7 @@
   gap: var(--spacing-1);
 }
 
-/* Applied filters under a narrow register's search (`NarrowFilters`): removable tokens that wrap, never a column. */
+/* Applied filters under the controls: removable tokens that wrap, never a column. */
 .oc-filter-applied {
   display: flex;
   flex-wrap: wrap;
@@ -345,26 +345,47 @@
   }
 }
 
-/*
- * The folded button that names its one filter gives way before it pushes anything off its line: it is never wider
- * than its place in the row, and its text is cut with an ellipsis (the chevron stays).
- */
-:has(> .oc-filter-overflow-trigger[data-named="true"]),
-.oc-filter-overflow-trigger[data-named="true"] {
+.oc-filter-applied .oc-applied-token {
   max-inline-size: 100%;
   min-inline-size: 0;
+  height: var(--spacing-6);
+  border-radius: var(--radius-element);
+  box-shadow: inset 0 0 0 0.5px var(--oc-filter-edge);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
 }
 
-.oc-filter-overflow-trigger[data-named="true"] > span:first-child {
+.oc-applied-parts {
+  display: flex;
+  align-items: center;
   min-inline-size: 0;
+  white-space: nowrap;
 }
 
-.oc-filter-overflow-trigger[data-named="true"] > span:first-child > :first-child {
-  display: block;
-  min-inline-size: 0;
+.oc-applied-parts > * {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-inline: var(--spacing-2);
+  border-inline-end: 0.5px solid var(--oc-filter-edge);
+}
+
+.oc-applied-parts > :first-child {
+  padding-inline-start: 0;
+}
+
+.oc-applied-parts > :nth-child(2) {
+  flex: none;
+  color: var(--color-text-tertiary);
+}
+
+.oc-filter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--spacing-1);
 }
 
 /*
@@ -1624,28 +1645,16 @@ button.oc-list-row-trigger {
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
    * what a 360 px phone needs to show the search's hint whole. */
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger {
     padding-inline: var(--spacing-2);
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) > span:first-child {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger > span:first-child {
     gap: var(--spacing-1);
-  }
-
-  /* A button that names its filter leaves the search its whole line, so the search's hint (`Search incidents`) is
-   * never cut to make room for the name: the button starts the next line, beside the sort. */
-  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex-basis: 100%;
   }
 
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) > * {
     inline-size: 100%;
-  }
-
-  /* The "Filters" button keeps its place beside the search; the applied filters take the line after the row's last
-   * control. Their wrapper takes no box, so both are items of the row. */
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(> .oc-filter-applied) {
-    display: contents;
   }
 
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-applied {
