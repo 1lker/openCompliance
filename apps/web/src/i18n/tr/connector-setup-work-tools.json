@@ -1,1 +1,99 @@
-{}
+{
+  "links": {
+    "atlassianTokens": "Atlassian API belirteçlerini aç",
+    "azureDevOps": "Azure DevOps'u aç",
+    "gitlabTokens": "GitLab.com kişisel erişim belirteçlerini aç",
+    "linearApi": "Linear API ayarlarını aç",
+    "notionIntegrations": "Notion entegrasyonlarını aç",
+    "slackApps": "Slack uygulamalarını aç"
+  },
+  "github": {
+    "owner": "GitHub kuruluşunun sahibi (owner) olmanız ya da kişisel hesabınızı kullanmanız gerekir.",
+    "create": "Bu sayfanın üstündeki “GitHub App oluştur” düğmesine basın. Kuruluşun kullanıcı adını (kişisel hesap için boş) ve içinde şirket adınız geçen bir uygulama adı girin, sonra “GitHub ile devam et”i seçin.",
+    "save": "GitHub'da salt okunur izinleri kontrol edip Create GitHub App'i seçin. Buraya dönünce “Bağlantıya kaydet”i seçin.",
+    "install": "“Uygulamayı yükle”yi seçin, kuruluşunuzu seçin, sonra Only select repositories ile kapsamdaki depoları işaretleyip Install'a basın.",
+    "connect": "Kurulum kimliğini kopyalayın: GitHub'da açılan adresin sonundaki sayı. “GitHub bağlantısını kur”u seçin, yapıştırın ve kaydedin."
+  },
+  "gitlab": {
+    "plan": "GitLab.com'da grup ve proje erişim belirteçleri Premium veya Ultimate ister. GitLab.com Free'de bunun yerine ayrı bir kullanıcının kişisel erişim belirtecini kullanın: onay kuralı kontrolleri o zaman yetersiz kanıt okur.",
+    "openTokens": "Okunacak grubu (veya projeyi) açın, sonra Settings > Access tokens > Add new token. Grubun Owner rolüne (projede Maintainer) sahip olmanız gerekir.",
+    "create": "Adını Open Compliance koyun, bir bitiş tarihi seçin, Maintainer rolünü seçin (Reporter ile korumalı dal kontrolü yetersiz kanıt okur) ve yalnızca read_api'yi işaretleyin: başka kapsamı olan belirteç reddedilir. Belirteci kopyalayın.",
+    "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
+    "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
+  },
+  "bitbucket": {
+    "admin": "Bitbucket'ta çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu rol olmadan iki adımlı doğrulama ve yönetici kontrolleri yetersiz kanıt okur.",
+    "openTokens": "O hesapla giriş yapıp Create API token with scopes'u seçin.",
+    "create": "Ad ve bitiş tarihi verin, Bitbucket'ı seçin ve yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını işaretleyin. Belirteci kopyalayın.",
+    "connect": "“Bitbucket Cloud bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
+    "workspace": "“Çalışma alanını bağla”yı seçin; çalışma alanı kısa adını (bitbucket.org/ sonrası) ve belirtecin sahibi olan Atlassian hesabının e-postasını girin."
+  },
+  "azureDevOps": {
+    "permissions": "Kuruluşunuzda ayrı bir kullanıcı kullanın ve Organization settings > Permissions'ta ona View audit log iznini verin. Advanced Security kullanıyorsanız Project settings > Repositories > Security'de Advanced Security: View alerts iznini de verin.",
+    "auditing": "Denetimi açın: Organization settings > Policies > Log Audit Events (kuruluş Microsoft Entra ID'ye bağlı olmalı). GitHub Advanced Security for Azure DevOps ücretli bir eklentidir: o olmadan ilgili kontroller yetersiz kanıt okur.",
+    "openTokens": "O kullanıcıyla dev.azure.com/<kuruluşunuz> adresine girip User settings > Personal access tokens > New Token'ı açın.",
+    "create": "Organization altında yalnızca kendi kuruluşunuzu seçin. Scopes altında Custom defined'ı seçip yalnızca Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log ve Advanced Security: Read'i işaretleyin. Oluşturup belirteci kopyalayın.",
+    "connect": "“Azure DevOps bağlantısını kur”u seçin, belirteci Kişisel erişim belirteci alanına yapıştırın ve kaydedin.",
+    "organization": "“Azure DevOps bağla”yı bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
+  },
+  "jira": {
+    "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
+    "openTokens": "Değişiklik veya erişim kayıtları olan her projeyi görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token with scopes'u seçin.",
+    "create": "Bitiş tarihi verin, Jira'yı seçin ve yalnızca read:jira-work ile read:jira-user'ı işaretleyin (Jira Service Management için read:servicedesk-request'i de ekleyin). Belirteci kopyalayın.",
+    "plan": "Jira Service Management projeleri onay kayıtlarından kontrol edilir; bunları JSM Premium veya Enterprise'daki Change Management sağlar. Free veya Standard'da bu kayıtlar yetersiz kanıt okuyabilir. Diğer projeler her planda iş akışı durumlarından kontrol edilir.",
+    "connect": "“Jira Cloud bağlantısını kur”u seçin; Cloud ID, belirteç, hesabın e-postası ve site adresinizi girip kaydedin. Sonra her Jira testinin Ayarlar'ında projeleri ve durumları belirtin."
+  },
+  "slack": {
+    "role": "Slack çalışma alanının sahibi veya yöneticisi olmanız gerekir: her üyenin iki adımlı doğrulama durumunu yalnızca onların belirteci gösterir.",
+    "create": "Create New App > From a manifest'i seçin ve çalışma alanınızı seçin.",
+    "manifest": "Bu manifesti yapıştırıp Create'i seçin. HTTPS'te bu Open Compliance'ın yönlendirme adresi içinde hazırdır.",
+    "credentials": "Slack yalnızca HTTPS adrese geri gönderir. Bu adres HTTPS ise Basic Information > App Credentials'tan Client ID ve Client Secret'ı kopyalayın. Değilse Install App > Install to Workspace'i seçip User OAuth Token'ı (xoxp-…) kopyalayın.",
+    "teamId": "Team ID: Slack'i tarayıcıda açın. app.slack.com/client/T…/ adresinde T ile başlayan kısımdır (Enterprise kuruluşunda E).",
+    "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki değerleri girip kaydedin. İstemci kimliğiyle bağlandıysanız “Slack bağlantısını kur”u tekrar seçip kurulumu onaylayın."
+  },
+  "notion": {
+    "owner": "Entegrasyon oluşturmak için Notion'da Workspace Owner olmanız gerekir.",
+    "create": "New integration'ı seçin: çalışma alanınız, Open Compliance adı ve Internal türü.",
+    "capabilities": "Capabilities altında kaldırabildiğiniz her içerik yetkisini kaldırın ve Read user information including email addresses'i seçin. Kaydedin, sonra Internal Integration Secret'ı kopyalayın. Hiçbir sayfanın paylaşılması gerekmez.",
+    "connect": "“Notion bağlantısını kur”u seçin, Notion çalışma alanı adını ve gizli anahtarı girip kaydedin. Sonra testin Ayarlar'ında İzin verilen e-posta alan adlarını belirleyin."
+  },
+  "zendesk": {
+    "admin": "Zendesk'te Admin rolüne sahip olmanız gerekir: diğer üyelerin iki adımlı doğrulama durumunu yalnızca yöneticinin belirteci gösterir.",
+    "subdomain": "Alt alan adı: Zendesk adresinizin ilk kısmı; https://example.zendesk.com için example.",
+    "turnOn": "Admin Center > Apps and integrations > APIs > Zendesk API'de Token access'i açın.",
+    "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
+    "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
+  },
+  "sentry": {
+    "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
+    "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",
+    "permissions": "Adını Open Compliance koyun, Member'ı Read yapın, diğer tüm izinleri No Access bırakıp kaydedin. Tokens altındaki belirteci kopyalayın.",
+    "slug": "Kuruluş kısa adı: Sentry adresinizdeki ad; örneğin example.sentry.io içindeki example.",
+    "connect": "“Sentry bağlantısını kur”u seçin, sentry.io için Sentry adresini boş bırakın, kısa adı ve belirteci girip kaydedin."
+  },
+  "pagerduty": {
+    "role": "API anahtarı oluşturmak için PagerDuty'de Admin veya Account Owner rolüne sahip olmanız gerekir.",
+    "plan": "Denetim kaydı kontrolü Business veya Enterprise planı, olay sonrası incelemeler Professional ve üstünü ister. Diğer planlarda bu kontroller yetersiz kanıt okur.",
+    "create": "PagerDuty'de Integrations > API Access Keys > Create New API Key'i açın.",
+    "key": "Read-only API Key'i işaretleyin, adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir). Bunun yerine kapsamlı bir OAuth uygulaması için kılavuzu izleyin.",
+    "connect": "“PagerDuty bağlantısını kur”u seçin. Bölge us'tir; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu. Anahtarı yapıştırıp kaydedin."
+  },
+  "datadog": {
+    "admin": "Datadog'a yönetici olarak girin: hizmet hesabı ve rolü yalnızca yöneticiler oluşturabilir.",
+    "plan": "Günlük kontrolleri Log Management ister. O olmadan yetersiz kanıt okurlar; Cloud SIEM isteğe bağlıdır.",
+    "serviceAccount": "Organization Settings > Service Accounts'ta, yalnızca logs_read_config, logs_read_archives, security_monitoring_rules_read ve monitors_read izinlerini içeren özel bir rolle open-compliance-read-only hesabını oluşturun.",
+    "appKey": "O hizmet hesabında Application Keys > New Key'i açın, anahtarı bu dört izinle sınırlayıp kopyalayın. Datadog Read Only Role ile sınırlanmamış bir anahtar ham günlükleri okuyabilir.",
+    "apiKey": "Organization Settings > API Keys'te New Key'i seçip kopyalayın.",
+    "connect": "“Datadog bağlantısını kur”u seçin. Site, Datadog adresinizdeki alan adıdır; örneğin datadoghq.com, datadoghq.eu veya us5.datadoghq.com. İki anahtarı yapıştırıp kaydedin."
+  },
+  "linear": {
+    "create": "Linear'da Settings > API > OAuth Applications > New OAuth application'ı açın. Adını Open Compliance koyun ve Client credentials'ı açın.",
+    "scope": "Yalnızca read kapsamını ve okuması gereken özel takımlara erişim verin. Client ID ile Client secret'ı kopyalayın. Kişisel API anahtarları (lin_api_…) reddedilir.",
+    "connect": "“Linear bağlantısını kur”u seçin. Kuruluş, Linear adresinizde linear.app/ sonrasındaki kısımdır. İstemci kimliğini ve gizli anahtarı girip kaydedin."
+  },
+  "confluence": {
+    "site": "Site: Confluence adresinizin ilk kısmı; https://example.atlassian.net için example.",
+    "token": "Her alanı görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token'ı (kapsamsız, klasik olan) seçin. Kopyalayın.",
+    "connect": "“Confluence bağlantısını kur”u seçin, siteyi, hesabın e-postasını ve belirteci girip kaydedin."
+  }
+}
