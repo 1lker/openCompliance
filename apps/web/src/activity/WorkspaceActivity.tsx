@@ -1,5 +1,4 @@
 import { Trans, useTranslation } from "react-i18next";
-import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -16,7 +15,7 @@ import { useMemberPeople } from "../people/useMemberPeople";
 import type { ApiError } from "../shared/apiError";
 import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateField } from "../ui/DateField";
+import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { DateText } from "../ui/DateText";
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { viewerDay } from "../ui/format";
@@ -57,7 +56,6 @@ import {
   DEFAULT_ACTIVITY_FILTERS,
   hasActiveActivityFilters,
   isActivityRecordType,
-  isActivityUtcDate,
   parseActivitySearch,
   recordTypeSupportsRecordPicker,
   type ActivityFilters,
@@ -74,14 +72,6 @@ type NavigateOptions = {
   back?: boolean;
   unwindPeek?: boolean;
 };
-
-function toDateFieldValue(iso: string | null): DateInputProps["value"] {
-  return iso && isActivityUtcDate(iso) ? (iso as DateInputProps["value"]) : undefined;
-}
-
-function fromDateFieldValue(value: DateInputProps["value"]): string | null {
-  return typeof value === "string" && isActivityUtcDate(value) ? value : null;
-}
 
 type DayGroup = {
   isoDay: string;
@@ -425,24 +415,12 @@ export default function WorkspaceActivity({
   const recordFilterFailure = showRecordPicker ? recordFilter.failure : null;
 
   const dateRangeControls = (
-    <>
-      <DateField
-        label={t("activityFrom")}
-        isLabelHidden
-        placeholder={t("activityFrom")}
-        hasClear
-        value={toDateFieldValue(parsed.from)}
-        onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
-      />
-      <DateField
-        label={t("activityTo")}
-        isLabelHidden
-        placeholder={t("activityTo")}
-        hasClear
-        value={toDateFieldValue(parsed.to)}
-        onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
-      />
-    </>
+    <DateRangeFilter
+      label={t("activityDateFilter")}
+      from={parsed.from ?? undefined}
+      to={parsed.to ?? undefined}
+      onChange={(range) => updateFilters({ from: range.from ?? null, to: range.to ?? null, peekId: null })}
+    />
   );
 
   const secondaryFilterControls = (
@@ -493,7 +471,7 @@ export default function WorkspaceActivity({
         onOpenChange={setEventTypeMenuOpen}
         onChange={(values) => updateFilters({ kinds: values, peekId: null })}
       />
-      {narrow ? dateRangeControls : <InlineRow>{dateRangeControls}</InlineRow>}
+      {dateRangeControls}
     </>
   );
 

@@ -29,7 +29,9 @@ import {
   type ReactNode,
 } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { Token } from "@astryxdesign/core/Token";
 import { DateField, type DateFieldProps } from "../DateField";
+import { DateRangeFilter, dateRangeText, type DateRangeFilterProps } from "./DateRangeFilter";
 import { formatFigure } from "../format";
 import "../ui.css";
 import "./page.css";
@@ -86,6 +88,10 @@ export function FilterSelector<T extends SelectorOptionType = SelectorOptionType
   return <Selector {...(props as SelectorProps<T>)} />;
 }
 
+function isDateRange(node: ReactNode): node is ReactElement<DateRangeFilterProps> {
+  return isValidElement(node) && node.type === DateRangeFilter;
+}
+
 function isSelectorElement(node: ReactNode): node is ReactElement<FilterSelectorProps> {
   return isValidElement(node) && (node.type === Selector || node.type === FilterSelector);
 }
@@ -109,7 +115,7 @@ function isScopeItem(node: ReactNode): boolean {
 function isDirectFilter(node: ReactNode): node is ReactElement<FilterSelectorProps | MultiSelectorProps> {
   if (!isValidElement(node)) return false;
   if (isSelectorElement(node)) return !isSortSelector(node);
-  return node.type === MultiSelector;
+  return node.type === MultiSelector || node.type === DateRangeFilter;
 }
 
 function isTrailingActionButton(node: ReactNode): boolean {
@@ -135,6 +141,8 @@ function appendClassName(existing: string | undefined, extra: string): string {
 
 function countActiveValues(node: ReactNode): number {
   if (!isValidElement(node)) return 0;
+  // A range is one filter, whether an address set one of its days or both.
+  if (isDateRange(node)) return node.props.from || node.props.to ? 1 : 0;
   if (isSelectorElement(node)) {
     const { value, defaultValue } = node.props;
     if (value === null || value === undefined || value === "") return 0;
@@ -243,6 +251,7 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
 
 function enhancePopoverFilter(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
+  if (isDateRange(child)) return cloneElement(child, { isLabelHidden: false });
   if (isSelectorElement(child)) {
     return cloneElement(child, {
       isLabelHidden: false,
@@ -317,6 +326,10 @@ function singleActiveFilterName(filters: readonly ReactNode[]): string | null {
     if (count === 0) continue;
     active += count;
     if (active > 1 || !isValidElement(filter)) return null;
+    if (isDateRange(filter)) {
+      name = translate("namedFilter", { facet: filter.props.label, value: dateRangeText(filter.props.from, filter.props.to) });
+      continue;
+    }
     const isMulti = filter.type === MultiSelector;
     if (!isSelectorElement(filter) && !isMulti) return null;
     const props = filter.props as { label?: unknown; value?: unknown; options?: unknown; renderValue?: unknown };
@@ -333,12 +346,61 @@ function singleActiveFilterName(filters: readonly ReactNode[]): string | null {
   return name;
 }
 
+type AppliedFilter = { key: string; text: string; clear: () => void };
+
+/**
+ * The filters among `filters` that narrow the list and can be named in words, each with the facet and value the wide
+ * chip shows ("Severity: High", "Found: Last 30 days", "State: 2 selected") and what clears it. Scope items are not
+ * filters; a screen's own control (a record picker) has no short name and is left to the "Filters" count.
+ */
+function appliedFilters(filters: readonly ReactNode[]): AppliedFilter[] {
+  const applied: AppliedFilter[] = [];
+  filters.forEach((filter, index) => {
+    if (!isValidElement(filter) || isScopeItem(filter) || countActiveValues(filter) === 0) return;
+    const key = filter.key ?? `applied-${index}`;
+    if (isDateRange(filter)) {
+      const { label, from, to, onChange } = filter.props;
+      applied.push({ key, text: translate("namedFilter", { facet: label, value: dateRangeText(from, to) }), clear: () => onChange({}) });
+      return;
+    }
+    if (isSelectorElement(filter)) {
+      const { label, value, options, defaultValue, renderValue } = filter.props;
+      const onChange = filter.props.onChange as ((value: string | null) => void) | undefined;
+      const chosen = typeof value === "string" ? optionLabel(options, value) : null;
+      // A selector that draws its own value, or an option without a text label, has no words to show here.
+      if (chosen === null || renderValue !== undefined || !onChange) return;
+      applied.push({ key, text: translate("namedFilter", { facet: label, value: chosen }), clear: () => onChange(defaultValue ?? null) });
+      return;
+    }
+    if (filter.type === MultiSelector) {
+      const props = filter.props as MultiSelectorProps;
+      const values = Array.isArray(props.value) ? (props.value as readonly string[]) : [];
+      const onChange = props.onChange as ((value: string[]) => void) | undefined;
+      if (typeof props.label !== "string" || !onChange) return;
+      const items = values.map((value) => ({ value, label: optionLabel(props.options, value) ?? "" }));
+      if (items.some((item) => item.label === "")) return;
+      const text = (props.formatValue ?? formatMultiFilterValue)(items);
+      applied.push({ key, text: translate("namedFilter", { facet: props.label, value: text }), clear: () => onChange([]) });
+    }
+  });
+  return applied;
+}
+
+function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
+  return (
+    <div className="oc-filter-applied" role="group" aria-label={translate("appliedFilters")}>
+      {applied.map((item) => <Token key={item.key} label={item.text} onRemove={item.clear} />)}
+    </div>
+  );
+}
+
 /**
  * A narrow register's secondary filters (below 40rem): the same quiet "Filters" button the wide row shows when filters
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
  * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list. With one
  * filter applied the button names it ("Result: Failed"), cut with an ellipsis where the row has no room for it; with
- * several it counts them ("Filters (2)"). A screen's own `triggerLabel` is the text for every other case.
+ * several it counts them ("Filters (2)") and each is a removable chip on a line under the search, so no applied filter
+ * is hidden behind the button. A screen's own `triggerLabel` is the text for every other case.
  */
 export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
   triggerLabel?: string;
@@ -349,7 +411,10 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
   const [open, setOpen] = useState(false);
   const filters = flattenChildren(children);
   const activeName = activeCount === 1 ? singleActiveFilterName(filters) : null;
+  // The button names a lone filter itself; from two on, the chips name them.
+  const applied = activeName === null && activeCount > 0 ? appliedFilters(filters) : [];
   return (
+    <>
     <Popover
       label={label}
       isOpen={open}
@@ -383,6 +448,8 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
         endContent={<Icon icon="chevronDown" size="sm" />}
       />
     </Popover>
+    {applied.length > 0 && <AppliedFilters applied={applied} />}
+    </>
   );
 }
 
@@ -408,6 +475,10 @@ export type FilterBarProps = {
  *   `FilterBar`, renders controls directly without collapsing into an overflow popover.
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
+ * - When the row has no room for every filter, the applied ones keep their place and the unapplied
+ *   ones fold into `"Filters"` first, so a filter that narrows the list is read in the row. An applied
+ *   filter the row still has no room for is a removable chip on a line under the row.
+ * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
 export function FilterBar({ label, count, endContent, children, overflowLabels }: FilterBarProps) {
   const narrow = useIsNarrow();
@@ -475,23 +546,43 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
   const effectiveVisibleCount = manageOverflow
     ? Math.min(visibleFilterCount, filterItems.length)
     : filterItems.length;
-  const visibleFilters = filterItems.slice(0, effectiveVisibleCount);
-  const overflowFilters = filterItems.slice(effectiveVisibleCount);
-  const hasOverflowButton = overflowFilters.length > 0;
   const filterActiveCounts = useMemo(
     () => filterItems.map((item) => countActiveValues(item)),
     [filterItems],
   );
-  const activeOverflowCount = filterActiveCounts
-    .slice(effectiveVisibleCount)
-    .reduce<number>((sum, countForItem) => sum + countForItem, 0);
+  // An applied filter is never hidden behind "Filters" while an unapplied one has a place in the row: the row keeps
+  // the applied ones first, each group in the order the screen gave. A filter chosen inside the open popover stays
+  // there until the popover closes, so the control in use never moves from under the pointer.
+  const activeKey = filterActiveCounts.map((countForItem) => (countForItem > 0 ? "1" : "0")).join("");
+  const [pinnedKey, setPinnedKey] = useState(activeKey);
+  useEffect(() => {
+    if (!filtersOpen) setPinnedKey(activeKey);
+  }, [filtersOpen, activeKey]);
+  const keepOrder = useMemo(() => {
+    const pinned = pinnedKey.length === filterItems.length ? pinnedKey : activeKey;
+    const indexes = filterItems.map((_, index) => index);
+    return [...indexes.filter((index) => pinned[index] === "1"), ...indexes.filter((index) => pinned[index] !== "1")];
+  }, [filterItems, pinnedKey, activeKey]);
+  const keepOrderRef = useRef(keepOrder);
+  keepOrderRef.current = keepOrder;
+  const visibleIndexes = keepOrder.slice(0, effectiveVisibleCount).sort((a, b) => a - b);
+  const overflowIndexes = keepOrder.slice(effectiveVisibleCount).sort((a, b) => a - b);
+  const visibleKey = visibleIndexes.join(",");
+  const hasOverflowButton = overflowIndexes.length > 0;
+  const activeOverflowCount = overflowIndexes
+    .reduce<number>((sum, index) => sum + (filterActiveCounts[index] ?? 0), 0);
   const overflowWidthTier = activeOverflowCount === 0 ? 0 : activeOverflowCount < 10 ? 1 : 2;
+  // Where the row has no room even for the applied filters, the ones folded into "Filters" are named on a line under
+  // the row, as on a phone, so what narrows the list is always read without opening anything.
+  const foldedApplied = manageOverflow && activeOverflowCount > 0
+    ? appliedFilters(overflowIndexes.map((index) => filterItems[index]))
+    : [];
 
   useEffect(() => {
-    if (overflowFilters.length === 0 && filtersOpen) {
+    if (overflowIndexes.length === 0 && filtersOpen) {
       setFiltersOpen(false);
     }
-  }, [overflowFilters.length, filtersOpen]);
+  }, [overflowIndexes.length, filtersOpen]);
 
   const recomputeOverflow = useCallback(() => {
     if (!canManageOverflow) {
@@ -555,10 +646,11 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
     const trailingTotal = trailingWidths.reduce((sum, w) => sum + w, 0);
     const fixedControlCount = leadingWidths.length + trailingWidths.length;
 
+    const order = keepOrderRef.current;
     const overflowTierFor = (shownFilters: number): number => {
       let active = 0;
-      for (let i = shownFilters; i < filterActiveCounts.length; i += 1) {
-        active += filterActiveCounts[i] ?? 0;
+      for (let i = shownFilters; i < order.length; i += 1) {
+        active += filterActiveCounts[order[i] ?? -1] ?? 0;
       }
       return active === 0 ? 0 : active < 10 ? 1 : 2;
     };
@@ -566,7 +658,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
     const totalWidthFor = (shownFilters: number, hasOverflowBtn: boolean): number => {
       let width = leadingTotal + trailingTotal + endTotal;
       for (let i = 0; i < shownFilters; i += 1) {
-        width += filterWidthsRef.current[i] ?? DEFAULT_FILTER_WIDTH;
+        width += filterWidthsRef.current[order[i] ?? -1] ?? DEFAULT_FILTER_WIDTH;
       }
       if (hasOverflowBtn) {
         const tier = overflowTierFor(shownFilters);
@@ -609,6 +701,8 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
     canManageOverflow,
     filterItems.length,
     sig,
+    visibleKey,
+    pinnedKey,
     leadingItems.length,
     trailingItems.length,
     sortItems.length,
@@ -647,6 +741,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
         className="oc-filter-bar"
         data-overflow-managed={manageOverflow ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
+        data-applied-line={foldedApplied.length > 0 ? "true" : undefined}
       >
         <div ref={controlsRef} className="oc-filter-bar-controls">
           {leadingItems.map((item, index) => (
@@ -658,16 +753,19 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
               {enhanceToolbarControl(item)}
             </div>
           ))}
-          {visibleFilters.map((item, index) => (
-            <div
-              key={isValidElement(item) && item.key != null ? item.key : `filter-${index}`}
-              className="oc-filter-bar-item"
-              data-oc-filter-slot="filter"
-              data-oc-filter-index={index}
-            >
-              {enhanceToolbarControl(item)}
-            </div>
-          ))}
+          {visibleIndexes.map((index) => {
+            const item = filterItems[index];
+            return (
+              <div
+                key={isValidElement(item) && item.key != null ? item.key : `filter-${index}`}
+                className="oc-filter-bar-item"
+                data-oc-filter-slot="filter"
+                data-oc-filter-index={index}
+              >
+                {enhanceToolbarControl(item)}
+              </div>
+            );
+          })}
           {hasOverflowButton && (
             <div
               ref={overflowBtnRef}
@@ -685,15 +783,16 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
                 content={(
                   <div className="oc-filter-popover">
                     <VStack gap={3}>
-                      {overflowFilters.map((filter, index) => (
-                        <Fragment
-                          key={isValidElement(filter) && filter.key != null
-                            ? filter.key
-                            : `overflow-${effectiveVisibleCount + index}`}
-                        >
-                          {enhancePopoverFilter(filter)}
-                        </Fragment>
-                      ))}
+                      {overflowIndexes.map((index) => {
+                        const filter = filterItems[index];
+                        return (
+                          <Fragment
+                            key={isValidElement(filter) && filter.key != null ? filter.key : `overflow-${index}`}
+                          >
+                            {enhancePopoverFilter(filter)}
+                          </Fragment>
+                        );
+                      })}
                     </VStack>
                   </div>
                 )}
@@ -732,6 +831,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
             {endContent}
           </div>
         )}
+        {foldedApplied.length > 0 && <AppliedFilters applied={foldedApplied} />}
       </div>
     </InsideFilterBarContext.Provider>
   );
