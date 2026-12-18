@@ -1727,6 +1727,7 @@
   "auth0Tenant": "Auth0 tenant",
   "personioAccount": "Personio account",
   "posthogProject": "PostHog organization and project",
+  "anthropicOrganization": "Anthropic organization",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

@@ -483,6 +483,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/anthropic.yaml",
+            &[(
+                "OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE",
+                "anthropic_admin_key",
+                "/run/secrets/anthropic_admin_key",
+            )],
+        ),
+        (
             "deploy/compose/sentry.yaml",
             &[(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",

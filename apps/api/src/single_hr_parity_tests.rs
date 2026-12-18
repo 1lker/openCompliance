@@ -767,6 +767,12 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
         "otherStatusCount": 0
     }))
     .with_settings(configured_settings.clone());
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            format!("member/{BB_BEN_UUID}"),
+            "Ben Park",
+        )]));
     assert_persisted_origin_main_parity(
         "bitbucket single-HR complete",
         &ws_complete,
@@ -1223,6 +1229,12 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
         "1 departed person(s) still hold MongoDB Atlas access past the 1-day grace period."
             .to_owned(),
     );
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            "org-user/usr-dev-1",
+            "usr-dev-1",
+        )]));
     assert_persisted_origin_main_parity(
         "mongodb-atlas single-HR complete",
         &ws_complete,

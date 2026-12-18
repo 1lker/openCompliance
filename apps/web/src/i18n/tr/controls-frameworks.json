@@ -1727,6 +1727,7 @@
   "auth0Tenant": "Auth0 kiracısı",
   "personioAccount": "Personio hesabı",
   "posthogProject": "PostHog kuruluşu ve projesi",
+  "anthropicOrganization": "Anthropic kuruluşu",
   "sentryOrganization": "Sentry kuruluşu",
   "notionWorkspace": "Notion çalışma alanı",
   "confluenceSite": "Confluence sitesi",

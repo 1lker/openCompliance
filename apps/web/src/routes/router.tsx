@@ -744,6 +744,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
   });
+  const anthropicRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.anthropic,
+    validateSearch: searchParams(),
+    ...screenOptions("anthropic", () => import("./screens/AnthropicScreen")),
+  });
   const sentryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.sentry,
@@ -1170,6 +1176,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       auth0Route,
       tailscaleRoute,
       sentineloneRoute,
+      anthropicRoute,
       sentryRoute,
       posthogRoute,
       notionRoute,

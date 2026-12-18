@@ -15,6 +15,7 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use super::ScopeKind;
+use crate::{anthropic, confluence, notion, posthog, sentry, zendesk};
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
@@ -34,7 +35,6 @@ use crate::{
     },
     test_settings, vercel,
 };
-use crate::{confluence, notion, posthog, sentry, zendesk};
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
 
@@ -170,6 +170,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
+        Provider::Anthropic => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
@@ -221,6 +222,7 @@ pub(super) struct Configured {
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
+    anthropic_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     posthog_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
@@ -509,6 +511,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentinelone, Listed::Only(sentinelone_scopes)));
+        let mut anthropic_scopes = BTreeSet::new();
+        let mut anthropic_decided = BTreeSet::new();
+        if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
+            anthropic_scopes.insert(config.target().to_owned());
+            for rule in anthropic::rules::RULES {
+                if anthropic::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    anthropic_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Anthropic, Listed::Only(anthropic_scopes)));
         let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
         if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
@@ -1126,6 +1141,7 @@ impl Configured {
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
+            anthropic_decided,
             sentry_decided,
             posthog_decided,
             notion_decided,
@@ -1189,6 +1205,7 @@ impl Configured {
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
+            Provider::Anthropic => self.anthropic_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Posthog => self.posthog_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
