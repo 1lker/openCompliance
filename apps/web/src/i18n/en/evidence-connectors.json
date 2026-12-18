@@ -751,6 +751,9 @@
     "auth0": "Auth0",
     "personio": "Personio",
     "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Users, invitations and project API keys",
+    "openOpenai": "Open OpenAI",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1386,6 +1389,14 @@
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin API key",
         "hint": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Organization ID",
+        "hint": "The ID starting with org- in General settings"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Admin key",
+        "hint": "An API Platform organization admin key with read access only"
       },
       "SENTRY_URL": {
         "label": "Sentry address",

@@ -21,7 +21,8 @@ use super::{Failure, mfa};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         health::{HealthChange, HealthState},
@@ -2043,6 +2044,49 @@ fn unmatched_account_observation(
     }
 }
 
+pub(super) fn failing_users<'a>(
+    ids: impl Iterator<Item = Option<&'a str>>,
+) -> Option<Vec<FailingResource>> {
+    let mut users = Vec::new();
+    for id in ids {
+        let id = id?;
+        if users.len() == FAILING_RESOURCES_MAX
+            || id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return None;
+        }
+        users.push(FailingResource::new(format!("user/{id}"), id));
+    }
+    Some(users)
+}
+
+impl Assessment {
+    fn failing_resources(&self) -> Option<Vec<FailingResource>> {
+        if self.outcome != Outcome::Failed
+            || self.coverage != CoverageState::Complete
+            || self.undecided != 0
+            || self.unmatched_waiting_approval != 0
+        {
+            return None;
+        }
+        // A missing vault account has no 1Password ID. Never accept just the named subset.
+        let matched = self
+            .people
+            .iter()
+            .filter(|p| p.standing.is_failure())
+            .map(|p| p.matched_user_id.as_deref());
+        let unmatched = self
+            .unmatched_accounts
+            .iter()
+            .filter(|a| a.standing == UnmatchedStanding::UnapprovedActive)
+            .map(|a| Some(a.user_id.as_str()));
+        failing_users(matched.chain(unmatched))
+    }
+}
+
 /// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)` and
 /// `.with_settings(...)` on ALL runs and binary-searching listed observations (and compacting
 /// overflow `unmatched_active` keys when necessary) so the export always fits within
@@ -2363,6 +2407,7 @@ pub fn result(
         )
     };
 
+    let failing = assessment.failing_resources();
     let keeping = |kept: usize, judged_value: &serde_json::Value| {
         let mut observations = facts.clone();
         observations.extend(listed[..kept].iter().cloned());
@@ -2419,6 +2464,7 @@ pub fn result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(failing.clone())
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())

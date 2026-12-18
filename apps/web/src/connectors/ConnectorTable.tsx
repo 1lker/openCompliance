@@ -145,6 +145,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   tailscale: ({ resources }) => resources[0] ?? providerDisplay.tailscale.resources,
   sentinelone: ({ resources }) => resources[0] ?? providerDisplay.sentinelone.resources,
   anthropic: ({ resources }) => resources[0] ?? providerDisplay.anthropic.resources,
+  openai: ({ resources }) => resources[0] ?? providerDisplay.openai.resources,
   sentry: ({ resources }) => resources[0] ?? providerDisplay.sentry.resources,
   notion: ({ resources }) => resources[0] ?? providerDisplay.notion.resources,
   confluence: ({ resources }) => resources[0] ?? providerDisplay.confluence.resources,

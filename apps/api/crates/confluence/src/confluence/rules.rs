@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
         rebuilt_coverage,
@@ -673,7 +673,24 @@ pub fn check_result(
         .with_judged(judged.clone())
         .with_settings(settings.clone())
     };
-    fit_check(workspace, listed.len(), keeping)
+    let result = fit_check(workspace, listed.len(), keeping);
+    if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
+        return result;
+    }
+    let resources = assessment
+        .spaces
+        .iter()
+        .filter(|space| space.standing.failed())
+        .map(|space| {
+            let id = &space.space_id;
+            if id.is_empty() || id.chars().any(char::is_whitespace) {
+                return None;
+            }
+            let name = space.key.as_deref().or(space.name.as_deref()).unwrap_or(id);
+            Some(FailingResource::new(format!("space/{id}"), name))
+        })
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
 }
 
 fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
