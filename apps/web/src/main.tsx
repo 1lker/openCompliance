@@ -9,6 +9,7 @@ import { I18nextProvider } from "react-i18next";
 import { i18n } from "./i18n";
 import App from "./App";
 import { observeReadOnlyRefusals } from "./example-roles/readOnlyRefusals";
+import { getUnsavedChanges } from "./shared/unsavedChanges";
 import { revealScrollbarsWhileScrolling } from "./ui/scrollbars";
 import "./ui/ui.css";
 import "./ui/motion.css";
@@ -31,6 +32,19 @@ if (window.parent !== window && new URLSearchParams(window.location.search).get(
     return request(input, { ...init, headers });
   };
 }
+
+// After the server is updated, an open tab asks for code files that no longer exist. The page
+// loads the new version by itself instead of showing a failure, unless a form holds unsaved input
+// (the failure's own button asks first) or it already reloaded a moment ago (the server is down,
+// not updated).
+const RELOADED_AT = "open-compliance.reloaded-for-new-version";
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0);
+  if (Date.now() - last < 60_000 || getUnsavedChanges().dirty) return;
+  sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
 
 observeReadOnlyRefusals();
 revealScrollbarsWhileScrolling();
