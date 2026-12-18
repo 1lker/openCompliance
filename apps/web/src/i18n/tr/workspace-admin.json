@@ -1156,7 +1156,10 @@
       "grant_other": "{{number}} yetkinin tümü verildi",
       "role_one": "{{number}} rol verildi",
       "role_other": "{{number}} rolün tümü verildi"
-    }
+    },
+    "useDomain": "{{domain}} kullan",
+    "domainSet": "İzin verilen e-posta alan adları {{domain}} olarak ayarlandı. Üyeleri denetlemek için yeniden çalıştırın.",
+    "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı"
   },
   "lifecycle": {
     "scope": {

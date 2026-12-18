@@ -94,12 +94,15 @@ function Differences({
       key: "kind",
       header: t("providers.common.difference"),
       width: proportional(1, { minWidth: 0 }),
-      renderCell: (difference) => (
-        <TightStack>
-          {facts(difference)}
-          <Actions>{reviewButton(difference)}</Actions>
-        </TightStack>
-      ),
+      renderCell: facts,
+    },
+    // The button sits beside the difference it reviews, not under it.
+    {
+      key: "review",
+      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
+      width: pixel(120),
+      align: "end",
+      renderCell: reviewButton,
     },
   ];
   return (
@@ -238,16 +241,12 @@ export default function GoogleRosterSection({
   return (
     <Region
       title={t("providers.common.administratorRoster")}
-      description={empty ? undefined : (
-        <>
-          {t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}{" "}
-          {roster.discoveredAt ? (
-            <>{t("providers.googleWorkspace.lastReadOn")} <DateText value={roster.discoveredAt} withTime />.</>
-          ) : (
-            t("providers.googleWorkspace.roleAssignmentsHaveNotBeenReadInFull")
-          )}
-        </>
-      )}
+      // What a collection reads waits behind the title's (i); when the roster was read sits short beside the title: the
+      // band holds a title, not a paragraph (Linear).
+      description={t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}
+      meta={empty ? undefined : roster.discoveredAt
+        ? <>{t("providers.googleWorkspace.lastReadOn")} <DateText value={roster.discoveredAt} withTime /></>
+        : t("providers.googleWorkspace.roleAssignmentsHaveNotBeenReadInFull")}
     >
       {empty ? (
         <EmptyState
