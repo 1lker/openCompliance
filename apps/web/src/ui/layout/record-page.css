@@ -26,7 +26,7 @@
 }
 .oc-page-header > .oc-arrival-back:has(+ .astryx-breadcrumbs) {
   padding-inline-end: var(--spacing-3);
-  border-inline-end: 1px solid var(--color-border);
+  border-inline-end: var(--border-width) solid var(--color-border);
 }
 .oc-page-header > .oc-arrival-back a,
 .oc-page-header > .astryx-breadcrumbs a {
@@ -165,7 +165,7 @@
   flex-direction: column;
   gap: var(--spacing-3);
   padding: var(--spacing-4) var(--spacing-5);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
@@ -191,7 +191,7 @@
 .oc-record-properties .oc-facts > dl > :is(dt, dd) {
   margin: 0;
   padding-block: var(--spacing-3);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 .oc-record-properties .oc-facts > dl > dt {
   align-self: stretch;
@@ -351,7 +351,7 @@
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties),
 .oc-detail-pane > .astryx-collapsible {
   padding: var(--spacing-4) var(--spacing-5);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
   overflow: hidden;
@@ -368,7 +368,7 @@
   min-block-size: calc(var(--spacing-8) + var(--spacing-3));
   align-items: center;
   background: var(--color-background-muted);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) .astryx-heading:is(h3) {
   font-size: var(--text-label-size);
@@ -380,14 +380,14 @@
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
   gap: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
   padding: var(--spacing-3) var(--spacing-5);
   background: var(--color-background-muted);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
   padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
@@ -416,7 +416,7 @@
 }
 .oc-detail-page [role="tabpanel"] > ul.oc-rows > li {
   padding: var(--spacing-4) var(--spacing-5);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
 }
 .oc-detail-page [role="tabpanel"] > ul.oc-rows > li::before,

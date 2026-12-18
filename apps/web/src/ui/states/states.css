@@ -84,7 +84,7 @@
   box-sizing: border-box;
   inline-size: 100%;
   padding: var(--spacing-10) var(--spacing-6);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   text-align: center;
 }
@@ -168,7 +168,7 @@
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-8) var(--spacing-6);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   text-align: center;
 }
@@ -293,7 +293,7 @@
   column-gap: var(--spacing-3);
   align-items: start;
   padding: var(--spacing-4);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background-color: var(--color-background-surface);
 }
@@ -513,7 +513,7 @@
 
 .oc-skeleton-toolbar:not([data-variant="filters"]) > .oc-skeleton-toolbar-row {
   padding-block-end: var(--spacing-2);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-skeleton-toolbar-tabs {
@@ -647,7 +647,7 @@
 
 /* A list in one frame (a settings group, Frameworks' active list), on the container radius. */
 .oc-skeleton-framed-list {
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
 }
 
@@ -670,7 +670,7 @@
 }
 
 .oc-skeleton-setting + .oc-skeleton-setting {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-skeleton-catalogue-head {
