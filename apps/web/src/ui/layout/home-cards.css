@@ -207,6 +207,19 @@
   }
 }
 
+/* A check's title with its source's mark is a sentence: it keeps two lines beside the time, and three on a phone. */
+.oc-home-group .oc-list-row-trigger:has(.oc-mark-name),
+.oc-home-group .oc-list-row-trigger .oc-mark-name {
+  -webkit-line-clamp: 3;
+}
+
+@media (width >= 40rem) {
+  .oc-home-group .oc-list-row-trigger:has(.oc-mark-name),
+  .oc-home-group .oc-list-row-trigger .oc-mark-name {
+    -webkit-line-clamp: 2;
+  }
+}
+
 /* ── Figure ── */
 .oc-home-figure {
   display: flex;
