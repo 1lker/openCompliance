@@ -17,8 +17,9 @@ export const TRUST_FRAMEWORK_FORMS: Record<TrustFrameworkStatus, TrustFrameworkF
 
 /** The chip for a stated framework status, with the label in the caller's language. */
 export function TrustFrameworkMark({ state, label }: { state: TrustFrameworkStatus; label: string }) {
+  if (state === "compliant") return <StatusMark form="plain" icon="check" label={label} />;
   const { form }: TrustFrameworkForm = formOf(TRUST_FRAMEWORK_FORMS, state);
-  return form === "plain" ? <StatusMark form="plain" icon="check" label={label} /> : <StatusMark form={form} label={label} />;
+  return form === "plain" ? <StatusMark form="plain" label={label} /> : <StatusMark form={form} label={label} />;
 }
 
 export function TrustFrameworkStatusText({ state }: { state: TrustFrameworkStatus }) {
