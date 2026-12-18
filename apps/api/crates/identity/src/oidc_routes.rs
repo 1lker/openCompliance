@@ -615,7 +615,7 @@ pub async fn callback(
 
     let target = landing(&member, return_to.as_deref());
     let mut response = Redirect::to(&target).into_response();
-    let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
+    let [(name, value)] = state.access.cookie(&token, access::SESSION_MAX_AGE_SECONDS);
     response.headers_mut().append(name, value);
     response.headers_mut().append(
         header::SET_COOKIE,
