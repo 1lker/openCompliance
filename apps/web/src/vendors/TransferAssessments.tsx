@@ -183,7 +183,7 @@ function TransferForm({ access, vendor, onAccessChange, destinations, onClose, o
       <FormSection title={t("impact.sectionAssessment")}>
       {narratives.slice(2).map(narrativeField)}
       </FormSection>
-      <FormSection title={t("impact.sectionDecision")}>
+      <FormSection title={t("impact.sectionDecision")} description={t("impact.signHint")}>
       <RadioList label={t("impact.decision")} value={draft.decision ?? ""} isDisabled={busy}
         onChange={value => change({ decision: value as TransferInput["decision"] })} status={status(draft.decision)}>
         <RadioListItem value="proceed" label={t("impact.proceed")} />

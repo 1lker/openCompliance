@@ -51,6 +51,7 @@
     "revision": "Tedarikçi sürümü {{number}}",
     "loading": "Aktarım değerlendirmeleri yükleniyor",
     "missing": "Bu sürümde kaydedilmedi",
+    "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek.",
     "sectionTransfer": "Aktarım",
     "sectionAssessment": "Değerlendirme",
     "sectionDecision": "Karar"

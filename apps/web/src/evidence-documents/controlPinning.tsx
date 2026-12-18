@@ -183,6 +183,7 @@ export function ControlPinFields({
         <DateField
           label={t("evidence.evidenceDate")}
           utcSuffix={false}
+          labelTooltip={t("evidence.theDateOrPeriodEndThisDocument")}
           value={evidenceOn}
           onChange={onEvidenceOnChange}
           status={evidenceOnProblem ? { type: "error", message: evidenceOnProblem } : undefined}

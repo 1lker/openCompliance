@@ -46,6 +46,7 @@
     "revision": "Leveranciersgegevens, versie {{number}}",
     "loading": "Beoordelingen van doorgiften laden",
     "missing": "Niet vastgelegd in deze versie",
+    "signHint": "Je naam en de datum worden bij dit besluit opgeslagen.",
     "sectionTransfer": "Doorgifte",
     "sectionAssessment": "Beoordeling",
     "sectionDecision": "Beslissing"
