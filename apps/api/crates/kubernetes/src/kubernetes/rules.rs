@@ -74,7 +74,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             checks: "ClusterRoleBindings referencing cluster-admin",
             passes_when: "The complete list contains no binding to the cluster-admin ClusterRole.",
             fails_when: "A binding references cluster-admin, including a default binding.",
-            insufficient_when: "A required list is incomplete, denied or malformed, or the namespace or pod scope is empty, with no confirmed failure.",
+            insufficient_when: "The binding listing is incomplete, denied or malformed, with no confirmed failure.",
         }],
     },
     CatalogRule {
@@ -86,7 +86,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             checks: "NetworkPolicy presence in every namespace, without evaluating traffic or CNI enforcement",
             passes_when: "Both lists are complete and each namespace contains a NetworkPolicy.",
             fails_when: "A namespace has no NetworkPolicy in the complete policy list.",
-            insufficient_when: "A required list is incomplete, denied or malformed, or the namespace or pod scope is empty, with no confirmed failure.",
+            insufficient_when: "The namespace or policy listing is incomplete, denied or malformed, or the resource scope is empty, with no confirmed failure.",
         }],
     },
     CatalogRule {
@@ -98,7 +98,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             checks: "Regular, init and ephemeral containers across namespaces",
             passes_when: "The complete list contains pods and none sets securityContext.privileged to true.",
             fails_when: "Any container explicitly requests privileged mode.",
-            insufficient_when: "A required list is incomplete, denied or malformed, or the namespace or pod scope is empty, with no confirmed failure.",
+            insufficient_when: "The pod listing is incomplete, denied or malformed, or the resource scope is empty, with no confirmed failure.",
         }],
     },
     CatalogRule {
@@ -110,7 +110,7 @@ pub const CATALOG: [CatalogRule; 5] = [
             checks: "Explicit pod-security.kubernetes.io/enforce labels, independent of admission configuration",
             passes_when: "Every namespace explicitly selects baseline or restricted.",
             fails_when: "A namespace lacks this label or selects another value.",
-            insufficient_when: "A required list is incomplete, denied or malformed, or the namespace or pod scope is empty, with no confirmed failure.",
+            insufficient_when: "The namespace listing is incomplete, denied or malformed, or the resource scope is empty, with no confirmed failure.",
         }],
     },
     CatalogRule {
@@ -246,7 +246,7 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as=KubernetesAssessment)]
+#[schema(as = KubernetesAssessment)]
 pub struct Assessment {
     pub outcome: Outcome,
     pub coverage: CoverageState,

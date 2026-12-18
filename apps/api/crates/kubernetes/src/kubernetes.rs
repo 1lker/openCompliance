@@ -207,7 +207,6 @@ impl Failure {
 /// What one run read, before it is stored.
 pub struct Collected {
     pub(crate) started_at: DateTime<Utc>,
-
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
@@ -262,7 +261,7 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
     match tokio::time::timeout_at(deadline, result).await {
         Ok(Ok(())) => (),
         Ok(Err(error)) => inputs.errors.fill(Some(error)),
-        Err(_) => inputs.errors.fill(Some(SourceError::Unavailable)),
+        Err(_) => {} // Unfinished sources start unavailable. Preserve completed lists.
     }
     inputs.observed_at = Utc::now().max(started_at);
     let failure = if inputs.errors.contains(&Some(SourceError::Authentication)) {

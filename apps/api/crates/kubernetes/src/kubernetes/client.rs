@@ -197,7 +197,17 @@ fn name(value: &Value) -> Option<&str> {
 }
 fn ingest(inputs: &mut Inputs, kind: &str, item: &Value) -> Option<()> {
     let meta = &item["metadata"];
-    let id = name(&meta["name"])?;
+    // RBAC binding names are path segments and can include uppercase letters or underscores.
+    let id = if kind == "ClusterRoleBindingList" {
+        meta["name"].as_str().filter(|s| {
+            !s.is_empty()
+                && s.len() <= 256
+                && !s.contains(['/', '%'])
+                && !s.chars().any(char::is_control)
+        })?
+    } else {
+        name(&meta["name"])?
+    };
     match kind {
         "ClusterRoleBindingList" => {
             let role = &item["roleRef"];

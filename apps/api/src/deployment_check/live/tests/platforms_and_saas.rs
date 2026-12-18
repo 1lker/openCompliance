@@ -109,16 +109,32 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 .is_err()
             );
         }
-        let server=serve(Router::new().fallback(|req:axum::extract::Request|async move {
-            assert_eq!(req.method(),axum::http::Method::GET);
+        let server = serve(Router::new().fallback(|req: axum::extract::Request| async move {
+            assert_eq!(req.method(), axum::http::Method::GET);
             assert!(req.headers().contains_key("authorization"));
-            let body=match req.uri().path(){
-            "/api/v1/namespaces" if req.uri().query().unwrap().contains("continue=more")=>json!({"kind":"NamespaceList","metadata":{},"items":[{"metadata":{"name":"second"}}]}),
-            "/api/v1/namespaces"=>json!({"kind":"NamespaceList","metadata":{"continue":"more"},"items":[{"metadata":{"name":"first","labels":{"pod-security.kubernetes.io/enforce":"baseline"}}}]}),
-            "/api/v1/pods"=>json!({"kind":"PodList","metadata":{},"items":[{"metadata":{"name":"debug","namespace":"first"},"spec":{"containers":[{"name":"worker","env":[{"value":"unrelated-private-value"}]}],"ephemeralContainers":[{"name":"debug","securityContext":{"privileged":true}}]}}]}),
-            "/apis/networking.k8s.io/v1/networkpolicies"=>json!({"kind":"NetworkPolicyList","metadata":{},"items":[{"metadata":{"name":"deny","namespace":"first"}}]}),
-            "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings"=>return StatusCode::FORBIDDEN.into_response(),
-            _=>panic!("unexpected Kubernetes request")
+            let body = match req.uri().path() {
+                "/api/v1/namespaces" if req.uri().query().unwrap().contains("continue=more") => json!({
+                    "kind":"NamespaceList", "metadata":{}, "items":[{"metadata":{"name":"second"}}]
+                }),
+                "/api/v1/namespaces" => json!({
+                    "kind":"NamespaceList", "metadata":{"continue":"more"},
+                    "items":[{"metadata":{"name":"first","labels":{"pod-security.kubernetes.io/enforce":"baseline"}}}]
+                }),
+                "/api/v1/pods" => json!({
+                    "kind":"PodList", "metadata":{}, "items":[{
+                        "metadata":{"name":"debug","namespace":"first"},
+                        "spec":{
+                            "containers":[{"name":"worker","env":[{"value":"unrelated-private-value"}]}],
+                            "ephemeralContainers":[{"name":"debug","securityContext":{"privileged":true}}]
+                        }
+                    }]
+                }),
+                "/apis/networking.k8s.io/v1/networkpolicies" => json!({
+                    "kind":"NetworkPolicyList", "metadata":{},
+                    "items":[{"metadata":{"name":"deny","namespace":"first"}}]
+                }),
+                "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings" => return StatusCode::FORBIDDEN.into_response(),
+                _ => panic!("unexpected Kubernetes request"),
             };
             Json(body).into_response()
         })).await;
@@ -140,6 +156,15 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         assert_eq!(results[2].failing, ["first/debug"]);
         assert_eq!(results[3].failing, ["second"]);
         assert_eq!(results[4].outcome, Outcome::InsufficientEvidence);
+        for index in 0..results.len() {
+            use crate::kubernetes::rules::{JUDGES, RULES};
+            use open_compliance_connectors::connector_contract::portable;
+            let check = receipt.check("example", index, receipt.inputs.observed_at);
+            portable::export("example", &check)
+                .unwrap()
+                .replay_judged(RULES, &JUDGES)
+                .unwrap();
+        }
         receipt.inputs.errors[2] = Some(SourceError::PaginationGap);
         assert_eq!(
             receipt.replay().unwrap()[1].outcome,
