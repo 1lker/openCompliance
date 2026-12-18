@@ -598,19 +598,14 @@ test(
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
-      // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
-      const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
-      if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+      await page.getByRole("button", { name: "More policy actions", exact: true }).click();
       const peopleRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/program/policy-audience/people"
           && response.request().method() === "GET"
           && response.status() === 200,
       );
-      await (assignInMenu
-        ? page.getByRole("menuitem", { name: "Assign policy", exact: true })
-        : page.getByRole("button", { name: "Assign policy", exact: true })
-      ).click();
+      await page.getByRole("menuitem", { name: "Assign policy", exact: true }).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
       await expect(assignDrawer).toBeVisible();
