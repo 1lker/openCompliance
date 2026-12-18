@@ -35,7 +35,7 @@ function DevicesTable({ devices }: { devices: readonly Device[] }) {
     { key: "user", header: t("connections.tailscaleAddedBy"), width: proportional(1.2, { minWidth: 0 }), renderCell: (device) => device.user ?? <Quiet>{t("connections.notReported")}</Quiet> },
     { key: "os", header: t("connections.system"), width: proportional(0.7, { minWidth: 0 }), renderCell: (device) => device.os ?? <Quiet>{t("connections.notReported")}</Quiet> },
     { key: "lastSeen", header: t("connections.lastSeen"), width: proportional(1.1, { minWidth: 0 }), renderCell: seen },
-    { key: "expires", header: t("connections.tailscaleKeyExpires"), width: proportional(0.9, { minWidth: 0 }), renderCell: (device) => expires(device) ?? <Quiet>{t("connections.never")}</Quiet> },
+    { key: "expires", header: t("connections.tailscaleKeyExpires"), width: proportional(0.9, { minWidth: 0 }), renderCell: (device) => expires(device) ?? <Quiet>{t(device.standing === "expiry_off" ? "connections.never" : "connections.notReported")}</Quiet> },
     { key: "standing", header: t("connections.tailscaleKeyExpiry"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
   const narrowColumns: TableColumn<Device>[] = [{

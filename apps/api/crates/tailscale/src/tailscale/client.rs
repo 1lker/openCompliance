@@ -8,7 +8,7 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, RequestBuilder, StatusCode, header, redirect::Policy};
@@ -101,7 +101,8 @@ struct DevicesResponse {
 }
 
 /// An optional RFC 3339 timestamp. Absent, `null`, blank, and unreadable values are `None`, so
-/// one odd timestamp never discards the listing.
+/// one odd timestamp never discards the listing. So is the zero time (`0001-01-01T00:00:00Z`)
+/// Tailscale sends where there is no time to report.
 fn deserialize_optional_timestamp<'de, D>(
     deserializer: D,
 ) -> Result<Option<DateTime<Utc>>, D::Error>
@@ -113,6 +114,7 @@ where
         DateTime::parse_from_rfc3339(text.trim())
             .ok()
             .map(|when| when.with_timezone(&Utc))
+            .filter(|when| when.year() > 1970)
     }))
 }
 

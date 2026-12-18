@@ -70,16 +70,20 @@ pub struct Listing {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Pagination {
-    #[serde(default, rename = "nextCursor")]
+    #[serde(default)]
     next_cursor: Option<String>,
+    /// How many agents the whole listing holds, as SentinelOne counts them.
+    #[serde(default)]
+    total_items: Option<u64>,
 }
 
 #[derive(Deserialize)]
 struct AgentsPage {
     data: Vec<RawAgent>,
-    #[serde(default)]
-    pagination: Option<Pagination>,
+    /// Required: a page without it cannot say whether the listing ended.
+    pagination: Pagination,
 }
 
 /// Deserializes an optional RFC 3339 timestamp. Absent, `null`, and blank are `None`.
@@ -272,7 +276,8 @@ impl Sentinelone {
     }
 
     /// Reads every page of `GET /web/api/v2.1/agents`, ordered by agent ID. Stops when the
-    /// response carries no `pagination.nextCursor`. A page with a cursor that adds no new agent,
+    /// response carries no `pagination.nextCursor`; a listing that ends with fewer agents than
+    /// `pagination.totalItems` is a pagination gap. A page with a cursor that adds no new agent,
     /// or a cursor seen before, is a pagination gap.
     pub async fn list_agents(&self, token: &ApiToken, deadline: Instant) -> Listing {
         let mut cursor: Option<String> = None;
@@ -317,11 +322,18 @@ impl Sentinelone {
                     agents.push(raw.into_agent());
                 }
             }
+            let total = parsed.pagination.total_items;
             let next = parsed
                 .pagination
-                .and_then(|pagination| pagination.next_cursor)
+                .next_cursor
                 .filter(|next| !next.trim().is_empty());
             let Some(next) = next else {
+                // Fewer agents than SentinelOne counted means the listing ended early.
+                let short = total
+                    .is_some_and(|total| u64::try_from(seen.len()).is_ok_and(|read| read < total));
+                if short {
+                    return failed(SourceError::PaginationGap, agents);
+                }
                 return Listing {
                     agents,
                     error: None,

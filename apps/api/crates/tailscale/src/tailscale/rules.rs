@@ -541,11 +541,16 @@ pub(crate) fn devices_permission_granted(inputs: &Inputs) -> Option<bool> {
 
 fn device_observation(device: &DeviceResult, observed_at: DateTime<Utc>) -> Observation {
     let detail = format!(
-        "Hostname {}; OS {}; added by {}; key expires {}; last seen {}. {}",
+        "Hostname {}; OS {}; added by {}; key expiry time {}; last seen {}. {}",
         device.hostname.as_deref().unwrap_or("not reported"),
         device.os.as_deref().unwrap_or("unknown"),
         device.user.as_deref().unwrap_or("not reported"),
-        format_when(device.expires, "not reported"),
+        format_when(
+            device
+                .expires
+                .filter(|_| device.standing == KeyExpiryStanding::Expires),
+            "none",
+        ),
         format_when(device.last_seen, "never"),
         device.reason,
     );

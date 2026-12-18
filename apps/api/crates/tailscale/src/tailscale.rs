@@ -108,7 +108,7 @@ impl Config {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
         let scope_id = read(TAILNET)
-            .map(|tailnet| tailnet.trim().to_ascii_lowercase())
+            .map(|tailnet| tailnet.trim().to_owned())
             .filter(|tailnet| valid_tailnet(tailnet))
             .ok_or_else(|| {
                 invalid_setting(

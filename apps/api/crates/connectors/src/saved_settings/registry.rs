@@ -727,7 +727,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SENTINELONE_URL",
                 "Console address",
-                "Such as https://example.sentinelone.net"
+                "Such as https://usea1-example.sentinelone.net"
             ),
             secret(
                 "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
