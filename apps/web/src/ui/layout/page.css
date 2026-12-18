@@ -120,7 +120,7 @@
     flex: none;
   }
 
-  /* Applied filters the row had no room for: one more line under it. The controls give way instead of the end slot
+  /* Applied filters: one more line under it. The controls give way instead of the end slot
    * wrapping, so the row above stays the single line it was. */
   .oc-filter-bar[data-overflow-managed="true"][data-applied-line="true"] {
     flex-wrap: wrap;
@@ -132,6 +132,10 @@
 
   .oc-filter-bar[data-applied-line="true"] > .oc-filter-bar-end {
     flex: none;
+  }
+
+  .oc-view-tabs[data-has-tabs="true"]:not([data-end-wrapped="true"]) .oc-filter-applied {
+    justify-content: flex-end;
   }
 
   .oc-filter-bar[data-applied-line="true"] > .oc-filter-applied {
@@ -195,7 +199,7 @@
  * button in the row's one control shape (`--radius-element` corners, the height of the search and the sort) with the
  * same solid hairline as they have: no dashed edge and no plus, which read as a different kind of control beside them
  * (owner's review, 16 Dec 2026). With nothing chosen: the field's name in secondary ink and a chevron. Once it narrows
- * the list: the muted fill and primary ink, "Field | value" and a clear button in the chevron's place. Hover takes
+ * the list: the muted fill and primary ink, "Field | count" and a clear button in the chevron's place. Hover takes
  * the overlay fill.
  */
 .oc-filter-bar .oc-filter-chip {
@@ -231,7 +235,7 @@
   display: none;
 }
 
-/* "Owner  Priya Shah": the facet in secondary ink, a hairline, then the value. Drawn, not text, so the value stays the control's text. */
+/* The facet in secondary ink, a hairline, then the selection count. */
 .oc-filter-chip-value::before {
   content: attr(data-oc-facet);
   content: attr(data-oc-facet) / "";
@@ -257,7 +261,7 @@
 /*
  * The date-range filter (`DateRangeFilter`): the row's control shape around two ghost buttons, the one that opens the
  * ranges and, once a range is set, the one that clears it. Unset it reads as an unapplied facet (secondary ink, a
- * chevron); set, as an applied one (muted fill, primary ink, `Found | Last 30 days`). The edge is drawn inside the
+ * chevron); set, as an applied one (muted fill, primary ink, `Found | 1 selected`). The edge is drawn inside the
  * box, so the chip is as tall as the buttons in it at either pointer.
  */
 .oc-filter-date-chip {
@@ -329,8 +333,11 @@
   gap: var(--spacing-1);
 }
 
-/* Applied filters under a narrow register's search (`NarrowFilters`): removable tokens that wrap, never a column. */
+/* Applied filters under the controls: removable tokens that wrap, never a column. */
 .oc-filter-applied {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  contain: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -340,31 +347,57 @@
 /* A chip's remove button is a 44 px touch target on a 24 px chip: it hangs over the chip's own padding instead of
  * widening the chip, so two short chips share a phone's line. */
 @media (width < 40rem), (pointer: coarse) {
+  .oc-filter-applied {
+    row-gap: var(--spacing-5);
+    padding-block: var(--spacing-2);
+  }
+
   .oc-filter-applied > * > button {
     margin-inline: calc(var(--spacing-3) * -1);
   }
 }
 
-/*
- * The folded button that names its one filter gives way before it pushes anything off its line: it is never wider
- * than its place in the row, and its text is cut with an ellipsis (the chevron stays).
- */
-:has(> .oc-filter-overflow-trigger[data-named="true"]),
-.oc-filter-overflow-trigger[data-named="true"] {
+.oc-filter-applied .oc-applied-token {
   max-inline-size: 100%;
   min-inline-size: 0;
+  height: var(--spacing-6);
+  border-radius: var(--radius-element);
+  box-shadow: inset 0 0 0 0.5px var(--oc-filter-edge);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
 }
 
-.oc-filter-overflow-trigger[data-named="true"] > span:first-child {
+.oc-applied-parts {
+  display: flex;
+  align-items: center;
   min-inline-size: 0;
+  white-space: nowrap;
 }
 
-.oc-filter-overflow-trigger[data-named="true"] > span:first-child > :first-child {
-  display: block;
-  min-inline-size: 0;
+.oc-applied-parts > * {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-inline: var(--spacing-2);
+  border-inline-end: 0.5px solid var(--oc-filter-edge);
+}
+
+.oc-applied-parts > :first-child {
+  padding-inline-start: 0;
+}
+
+.oc-applied-parts > :nth-child(2) {
+  flex: none;
+  color: var(--oc-gray-10);
+}
+
+.oc-filter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--spacing-1);
 }
 
 /*
@@ -1637,28 +1670,16 @@ button.oc-list-row-trigger {
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
    * what a 360 px phone needs to show the search's hint whole. */
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger {
     padding-inline: var(--spacing-2);
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) > span:first-child {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger > span:first-child {
     gap: var(--spacing-1);
-  }
-
-  /* A button that names its filter leaves the search its whole line, so the search's hint (`Search incidents`) is
-   * never cut to make room for the name: the button starts the next line, beside the sort. */
-  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex-basis: 100%;
   }
 
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) > * {
     inline-size: 100%;
-  }
-
-  /* The "Filters" button keeps its place beside the search; the applied filters take the line after the row's last
-   * control. Their wrapper takes no box, so both are items of the row. */
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(> .oc-filter-applied) {
-    display: contents;
   }
 
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-applied {
