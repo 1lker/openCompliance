@@ -34,6 +34,7 @@ import {
   setupActionLabel,
   versionLabel,
 } from "./display";
+import { LatestFinding } from "./LatestFinding";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
 import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
@@ -198,7 +199,10 @@ export default function TestPeek({
             </MetadataListItem>
           ) : (
             <MetadataListItem label={t("tests.latestResult")}>
-              <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
+              <TightStack>
+                <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
+                <LatestFinding access={access} entry={entry} />
+              </TightStack>
             </MetadataListItem>
           )}
           <MetadataListItem label={t("tests.schedule")}>

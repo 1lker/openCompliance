@@ -15,7 +15,7 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
   one sentence (what will appear or what to do); at most one action, a secondary `Button` or an `ActionLink`, never
   ghost. A first-run empty register shows the page's create action as a secondary `Button` for members who may create
   (product owner, 18 Dec 2026); a filtered or paged-out one shows its own way out (`Clear filters`, the first page).
-- Look comes from the host (`placement`): on the page a blank slate in a solid hairline frame (never dashed), centred; inside a `Region`, peek, drawer or
+- Look comes from the host (`placement`): on the page a blank slate in a dashed frame (1 px, 16 px radius, faint top-down wash; Linear), centred; inside a `Region`, peek, drawer or
   dialog quiet and start-aligned with no frame. An empty Settings pane is framed and centred.
 - A filter that matched nothing: `No <records> match` with `Clear filters`. No illustration in a list's empty state.
 - New code does not import Astryx `EmptyState`; old sites move when their file is touched.
