@@ -47,7 +47,10 @@ async fn every_computer_in_scope_encrypted_and_recently_synced_passes() {
     inputs.devices.push(second);
     let failed = check(&inputs);
     assert_eq!(failed.failing_resources().len(), 2);
-    assert_eq!(failed.failing_resources()[0].id, format!("device/{ENCRYPTED}"));
+    assert_eq!(
+        failed.failing_resources()[0].id,
+        format!("device/{ENCRYPTED}")
+    );
     assert_eq!(failed.failing_resources()[1].id, "device/second");
     inputs.devices[1].is_encrypted = None;
     let mixed = check(&inputs);
