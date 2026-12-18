@@ -242,7 +242,7 @@ export default function GapsSection({
 
   return (
     <ContentStack as="section" aria-label={t("iso27001ISMSGaps")}>
-      <FilterBar overflowLabels={overflowLabels}
+      <FilterBar foldOnNarrow overflowLabels={overflowLabels}
         label={t("filterISMSGaps")}
         count={
           hasFilters

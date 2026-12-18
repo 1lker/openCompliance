@@ -371,7 +371,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     : undefined;
 
   const toolbar = (
-    <FilterBar
+    <FilterBar foldOnNarrow
       label={t("scope.filter")}
       count={countText}
     >

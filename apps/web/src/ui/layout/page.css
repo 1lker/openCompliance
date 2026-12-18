@@ -1600,6 +1600,34 @@ button.oc-list-row-trigger {
   font-weight: var(--font-weight-medium);
 }
 
+/* Share the band without putting a second button inside the collapse trigger. */
+.oc-group-with-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.oc-group-with-add > .oc-row-section {
+  display: contents;
+}
+
+.oc-group-with-add > .oc-row-section > button[aria-expanded] {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-inline-end: calc(var(--size-element-md) + var(--spacing-3));
+  min-block-size: var(--size-element-md);
+}
+
+.oc-group-with-add > .oc-row-section > :not(button) {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-group-with-add > :first-child {
+  grid-area: 1 / 2;
+  align-self: center;
+  margin-inline-end: var(--spacing-1);
+  z-index: 1;
+}
+
 /* The open group's first row sits a step under its header. */
 .oc-row-section > button[aria-expanded="true"] + * {
   padding-block-start: var(--spacing-1);
@@ -1654,7 +1682,25 @@ button.oc-list-row-trigger {
   }
 
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex: 1 1 10rem;
+    flex: 1 1 var(--oc-filter-search-basis, 10rem);
+  }
+
+  /* Leave room for the result count beside Filters on phone rows that fold all facets. */
+  .oc-filter-bar[data-fold-facets="true"] {
+    --oc-filter-search-basis: 6rem;
+  }
+
+  /* Keep the selected scope and applied facets distinct from resting controls when filters fold. */
+  .oc-page-layout:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav {
+    --oc-current-bg: var(--color-accent-muted);
+    --oc-current-ink: var(--color-text-accent);
+  }
+
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-overflow-trigger:is([data-active="true"], [aria-expanded="true"]),
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-applied > *,
+  .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
+    background-color: var(--color-accent-muted);
+    color: var(--color-text-accent);
   }
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
