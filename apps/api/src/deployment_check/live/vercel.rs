@@ -17,38 +17,33 @@ use super::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Issue {
     PublicDemo,
-    SignInRequired,
     Workspace,
     TeamId,
     TokenFile,
     Invalid,
 }
 
-pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
-    load_with(policy, shared_oidc, crate::config::setting)
+pub(crate) fn load(policy: &AccessPolicy) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, crate::config::setting)
 }
 
 pub(crate) fn load_with(
     policy: &AccessPolicy,
-    shared_oidc: bool,
     read: impl Fn(&str) -> Option<String>,
 ) -> ConnectorSetup<Arc<Config>, Issue> {
-    match Config::from_settings(policy, shared_oidc, &read) {
+    match Config::from_settings(policy, super::SHARED_OIDC, &read) {
         Ok(None) => ConnectorSetup::Disabled,
         Ok(Some(config)) => ConnectorSetup::Ready(config),
         Err(error) => ConnectorSetup::Invalid {
             workspace: configured_workspace("OPEN_COMPLIANCE_VERCEL_WORKSPACE", &read),
-            issue: classify(policy, shared_oidc, &error.to_string()),
+            issue: classify(policy, &error.to_string()),
         },
     }
 }
 
-fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+fn classify(policy: &AccessPolicy, message: &str) -> Issue {
     if policy.public_demo {
         return Issue::PublicDemo;
-    }
-    if !shared_oidc {
-        return Issue::SignInRequired;
     }
     if has_setting_prefix(message, "OPEN_COMPLIANCE_VERCEL_WORKSPACE") {
         Issue::Workspace
@@ -115,11 +110,6 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             "public_demo",
             "The public demo cannot read Vercel. Remove the OPEN_COMPLIANCE_VERCEL_* settings or turn the public demo off.",
         ),
-        Issue::SignInRequired => Probe::failed(
-            id,
-            "shared_sign_in_required",
-            "Configure shared OIDC sign-in before enabling the Vercel connector.",
-        ),
         Issue::Workspace => Probe::failed(
             id,
             "workspace_missing",
@@ -166,7 +156,7 @@ mod tests {
         let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
         let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
-        let disabled = load_with(&policy, true, lookup(&[]));
+        let disabled = load_with(&policy, lookup(&[]));
         assert_probe(
             &probes(&disabled, Scope::Installation).await[0],
             Status::Skipped,
@@ -175,24 +165,12 @@ mod tests {
 
         let public_demo = load_with(
             &demo,
-            true,
             lookup(&[("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind")]),
         );
         assert_probe(
             &probes(&public_demo, Scope::Installation).await[0],
             Status::Failed,
             "public_demo",
-        );
-
-        let no_oidc = load_with(
-            &policy,
-            false,
-            lookup(&[("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind")]),
-        );
-        assert_probe(
-            &probes(&no_oidc, Scope::Installation).await[0],
-            Status::Failed,
-            "shared_sign_in_required",
         );
 
         for (settings, expected_code, expected_setting) in [
@@ -231,7 +209,7 @@ mod tests {
                 "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
             ),
         ] {
-            let setup = load_with(&policy, true, lookup(&settings));
+            let setup = load_with(&policy, lookup(&settings));
             let result = probes(&setup, Scope::Installation).await;
             assert_probe(&result[0], Status::Failed, expected_code);
             assert!(
@@ -255,7 +233,6 @@ mod tests {
 
         let configured = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
@@ -301,7 +278,6 @@ mod tests {
 
         let missing_token_for_northwind = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
@@ -331,7 +307,6 @@ mod tests {
 
         let setup = load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),

@@ -221,8 +221,6 @@ fn region_shape(value: &str) -> bool {
 pub enum ConfigError {
     /// The public demo never holds provider credentials.
     PublicDemo,
-    /// Shared OIDC sign-in must be configured before a connector reads an account.
-    SignInRequired,
     /// A setting is missing or has the wrong shape; names the setting.
     Invalid(&'static str),
 }
@@ -233,8 +231,6 @@ impl fmt::Display for ConfigError {
             Self::PublicDemo => {
                 formatter.write_str("the AWS connector is unavailable in public demo mode")
             }
-            Self::SignInRequired => formatter
-                .write_str("configure shared OIDC sign-in before enabling the AWS connector"),
             Self::Invalid(setting) => {
                 write!(formatter, "{setting} is missing or has the wrong shape")
             }
@@ -275,19 +271,17 @@ fn positive_setting(
 }
 
 impl Config {
-    /// Reads `OPEN_COMPLIANCE_AWS_*`. None when no such setting is set. Like the GitHub and
-    /// Google connectors it refuses the public demo and an install without shared OIDC sign-in,
-    /// and any setting that is missing or of the wrong shape: one setting alone, such as
+    /// Reads `OPEN_COMPLIANCE_AWS_*`. None when no such setting is set. It refuses the public
+    /// demo and any setting that is missing or of the wrong shape: one setting alone, such as
     /// `OPEN_COMPLIANCE_AWS_REGIONS`, is refused for the settings it lacks.
-    pub fn load(public_demo: bool, shared_oidc: bool) -> Result<Option<Arc<Self>>, ConfigError> {
-        Self::from_settings(setting, public_demo, shared_oidc)
+    pub fn load(public_demo: bool) -> Result<Option<Arc<Self>>, ConfigError> {
+        Self::from_settings(setting, public_demo)
     }
 
     /// [`Self::load`] over any source of settings.
     pub fn from_settings(
         read: impl Fn(&str) -> Option<String>,
         public_demo: bool,
-        shared_oidc: bool,
     ) -> Result<Option<Arc<Self>>, ConfigError> {
         if SETTINGS.iter().all(|key| read(key).is_none()) {
             return Ok(None);
@@ -298,9 +292,6 @@ impl Config {
         let external_id = read("OPEN_COMPLIANCE_AWS_EXTERNAL_ID");
         if public_demo {
             return Err(ConfigError::PublicDemo);
-        }
-        if !shared_oidc {
-            return Err(ConfigError::SignInRequired);
         }
         let workspace = workspace
             .filter(|value| crate::valid_id(value) && value != crate::access::DEMO_WORKSPACE)

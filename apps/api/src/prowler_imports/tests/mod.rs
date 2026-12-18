@@ -102,7 +102,7 @@ fn aws_config(workspace: &str, account_id: &str) -> Arc<aws_connector::Config> {
         ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
         ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", account_id.to_owned()),
     ]);
-    aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
+    aws_connector::Config::from_settings(|key| values.get(key).cloned(), false)
         .unwrap()
         .unwrap()
 }

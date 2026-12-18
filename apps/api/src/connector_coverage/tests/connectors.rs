@@ -316,7 +316,7 @@ fn aws_deployment(pool: &sqlx::PgPool, workspace: &str, account: &str) -> axum::
         ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
         ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", account.to_owned()),
     ]);
-    let config = aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
+    let config = aws_connector::Config::from_settings(|key| values.get(key).cloned(), false)
         .unwrap()
         .unwrap();
     app(pool, None).layer(axum::Extension(config))

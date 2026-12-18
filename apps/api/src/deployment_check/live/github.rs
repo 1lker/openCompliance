@@ -19,7 +19,6 @@ const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Issue {
     PublicDemo,
-    SignInRequired,
     Workspace,
     Repository,
     AppId,
@@ -29,31 +28,27 @@ pub(crate) enum Issue {
     Invalid,
 }
 
-pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Connection, Issue> {
-    load_with(policy, shared_oidc, &crate::config::setting)
+pub(crate) fn load(policy: &AccessPolicy) -> ConnectorSetup<Connection, Issue> {
+    load_with(policy, &crate::config::setting)
 }
 
 pub(crate) fn load_with(
     policy: &AccessPolicy,
-    shared_oidc: bool,
     read: crate::config::Lookup<'_>,
 ) -> ConnectorSetup<Connection, Issue> {
-    match github_routes::configure_with(policy, shared_oidc, read) {
+    match github_routes::configure_with(policy, super::SHARED_OIDC, read) {
         Ok(None) => ConnectorSetup::Disabled,
         Ok(Some(connection)) => ConnectorSetup::Ready(connection),
         Err(error) => ConnectorSetup::Invalid {
             workspace: configured_workspace("OPEN_COMPLIANCE_GITHUB_WORKSPACE", read),
-            issue: classify(policy, shared_oidc, &error.to_string()),
+            issue: classify(policy, &error.to_string()),
         },
     }
 }
 
-fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+fn classify(policy: &AccessPolicy, message: &str) -> Issue {
     if policy.public_demo {
         return Issue::PublicDemo;
-    }
-    if !shared_oidc {
-        return Issue::SignInRequired;
     }
     let names = |key: &str| has_setting_prefix(message, key);
     if names("OPEN_COMPLIANCE_GITHUB_WORKSPACE") {
@@ -117,11 +112,6 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             id,
             "public_demo",
             "The public demo cannot hold GitHub App credentials. Remove the OPEN_COMPLIANCE_GITHUB_* settings or turn the public demo off.",
-        ),
-        Issue::SignInRequired => Probe::failed(
-            id,
-            "shared_sign_in_required",
-            "Configure shared OIDC sign-in before enabling the GitHub connector.",
         ),
         Issue::Workspace => Probe::failed(
             id,
