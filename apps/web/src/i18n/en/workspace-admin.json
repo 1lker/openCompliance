@@ -2529,7 +2529,7 @@
   },
   "areas": {
     "title": "Optional areas",
-    "hint": "Every area is on. Turn off one this workspace does not use and it leaves the menu for every member. Its pages and records stay.",
+    "hint": "Turn off an area this workspace does not use and it leaves the menu for every member. Its pages and records stay.",
     "shown": "{{area}} is back in the menu",
     "hidden": "{{area}} left the menu",
     "failed": "Could not save the change. Try again.",

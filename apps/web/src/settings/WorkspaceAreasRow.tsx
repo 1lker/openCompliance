@@ -39,8 +39,8 @@ export function WorkspaceAreas({ access, brand }: { access: WorkspaceAccess; bra
             checked={save.isPending && save.variables.area === area
               ? save.variables.shown
               : !brand.hiddenAreas.includes(area)}
-            disabled={save.isPending}
-            onChange={(shown) => save.mutate({ area, shown })}
+            // One write at a time: each sends the whole list, so a second change waits for the first to answer.
+            onChange={(shown) => { if (!save.isPending) save.mutate({ area, shown }); }}
           />
         ))}
       </ToggleRows>

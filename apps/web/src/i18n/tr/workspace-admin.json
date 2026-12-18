@@ -2529,7 +2529,7 @@
   },
   "areas": {
     "title": "İsteğe bağlı alanlar",
-    "hint": "Tüm alanlar açık. Bu çalışma alanının kullanmadığını kapatırsanız tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur.",
+    "hint": "Bu çalışma alanının kullanmadığı bir alanı kapatırsanız tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur.",
     "shown": "{{area}} menüye geri geldi",
     "hidden": "{{area}} menüden çıktı",
     "failed": "Değişiklik kaydedilemedi. Yeniden deneyin.",
