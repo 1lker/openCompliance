@@ -354,6 +354,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             use open_compliance_digitalocean::digitalocean_connector as ocean;
             use open_compliance_heroku::heroku_connector as heroku;
 
+            use open_compliance_render::render_connector::{
+                self as render, test_support as render_test,
+            };
+            let render_api = render_test::FakeRender::start().await;
             let ocean_api = ocean::test_support::FakeDigitalocean::start().await;
             let heroku_api = heroku::test_support::FakeHeroku::start_northwind().await;
             let (dir, pat) = ocean::test_support::token_file();
@@ -372,10 +376,26 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     heroku_api.origin.clone(),
                     oauth,
                 )))
+                .layer(axum::Extension(render::Config::fixture(
+                    "acme",
+                    render_api.origin.clone(),
+                    render_test::write_secret_file(
+                        dir.path(),
+                        "render",
+                        render_test::WORKSPACE_TOKEN,
+                    ),
+                    Some(render_test::ORG_ID.to_owned()),
+                    Some(render_test::write_secret_file(
+                        dir.path(),
+                        "audit",
+                        render_test::ORG_AUDIT_TOKEN,
+                    )),
+                )))
                 .layer(axum::Extension(secret.clone()));
             for (provider, old) in [
                 ("digitalocean", ocean::test_support::TOKEN),
                 ("heroku", heroku::test_support::TOKEN),
+                ("render", render_test::WORKSPACE_TOKEN),
             ] {
                 let new = format!("{old}-{}", access::random_token().unwrap());
                 let request = |action: &str, body: Value| {
@@ -389,7 +409,23 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         .unwrap();
                     router.clone().oneshot(req)
                 };
+                let audit = format!(
+                    "{}-{}",
+                    render_test::ORG_AUDIT_TOKEN,
+                    access::random_token().unwrap()
+                );
                 let setting = |value: &str, replace: bool| {
+                    if provider == "render" {
+                        let mut changes = vec![
+                            json!({"key":"OPEN_COMPLIANCE_RENDER_TOKEN_FILE", "value": value}),
+                            json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+                                "value": if replace { audit.as_str() } else { render_test::ORG_AUDIT_TOKEN }}),
+                        ];
+                        if !replace {
+                            changes.push(json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_ID","value": render_test::ORG_ID}));
+                        }
+                        return json!({"replace":replace, "changes":changes});
+                    }
                     json!({
                         "replace": replace,
                         "changes": [{"key": format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()), "value": value}]
@@ -421,7 +457,17 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 };
                 let original = state().await;
                 for accepted in [false, true] {
-                    if accepted {
+                    if provider == "render" {
+                        // First accept the candidate workspace key but refuse the second key.
+                        render_api.accept_only(
+                            &new,
+                            if accepted {
+                                &audit
+                            } else {
+                                render_test::ORG_AUDIT_TOKEN
+                            },
+                        );
+                    } else if accepted {
                         match provider {
                             "digitalocean" => ocean_api.accept_only(&new),
                             _ => heroku_api.accept_only(&new),
@@ -439,8 +485,12 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
                     let text = std::str::from_utf8(&bytes).unwrap();
                     assert!(!text.contains(old) && !text.contains(&new));
+                    assert!(!text.contains(&audit) && !text.contains(render_test::ORG_AUDIT_TOKEN));
                     if !accepted {
                         assert!(state().await == original);
+                        if provider == "render" {
+                            render_api.accept_only(old, render_test::ORG_AUDIT_TOKEN);
+                        }
                     }
                     let key = format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase());
                     let sealed: Vec<u8> = sqlx::query_scalar(
@@ -468,7 +518,109 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         StatusCode::OK
                     );
                 }
+                if provider == "render" {
+                    // Neither independently supplied key requires the other to still work.
+                    let workspace_key = access::random_token().unwrap();
+                    let audit_key = access::random_token().unwrap();
+                    render_api.accept_only(&workspace_key, &audit_key);
+                    for (key, value) in [
+                        ("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", &workspace_key),
+                        ("OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE", &audit_key),
+                    ] {
+                        let change = json!({"replace":true,"changes":[{"key":key,"value":value}]});
+                        assert_eq!(
+                            request("settings", change).await.unwrap().status(),
+                            StatusCode::OK
+                        );
+                    }
+                    assert_eq!(
+                        request("verify", json!({})).await.unwrap().status(),
+                        StatusCode::OK
+                    );
+                }
             }
+
+            use open_compliance_gitlab::gitlab::{
+                self,
+                test_support::{FakeGitLab, FakePage},
+            };
+            let old = access::random_token().unwrap();
+            let next = access::random_token().unwrap();
+            let fake = FakeGitLab::start(&old).await;
+            let path = dir.path().join("gitlab");
+            fs::write(&path, &old).unwrap();
+            let router = router.layer(axum::Extension(gitlab::Config::fixture("acme", path)));
+            let request = |action: &str, body: Value| {
+                router.clone().oneshot(
+                    Request::builder()
+                        .method(if action == "settings" { "PUT" } else { "POST" })
+                        .uri(format!("/api/connectors/gitlab/{action}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+            };
+            let save = |value: &str, replace: bool| {
+                request(
+                    "settings",
+                    json!({"replace":replace,
+                "changes":[{"key":"OPEN_COMPLIANCE_GITLAB_TOKEN_FILE","value":value}]}),
+                )
+            };
+            let project = json!({"id":101,"path_with_namespace":"northwind/api","default_branch":"main","archived":false});
+            fake.set("/api/v4/projects", FakePage::ok(json!([project])));
+            fake.set("/api/v4/projects/101", FakePage::ok(project.clone()));
+            fake.set("/api/v4/projects/101/members/all", FakePage::ok(json!([])));
+            assert_eq!(save(&old, false).await.unwrap().status(), StatusCode::OK);
+            assert_eq!(
+                request("connect", json!({"baseUrl":fake.origin}))
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::OK
+            );
+            let select = json!({"decision":"selected"});
+            assert_eq!(
+                request("projects/101", select.clone())
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::OK
+            );
+            let before = snapshot().await;
+            let start = fake.seen_tokens().len();
+            fake.accept_only(&next);
+            fake.set_token_self(2, "service", &["api"], None, true, false);
+            assert_eq!(
+                save(&next, true).await.unwrap().status(),
+                StatusCode::CONFLICT
+            );
+            // A different service account still needs access to the immutable selected IDs.
+            fake.set("/api/v4/personal_access_tokens/self", FakePage::ok(json!({
+                "id":2,"user_id":99,"name":"service","scopes":["read_api"],"active":true,"revoked":false
+            })));
+            fake.set("/api/v4/projects", FakePage::ok(json!([])));
+            assert_eq!(
+                save(&next, true).await.unwrap().status(),
+                StatusCode::CONFLICT
+            );
+            assert!(snapshot().await == before);
+            fake.set("/api/v4/projects", FakePage::ok(json!([project])));
+            let response = save(&next, true).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body = std::str::from_utf8(&bytes).unwrap();
+            assert!(!body.contains(&next) && !body.contains(&old));
+            // A new project probe opens the active sealed credential, not the bootstrap file.
+            let calls = fake.seen_tokens().len();
+            assert_eq!(
+                request("projects/101", select).await.unwrap().status(),
+                StatusCode::OK
+            );
+            let seen = fake.seen_tokens();
+            assert!(seen.len() > calls && seen[start..].iter().all(|value| value == &next));
         }
         for (method, path, body) in [
             ("GET", IDENTITY, Value::Null),
