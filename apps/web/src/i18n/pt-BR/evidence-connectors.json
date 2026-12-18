@@ -4072,6 +4072,8 @@
       "rosterAccounts": "Contas da lista",
       "savesARosterDecisionKeepsItAndRecords": "Salva e mantém a decisão sobre a lista no registro de atividades.",
       "scheduleDisabled": "Agendamento desativado.",
+      "runStarted": "Execução iniciada. Os resultados aparecem aqui em cerca de um minuto.",
+      "couldNotStartTheRunTryAgain": "Não foi possível iniciar a execução. Tente novamente.",
       "scheduleSaved2": "Agendamento salvo.",
       "scheduledCollection": "Coleta agendada",
       "scheduledCollectionIsNotSetUpOnThis": "A coleta agendada não está configurada neste servidor. Esta aprovação vale apenas para esta coleta e o Open Compliance não armazena tokens.",

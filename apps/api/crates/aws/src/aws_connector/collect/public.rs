@@ -252,7 +252,9 @@ pub(crate) async fn function_urls<S: Source>(source: &S, listings: &Listings) ->
                         }
                     }
                 }
-                if open.is_empty() && gaps.is_empty() {
+                if open.is_empty() && gaps.is_empty() && read == 0 {
+                    RegionVerdict::Empty("No function URL in this Region.".to_owned())
+                } else if open.is_empty() && gaps.is_empty() {
                     RegionVerdict::Pass(match read {
                         0 => "No function URL in this Region.".to_owned(),
                         1 => "Read 1 function URL; it requires IAM authentication.".to_owned(),

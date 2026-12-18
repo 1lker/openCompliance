@@ -3994,6 +3994,8 @@
       "rosterAccounts": "名簿のアカウント",
       "savesARosterDecisionKeepsItAndRecords": "名簿に関する判断を保存して保持し、アクティビティログに記録します。",
       "scheduleDisabled": "スケジュールを無効にしました。",
+      "runStarted": "実行を開始しました。結果は約1分後にここに表示されます。",
+      "couldNotStartTheRunTryAgain": "実行を開始できませんでした。もう一度お試しください。",
       "scheduleSaved2": "スケジュールを保存しました。",
       "scheduledCollection": "定期収集",
       "scheduledCollectionIsNotSetUpOnThis": "このサーバーには定期収集が設定されていないため、承認は今回の収集にのみ使われます。Open Complianceはトークンを保持しません。",
