@@ -139,6 +139,11 @@
   "tier": "Seviye",
   "dataShared": "Paylaşılan veriler",
   "processingRole": "Veri işleme rolü",
+  "processingRoleHint": {
+    "none": "Kişisel veri işlemez (ör. kırtasiye)",
+    "processor": "İç işleriniz için çalışan veya aday verileri",
+    "subprocessor": "Hizmetiniz için müşteri verileri"
+  },
   "country": "Ülke",
   "legalEntity": "Tüzel kişi",
   "website": "Web sitesi",
