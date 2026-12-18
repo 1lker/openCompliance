@@ -60,6 +60,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Rippling => Due("rippling_check_schedules"),
         P::Sentinelone => Due("sentinelone_check_schedules"),
         P::Oci => Due("oci_check_schedules"),
+        P::Anthropic => Due("anthropic_check_schedules"),
         P::Sentry => Due("sentry_check_schedules"),
         P::Snowflake => Due("snowflake_check_schedules"),
         P::Snyk => Due("snyk_check_schedules"),

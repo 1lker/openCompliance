@@ -95,6 +95,7 @@ export type WorkspaceView =
   | "tailscale"
   | "sentinelone"
   | "oci"
+  | "anthropic"
   | "sentry"
   | "notion"
   | "confluence"

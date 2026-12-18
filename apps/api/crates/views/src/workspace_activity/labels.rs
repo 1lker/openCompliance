@@ -699,8 +699,13 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "SentinelOne schedule updated",
     ),
     ("oci_collected", "OCI check run"),
+    ("anthropic_collected", "Anthropic check run"),
     ("sentry_collected", "Sentry check run"),
     ("oci_schedule_configured", "OCI schedule updated"),
+    (
+        "anthropic_schedule_configured",
+        "Anthropic schedule updated",
+    ),
     ("sentry_schedule_configured", "Sentry schedule updated"),
     ("notion_collected", "Notion check run"),
     ("notion_schedule_configured", "Notion schedule updated"),

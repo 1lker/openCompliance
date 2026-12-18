@@ -878,6 +878,17 @@
     "ociSignature": "Check the user, tenancy, fingerprint and server clock.",
     "ociMaxAge": "Maximum key age (days)",
     "ociMinRetention": "Minimum retention (days)",
+    "anthropic": "Anthropic",
+    "anthropicLeavers": "Access after departure",
+    "anthropicKeys": "API key age and ownership",
+    "anthropicSetup": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests.",
+    "anthropicRefused": "Check that the Admin API key belongs to the selected organization.",
+    "anthropicRequired": "Connect Anthropic to check access and active API keys.",
+    "anthropicGrace": "Leaver grace days",
+    "anthropicRoster": "Maximum roster age (days)",
+    "anthropicFailed_one": "{{count}} resource failed",
+    "anthropicFailed_other": "{{count}} resources failed",
+    "anthropicAge": "Maximum API key age (days)",
     "sentryRule": "Sentry member two-factor authentication",
     "sentrySetup": "Create an internal integration in Sentry with the Member: Read permission only. Its token only lists members; never grant a write or admin permission.",
     "sentryRefused": "The two-factor test records insufficient evidence until the token holds the member:read scope.",
@@ -1315,6 +1326,10 @@
     "auth0Factors": {
       "label": "read:guardian_factors",
       "purpose": "Read which multi-factor authentication factors are enabled via GET /api/v2/guardian/factors."
+    },
+    "anthropic": {
+      "label": "Claude Console Admin API key",
+      "purpose": "Read the organization, members, invitations, workspaces and API key metadata. This key also grants write access."
     },
     "personio": {
       "label": "personio:persons:read",

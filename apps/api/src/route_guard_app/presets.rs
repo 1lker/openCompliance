@@ -447,6 +447,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/sentinelone/runs"),
         (Method::POST, "/api/connectors/sentinelone/schedule"),
         (Method::GET, "/api/connectors/oci"),
+        (Method::GET, "/api/connectors/anthropic"),
+        (Method::POST, "/api/connectors/anthropic/runs"),
+        (Method::POST, "/api/connectors/anthropic/schedule"),
         (Method::GET, "/api/connectors/sentry"),
         (Method::POST, "/api/connectors/oci/runs"),
         (Method::POST, "/api/connectors/sentry/runs"),
@@ -1051,6 +1054,7 @@ const AUTH0: &str = "/api/connectors/auth0";
 const TAILSCALE: &str = "/api/connectors/tailscale";
 const SENTINELONE: &str = "/api/connectors/sentinelone";
 const OCI: &str = "/api/connectors/oci";
+const ANTHROPIC: &str = "/api/connectors/anthropic";
 const SENTRY: &str = "/api/connectors/sentry";
 const NOTION: &str = "/api/connectors/notion";
 const CONFLUENCE: &str = "/api/connectors/confluence";
@@ -1102,7 +1106,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 213] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 216] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1273,6 +1277,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 213] = [
     ),
     (Preset::Contributor, "GET", SENTINELONE, Pinned::Refused),
     // And OCI.
+    // And Anthropic.
+    (Preset::Administrator, "GET", ANTHROPIC, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", ANTHROPIC, Pinned::Refused),
+    (Preset::Contributor, "GET", ANTHROPIC, Pinned::Refused),
     // And Sentry.
     (Preset::Administrator, "GET", OCI, Pinned::Admitted),
     (Preset::Administrator, "GET", SENTRY, Pinned::Admitted),

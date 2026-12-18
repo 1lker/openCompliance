@@ -750,6 +750,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("oci", () => import("./screens/OciScreen")),
   });
+  const anthropicRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.anthropic,
+    validateSearch: searchParams(),
+    ...screenOptions("anthropic", () => import("./screens/AnthropicScreen")),
+  });
   const sentryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.sentry,
@@ -1171,6 +1177,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       tailscaleRoute,
       sentineloneRoute,
       ociRoute,
+      anthropicRoute,
       sentryRoute,
       notionRoute,
       confluenceRoute,

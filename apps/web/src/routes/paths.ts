@@ -78,6 +78,7 @@ export const viewPaths = {
   tailscale: "/tailscale",
   sentinelone: "/sentinelone",
   oci: "/oci",
+  anthropic: "/anthropic",
   sentry: "/sentry",
   notion: "/notion",
   confluence: "/confluence",

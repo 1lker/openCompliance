@@ -209,6 +209,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   tailscale: "connectors",
   sentinelone: "connectors",
   oci: "connectors",
+  anthropic: "connectors",
   sentry: "connectors",
   notion: "connectors",
   confluence: "connectors",

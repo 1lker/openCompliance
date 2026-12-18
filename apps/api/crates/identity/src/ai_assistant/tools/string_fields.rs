@@ -80,7 +80,7 @@ const NON_PERSONAL: &[&str] = &[
     "followUpId", "followUpRequestId", "foundAt", "framework", "frameworkCodes", "frameworkName",
     "frameworks", "freshnessAtImport", "from", "fromDueOn", "fromState", "generatedAt",
     "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "grade", "group", "groups",
-    "guidance", "health", "healthReason", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
+    "guidance", "health", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
     "howToFix", "icon", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
     "identityVerifiedOn", "impact", "implementationNotes", "implementationStatus", "implementedAt",
     "importBatchId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
@@ -183,7 +183,7 @@ const NON_PERSONAL: &[&str] = &[
 const PERSONAL: &[&str] = &[
     "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "createdByDisplayName", "department",
-    "displayName", "dpoContact", "email", "entraAdministrator", "fullName", "googleAdministrator",
+    "displayName", "dpoContact", "email", "entraAdministrator", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone",
