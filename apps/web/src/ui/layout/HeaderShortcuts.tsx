@@ -1,6 +1,8 @@
 import { useEffect, useState, type RefObject } from "react";
 import { ShortcutTooltip } from "../ShortcutTooltip";
-import { pageTabKeys } from "../shortcuts";
+import { listShortcuts, pageTabKeys } from "../shortcuts";
+
+const createKey = listShortcuts.find(({ action }) => action === "create")?.keys[0].toUpperCase();
 
 type Hint = { anchor: HTMLElement; label: string; keys: string };
 
@@ -20,7 +22,7 @@ export function HeaderShortcuts({ header }: { header: RefObject<HTMLElement | nu
         if (pageTabKeys[index]) add(tab, pageTabKeys[index]);
       });
       const create = root.querySelector<HTMLElement>('[data-create-action="true"]');
-      if (create) add(create, "C");
+      if (create && createKey) add(create, createKey);
       setHints(next);
     };
     refresh();
