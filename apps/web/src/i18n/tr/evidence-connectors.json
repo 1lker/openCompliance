@@ -3198,6 +3198,7 @@
       "verificationStoppedBeforeRecordingChangesReconnectDigitalOceanTo": "Doğrulama, değişiklikler kaydedilmeden durdu. Hesap değiştirmek için DigitalOcean bağlantısını yeniden kurun."
     },
     "emailDomains": {
+      "exampleRun": "Bu örnek çalıştırmada sentetik veriler kullanıldı.",
       "actionsForOn": "{{v1}} üzerinde {{v0}} işlemleri",
       "addADomainFirst": "Önce bir alan adı ekleyin.",
       "addADomainToCheckItsPublicDNS": "Herkese açık DNS kayıtlarını kontrol etmek için bir alan adı ekleyin. Kimlik bilgisi gerekmez.",
