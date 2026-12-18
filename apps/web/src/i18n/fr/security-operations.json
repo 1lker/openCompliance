@@ -428,6 +428,8 @@
     "disconnected": "{{provider}} n’est pas connecté",
     "sharedEvidence": "Preuves partagées",
     "openSettings": "Ouvrir les paramètres du test",
+    "openCheck": "Ouvrir la vérification",
+    "proposeException": "Proposer une exception",
     "range": "{{min}} à {{max}}",
     "overrideDate": "{{identifier}} : {{date}}",
     "unset": "Non défini",

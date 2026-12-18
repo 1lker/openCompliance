@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
 import { withRegisterLocale } from "../i18n/RegisterLocale";
@@ -99,6 +100,7 @@ import {
   type IncidentSeverity,
   type IncidentState,
   type IncidentSummary,
+  type IncidentSort,
 } from "./types";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
@@ -698,6 +700,13 @@ function IncidentsList({
 
   const activeFacetCount = route.kinds.length + route.severities.length + route.states.length;
   const filterBarLabel = isExercises ? t("filterExercises") : t("filterIncidents");
+  const changeSort = (sort: IncidentSort) => updateFilters({ sort });
+  const sortHeaders = {
+    facts: shown("severity") ? [{
+      key: "severity",
+      ...sortHeader(route.sort, changeSort, t("severity"), "severity_asc", "severity_desc"),
+    }] : [],
+  };
   const sortControl = (
     <SortMenu
       settings={{
@@ -715,7 +724,7 @@ function IncidentsList({
       }}
       options={INCIDENT_SORT_OPTIONS}
       value={route.sort}
-      onChange={(sort) => updateFilters({ sort })}
+      onChange={changeSort}
     />
   );
   const filterBar = showFilters ? (
@@ -842,6 +851,7 @@ function IncidentsList({
             data={incidents}
             idKey="id"
             columns={columns}
+            sortHeaders={sortHeaders}
             isOneColumnList
             plugins={ownerBatch.plugins}
             recentlySavedRowId={recentlySavedRowId}

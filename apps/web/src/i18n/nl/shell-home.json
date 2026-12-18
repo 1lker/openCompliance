@@ -429,7 +429,13 @@
     "phaseEnds": "{{phase}} eindigt op {{date}}",
     "phaseStarts": "{{phase}} begint op {{date}}",
     "phaseWasDue": "{{phase}} liep af op {{date}}",
-    "nextPhase": "Daarna: {{phase}} vanaf {{date}}"
+    "nextPhase": "Daarna: {{phase}} vanaf {{date}}",
+    "tests": "Tests",
+    "failedTests": "Mislukte tests",
+    "testsWithInsufficientEvidence": "Tests met onvoldoende bewijs",
+    "passedTests": "Geslaagde tests",
+    "noTestHasRunYet": "Er is nog geen test uitgevoerd.",
+    "openTests": "Tests openen"
   },
   "notifications": {
     "digest": "Overzicht",

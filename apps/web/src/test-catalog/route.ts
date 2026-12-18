@@ -34,7 +34,7 @@ export const TEST_STATUS_VALUES = [
 export type TestStatusFilter = (typeof TEST_STATUS_VALUES)[number];
 
 const catalogDisplay = listDisplay("result", ["source", "owner", "supports", "run"], true);
-export type CatalogSort = "catalog" | "title" | "provider";
+export type CatalogSort = "catalog" | "title" | "title_desc" | "provider" | "provider_desc";
 
 export type CatalogFilters = ListDisplay & {
   sort: CatalogSort;
@@ -114,7 +114,7 @@ export function parseTestsRoute(search: string): TestsRoute {
   const page = parsePage(params.get("page"));
   const filters: CatalogFilters = {
     ...catalogDisplay.read(params),
-    sort: sort === "title" || sort === "provider" ? sort : "catalog",
+    sort: sort === "title" || sort === "title_desc" || sort === "provider" || sort === "provider_desc" ? sort : "catalog",
     q: params.get("q") ?? "",
     provider: listParam(params, "provider"),
     status: listParam(params, "status").filter(

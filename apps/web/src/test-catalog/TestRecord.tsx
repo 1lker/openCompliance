@@ -68,6 +68,7 @@ import {
   setupActionLabel,
   versionLabel,
 } from "./display";
+import { LatestFinding } from "./LatestFinding";
 import { formatPermission } from "./permissions";
 import {
   buildTestRecordSearch,
@@ -740,7 +741,10 @@ export default function TestRecord({
         </MetadataListItem>
       ) : (
         <MetadataListItem label={t("tests.latestResult")}>
-          <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
+          <TightStack>
+            <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
+            <LatestFinding access={access} entry={entry} />
+          </TightStack>
         </MetadataListItem>
       )}
       <MetadataListItem label={t("tests.lastCompleteRun")}>

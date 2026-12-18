@@ -552,7 +552,9 @@
     "documentVersionReference": "{{documentTitle}} · Versie {{version}}",
     "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd.",
     "partPassed": "Geslaagd",
-    "partDidNotPass": "Niet geslaagd"
+    "partDidNotPass": "Niet geslaagd",
+    "observationsDidNotPass_one": "{{observations}}: niet geslaagd.",
+    "observationsDidNotPass_other": "{{observations}}: niet geslaagd."
   },
   "connectors": {
     "checked": "Gecontroleerd",
@@ -5780,6 +5782,8 @@
       "membersWhoSignInThroughSSOThenCount": "Leden die via SSO inloggen tellen dan mee als gebruikers van tweefactorauthenticatie.",
       "mostOwnersAndAdmins": "Maximumaantal eigenaren en beheerders",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance leest alleen de ledenlijst en schrijft niets naar Slack.",
+      "noSSOInThisWorkspace": "We gebruiken geen SSO in deze Slack-workspace",
+      "noSSOThenTwoFactorOffFails": "Een lid met tweefactorauthenticatie uit slaagt dan niet voor de tweefactortests. Zonder deze bevestiging kan Slack niet tonen of het lid via SSO inlogt en blijven de tests onbeslist.",
       "ourIdentityProviderEnforcesMFA": "Onze identiteitsprovider dwingt MFA af",
       "ownersAndAdminsUseTwoFactorAuthentication": "Eigenaren en beheerders gebruiken tweefactorauthenticatie",
       "ownersAndAdminsWithinTheLimit": "Aantal eigenaren en beheerders binnen de limiet",

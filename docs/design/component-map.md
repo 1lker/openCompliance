@@ -31,7 +31,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Search, facets and sort over a list | `FilterBar` + `FilterSelector` + `SortMenu`, `NarrowFilters` below 40rem | Selectors with a `variant`, a separate sort row |
 | Paging | `Pager` (via `RegisterTable pagination`) or `RecordPages` / `CursorPagination` | Astryx `Pagination`, "Load more" on a record list |
 | Page frame, title, tabs | `Page` (`type`, `title`, `tabs`, `breadcrumbs`) and `PageHeader` | Hand-made headers, `Text as="h1"` |
-| Tabs | `TabList` (via `Page tabs`), `AreaNav`, `ViewTabs` (`level="secondary"` for a segmented row) | `role="tablist"` on a `div`, underline-only tabs |
+| Tabs | `TabList` (via `Page tabs`), `AreaNav`, `ViewTabs` (`level="secondary"` for a segmented row). Below 640 px the current tab stays visible and overflow goes into “N more”. | `role="tablist"` on a `div`, underline-only tabs |
 | Create or edit | `FormDrawer` (`size="wide"` for tables, pickers, long text; `size="page"` for one long document, the policy editor) | An inline form, a route for a form |
 | One field or a reason | `FormDialog` / `ReasonDialog` | A drawer for one field |
 | Confirm something hard to undo | `ConfirmDialog` | `window.confirm`, a destructive button on the page |
@@ -86,7 +86,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `StatusMark` (internal) | `ui/status/StatusMark.tsx` | The only place that draws Astryx `Badge` and `StatusDot` (lint everywhere else). Quiet chip (outline, icon carries the hue) for On, Done, In progress, Plain; loud (tinted) only for Attention and Failure. 20 px pill, 12 px medium text. | 208 · 22 | Screens use a family, not `StatusMark tone`/`form="badge"`. |
+| `StatusMark` (internal) | `ui/status/StatusMark.tsx` | The only place that draws Astryx `Badge` and `StatusDot` (lint everywhere else). Green soft chip for On, Done, Passed, Connected; quiet chip (outline, icon carries the hue) for In progress, Plain; loud (tinted) for Attention and Failure. 20 px pill, 12 px medium text. | 208 · 22 | Screens use a family, not `StatusMark tone`/`form="badge"`. |
 | `LifecycleText`, `CheckResultBadge`, `DueText`, `PhaseStatusText`, `CoverageText`, `ConnectorHealthText`, `DispositionText`, `ReadinessText`, `FreshnessText`, `RemediationStatusText`, `ExceptionStateText`, `EvidenceItemStateText` | `ui/status/<Name>.tsx` | One family per kind of fact (DESIGN 2.2). Placement (DESIGN 2.6): no chip when the page title, tab, filter or heading names the state; resting states unmarked on rows without a status column; one chip per row, the loudest; once per record; at the end of the title line; never a link. | 393 / 123 / 72 / 68 / 61 / 31 / 7 / 6 / 7 / 6 / 3 · nearly every area | Never a coloured `Text`, never two facts in one chip. |
 | `Token` (A), `TokenList` | `@astryxdesign/core/Token`, `ui/layout/InlineFacts.tsx` | Removable selections and applied filters only (with `onRemove`). | 8 / 6 · change-records, incidents, people-register | Never for a state or a category. |
 | `Badge`, `StatusDot` (A) | `@astryxdesign/core/Badge`, `/StatusDot` | Imported only in `ui/status` (lint). | 1 / 3 · ui | A status family. |
@@ -173,7 +173,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `EmptyState` (L) | `ui/states/EmptyState.tsx` | Title says what is missing; at most one sentence; at most one secondary action (never ghost). `placement="page"`: blank slate in a solid hairline frame (never dashed), centred; `"region"` (inside a region, peek, drawer, dialog): quiet, start-aligned, no frame. Empty Settings panes framed and centred. | 144 · 53 | Astryx `EmptyState` (212 · 40 legacy) moves when touched. |
+| `EmptyState` (L) | `ui/states/EmptyState.tsx` | Title says what is missing; at most one sentence; at most one secondary action (never ghost). `placement="page"`: blank slate in a dashed frame (1 px, 16 px radius, faint wash; Linear), centred; `"region"` (inside a region, peek, drawer, dialog): quiet, start-aligned, no frame. Empty Settings panes framed and centred. | 144 · 53 | Astryx `EmptyState` (212 · 40 legacy) moves when touched. |
 | `PageFailure`, `Notice` | `ui/states/PageFailure.tsx`, `ui/states/Notice.tsx` | One callout per place in the `Page notice` slot: tone border, faint tint, tone in the icon only, medium title, 12 px corners. Most severe wins. `Retry` is the one retry label. | 590 / 25 | No bare `Banner` for page conditions; no `role="alert"` paragraph (lint). |
 | `Banner` (A) | `@astryxdesign/core/Banner` | Form errors at the top of the drawer; dismissable only without an action. | 383 · 77 | `Notice` / `PageFailure` on pages. |
 | `FullPageState`, `RecordNotFound` | `ui/states/FullPageState.tsx` | `404` numeral only for an address; other marks a 40 px icon tile; `RecordNotFound` uses `isRecord` inside the record's `Page`. | 3 / 27 | — |

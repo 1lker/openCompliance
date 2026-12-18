@@ -552,7 +552,9 @@
     "documentVersionReference": "{{documentTitle}} · Version {{version}}",
     "theOriginalStaysUnchanged": "The original stays unchanged.",
     "partPassed": "Passed",
-    "partDidNotPass": "Did not pass"
+    "partDidNotPass": "Did not pass",
+    "observationsDidNotPass_one": "{{observations}} did not pass.",
+    "observationsDidNotPass_other": "{{observations}} did not pass."
   },
   "connectors": {
     "checked": "Checked",
@@ -5826,6 +5828,8 @@
       "membersWhoSignInThroughSSOThenCount": "Members who sign in through SSO then count as using two-factor authentication.",
       "mostOwnersAndAdmins": "Most owners and admins",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance reads the member list only and writes nothing to Slack.",
+      "noSSOInThisWorkspace": "We do not use SSO in this Slack workspace",
+      "noSSOThenTwoFactorOffFails": "A member whose two-factor authentication is off then fails the two-factor tests. Without this, Slack cannot show whether they sign in through SSO, and the tests stay undecided.",
       "ourIdentityProviderEnforcesMFA": "Our identity provider enforces MFA",
       "ownersAndAdminsUseTwoFactorAuthentication": "Owners and admins use two-factor authentication",
       "ownersAndAdminsWithinTheLimit": "Owners and admins within the limit",

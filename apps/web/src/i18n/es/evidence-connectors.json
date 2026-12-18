@@ -562,7 +562,10 @@
     "documentVersionReference": "{{documentTitle}} · Versión {{version}}",
     "theOriginalStaysUnchanged": "El original se conserva sin cambios.",
     "partPassed": "Superado",
-    "partDidNotPass": "No superado"
+    "partDidNotPass": "No superado",
+    "observationsDidNotPass_one": "{{observations}}: no superado.",
+    "observationsDidNotPass_other": "{{observations}}: no superados.",
+    "observationsDidNotPass_many": "{{observations}}: no superados."
   },
   "connectors": {
     "checked": "Comprobado el",
@@ -5884,6 +5887,8 @@
       "membersWhoSignInThroughSSOThenCount": "En ese caso, se considera que los miembros que inician sesión mediante SSO usan autenticación de dos factores.",
       "mostOwnersAndAdmins": "Máximo de responsables y administradores",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance solo lee la lista de miembros y no escribe nada en Slack.",
+      "noSSOInThisWorkspace": "No usamos SSO en este espacio de trabajo de Slack",
+      "noSSOThenTwoFactorOffFails": "En ese caso, un miembro con la autenticación de dos factores desactivada no supera las pruebas de dos factores. Sin esto, Slack no puede mostrar si inicia sesión mediante SSO y las pruebas quedan sin decidir.",
       "ourIdentityProviderEnforcesMFA": "Nuestro proveedor de identidad exige MFA",
       "ownersAndAdminsUseTwoFactorAuthentication": "Los responsables y administradores usan autenticación de dos factores",
       "ownersAndAdminsWithinTheLimit": "Número de responsables y administradores dentro del límite",

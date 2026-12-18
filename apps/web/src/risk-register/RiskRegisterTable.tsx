@@ -1,3 +1,4 @@
+import type { RegisterSort } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
@@ -41,6 +42,7 @@ function riskFacts(risk: Risk, grouped: boolean) {
  * whole row opens the peek beside the list; below 640 px the title links straight to the full risk record.
  */
 export default function RiskRegisterTable({
+  sortHeaders,
   groups,
   onAddRating,
   selectAll,
@@ -63,6 +65,7 @@ export default function RiskRegisterTable({
 }: {
   /** Open comment threads by risk ID; a risk not listed has none. */
   openThreads?: ReadonlyMap<string, number>;
+  sortHeaders: RegisterSort;
   groups: PageGroups<Risk>;
   onAddRating?: (rating: RiskLevel, openerId: string) => void;
   selectAll?: SelectAllState;
@@ -165,6 +168,7 @@ export default function RiskRegisterTable({
       data={risks}
       idKey="id"
       columns={columns}
+      sortHeaders={sortHeaders}
       isOneColumnList
       plugins={plugins}
       pagination={pagination}

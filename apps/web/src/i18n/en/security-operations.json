@@ -241,6 +241,8 @@
   "tests": {
     "catalogOrder": "Catalog order",
     "testNameAscending": "Test name (A–Z)",
+    "testNameDescending": "Test name (Z–A)",
+    "providerDescending": "Provider (Z–A)",
     "requirements": "Requirements",
     "countRule": "A whole number, 0 or greater.",
     "count": "Count",
@@ -478,6 +480,8 @@
     },
     "versionLabel": "Version",
     "openConnector": "Open connector",
+    "openCheck": "Open check",
+    "proposeException": "Propose exception",
     "notNeeded": "Not needed by your frameworks",
     "notCounted": "Not counted"
   },
