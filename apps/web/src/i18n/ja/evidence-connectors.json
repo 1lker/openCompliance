@@ -614,7 +614,6 @@
     "theSecretReferenceIsNotARegular": "参照先がシークレットディレクトリ内の通常ファイルではありません。",
     "theSecretFileHoldsNoValidPrivate": "シークレットファイルに有効な秘密鍵がありません。",
     "disconnected": "接続解除済み",
-    "notCheckedYet": "未チェック",
     "verified": "検証済み",
     "partialRead": "一部のみ読み取り",
     "credentialsRefused": "認証情報が拒否されました",

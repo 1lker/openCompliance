@@ -614,7 +614,6 @@
     "theSecretReferenceIsNotARegular": "The secret reference is not a regular file inside the secret directory.",
     "theSecretFileHoldsNoValidPrivate": "The secret file holds no valid private key.",
     "disconnected": "Disconnected",
-    "notCheckedYet": "Not checked yet",
     "verified": "Verified",
     "partialRead": "Partial read",
     "credentialsRefused": "Credentials refused",

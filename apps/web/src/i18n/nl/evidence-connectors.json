@@ -614,7 +614,6 @@
     "theSecretReferenceIsNotARegular": "De verwijzing naar het geheim wijst niet naar een gewoon bestand in de map met geheimen.",
     "theSecretFileHoldsNoValidPrivate": "Het bestand met het geheim bevat geen geldige privésleutel.",
     "disconnected": "Verbinding verbroken",
-    "notCheckedYet": "Nog niet gecontroleerd",
     "verified": "Geverifieerd",
     "partialRead": "Gedeeltelijk gelezen",
     "credentialsRefused": "Toegangsgegevens geweigerd",

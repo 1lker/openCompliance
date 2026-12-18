@@ -312,7 +312,7 @@ export default function StartAccessReviewDrawer({
                   <InlineRow>
                     {unhealthy && <ConnectorHealthText state={health} size="supporting" />}
                     {health === "unchecked" && (
-                      <ConnectorHealthText state="configured" reason={t("notCheckedYet")} size="supporting" appearance="plain" />
+                      <ConnectorHealthText state="configured" size="supporting" appearance="plain" />
                     )}
                     {coverage !== "complete" && (
                       <CoverageText coverage={coverage === "incomplete" ? "partly_collected" : "not_started"}

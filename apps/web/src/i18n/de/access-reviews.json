@@ -79,7 +79,6 @@
   "systemsHint": "Wählen Sie mindestens ein System aus. Der Zugriff wird zu Beginn der Überprüfung erfasst.",
   "lastCollection": "Letzte Erfassung",
   "expires": "Läuft ab",
-  "notCheckedYet": "Noch nicht geprüft",
   "accountsFailed": "Konten konnten nicht gelesen werden",
   "importMethod": "Importmethode",
   "upload": "CSV hochladen",

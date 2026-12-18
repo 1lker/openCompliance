@@ -80,7 +80,6 @@
   "systemsHint": "Scegliere uno o più sistemi. Gli accessi vengono acquisiti all’avvio del riesame.",
   "lastCollection": "Ultima raccolta",
   "expires": "Scade",
-  "notCheckedYet": "Non ancora verificato",
   "accountsFailed": "Impossibile leggere gli account",
   "importMethod": "Metodo di importazione",
   "upload": "Carica CSV",

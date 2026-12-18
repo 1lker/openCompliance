@@ -614,7 +614,6 @@
     "theSecretReferenceIsNotARegular": "Gizli bilgi referansı, gizli bilgiler dizinindeki normal bir dosyayı göstermiyor.",
     "theSecretFileHoldsNoValidPrivate": "Gizli bilgi dosyasında geçerli bir özel anahtar yok.",
     "disconnected": "Bağlantı kesildi",
-    "notCheckedYet": "Henüz kontrol edilmedi",
     "verified": "Doğrulandı",
     "partialRead": "Kısmen okundu",
     "credentialsRefused": "Kimlik bilgileri reddedildi",

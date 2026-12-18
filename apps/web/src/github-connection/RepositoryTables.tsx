@@ -97,7 +97,7 @@ function CompactWindowSummary({ repository }: { repository: Repository }) {
 }
 
 const narrowHealth: Record<ConnectorHealth, { state: ConnectionHealthState; reason?: string }> = {
-  unchecked: { state: "configured", get reason() { return connectorText("providers.common.notCheckedYet2"); } },
+  unchecked: { state: "configured" },
   healthy: { state: "verified" },
   degraded: { state: "degraded", get reason() { return connectorText("providers.github.degradedRateLimitedOrPartial"); } },
   failing: { state: "failing", get reason() { return connectorText("providers.github.failingAccessRefusedOrUnreachable"); } },

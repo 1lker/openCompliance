@@ -61,7 +61,8 @@ export function connectionState({
         case "disconnected":
           return { state: "not_configured", detail: connectorText("connectors.disconnected") };
         case "unchecked":
-          return { state: "configured", detail: connectorText("connectors.notCheckedYet") };
+          // The status already reads "Not checked yet": no phrase repeats it.
+          return { state: "configured" };
         case "healthy":
           return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : connectorText("connectors.verified") };
         case "degraded":
