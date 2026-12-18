@@ -138,7 +138,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   </>;
   return (
     <Page type="register" title={t("title")}
-      primaryAction={canEdit && <Button label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
+      primaryAction={canEdit && <Button data-create-action="true" label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
       tabs={<AreaNav label={t("title")} currentId={kind} items={[
         { id: "obligation", label: t("obligation"), href: workspaceHref("governance") },
         { id: "ai_system", label: t("ai_system"), href: workspaceHref("governance", { tab: "ai-systems" }) },

@@ -336,7 +336,7 @@ export default function ApplicabilityStatements({
           title={resolvedTitle}
           mark={host.mark}
           breadcrumbs={host.breadcrumbs}
-          primaryAction={<Button label={t("newStatement")} variant="primary" isDisabled />}
+          primaryAction={<Button data-create-action="true" label={t("newStatement")} variant="primary" isDisabled />}
         >
           <PageSkeleton kind="register" label={t("loadingApplicabilityStatements")} rows={5} />
         </Page>,
@@ -506,7 +506,7 @@ export default function ApplicabilityStatements({
       breadcrumbs={host?.breadcrumbs}
       // A failed first read keeps the action in its place, disabled beside the error, so the header does not jump.
       primaryAction={(
-        <Button label={t("newStatement")} variant="primary" isDisabled={!register.data || register.loading} onClick={openForm} />
+        <Button data-create-action="true" label={t("newStatement")} variant="primary" isDisabled={!register.data || register.loading} onClick={openForm} />
       )}
       notice={register.failure ? (
         <PageFailure

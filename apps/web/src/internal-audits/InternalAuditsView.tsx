@@ -270,7 +270,7 @@ export default function InternalAuditsView({
     effectiveSection === "reviews" ? (
       <Button label={auditT("newManagementReview")} variant="primary" onClick={() => setDrawer({ kind: "create-review" })} />
     ) : effectiveSection === "corrective-actions" ? (
-      <Button
+      <Button data-create-action="true"
         label={t("newCorrectiveAction")}
         icon={<Icon icon="oc:add" />}
         variant="primary"
