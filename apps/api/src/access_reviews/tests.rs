@@ -321,6 +321,134 @@ async fn a_review_freezes_the_members_it_started_with() {
     assert_eq!(body["error"], "request_id_reused");
 }
 
+/// Creates a service account as Priya, who administers the workspace, and returns its ID.
+async fn service_account(fixture: &Fixture, request: &str, name: &str) -> String {
+    let expires_on = sqlx::query_scalar::<_, String>(
+        "SELECT to_char((statement_timestamp() AT TIME ZONE 'UTC')::date + 30, 'YYYY-MM-DD')",
+    )
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    let (status, body) = call(
+        &fixture.app,
+        "/api/api-tokens",
+        Some(&fixture.priya),
+        Some(json!({
+            "serviceAccount": true,
+            "requestId": request,
+            "name": name,
+            "scopes": ["read_status"],
+            "expiresOn": expires_on,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["token"]["serviceAccountId"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_members_review_lists_working_service_accounts_and_their_owners_never_decide_them() {
+    let fixture = fixture().await;
+    let nightly = service_account(&fixture, "nightly", "Nightly export").await;
+    let retired = service_account(&fixture, "retired", "Old sync").await;
+    let (status, body) = call(
+        &fixture.app,
+        &format!("/api/service-accounts/{retired}/revoke"),
+        Some(&fixture.priya),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Priya created the export and handed it to Omar, who has since left the workspace.
+    let (status, body) = call(
+        &fixture.app,
+        &format!("/api/service-accounts/{nightly}/responsible"),
+        Some(&fixture.priya),
+        Some(json!({ "memberId": "omar" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'omar'")
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+
+    let detail = fixture.start_members("service").await;
+    let review = detail["review"]["id"].as_str().unwrap().to_owned();
+    let service = format!("service:{nightly}");
+    // A revoked account is not reviewed.
+    assert_eq!(accounts(&detail), ["dana", "priya", service.as_str()]);
+    let row = detail["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["account"] == service.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(row["displayName"], "Nightly export");
+    assert_eq!(row["isMember"], false);
+    assert_eq!(row["own"], true, "Priya created it");
+    let frozen = &row["serviceAccount"];
+    assert_eq!(frozen["id"], nightly.as_str());
+    assert_eq!(frozen["createdBy"]["id"], "priya");
+    assert_eq!(frozen["responsible"]["id"], "omar");
+    assert_eq!(frozen["responsibleActive"], false);
+    assert_eq!(frozen["scopes"], json!(["read_status"]));
+    assert_eq!(frozen["grants"], json!([]));
+    assert!(frozen["createdAt"].is_string());
+    assert!(frozen["lastRotatedAt"].is_null());
+    assert!(row["lastActivity"].is_null());
+    assert!(
+        detail["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["account"] != service.as_str())
+            .all(|row| row["serviceAccount"].is_null())
+    );
+
+    // Its creator does not decide on it; the reviewer does, and records its removal.
+    let id = account_id(&detail, &service);
+    let (status, body) = fixture
+        .decide(&fixture.priya, "priya", &review, &id, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_own_account");
+    let (status, body) = fixture
+        .decide(
+            &fixture.dana,
+            "dana",
+            &review,
+            &id,
+            "revoke",
+            Some("Nobody answers for it"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let today = fixture.today().await;
+    let (status, body) = fixture
+        .record_removal(&fixture.dana, "dana", &review, &id, &today)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // What the review froze stays as it was.
+    let refused = sqlx::query(
+        "UPDATE access_review_accounts SET service_responsible_active = true
+         WHERE workspace_id = $1 AND review_id = $2::bigint AND account = $3",
+    )
+    .bind(&fixture.workspace)
+    .bind(&review)
+    .bind(&service)
+    .execute(&fixture.pool)
+    .await;
+    assert_eq!(sqlstate(refused), "55000");
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn nobody_decides_on_their_own_account() {
