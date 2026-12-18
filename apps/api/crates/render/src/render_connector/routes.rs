@@ -2,6 +2,7 @@
 //! workspace API key (plus optional Organization Audit log API key), verify, run tests,
 //! configure schedule, and disconnect.
 
+use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -41,6 +42,91 @@ pub fn configured_for(ext: &RenderExt, workspace: &str) -> Option<Arc<Config>> {
     ext.as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
+}
+
+/// Verify the proposed credentials against the existing target. Drop the pool lease
+/// before calling the provider and leave all writes to the guarded settings transaction.
+pub async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    ext: &Option<Extension<Arc<Config>>>,
+    candidate: &Candidate<'_>,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let stored = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        store::connection(&mut conn, workspace, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let Some(stored) = stored else {
+        return Ok(None);
+    };
+    let config = configured_for(ext, workspace)
+        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
+    use super::client::ApiKey;
+    let key = "OPEN_COMPLIANCE_RENDER_TOKEN_FILE";
+    let audit = "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE";
+    if !candidate.only(&[key, audit]) {
+        return Err(errors::invalid());
+    }
+    let token = match candidate.get(key) {
+        Some(value) => ApiKey::parse(value),
+        None => {
+            config
+                .seal()
+                .open_workspace_token(workspace, &stored.target_id, &stored.sealed_token)
+        }
+    }
+    .ok_or_else(refused)?;
+    let until = deadline();
+    let owners = config.render().owners(&token, until).await;
+    if owners.error.is_some() {
+        return Err(refused());
+    }
+    if !owners
+        .items
+        .iter()
+        .any(|owner| owner.id == stored.target_id)
+    {
+        let owner = config
+            .render()
+            .owner(&token, &stored.target_id, until)
+            .await
+            .map_err(|_| refused())?;
+        if !matches!(owner, Some(owner) if owner.id == stored.target_id) {
+            return Err(refused());
+        }
+    }
+    let sealed = config
+        .seal()
+        .seal_workspace_token(workspace, &stored.target_id, &token)
+        .ok_or_else(refused)?;
+    let sealed_audit = match (&stored.org_id, &stored.sealed_org_audit_token) {
+        (None, None) if candidate.get(audit).is_none() => None,
+        (Some(org), Some(previous)) => {
+            let audit_key = match candidate.get(audit) {
+                Some(value) => ApiKey::parse(value),
+                None => config.seal().open_org_audit_token(workspace, org, previous),
+            }
+            .ok_or_else(refused)?;
+            config
+                .render()
+                .probe_org_audit_logs(&audit_key, org, until)
+                .await
+                .map_err(|_| refused())?;
+            Some(
+                config
+                    .seal()
+                    .seal_org_audit_token(workspace, org, &audit_key)
+                    .ok_or_else(refused)?,
+            )
+        }
+        _ => return Err(refused()),
+    };
+    Ok(Some(sqlx::query("UPDATE render_connections SET sealed_token = $3, sealed_org_audit_token = $4,
+        claim_fence = nextval('render_connection_fence') WHERE workspace_id = $1 AND claim_fence = $2")
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed).bind(sealed_audit)))
 }
 
 fn upstream_failure(error: SourceError) -> AppError {

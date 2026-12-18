@@ -9,15 +9,20 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::saved_settings::{self, Change, SaveError, Source};
+use open_compliance_connectors::saved_settings::{
+    self, Candidate, Change, CredentialUpdate, SaveError, Source,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    azure_devops, bitbucket,
     connector_contract::{Provider, schedule},
-    digitalocean_connector, errors, heroku_connector,
+    digitalocean_connector, errors, gitlab, heroku_connector, jumpcloud_connector,
+    mongodb_atlas_connector, render_connector,
+    test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -197,45 +202,69 @@ pub async fn read(
     Ok(Json(settings))
 }
 
-/// These connectors read a separately sealed token on every run. Only the two fixed
-/// table names below can enter the queries. A changed fence means another writer won.
-struct Replacement {
-    table: &'static str,
-    fence: i64,
-    sealed: Vec<u8>,
-}
-
-impl Replacement {
-    async fn apply(&self, tx: &mut sqlx::PgConnection, workspace: &str) -> Result<(), AppError> {
-        let update = format!(
-            "UPDATE {0}_connections SET sealed_token = $3,
-                    claim_fence = nextval('{0}_connection_fence')
-             WHERE workspace_id = $1 AND claim_fence = $2",
-            self.table
-        );
-        let result = sqlx::query(sqlx::AssertSqlSafe(update))
-            .bind(workspace)
-            .bind(self.fence)
-            .bind(&self.sealed)
-            .execute(tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-        if result.rows_affected() != 1 {
-            return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
-        }
-        Ok(())
-    }
-}
-
+/// First setup has no active row. A replacement must verify against that row and
+/// prepare a fenced update before the settings writer takes any locks.
 async fn prepare_replacement(
     pool: &sqlx::PgPool,
     workspace: &str,
     provider: Provider,
     changes: &[(String, Change)],
-    digitalocean: &Option<Extension<Arc<digitalocean_connector::Config>>>,
-    heroku: &Option<Extension<Arc<heroku_connector::Config>>>,
-) -> Result<Option<Replacement>, AppError> {
+    platforms: &PlatformConfigs,
+    jumpcloud: &JumpcloudConfig,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let candidate = Candidate(changes);
     let table = match provider {
+        Provider::AzureDevops => {
+            return Box::pin(azure_devops::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.azure_devops,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Bitbucket => {
+            return Box::pin(bitbucket::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.bitbucket,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Gitlab => {
+            return Box::pin(gitlab::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.gitlab,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Jumpcloud => {
+            return Box::pin(jumpcloud_connector::routes::prepare_replacement(
+                pool, workspace, jumpcloud, &candidate,
+            ))
+            .await;
+        }
+        Provider::MongodbAtlas => {
+            return Box::pin(mongodb_atlas_connector::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.mongodb_atlas,
+                &candidate,
+            ))
+            .await;
+        }
+        Provider::Render => {
+            return Box::pin(render_connector::routes::prepare_replacement(
+                pool,
+                workspace,
+                &platforms.render,
+                &candidate,
+            ))
+            .await;
+        }
         Provider::Digitalocean => "digitalocean",
         Provider::Heroku => "heroku",
         _ => return Ok(None),
@@ -257,23 +286,30 @@ async fn prepare_replacement(
     let unavailable = || errors::conflict(ErrorCode::ConnectorUnavailable);
     let sealed = match provider {
         Provider::Digitalocean => {
-            let config = digitalocean_connector::routes::configured_for(digitalocean, workspace)
-                .ok_or_else(unavailable)?;
+            let config =
+                digitalocean_connector::routes::configured_for(&platforms.digitalocean, workspace)
+                    .ok_or_else(unavailable)?;
             digitalocean_connector::routes::replacement(&config, &target, value).await
         }
         Provider::Heroku => {
-            let config = heroku_connector::routes::configured_for(heroku, workspace)
+            let config = heroku_connector::routes::configured_for(&platforms.heroku, workspace)
                 .ok_or_else(unavailable)?;
             heroku_connector::routes::replacement(&config, &target, value).await
         }
         _ => return Err(unavailable()),
     }
     .ok_or_else(|| errors::conflict(ErrorCode::SecretReferenceUnverified))?;
-    Ok(Some(Replacement {
-        table,
-        fence,
-        sealed,
-    }))
+    let update = format!(
+        "UPDATE {table}_connections SET sealed_token = $3,
+                claim_fence = nextval('{table}_connection_fence')
+         WHERE workspace_id = $1 AND claim_fence = $2"
+    );
+    Ok(Some(
+        sqlx::query(sqlx::AssertSqlSafe(update))
+            .bind(workspace.to_owned())
+            .bind(fence)
+            .bind(sealed),
+    ))
 }
 
 #[utoipa::path(
@@ -294,8 +330,8 @@ async fn prepare_replacement(
 )]
 pub async fn save(
     State(state): State<AppState>,
-    digitalocean: Option<Extension<Arc<digitalocean_connector::Config>>>,
-    heroku: Option<Extension<Arc<heroku_connector::Config>>>,
+    platforms: PlatformConfigs,
+    jumpcloud: JumpcloudConfig,
     encryption: Option<Extension<Arc<open_compliance_core::server_secret::EncryptionSecret>>>,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
@@ -342,8 +378,8 @@ pub async fn save(
         &member.workspace_id,
         connection.provider,
         &changes,
-        &digitalocean,
-        &heroku,
+        &platforms,
+        &jumpcloud,
     )
     .await?;
     if payload.replace && replacement.is_none() {
@@ -356,8 +392,15 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    if let Some(replacement) = &replacement {
-        replacement.apply(&mut tx, &member.workspace_id).await?;
+    let initial = replacement.is_none();
+    if let Some(update) = replacement {
+        let result = update
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if result.rows_affected() != 1 {
+            return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+        }
     }
     saved_settings::save(
         &mut tx,
@@ -369,7 +412,7 @@ pub async fn save(
     .await
     .map_err(errors::database_input)?;
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value && replacement.is_none() {
+    if sets_a_value && initial {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

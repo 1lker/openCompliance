@@ -11,6 +11,7 @@
 //! external Azure DevOps endpoints runs `access::current_member` before HTTP and
 //! `access::require_same_member` as the first statement of the write transaction.
 
+use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use axum::{
@@ -62,6 +63,63 @@ pub fn configured_for(
         .as_ref()
         .map(|Extension(cfg)| Arc::clone(cfg))
         .filter(|cfg| cfg.workspace() == workspace)
+}
+
+/// Verify the proposed credentials against the existing target. Drop the pool lease
+/// before calling the provider and leave all writes to the guarded settings transaction.
+pub async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    ext: &Option<Extension<Arc<Config>>>,
+    candidate: &Candidate<'_>,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let stored = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        store::connection(&mut conn, workspace, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let Some(stored) = stored.filter(|row| row.disconnected_at.is_none()) else {
+        return Ok(None);
+    };
+    let config = configured_for(ext, workspace)
+        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
+    let field = match config.auth_kind() {
+        AuthKind::Pat => super::ENV_PAT_FILE,
+        AuthKind::EntraClientSecret => super::ENV_CLIENT_SECRET_FILE,
+        AuthKind::EntraClientCertificate => super::ENV_CLIENT_CERTIFICATE_FILE,
+        _ => return Err(refused()),
+    };
+    if !candidate.only(&[field]) {
+        return Err(errors::invalid());
+    }
+    let (hosts, mut credentials) =
+        super::build_run_target(&stored, &config).map_err(|_| refused())?;
+    let material = SecretMaterial::parse_for(
+        credentials.auth_kind,
+        candidate.get(field).ok_or_else(refused)?,
+    )
+    .ok_or_else(refused)?;
+    credentials.secret = Some(material);
+    let until = Instant::now() + CONNECT_HTTP_DEADLINE;
+    let client = AdoClient::connect(hosts, stored.organization.clone(), &credentials, until)
+        .await
+        .map_err(|_| refused())?
+        .with_retry_budget(RetryBudget::connect());
+    client.projects(until).await.map_err(|_| refused())?;
+    let sealed = config
+        .seal()
+        .ok_or_else(refused)?
+        .seal(
+            workspace,
+            &stored.organization,
+            credentials.secret.as_ref().ok_or_else(refused)?,
+        )
+        .ok_or_else(refused)?;
+    Ok(Some(sqlx::query("UPDATE azure_devops_connections SET sealed_secret = $3,
+        claim_fence = claim_fence + 1 WHERE workspace_id = $1 AND claim_fence = $2 AND disconnected_at IS NULL")
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed)))
 }
 
 fn require_config(

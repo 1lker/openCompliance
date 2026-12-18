@@ -3,6 +3,7 @@
 //! Inventory, run collection windows, configure schedule, decide project scope, and record
 //! server-stamped retrospective approvals for emergency merge requests.
 
+use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
 use std::{fmt, sync::Arc};
 
 use axum::{
@@ -52,6 +53,76 @@ pub fn configured_for(config: &GitlabConfig, workspace: &str) -> Option<Arc<Conf
         .as_ref()
         .map(|Extension(cfg)| cfg.clone())
         .filter(|cfg| cfg.workspace() == workspace)
+}
+
+/// Verify the proposed credentials against the existing target. Drop the pool lease
+/// before calling the provider and leave all writes to the guarded settings transaction.
+pub async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    ext: &Option<Extension<Arc<Config>>>,
+    candidate: &Candidate<'_>,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let stored = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        store::connection(&mut conn, workspace, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let Some(stored) = stored.filter(|row| row.disconnected_at.is_none()) else {
+        return Ok(None);
+    };
+    let config = configured_for(ext, workspace)
+        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
+    let field = "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE";
+    if !candidate.only(&[field]) {
+        return Err(errors::invalid());
+    }
+    let token = candidate
+        .get(field)
+        .and_then(super::client::AccessToken::parse)
+        .ok_or_else(refused)?;
+    let client = GitLabClient::connect_validated(
+        &stored.base_url,
+        stored.ca_cert_pem.as_deref(),
+        config.secure(),
+    )
+    .await
+    .map_err(|_| refused())?;
+    let old = config
+        .seal()
+        .open(
+            workspace,
+            &stored.base_url,
+            stored.sealed_token.as_deref().ok_or_else(refused)?,
+        )
+        .ok_or_else(refused)?;
+    let until = Some(Instant::now() + REQUEST_TIMEOUT);
+    let user = client
+        .inspect_token(&old, until)
+        .await
+        .map_err(|_| refused())?
+        .user_id
+        .filter(|id| *id > 0)
+        .ok_or_else(refused)?;
+    let meta = client
+        .inspect_token(&token, until)
+        .await
+        .map_err(|_| refused())?;
+    if meta.user_id != Some(user)
+        || !meta.has_only_read_api()
+        || client.list_projects(&token, until).await.error.is_some()
+    {
+        return Err(refused());
+    }
+    let sealed = config
+        .seal()
+        .seal(workspace, &stored.base_url, &token)
+        .ok_or_else(refused)?;
+    Ok(Some(sqlx::query("UPDATE gitlab_connections SET sealed_token = $3, token_name = $4, token_scopes = $5, token_expires_at = $6,
+        claim_fence = claim_fence + 1 WHERE workspace_id = $1 AND claim_fence = $2 AND disconnected_at IS NULL")
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed).bind(Some(meta.name).filter(|s| !s.trim().is_empty())).bind(meta.scopes).bind(meta.expires_at)))
 }
 
 /// Finishes disconnecting GitLab inside the caller's transaction (called by BOTH
