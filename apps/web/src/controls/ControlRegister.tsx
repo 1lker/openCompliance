@@ -12,7 +12,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import { ArrowUpRight, FilePlus, Pencil } from "lucide-react";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -873,28 +873,27 @@ export default function ControlRegister({
   ) : undefined;
 
   const selectionToolbar = canBulkActions && !narrow && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("bulkControlActions")}>
-      <TableSelectionToolbar
-        selection={bulkSelection.state}
-        label={t("selectedControls")}
-        clearLabel={t("unselectAll")}
-        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
-        startContent={(
-          <Actions>
-            <Button
-              label={t("reassignOwner")}
-              variant="secondary"
-              onClick={openBulkReassign}
-            />
-            <Button
-              label={t("requestEvidence")}
-              variant="secondary"
-              onClick={openBulkRequestEvidence}
-            />
-          </Actions>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("bulkControlActions")}
+      selection={bulkSelection.state}
+      label={t("selectedControls")}
+      clearLabel={t("unselectAll")}
+      renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
+      startContent={(
+        <Actions>
+          <Button
+            label={t("reassignOwner")}
+            variant="secondary"
+            onClick={openBulkReassign}
+          />
+          <Button
+            label={t("requestEvidence")}
+            variant="secondary"
+            onClick={openBulkRequestEvidence}
+          />
+        </Actions>
+      )}
+    />
   ) : undefined;
 
   const toolbar = scopeRow || (!isAutoHeight && selectionToolbar) ? (

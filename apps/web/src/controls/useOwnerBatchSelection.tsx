@@ -3,8 +3,7 @@ import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { TableSelectionToolbar, type TablePlugin } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
+import { type TablePlugin } from "@astryxdesign/core/Table";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { BULK_SELECTION_MAX } from "../shared/limits";
@@ -118,15 +117,14 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
   }
 
   const selectionToolbar = enabled && selection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={toolbarLabel}>
-      <TableSelectionToolbar
-        selection={selection.state}
-        label={t("selected1", { value: register.noun.many })}
-        clearLabel={t("unselectAll")}
-        renderSelectionLabel={(count) => <Text as="span" role="status">{selection.countLabel(count)}</Text>}
-        startContent={<Button label={t("reassignOwner")} variant="secondary" onClick={open} />}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={toolbarLabel}
+      selection={selection.state}
+      label={t("selected1", { value: register.noun.many })}
+      clearLabel={t("unselectAll")}
+      renderSelectionLabel={(count) => selection.countLabel(count)}
+      startContent={<Button label={t("reassignOwner")} variant="secondary" onClick={open} />}
+    />
   ) : undefined;
 
   const notice = skippedNotice ? (

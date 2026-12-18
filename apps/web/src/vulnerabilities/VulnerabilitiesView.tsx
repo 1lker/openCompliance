@@ -8,7 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -770,20 +770,19 @@ export default function VulnerabilitiesView({
   );
 
   const selectionToolbar = canBulk && !stacked && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("vulnerabilities.bulkActions")}>
-      <TableSelectionToolbar
-        selection={bulkSelection.state}
-        label={t("vulnerabilities.selected")}
-        clearLabel={t("vulnerabilities.unselectAll")}
-        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
-        startContent={(
-          <Actions>
-            <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
-            <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
-          </Actions>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("vulnerabilities.bulkActions")}
+      selection={bulkSelection.state}
+      label={t("vulnerabilities.selected")}
+      clearLabel={t("vulnerabilities.unselectAll")}
+      renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
+      startContent={(
+        <Actions>
+          <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
+          <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
+        </Actions>
+      )}
+    />
   ) : undefined;
 
   const toolbar = canBulk && !stacked ? (
