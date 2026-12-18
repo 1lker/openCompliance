@@ -82,7 +82,7 @@ pub struct Settings {
 }
 
 /// One field of a save: a new value, or `null` to forget the saved one.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSettingChange)]
 pub struct SettingChange {
@@ -90,7 +90,7 @@ pub struct SettingChange {
     value: Option<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSettingsSave)]
 pub struct SaveRequest {
@@ -321,9 +321,9 @@ pub async fn save(
     let sets_a_value = changes
         .iter()
         .any(|(_, change)| matches!(change, Change::Set(_)));
-    let secret = encryption
-        .map(|Extension(secret)| secret)
-        .or_else(|| encryption_secret().map(Arc::new));
+    let secret = encryption_secret()
+        .map(Arc::new)
+        .or_else(|| encryption.map(|Extension(secret)| secret));
     let rows =
         saved_settings::validate(connection, &changes, secret.as_deref()).map_err(|error| {
             match error {

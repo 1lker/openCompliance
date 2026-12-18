@@ -359,6 +359,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             let (dir, pat) = ocean::test_support::token_file();
             let oauth =
                 heroku::test_support::write_token_file(dir.path(), heroku::test_support::TOKEN);
+            let secret = std::sync::Arc::new(EncryptionSecret::from_bytes(&[7; 32]));
             let router = app
                 .clone()
                 .layer(axum::Extension(ocean::Config::fixture(
@@ -371,9 +372,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     heroku_api.origin.clone(),
                     oauth,
                 )))
-                .layer(axum::Extension(std::sync::Arc::new(
-                    EncryptionSecret::from_bytes(&[7; 32]),
-                )));
+                .layer(axum::Extension(secret.clone()));
             for (provider, old) in [
                 ("digitalocean", ocean::test_support::TOKEN),
                 ("heroku", heroku::test_support::TOKEN),
@@ -442,9 +441,27 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     assert!(!text.contains(old) && !text.contains(&new));
                     if !accepted {
                         assert!(state().await == original);
-                    } else {
-                        assert!(state().await[3] != original[3]);
                     }
+                    let key = format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase());
+                    let sealed: Vec<u8> = sqlx::query_scalar(
+                        "SELECT sealed_value FROM connector_settings WHERE provider=$1 AND setting=$2",
+                    )
+                    .bind(provider)
+                    .bind(&key)
+                    .fetch_one(pool)
+                    .await
+                    .unwrap();
+                    let expected = if accepted { new.as_str() } else { old };
+                    assert!(
+                        secret
+                            .open_for(
+                                open_compliance_core::server_secret::Purpose::ConnectorSetting,
+                                &saved_settings::aad(Provider::parse(provider).unwrap(), &key),
+                                &sealed,
+                                |plain| (plain == expected.as_bytes()).then_some(()),
+                            )
+                            .is_some()
+                    );
                     // Verify opens the active sealed token. The fake accepts only the expected one.
                     assert_eq!(
                         request("verify", json!({})).await.unwrap().status(),

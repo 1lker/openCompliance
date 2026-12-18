@@ -240,7 +240,7 @@ test("lists every connector with its state, and its name opens its own page", as
   const key = "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE";
   const settings = {
     access: operator, turnedOff: false, canSaveSecrets: true, unreadable: [], loadedAt: null,
-    fields: [{ key, label: "Read-only token", hint: "", secret: true, optional: false, source: "app" }],
+    fields: [{ key, label: "Read-only token", hint: "", secret: true, optional: false, alternative: false, source: "app" }],
   };
   await page.route(ocean + "/settings", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: settings });
