@@ -815,7 +815,26 @@ pub fn roster_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
+    let result = fit_check(workspace, listed.len(), keeping);
+    // A known missing email can fail the rule even when another person is undecided.
+    if assessment.coverage != CoverageState::Complete
+        || assessment.undecided != 0
+        || assessment.missing_email as usize > crate::connector_contract::FAILING_RESOURCES_MAX
+    {
+        return result;
+    }
+    let mut resources = Vec::new();
+    for person in listed.iter().filter(|person| person.standing.failed()) {
+        let id = &person.person_id;
+        if id.chars().any(char::is_control) {
+            return result;
+        }
+        resources.push(crate::connector_contract::FailingResource::new(
+            format!("employee/{id}"),
+            id,
+        ));
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
 }
 
 fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {

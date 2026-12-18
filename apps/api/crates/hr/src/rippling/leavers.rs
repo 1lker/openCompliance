@@ -190,9 +190,13 @@ pub fn end_date_result(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
             ),
         )
     };
+    let finish = |result| {
+        let ids = leavers[..missing].iter().map(|worker| worker.id.as_str());
+        crate::with_failures(workspace, result, "worker", ids)
+    };
     let whole = keeping(leavers.len());
     if leavers.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
+        return finish(whole);
     }
     let (mut fitting, mut over) = (0, leavers.len());
     while over - fitting > 1 {
@@ -203,7 +207,7 @@ pub fn end_date_result(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
             over = middle;
         }
     }
-    keeping(fitting)
+    finish(keeping(fitting))
 }
 
 #[cfg(test)]
