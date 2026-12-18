@@ -1384,7 +1384,7 @@ export const googleWorkspace = {
         grantedScopes: googleStatusReply().requestedScopes,
       },
     }),
-    latest: googleLatestReply(googleConnectedRun, "verified"),
+    latest: { latest: googleConnectedRun, health: "verified" as const, refusals: [] },
   },
 };
 
