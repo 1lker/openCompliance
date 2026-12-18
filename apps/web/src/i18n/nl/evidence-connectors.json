@@ -915,6 +915,7 @@
     "couldNotLoadServerSetup": "Kan de serverconfiguratie niet laden",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} stuurt gebruikers alleen terug naar een HTTPS-adres. Deze server gebruikt HTTP. Maak daarom een token voor {{tokenProvider}} aan volgens de installatiehandleiding.",
     "createReadOnlyCredentialsAsTheSetup": "Maak volgens de installatiehandleiding toegangsgegevens met alleen leesrechten aan voor {{name}}.",
+    "makeTheCredentialsWithTheStepsAbove": "Maak de toegangsgegevens voor {{name}} met de stappen hierboven.",
     "addThisRedirectAddressToTheApp": "Voeg dit omleidingsadres toe aan de app voor {{name}}.",
     "copyEachSecretFileToTheServer": "Kopieer elk bestand met een geheim naar de server. Zorg dat alleen Open Compliance het kan lezen.",
     "addFileSettings": "Voeg de instellingen voor {{name}} uit de installatiehandleiding toe aan het configuratiebestand van de server. Laat elke bestandsinstelling naar het gekopieerde bestand verwijzen.",
@@ -1380,15 +1381,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisatie-ID",
-        "hint": "Numeriek, of geef hieronder de projecten op"
+        "hint": "Numeriek, uit gcloud organizations list. Vul dit of Projecten in, niet allebei"
       },
       "GCP_PROJECTS": {
         "label": "Projecten",
-        "hint": "Project-ID’s, gescheiden door komma’s, zonder organisatie"
+        "hint": "Project-ID’s (geen namen), gescheiden door komma’s, uit gcloud projects list. Vul dit of de organisatie-ID in, niet allebei"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Sleutel voor serviceaccount",
-        "hint": "De JSON-sleutel van het serviceaccount met alleen leesrechten"
+        "hint": "Plak heel key.json, dat het installatiescript schreef"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
@@ -6122,5 +6123,15 @@
     "rowKind": "Tweerichtingssynchronisatie",
     "rowResources": "Linear, Asana en Slack-opdrachten",
     "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
+  },
+  "setupSteps": {
+    "title": "Zo koppelt u",
+    "googleCloud": {
+      "openCloudShell": "Open Cloud Shell als Eigenaar (Owner) van het project.",
+      "openCloudShellLink": "Cloud Shell openen",
+      "runScript": "Voer dit uit met uw project-ID. Het maakt het serviceaccount open-compliance-reader met 8 kijkersrollen en één aangepaste rol (alleen lezen, geen toegang tot gegevens), zet de lees-API's aan en slaat een sleutel op in key.json.",
+      "organization": "Voor een hele organisatie schrijft u --organization ORG_ID --host-project PROJECT_ID in plaats van --projects.",
+      "connect": "Kies Connect Google Cloud, vul hetzelfde project-ID in, plak heel key.json en sla op. Verwijder daarna key.json."
+    }
   }
 }

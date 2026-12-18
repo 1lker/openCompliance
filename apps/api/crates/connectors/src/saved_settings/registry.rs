@@ -486,17 +486,17 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_GCP_ORGANIZATION_ID",
                 "Organization ID",
-                "Numeric; or list projects below"
+                "Numeric, from gcloud organizations list. Fill in this or Projects, not both"
             ),
             optional(
                 "OPEN_COMPLIANCE_GCP_PROJECTS",
                 "Projects",
-                "Comma-separated project IDs, without an organization"
+                "Project IDs (not names), comma-separated, from gcloud projects list. Fill in this or Organization ID, not both"
             ),
             secret(
                 "OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
                 "Service account key",
-                "The read-only service account's JSON key"
+                "Paste all of key.json, which the setup script wrote"
             ),
         ]
     ),

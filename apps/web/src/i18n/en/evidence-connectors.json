@@ -927,6 +927,7 @@
     "couldNotLoadServerSetup": "Could not load server setup",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} sends people back only to an HTTPS address, and this server answers on HTTP. Create a {{tokenProvider}} token instead, as the setup guide describes.",
     "createReadOnlyCredentialsAsTheSetup": "Create read-only {{name}} credentials, as the setup guide describes.",
+    "makeTheCredentialsWithTheStepsAbove": "Make the {{name}} credentials with the steps above.",
     "addThisRedirectAddressToTheApp": "Add this redirect address to the {{name}} app:",
     "copyEachSecretFileToTheServer": "Copy each secret file to the server, readable only by Open Compliance:",
     "addFileSettings": "Add the {{name}} settings the setup guide lists to the server's settings file, each file setting pointing at the copied file:",
@@ -1433,15 +1434,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
-        "hint": "Numeric; or list projects below"
+        "hint": "Numeric, from gcloud organizations list. Fill in this or Projects, not both"
       },
       "GCP_PROJECTS": {
         "label": "Projects",
-        "hint": "Comma-separated project IDs, without an organization"
+        "hint": "Project IDs (not names), comma-separated, from gcloud projects list. Fill in this or Organization ID, not both"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Service account key",
-        "hint": "The read-only service account's JSON key"
+        "hint": "Paste all of key.json, which the setup script wrote"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
@@ -6180,5 +6181,15 @@
     "rowKind": "Two-way sync",
     "rowResources": "Linear, Asana and Slack commands",
     "rowWritesOnly": "Writes owner and completion only"
+  },
+  "setupSteps": {
+    "title": "How to connect",
+    "googleCloud": {
+      "openCloudShell": "Open Cloud Shell as an Owner of the project.",
+      "openCloudShellLink": "Open Cloud Shell",
+      "runScript": "Run this with your project ID. It creates the service account open-compliance-reader with 8 viewer roles and one custom role (read-only, no data access), turns on the read APIs and saves a key in key.json.",
+      "organization": "For a whole organization, write --organization ORG_ID --host-project PROJECT_ID instead of --projects.",
+      "connect": "Choose Connect Google Cloud, enter the same project ID, paste all of key.json and save. Then delete key.json."
+    }
   }
 }

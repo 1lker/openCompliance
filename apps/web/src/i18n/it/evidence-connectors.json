@@ -925,6 +925,7 @@
     "couldNotLoadServerSetup": "Impossibile caricare la configurazione del server",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} reindirizza gli utenti solo a indirizzi HTTPS e questo server risponde in HTTP. Creare un token {{tokenProvider}} come descritto nella guida alla configurazione.",
     "createReadOnlyCredentialsAsTheSetup": "Creare credenziali in sola lettura per {{name}} come descritto nella guida alla configurazione.",
+    "makeTheCredentialsWithTheStepsAbove": "Creare le credenziali di {{name}} con i passaggi sopra.",
     "addThisRedirectAddressToTheApp": "Aggiungere questo indirizzo di reindirizzamento all’app {{name}}:",
     "copyEachSecretFileToTheServer": "Copiare ogni file dei segreti sul server e consentirne la lettura solo a Open Compliance:",
     "addFileSettings": "Aggiungere al file delle impostazioni del server i parametri di {{name}} elencati nella guida alla configurazione. Per ogni parametro relativo a un file indicare il percorso della copia:",
@@ -1409,15 +1410,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID organizzazione",
-        "hint": "Numerico. In alternativa, elencare i progetti di seguito"
+        "hint": "Numerico, da gcloud organizations list. Compilare questo o Progetti, non entrambi"
       },
       "GCP_PROJECTS": {
         "label": "Progetti",
-        "hint": "ID dei progetti separati da virgole, senza organizzazione"
+        "hint": "ID dei progetti (non i nomi), separati da virgole, da gcloud projects list. Compilare questo o l'ID organizzazione, non entrambi"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Chiave dell’account di servizio",
-        "hint": "Chiave JSON dell’account di servizio in sola lettura"
+        "hint": "Incollare tutto key.json, scritto dallo script di configurazione"
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID cliente",
@@ -6233,5 +6234,15 @@
     "rowKind": "Sincronizzazione bidirezionale",
     "rowResources": "Linear, Asana e comandi Slack",
     "rowWritesOnly": "Scrive solo responsabile e completamento"
+  },
+  "setupSteps": {
+    "title": "Come collegare",
+    "googleCloud": {
+      "openCloudShell": "Aprire Cloud Shell come Proprietario (Owner) del progetto.",
+      "openCloudShellLink": "Apri Cloud Shell",
+      "runScript": "Eseguire questo con l'ID del progetto. Crea l'account di servizio open-compliance-reader con 8 ruoli di visualizzatore e un ruolo personalizzato (sola lettura, nessun accesso ai dati), attiva le API di lettura e salva una chiave in key.json.",
+      "organization": "Per un'intera organizzazione, scrivere --organization ORG_ID --host-project PROJECT_ID invece di --projects.",
+      "connect": "Scegliere Connect Google Cloud, inserire lo stesso ID progetto, incollare tutto key.json e salvare. Poi eliminare key.json."
+    }
   }
 }

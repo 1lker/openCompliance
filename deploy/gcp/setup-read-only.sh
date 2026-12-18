@@ -5,13 +5,19 @@
 #       --operator you@example.com --workspace my-workspace
 #   deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
 #       --operator you@example.com --workspace my-workspace
+#   deploy/gcp/setup-read-only.sh --projects my-project --key-file key.json
+#
+# With --key-file it also creates one JSON key for the service account and writes it to that
+# file, for the Connect form in the app (Connectors, Google Cloud, Connect Google Cloud); then
+# --operator and --workspace are not needed.
 #
 # It enables the base read APIs, creates the service account in the host project
 # (the first listed project unless --host-project names another), grants Google's
 # non-data predefined viewer roles plus a narrow custom role for the remaining metadata
 # list permissions on each project or on the organization, lets the operator impersonate it
 # (Service Account Token Creator on that one account), and prints the settings to add.
-# It grants no write role, no data-access role (log contents remain opt-in), and creates no key.
+# It grants no write role, no data-access role (log contents remain opt-in), and creates no key
+# unless --key-file asks for one.
 # Run it as someone who may change IAM and custom roles on the projects or the organization;
 # it changes nothing else. With --organization it enables the base APIs only in the host project.
 set -euo pipefail
@@ -114,9 +120,10 @@ organization=""
 host=""
 operator=""
 workspace=""
+key_file=""
 
 usage() {
-  sed -n '2,16s/^# \{0,1\}//p' "$0"
+  sed -n '2,22s/^# \{0,1\}//p' "$0"
   exit 2
 }
 
@@ -127,6 +134,7 @@ while [ $# -gt 0 ]; do
     --host-project) host="${2:-}"; shift 2 ;;
     --operator) operator="${2:-}"; shift 2 ;;
     --workspace) workspace="${2:-}"; shift 2 ;;
+    --key-file) key_file="${2:-}"; shift 2 ;;
     --service-account-name) NAME="${2:-}"; shift 2 ;;
     --custom-role-id) CUSTOM_ROLE_ID="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
@@ -141,8 +149,11 @@ fi
 if [ -z "$projects" ] && [ -z "$organization" ]; then
   echo "Name the projects (--projects) or the organization (--organization)." >&2; exit 2
 fi
-if [ -z "$operator" ] || [ -z "$workspace" ]; then
-  echo "--operator and --workspace are required." >&2; exit 2
+if [ -z "$key_file" ] && { [ -z "$operator" ] || [ -z "$workspace" ]; }; then
+  echo "--operator and --workspace are required, unless --key-file asks for a key." >&2; exit 2
+fi
+if [ -n "$key_file" ] && [ -e "$key_file" ]; then
+  echo "$key_file already exists; name a new file for the key." >&2; exit 2
 fi
 project_list=()
 if [ -n "$projects" ]; then
@@ -167,6 +178,7 @@ if [ -z "$host" ]; then
   host="${project_list[0]}"
 fi
 case "$operator" in
+  "") member="" ;;
   *:*) member="$operator" ;;
   *) member="user:$operator" ;;
 esac
@@ -232,9 +244,22 @@ else
   done
 fi
 
-echo "Letting $member impersonate $account"
-gcloud iam service-accounts add-iam-policy-binding "$account" --project "$host" \
-  --member "$member" --role "$TOKEN_ROLE" >/dev/null
+if [ -n "$member" ]; then
+  echo "Letting $member impersonate $account"
+  gcloud iam service-accounts add-iam-policy-binding "$account" --project "$host" \
+    --member "$member" --role "$TOKEN_ROLE" >/dev/null
+fi
+
+if [ -n "$key_file" ]; then
+  echo "Creating a JSON key for $account in $key_file"
+  if ! (umask 077 && gcloud iam service-accounts keys create "$key_file" \
+      --iam-account "$account" --project "$host"); then
+    echo "Google refused the key. If an organization policy blocks key creation" >&2
+    echo "(iam.disableServiceAccountKeyCreation), an organization policy administrator can allow it" >&2
+    echo "for $host, or connect the server with impersonation instead (docs/connector-setup.md)." >&2
+    exit 1
+  fi
+fi
 
 check_projects=()
 if [ "${#project_list[@]}" -gt 0 ]; then
@@ -250,6 +275,24 @@ for project in "${check_projects[@]}"; do
     echo "      will show insufficient evidence there. Enabling it creates the default network."
   fi
 done
+
+if [ -n "$key_file" ]; then
+  if [ -n "$organization" ]; then
+    scope_text="Organization ID: $organization"
+  else
+    scope_text="Projects: $projects"
+  fi
+  cat <<CONNECT
+
+Done. In Open Compliance, open Connectors, Google Cloud, and choose Connect Google Cloud:
+
+$scope_text
+Service account key: paste the whole of $key_file (cat $key_file)
+
+Then delete $key_file here. The server keeps the key encrypted and never shows it again.
+CONNECT
+  exit 0
+fi
 
 if [ -n "$organization" ]; then
   scope_line="OPEN_COMPLIANCE_GCP_ORGANIZATION_ID=$organization"
