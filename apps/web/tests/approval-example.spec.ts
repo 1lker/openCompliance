@@ -146,5 +146,5 @@ test("enters every example role from the browser and records each switch", async
 
   // The Activity log leaves example role switches out unless their kind is asked for.
   await page.goto("/settings/activity?kind=example_role_switched");
-  await expect(page.getByText("Example role switched").first()).toBeVisible();
+  await expect(page.getByRole("table").getByText("Example role switched").first()).toBeVisible();
 });

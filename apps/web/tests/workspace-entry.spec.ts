@@ -91,7 +91,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   for (const name of ["GitHub connection", "Google Workspace", "Roadmap"]) expect(pages, name).not.toContain(name);
   // The account row names the member's roles and the workspace (from 1024 px in its accessible name and tooltip).
   await expect(overviewNavigation.getByRole("button", { name: /Administrator, Compliance manager/ }))
-    .toHaveAccessibleName(new RegExp(workspace));
+    .toHaveAccessibleName(/Example workspace/);
   await expect(await railLink(overviewNavigation, "Home")).toHaveAttribute("aria-current", "page");
   await followRailLink(overviewNavigation, "Evidence");
   await expect(heading("Evidence")).toBeVisible();
