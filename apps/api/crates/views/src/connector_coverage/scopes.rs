@@ -15,7 +15,7 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use super::ScopeKind;
-use crate::{anthropic, confluence, notion, openai, sentry, zendesk};
+use crate::{anthropic, confluence, notion, oci, openai, sentry, zendesk};
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
@@ -170,6 +170,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
+        Provider::Oci => ScopeKind::Server,
         Provider::Anthropic => ScopeKind::Server,
         Provider::Openai => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
@@ -222,6 +223,7 @@ pub(super) struct Configured {
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
+    oci_decided: BTreeSet<&'static str>,
     anthropic_decided: BTreeSet<&'static str>,
     openai_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
@@ -511,6 +513,17 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentinelone, Listed::Only(sentinelone_scopes)));
+        let mut oci_scopes = BTreeSet::new();
+        let mut oci_decided = BTreeSet::new();
+        if let Some(config) = oci::routes::configured_for(&platforms.oci, workspace) {
+            oci_scopes.insert(config.target().to_owned());
+            for rule in oci::rules::RULES {
+                if oci::rule_scope_decided(connection, workspace, config.target(), rule.id).await? {
+                    oci_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Oci, Listed::Only(oci_scopes)));
         let mut anthropic_scopes = BTreeSet::new();
         let mut anthropic_decided = BTreeSet::new();
         if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
@@ -1147,6 +1160,7 @@ impl Configured {
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
+            oci_decided,
             anthropic_decided,
             openai_decided,
             sentry_decided,
@@ -1211,6 +1225,7 @@ impl Configured {
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
+            Provider::Oci => self.oci_decided.contains(rule_id),
             Provider::Anthropic => self.anthropic_decided.contains(rule_id),
             Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
