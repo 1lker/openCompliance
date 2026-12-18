@@ -109,6 +109,14 @@ async fn guardduty_runtime_failing_receipt_never_leaks_injected_secrets_or_token
             ),
         ]),
     );
+    let (complete, _) = eval_rule(&fake, &EssentialEightSettings::defaults(), RULE).await;
+    let resources = complete.failing_resources.unwrap();
+    assert_eq!(resources.len(), 1);
+    assert_eq!(
+        resources[0].id,
+        format!("guardduty-detector/{US}/detector-{US}")
+    );
+
     // Simulate a failed HTTP/SDK coverage call in EU whose raw error body/headers are discarded
     // at the SDK boundary into fieldless CallError.
     fake.guardduty_coverage.insert(
@@ -126,6 +134,7 @@ async fn guardduty_runtime_failing_receipt_never_leaks_injected_secrets_or_token
 
     let check = recorded_check(&fake, RULE, eval, finished_at);
     assert_eq!(check.outcome(), Outcome::Failed);
+    assert!(check.failing_resources().is_empty());
     assert!(portable::fits("northwind", &check));
 
     let bundle = portable::export("northwind", &check).unwrap();

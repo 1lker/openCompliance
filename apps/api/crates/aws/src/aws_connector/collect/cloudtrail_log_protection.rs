@@ -559,7 +559,7 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
             Ok(trails) => trails,
         };
 
-        let mut failures: Vec<String> = Vec::new();
+        let mut failures: Vec<Failure> = Vec::new();
         let mut unproven: Vec<String> = Vec::new();
         let mut gaps: Vec<Gap> = Vec::new();
         let mut info: Vec<String> = Vec::new();
@@ -612,9 +612,13 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
 
             match trail.log_file_validation_enabled {
                 Some(true) => {}
-                Some(false) => failures.push(format!(
-                    "Trail {} ({}) has LogFileValidationEnabled=false.",
-                    trail.name, trail.arn
+                Some(false) => failures.push(Failure::of(
+                    format!("trail/{}", trail.arn),
+                    &trail.name,
+                    format!(
+                        "Trail {} ({}) has LogFileValidationEnabled=false.",
+                        trail.name, trail.arn
+                    ),
                 )),
                 None => unproven.push(format!(
                     "Trail {} ({}) omitted LogFileValidationEnabled in DescribeTrails.",
@@ -638,9 +642,20 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
                 Some(raw_bucket) => {
                     let bucket_norm = normalize_token(raw_bucket);
                     if let Some(assessment) = bucket_assessments.get(&bucket_norm) {
-                        failures.extend(assessment.unconditional_failures.iter().cloned());
-                        failures.extend(assessment.retention_failures.iter().cloned());
-                        failures.extend(assessment.policy_auth_failures.iter().cloned());
+                        failures.extend(
+                            assessment
+                                .unconditional_failures
+                                .iter()
+                                .chain(&assessment.retention_failures)
+                                .chain(&assessment.policy_auth_failures)
+                                .map(|text| {
+                                    Failure::of(
+                                        format!("s3-bucket/{bucket_norm}"),
+                                        &bucket_norm,
+                                        text,
+                                    )
+                                }),
+                        );
                         unproven.extend(assessment.unproven.iter().cloned());
                         gaps.extend(assessment.gaps.iter().cloned());
                         assessment.summary.clone()
@@ -685,7 +700,7 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
         verdicts.push((
             region.clone(),
             RegionVerdict::Detailed {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: true,
                 gaps,
@@ -777,5 +792,12 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
         }
     }
 
+    eval.resources_from_facts(
+        active_trail_count > 0
+            && !any_unproven
+            && !any_list_error
+            && approved_set.is_some()
+            && min_retention_days.is_some(),
+    );
     eval.with_judging(settings.clone(), to_judged_value(inputs))
 }

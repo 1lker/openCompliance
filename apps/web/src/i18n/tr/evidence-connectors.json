@@ -590,7 +590,6 @@
     "apiClientSecret": "API istemci gizli anahtarı",
     "administratorAPIKey": "Yönetici API anahtarı",
     "reportingAPIKey": "Raporlama API anahtarı",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth istemci gizli anahtarı (isteğe bağlı), OAuth erişim belirteci (isteğe bağlı)",
     "serviceAccountSecret": "Hizmet hesabı gizli anahtarı",
     "personalAccessToken": "Kişisel erişim belirteci",
     "readOnlyAPIKeyOptionalOAuthClient": "Salt okunur API anahtarı (isteğe bağlı), OAuth istemci gizli anahtarı (isteğe bağlı)",
@@ -822,6 +821,11 @@
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
     "aValueIsEmptyTooLongOr": "Bir değer boş, çok uzun veya birden fazla satır içeriyor.",
     "setOnTheServerSoItIs": "Sunucuda ayarlandığı için oradan değiştirilmelidir.",
+    "savedValueRemovedWhenYouSave": "Kaydedince kaldırılır.",
+    "removeTheSavedValue": "Kayıtlı değeri kaldır",
+    "keepTheSavedValue": "Kayıtlı değeri koru",
+    "removeTheSavedValueOf": "{{name}} için kayıtlı değeri kaldır",
+    "keepTheSavedValueOf": "{{name}} için kayıtlı değeri koru",
     "savedLeaveEmptyToKeepItOr": "Kaydedildi. Korumak için boş bırakın veya değiştirmek için yenisini girin.",
     "settingsRefused": "Ayarlar reddedildi",
     "settingsSavedTheServerIsConnectingIt": "{{name}} ayarları kaydedildi. Sunucu bağlantıyı kuruyor.",
@@ -1529,15 +1533,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Linear'da Settings > API > OAuth Applications'tan, istemci gizli anahtarıyla; veya aşağıya bir belirteç"
+        "hint": "Yalnızca bir Linear OAuth uygulaması için, istemci gizli anahtarıyla; API anahtarı kullanıyorsanız boş bırakın"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
         "hint": "Client credentials açık ve yalnızca read kapsamlı bir Linear OAuth uygulamasının gizli anahtarı"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth erişim belirteci",
-        "hint": "Okuma kapsamıyla"
+        "label": "API anahtarı",
+        "hint": "Linear'da Settings > Account > Security & Access'ten, yalnızca Read izniyle oluşturulmuş; veya read kapsamlı bir OAuth erişim belirteci"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Kiracı kimliği",
@@ -4929,6 +4933,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Linear OAuth belirteci veya GraphQL uç noktasından veri okunamadı. Ağ erişimini kontrol edip tekrar çalıştırın.",
       "nothingWasReadFromLinearTheTokenMay": "Linear verileri okunamadı. Belirteç iptal edilmiş, süresi dolmuş veya başka bir Linear çalışma alanına ait olabilir. Sunucu yöneticisinden güncellemesini isteyip tekrar çalıştırın.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Linear GraphQL uç noktasından veri okunamadı. Ağ erişimini kontrol edip tekrar çalıştırın.",
+      "apiKeyOrOAuthAccessToken": "API anahtarı veya OAuth erişim belirteci",
       "oauth20ClientCredentials": "OAuth 2.0 istemci kimlik bilgileri",
       "planSupport": "Plan desteği",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Çalışma alanı kimliğine, erişilebilir ekiplere, yapılandırılan ekiplerdeki etkin ve arşivlenmiş kayıtlara, iş akışı geçişlerine ve çekme isteği eklerine salt okunur GraphQL erişimi.",
