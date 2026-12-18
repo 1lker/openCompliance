@@ -3780,13 +3780,13 @@ For both checks, the project's Jira Cloud `projectTypeKey` decides which approva
 
 ### Connect Jira Cloud step by step
 
-The **Connect Jira Cloud** form asks for **Cloud ID**, **API token**, **Account email** and an optional **Site address**.
+The **Connect Jira Cloud** form asks for **Cloud ID** and **API token or OAuth access token**. **Account email** is required for a scoped API token and must be blank for OAuth 2.0. **Site address** is optional and only used for display.
 
 1. **Cloud ID:** open `https://<your site>.atlassian.net/_edge/tenant_info` in your browser and copy `cloudId`.
-2. Use a dedicated Atlassian account that can browse every project with change or access tickets.
-3. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**. Set an expiry, choose **Jira**, and tick only `read:jira-work` and `read:jira-user` (add `read:servicedesk-request` for Jira Service Management projects).
-4. Copy the token (shown once).
-5. In Open Compliance, open **Connectors** > **Jira Cloud**, choose **Connect Jira Cloud**, fill **Cloud ID**, the token, the account's email and your site address, and choose **Save and connect**.
+2. Use a dedicated Atlassian account with **Browse spaces** in every space containing change or access tickets, including access to secured tickets. For Jira Service Management (JSM), the account must also be able to view the customer requests.
+3. Sign in to [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) with that account. Choose **Create API token with scopes**, name the token, set an expiry (1–365 days) and choose **Jira**. Select `read:jira-work` and add `read:servicedesk-request` only for JSM projects.
+4. Choose **Create**, then **Copy to clipboard**. You cannot retrieve the token later.
+5. In Open Compliance, open **Connectors** > **Jira Cloud** > **Connect Jira Cloud**. Enter the cloud ID, scoped API token and token owner's email. If you already have an OAuth 2.0 (3LO) access token with the same scopes, skip steps 3–4, enter it instead and leave **Account email** blank. Optionally enter the site origin, such as `https://example.atlassian.net`. Choose **Save and connect**.
 6. Under **Tests**, open each Jira test's **Settings** and name the projects and statuses to read.
 
 Connected looks like this: the **Jira Cloud** row on **Connectors** reads **Connected** and the approval checks show results.
@@ -3816,7 +3816,9 @@ Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `ma
 | --- | --- | --- |
 | `read:jira-work` | Read-only (`GET`) | Search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey` and `labels`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
 | `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
-| `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
+
+The connector compares account IDs returned in these responses. It does not call a separate user lookup endpoint.
+
 
 In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
 
@@ -3824,7 +3826,7 @@ In addition to token scopes, the dedicated read-only Atlassian user needs these 
 - **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
 - **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
 - **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:
-  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. Atlassian's published pricing places JSM Change Management on **JSM Premium** or **Enterprise** (behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`).
+  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. JSM change management requires **Premium** or **Enterprise**. Existing Free and Standard service spaces retain their existing request types and work types. The behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`.
   - **Other Jira project types (`software`, `business`, `product_discovery`):** Skip `/rest/servicedeskapi/request/{key}/approval` completely (so pure Jira Software sites never need `read:servicedesk-request`) and verify native workflow status transitions (`fieldId == "status"`, `fieldtype == "jira"`) into `approved_statuses`. If `approved_statuses` is unset or empty when a non-`service_desk` ticket is sampled, the ticket records `setting_not_set` (`insufficient_evidence`).
   - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `source_unavailable`) and degrades connection health.
 
