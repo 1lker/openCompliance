@@ -404,7 +404,7 @@ pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS.version,
             checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles against the approved backup admin principals setting. With a list of projects inherited policies are not read, and the result says so.",
-            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault.",
+            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup admin principals setting (including any non-service-agent principal when confirmed none) holds a backup access, restore, modify/delete, or basic role.",
             insufficient_when: "Approved backup admin principals is unset (with no unconditional failure), the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
         },
@@ -535,7 +535,7 @@ pub const CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_PLAN_COVERAGE_AND_JOBS.version,
             checks: "Inspects Backup and DR backupPlans and backupPlanAssociations for active state, rule backupRetentionDays, lastBackupState, and lastSuccessfulBackupConsistencyTime against the workspace retention and freshness settings (ISM-1511).",
-            passes_when: "Minimum backup retention days and maximum backup age hours are set on this test's Settings page, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age. Not applicable when the project does not use Backup and DR (no vault, plan or association).",
+            passes_when: "Minimum backup retention days and maximum backup age hours are set on this test's Settings page, at least one active association exists, every association and referenced plan is active and meets minimum retention, and every rule succeeded within the maximum backup age. Not applicable when the project does not use Backup and DR (no vault, plan or association) (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any association or referenced plan is not active, any rule reports FAILED or PERMISSION_DENIED, retention is below the configured minimum, or the latest successful backup exceeds the configured maximum age.",
             insufficient_when: "Minimum backup retention days or maximum backup age hours is unset (with no unconditional failure), backup plans or vaults exist but no association does, a rule is FIRST_BACKUP_PENDING, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
@@ -557,7 +557,7 @@ pub const CATALOG_BACKUPDR_RESTORE_OPERATIONS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_RESTORE_OPERATIONS.version,
             checks: "Lists Backup and DR locations and long-running operations looking for completed restore operations within the restore-testing interval set on this test's Settings page (ISM-1515).",
-            passes_when: "The restore-testing interval is set on this test's Settings page and at least one completed Backup and DR restore operation succeeded without error within that interval. Not applicable when the project does not use Backup and DR (no vault, plan or association).",
+            passes_when: "The restore-testing interval is set on this test's Settings page and at least one completed Backup and DR restore operation succeeded without error within that interval. Not applicable when the project does not use Backup and DR (no vault, plan or association) (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Restore operations occurred within the configured interval and every completed restore operation terminated with an error.",
             insufficient_when: "The restore-testing interval is unset, no restore operation appears in the bounded Operations API history within the interval, or Backup and DR APIs are disabled or unreadable.",
         },
@@ -579,7 +579,7 @@ pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
             checks: "Inspects every active Backup and DR BackupVault for a backupMinimumEnforcedRetentionDuration meeting the workspace minimum backup retention setting and an effectiveTime lock already in force (ISM-1708).",
-            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault.",
+            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
             insufficient_when: "Minimum backup retention days is unset (with no unconditional vault lock failure), a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
@@ -601,7 +601,7 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
             checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against workspace resilience settings (ISM-1811).",
-            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault.",
+            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
             insufficient_when: "CMEK requirement is unset or allowed BackupVault locations is unset or confirmed none (with no unconditional failure), or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },

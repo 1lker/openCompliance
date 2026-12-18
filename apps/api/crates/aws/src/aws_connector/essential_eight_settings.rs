@@ -2704,10 +2704,6 @@ pub(crate) struct RecordedRestoreRegion {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupRestoreTestingInputs {
-    /// Every listing finished and none of what this test checks exists, so it does not apply.
-    /// Absent on runs recorded before this field existed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) none_exist: bool,
     pub(crate) total_protected: usize,
     pub(crate) any_list_error: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2716,13 +2712,6 @@ pub(crate) struct BackupRestoreTestingInputs {
 
 impl BackupRestoreTestingInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
-        if self.none_exist
-            && (self.total_protected > 0
-                || self.any_list_error
-                || self.regions.iter().any(|region| region.unproven))
-        {
-            return false;
-        }
         let mut any_protected_type = false;
         let mut any_unproven = false;
         for region in &self.regions {
@@ -2764,9 +2753,6 @@ fn backup_restore_testing_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
-    if inputs.none_exist {
-        return Outcome::NotApplicable;
-    }
     let Some(interval_days) = settings.days(RESTORE_TEST_INTERVAL_DAYS.key) else {
         return Outcome::InsufficientEvidence;
     };

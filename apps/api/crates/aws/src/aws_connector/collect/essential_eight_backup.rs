@@ -1804,22 +1804,10 @@ pub(crate) fn backup_restore_testing(
         "AWS Backup ListProtectedResources and ListRestoreJobs",
         verdicts,
     );
-    let none_exist = total_protected == 0
-        && !any_list_error
-        && !recorded_regions.iter().any(|r| r.unproven)
-        && eval.coverage.state() == CoverageState::Complete;
-    if none_exist {
-        eval = not_applicable_when_none(
-            eval,
-            "no-protected-resources",
-            "AWS Backup protected resources",
-            "AWS Backup protects no resource in any selected Region, so there is nothing to restore and this test does not apply.",
-            BACKUP_PROTECTED_CALL,
-        );
-    } else if interval_days_setting.is_none() && eval.outcome == Outcome::InsufficientEvidence {
+    if interval_days_setting.is_none() && eval.outcome == Outcome::InsufficientEvidence {
         eval = eval.setting_not_set(true, [RESTORE_TEST_INTERVAL_DAYS.key]);
     }
-    if !none_exist && interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
+    if interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
         eval = downgrade_empty_pass(
             eval,
             "no-protected-resources",
@@ -1829,7 +1817,6 @@ pub(crate) fn backup_restore_testing(
         );
     }
     let inputs = BackupRestoreTestingInputs {
-        none_exist,
         total_protected,
         any_list_error,
         regions: recorded_regions,
