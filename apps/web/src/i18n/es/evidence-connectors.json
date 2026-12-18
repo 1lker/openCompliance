@@ -4119,7 +4119,8 @@
       "unexpected": "Inesperado",
       "value2StepVerification": "Verificación en dos pasos",
       "value2StepVerificationEnforced": "Verificación en dos pasos obligatoria",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Ya era administrador cuando esta instalación leyó los roles por primera vez, pero no figura en la lista."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Ya era administrador cuando esta instalación leyó los roles por primera vez, pero no figura en la lista.",
+      "signInAndRun": "Iniciar sesión en Google y ejecutar"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Ya hay una ejecución de Heroku en curso.",

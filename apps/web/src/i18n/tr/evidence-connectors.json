@@ -4157,7 +4157,8 @@
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Bu kurulum rolleri ilk okuduğunda zaten yöneticiydi ancak listede yok.",
       "runDetails": "Çalıştırma ayrıntıları",
       "allPermissionsGranted_one": "{{amount}} izin verildi",
-      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi"
+      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi",
+      "signInAndRun": "Google'a giriş yap ve çalıştır"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Bir Heroku çalıştırması zaten sürüyor.",
