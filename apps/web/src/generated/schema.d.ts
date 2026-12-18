@@ -40950,6 +40950,11 @@ export interface components {
             plan: components["schemas"]["SlackPlan"];
             /** @description The operator confirmed that the identity provider behind Slack SSO enforces MFA. */
             ssoEnforcesMfa: boolean;
+            /**
+             * @description The operator confirmed that nobody signs in to this workspace through SSO. Off an
+             *     Enterprise install, a member with two-factor authentication off then fails the test.
+             */
+            ssoNotUsed: boolean;
             teamId: string;
             teamName: string;
         };
@@ -41000,6 +41005,12 @@ export interface components {
              *     sign-in counts for the two-factor tests on the Enterprise path.
              */
             ssoEnforcesMfa?: boolean;
+            /**
+             * @description Nobody signs in to this workspace through SSO. Slack shows SSO sign-in only on the
+             *     Enterprise path; with this confirmed, two-factor authentication being off fails the
+             *     two-factor tests on every other plan. Not accepted together with `ssoEnforcesMfa`.
+             */
+            ssoNotUsed?: boolean;
         };
         /** @description One test's result in a run. */
         SlackTestResult: {

@@ -168,6 +168,7 @@ pub(crate) async fn run_tests(
         admins_and_owners: admins_and_owners.as_ref(),
         granted_scopes,
         sso_enforces_mfa: stored.sso_enforces_mfa,
+        sso_not_used: stored.sso_not_used,
         started_at,
         finished_at,
     };

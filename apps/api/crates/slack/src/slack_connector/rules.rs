@@ -171,6 +171,8 @@ pub struct Reading<'a> {
     pub granted_scopes: &'a [String],
     /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
     pub sso_enforces_mfa: bool,
+    /// The operator confirmed that nobody signs in to this workspace through SSO.
+    pub sso_not_used: bool,
     pub started_at: DateTime<Utc>,
     pub finished_at: DateTime<Utc>,
 }
@@ -331,6 +333,12 @@ impl Reading<'_> {
                     settled = false;
                     coverage = coverage.and(true, CoverageReason::MissingPermission);
                     "Slack did not show their two-factor state; it is only shown to a token of a workspace owner or admin, and not for invited members who have not signed up.".to_owned()
+                }
+                (Some(false), None)
+                    if self.sso_not_used && self.plan == Some(Plan::NotEnterprise) =>
+                {
+                    failed = true;
+                    "two-factor authentication is off, and the operator confirmed that this workspace does not use SSO.".to_owned()
                 }
                 (Some(false), None) => {
                     settled = false;
