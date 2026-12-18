@@ -14,6 +14,22 @@ const PRESSABLE_SELECTOR = [
   "dialog", "[popover]", '[role="menu"]', '[role="listbox"]', '[role="tooltip"]',
 ].join(", ");
 
+/**
+ * A light-dismiss popover open on the page (a filter or date picker): the press closes it, as Astryx's own backdrop
+ * rule says (`useBackdropPress`), not the panel. The toast host and other `manual` layers stay open on their own.
+ */
+function hasOpenPopoverBeside(panel: HTMLElement): boolean {
+  for (const element of document.querySelectorAll('[popover="auto"], [popover=""]')) {
+    if (element.contains(panel) || panel.contains(element)) continue;
+    try {
+      if (element.matches(":popover-open")) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function isQuietPageSpot(target: EventTarget | null, panel: HTMLElement): target is Element {
   if (!(target instanceof Element) || panel.contains(target)) return false;
   if (target.closest(PRESSABLE_SELECTOR)) return false;
@@ -44,7 +60,7 @@ export function useCloseOnOutsidePress(
       const panel = panelRef.current;
       if (!panel || event.button !== 0 || !event.isPrimary) return;
       if (!isQuietPageSpot(event.target, panel)) return;
-      if (document.querySelector(ACTIVE_MODAL_SELECTOR) || hasOpenMenuOrListbox()) return;
+      if (document.querySelector(ACTIVE_MODAL_SELECTOR) || hasOpenMenuOrListbox() || hasOpenPopoverBeside(panel)) return;
       pressStart = { x: event.clientX, y: event.clientY };
     };
 

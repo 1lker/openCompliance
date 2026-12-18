@@ -156,7 +156,7 @@ export type FormDialogProps = {
 
 /**
  * Standard form dialog (LAYOUT-SPEC §2 and §3, [B:DialogFormDialog:38, 56, 68, 77]):
- * `Dialog purpose="form"` at the theme dialog width, `Layout` with `DialogHeader`, `LayoutContent` (`gap={4}` + `FormLayout`),
+ * `Dialog purpose="info"` (a press on the dim cancels it, asking first when input changed) at the theme dialog width, `Layout` with `DialogHeader`, `LayoutContent` (`gap={4}` + `FormLayout`),
  * and `LayoutFooter` holding end-aligned `Actions`. Keeps content visible through its exit transition.
  */
 export function FormDialog({
@@ -502,7 +502,7 @@ export type ReasonDialogProps = {
 
 /**
  * Destructive or recorded-decision dialog that captures a reason (LAYOUT-SPEC §2 and §3, DESIGN 1.8).
- * Composes `FormDialog` (`purpose="form"`) with a `TextArea` and destructive action button.
+ * Composes `FormDialog` with a `TextArea` and destructive action button.
  */
 export function ReasonDialog({
   isOpen = true,

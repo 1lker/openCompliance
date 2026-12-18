@@ -1212,7 +1212,7 @@ textarea::placeholder {
 }
 
 /* The one exception is reflow (WCAG 1.4.10): at 400% zoom a chip wider than the whole window breaks between words. */
-@media (width < 20rem) {
+@media (width <= 20rem) {
   .oc-status-badge {
     white-space: normal;
   }
