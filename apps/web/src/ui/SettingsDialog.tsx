@@ -20,7 +20,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { useIsNarrow } from "./breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "./breakpoints";
 import type { OcIconName } from "./icons";
 import { DRAWER_CLOSING_ATTR, hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
 import { PeekPaneProvider } from "./overlay/PeekPane";
@@ -180,6 +180,8 @@ export function SettingsDialog({
   const { t, i18n } = useTranslation(undefined, { lng: language });
   const locale = language ?? i18n.language;
   const isSheet = useIsNarrow();
+  // Where a page unpins its header and leaves the scrolling to what holds it, the pane is what scrolls.
+  const paneScrolls = useIsAutoHeightViewport();
   const titleId = useId();
   const layerRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -196,6 +198,11 @@ export function SettingsDialog({
     setShownSection(activeId);
     if (activeId !== undefined && shownSection !== undefined) setSheetLevel("section");
   }
+
+  // Another section starts at its top, as a page does.
+  useLayoutEffect(() => {
+    if (paneElement) paneElement.scrollTop = 0;
+  }, [activeId, paneElement]);
 
   useLayoutEffect(() => {
     const container = pageBehindRef.current;
@@ -389,7 +396,12 @@ export function SettingsDialog({
           </div>
           <div className="oc-settings-dialog-body">
             {nav}
-            <div ref={setPaneElement} className="oc-settings-dialog-pane" hidden={!showsSection}>
+            <div
+              ref={setPaneElement}
+              className="oc-settings-dialog-pane"
+              data-scrolls={paneScrolls ? "true" : undefined}
+              hidden={!showsSection}
+            >
               <PeekPaneProvider element={paneElement} backLabel={activeLabel} onPeekOpenChange={setIsPeekOpen}>
                 {children}
               </PeekPaneProvider>
