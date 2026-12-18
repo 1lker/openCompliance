@@ -356,7 +356,7 @@ pub async fn save(
         &platforms,
     )
     .await?;
-    if payload.replace && replacement.is_none() && live.is_none() {
+    if payload.replace && (!sets_a_value || (replacement.is_none() && live.is_none())) {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
 

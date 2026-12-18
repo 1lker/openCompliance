@@ -93,6 +93,22 @@ pub(super) async fn verify(
             settings,
         }
     };
+    // Removing all app-managed fields is distinct from rotating a credential. Keep
+    // the same fence for removal so a concurrent save cannot be silently erased.
+    if changes
+        .iter()
+        .all(|(_, change)| matches!(change, Change::Clear))
+    {
+        let saved = fence
+            .settings
+            .iter()
+            .filter(|(key, _)| connection.field(key).is_some());
+        let names: std::collections::BTreeSet<_> = changes.iter().map(|(key, _)| key).collect();
+        if names.len() != changes.len() || !saved.map(|(key, _)| key).eq(names) {
+            return Err(errors::invalid());
+        }
+        return Ok(Some(fence));
+    }
     let [(key, Change::Set(value))] = changes else {
         return Err(errors::invalid());
     };

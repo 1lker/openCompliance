@@ -549,6 +549,44 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 .await;
                 assert!(run.failure.is_none());
             }
+            // A partial clear cannot bypass validation. A full removal may clear
+            // both fields and must never make a run fall back to the original file.
+            for all in [false, true] {
+                let mut changes = vec![json!({"key": key, "value": null})];
+                if all {
+                    changes
+                        .push(json!({"key":"OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID","value":null}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/cloudflare/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(json!({"changes":changes}).to_string()))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if all {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::BAD_REQUEST
+                    }
+                );
+            }
+            cloud.accept_only(cf::TOKEN);
+            let run = cloudflare::observe(
+                &config,
+                &cf::configured_settings(),
+                None,
+                cloudflare::deadline(),
+            )
+            .await;
+            assert!(run.failure.is_some());
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),
