@@ -3,13 +3,12 @@ import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent, ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded } from "../ui/format";
-import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, RegisterTable, RowSummary, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
@@ -107,6 +106,17 @@ function ReviewWaiting({ engagement }: { engagement: AuditEngagement }) {
   return items.length > 0 ? <InlineFacts items={items} /> : null;
 }
 
+function engagementType(engagement: AuditEngagement): string | undefined {
+  return isAuditTypeStated(engagement.assuranceType) ? assuranceLabel(engagement.assuranceType) : undefined;
+}
+
+/** Whether the list says when access ends: not for an open access window with no end, which says nothing. */
+function hasAccessEnd(engagement: AuditEngagement): boolean {
+  const closed = Boolean(engagement.revokedAt || engagement.completedAt)
+    || engagement.state === "completed" || engagement.state === "access_ended";
+  return closed || !engagement.accessEndsOn || !isOpenEnded(engagement.accessEndsOn);
+}
+
 function isPlainClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
@@ -162,7 +172,7 @@ export function EngagementList({
             <ReviewWaiting engagement={engagement} />
             <InlineRow>
               <EngagementLifecycleState engagement={engagement} />
-              <InlineFacts items={accessEndFacts(engagement)} />
+              {hasAccessEnd(engagement) && <InlineFacts items={accessEndFacts(engagement)} />}
             </InlineRow>
           </TightStack>
         );
@@ -170,70 +180,60 @@ export function EngagementList({
     },
   ];
 
+  // One line per engagement on a wide register, as every other register (Linear): the title, then the period, the
+  // team, how far the review is and when access ends, each in its own place, and the state at the end. Where a fact
+  // does not fit, the register falls back to two lines by itself. An access window with no end says nothing worth a
+  // place, so it is left out.
+  const showsType = engagements.some((engagement) => engagementType(engagement) !== undefined);
+  const showsAccessEnd = engagements.some(hasAccessEnd);
   const columns: TableColumn<AuditEngagement>[] = [
     {
       key: "engagement",
       header: auditT("engagement"),
-      width: proportional(1.8),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (engagement) => {
         const selected = engagement.id === activePeekId;
+        const type = engagementType(engagement);
+        const period = <EngagementPeriodText engagement={engagement} />;
+        const team = operator ? <InlineFacts items={teamFacts(engagement)} /> : undefined;
+        const flagged = reviewProgressFlagged(engagement);
+        const progress = <InlineFacts items={[reviewProgressPrimary(engagement), flagged]} />;
+        const accessEnd = hasAccessEnd(engagement) ? <InlineFacts items={accessEndFacts(engagement)} /> : undefined;
         return (
-          <TightStack>
-            <Link
-              href={engagementHref({ ...listParams, after, peekId: engagement.id })}
-              aria-current={selected ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainClick(event)) return;
-                event.preventDefault();
-                onPeekEngagement(engagement);
-              }}
-            >
-              {engagement.title}
-            </Link>
-            {isAuditTypeStated(engagement.assuranceType) && (
-              <Text type="supporting" color="secondary">{assuranceLabel(engagement.assuranceType)}</Text>
+          <RowSummary
+            title={(
+              <Link
+                href={engagementHref({ ...listParams, after, peekId: engagement.id })}
+                aria-current={selected ? "true" : undefined}
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  onPeekEngagement(engagement);
+                }}
+              >
+                {engagement.title}
+              </Link>
             )}
-          </TightStack>
+            status={<EngagementLifecycleState engagement={engagement} />}
+            // A place only for a fact some engagement of the page has, so no row carries an empty column.
+            columns={[
+              ...(showsType ? [{ key: "type", size: "short" as const, content: type }] : []),
+              { key: "period", size: "date", content: period },
+              ...(operator ? [{ key: "team", size: "short" as const, content: team }] : []),
+              { key: "progress", size: "date", content: progress },
+              ...(showsAccessEnd ? [{ key: "access", size: "time" as const, content: accessEnd }] : []),
+            ]}
+            meta={<InlineFacts items={[
+              type,
+              period,
+              ...(operator ? teamFacts(engagement) : []),
+              reviewProgressPrimary(engagement),
+              flagged,
+              ...(hasAccessEnd(engagement) ? accessEndFacts(engagement) : []),
+            ]} />}
+          />
         );
       },
-    },
-    {
-      key: "period",
-      header: auditT("period"),
-      width: proportional(1.3),
-      renderCell: (engagement) => (
-        <Text hasTabularNumbers><EngagementPeriodText engagement={engagement} /></Text>
-      ),
-    },
-    ...(operator ? [{
-      key: "team",
-      header: auditT("auditTeam"),
-      width: proportional(1),
-      renderCell: (engagement: AuditEngagement) => (
-        <InlineFacts tone="body" items={teamFacts(engagement)} />
-      ),
-    }] : []),
-    {
-      key: "progress",
-      header: auditT("reviewProgress"),
-      width: proportional(1.4),
-      renderCell: (engagement: AuditEngagement) => (
-        <TightStack>
-          <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
-          <ReviewWaiting engagement={engagement} />
-        </TightStack>
-      ),
-    },
-    {
-      key: "status",
-      header: auditT("status"),
-      width: proportional(1.5),
-      renderCell: (engagement) => (
-        <TightStack>
-          <EngagementLifecycleState engagement={engagement} />
-          <InlineFacts items={accessEndFacts(engagement)} />
-        </TightStack>
-      ),
     },
   ];
 
@@ -269,8 +269,8 @@ export function EngagementList({
       aria-label={auditT("engagements")}
       data={engagements}
       idKey="id"
-      verticalAlign="middle"
       columns={columns}
+      isOneColumnList
       narrowColumns={narrowColumns}
       pagination={pagination}
     />

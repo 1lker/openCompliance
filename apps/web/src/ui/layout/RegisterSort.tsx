@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { TableHeaderCell, type TablePlugin } from "@astryxdesign/core/Table";
-import type { ReactNode } from "react";
 
 type Header = {
   label: string;
@@ -41,7 +40,7 @@ function SortButton({ header }: { header: Header }) {
 // RowSummary keeps the record in one cell. Span it across the real headers so selection,
 // the row link and the stacked layout all keep their original cell.
 export function registerSortPlugin<T extends Record<string, unknown>>(
-  sort: RegisterSort, inColumns: boolean, selectionKey: string, selectAll: ReactNode,
+  sort: RegisterSort, inColumns: boolean, selectionKey: string,
 ): TablePlugin<T> {
   // Stacked rows have room for two buttons. When both are facts, use the title slot for the first.
   const compact = !inColumns && !sort.title && sort.facts.length > 1;
@@ -60,7 +59,6 @@ export function registerSortPlugin<T extends Record<string, unknown>>(
         },
         content: (
           <span className="oc-register-sort">
-            {selectAll}
             {title ? <SortButton header={title} /> : props.content}
           </span>
         ),

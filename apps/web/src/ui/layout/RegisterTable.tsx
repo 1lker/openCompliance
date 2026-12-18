@@ -13,7 +13,6 @@ import {
   useState,
   type CSSProperties,
   type HTMLAttributes,
-  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
 } from "react";
@@ -67,11 +66,6 @@ const ZERO_HEIGHT_HEADER_CELL_STYLE: CSSProperties = {
   paddingBlock: 0,
   borderBlockWidth: 0,
 };
-
-/** The visible "Select all" beside a one-column list's header checkbox toggles that checkbox. */
-function clickSelectAll(event: ReactMouseEvent<HTMLElement>) {
-  event.currentTarget.closest("tr")?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
-}
 
 export type RegisterTableKind = "records" | "log";
 
@@ -897,25 +891,17 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }),
       };
     }
-    const selectAllLabel = plugins && hasSelectAll ? (
-      <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>{translate("selectAll")}</span>
-    ) : null;
-    if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, showsRowColumns, SELECTION_COLUMN_KEY, selectAllLabel);
+    if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, showsRowColumns, SELECTION_COLUMN_KEY);
     if (hidesHeaderLabel) {
-      // A one-column list's header row holds only the select-all checkbox. Its column name stays for
-      // screen readers, and the row says what the checkbox does, so it does not read as an empty band.
+      // A one-column list's header row holds only the select-all checkbox (its own accessible name says what it
+      // does, Linear style, no visible "Select all"). Its column name stays for screen readers.
       nextPlugins.ocHideHeaderLabel = {
         rowModel: "flat",
         transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
           ? props
           : {
             ...props,
-            content: (
-              <>
-                <VisuallyHidden>{props.content}</VisuallyHidden>
-                {selectAllLabel}
-              </>
-            ),
+            content: <VisuallyHidden>{props.content}</VisuallyHidden>,
           }),
       };
     }
