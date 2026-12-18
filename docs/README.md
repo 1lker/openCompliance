@@ -51,6 +51,7 @@
 - [Vendor register](vendor-register.md)
 - [Notifications](notifications.md): email digests, Slack, Teams and signed webhooks
 - [Embed Open Compliance in another platform](embedding.md): a backend with a service account and signed webhooks
+- [AI drafting](ai-drafting.md): optional policy and questionnaire drafts with your own provider and key, off by default
 - [API tokens](api.md): the versioned API, custom rules, evidence uploads and the MCP server for AI assistants
 - [The oc command-line client](cli.md): read records, submit evidence, run connector checks and export an audit handoff from scripts and CI
 - [Task sync and Slack commands](task-sync.md): Linear issues and Asana tasks that follow a task's owner and completion state

@@ -1,0 +1,54 @@
+# AI drafting
+
+Open Compliance can draft policy text and security questionnaire answers with an AI model. It is off until a workspace administrator turns it on, and it has no built-in provider: you bring the endpoint, the model and the key. Use a hosted provider or a model you run yourself.
+
+A draft is a suggestion. Nothing is saved until a person reads it and chooses **Use draft**, and the text can still be edited afterwards.
+
+## Turn it on
+
+You need the workspace administrator role, and a direct sign-in (not an embedded session).
+
+1. Open **Settings**, then **Workspace**, and find **AI drafting**. Choose **Configure drafting**.
+2. Enter the **OpenAI-compatible base URL** of your provider, for example `https://model.example/v1`. Copy it from the provider's documentation. A full address that ends in `/chat/completions` is accepted and saved without that path.
+3. Enter the **Model name** exactly as the provider spells it.
+4. Enter the **API key**. Leave it empty for a model that needs none.
+5. Switch on **Enable AI drafting** and save.
+6. Choose **Test connection**. The test sends a one-line request and waits at most 10 seconds.
+
+The provider must offer the chat completions API (`POST <base URL>/chat/completions`). Most hosted providers and local model servers do.
+
+To stop, switch it off in the same drawer. To delete the stored key, open the menu next to **Configure drafting** and choose **Remove saved key**.
+
+### What the server needs
+
+- **An encryption secret.** The key is sealed with the server's encryption secret before it is stored, so `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` must be set. Without it, saving a key answers "Configure server encryption before saving a key".
+- **A patient proxy.** A full policy can take up to 180 seconds, and nothing is sent to the browser before the draft is complete. Let your reverse proxy wait at least 210 seconds; the bundled nginx template already does, and [the Helm guide](helm.md) shows the ingress annotation.
+- **An address the server may call.** The server calls public addresses only and refuses private network addresses. A model on the same machine (a loopback address over plain HTTP) is accepted only by an installation that itself runs without HTTPS, such as a local one.
+
+AI drafting is unavailable in the public demo, in the example workspace and in a read-only installation.
+
+## Where it appears
+
+Members who manage the program see the actions below once drafting is on. Other members never see them.
+
+| Place | Action | What the model receives |
+|---|---|---|
+| **Policies**, new policy from a template | **Draft with AI** | The chosen template and up to 16 in-scope entries of the workspace's scope (entities, products, systems, locations, data) |
+| A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries |
+
+Each draft lists its **Sources**: the records it was written from. If no record matches a question, no draft is made.
+
+A policy draft keeps the template's headings, requirements and bracketed placeholders such as `[Organization Name]`; you fill those in afterwards as with any template.
+
+## What leaves your installation
+
+- Only the records listed above, and only when a member presses the action. Nothing is sent in the background.
+- The request goes from your server straight to the base URL you configured. Open Compliance operates no AI service and receives none of it.
+- Evidence, findings, people records and draft or retired policies are never sent.
+- Prompts and drafts are not stored. A draft exists only in the member's browser until they use it.
+
+Your provider's own terms decide what it keeps. Check them, or use a model you host.
+
+## What is recorded
+
+**Activity** records who viewed or saved the drafting settings, who tested the connection and who requested a policy draft or an answer. The entries hold no prompt, draft or key. The API never returns the key after it is saved.
