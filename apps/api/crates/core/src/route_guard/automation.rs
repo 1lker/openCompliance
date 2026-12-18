@@ -95,13 +95,93 @@ pub struct Records {
     after: Option<String>,
     checked_at: Option<String>,
     limit: Option<u32>,
+    control_id: Option<String>,
+    scope: Option<String>,
+    group: Option<String>,
+}
+
+/// Tasks, manual evidence, evidence requests and documents: their member routes sit in My
+/// work, under a control or in the document library, so they take their own parameters.
+fn scoped(query: &Records) -> Result<Option<String>, AppError> {
+    let kind = query.kind.as_str();
+    if !matches!(
+        kind,
+        "tasks" | "evidence" | "evidence-requests" | "documents"
+    ) {
+        if query.control_id.is_some() || query.scope.is_some() || query.group.is_some() {
+            return Err(errors::invalid());
+        }
+        return Ok(None);
+    }
+    let control = query.control_id.as_deref().map(positive).transpose()?;
+    let id = query.id.as_deref().map(positive).transpose()?;
+    let tasks = kind == "tasks";
+    let register = kind == "evidence-requests" && control.is_none();
+    if query.limit.is_some()
+        || query.checked_at.is_some()
+        || (query.scope.is_some() || query.group.is_some()) && (!tasks || id.is_some())
+        || id.is_some() && (query.page.is_some() || query.after.is_some())
+        || query.page.is_some() && !register
+        || query.after.is_some() && (register || tasks && query.group.is_none())
+    {
+        return Err(errors::invalid());
+    }
+    let mut params = url::form_urlencoded::Serializer::new(String::new());
+    let mut cursor = "before";
+    let base = match (kind, control, id) {
+        ("documents", None, Some(id)) => format!("/documents/{id}"),
+        ("documents", None, None) => "/documents".to_owned(),
+        ("tasks", None, Some(id)) => format!("/work-items/ad-hoc/{id}"),
+        ("tasks", None, None) => {
+            cursor = "cursor";
+            params.append_pair("kind", "ad_hoc_task");
+            if let Some(scope) = &query.scope {
+                if !matches!(scope.as_str(), "mine" | "everyone" | "no_owner") {
+                    return Err(errors::invalid());
+                }
+                params.append_pair("scope", scope);
+            }
+            match query.group.as_deref() {
+                Some(
+                    group @ ("overdue" | "due_today" | "due_soon" | "upcoming" | "waiting"
+                    | "no_date"),
+                ) => format!("/my-work/{group}"),
+                Some(_) => return Err(errors::invalid()),
+                None => "/my-work".to_owned(),
+            }
+        }
+        ("evidence", Some(control), None) => format!("/controls/{control}/manual-evidence"),
+        ("evidence-requests", Some(control), Some(id)) => {
+            format!("/controls/{control}/evidence-requests/{id}")
+        }
+        ("evidence-requests", Some(control), None) => {
+            format!("/controls/{control}/evidence-requests")
+        }
+        ("evidence-requests", None, None) => "/workspace/evidence-requests".to_owned(),
+        _ => return Err(errors::invalid()),
+    };
+    if let Some(page) = query.page {
+        params.append_pair("page", &page.to_string());
+    }
+    if let Some(after) = &query.after {
+        params.append_pair(cursor, after);
+    }
+    let suffix = params.finish();
+    Ok(Some(if suffix.is_empty() {
+        base
+    } else {
+        format!("{base}?{suffix}")
+    }))
 }
 
 #[utoipa::path(
     get, path = "/api/v1/records", operation_id = "readTokenRecords",
     params(("kind" = String, Query), ("id" = Option<String>, Query),
            ("page" = Option<u32>, Query), ("after" = Option<String>, Query),
-           ("checkedAt" = Option<String>, Query), ("limit" = Option<u32>, Query)),
+           ("checkedAt" = Option<String>, Query), ("limit" = Option<u32>, Query),
+           ("controlId" = Option<String>, Query, description = "The control of kind=evidence, and of one control's kind=evidence-requests"),
+           ("scope" = Option<String>, Query, description = "For kind=tasks: mine (default), everyone or no_owner"),
+           ("group" = Option<String>, Query, description = "For kind=tasks: one due date group, to continue it with after")),
     responses((status = 200, description = "The requested register page or record", body = Object),
               (status = 400, description = "Invalid kind, ID or paging", body = ApiError),
               (status = 404, description = "Record not found", body = ApiError))
@@ -113,6 +193,16 @@ pub async fn records(
     headers: HeaderMap,
     Query(query): Query<Records>,
 ) -> Result<Response, AppError> {
+    if let Some(path) = scoped(&query)? {
+        return Call {
+            state,
+            internal,
+            extensions,
+            headers,
+        }
+        .send(Scope::ReadRecords, path, None)
+        .await;
+    }
     let base = match query.kind.as_str() {
         "controls" => "/controls",
         "risks" => "/program/risks",

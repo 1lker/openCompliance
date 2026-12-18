@@ -31,7 +31,25 @@ oc --json list checks --limit 25
 oc --json get checks "$check_id"
 ```
 
-Use `controls`, `checks`, `risks`, `policies`, `vendors`, `incidents`, `vulnerabilities`, `access-reviews`, `corrective-actions` or `audits`. A control returns its revisions, newest first. The read scope may expose sensitive evidence. Protect job output accordingly.
+Use `controls`, `checks`, `risks`, `policies`, `vendors`, `incidents`, `vulnerabilities`, `access-reviews`, `corrective-actions`, `audits`, `tasks`, `evidence`, `evidence-requests` or `documents`. A control returns its revisions, newest first. The read scope may expose sensitive evidence. Protect job output accordingly.
+
+Tasks, manual evidence, evidence requests and documents read a little differently:
+
+```sh
+oc list tasks --scope everyone
+oc show tasks 12
+oc list evidence --control 42 --all
+oc list evidence-requests --page 2
+oc list evidence-requests --control 42
+oc show evidence-requests 42 9
+oc list documents --all
+oc show documents 5
+```
+
+- `list tasks` returns every open task in one `tasks` array, each with its due date `group`. It reads your own tasks unless you pass `--scope everyone` or `--scope no_owner`, which need program management. `--limit N` stops after N tasks. Completed tasks are not listed. Use `show tasks ID` for one.
+- `list evidence` needs `--control ID` and returns the manual evidence recorded on that control. There is no `show evidence`.
+- `list evidence-requests` returns the workspace's requests, 30 a page, earliest due first, and needs program management. Continue with `--page N` or `--all`. With `--control ID` it returns that control's requests and continues with `--after`. `show evidence-requests CONTROL_ID ID` returns one request with its submissions and reviews.
+- `list documents` and `show documents ID` return a document's title, classification, owner and versions, never the file. They follow the same access as the document library, which records a refused attempt.
 
 By default, a list returns one page. Use `--all` to follow the cursors to the end. For registers, `--limit N` caps the total number of records, even with `--all`. The client fetches additional pages as needed and sets the continuation to the last ID displayed when it stops inside a page. For checks only, `--limit` sets the API page size, so `--all --limit 25` reads all checks in batches of 25.
 
@@ -61,7 +79,7 @@ oc --json create tasks - --idempotency-key accounts-1 <<'JSON'
 JSON
 ```
 
-The receipt contains `id` and `version`. Retry the same payload with the same key within 30 days. See [record writes](api.md#create-and-update-records) for key format and permissions. The public token API cannot list or show tasks, manual evidence, evidence requests or documents. You can upload to an existing control or request.
+The receipt contains `id` and `version`. Retry the same payload with the same key within 30 days. See [record writes](api.md#create-and-update-records) for key format and permissions. The token API creates no evidence request and no standalone document. You can upload to an existing control or request.
 
 ## Submit evidence
 
