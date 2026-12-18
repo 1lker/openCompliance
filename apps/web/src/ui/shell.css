@@ -68,13 +68,13 @@ dialog.oc-command-menu::backdrop {
   background: transparent;
 }
 
-.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active) {
-  background-color: var(--color-accent-muted);
+.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active, :has(.oc-command-row[data-current])) {
+  background-color: var(--oc-selected-bg);
 }
 
-.oc-command-menu [data-highlighted] .oc-command-shortcut,
-.oc-command-menu .oc-command-row[data-current] .oc-command-label {
-  color: var(--color-text-accent);
+.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active) .oc-command-shortcut {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
 }
 
 .oc-command-row {
