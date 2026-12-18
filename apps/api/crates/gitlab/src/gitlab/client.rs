@@ -598,7 +598,6 @@ impl GitLabClient {
         scopes.sort();
         scopes.dedup();
         Ok(TokenMetadata {
-            user_id: raw.user_id,
             name: raw.name,
             scopes,
             expires_at,
@@ -1380,7 +1379,6 @@ pub(crate) struct Listing<T> {
 /// Metadata returned by `GET /api/v4/personal_access_tokens/self`. Never holds token secret bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TokenMetadata {
-    pub(crate) user_id: Option<u64>,
     pub(crate) name: String,
     pub(crate) scopes: Vec<String>,
     pub(crate) expires_at: Option<DateTime<Utc>>,
@@ -1572,7 +1570,6 @@ impl From<RawUserBasic> for GitLabActor {
 
 #[derive(Deserialize)]
 struct RawTokenSelf {
-    user_id: Option<u64>,
     #[serde(default, deserialize_with = "null_as_default")]
     name: String,
     #[serde(default, deserialize_with = "null_as_default")]

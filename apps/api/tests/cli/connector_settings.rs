@@ -518,7 +518,109 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         StatusCode::OK
                     );
                 }
+                if provider == "render" {
+                    // Neither independently supplied key requires the other to still work.
+                    let workspace_key = access::random_token().unwrap();
+                    let audit_key = access::random_token().unwrap();
+                    render_api.accept_only(&workspace_key, &audit_key);
+                    for (key, value) in [
+                        ("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", &workspace_key),
+                        ("OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE", &audit_key),
+                    ] {
+                        let change = json!({"replace":true,"changes":[{"key":key,"value":value}]});
+                        assert_eq!(
+                            request("settings", change).await.unwrap().status(),
+                            StatusCode::OK
+                        );
+                    }
+                    assert_eq!(
+                        request("verify", json!({})).await.unwrap().status(),
+                        StatusCode::OK
+                    );
+                }
             }
+
+            use open_compliance_gitlab::gitlab::{
+                self,
+                test_support::{FakeGitLab, FakePage},
+            };
+            let old = access::random_token().unwrap();
+            let next = access::random_token().unwrap();
+            let fake = FakeGitLab::start(&old).await;
+            let path = dir.path().join("gitlab");
+            fs::write(&path, &old).unwrap();
+            let router = router.layer(axum::Extension(gitlab::Config::fixture("acme", path)));
+            let request = |action: &str, body: Value| {
+                router.clone().oneshot(
+                    Request::builder()
+                        .method(if action == "settings" { "PUT" } else { "POST" })
+                        .uri(format!("/api/connectors/gitlab/{action}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+            };
+            let save = |value: &str, replace: bool| {
+                request(
+                    "settings",
+                    json!({"replace":replace,
+                "changes":[{"key":"OPEN_COMPLIANCE_GITLAB_TOKEN_FILE","value":value}]}),
+                )
+            };
+            let project = json!({"id":101,"path_with_namespace":"northwind/api","default_branch":"main","archived":false});
+            fake.set("/api/v4/projects", FakePage::ok(json!([project])));
+            fake.set("/api/v4/projects/101", FakePage::ok(project.clone()));
+            fake.set("/api/v4/projects/101/members/all", FakePage::ok(json!([])));
+            assert_eq!(save(&old, false).await.unwrap().status(), StatusCode::OK);
+            assert_eq!(
+                request("connect", json!({"baseUrl":fake.origin}))
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::OK
+            );
+            let select = json!({"decision":"selected"});
+            assert_eq!(
+                request("projects/101", select.clone())
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::OK
+            );
+            let before = snapshot().await;
+            let start = fake.seen_tokens().len();
+            fake.accept_only(&next);
+            fake.set_token_self(2, "service", &["api"], None, true, false);
+            assert_eq!(
+                save(&next, true).await.unwrap().status(),
+                StatusCode::CONFLICT
+            );
+            // A different service account still needs access to the immutable selected IDs.
+            fake.set("/api/v4/personal_access_tokens/self", FakePage::ok(json!({
+                "id":2,"user_id":99,"name":"service","scopes":["read_api"],"active":true,"revoked":false
+            })));
+            fake.set("/api/v4/projects", FakePage::ok(json!([])));
+            assert_eq!(
+                save(&next, true).await.unwrap().status(),
+                StatusCode::CONFLICT
+            );
+            assert!(snapshot().await == before);
+            fake.set("/api/v4/projects", FakePage::ok(json!([project])));
+            let response = save(&next, true).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body = std::str::from_utf8(&bytes).unwrap();
+            assert!(!body.contains(&next) && !body.contains(&old));
+            // A new project probe opens the active sealed credential, not the bootstrap file.
+            let calls = fake.seen_tokens().len();
+            assert_eq!(
+                request("projects/101", select).await.unwrap().status(),
+                StatusCode::OK
+            );
+            let seen = fake.seen_tokens();
+            assert!(seen.len() > calls && seen[start..].iter().all(|value| value == &next));
         }
         for (method, path, body) in [
             ("GET", IDENTITY, Value::Null),

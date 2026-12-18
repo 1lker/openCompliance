@@ -94,14 +94,13 @@ pub async fn prepare_replacement(
     if !candidate.only(&[field]) {
         return Err(errors::invalid());
     }
-    let (hosts, mut credentials) =
-        super::build_run_target(&stored, &config).map_err(|_| refused())?;
     let material = SecretMaterial::parse_for(
-        credentials.auth_kind,
+        config.auth_kind(),
         candidate.get(field).ok_or_else(refused)?,
     )
     .ok_or_else(refused)?;
-    credentials.secret = Some(material);
+    let (hosts, credentials) =
+        super::build_run_target(&stored, &config, Some(material)).map_err(|_| refused())?;
     let until = Instant::now() + CONNECT_HTTP_DEADLINE;
     let client = AdoClient::connect(hosts, stored.organization.clone(), &credentials, until)
         .await

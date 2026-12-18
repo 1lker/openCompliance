@@ -63,14 +63,22 @@ pub async fn prepare_replacement(
     ext: &Option<Extension<Arc<Config>>>,
     candidate: &Candidate<'_>,
 ) -> Result<Option<CredentialUpdate>, AppError> {
-    let stored = {
+    let (stored, selected) = {
         let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-        store::connection(&mut conn, workspace, false)
+        let Some(stored) = store::connection(&mut conn, workspace, false)
             .await
             .map_err(errors::database_unavailable)?
-    };
-    let Some(stored) = stored.filter(|row| row.disconnected_at.is_none()) else {
-        return Ok(None);
+            .filter(|row| row.disconnected_at.is_none())
+        else {
+            return Ok(None);
+        };
+        let selected: Vec<i64> = store::selected_projects(&mut conn, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(|project| project.project_id)
+            .collect();
+        (stored, selected)
     };
     let config = configured_for(ext, workspace)
         .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
@@ -90,39 +98,48 @@ pub async fn prepare_replacement(
     )
     .await
     .map_err(|_| refused())?;
-    let old = config
-        .seal()
-        .open(
-            workspace,
-            &stored.base_url,
-            stored.sealed_token.as_deref().ok_or_else(refused)?,
-        )
-        .ok_or_else(refused)?;
+    // A token owner is not the target. The stored instance and selected immutable
+    // project IDs survive token expiry and a move to another service account.
     let until = Some(Instant::now() + REQUEST_TIMEOUT);
-    let user = client
-        .inspect_token(&old, until)
-        .await
-        .map_err(|_| refused())?
-        .user_id
-        .filter(|id| *id > 0)
-        .ok_or_else(refused)?;
     let meta = client
         .inspect_token(&token, until)
         .await
         .map_err(|_| refused())?;
-    if meta.user_id != Some(user)
-        || !meta.has_only_read_api()
-        || client.list_projects(&token, until).await.error.is_some()
-    {
+    if !meta.has_only_read_api() {
+        return Err(refused());
+    }
+    let projects = client.list_projects(&token, until).await;
+    if projects.error.is_some() {
+        return Err(refused());
+    }
+    let visible: std::collections::HashSet<_> = projects
+        .items
+        .into_iter()
+        .map(|project| project.id)
+        .collect();
+    if selected.iter().any(|id| !visible.contains(id)) {
         return Err(refused());
     }
     let sealed = config
         .seal()
         .seal(workspace, &stored.base_url, &token)
         .ok_or_else(refused)?;
-    Ok(Some(sqlx::query("UPDATE gitlab_connections SET sealed_token = $3, token_name = $4, token_scopes = $5, token_expires_at = $6,
-        claim_fence = claim_fence + 1 WHERE workspace_id = $1 AND claim_fence = $2 AND disconnected_at IS NULL")
-        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed).bind(Some(meta.name).filter(|s| !s.trim().is_empty())).bind(meta.scopes).bind(meta.expires_at)))
+    Ok(Some(
+        sqlx::query(
+            "UPDATE gitlab_connections SET sealed_token = $3, token_name = $4, token_scopes = $5,
+                token_expires_at = $6, claim_fence = claim_fence + 1
+         WHERE workspace_id = $1 AND claim_fence = $2 AND disconnected_at IS NULL
+           AND ARRAY(SELECT project_id FROM gitlab_projects
+                     WHERE workspace_id = $1 AND decision = 'selected' ORDER BY project_id) = $7",
+        )
+        .bind(workspace.to_owned())
+        .bind(stored.claim_fence)
+        .bind(sealed)
+        .bind(Some(meta.name).filter(|s| !s.trim().is_empty()))
+        .bind(meta.scopes)
+        .bind(meta.expires_at)
+        .bind(selected),
+    ))
 }
 
 /// Finishes disconnecting GitLab inside the caller's transaction (called by BOTH

@@ -394,6 +394,15 @@ pub async fn save(
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let initial = replacement.is_none();
     if let Some(update) = replacement {
+        if connection.provider == Provider::Gitlab {
+            // Project decisions lock this row before changing the selection. Wait for
+            // any pending decision before taking the update's statement snapshot.
+            sqlx::query("SELECT 1 FROM gitlab_connections WHERE workspace_id = $1 FOR UPDATE")
+                .bind(&member.workspace_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
         let result = update
             .execute(&mut *tx)
             .await

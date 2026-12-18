@@ -70,59 +70,52 @@ pub async fn prepare_replacement(
     if !candidate.only(&[key, audit]) {
         return Err(errors::invalid());
     }
-    let token = match candidate.get(key) {
-        Some(value) => ApiKey::parse(value),
-        None => {
-            config
-                .seal()
-                .open_workspace_token(workspace, &stored.target_id, &stored.sealed_token)
-        }
-    }
-    .ok_or_else(refused)?;
+    // The two keys authorize independent endpoints. Keep an omitted key sealed,
+    // even when the provider would no longer accept it.
     let until = deadline();
-    let owners = config.render().owners(&token, until).await;
-    if owners.error.is_some() {
-        return Err(refused());
-    }
-    if !owners
-        .items
-        .iter()
-        .any(|owner| owner.id == stored.target_id)
-    {
-        let owner = config
-            .render()
-            .owner(&token, &stored.target_id, until)
-            .await
-            .map_err(|_| refused())?;
-        if !matches!(owner, Some(owner) if owner.id == stored.target_id) {
+    let sealed = if let Some(value) = candidate.get(key) {
+        let token = ApiKey::parse(value).ok_or_else(refused)?;
+        let owners = config.render().owners(&token, until).await;
+        if owners.error.is_some() {
             return Err(refused());
         }
-    }
-    let sealed = config
-        .seal()
-        .seal_workspace_token(workspace, &stored.target_id, &token)
-        .ok_or_else(refused)?;
-    let sealed_audit = match (&stored.org_id, &stored.sealed_org_audit_token) {
-        (None, None) if candidate.get(audit).is_none() => None,
-        (Some(org), Some(previous)) => {
-            let audit_key = match candidate.get(audit) {
-                Some(value) => ApiKey::parse(value),
-                None => config.seal().open_org_audit_token(workspace, org, previous),
-            }
-            .ok_or_else(refused)?;
-            config
+        if !owners
+            .items
+            .iter()
+            .any(|owner| owner.id == stored.target_id)
+        {
+            let owner = config
                 .render()
-                .probe_org_audit_logs(&audit_key, org, until)
+                .owner(&token, &stored.target_id, until)
                 .await
                 .map_err(|_| refused())?;
-            Some(
-                config
-                    .seal()
-                    .seal_org_audit_token(workspace, org, &audit_key)
-                    .ok_or_else(refused)?,
-            )
+            if !matches!(owner, Some(owner) if owner.id == stored.target_id) {
+                return Err(refused());
+            }
         }
-        _ => return Err(refused()),
+        config
+            .seal()
+            .seal_workspace_token(workspace, &stored.target_id, &token)
+            .ok_or_else(refused)?
+    } else {
+        stored.sealed_token
+    };
+    let sealed_audit = if let Some(value) = candidate.get(audit) {
+        let org = stored.org_id.as_deref().ok_or_else(refused)?;
+        let audit_key = ApiKey::parse(value).ok_or_else(refused)?;
+        config
+            .render()
+            .probe_org_audit_logs(&audit_key, org, until)
+            .await
+            .map_err(|_| refused())?;
+        Some(
+            config
+                .seal()
+                .seal_org_audit_token(workspace, org, &audit_key)
+                .ok_or_else(refused)?,
+        )
+    } else {
+        stored.sealed_org_audit_token
     };
     Ok(Some(sqlx::query("UPDATE render_connections SET sealed_token = $3, sealed_org_audit_token = $4,
         claim_fence = nextval('render_connection_fence') WHERE workspace_id = $1 AND claim_fence = $2")

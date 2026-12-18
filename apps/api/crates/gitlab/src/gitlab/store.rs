@@ -813,7 +813,6 @@ pub async fn save_connection_for_test(
     sealed_token: &[u8],
 ) -> Result<bool, sqlx::Error> {
     let meta = TokenMetadata {
-        user_id: None,
         name: "test-token".to_owned(),
         scopes: vec!["read_api".to_owned()],
         expires_at: None,
