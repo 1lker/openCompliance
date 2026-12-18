@@ -334,11 +334,8 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
     // An unreadable key records one incomplete run in its own workspace only.
-    let local_oci = crate::oci::test_support::fixture(
-        workspace.clone(),
-        api.clone(),
-        "missing-oci-key".into(),
-    );
+    let local_oci =
+        crate::oci::test_support::fixture(workspace.clone(), api.clone(), "missing-oci-key".into());
     let claim = crate::oci::claim_now(&mut pool.acquire().await.unwrap(), &workspace)
         .await
         .unwrap()
