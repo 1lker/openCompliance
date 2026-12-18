@@ -118,7 +118,10 @@ async fn read(connection: &mut PgConnection, workspace: &str) -> Result<Selectio
     .fetch_all(&mut *connection)
     .await?;
     Ok(Selection {
-        mode: mode.as_deref().and_then(Mode::parse).unwrap_or(Mode::Needed),
+        mode: mode
+            .as_deref()
+            .and_then(Mode::parse)
+            .unwrap_or(Mode::Needed),
         active_frameworks,
         connectors: rows
             .into_iter()
@@ -192,9 +195,15 @@ pub async fn change(
     .rows_affected()
         > 0;
     if changed {
-        access::event(&mut tx, &member.workspace_id, &member.member_id, CHANGED, None)
-            .await
-            .map_err(errors::database_unavailable)?;
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            CHANGED,
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     let selection = read(&mut tx, &member.workspace_id)
         .await
@@ -254,9 +263,15 @@ pub async fn change_connector(
     .rows_affected()
         > 0;
     if changed {
-        access::event(&mut tx, &member.workspace_id, &member.member_id, CHANGED, None)
-            .await
-            .map_err(errors::database_unavailable)?;
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            CHANGED,
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     let selection = read(&mut tx, &member.workspace_id)
         .await
