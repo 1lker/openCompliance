@@ -1728,6 +1728,7 @@
   "personioAccount": "Personio account",
   "ociTenancy": "OCI tenancy",
   "anthropicOrganization": "Anthropic organization",
+  "openaiOrganization": "OpenAI organization",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

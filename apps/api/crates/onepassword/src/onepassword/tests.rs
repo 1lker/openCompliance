@@ -204,6 +204,53 @@ async fn secrets_and_bearer_tokens_never_appear_in_logs_receipts_or_checks() {
             .iter()
             .any(|obs| obs.key == "who-left-3-p2")
     );
+    let inputs = &collected.receipt.inputs;
+    let approved = super::test_support::settings_with_approved(Some(7), Some(&[]));
+    let assessment = super::rules::assess(inputs, &approved);
+    let failed = result(
+        "northwind",
+        ACCOUNT_ID,
+        &config.target_name(),
+        inputs,
+        &assessment,
+        &approved,
+        collected.started_at,
+    );
+    assert_eq!(
+        failed.failing_resources()[0].id,
+        "user/OPUSER002ACTIVEBBBBBBBBBBB"
+    );
+
+    let mut disabled = inputs.clone();
+    disabled.audit_events.account_mfa_disabled_events = 1;
+    disabled.audit_events.last_account_mfa_disable_at = Some(now);
+    let mfa_settings = mfa_settings_with_sso(false);
+    let evaluate = |inputs: &super::rules::Inputs| {
+        let assessment = super::rules::assess_mfa(inputs, &mfa_settings);
+        mfa_result(
+            "northwind",
+            ACCOUNT_ID,
+            &config.target_name(),
+            inputs,
+            &assessment,
+            &mfa_settings,
+            collected.started_at,
+        )
+    };
+    let mfa = evaluate(&disabled);
+    assert_eq!(
+        mfa.failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "user/OPUSER001ACTIVEAAAAAAAAAAA",
+            "user/OPUSER002ACTIVEBBBBBBBBBBB"
+        ]
+    );
+    disabled.audit_events.unattributed_user_mfa_disable_events = 1;
+    assert!(evaluate(&disabled).failing_resources().is_empty());
+
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let check_json = serde_json::to_string(&check).unwrap();
     let logs = capture.0.lock().unwrap().join("\n");

@@ -138,6 +138,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   sentinelone: { get label() { return translate("sentineloneConsole"); }, identifier: false },
   oci: { get label() { return translate("ociTenancy"); }, identifier: false },
   anthropic: { get label() { return translate("anthropicOrganization"); }, identifier: false },
+  openai: { get label() { return translate("openaiOrganization"); }, identifier: false },
   sentry: { get label() { return translate("sentryOrganization"); }, identifier: false },
   notion: { get label() { return translate("notionWorkspace"); }, identifier: false },
   confluence: { get label() { return translate("confluenceSite"); }, identifier: false },

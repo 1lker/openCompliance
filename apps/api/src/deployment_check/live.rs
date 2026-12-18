@@ -68,6 +68,7 @@ pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod sentinelone;
+pub(crate) mod openai;
 pub(crate) mod sentry;
 pub(crate) mod snowflake;
 pub(crate) mod snyk;
@@ -153,7 +154,9 @@ pub(crate) enum ProbeId {
     OciWorkspace,
     AnthropicConnection,
     AnthropicWorkspace,
+    OpenaiConnection,
     SentryConnection,
+    OpenaiWorkspace,
     SentryWorkspace,
     NotionConnection,
     NotionWorkspace,
@@ -415,6 +418,7 @@ pub(crate) struct Target {
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
     pub(crate) oci: ConnectorSetup<Arc<crate::oci::Config>, oci::Issue>,
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
+    pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
     pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
@@ -488,6 +492,7 @@ impl Target {
             sentinelone: sentinelone::load(policy),
             oci: oci::load(policy),
             anthropic: anthropic::load(policy),
+            openai: openai::load(policy),
             sentry: sentry::load(policy),
             notion: notion::load(policy),
             confluence: confluence::load(policy),
@@ -647,6 +652,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         sentinelone,
         oci,
         anthropic,
+        openai,
         sentry,
         notion,
         confluence,
@@ -669,6 +675,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         sentinelone::probes(&target.sentinelone, scope),
         oci::probes(&target.oci, scope),
         anthropic::probes(&target.anthropic, scope),
+        openai::probes(&target.openai, scope),
         sentry::probes(&target.sentry, scope),
         notion::probes(&target.notion, scope),
         confluence::probes(&target.confluence, scope),
@@ -692,6 +699,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(sentinelone);
     probes.extend(oci);
     probes.extend(anthropic);
+    probes.extend(openai);
     probes.extend(sentry);
     probes.extend(notion);
     probes.extend(confluence);

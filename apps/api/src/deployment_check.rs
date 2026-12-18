@@ -62,6 +62,7 @@ pub(crate) struct Report {
     sentinelone: OptionalConfiguration,
     oci: OptionalConfiguration,
     anthropic: OptionalConfiguration,
+    openai: OptionalConfiguration,
     sentry: OptionalConfiguration,
     notion: OptionalConfiguration,
     confluence: OptionalConfiguration,
@@ -127,6 +128,7 @@ impl Report {
             && self.sentinelone.valid()
             && self.oci.valid()
             && self.anthropic.valid()
+            && self.openai.valid()
             && self.sentry.valid()
             && self.notion.valid()
             && self.confluence.valid()
@@ -291,6 +293,7 @@ pub(crate) async fn inspect() -> Report {
         sentinelone,
         oci,
         anthropic,
+        openai,
         sentry,
         notion,
         confluence,
@@ -439,6 +442,7 @@ pub(crate) async fn inspect() -> Report {
         sentinelone,
         oci,
         anthropic,
+        openai,
         sentry,
         notion,
         confluence,

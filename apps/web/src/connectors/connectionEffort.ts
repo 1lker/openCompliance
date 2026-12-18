@@ -22,6 +22,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get sentinelone() { return connectorText("connectors.apiToken"); },
   get oci() { return connectorText("connectors.ociSigningKey"); },
   get anthropic() { return connectorText("connectors.apiToken"); },
+  get openai() { return connectorText("connectors.apiToken"); },
   get sentry() { return connectorText("connectors.apiToken"); },
   get notion() { return connectorText("connectors.apiToken"); },
   get confluence() { return connectorText("connectors.apiToken"); },

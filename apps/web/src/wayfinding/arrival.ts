@@ -128,6 +128,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   sentinelone: "connectors",
   oci: "connectors",
   anthropic: "connectors",
+  openai: "connectors",
   sentry: "connectors",
   notion: "connectors",
   confluence: "connectors",

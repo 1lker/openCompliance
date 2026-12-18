@@ -62,6 +62,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "sentinelone_",
   "oci_",
   "anthropic_",
+  "openai_",
   "sentry_",
   "notion_",
   "confluence_",

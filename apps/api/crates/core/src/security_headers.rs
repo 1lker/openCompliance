@@ -108,6 +108,7 @@ impl FrameOrigins {
                     | "sentinelone"
                     | "oci"
                     | "anthropic"
+                    | "openai"
                     | "sentry"
                     | "notion"
                     | "confluence"

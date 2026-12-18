@@ -60,6 +60,7 @@ export const PROVIDER_VIEW = {
   sentinelone: "sentinelone",
   oci: "oci",
   anthropic: "anthropic",
+  openai: "openai",
   sentry: "sentry",
   notion: "notion",
   confluence: "confluence",

@@ -96,6 +96,7 @@ export type WorkspaceView =
   | "sentinelone"
   | "oci"
   | "anthropic"
+  | "openai"
   | "sentry"
   | "notion"
   | "confluence"

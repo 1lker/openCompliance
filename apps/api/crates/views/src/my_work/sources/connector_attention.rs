@@ -44,6 +44,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("sentinelone", "SentinelOne"),
     ("oci", "OCI"),
     ("anthropic", "Anthropic"),
+    ("openai", "OpenAI"),
     ("sentry", "Sentry"),
     ("notion", "Notion"),
     ("confluence", "Confluence"),

@@ -37,7 +37,7 @@ use crate::{
     heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
-    notion, oci, okta_connector, onepassword, pagerduty_connector, personio, qualys_vmdr,
+    notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, qualys_vmdr,
     render_connector, rippling, sentinelone, sentry,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
@@ -619,6 +619,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     oci::rules::CATALOG[4],
     anthropic::rules::CATALOG[0],
     anthropic::rules::CATALOG[1],
+    openai::rules::CATALOG[0],
+    openai::rules::CATALOG[1],
+    openai::rules::CATALOG[2],
     sentry::rules::CATALOG[0],
     notion::rules::CATALOG[0],
     confluence::rules::CATALOG[0],
@@ -744,6 +747,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(sentinelone::rules::RULES);
     rules.extend(oci::rules::RULES);
     rules.extend(anthropic::rules::RULES);
+    rules.extend(openai::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(notion::rules::RULES);
     rules.extend(confluence::rules::RULES);
@@ -839,6 +843,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(sentinelone::rules::PARAMETERS)
         .chain(oci::rules::PARAMETERS)
         .chain(anthropic::rules::PARAMETERS)
+        .chain(openai::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -958,6 +963,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(sentinelone::rules::JUDGES)
         .chain(oci::rules::JUDGES)
         .chain(anthropic::rules::JUDGES)
+        .chain(openai::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(notion::rules::JUDGES)
         .chain(confluence::rules::JUDGES)

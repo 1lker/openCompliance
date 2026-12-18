@@ -671,6 +671,7 @@ define_error_codes! {
     SelfRejectionNotAllowed => "self_rejection_not_allowed",
     OciRunInProgress => "oci_run_in_progress",
     AnthropicRunInProgress => "anthropic_run_in_progress",
+    OpenaiRunInProgress => "openai_run_in_progress",
     SentryRunInProgress => "sentry_run_in_progress",
     SessionBindingMismatch => "session_binding_mismatch",
     SessionChanged => "session_changed",

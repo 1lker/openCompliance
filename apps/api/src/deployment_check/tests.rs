@@ -43,6 +43,7 @@ fn base_report() -> Report {
         sentinelone: OptionalConfiguration::Disabled,
         oci: OptionalConfiguration::Disabled,
         anthropic: OptionalConfiguration::Disabled,
+        openai: OptionalConfiguration::Disabled,
         sentry: OptionalConfiguration::Disabled,
         notion: OptionalConfiguration::Disabled,
         confluence: OptionalConfiguration::Disabled,
