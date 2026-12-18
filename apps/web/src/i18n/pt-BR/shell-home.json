@@ -439,7 +439,13 @@
     "phaseEnds": "{{phase}}: termina em {{date}}",
     "phaseStarts": "{{phase}}: começa em {{date}}",
     "phaseWasDue": "{{phase}}: venceu em {{date}}",
-    "nextPhase": "Depois: {{phase}} a partir de {{date}}"
+    "nextPhase": "Depois: {{phase}} a partir de {{date}}",
+    "tests": "Testes",
+    "failedTests": "Testes com falha",
+    "testsWithInsufficientEvidence": "Testes com evidência insuficiente",
+    "passedTests": "Testes aprovados",
+    "noTestHasRunYet": "Nenhum teste foi executado ainda.",
+    "openTests": "Abrir Testes"
   },
   "notifications": {
     "digest": "Resumo",
