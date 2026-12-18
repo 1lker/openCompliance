@@ -1996,7 +1996,8 @@ pub fn result(
         });
     }
 
-    let judged = serde_json::to_value(JudgedInputs::of(inputs, assessment)).unwrap_or_default();
+    let judged_inputs = JudgedInputs::of(inputs, assessment);
+    let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let mut listed: Vec<&MachineResult> = assessment
         .machines
         .iter()
@@ -2034,7 +2035,7 @@ pub fn result(
     let coverage = rebuilt_coverage_parts(assessment.coverage, &assessment.coverage_reasons);
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
-    fit_check_result(workspace, listed.len(), |kept| {
+    let result = fit_check_result(workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(
             listed[..kept]
@@ -2074,7 +2075,28 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(test_settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::rules::name_failures(
+        workspace,
+        result,
+        assessment.missing_parameters.is_empty()
+            && assessment.undecided == 0
+            && judged_inputs.health_unknown_with_last_seen == 0,
+        assessment
+            .machines
+            .iter()
+            .filter(|m| m.standing.is_failing())
+            .map(|m| {
+                if m.standing == Standing::Unmatched {
+                    super::rules::roster_device(
+                        inputs.roster.as_ref(),
+                        m.roster_device_id.as_deref().unwrap_or_default(),
+                    )
+                } else {
+                    ("machine", m.machine_id.as_deref().unwrap_or_default())
+                }
+            }),
+    )
 }
 
 #[cfg(test)]
