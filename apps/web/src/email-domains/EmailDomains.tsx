@@ -596,10 +596,26 @@ export default function EmailDomains({ access }: {
     </Facts>
   );
 
+  const testRows: TestRow[] = state.domains.flatMap((domain) =>
+    domain.results.map((result) => ({ id: `${domain.name}:${result.ruleId}`, domain: domain.name, result })),
+  );
+
+  // The approval example seeds each description with the same note and the rule's own statement.
+  // Keep individual descriptions for mixed runs and for any result with additional detail.
+  const exampleRun = testRows.length > 0 && testRows.every(({ result }) =>
+    result.description === `Example run on synthetic data. ${result.statement}`
+    && result.observations.some((observation) => observation.source === "Example data"),
+  );
+
   const overlays = (
     <>
       {drawers}
-      <ResultDrawer domain={opened?.domain} result={opened?.result} onClose={() => setOpened(undefined)} />
+      <ResultDrawer
+        domain={opened?.domain}
+        result={opened?.result}
+        exampleNoteShownInList={exampleRun && testRows.some(({ result }) => result === opened?.result)}
+        onClose={() => setOpened(undefined)}
+      />
       <OverlayPresence value={removing}>
         {(activeRemoving) => (
           <ConfirmDialog
@@ -614,10 +630,6 @@ export default function EmailDomains({ access }: {
         )}
       </OverlayPresence>
     </>
-  );
-
-  const testRows: TestRow[] = state.domains.flatMap((domain) =>
-    domain.results.map((result) => ({ id: `${domain.name}:${result.ruleId}`, domain: domain.name, result })),
   );
 
   return (
@@ -649,6 +661,8 @@ export default function EmailDomains({ access }: {
     >
       <Region
         title={t("providers.common.tests")}
+        isDescriptionShown
+        description={exampleRun ? t("providers.emailDomains.exampleRun") : undefined}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       >
         {testRows.length === 0 ? (
