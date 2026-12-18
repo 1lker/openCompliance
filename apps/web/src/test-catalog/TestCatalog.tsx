@@ -12,8 +12,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useOpenThreadCounts } from "../comments/queries";
-import { openThreadsFact } from "../comments/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
@@ -244,7 +242,6 @@ function CatalogList({
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
-  const openThreads = useOpenThreadCounts(access, "test", entries.length > 0 && !reviewer).data;
   const hasActiveFrameworks = activeFrameworks !== null && activeFrameworks.size > 0;
   const showCustomTab = !reviewer
     || (custom.data?.total ?? 0) > 0
@@ -465,7 +462,6 @@ function CatalogList({
     onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null), { replace: true, settled: true });
   }, [onNavigateSearch, resetSearch]);
 
-  const showThreads = filtered.some((entry) => openThreads?.get(entry.ruleId));
   const peekEntry = peekRuleId ? entries.find((entry) => entry.ruleId === peekRuleId) ?? null : null;
 
   // "No tests to show" follows the page actually shown: only an unfiltered custom-rules page with zero rules counts
@@ -494,7 +490,6 @@ function CatalogList({
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
-        const threads = openThreadsFact(openThreads?.get(entry.ruleId));
         const supports = supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework);
         const owner = ownerText(entry);
         return (
@@ -529,12 +524,11 @@ function CatalogList({
               { key: "owner", size: "person", content: owner },
               { key: "supports", size: "reference", content: supports },
               { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined },
-              ...(showThreads ? [{ key: "threads", size: "short" as const, content: threads }] : []),
               { key: "run", size: "time", content: <LastCompleteRunFact entry={entry} /> },
             ]}
             meta={<InlineFacts items={reason
-              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports, threads]
-              : [source, owner, supports, threads]} />}
+              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
+              : [source, owner, supports]} />}
             date={<LastCompleteRunFact entry={entry} />}
           />
         );
@@ -707,7 +701,6 @@ function CatalogList({
     onlyWaitingTests,
     onPaginationClick,
     openPeek,
-    openThreads,
     pageRows,
     peekRuleId,
     resultCounts,
