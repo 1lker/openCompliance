@@ -239,6 +239,9 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Katalog sırası",
+    "testNameAscending": "Test adı (A–Z)",
+    "requirements": "Gereksinimler",
     "countRule": "0 veya daha büyük bir tam sayı.",
     "count": "Sayı",
     "invalidCount": "0 veya daha büyük bir tam sayı girin.",
