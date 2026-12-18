@@ -208,11 +208,11 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
-  // A working connection whose last run did not read everything is listed under Needs attention: its mark says the
-  // same as the group and the rows beside it, never "Connected" (the row's own fact names why).
-  if (health === "verified" && row.kind === "inventory" && lastRunIncomplete(row.connector)) {
-    return <ConnectorHealthText state="degraded" size="supporting" />;
-  }
+  // A working connection whose last run did not read everything is listed under Needs attention, and the row's own
+  // fact says why ("Last run incomplete"). Its connection is healthy, so it gets no health mark: never "Connected"
+  // under Needs attention, and never a health warning for what is a coverage gap (AGENTS.md, health and coverage
+  // apart).
+  if (health === "verified" && row.kind === "inventory" && lastRunIncomplete(row.connector)) return null;
   if ((health === "verified" && groupId === "connected") || (health === "not_configured" && groupId === "not_connected")) return null;
   return <ConnectorHealthText state={health} size="supporting" />;
 }

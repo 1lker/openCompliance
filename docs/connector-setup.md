@@ -58,9 +58,8 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
      -f deploy/compose/github.yaml up -d
    ```
 
-6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)).
-7. On **Connectors**, choose **Validate** for GitHub. Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
-8. On **GitHub**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
+6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)). Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
+7. On **GitHub**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
 
 ### First Google Workspace run
 
@@ -101,14 +100,14 @@ GitHub, Google Workspace and **Connectors** name a connection's state with the s
 | --- | --- | --- |
 | Disabled | **Not connected** | The server has no settings for the connector in this workspace, or an operator disconnected it on **Connectors** |
 | Configured | **Connected · Not checked yet** | The settings are present and no validation or run has reached the provider yet |
-| Verified | **Connected · Verified**, with the time of the last complete run | The latest validation or run reached the provider |
+| Verified | **Connected · Verified**, with the time of the last complete run | The latest verification or run reached the provider |
 | Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
 
-Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
+Only these attempts set the state: for GitHub, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
 
-After you remove the GitHub App installation, the next validation or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Reconnect** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
+After you remove the GitHub App installation, the next verification or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Reconnect** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
 
-A validation or run that reached only part of the provider reads **Needs attention** with what stopped the rest, for example **A permission is missing** when a selected repository is outside the App's installation or Google refused one administrator listing. A test whose own permission or scope is missing records insufficient evidence that names that permission or scope in its result, and the connection state stays as it was ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
+A verification or run that reached only part of the provider reads **Needs attention** with what stopped the rest, for example **A permission is missing** when a selected repository is outside the App's installation or Google refused one administrator listing. A test whose own permission or scope is missing records insufficient evidence that names that permission or scope in its result, and the connection state stays as it was ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
 
 ### Connector response size limit
 
@@ -248,9 +247,8 @@ Every organization result records the installation it was read through. Connecto
 
 #### Check it works
 
-1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
-2. On **GitHub**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
-3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
+1. On **GitHub**, choose **Verify repositories**: every selected repository is reachable. Select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
+2. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
 
@@ -1596,13 +1594,12 @@ The deployment kit needs no change: there are no environment variables, secrets 
 
 ## Credential management
 
-Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture, Verify and Validate read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.
+Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture and Verify read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.
 
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY` | Absolute path of the directory every runtime secret reference must resolve inside, for example `/run/secrets` in Docker Compose. Without it, rotation on the Connectors screen is unavailable and the `*_FILE` settings stay the only source. The directory must be owned by the operator and not shared with other services. |
 
-- **Validate** makes a dry read: GitHub mints a repository-scoped token for each selected repository and reports which are reachable and which read permissions are missing, or lists the installation's repositories when no repository is selected. The result is recorded as connection health.
 - **Change scope** sets the GitHub repositories the connector may read. Names compare case-insensitively, as on GitHub. Scheduled runs, manual capture and date windows collect only the configured repository and only while it is selected; the screen marks it as collected, and shows no next run while it is left out.
 - **Rotate secret** takes a file name or a path inside the secret directory, never the secret itself. A reference with `..`, a path outside the directory, a symbolic link at any step, a hard link, anything but a regular file, or a file over 4 KiB (a 4096-bit RSA key in PEM is about 3.3 KB) is refused. Mount key files directly, not through links. The new key passes a dry read first, against every selected repository, or against the installation when none is selected; the next run uses it without a restart, and the replaced reference is kept until a run with the new one completes. GitHub Apps accept two private keys at once, so delete the old key in GitHub only after the screen no longer lists a previous reference.
 - **Disconnect** stops every new run, scheduled or manual, and records who disconnected and when. Earlier runs, checks and receipts stay readable and exportable. **Reconnect** resumes collection with the recorded selection and reference.
