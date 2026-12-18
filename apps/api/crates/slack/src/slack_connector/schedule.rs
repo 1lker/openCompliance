@@ -16,7 +16,7 @@ use super::{
 use crate::{
     AppState, ErrorCode, access,
     connector_contract::{
-        Provider, health,
+        Provider, health, portable,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as checks,
     },
@@ -172,7 +172,7 @@ pub(crate) async fn run_tests(
         started_at,
         finished_at,
     };
-    let mut results = reading.results(Parameters {
+    let results = reading.results(Parameters {
         max_owners_and_admins: stored.max_owners_and_admins,
     });
 
@@ -200,10 +200,14 @@ pub(crate) async fn run_tests(
     let roster = hr_roster::latest(&mut tx, workspace).await?;
     let leaver_settings =
         test_settings::resolve(&mut tx, workspace, &rules::LEAVERS_PARAMETERS).await?;
-    results.push(reading.leavers_result(workspace, &roster, &leaver_settings));
-    let mut recorded = Vec::with_capacity(results.len());
-    for result in &results {
-        let check_id = checks::record(&mut tx, workspace, result)
+    let leavers = reading.leavers_result(workspace, &roster, &leaver_settings);
+    let mut recorded = Vec::with_capacity(results.len() + 1);
+    for result in results
+        .into_iter()
+        .map(|result| portable::without_unfit_resources(workspace, result))
+        .chain([leavers])
+    {
+        let check_id = checks::record(&mut tx, workspace, &result)
             .await
             .map_err(|_| RunError::Database)?;
         recorded.push(TestResult {
