@@ -1573,7 +1573,7 @@ pub fn service_coverage_result(
             over = middle;
         }
     }
-    keeping(fitting)
+    portable::without_unfit_resources(workspace, keeping(fitting))
 }
 
 fn incident_display_title(incident: &Incident) -> String {
@@ -2396,7 +2396,7 @@ pub fn incident_timings_result(
             over = middle;
         }
     }
-    keeping(fitting)
+    portable::without_unfit_resources(workspace, keeping(fitting))
 }
 
 /// Review and follow-up compliance status of one resolved major PagerDuty incident in Rule 3.
@@ -3170,7 +3170,7 @@ pub fn post_incident_reviews_result(
             over = middle;
         }
     }
-    keeping(fitting)
+    portable::without_unfit_resources(workspace, keeping(fitting))
 }
 
 /// Assessment of Rule 4 (`pagerduty-audit-trail-available`).
