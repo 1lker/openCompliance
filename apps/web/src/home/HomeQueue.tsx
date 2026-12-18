@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
@@ -295,13 +295,13 @@ export default function HomeQueue({
     hasResult: Boolean(data),
     retry: () => void retry(),
   });
-  const { choices, remember } = useGroupFolds(access, "home");
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "home");
   const omitSetup = reachesSection(access, "setupChecklist");
   const firstRows = data ? firstPage(data, omitSetup) : [];
   const sections = data ? queueSections(data, firstRows, omitSetup, program) : [];
   const listed = sectionRows(sections);
   const rows = listed.flat();
-  const openRows = sections.reduce((sum, section, index) => sum + ((choices[section.key] ?? section.open) ? listed[index]!.length : 0), 0);
+  const openRows = sections.reduce((sum, section, index) => sum + (groupOpen(section.key, section.open) ? listed[index]!.length : 0), 0);
   const previewSize = openRows;
   // Cached rows stay visible during refresh.
   const loading = !data && !failed;
@@ -342,8 +342,8 @@ export default function HomeQueue({
         label={label}
         count={count ?? undefined}
         tone={key === "overdue" ? "danger" : key === "due" ? "attention" : "neutral"}
-        isOpen={holdsPeek || (choices[key] ?? isOpen)}
-        onOpenChange={(open) => remember(key, open)}
+        isOpen={holdsPeek || groupOpen(key, isOpen)}
+        onOpenChange={(open) => toggleGroup(key, open)}
         footer={<MoreLink section={sections[index]!} listed={sectionListed} />}
       >
         <WorkRows

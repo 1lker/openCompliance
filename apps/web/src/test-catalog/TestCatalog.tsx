@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -389,10 +389,10 @@ function CatalogList({
     const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
     return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
   }, [filtered, filters.page, filters.status.length, reviewer]);
-  const { choices: foldChoices, remember, setOpen } = useGroupFolds(access, "tests");
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "tests");
   const openGroups = useMemo(
-    () => (sections ?? []).filter(({ section, startsOpen }) => foldChoices[section] ?? startsOpen),
-    [foldChoices, sections],
+    () => (sections ?? []).filter(({ section, startsOpen }) => groupOpen(section, startsOpen)),
+    [groupOpen, sections],
   );
   // A peek opened on a row of a folded group (a link, Back) opens that group, so the row it shows is in view.
   const peekFoldKey = sections && peekRuleId
@@ -635,7 +635,7 @@ function CatalogList({
               label={sectionLabel(section)}
               count={rows.length}
               isOpen={openGroups.some((group) => group.section === section)}
-              onOpenChange={(isOpen) => remember(section, isOpen)}
+              onOpenChange={(isOpen) => toggleGroup(section, isOpen)}
             >
               <RegisterTable
                 kind="records"
@@ -712,7 +712,7 @@ function CatalogList({
     searchable,
     openGroups,
     sections,
-    remember,
+    toggleGroup,
     showPagination,
     t,
     updateFilters,

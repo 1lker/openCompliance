@@ -90,8 +90,8 @@ export default function VendorRegister({
   const canApprove = reachesSection(access, "approveVendor");
   const queryClient = useQueryClient();
   const tableRef = useRef<HTMLTableElement>(null);
-  const groups = usePageGroups(vm.page.data?.vendors ?? [], route.grouped ? (row) => row.tier ?? "" : undefined, {
-    access, list: "vendors", peekId: route.peekId,
+  const groups = usePageGroups(access, "vendors", {
+    rows: vm.page.data?.vendors ?? [], keyOf: route.grouped ? (row) => row.tier ?? "" : undefined, peekId: route.peekId,
   });
   const ownerBatch = useOwnerBatchSelection<Vendor>({
     access,

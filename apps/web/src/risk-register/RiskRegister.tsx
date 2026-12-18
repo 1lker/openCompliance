@@ -243,8 +243,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const items = useMemo(() => matches
     ? matches.slice(offset, offset + REGISTER_PAGE_SIZE)
     : records.page?.items ?? EMPTY_RISKS, [matches, offset, records.page]);
-  const groups = usePageGroups(items, facets.grouped ? ratingGroup : undefined, {
-    access, list: "risks", peekId: route.peekId,
+  const groups = usePageGroups(access, "risks", {
+    rows: items, keyOf: facets.grouped ? ratingGroup : undefined, peekId: route.peekId,
   });
   const hasMore = matches ? offset + REGISTER_PAGE_SIZE < matches.length : records.page?.hasMore ?? false;
   useEffect(() => {

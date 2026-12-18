@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText, searchText } from "./connectorText";
 import { i18n } from "../i18n";
@@ -290,16 +290,16 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     () => (statusFilter === "all" ? sectionGroups(filteredRows, needle.length > 0 || categoryFilter !== "all") : undefined),
     [statusFilter, filteredRows, needle, categoryFilter],
   );
-  const { choices: foldChoices, remember } = useGroupFolds(access, "connectors");
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "connectors");
   const sections = useMemo<ConnectorSection[] | undefined>(
     () => groups?.map(({ id, label, rows: groupRows, startsOpen, foldKey }) => ({
       id,
       label,
       rows: groupRows,
-      isOpen: foldChoices[foldKey] ?? startsOpen,
-      onOpenChange: (isOpen: boolean) => remember(foldKey, isOpen),
+      isOpen: groupOpen(foldKey, startsOpen),
+      onOpenChange: (isOpen: boolean) => toggleGroup(foldKey, isOpen),
     })),
-    [groups, foldChoices, remember],
+    [groups, groupOpen, toggleGroup],
   );
   // A change can move a row to another group, which draws it again and drops the control that opened its dialog; the
   // dialog then returns focus to the row, or to its group when the group is folded.

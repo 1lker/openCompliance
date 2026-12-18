@@ -199,8 +199,8 @@ function IncidentsList({
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
   const incidents = page?.incidents ?? [];
-  const groups = usePageGroups(incidents, route.grouped ? (row) => row.severity : undefined, {
-    access, list: "incidents", peekId: route.peekId,
+  const groups = usePageGroups(access, "incidents", {
+    rows: incidents, keyOf: route.grouped ? (row) => row.severity : undefined, peekId: route.peekId,
   });
   const shown = visibleProperties(route, route.grouped ? "severity" : undefined);
   const queryClient = useQueryClient();

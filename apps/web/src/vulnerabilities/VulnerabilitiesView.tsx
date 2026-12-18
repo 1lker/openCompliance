@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
@@ -236,8 +236,8 @@ export default function VulnerabilitiesView({
 
   const drawnSections = (sectioned ? sectionList.sections : [])
     .filter((section) => (section.count ?? section.rows.length) > 0);
-  const { choices: foldChoices, remember, setOpen } = useGroupFolds(access, "vulnerabilities");
-  const openSections = drawnSections.filter(({ key, needsAction }) => foldChoices[key] ?? needsAction);
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "vulnerabilities");
+  const openSections = drawnSections.filter(({ key, needsAction }) => groupOpen(key, needsAction));
   // The rows on screen, in order: what select-all, a Shift-click range and the peek's previous and next go through.
   const shownRows = sectioned ? openSections.flatMap((section) => section.rows) : rows;
   // A peek opened on a row of a folded section (a link, Back) opens that section once, so the row it shows is in view.
@@ -651,7 +651,7 @@ export default function VulnerabilitiesView({
         label={section.label}
         count={section.count ?? undefined}
         isOpen={openSections.some((open) => open.key === section.key)}
-        onOpenChange={(isOpen) => remember(section.key, isOpen)}
+        onOpenChange={(isOpen) => toggleGroup(section.key, isOpen)}
       >
         {section.rows.length > 0 ? (
           <RegisterTable

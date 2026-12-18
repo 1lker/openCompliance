@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "../policies/SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
@@ -515,7 +515,7 @@ export default function MyWork({
   const q = (new URLSearchParams(activeSearch).get("q") ?? "").trim();
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}|${q}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
-  const { choices, remember } = useGroupFolds(access, `my-work:${activeScope}`);
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, `my-work:${activeScope}`);
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
   const hasProgress = progress.policy !== null || progress.training !== null || progress.devices.length > 0;
@@ -1136,8 +1136,8 @@ export default function MyWork({
       onOpen={open}
       activePeekKey={activePeekKey}
       isBusy={isFetching}
-      isOpen={choices[key] ?? !startsFolded}
-      onOpenChange={(open) => remember(key, open)}
+      isOpen={groupOpen(key, !startsFolded)}
+      onOpenChange={(open) => toggleGroup(key, open)}
     />
     );
   };

@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -148,7 +148,7 @@ export default function PeopleList({
 }) {
   const { t } = useTranslation("people");
   const narrow = useIsNarrow();
-  const { choices, remember } = useGroupFolds(access, "people");
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "people");
   const query = useQuery(peoplePageQuery(access, {
     q: route.q, status: route.status, overdue: route.overdue, group: route.group, page: route.page,
   }));
@@ -192,7 +192,7 @@ export default function PeopleList({
   const sections = present.map((entry) => ({
     ...entry,
     isOpen: entry.rows.some((person) => person.id === route.peek)
-      || (choices[entry.section] ?? SECTIONS[entry.section].open),
+      || groupOpen(entry.section, SECTIONS[entry.section].open),
   }));
   const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0) + (route.group ? 1 : 0);
   const filters = (
@@ -334,7 +334,7 @@ export default function PeopleList({
             <>
               {sections.map(({ section, rows, isOpen }) => (
                 <FoldedRows key={section} label={t("peopleList.sectionCount", { label: SECTIONS[section].label, value: inlineCount(data?.sections[section] ?? rows.length) })}
-                  isOpen={isOpen} onOpenChange={(open) => remember(section, open)}>
+                  isOpen={isOpen} onOpenChange={(open) => toggleGroup(section, open)}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
                     columns={columns} isOneColumnList />
                 </FoldedRows>

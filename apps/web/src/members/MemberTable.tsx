@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/workspaceAdmin";
 import { Link } from "@astryxdesign/core/Link";
@@ -234,9 +234,9 @@ export default function MemberTable({
   const { t } = useTranslation("workspace-admin");
   const peekStanding = members.find((member) => member.memberId === activePeekId)?.standing;
   // Deactivated members need no decision, so their group starts folded; the group of the open record opens.
-  const { choices, remember } = useGroupFolds(access, "members");
-  const isGroupOpen = (standing: MemberStanding) =>
-    standing === peekStanding || (choices[standing] ?? standing !== "deactivated");
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "members");
+  const standingOpen = (standing: MemberStanding) =>
+    standing === peekStanding || groupOpen(standing, standing !== "deactivated");
   const sharedNames = sharedMemberNames(members);
   const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
   const hasMixedRoster = members.some((member) => member.exampleRoster)
@@ -376,8 +376,8 @@ export default function MemberTable({
             key={group.standing}
             label={group.label}
             count={totals[group.standing]}
-            isOpen={isGroupOpen(group.standing)}
-            onOpenChange={(isOpen) => remember(group.standing, isOpen)}
+            isOpen={standingOpen(group.standing)}
+            onOpenChange={(isOpen) => toggleGroup(group.standing, isOpen)}
           >
             {table(group.label, group.members)}
           </RowSection>

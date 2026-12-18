@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { useOpenThreadCounts } from "../comments/queries";
@@ -330,10 +330,10 @@ export default function ControlRegister({
       foldKey: searching ? `search:${section.key}` : section.key,
     }));
   }, [searching, wholeControls, t]);
-  const { choices: foldChoices, remember, setOpen } = useGroupFolds(access, "controls");
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "controls");
   const openFoldKeys = useMemo(
-    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen).map(({ foldKey }) => foldKey)),
-    [foldChoices, sections],
+    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => groupOpen(foldKey, startsOpen)).map(({ foldKey }) => foldKey)),
+    [groupOpen, sections],
   );
   const firstOpenFoldKey = sections?.find(({ foldKey }) => openFoldKeys.has(foldKey))?.foldKey;
   const [shownInFull, setShownInFull] = useState<ReadonlySet<ControlSectionKey>>(() => new Set());
@@ -1036,7 +1036,7 @@ export default function ControlRegister({
                     label={section.label}
                     count={section.rows.length}
                     isOpen={isOpen}
-                    onOpenChange={(open) => remember(section.foldKey, open)}
+                    onOpenChange={(open) => toggleGroup(section.foldKey, open)}
                   >
                     <RegisterTable
                       kind="records"

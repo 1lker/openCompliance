@@ -1,4 +1,4 @@
-import { useGroupFolds } from "../ui/useGroupFolds";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -125,7 +125,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
     section,
     rows: entries.filter((entry) => inboxSection(entry, now) === section),
   })).filter(({ rows }) => rows.length > 0);
-  const { choices, remember, setOpen } = useGroupFolds(access, "inbox");
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "inbox");
 
   function open(opened: InboxItem[], linkPath: string) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
@@ -248,8 +248,8 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
                 key={section}
                 label={SECTION_LABELS[section]}
                 count={section === "new" ? Math.max(unread, rows.length) : rows.length}
-                isOpen={choices[section] ?? index === 0}
-                onOpenChange={(open) => remember(section, open)}
+                isOpen={groupOpen(section, index === 0)}
+                onOpenChange={(open) => toggleGroup(section, open)}
               >
                 <Rows aria-label={SECTION_LABELS[section]}>
                   {rows.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
