@@ -1218,9 +1218,11 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
             .to_owned(),
     );
     use open_compliance_connectors::connector_contract::FailingResource;
-    let expected_complete = expected_complete.with_failing_resources(Some(vec![
-        FailingResource::new("org-user/usr-dev-1", "usr-dev-1"),
-    ]));
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            "org-user/usr-dev-1",
+            "usr-dev-1",
+        )]));
     assert_persisted_origin_main_parity(
         "mongodb-atlas single-HR complete",
         &ws_complete,
