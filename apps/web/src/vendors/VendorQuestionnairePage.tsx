@@ -4,7 +4,12 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { formatInlineCount, translate } from "./labels";
-import { Banner } from "@astryxdesign/core/Banner";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Field } from "@astryxdesign/core/Field";
+import { useRecordPanel } from "../ui/layout/RecordNavigation";
+import { ChoiceGrid, CurrentSelector, DocumentSelection } from "../ui/forms/ReviewFields";
+import { VendorNavigation, type VendorRecordProps } from "./VendorRecord";
+import { VendorStatusText } from "./VendorFacts";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -30,14 +35,14 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   ContentStack,
-  DividerRow,
-  DividerRows,
   Facts,
   InlineRow,
   Page,
   PageFailure,
   PageHeaderMenu,
   Region,
+  DividerRow,
+  DividerRows,
   TightStack,
   type FactItem,
 } from "../ui/layout";
@@ -48,7 +53,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { characterCount } from "./catalog";
+import { characterCount, vendorMark } from "./catalog";
 import {
   DocumentVersionText,
   reviewDocumentPickerSubtitle,
@@ -69,7 +74,7 @@ import {
   type ReviewFindingDraft,
   type TriggeredFindingRule,
 } from "./questionnaireRules";
-import { vendorListHref, vendorRecordHref, type VendorRoute } from "./route";
+import { vendorListHref, type VendorRoute } from "./route";
 import {
   dataSharedLabels,
   tierLabels,
@@ -125,6 +130,7 @@ function QuestionField({
   value,
   triggeredRule,
   comparedToToday,
+  reportHint,
   narrow,
   isReadOnly = false,
   onChange,
@@ -135,18 +141,23 @@ function QuestionField({
   triggeredRule: TriggeredFindingRule | undefined;
   /** The question's date answer is compared with today in UTC by its finding rule. */
   comparedToToday: boolean;
+  reportHint?: string;
   narrow: boolean;
   isReadOnly?: boolean;
   onChange: (value: QuestionnaireAnswerValue) => void;
   onClear: () => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
-  const [guidanceOpen, setGuidanceOpen] = useState(false);
+  const choiceId = useId();
   const label = question.text;
   const conditionNote = question.conditionalOn?.note.trim() || undefined;
   const evidenceExpected = question.evidenceExpected.trim() || undefined;
   const findingTrigger = question.findingTrigger.trim() || undefined;
-  const hasGuidance = Boolean(conditionNote || evidenceExpected || findingTrigger);
+  const guidance = [
+    conditionNote && `${tVendor("appliesWhen")}: ${conditionNote}`,
+    evidenceExpected && `${tVendor("evidenceExpected")}: ${evidenceExpected}`,
+    findingTrigger && `${tVendor("findingRule")}: ${findingTrigger}`,
+  ].filter(Boolean).join(" ") || undefined;
   const scalarValue = typeof value === "string" ? value : "";
   const listValue = Array.isArray(value) ? value : [];
   const tooLong = (question.answerType === "short_text" || question.answerType === "document_or_url")
@@ -161,7 +172,7 @@ function QuestionField({
         return (
           <TightStack>
             <RadioList
-              label={label}
+              label={label} labelTooltip={guidance}
               value={scalarValue}
               isDisabled={isReadOnly}
               orientation={narrow ? "vertical" : "horizontal"}
@@ -181,7 +192,7 @@ function QuestionField({
         return (
           <TightStack>
             <RadioList
-              label={label}
+              label={label} labelTooltip={guidance}
               value={scalarValue}
               isDisabled={isReadOnly}
               orientation={narrow ? "vertical" : "horizontal"}
@@ -203,7 +214,7 @@ function QuestionField({
         if (isReadOnly) {
           return (
             <Selector
-              label={label}
+              label={label} labelTooltip={guidance}
               placeholder={tVendor("chooseAnAnswer")}
               value={scalarValue}
               isDisabled
@@ -213,7 +224,7 @@ function QuestionField({
         }
         return (
           <Selector
-            label={label}
+            label={label} labelTooltip={guidance}
             placeholder={tVendor("chooseAnAnswer")}
             value={scalarValue || null}
             hasClear
@@ -227,21 +238,27 @@ function QuestionField({
       }
       case "multi_choice":
         return (
-          <CheckboxList
-            label={label}
-            value={listValue}
-            isDisabled={isReadOnly}
-            onChange={(next) => onChange(next)}
-          >
-            {(question.options ?? []).map((option) => (
-              <CheckboxListItem key={option.id} value={option.id} label={option.label} />
-            ))}
-          </CheckboxList>
+          <Field label={label} labelTooltip={guidance} isGroupLabel inputID={choiceId} isDisabled={isReadOnly}>
+            <ChoiceGrid>
+              <CheckboxList
+                id={choiceId}
+                label={label}
+                isLabelHidden
+                value={listValue}
+                isDisabled={isReadOnly}
+                onChange={(next) => onChange(next)}
+              >
+                {(question.options ?? []).map((option) => (
+                  <CheckboxListItem key={option.id} value={option.id} label={<Text>{option.label}</Text>} />
+                ))}
+              </CheckboxList>
+            </ChoiceGrid>
+          </Field>
         );
       case "date":
         return (
           <DateField
-            label={label}
+            label={label} labelTooltip={guidance}
             utcSuffix={false}
             description={comparedToToday ? tVendor("pastDateHint") : undefined}
             value={scalarValue ? toDateValue(scalarValue) : undefined}
@@ -255,7 +272,8 @@ function QuestionField({
       case "document_or_url":
         return (
           <TextInput
-            label={label}
+            label={label} labelTooltip={guidance}
+            description={reportHint}
             placeholder={tVendor("documentTitleOrHttps")}
             value={scalarValue}
             isDisabled={isReadOnly}
@@ -267,7 +285,7 @@ function QuestionField({
       case "short_text":
         return (
           <TextInput
-            label={label}
+            label={label} labelTooltip={guidance}
             value={scalarValue}
             isDisabled={isReadOnly}
             status={lengthStatus}
@@ -288,29 +306,6 @@ function QuestionField({
           detail={[triggeredRule.suggestedTitle, triggeredRule.findingTrigger]}
         />
       )}
-      {hasGuidance && (
-        <Collapsible
-          isOpen={guidanceOpen}
-          onOpenChange={setGuidanceOpen}
-          chevronPosition="start"
-          trigger={(
-            <Text as="span" type="supporting" color="secondary">
-              {guidanceOpen ? tVendor("hideGuidance") : tVendor("guidance")}<VisuallyHidden>{tVendor("guidanceFor", { question: question.text })}</VisuallyHidden>
-            </Text>
-          )}
-        >
-          <ContentStack>
-            <Facts
-              placement="stack"
-              items={[
-                ...(conditionNote ? [{ label: tVendor("appliesWhen"), value: <Text>{conditionNote}</Text> }] : []),
-                ...(evidenceExpected ? [{ label: tVendor("evidenceExpected"), value: <Text>{evidenceExpected}</Text> }] : []),
-                ...(findingTrigger ? [{ label: tVendor("findingRule"), value: <Text>{findingTrigger}</Text> }] : []),
-              ]}
-            />
-          </ContentStack>
-        </Collapsible>
-      )}
     </TightStack>
   );
 }
@@ -327,7 +322,7 @@ export function VendorQuestionnairePage({
   access,
   onRetryVendor,
   onBackToList,
-  onBackToVendor,
+  onTab,
   onTierSaved,
   onReviewSaved,
   onAccessChange,
@@ -337,7 +332,7 @@ export function VendorQuestionnairePage({
   access: WorkspaceAccess;
   onRetryVendor: () => void;
   onBackToList: () => void;
-  onBackToVendor: () => void;
+  onTab: VendorRecordProps["onTab"];
   onTierSaved: (message: string) => void;
   onReviewSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -353,18 +348,12 @@ export function VendorQuestionnairePage({
   }, [vendorId]);
 
   const listHref = vendorListHref(route);
-  const recordHref = route.vendorId ? vendorRecordHref(route, route.vendorId) : listHref;
   const crumbs = (
     <Breadcrumbs label={tVendor("vendorNavigation")}>
       <BreadcrumbItem href={listHref} onClick={(event) => { event.preventDefault(); onBackToList(); }}>
         {tVendor("vendors")}
       </BreadcrumbItem>
-      {detail && (
-        <BreadcrumbItem href={recordHref} onClick={(event) => { event.preventDefault(); onBackToVendor(); }}>
-          {detail.vendor.name}
-        </BreadcrumbItem>
-      )}
-      <BreadcrumbItem isCurrent>{tVendor("reviewQuestionnaire")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{detail?.vendor.name ?? tVendor("vendor")}</BreadcrumbItem>
     </Breadcrumbs>
   );
   const resolvedCrumbs = (
@@ -403,9 +392,9 @@ export function VendorQuestionnairePage({
       access={access}
       headingRef={headingRef}
       listHref={listHref}
-      recordHref={recordHref}
-      onBackToList={onBackToList}
-      onBackToVendor={onBackToVendor}
+      route={route}
+      crumbs={crumbs}
+      onTab={onTab}
       onTierSaved={onTierSaved}
       onReviewSaved={onReviewSaved}
       onAccessChange={onAccessChange}
@@ -419,9 +408,9 @@ function LoadedQuestionnairePage({
   access,
   headingRef,
   listHref,
-  recordHref,
-  onBackToList,
-  onBackToVendor,
+  route,
+  crumbs,
+  onTab,
   onTierSaved,
   onReviewSaved,
   onAccessChange,
@@ -431,9 +420,9 @@ function LoadedQuestionnairePage({
   access: WorkspaceAccess;
   headingRef: RefObject<HTMLHeadingElement | null>;
   listHref: string;
-  recordHref: string;
-  onBackToList: () => void;
-  onBackToVendor: () => void;
+  route: VendorRoute;
+  crumbs: ReactNode;
+  onTab: VendorRecordProps["onTab"];
   onTierSaved: (message: string) => void;
   onReviewSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -643,16 +632,10 @@ function LoadedQuestionnairePage({
     && !vm.data.reviewMustExamineOneOf.includes("questionnaire"),
   );
 
-  const crumbs = (
-    <Breadcrumbs label={tVendor("vendorNavigation")}>
-      <BreadcrumbItem href={listHref} onClick={(event) => { event.preventDefault(); onBackToList(); }}>
-        {tVendor("vendors")}
-      </BreadcrumbItem>
-      <BreadcrumbItem href={recordHref} onClick={(event) => { event.preventDefault(); onBackToVendor(); }}>
-        {vendor.name}
-      </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{tVendor("reviewQuestionnaire")}</BreadcrumbItem>
-    </Breadcrumbs>
+  const panel = useRecordPanel();
+  const navigation = (
+    <VendorNavigation route={route} detail={detail} access={access} current="questionnaire"
+      onTab={onTab} onAccessChange={onAccessChange} />
   );
 
   const domainOptions = vm.data
@@ -684,7 +667,9 @@ function LoadedQuestionnairePage({
               ? <StatusMark form="attention" label={tVendor("clearFailed")} />
               : vm.draftSaveFailed
                 ? <StatusMark form="attention" label={draftStateLabels[vm.draftSaveState]} />
-                : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
+                : vm.draftSaveState === "saved"
+                  ? <StatusMark form="done" label={draftStateLabels.saved} />
+                  : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
       }] : []),
     ];
     return (
@@ -706,17 +691,12 @@ function LoadedQuestionnairePage({
   const notices: ReactNode[] = [];
   if (effectivePhase === "ready" && readOnly) {
     notices.push(
-      <Banner
+      <Notice
         key="ended"
         status="info"
         title={tVendor("thisVendorHasEnded")}
         description={tVendor("readOnlyHint")}
       />,
-    );
-  }
-  if (showHighTierNote) {
-    notices.push(
-      <Notice key="high-tier" status="info" title={tVendor("highTierHint")} />,
     );
   }
   if (readyFailureClauses.length > 0) {
@@ -748,12 +728,11 @@ function LoadedQuestionnairePage({
   }
   const notice = notices.length > 0 ? <ContentStack>{notices}</ContentStack> : undefined;
 
-  const readyToContinue = vm.answeredCount > 0 || vm.attachedDocument !== null;
   const primaryAction = effectivePhase === "ready" && !readOnly ? (
     <Button
       ref={continueButtonRef}
       label={tVendor("continueToReview")}
-      variant={readyToContinue ? "primary" : "secondary"}
+      variant="primary"
       isDisabled={actionsBlocked || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer}
       isLoading={continuing}
       onClick={() => void handleContinueToReview()}
@@ -857,13 +836,17 @@ function LoadedQuestionnairePage({
     <Page
       type="record"
       breadcrumbs={crumbs}
-      title={tVendor("reviewQuestionnaire")}
+      title={vendor.name}
+      mark={vendorMark(vendor.catalogVendorId) ?? undefined}
+      status={<VendorStatusText status={vendor.status} />}
+      tabs={!panel && navigation}
+      framelessProperties
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       facts={summaryFacts}
       notice={notice}
-      overlays={overlays}
+      overlays={<>{panel && navigation}{overlays}</>}
     >
       <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label={tVendor("questionnaireUpdates")}>
         {liveAnnouncement}
@@ -919,47 +902,50 @@ function LoadedQuestionnairePage({
               title={tVendor("completedQuestionnaire")}
               headingId={documentHeadingId}
               meta={tVendor("optional")}
-              actions={(
-                <>
-                  <DropdownMenu
-                    button={{
-                      id: QUESTIONNAIRE_DOCUMENT_FIELD_ID,
-                      label: vm.attachedDocument ? tVendor("changeDocument") : tVendor("addDocument"),
-                      "aria-label": tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted"),
-                      variant: "secondary",
-                    }}
-                    alignment="end"
-                    items={[
-                      {
-                        label: tVendor("chooseDocument"),
-                        onClick: () => {
-                          documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
-                          setOverlay({ kind: "document", mode: "existing" });
-                        },
-                      },
-                      ...(canUpload
-                        ? [{
-                          label: tVendor("uploadFile"),
+            >
+              <DocumentSelection
+                empty={!vm.attachedDocument}
+                summary={<DocumentVersionText value={vm.attachedDocument} />}
+                action={(
+                  <>
+                    <DropdownMenu
+                      button={{
+                        id: QUESTIONNAIRE_DOCUMENT_FIELD_ID,
+                        label: vm.attachedDocument ? tVendor("changeDocument") : tVendor("addDocument"),
+                        "aria-label": tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted"),
+                        variant: "secondary",
+                      }}
+                      alignment="end"
+                      items={[
+                        {
+                          label: tVendor("chooseDocument"),
                           onClick: () => {
                             documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
-                            setOverlay({ kind: "document", mode: "upload" });
+                            setOverlay({ kind: "document", mode: "existing" });
                           },
-                        }]
-                        : []),
-                    ]}
-                  />
-                  {vm.attachedDocument && (
-                    <Button
-                      label={tVendor("clear")}
-                      aria-label={tVendor("clearCompletedQuestionnaire")}
-                      variant="ghost"
-                      onClick={() => vm.setAttachedDocument(null)}
+                        },
+                        ...(canUpload
+                          ? [{
+                            label: tVendor("uploadFile"),
+                            onClick: () => {
+                              documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
+                              setOverlay({ kind: "document", mode: "upload" });
+                            },
+                          }]
+                          : []),
+                      ]}
                     />
-                  )}
-                </>
-              )}
-            >
-              <DocumentVersionText value={vm.attachedDocument} />
+                    {vm.attachedDocument && (
+                      <Button
+                        label={tVendor("clear")}
+                        aria-label={tVendor("clearCompletedQuestionnaire")}
+                        variant="ghost"
+                        onClick={() => vm.setAttachedDocument(null)}
+                      />
+                    )}
+                  </>
+                )}
+              />
             </Region>
           )}
           {vm.triggeredRules.length > 0 && (
@@ -1008,12 +994,15 @@ function LoadedQuestionnairePage({
           >
             <ContentStack aria-busy={vm.isUpdating}>
               {domainOptions.length > 2 && (
-                <Selector
-                  label={tVendor("questionDomain")}
-                  value={vm.activeDomain}
-                  options={domainOptions}
-                  onChange={(next) => vm.setSelectedDomain(next || null)}
-                />
+                <CurrentSelector>
+                  <Selector
+                    variant="ghost"
+                    label={tVendor("questionDomain")}
+                    value={vm.activeDomain}
+                    options={domainOptions}
+                    onChange={(next) => vm.setSelectedDomain(next || null)}
+                  />
+                </CurrentSelector>
               )}
               {vm.visibleDomains.map((domain) => {
                 const questions = vm.questionsByDomain.get(domain.id) ?? [];
@@ -1027,19 +1016,22 @@ function LoadedQuestionnairePage({
                         {tVendor("domainAnswered", { done: formatInlineCount(doneInDomain), total: formatInlineCount(questions.length) })}
                       </Text>
                     </InlineRow>
-                    {questions.map((question) => (
-                      <QuestionField
-                        key={question.id}
-                        question={question}
-                        value={vm.answers[question.id]}
-                        triggeredRule={vm.triggeredById.get(question.id)}
-                        comparedToToday={dateAnswerIsComparedToToday(question, tier)}
-                        narrow={narrow}
-                        isReadOnly={readOnly}
-                        onChange={(next) => vm.setAnswer(question.id, next)}
-                        onClear={() => vm.clearAnswer(question.id)}
-                      />
-                    ))}
+                    <FormLayout>
+                      {questions.map((question) => (
+                        <QuestionField
+                          key={question.id}
+                          question={question}
+                          value={vm.answers[question.id]}
+                          triggeredRule={vm.triggeredById.get(question.id)}
+                          comparedToToday={dateAnswerIsComparedToToday(question, tier)}
+                          reportHint={showHighTierNote && question.id === "VRQ-GOV-03" ? tVendor("highTierHint") : undefined}
+                          narrow={narrow}
+                          isReadOnly={readOnly}
+                          onChange={(next) => vm.setAnswer(question.id, next)}
+                          onClear={() => vm.clearAnswer(question.id)}
+                        />
+                      ))}
+                    </FormLayout>
                   </ContentStack>
                 );
               })}

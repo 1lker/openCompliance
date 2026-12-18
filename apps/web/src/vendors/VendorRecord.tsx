@@ -2,6 +2,7 @@ import { LinkedAssessments } from "../assessments/Assessments";
 import { formatInlineCount, signalCount, tierAnswer, tierQuestion, translate } from "./labels";
 import { vendorPublicSignalsQuery } from "./publicSignals";
 import { CommentCount } from "../comments/CommentCount";
+import { StatusMark } from "../ui/status/StatusMark";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -53,7 +54,7 @@ import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
 import { catalogQuery, vendorKeys } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
-import { buildVendorSearch, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
+import { buildVendorSearch, vendorListHref, vendorRecordHref, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
   listVendors,
   changeVendor,
@@ -181,8 +182,57 @@ export interface VendorRecordProps {
   onOwnerSaved: (vendor: Vendor) => void;
   onSaved: (message: string) => void;
   onBack: () => void;
-  onTab: (tab: VendorTab) => void;
+  onTab: (tab: VendorTab | "questionnaire") => void;
   onAccessChange: (error?: ApiError) => void;
+}
+
+export function VendorNavigation({ route, detail, access, current, onTab, onAccessChange }:
+  Pick<VendorRecordProps, "route" | "access" | "onTab" | "onAccessChange"> & {
+    detail: VendorDetail;
+    current: VendorTab | "questionnaire";
+  }) {
+  const { t } = useTranslation("recordNavigation");
+  const { t: tVendor } = useTranslation("vendors");
+  const panel = useRecordPanel();
+  const { vendor } = detail;
+  const canManage = reachesSection(access, "manageVendors");
+  const signals = useQuery({ ...vendorPublicSignalsQuery(access, vendor.id), enabled: canManage });
+  const sections: PanelSection<VendorTab | "questionnaire">[] = [
+    { id: "reviews", label: t("reviews"), endContent: <TabCount value={detail.reviews.length} /> },
+    ...(route.questionnaire || (canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended")
+      ? [{ id: "questionnaire" as const, label: tVendor("reviewQuestionnaire") }]
+      : []),
+    { id: "details", label: t("details") },
+    ...(canManage ? [{
+      id: "signals" as const, label: t("signals"),
+      endContent: <TabCount value={signals.data?.domains.length} />,
+    }] : []),
+    ...(canManage ? sectionNames.map(id => ({ id, label: tVendor(`records.${id}.title`) })) : []),
+    { id: "history", label: t("history") },
+    { id: "comments", label: t("comments"),
+      endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
+  ];
+  const href = (vendorId: string, tab: VendorTab | "questionnaire") =>
+    tab === "questionnaire" ? vendorQuestionnaireHref(route, vendorId) : vendorRecordHref(route, vendorId, tab);
+  return (
+    <RecordNavigation key={vendor.id} target={panel} title={vendor.name}
+      back={{ href: vendorListHref(route), label: t("vendors") }} label={t("vendorSections")} current={current}
+      sections={sections.map((section) => ({
+        ...section, href: href(vendor.id, section.id), onSelect: () => onTab(section.id),
+      }))}
+      source={{
+        access, queryKey: vendorKeys.switcher, id: vendor.id, switchLabel: t("vendor"), onAccessChange,
+        href: (id) => href(id, current),
+        read: async (search, cursor, signal) => {
+          const page = await listVendors({ view: "all", search }, cursor, signal);
+          return {
+            access: page.access, next: page.nextBefore,
+            records: page.vendors.map(({ id, name }) => ({ id, label: name })),
+          };
+        },
+      }}
+    />
+  );
 }
 
 export function VendorRecord({
@@ -191,15 +241,10 @@ export function VendorRecord({
   const { t: tVendor } = useTranslation("vendors");
   const heading = useRef<HTMLHeadingElement>(null);
   const host = usePageHostContext();
-  const { t } = useTranslation("recordNavigation");
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
   const detail = state.data;
   const vendorId = detail?.vendor.id;
-  const signals = useQuery({
-    ...vendorPublicSignalsQuery(access, vendorId ?? ""),
-    enabled: canManage && Boolean(vendorId),
-  });
   const panel = useRecordPanel();
   useRecordTitle(detail?.vendor.name);
   const reviewId = route.tab === "reviews" ? route.reviewId : null;
@@ -308,38 +353,9 @@ export function VendorRecord({
     </ContentStack>
   );
 
-  const sections: PanelSection<VendorTab>[] = [
-    { id: "reviews", label: t("reviews"), endContent: <TabCount value={detail.reviews.length} /> },
-    { id: "details", label: t("details") },
-    ...(canManage ? [{
-      id: "signals" as const, label: t("signals"),
-      endContent: <TabCount value={signals.data?.domains.length} />,
-    }] : []),
-    ...(canManage ? sectionNames.map(id => ({ id, label: tVendor(`records.${id}.title`) })) : []),
-    { id: "history", label: t("history") },
-    { id: "comments", label: t("comments"),
-      endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
-  ];
-  const href = (vendorId: string, tab: VendorTab) =>
-    hrefForViewSearch(buildVendorSearch({ ...route, vendorId, tab, item: null, reviewId: null }));
   const navigation = (
-    <RecordNavigation key={vendor.id} target={panel} title={vendor.name}
-      back={{ href: backHref, label: t("vendors") }} label={t("vendorSections")} current={tab}
-      sections={sections.map((section) => ({
-        ...section, href: href(vendor.id, section.id), onSelect: () => onTab(section.id),
-      }))}
-      source={{
-        access, queryKey: vendorKeys.switcher, id: vendor.id, switchLabel: t("vendor"), onAccessChange,
-        href: (id) => href(id, tab),
-        read: async (search, cursor, signal) => {
-          const page = await listVendors({ view: "all", search }, cursor, signal);
-          return {
-            access: page.access, next: page.nextBefore,
-            records: page.vendors.map(({ id, name }) => ({ id, label: name })),
-          };
-        },
-      }}
-    />
+    <VendorNavigation route={route} detail={detail} access={access} current={tab}
+      onTab={onTab} onAccessChange={onAccessChange} />
   );
 
   const notice = state.status === "failed" ? (
@@ -376,6 +392,7 @@ export function VendorRecord({
       )}
       secondaryActions={secondaryActions}
       tabs={!panel && navigation}
+      framelessProperties
       facts={summaryFacts}
       notice={notice}
       overlays={<>{panel && navigation}{overlays}</>}
@@ -544,7 +561,10 @@ function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
               {tVendor("reviewOf")} <DateText value={review.reviewedOn} />
             </Heading>
           )}
-          supporting={<InlineFacts items={[personInSentence(review.reviewer), decisionLabels[review.decision]]} />}
+          supporting={<InlineFacts items={[personInSentence(review.reviewer),
+            review.decision === "continue"
+              ? <StatusMark key="decision" form="done" label={decisionLabels[review.decision]} />
+              : decisionLabels[review.decision]]} />}
         />
       )}
       description={(

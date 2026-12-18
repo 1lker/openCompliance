@@ -7,6 +7,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { ItemLines, PageFailure, Rows } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
+import { StatusMark } from "../ui/status/StatusMark";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
@@ -102,11 +103,12 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
     : unavailable ? undefined
     : t(listed ? "start" : "list", { domain });
   return (
-    <Region isDescriptionShown
+    <Region
       title={t("title")}
       meta={read?.website ? <DateText value={read.readAt} withTime /> : undefined}
-      description={description}
-      actions={!full && (
+    >
+      {description && <Text type="supporting" color="secondary">{description}</Text>}
+      {!full && (
         <Button
           label={t(read?.website ? "refresh" : "check")}
           variant="secondary"
@@ -115,7 +117,6 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
           onClick={() => check.mutate()}
         />
       )}
-    >
       {unavailable && <PageFailure kind="refresh" title={t("failed")} onRetry={() => check.mutate()} />}
       {items.length > 0 && (
         <Rows aria-label={t("title")}>
@@ -124,7 +125,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
               key={item.kind}
               label={<WebsiteSource item={item} />}
               endContent={used || blocked
-                ? <Text type="supporting" color="secondary">{t(used ? "used" : "answered")}</Text>
+                ? <StatusMark form="done" label={t(used ? "used" : "answered")} />
                 : (
                   <Button
                     variant="ghost"
