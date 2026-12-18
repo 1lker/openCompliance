@@ -862,7 +862,11 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Username",
                 "Of a dedicated Qualys user with the Reader role and API access"
             ),
-            secret("OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE", "Password", "That user's password"),
+            secret(
+                "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                "Password",
+                "That user's password"
+            ),
         ]
     ),
     connection!(
