@@ -1,0 +1,1521 @@
+{
+  "before": "http://127.0.0.1:4911",
+  "after": "http://127.0.0.1:4912",
+  "shotAt": "2026-12-17T23:59:19.628Z",
+  "queries": {
+    "vulnerabilities": "?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+    "changes": "?from=2026-01-01&to=2026-12-17&state=draft",
+    "settings-activity": "?actor=example-operator&from=2026-09-19&to=2026-12-17",
+    "controls": "?framework=3&owner=example-operator&evidence=continuous_automated",
+    "risk-register": "?owner=example-operator&treatment=mitigate",
+    "vulnerabilities-two": "?status=open&severity=high",
+    "controls-two": "?framework=3&owner=example-operator"
+  },
+  "checks": [
+    {
+      "step": "apply-through-ui",
+      "page": "vulnerabilities",
+      "side": "after",
+      "width": 1440,
+      "query": "?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "log": [
+        "Severity = High (from the row)",
+        "date = Last 30 days (chip in the Filters popover)",
+        "count: 1 of 2 vulnerabilities Most urgent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "changes",
+      "side": "after",
+      "width": 1440,
+      "query": "?from=2026-01-01&to=2026-12-17&state=draft",
+      "log": [
+        "State = Draft (from the row)",
+        "date = This year (chip in the row)",
+        "count: 0 changes Needs action first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "settings-activity",
+      "side": "after",
+      "width": 1440,
+      "query": "?actor=example-operator&from=2026-09-19&to=2026-12-17",
+      "log": [
+        "Actor = ilker (from the row)",
+        "date = Last 90 days (chip in the Filters popover)",
+        "count: 30 events · newest first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "controls",
+      "side": "after",
+      "width": 1440,
+      "query": "?framework=3&owner=example-operator&evidence=continuous_automated",
+      "log": [
+        "Framework = GDPR (from the row)",
+        "Owner = ilker (from the row)",
+        "Evidence type = Automated test A connected source checks this control. Its results are the evidence. (from the Filters popover)",
+        "count: 2 controls Due first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "risk-register",
+      "side": "after",
+      "width": 1440,
+      "query": "?owner=example-operator&treatment=mitigate",
+      "log": [
+        "Owner = ilker (from the row)",
+        "Treatment = Mitigate (from the row)",
+        "count: 5 risks Newest first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "vulnerabilities-two",
+      "side": "after",
+      "width": 1440,
+      "query": "?status=open&severity=high",
+      "log": [
+        "Severity = High (from the row)",
+        "Status = Open (from the row)",
+        "count: 2 of 3 vulnerabilities Newest first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "controls-two",
+      "side": "after",
+      "width": 1440,
+      "query": "?framework=3&owner=example-operator",
+      "log": [
+        "Framework = GDPR (from the row)",
+        "Owner = ilker (from the row)",
+        "count: 50 controls Due first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-rest-1440.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "rest",
+      "width": 1126,
+      "url": "/vulnerabilities",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Status Status",
+        "Severity Severity",
+        "Source Source",
+        "Timeliness Timeliness"
+      ],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-applied-1440.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "applied",
+      "width": 1126,
+      "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Status Status",
+        "Severity High",
+        "Source Source"
+      ],
+      "endText": "1 of 2 vulnerabilities Most urgent",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-date-open-1440.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "date-open",
+      "width": 1126,
+      "url": "/vulnerabilities",
+      "note": "date control is inside the Filters popover; first date field opened",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Status Status",
+        "Severity Severity",
+        "Source Source",
+        "Timeliness Timeliness"
+      ],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-changes-rest-1440.png",
+      "side": "before",
+      "page": "changes",
+      "state": "rest",
+      "width": 1126,
+      "url": "/changes",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "State State",
+        "Type Type",
+        "Category Category",
+        "Source Source",
+        "Period from (UTC)"
+      ],
+      "endText": "2 changes Needs action first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-changes-applied-1440.png",
+      "side": "before",
+      "page": "changes",
+      "state": "applied",
+      "width": 1126,
+      "url": "/changes?from=2026-01-01&to=2026-12-17&state=draft",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [
+        "State Draft",
+        "Type Type",
+        "Category Category",
+        "Source Source"
+      ],
+      "endText": "0 changes Needs action first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-settings-activity-rest-1440.png",
+      "side": "before",
+      "page": "settings-activity",
+      "state": "rest",
+      "width": 912,
+      "url": "/settings/activity",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Actor Actor",
+        "Record type ∙ Optional Record"
+      ],
+      "endText": "30 events · newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-settings-activity-applied-1440.png",
+      "side": "before",
+      "page": "settings-activity",
+      "state": "applied",
+      "width": 912,
+      "url": "/settings/activity?actor=example-operator&from=2026-09-19&to=2026-12-17",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "30 events · newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-rest-1440.png",
+      "side": "before",
+      "page": "controls",
+      "state": "rest",
+      "width": 1001,
+      "url": "/controls",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Framework Framework",
+        "Owner Owner",
+        "Review Review",
+        "Evidence state Evidence"
+      ],
+      "endText": "93 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-applied-1440.png",
+      "side": "before",
+      "page": "controls",
+      "state": "applied",
+      "width": 1000,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (1)",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Framework GDPR",
+        "Owner ilker"
+      ],
+      "endText": "2 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-risk-register-rest-1440.png",
+      "side": "before",
+      "page": "risk-register",
+      "state": "rest",
+      "width": 957,
+      "url": "/risk-register",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": null,
+      "appliedTokens": null,
+      "rowLabels": [
+        "Owner ∙ Optional Owner",
+        "Treatment ∙ Optional Treatment",
+        "Status ∙ Optional Status",
+        "Rating ∙ Optional Rating"
+      ],
+      "endText": "5 risks Newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-risk-register-applied-1440.png",
+      "side": "before",
+      "page": "risk-register",
+      "state": "applied",
+      "width": 957,
+      "url": "/risk-register?owner=example-operator&treatment=mitigate",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Owner ∙ Optional ilker",
+        "Treatment ∙ Optional Mitigate"
+      ],
+      "endText": "5 risks Newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-rest-360.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "rest",
+      "width": 312,
+      "url": "/vulnerabilities",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "3 vulnerabilities",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-applied-360.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "applied",
+      "width": 312,
+      "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "1 of 2 vulnerabilities",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-date-open-360.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "date-open",
+      "width": 312,
+      "url": "/vulnerabilities",
+      "note": "date control is inside the Filters popover; first date field opened",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "3 vulnerabilities",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-filters-open-360.png",
+      "side": "before",
+      "page": "vulnerabilities",
+      "state": "filters-open",
+      "width": 312,
+      "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "note": "Filters popover, filters applied",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44,
+        46
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "1 of 2 vulnerabilities",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-changes-rest-360.png",
+      "side": "before",
+      "page": "changes",
+      "state": "rest",
+      "width": 312,
+      "url": "/changes",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "2 changes",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-changes-applied-360.png",
+      "side": "before",
+      "page": "changes",
+      "state": "applied",
+      "width": 312,
+      "url": "/changes?from=2026-01-01&to=2026-12-17&state=draft",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "0 changes",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-settings-activity-rest-360.png",
+      "side": "before",
+      "page": "settings-activity",
+      "state": "rest",
+      "width": 312,
+      "url": "/settings/activity",
+      "bar": true,
+      "height": 72,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "30 events · newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-settings-activity-applied-360.png",
+      "side": "before",
+      "page": "settings-activity",
+      "state": "applied",
+      "width": 312,
+      "url": "/settings/activity?actor=example-operator&from=2026-09-19&to=2026-12-17",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "30 events · newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-rest-360.png",
+      "side": "before",
+      "page": "controls",
+      "state": "rest",
+      "width": 312,
+      "url": "/controls",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "93 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-applied-360.png",
+      "side": "before",
+      "page": "controls",
+      "state": "applied",
+      "width": 312,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "2 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-risk-register-rest-360.png",
+      "side": "before",
+      "page": "risk-register",
+      "state": "rest",
+      "width": 312,
+      "url": "/risk-register",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "5 risks",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-risk-register-applied-360.png",
+      "side": "before",
+      "page": "risk-register",
+      "state": "applied",
+      "width": 312,
+      "url": "/risk-register?owner=example-operator&treatment=mitigate",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "5 risks",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-vulnerabilities-two-filters-1100.png",
+      "side": "before",
+      "page": "vulnerabilities-two",
+      "state": "applied",
+      "width": 786,
+      "url": "/vulnerabilities?status=open&severity=high",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "2 of 3 vulnerabilities Newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-two-filters-1100.png",
+      "side": "before",
+      "page": "controls-two",
+      "state": "applied",
+      "width": 660,
+      "url": "/controls?framework=3&owner=example-operator",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "50 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-rest-1440.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "rest",
+      "width": 1126,
+      "url": "/vulnerabilities",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": null,
+      "appliedTokens": null,
+      "rowLabels": [
+        "Status Status",
+        "Severity Severity",
+        "Source Source",
+        "Timeliness Timeliness",
+        "Found"
+      ],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-applied-1440.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "applied",
+      "width": 1126,
+      "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Severity High",
+        "FoundLast 30 days"
+      ],
+      "endText": "1 of 2 vulnerabilities Most urgent",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-date-open-1440.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "date-open",
+      "width": 1126,
+      "url": "/vulnerabilities",
+      "note": "date chip's panel",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": null,
+      "appliedTokens": null,
+      "rowLabels": [
+        "Status Status",
+        "Severity Severity",
+        "Source Source",
+        "Timeliness Timeliness",
+        "Found Last 7 days Last 30 days Last 90 days This year December 2026 Sun Mon Tue Wed Thu Fri Sat 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 Close popover"
+      ],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "datePanel": {
+        "left": 906,
+        "right": 1323,
+        "top": 183,
+        "bottom": 511,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-changes-rest-1440.png",
+      "side": "after",
+      "page": "changes",
+      "state": "rest",
+      "width": 1126,
+      "url": "/changes",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": null,
+      "appliedTokens": null,
+      "rowLabels": [
+        "State State",
+        "Type Type",
+        "Category Category",
+        "Source Source",
+        "Period"
+      ],
+      "endText": "2 changes Needs action first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-changes-applied-1440.png",
+      "side": "after",
+      "page": "changes",
+      "state": "applied",
+      "width": 1126,
+      "url": "/changes?from=2026-01-01&to=2026-12-17&state=draft",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": null,
+      "appliedTokens": null,
+      "rowLabels": [
+        "State Draft",
+        "Type Type",
+        "Category Category",
+        "Source Source",
+        "PeriodThis year"
+      ],
+      "endText": "0 changes Needs action first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-settings-activity-rest-1440.png",
+      "side": "after",
+      "page": "settings-activity",
+      "state": "rest",
+      "width": 912,
+      "url": "/settings/activity",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Actor Actor",
+        "Record type ∙ Optional Record"
+      ],
+      "endText": "30 events · newest first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-settings-activity-applied-1440.png",
+      "side": "after",
+      "page": "settings-activity",
+      "state": "applied",
+      "width": 912,
+      "url": "/settings/activity?actor=example-operator&from=2026-09-19&to=2026-12-17",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "30 events · newest first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-rest-1440.png",
+      "side": "after",
+      "page": "controls",
+      "state": "rest",
+      "width": 1001,
+      "url": "/controls",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Framework Framework",
+        "Owner Owner",
+        "Review Review",
+        "Evidence state Evidence"
+      ],
+      "endText": "93 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-applied-1440.png",
+      "side": "after",
+      "page": "controls",
+      "state": "applied",
+      "width": 1000,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (1)",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Framework GDPR",
+        "Owner ilker"
+      ],
+      "endText": "2 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-risk-register-rest-1440.png",
+      "side": "after",
+      "page": "risk-register",
+      "state": "rest",
+      "width": 957,
+      "url": "/risk-register",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": null,
+      "appliedTokens": null,
+      "rowLabels": [
+        "Owner ∙ Optional Owner",
+        "Treatment ∙ Optional Treatment",
+        "Status ∙ Optional Status",
+        "Rating ∙ Optional Rating"
+      ],
+      "endText": "5 risks Newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-risk-register-applied-1440.png",
+      "side": "after",
+      "page": "risk-register",
+      "state": "applied",
+      "width": 957,
+      "url": "/risk-register?owner=example-operator&treatment=mitigate",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [
+        "Owner ∙ Optional ilker",
+        "Treatment ∙ Optional Mitigate"
+      ],
+      "endText": "5 risks Newest first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-rest-360.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "rest",
+      "width": 312,
+      "url": "/vulnerabilities",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "3 vulnerabilities",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-applied-360.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "applied",
+      "width": 312,
+      "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "bar": true,
+      "height": 160,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": [
+        "Severity: High",
+        "Found: Last 30 days"
+      ],
+      "rowLabels": [],
+      "endText": "1 of 2 vulnerabilities",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-date-open-360.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "date-open",
+      "width": 312,
+      "url": "/vulnerabilities",
+      "note": "date control is inside the Filters popover; date chip's panel",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "3 vulnerabilities",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 87,
+        "bottom": 587,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-filters-open-360.png",
+      "side": "after",
+      "page": "vulnerabilities",
+      "state": "filters-open",
+      "width": 312,
+      "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
+      "note": "Filters popover, filters applied",
+      "bar": true,
+      "height": 160,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44,
+        46
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": [
+        "Severity: High",
+        "Found: Last 30 days"
+      ],
+      "rowLabels": [],
+      "endText": "1 of 2 vulnerabilities",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-changes-rest-360.png",
+      "side": "after",
+      "page": "changes",
+      "state": "rest",
+      "width": 312,
+      "url": "/changes",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "2 changes",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-changes-applied-360.png",
+      "side": "after",
+      "page": "changes",
+      "state": "applied",
+      "width": 312,
+      "url": "/changes?from=2026-01-01&to=2026-12-17&state=draft",
+      "bar": true,
+      "height": 160,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": [
+        "Period: This year",
+        "State: Draft"
+      ],
+      "rowLabels": [],
+      "endText": "0 changes",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-settings-activity-rest-360.png",
+      "side": "after",
+      "page": "settings-activity",
+      "state": "rest",
+      "width": 312,
+      "url": "/settings/activity",
+      "bar": true,
+      "height": 72,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "30 events · newest first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-settings-activity-applied-360.png",
+      "side": "after",
+      "page": "settings-activity",
+      "state": "applied",
+      "width": 312,
+      "url": "/settings/activity?actor=example-operator&from=2026-09-19&to=2026-12-17",
+      "bar": true,
+      "height": 160,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": [
+        "Actor: ilker",
+        "Date: Last 90 days"
+      ],
+      "rowLabels": [],
+      "endText": "30 events · newest first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-rest-360.png",
+      "side": "after",
+      "page": "controls",
+      "state": "rest",
+      "width": 312,
+      "url": "/controls",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "93 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-applied-360.png",
+      "side": "after",
+      "page": "controls",
+      "state": "applied",
+      "width": 312,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 192,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": [
+        "Framework: GDPR",
+        "Owner: ilker",
+        "Evidence type: Automated test"
+      ],
+      "rowLabels": [],
+      "endText": "2 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-risk-register-rest-360.png",
+      "side": "after",
+      "page": "risk-register",
+      "state": "rest",
+      "width": 312,
+      "url": "/risk-register",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "5 risks",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-risk-register-applied-360.png",
+      "side": "after",
+      "page": "risk-register",
+      "state": "applied",
+      "width": 312,
+      "url": "/risk-register?owner=example-operator&treatment=mitigate",
+      "bar": true,
+      "height": 160,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": [
+        "Owner: ilker",
+        "Treatment: Mitigate"
+      ],
+      "rowLabels": [],
+      "endText": "5 risks",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-vulnerabilities-two-filters-1100.png",
+      "side": "after",
+      "page": "vulnerabilities-two",
+      "state": "applied",
+      "width": 786,
+      "url": "/vulnerabilities?status=open&severity=high",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "2 of 3 vulnerabilities Newest first",
+      "datePanel": {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "outside": false
+      },
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-two-filters-1100.png",
+      "side": "after",
+      "page": "controls-two",
+      "state": "applied",
+      "width": 660,
+      "url": "/controls?framework=3&owner=example-operator",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "rowLabels": [],
+      "endText": "50 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    }
+  ]
+}
