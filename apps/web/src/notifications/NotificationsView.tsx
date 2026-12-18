@@ -530,7 +530,7 @@ function DeliveryLog({
   const search = useListSearch(t("notifications.searchLog"));
   const visible = loaded.deliveries.filter((delivery) => search.matches(
     deliveryEventLabel(delivery.event), delivery.recipientName, delivery.destinationName,
-    channelLabels[delivery.channel as LogChannel], statusFilterLabels[delivery.status],
+    channelLabels[delivery.channel as LogChannel], statusFilterLabels[delivery.status as DeliveryStatus],
   ));
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);

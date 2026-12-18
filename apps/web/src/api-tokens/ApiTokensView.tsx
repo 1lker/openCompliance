@@ -521,7 +521,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                     title={isPaged ? t("noPageMatches") : t("noAPITokensMatch")}
                     description={t("searchHint")}
                     headingLevel={2}
-                    actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => search.clear()} />}
+                    actions={<Button label={t("clearSearch")} variant="secondary" onClick={search.clear} />}
                   />
                   {pagination}
                 </>

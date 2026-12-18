@@ -1,4 +1,3 @@
-import { EmptyState as SearchEmpty, FilterBar } from "../../ui/layout";
 import { useListSearch } from "../../routes/useListSearch";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -6,7 +5,7 @@ import { ToggleCard } from "../../ui/layout/SettingRow";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../../routes/paths";
-import { ActionLink, ItemLines, RegisterTable } from "../../ui/layout";
+import { ActionLink, EmptyState as SearchEmpty, FilterBar, ItemLines, RegisterTable } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";

@@ -128,7 +128,7 @@ export default function AccessReviewList({
           tabs={tabs.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id, q }) }))}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(
-            accessReviewsSearch({ q: route.q, status: id === "completed" ? "completed" : "in_review" }),
+            accessReviewsSearch({ q, status: id === "completed" ? "completed" : "in_review" }),
             { replace: true, settled: true },
           )}
         />
