@@ -592,25 +592,22 @@ export default function WorkspaceActivity({
     commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
 
-  // One sentence row per event: the action over the record it concerns, with who did it and when at the row's end.
+  // One line per event: the action, then the record it concerns, with who did it and when at the row's end.
   const columns: TableColumn<ActivityEvent>[] = [
     {
       key: "event",
       header: t("activity"),
       width: proportional(5, { minWidth: 0 }),
       renderCell: (event) => (
-        <ItemLines
-          lead={(
-            <ActivityActionLink
-              event={event}
-              href={activityHref({ ...parsed, peekId: event.id })}
-              isSelected={parsed.peekId === event.id}
-              onOpenPeek={() => openPeek(event.id)}
-            />
-          )}
-        >
-          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={<Text color="secondary">{t("activityWorkspace")}</Text>} />
-        </ItemLines>
+        <InlineRow>
+          <ActivityActionLink
+            event={event}
+            href={activityHref({ ...parsed, peekId: event.id })}
+            isSelected={parsed.peekId === event.id}
+            onOpenPeek={() => openPeek(event.id)}
+          />
+          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={null} />
+        </InlineRow>
       ),
     },
     {
