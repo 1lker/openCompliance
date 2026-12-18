@@ -805,6 +805,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
               key={isValidElement(item) && item.key != null ? item.key : `lead-${index}`}
               className="oc-filter-bar-item"
               data-oc-filter-slot="leading"
+              data-oc-list-search={isValidElement(item) && item.type === TextInput ? "true" : undefined}
             >
               {foldFacets && isValidElement<TextInputProps>(item) && item.type === TextInput
                 ? cloneElement(item, { type: "search", placeholder: translate("filterSearch") })

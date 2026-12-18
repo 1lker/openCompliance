@@ -18,7 +18,7 @@ const KEY_OWNER = [
 const pageControls = {
   create: '.oc-page-header [data-create-action="true"]',
   filter: '[data-oc-filter-slot="filter"] [aria-haspopup="listbox"], .oc-filter-overflow-trigger',
-  search: '.oc-filter-bar input[type="search"]',
+  search: '.oc-filter-bar input[type="search"], [data-oc-list-search] input',
 };
 
 function visible(element: HTMLElement) {
@@ -46,7 +46,9 @@ function handleListKey(event: KeyboardEvent) {
   if (hasOpenMenuOrListbox() || Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).some(visible)) return;
 
   if (action === "create" || action === "filter" || action === "search") {
-    if (event.repeat || target.closest('input, textarea, select, [role="textbox"], [role="searchbox"], [contenteditable]')) return;
+    if (event.repeat || target.closest(
+      'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [contenteditable]',
+    )) return;
     const control = Array.from(document.querySelectorAll<HTMLElement>(pageControls[action]))
       .find((element) => visible(element) && !element.matches(':disabled, [aria-disabled="true"]'));
     if (!control) return;
