@@ -13,6 +13,18 @@ body {
 }
 
 /*
+ * Pills (product owner, 18 Dec 2026, Linear's shape; DESIGN.md "Pills"): every button, icon button, toggle and
+ * segmented control has fully round ends. Astryx draws them from `--radius-element`, so it is set to the full radius on
+ * the control itself; its hover layer and focus ring follow the round ends. Fields, selects in forms, rail items, menu
+ * rows, list rows and cards keep their corners. A button inside a field (`--_button-radius`) keeps the field's shape.
+ */
+.astryx-button,
+.astryx-toggle-button,
+.astryx-segmented-control {
+  --radius-element: var(--radius-full);
+}
+
+/*
  * Scrollbars, app-wide: thin, no track, in the control-edge colour (3:1 on the surface in both themes). Where a pointer
  * can hover, a bar stays out of sight until the pointer is over its scroller or the scroller moves (`data-oc-scrolling`,
  * set by `ui/scrollbars.ts`), so two panes that scroll side by side do not stand as grey columns. A touch screen draws
