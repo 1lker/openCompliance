@@ -28,7 +28,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Provider, Target,
+        CheckResult, CoverageReason, FailingResource, Observation, Outcome, Provider, Target,
         catalog::{CatalogRule, RuleVersion},
         leavers as shared_leavers,
         portable::{self, Judge, Judged},
@@ -1934,6 +1934,29 @@ pub fn result<'a>(
     };
     let failing_count = count(Standing::failed);
     let undecided_count = count(Standing::undecided);
+    // A known failure can coexist with accounts we could not judge. Accepting the
+    // known accounts must never hide that uncertainty.
+    let failing = (undecided_count == 0 && hr_conflicts == 0 && failing_count > 0).then(|| {
+        evaluated
+            .iter()
+            .filter(|account| account.standing.failed())
+            .map(|account| {
+                let id = account.id;
+                match account.kind {
+                    MembershipKind::Invitation => FailingResource::new(
+                        format!("github-invitation/{id}"),
+                        format!("Invitation #{id}"),
+                    ),
+                    MembershipKind::Member | MembershipKind::OutsideCollaborator => {
+                        FailingResource::new(
+                            format!("github-account/{id}"),
+                            account.login.unwrap_or_default(),
+                        )
+                    }
+                }
+            })
+            .collect::<Vec<_>>()
+    });
     let current_count = evaluated
         .iter()
         .filter(|account| account.standing == Standing::CurrentPerson)
@@ -2283,9 +2306,12 @@ pub fn result<'a>(
         result.with_judged(judged).with_settings(settings.clone())
     };
 
+    let with_resources = |result: CheckResult| {
+        portable::without_unfit_resources(workspace, result.with_failing_resources(failing))
+    };
     let whole = keeping(listable_total);
     if portable::fits(workspace, &whole) {
-        return whole;
+        return with_resources(whole);
     }
     let smallest = keeping(0);
     if !portable::fits(workspace, &smallest) {
@@ -2300,9 +2326,9 @@ pub fn result<'a>(
             over = middle;
         }
     }
-    if fitting == 0 {
+    with_resources(if fitting == 0 {
         smallest
     } else {
         keeping(fitting)
-    }
+    })
 }

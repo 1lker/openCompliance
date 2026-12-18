@@ -473,6 +473,19 @@ async fn synthetic_github_collects_paged_owners_and_classifies_permission_auth_a
         Outcome::Failed
     );
 
+    let failed = judged(&listed, &settings(Some(&["priya-shah"])));
+    assert_eq!(
+        failed
+            .failing_resources()
+            .iter()
+            .map(|owner| (owner.id.as_str(), owner.name.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("github-account/2", "tomas-berg"),
+            ("github-account/3", "amara-okafor")
+        ]
+    );
+
     // Incomplete paging (page 2 fails) is insufficient evidence even though page 1 was approved.
     source.with(|github| {
         github.refused.insert(
