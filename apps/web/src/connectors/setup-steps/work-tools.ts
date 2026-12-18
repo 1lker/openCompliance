@@ -78,7 +78,7 @@ export const workToolsSetupSteps: SetupSteps = {
   linear: () => [
     { text: text("linear.create"), link: { href: "https://linear.app/settings/account/security", label: text("links.linearApi") } },
     { text: text("linear.scope") },
-    { text: text("linear.oauth") },
+    { text: text("linear.oauth"), link: { href: "https://linear.app/settings/api/applications/new", label: text("links.linearOAuth") } },
     { text: text("linear.connect") },
     { text: text("linear.teams") },
   ],

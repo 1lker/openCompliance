@@ -3,6 +3,7 @@
     "atlassianTokens": "Atlassian API belirteçlerini aç",
     "azureDevOps": "Azure DevOps'u aç",
     "gitlabTokens": "GitLab.com kişisel erişim belirteçlerini aç",
+    "linearOAuth": "Linear'da OAuth uygulaması oluştur",
     "linearApi": "Linear API ayarlarını aç",
     "notionIntegrations": "Notion entegrasyonlarını aç",
     "slackApps": "Slack uygulamalarını aç"
@@ -89,8 +90,8 @@
   },
   "linear": {
     "create": "Kişisel API anahtarı için Linear'da Settings > Account > Security & Access bölümünü açın. Personal API keys altında New API key'i seçip anahtara Open Compliance adını verin. Gerekirse bir yöneticiden Settings > Administration > API > Member API keys seçeneğini etkinleştirmesini isteyin.",
-    "scope": "Yalnızca Read iznini verin. Anahtarın erişimini belirli takımlarla sınırlarsanız testlerin gerektirdiği tüm takımları seçin. Anahtarı oluşturup kopyalayın. Hesabınız askıya alınırsa veya kaldırılırsa anahtar çalışmaz.",
-    "oauth": "Kişisel anahtar yerine OAuth uygulaması kullanmak için çalışma alanı yöneticisinden Settings > Administration > API > OAuth Applications > New OAuth application yolunu izleyip Client credentials seçeneğini etkinleştirmesini isteyin. Open Compliance yalnızca read kapsamını ister.",
+    "scope": "Yalnızca Read iznini verin. Anahtarın erişimini belirli takımlarla sınırlarsanız testlerin gerektirdiği tüm takımları seçin. Anahtarı oluşturup kopyalayın. Anahtar sizin yetkilerinizle çalışır. Hesabınız askıya alınırsa veya kaldırılırsa çalışmaz.",
+    "oauth": "Kişisel anahtar yerine OAuth uygulaması kullanmak için çalışma alanı yöneticisinden Settings > Administration > API bölümünde bir OAuth uygulaması oluşturup Client credentials seçeneğini etkinleştirmesini isteyin. Open Compliance yalnızca read kapsamını ister.",
     "connect": "“Linear bağlantısını kur”u seçin. Kuruluş alanına adresinizde linear.app/ sonrasındaki ilk bölümü yazın. Anahtarı API anahtarı alanına yapıştırıp OAuth alanlarını boş bırakın veya OAuth istemci kimliği ile gizli anahtarını girip API anahtarı alanını boş bırakın. “Kaydet ve bağlan”ı seçin.",
     "teams": "OAuth uygulaması başlangıçta yalnızca herkese açık takımlara erişebilir. İlk belirteç oluşturulduktan sonra uygulamanın ayrıntılar sayfasından gerekli özel takımlara erişim izni verin."
   },

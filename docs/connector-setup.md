@@ -3885,7 +3885,7 @@ The **Connect Linear** form asks for **Organization** and an **API key**. An OAu
 
 To connect without a person's key, use an OAuth app in place of steps 2–5.
 
-1. As a [workspace admin](https://linear.app/docs/api-and-webhooks), open **Settings** > **Administration** > **API** > **OAuth Applications** > **New OAuth application**. Turn on **Client credentials** and leave **Redirect URIs** empty.
+1. As a [workspace admin](https://linear.app/docs/api-and-webhooks), open **Settings** > **Administration** > **API** and open [Create OAuth app](https://linear.app/settings/api/applications/new). Enable **Client credentials**. Linear documents at least one HTTP or HTTPS redirect URI for a [complete app manifest](https://linear.app/developers/oauth-app-manifests). Use a URI your organization controls if prompted. The connector uses client credentials and does not receive an OAuth redirect.
 2. Choose **Connect Linear**, enter the organization and the app's **OAuth client ID** and **OAuth client secret**, leave **API key** empty and choose **Save and connect**. Open Compliance requests only the `read` scope.
 3. The app initially has access to public teams. After the [first app token is issued](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens), grant access to any required private teams on the app details page in Linear.
 
