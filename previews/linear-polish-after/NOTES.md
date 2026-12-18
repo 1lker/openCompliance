@@ -8,4 +8,6 @@
 
 ## Re-shot at 35ea0c0f
 
-`audits-engagements-record-1440`, `evidence-split-1440`, `evidence-peek-1440`, `evidence-second-check-1440` and `evidence-split-360` (shots and pairs) were taken again from `35ea0c0f0cad9ff89599c5affa798635464e3b1f`, the branch's next head (preview `lpca`, same settings). Every other after shot is still from `28ee778e`.
+`evidence-split-1440`, `evidence-peek-1440`, `evidence-second-check-1440` and `evidence-split-360` (shots and pairs) were taken again from `35ea0c0f0cad9ff89599c5affa798635464e3b1f`, the branch's next head (preview `lpca`, same settings). Every other after shot is still from `28ee778e`.
+
+`audits-engagements-peek-1440` and `audits-engagements-record-1440` were taken again at `35ea0c0f` by clicking, not by address: the engagement ID differs in each fresh database, so the before set's address showed "Engagement unavailable". The script opens `/audits/engagements`, clicks the first row, shoots the peek once "SOC 2 change approval review, December 2026" shows, then presses "Open full record" and shoots the overview.
