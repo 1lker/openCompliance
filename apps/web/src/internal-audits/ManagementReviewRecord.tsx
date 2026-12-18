@@ -82,7 +82,7 @@ import {
   type ManagementReviewInputKey,
   type PinnedGovernanceRead,
 } from "./types";
-import { Pager, RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound, EmptyState as OcEmptyState } from "../ui/states";
 
 const TABS: readonly ReviewRecordTab[] = ["inputs", "decisions", "history"];
 
@@ -611,7 +611,7 @@ export default function ManagementReviewRecord({
           <Region title={t("attendeesAndSignOff")}>
             <ContentStack>
               {review.attendees.length === 0 ? (
-                <Text color="secondary">{t("noAttendeesRecordedYet")}</Text>
+                <OcEmptyState variant="first-use">{t("noAttendeesRecordedYet")}</OcEmptyState>
               ) : (
                 <Rows aria-label={t("meetingAttendees")}>
                   {review.attendees.map((attendee, index) => (
