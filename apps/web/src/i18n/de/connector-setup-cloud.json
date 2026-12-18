@@ -5,5 +5,89 @@
     "runScript": "Ersetzen Sie PROJECT_ID in der ersten Zeile und fügen Sie dann alles in Cloud Shell ein. Es aktiviert die Lese-APIs, legt das Dienstkonto open-compliance-reader mit 8 Betrachterrollen und einer benutzerdefinierten Rolle an (nur Lesen, kein Datenzugriff) und lädt seinen Schlüssel als key.json herunter.",
     "organization": "Für alle Projekte einer Organisation führen Sie stattdessen das Einrichtungsskript mit --organization aus.",
     "connect": "Wählen Sie Connect Google Cloud, geben Sie dieselbe Projekt-ID ein, wählen Sie key.json und speichern Sie. Löschen Sie danach key.json von Ihrem Computer."
+  },
+  "aws": {
+    "access": "Sie brauchen einen AWS-Benutzer, der IAM-Benutzer und -Richtlinien anlegen darf.",
+    "openCloudShell": "Melden Sie sich mit diesem Benutzer in der AWS-Konsole an und öffnen Sie CloudShell.",
+    "openCloudShellLink": "CloudShell öffnen",
+    "runCommands": "Fügen Sie dies in CloudShell ein. Es legt den IAM-Benutzer open-compliance-reader mit der schreibgeschützten AWS-Richtlinie SecurityAudit und einem Lesezugriff auf Wiederherstellungsaufträge an und gibt die Konto-ID und einen neuen Zugriffsschlüssel aus. Beim ersten Fehler bricht es ab.",
+    "connect": "Wählen Sie Connect AWS. Geben Sie die Konto-ID, die Zugriffsschlüssel-ID, den geheimen Zugriffsschlüssel und Ihre Regionen ein, etwa eu-central-1,us-east-1. Lassen Sie die Rollenfelder leer und speichern Sie.",
+    "role": "Um stattdessen über eine Rolle in einem anderen Konto zu lesen, legen Sie die Rolle wie in der Einrichtungsanleitung an."
+  },
+  "azure": {
+    "access": "Sie brauchen Owner (oder User Access Administrator) auf den Abonnements. Die Zustimmung für Microsoft Graph erteilt ein Globaler Administrator oder Administrator für privilegierte Rollen.",
+    "openCloudShell": "Öffnen Sie Azure Cloud Shell und wählen Sie Bash.",
+    "openCloudShellLink": "Cloud Shell öffnen",
+    "runCommands": "Ersetzen Sie SUBSCRIPTION_ID in der zweiten Zeile (mehrere IDs durch Kommas; az account list -o table zeigt sie) und fügen Sie alles ein. Es legt die App-Registrierung open-compliance-read-only mit Reader auf jedem Abonnement und der schreibgeschützten Graph-Berechtigung User.Read.All an, gibt Mandanten-ID und Client-ID aus und schreibt einen neuen geheimen Clientschlüssel in die Datei open-compliance-azure-client-secret.",
+    "connect": "Wählen Sie Connect Azure. Kopieren Sie Mandanten-ID und Client-ID aus der Ausgabe und das Geheimnis aus cat open-compliance-azure-client-secret, geben Sie dieselben Abonnement-IDs ein und speichern Sie. Löschen Sie dann die Datei."
+  },
+  "cloudflare": {
+    "access": "Für ein Konto-API-Token brauchen Sie die Rolle Super Administrator im Cloudflare-Konto.",
+    "createToken": "Öffnen Sie im Cloudflare-Dashboard Manage account > Account API tokens > Create token > Start from scratch.",
+    "openDashboard": "Cloudflare-Dashboard öffnen",
+    "permissions": "Fügen Sie zwei Richtlinien hinzu: Entire Account mit Account Settings: Read und All Domains mit Zone: Read, Zone Settings: Read und Zone WAF: Read. Legen Sie ein Ablaufdatum fest und erstellen Sie das Token.",
+    "accountId": "Kopieren Sie die Konto-ID: Drücken Sie Strg+K (Cmd+K auf dem Mac) und wählen Sie Copy account ID.",
+    "connect": "Wählen Sie Connect Cloudflare, geben Sie Konto-ID und Token ein und speichern Sie."
+  },
+  "digitalocean": {
+    "createToken": "Wechseln Sie in DigitalOcean zum zu lesenden Team und öffnen Sie API > Tokens > Generate New Token.",
+    "openTokens": "API-Tokens öffnen",
+    "scopes": "Legen Sie ein Ablaufdatum fest, wählen Sie Custom Scopes und kreuzen Sie nur diese Lese-Scopes an. Wählen Sie nie Read Only oder secret:read: Sie können geheime Werte lesen.",
+    "connect": "Wählen Sie Connect DigitalOcean, fügen Sie das Token (dop_v1_…) ein und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal Connect DigitalOcean."
+  },
+  "heroku": {
+    "user": "Verwenden Sie einen eigenen Heroku-Benutzer mit Mehrfaktor-Anmeldung, keinen Single-Sign-on-Benutzer.",
+    "installCli": "Installieren Sie die Heroku CLI auf Ihrem Computer.",
+    "getCli": "Heroku CLI holen",
+    "createToken": "Erstellen Sie ein schreibgeschütztes Token und kopieren Sie den ausgegebenen Token. Fügen Sie nie read-protected, global oder einen Schreib-Scope hinzu.",
+    "connect": "Wählen Sie Connect Heroku, fügen Sie das Token ein und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal Connect Heroku."
+  },
+  "render": {
+    "createKey": "Öffnen Sie im Render Dashboard Account Settings > API Keys > Create API Key und wählen Sie Ihren Workspace.",
+    "openApiKeys": "API-Schlüssel öffnen",
+    "permissions": "Wählen Sie Clear all und gewähren Sie dann nur diesen Zeilen Read. Wählen Sie nie die Vorgabe Read only: Sie kann Geheimnisse lesen.",
+    "plan": "Die Zeile Audit logs braucht einen Admin in einem Pro-, Scale- oder Enterprise-Workspace. Bei Hobby lassen Sie sie weg.",
+    "auditLog": "Optional, bei Scale oder Enterprise: Ein Org Owner erstellt unter Organization Settings > Audit Logs > Audit Log API Keys einen Audit-Log-Schlüssel.",
+    "connect": "Wählen Sie Connect Render, fügen Sie den API-Schlüssel ein (und mit einem Audit-Log-Schlüssel die Organisations-ID) und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal Connect Render und den Workspace."
+  },
+  "vercel": {
+    "teamId": "Öffnen Sie in Vercel die Settings > General des Teams und kopieren Sie die Team ID (team_…).",
+    "member": "Fügen Sie unter Settings > Members ein eigenes Mitglied mit der Rolle Viewer (Pro Viewer bei Pro) und Zwei-Faktor-Anmeldung hinzu.",
+    "createToken": "Erstellen Sie als dieses Mitglied unter Account Settings > Tokens ein Token für Ihr Team mit Ablaufdatum.",
+    "openTokens": "Tokens öffnen",
+    "connect": "Wählen Sie Connect Vercel, geben Sie Team-ID und Token ein und speichern Sie."
+  },
+  "netlify": {
+    "teamSlug": "Kopieren Sie den Team-Slug: den Teil nach /teams/ in der Netlify-Adresse Ihres Teams.",
+    "access": "Verwenden Sie ein eigenes Netlify-Konto mit der Rolle Owner im Team (ein Developer erhält weniger Prüfungen).",
+    "createToken": "Erstellen Sie, mit diesem Konto angemeldet, ein persönliches Zugriffstoken mit Ablaufdatum. Netlify hat kein schreibgeschütztes Token; Open Compliance liest nur.",
+    "openTokens": "Zugriffstokens öffnen",
+    "saml": "Nutzt das Team SAML-Single-Sign-on, kreuzen Sie im Token-Formular auch Allow access to my SAML-based Netlify team an. Kopieren Sie das Token (nfp_…).",
+    "connect": "Wählen Sie Connect Netlify, geben Sie Team-Slug und Token ein und speichern Sie."
+  },
+  "supabase": {
+    "access": "Das Token handelt mit Ihrer eigenen Supabase-Rolle. Nutzen Sie bei Team- und Enterprise-Plänen ein eigenes Mitglied mit der Rolle Read-Only.",
+    "orgSlug": "Öffnen Sie Ihre Organisation in Supabase und kopieren Sie den Slug: den Teil nach /org/ in der Adresse.",
+    "openDashboard": "Supabase-Dashboard öffnen",
+    "createToken": "Erzeugen Sie unter Account Settings > Access Tokens ein neues Token für diese Organisation mit Ablaufdatum.",
+    "openTokens": "Zugriffstokens öffnen",
+    "permissions": "Gewähren Sie nur diesen Berechtigungen Read only. Gewähren Sie nie Read and write oder eine Geheimnis-Berechtigung.",
+    "connect": "Wählen Sie Connect Supabase, geben Sie Slug und Token (sbp_…) ein und speichern Sie."
+  },
+  "mongodbAtlas": {
+    "access": "Sie brauchen die Rolle Organization Owner in MongoDB Atlas.",
+    "orgId": "Öffnen Sie in Atlas Organization Settings und kopieren Sie die 24-stellige Organisations-ID.",
+    "openAtlas": "Atlas öffnen",
+    "serviceAccount": "Erstellen Sie unter Identity & Access > Applications > Add new > Service Account open-compliance-read-only nur mit Organization Read Only. Kopieren Sie Client-ID und Secret: Atlas zeigt das Secret nur einmal.",
+    "accessList": "Verlangt Ihre Organisation eine IP-Zugriffsliste für die Admin API, fügen Sie die ausgehende IP-Adresse dieses Servers zum Dienstkonto hinzu.",
+    "connect": "Wählen Sie Connect MongoDB Atlas, geben Sie die drei Werte ein und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal Connect MongoDB Atlas."
+  },
+  "snowflake": {
+    "keyPair": "Erstellen Sie auf Ihrem Computer ein Schlüsselpaar. Die letzte Zeile gibt den öffentlichen Schlüssel in einer Zeile aus.",
+    "access": "Melden Sie sich in Snowsight mit einem Benutzer mit der Rolle ACCOUNTADMIN an.",
+    "openSnowsight": "Snowsight öffnen",
+    "runSql": "Führen Sie dieses SQL aus. Ersetzen Sie COMPUTE_WH durch Ihr Warehouse und PUBLIC_KEY durch den ausgegebenen öffentlichen Schlüssel. Erneutes Ausführen setzt den neuen Schlüssel.",
+    "account": "Kopieren Sie den Account Identifier, etwa myorg-myaccount, aus Kontomenü > Account > View account details.",
+    "connect": "Wählen Sie Connect Snowflake. Geben Sie den Account Identifier, Benutzer OPEN_COMPLIANCE_SVC, Rolle OPEN_COMPLIANCE_READER und das Warehouse ein, wählen Sie open-compliance-snowflake.p8 als privaten Schlüssel und speichern Sie. Löschen Sie danach beide Schlüsseldateien."
   }
 }

@@ -1209,7 +1209,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "Hesap kimliği",
-        "hint": "12 basamaklı AWS hesap kimliği"
+        "hint": "12 hane, AWS konsolunun sağ üstündeki hesap menüsünden"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "Erişim anahtarı kimliği",
@@ -1217,7 +1217,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Gizli erişim anahtarı",
-        "hint": "Bu erişim anahtarının gizli anahtarı"
+        "hint": "Erişim anahtarı oluşturulurken bir kez gösterilir"
       },
       "AWS_ROLE_ARN": {
         "label": "Salt okunur rolün ARN değeri",
@@ -1233,19 +1233,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "Kiracı kimliği",
-        "hint": "Dizin (kiracı) kimliği"
+        "hint": "Directory (tenant) ID, uygulama kaydının Overview sayfasında"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonelikler",
-        "hint": "Virgülle ayrılmış abonelik kimlikleri"
+        "hint": "Virgülle ayrılmış abonelik kimlikleri, az account list -o table'dan"
       },
       "AZURE_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Uygulama kaydındaki uygulama (istemci) kimliği"
+        "hint": "Application (client) ID, uygulama kaydının Overview sayfasında"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "İstemci gizli anahtarı veya aşağıda belirtilen bir sertifika"
+        "hint": "Certificates & secrets'tan bir istemci sırrının Value değeri. Ya da aşağıda bir sertifika"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1285,11 +1285,11 @@
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Hesap kimliği",
-        "hint": "32 karakter; Cloudflare panosunda hesap adınızın altında gösterilir"
+        "hint": "32 karakter: Cloudflare panosunda Ctrl+K'ye basıp Copy account ID'yi seçin"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
-        "hint": "Salt okunur"
+        "hint": "Salt okunur, Manage account > Account API tokens'tan"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
@@ -1321,7 +1321,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Salt okunur belirteç",
-        "hint": "Özel kapsamlı bir belirteç"
+        "hint": "dop_v1_ ile başlar, özel okuma kapsamlarıyla API > Tokens'tan"
       },
       "FLEET_URL": {
         "label": "Sunucu adresi",
@@ -1585,7 +1585,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Hizmet hesabı istemci kimliği",
-        "hint": "Atlas'ta Access Manager > Applications > Service Accounts altındaki bir hizmet hesabının kimliği"
+        "hint": "Bir hizmet hesabının, Atlas'ta Identity & Access > Applications'tan"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Hizmet hesabı gizli anahtarı",
@@ -1653,11 +1653,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Denetim günlüğü anahtarıyla birlikte kullanılır"
+        "hint": "Render kuruluşunuzun kimliği, yalnızca denetim günlüğü anahtarıyla"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "Denetim günlüğü API anahtarı",
-        "hint": "Render organizasyonunuzun denetim günlüğü anahtarı; Scale veya Enterprise planlarında"
+        "hint": "Organization Settings > Audit Logs > Audit Log API Keys'ten, Scale veya Enterprise planlarında"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1681,15 +1681,15 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
-        "hint": "Örneğin myorg-myaccount"
+        "hint": "Örneğin myorg-myaccount, Snowsight'ta hesap menüsü > Account > View account details'ten"
       },
       "SNOWFLAKE_USER": {
         "label": "Kullanıcı",
-        "hint": "Anahtar çiftiyle oturum açan bir hizmet kullanıcısı"
+        "hint": "Anahtar çiftiyle giriş yapan bir hizmet kullanıcısı, örneğin OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
-        "hint": "Salt okunur"
+        "hint": "Salt okunur, örneğin OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Veri ambarı",
@@ -1697,7 +1697,7 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
-        "hint": "PEM"
+        "hint": "PEM özel anahtar, örneğin open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "Bölge",
@@ -1725,7 +1725,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
-        "hint": "Salt okunur, sbp_ ile başlar"
+        "hint": "Salt okunur, sbp_ ile başlar, Account Settings > Access Tokens'tan"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Erişim anahtarı",
