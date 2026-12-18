@@ -14,7 +14,8 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -337,6 +338,35 @@ pub struct KeyExpiryAssessment {
     pub not_expiring: u32,
     pub undecided: u32,
     pub devices: Vec<DeviceResult>,
+}
+
+impl KeyExpiryAssessment {
+    fn failing_resources(&self) -> Option<Vec<FailingResource>> {
+        if self.outcome != Outcome::Failed
+            || self.coverage != CoverageState::Complete
+            || self.undecided != 0
+            || self.not_expiring as usize > FAILING_RESOURCES_MAX
+        {
+            return None;
+        }
+        self.devices
+            .iter()
+            .filter(|device| device.standing.failed())
+            .map(|device| {
+                // Use the same node ID (or legacy device ID) as the receipt, never the owner.
+                let id = &device.device_id;
+                if id.is_empty()
+                    || id.len() > 256 - "device/".len()
+                    || !id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                {
+                    return None;
+                }
+                Some(FailingResource::new(format!("device/{id}"), id.as_str()))
+            })
+            .collect()
+    }
 }
 
 /// The latest record of each device ID, in ID order.
@@ -734,6 +764,7 @@ pub fn key_expiry_result(
             1
         }
     });
+    let failing = assessment.failing_resources();
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
         observations.extend(
@@ -777,6 +808,7 @@ pub fn key_expiry_result(
                 assessment.in_scope, inputs.scope_id
             ),
         )
+        .with_failing_resources(failing.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())

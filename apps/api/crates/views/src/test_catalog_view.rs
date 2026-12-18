@@ -157,6 +157,9 @@ pub struct Sources {
     /// The interval of the Anthropic schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub anthropic_interval_hours: Option<i32>,
+    /// The interval of the OpenAI schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub openai_interval_hours: Option<i32>,
     /// The interval of the Sentry schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub sentry_interval_hours: Option<i32>,
@@ -250,6 +253,7 @@ impl Sources {
             &mut self.tailscale_interval_hours,
             &mut self.sentinelone_interval_hours,
             &mut self.anthropic_interval_hours,
+            &mut self.openai_interval_hours,
             &mut self.sentry_interval_hours,
             &mut self.notion_interval_hours,
             &mut self.confluence_interval_hours,
@@ -792,6 +796,7 @@ fn entry(
         Provider::Tailscale => sources.tailscale_interval_hours,
         Provider::Sentinelone => sources.sentinelone_interval_hours,
         Provider::Anthropic => sources.anthropic_interval_hours,
+        Provider::Openai => sources.openai_interval_hours,
         Provider::Sentry => sources.sentry_interval_hours,
         Provider::Notion => sources.notion_interval_hours,
         Provider::Confluence => sources.confluence_interval_hours,

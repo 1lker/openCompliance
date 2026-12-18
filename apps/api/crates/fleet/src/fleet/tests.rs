@@ -152,6 +152,29 @@ fn stale_failures_are_undecided_and_partial_listings_never_pass() {
     partial.hosts.push(host(2, "ubuntu", Some(0), Some(false)));
     assert_eq!(assess(&partial).outcome, Outcome::Failed);
 
+    let check = |input: &Inputs| {
+        super::rules::encryption_result(
+            "northwind",
+            input,
+            &assess(input),
+            &test_settings(),
+            input.observed_at,
+        )
+    };
+    assert!(check(&partial).failing_resources().is_empty());
+    partial.hosts_error = None;
+    partial.hosts.push(host(3, "windows", Some(0), Some(false)));
+    assert_eq!(
+        check(&partial)
+            .failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        ["host/2", "host/3"]
+    );
+    partial.hosts.push(host(4, "darwin", Some(30), Some(false)));
+    assert!(check(&partial).failing_resources().is_empty());
+
     // No computers at all (only phones) is insufficient.
     let phones = assess(&inputs(vec![host(1, "ios", Some(0), None)], Some(7)));
     assert_eq!(phones.outcome, Outcome::InsufficientEvidence);

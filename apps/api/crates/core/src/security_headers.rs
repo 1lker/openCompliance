@@ -107,6 +107,7 @@ impl FrameOrigins {
                     | "tailscale"
                     | "sentinelone"
                     | "anthropic"
+                    | "openai"
                     | "sentry"
                     | "notion"
                     | "confluence"
