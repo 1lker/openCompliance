@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Installed servers: `sudo opencompliance restore DIR --encryption-secret FILE` puts a backup on a new
+  server and starts the app only when the evidence files match and the encryption secret opens what
+  the backup holds sealed. `sudo opencompliance sign-in-code` gives an administrator a way back in
+  after a restore, and `sudo opencompliance confirm production|drill` ends the pause on collection.
+  `opencompliance status` shows a copy that is still paused and reads health on the port you set.
 - Outbound TLS now offers X25519MLKEM768 first for TLS 1.3 and keeps classical groups and TLS 1.2 available.
   `check-deployment --live` reports the group negotiated with the app origin and warns if it is not hybrid.
 - Documents: macro-free DOCX, PPTX and XLSX files are accepted by default. To turn them off, set

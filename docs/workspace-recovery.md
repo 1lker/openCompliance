@@ -48,7 +48,7 @@ For separated private evidence storage in direct mode, add `--evidence-dir /var/
 
 ### Backup manifest and secret references
 
-The helper creates a new directory containing `database.dump`, optional `evidence.tar`, and a JSON manifest (`open-compliance-postgres-v3`) containing:
+The helper creates a new directory containing `database.dump`, optional `evidence.tar`, and a JSON file named `manifest` (`open-compliance-postgres-v3`) containing:
 - `format`: `open-compliance-postgres-v3`
 - `storageMode`: `inline` or `external`
 - `databaseDigest`: SHA-256 of `database.dump`
@@ -72,6 +72,12 @@ Every restored or cloned database starts with **collection paused** (`mode = unc
 - Even if a database is cloned or restored outside `scripts/workspace-recovery.sh` (for example, via managed cloud snapshots or raw `pg_restore` into a new database, cluster, or `APP_ORIGIN`), startup detects the environment fingerprint change and automatically transitions the instance into `unconfirmed` paused mode before starting any scheduler.
 
 ### Restore a backup
+
+On a server installed with the [cloud install](../deploy/cloud/README.md#restore-a-backup), run
+`sudo opencompliance restore DIR --encryption-secret FILE`. It does the steps below with that server's
+own project, Compose files and database password, runs `verify-recovery`, and refuses to start the app
+when the encryption secret does not open what the backup holds sealed. The rest of this section is
+for an install you run with Compose yourself.
 
 Use a separate Compose project and a new empty database (and new evidence volume if split). Keep the restored service on loopback while checking it. Stop `app` before restoring.
 
@@ -113,9 +119,37 @@ Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvid
 
 The command is strictly read-only and makes zero connector requests.
 
+Two things to know when you script it:
+
+- A wrong encryption secret does not change the exit code. Read `encryptionSecret` from the JSON line
+  and stop unless it is `verified` or `not_referenced`. A new install generates a secret of its own,
+  so the wrong secret is what a restore target has until you put the kept one in place.
+- Run it before the app serves sign-ins. Once someone has signed in, or the app has written a setup
+  link because no administrator exists, it reports `transientSignIn: present` and exits 1.
+
+## Sign in after a restore
+
+A backup holds no sessions, sign-in codes or unused invitations, so nobody is signed in on the
+restored copy. With shared sign-in (OIDC or SAML) people sign in through the identity provider as
+before. With invitation links and access codes, issue a 15-minute code for an administrator on the
+host; they give the other members a new link under **Settings > Members**. The setup link is not
+offered, because an administrator exists.
+
+```sh
+docker compose -p open-compliance-recovered -f compose.yaml exec -T app \
+  open-compliance-api issue-access default MEMBER_ID operator
+```
+
+Name a member who is an operator already. The command refuses a member with another role, and a
+member ID it does not know becomes a new operator. On an installed server, `sudo opencompliance sign-in-code` finds the administrator and prints
+the code.
+
 ## Confirm instance identity (`production` vs `drill`)
 
-Inspect the paused state at any time without modifying the database:
+Inspect the paused state at any time without modifying the database. The commands in this section
+run inside the app container: put `docker compose -p PROJECT -f compose.yaml exec -T app` before them.
+On an installed server, `sudo opencompliance status` shows a paused copy and
+`sudo opencompliance confirm production` or `confirm drill` confirms it.
 
 ```sh
 open-compliance-api instance-identity
@@ -142,7 +176,7 @@ After running a restore drill and `verify-recovery`, an administrator can record
 
 ## Testing recovery
 
-- `deploy/cloud/test/upgrade-e2e.sh` is the whole path an installed server takes: the example program's data on the oldest release, restored onto a server installed by the host script, updated release by release as `opencompliance update` does (no table may lose rows, and each newer image verifies offline a verification bundle the oldest release exported), then rebuilt from its last backup on a new server with the kept encryption secret (`verify-recovery`, the same row counts, collection paused) and refused by the previous version. The [Upgrade and restore](../.github/workflows/upgrade-restore.yml) workflow runs it every week through the last two releases and `main`. The [recovery drill](recovery-drill.md) records a run with its timings.
+- `deploy/cloud/test/upgrade-e2e.sh` is the whole path an installed server takes: the example program's data on the oldest release, restored onto a server installed by the host script, updated release by release as `opencompliance update` does (no table may lose rows, and each newer image verifies offline a verification bundle the oldest release exported), then rebuilt from its last backup with `opencompliance restore` on a new, running server and the kept encryption secret (the same row counts, collection paused until confirmed) and refused by the previous version. The [Upgrade and restore](../.github/workflows/upgrade-restore.yml) workflow runs it every week through the last two releases and `main`. The [recovery drill](recovery-drill.md) records a run with its timings.
 
 - `scripts/test-workspace-recovery.sh` tests bundled PostgreSQL upgrade, manifest checks, transient credential rejection, paused post-restore state, permanent `drill` confirmation refusal, external PostgreSQL overlay recovery, and starting a restored Compose project against a synthetic outbound source to assert its request log stays empty until confirmation.
 - `scripts/test-separated-evidence-recovery.sh` tests split database + evidence volume recovery, external PostgreSQL separated-evidence recovery, and offline replay.

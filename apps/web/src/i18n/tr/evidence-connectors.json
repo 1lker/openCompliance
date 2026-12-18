@@ -744,7 +744,6 @@
     "actionsFor": "{{name}} için işlemler",
     "allConnectors": "Tüm entegrasyonlar",
     "connectorCoverage": "Entegrasyon kapsamı",
-    "prowlerScans": "Prowler taramaları",
     "prowler": "Prowler",
     "fileImport": "Dosya ile aktarılır",
     "awsScanReports": "AWS tarama raporları",

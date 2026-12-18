@@ -744,7 +744,6 @@
     "actionsFor": "{{name}}の操作",
     "allConnectors": "すべてのコネクタ",
     "connectorCoverage": "コネクタの網羅範囲",
-    "prowlerScans": "Prowlerスキャン",
     "assets": "資産",
     "connectors": "コネクタ",
     "awsSettings": "AWS_* の設定",
