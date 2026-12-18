@@ -242,6 +242,9 @@ export function useActionToast(): ActionToast {
           endContent: next ? action(next.label, next.run, dismiss) : undefined,
           uniqueID,
           isAutoHide: false,
+          onHide: () => {
+            if (held.current.get(uniqueID) === hide) held.current.delete(uniqueID);
+          },
         });
         dismiss.current = hide;
         // Not in `shown`: a form that opens clears the outcome toasts, and this one is still owed to its reader.

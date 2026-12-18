@@ -6,7 +6,7 @@ import { useActionToast } from "../ui/feedback";
 import { formatTime } from "../ui/format";
 
 /** When the session ends without use, and when it ends however much it is used (epoch milliseconds). */
-export type SessionLifetime = { expiresAt: number; signInAgainAt: number };
+type SessionLifetime = { expiresAt: number; signInAgainAt: number };
 
 /** How often a reader who is there is reported; far below the shortest idle limit a workspace may choose (15 minutes). */
 const REPORT_EVERY_MS = 5 * 60_000;
@@ -21,27 +21,20 @@ function decode(value: unknown): SessionLifetime | undefined {
   return Number.isNaN(expiresAt) || Number.isNaN(signInAgainAt) ? undefined : { expiresAt, signInAgainAt };
 }
 
-async function lifetimeFrom(method: "GET" | "POST", signal?: AbortSignal): Promise<SessionLifetime | undefined> {
+/**
+ * `POST` tells the server the reader is there, which moves the end of the session; `GET` reads the end without
+ * moving it (another tab or a changed limit may have moved it). Answers "ended" when there is no session any more
+ * (the session monitor signs the reader out), and nothing when the server could not answer.
+ */
+async function lifetimeFrom(method: "GET" | "POST", signal: AbortSignal): Promise<SessionLifetime | "ended" | undefined> {
   const response = await fetch("/api/session/activity", {
     method,
     cache: "no-store",
     signal: withRequestTimeout(signal, SESSION_TIMEOUT_MS),
   });
+  if (response.status === 401) return "ended";
   if (!response.ok) return undefined;
   return decode(await response.json().catch(() => undefined));
-}
-
-/**
- * Tells the server the reader is there, which moves the end of the session. Answers nothing when the server did
- * not extend it (no session, an older server): the session monitor reports a session that ended.
- */
-export function reportSessionActivity(signal?: AbortSignal): Promise<SessionLifetime | undefined> {
-  return lifetimeFrom("POST", signal);
-}
-
-/** Reads when the session ends without moving that end: another tab or a changed limit may have moved it. */
-export function readSessionLifetime(signal?: AbortSignal): Promise<SessionLifetime | undefined> {
-  return lifetimeFrom("GET", signal);
 }
 
 /**
@@ -50,7 +43,7 @@ export function readSessionLifetime(signal?: AbortSignal): Promise<SessionLifeti
  * a change of language only read the end. Only a press, a key or a scroll is reported, at most every five
  * minutes. Five minutes before the end a toast names the time, after the end was read again (another tab may have
  * kept the session); while the idle limit is the nearer one it offers to stay signed in, and any press, key or
- * scroll does the same. `sessionKey` names the session, so a new one starts from its own end.
+ * scroll does the same. `sessionKey` is the member's session scope, so another member or role starts from its own end.
  */
 export function useSessionActivity(enabled: boolean, sessionKey: string | undefined) {
   const toast = useActionToast();
@@ -67,6 +60,7 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
     let lastInput = 0;
     let lastAttempt = 0;
     let asking = false;
+    let ended = false;
     let dismissWarning: (() => void) | undefined;
     let warnedFor = 0;
 
@@ -77,21 +71,36 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
     };
     /** Reports use (`POST`) or only reads the end (`GET`), then says what the fresh end calls for. */
     const ask = async (method: "GET" | "POST") => {
-      if (asking || controller.signal.aborted) return;
+      if (asking || ended || controller.signal.aborted) return;
       asking = true;
-      // A report that failed is not sent again on the next tick: the next one waits for a new press, key or scroll.
+      // A report that failed is not sent again at once: the next one waits its turn after a new press, key or scroll.
       if (method === "POST") lastAttempt = Date.now();
+      let next: SessionLifetime | "ended" | undefined;
       try {
-        const next = await lifetimeFrom(method, controller.signal);
-        if (next) lifetime = next;
+        next = await lifetimeFrom(method, controller.signal);
       } catch {
         // Nothing changes: the session monitor says when the session has ended.
       } finally {
         asking = false;
       }
-      if (!controller.signal.aborted) check();
+      if (controller.signal.aborted) return;
+      if (next === "ended") {
+        // Nothing is asked again: the session monitor signs the reader out.
+        ended = true;
+        lifetime = undefined;
+        clearWarning();
+        return;
+      }
+      if (next) lifetime = next;
+      // A report that did not arrive kept nothing: the warning its button closed is owed again.
+      else if (method === "POST") clearWarning();
+      check();
     };
-    const nearEnd = () => lifetime !== undefined && lifetime.expiresAt - Date.now() <= WARN_BEFORE_MS;
+    const nearEnd = () => {
+      if (!lifetime) return false;
+      const remaining = lifetime.expiresAt - Date.now();
+      return remaining > 0 && remaining <= WARN_BEFORE_MS;
+    };
     /** Only called with an end that was just read, or to take the warning down. */
     const check = () => {
       if (!lifetime) return;
@@ -113,12 +122,13 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
     const onInput = () => {
       lastInput = Date.now();
       // Someone who comes back just before the end stays signed in without pressing the toast.
-      if (lifetime && lifetime.expiresAt < lifetime.signInAgainAt && nearEnd()) void ask("POST");
+      if (lifetime && lifetime.expiresAt < lifetime.signInAgainAt && nearEnd() && lastInput - lastAttempt >= TICK_MS) void ask("POST");
     };
     const tick = () => {
       if (lastInput > lastAttempt && Date.now() - lastAttempt >= REPORT_EVERY_MS) void ask("POST");
       // Near the end the end is read again each time, so a tab left beside a busy one neither warns nor keeps a warning.
-      else if (nearEnd()) void ask("GET");
+      // The same when the end is not known yet, because the first read failed.
+      else if (!lifetime || nearEnd()) void ask("GET");
       else check();
     };
 
