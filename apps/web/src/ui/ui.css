@@ -1892,8 +1892,8 @@ a:has(.oc-break-at-separators) {
   box-shadow: var(--shadow-low);
 }
 
-.oc-selection-toolbar > * {
-  padding-block: 0;
+.oc-selection-toolbar .astryx-section {
+  padding: 0;
 }
 
 .oc-selection-toolbar [role="toolbar"] {
@@ -1902,6 +1902,13 @@ a:has(.oc-break-at-separators) {
 
 .oc-page-layout:has(.oc-selection-toolbar) .oc-page-regions {
   padding-block-end: calc(var(--size-element-sm) + 3 * var(--spacing-4) + env(safe-area-inset-bottom));
+}
+
+@media (width < 40rem) {
+  /* A longer selection limit or all-matching label can put actions on a second line. */
+  .oc-page-layout:has(.oc-selection-toolbar) .oc-page-regions {
+    padding-block-end: calc(2 * var(--size-element-sm) + 5 * var(--spacing-4) + env(safe-area-inset-bottom));
+  }
 }
 
 @media (width < 40rem) {
