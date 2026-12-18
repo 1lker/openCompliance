@@ -754,7 +754,7 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
                 let external_reasons = external_user_reasons(user);
                 match user_type {
                     Some(ut) if ut.eq_ignore_ascii_case("Guest") => {
-                        eval.fail();
+                        eval.fail_resource(assignment);
                         let mut reasons = vec![format!("userType is {ut}")];
                         reasons.extend(external_reasons);
                         failing_facts.push((
@@ -768,7 +768,7 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
                     }
                     Some(ut) if ut.eq_ignore_ascii_case("Member") => {
                         if !external_reasons.is_empty() {
-                            eval.fail();
+                            eval.fail_resource(assignment);
                             failing_facts.push((
                                 obs_key,
                                 "External Owner".to_owned(),
@@ -785,7 +785,7 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
                         }
                     }
                     Some(ut) if !external_reasons.is_empty() => {
-                        eval.fail();
+                        eval.fail_resource(assignment);
                         failing_facts.push((
                             obs_key,
                             "External Owner".to_owned(),
@@ -806,7 +806,7 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
                         ));
                     }
                     None if !external_reasons.is_empty() => {
-                        eval.fail();
+                        eval.fail_resource(assignment);
                         failing_facts.push((
                             obs_key,
                             "External Owner".to_owned(),
@@ -1016,7 +1016,7 @@ fn rbac_no_disabled_accounts(snapshot: &Snapshot) -> Evaluation {
                     .unwrap_or("unknown UPN");
                 match user.account_enabled {
                     Some(false) => {
-                        eval.fail();
+                        eval.fail_resource(assignment);
                         failing_facts.push((
                             obs_key,
                             "Disabled user holds role".to_owned(),
@@ -1237,7 +1237,7 @@ fn nsg_no_all_ports_from_internet(snapshot: &Snapshot, parameters: &Parameters) 
             );
             let all_ports = covers_all_ports(&ranges);
             if inbound_allow && port_protocol && from_internet && all_ports {
-                eval.fail();
+                eval.fail_resource(group);
                 if !checked_inc(&mut failing_rules) {
                     eval.undecided();
                 }
@@ -1317,7 +1317,7 @@ fn sql_auditing_enabled(snapshot: &Snapshot) -> Evaluation {
                         );
                     }
                     Some(s) if s.eq_ignore_ascii_case("Disabled") => {
-                        eval.fail();
+                        eval.fail_resource(server);
                         eval.fact(
                             obs_key,
                             "SQL server auditing",
@@ -1478,7 +1478,7 @@ fn sql_tde_enabled(snapshot: &Snapshot) -> Evaluation {
                             );
                         }
                         Some(s) if s.eq_ignore_ascii_case("Disabled") => {
-                            eval.fail();
+                            eval.fail_resource(db);
                             eval.fact(
                                 obs_key,
                                 "SQL database encryption",
