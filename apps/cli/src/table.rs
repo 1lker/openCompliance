@@ -59,7 +59,12 @@ pub fn list(kind: &str, page: &Value, messages: &Value) -> String {
             cell(&record["id"]),
             cell(first(&["title", "name", "systemName", "prompt"])),
             cell(owner.get("displayName").unwrap_or(owner)),
-            cell(first(&["revision", "currentRevision"])),
+            cell(
+                match first(&["revision", "currentRevision", "controlRevision"]) {
+                    Value::Null => &record["currentVersion"]["version"],
+                    version => version,
+                },
+            ),
             cell(match kind {
                 "risks" => &record["treatment"]["strategy"],
                 "controls" => &record["applicability"],

@@ -125,13 +125,14 @@ async fn read_page(request: RequestBuilder, token: &str) -> Result<Value> {
     }
 }
 
-const GROUPS: [&str; 6] = [
-    "overdue",
-    "due_today",
-    "due_soon",
-    "upcoming",
-    "waiting",
-    "no_date",
+// A group's key in the My work answer, and its name as the `group` parameter.
+const GROUPS: [(&str, &str); 6] = [
+    ("overdue", "overdue"),
+    ("dueToday", "due_today"),
+    ("dueSoon", "due_soon"),
+    ("upcoming", "upcoming"),
+    ("waiting", "waiting"),
+    ("noDate", "no_date"),
 ];
 
 // My work answers open tasks in due date groups. Read every group to its end, so a list is
@@ -152,8 +153,8 @@ async fn tasks(
     };
     let mut first = read_page(request(&[]), token).await?;
     let mut rows = Vec::new();
-    for name in GROUPS {
-        let mut group = first["groups"][name].take();
+    for (key, name) in GROUPS {
+        let mut group = first["groups"][key].take();
         let mut seen = HashSet::new();
         loop {
             for mut item in group["items"].as_array_mut().ok_or("response")?.drain(..) {
