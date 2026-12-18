@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Target,
+        CheckResult, CoverageReason, FailingResource, Observation, Outcome, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
@@ -1402,6 +1402,7 @@ pub fn result(
 
     let mut gaps: Vec<Gap> = Vec::new();
     let mut unknown_default_feature = false;
+    let mut failing = Vec::new();
 
     if let Some(required_list) = &required {
         let mut issues: Vec<String> = Vec::new();
@@ -1414,16 +1415,20 @@ pub fn result(
             );
         }
         for item in public_defaults.iter().chain(private_defaults.iter()) {
+            let mut disabled = false;
             for feature in required_list {
                 match item.feature(feature) {
                     Some(FeatureState::Enabled) => {}
-                    Some(state) => issues.push(format!(
-                        "{} ({}) has {}={}",
-                        item.name,
-                        item.default_for_new_repos.as_str(),
-                        feature,
-                        state.as_str()
-                    )),
+                    Some(state) => {
+                        disabled = true;
+                        issues.push(format!(
+                            "{} ({}) has {}={}",
+                            item.name,
+                            item.default_for_new_repos.as_str(),
+                            feature,
+                            state.as_str()
+                        ));
+                    }
                     None => {
                         unknown_default_feature = true;
                         issues.push(format!(
@@ -1434,6 +1439,12 @@ pub fn result(
                         ));
                     }
                 }
+            }
+            if disabled {
+                failing.push(FailingResource::new(
+                    format!("github-code-security-configuration/{}", item.id),
+                    &item.name,
+                ));
             }
         }
         if !issues.is_empty() {
@@ -1450,6 +1461,29 @@ pub fn result(
     if unknown_default_feature || any_missing_required_feature || summary.unresolved > 0 {
         gaps.push(Gap::because(CoverageReason::SourceUnavailable));
     }
+
+    // A missing default has no configuration ID. An attachment in transition
+    // cannot be judged even when a different repository has already failed.
+    let failing = (gaps.is_empty()
+        && summary.transitional == 0
+        && !public_defaults.is_empty()
+        && !private_defaults.is_empty())
+    .then(|| {
+        for repo in &resolved_repos {
+            if matches!(
+                repo.resolution,
+                RepoResolution::Failed { .. }
+                    | RepoResolution::Unattached
+                    | RepoResolution::AppliedNonCompliant { .. }
+            ) {
+                failing.push(FailingResource::new(
+                    format!("github-repository/{}", repo.id),
+                    &repo.full_name,
+                ));
+            }
+        }
+        failing
+    });
 
     let repo_summary = if summary.in_scope == 0 {
         "0 in-scope repositories selected.".to_owned()
@@ -1693,9 +1727,12 @@ pub fn result(
         result.with_judged(judged).with_settings(settings.clone())
     };
 
+    let with_resources = |result: CheckResult| {
+        portable::without_unfit_resources(workspace, result.with_failing_resources(failing))
+    };
     let whole = keeping(trimmable.len());
     if portable::fits(workspace, &whole) {
-        return whole;
+        return with_resources(whole);
     }
     let smallest = keeping(0);
     if !portable::fits(workspace, &smallest) {
@@ -1710,9 +1747,9 @@ pub fn result(
             over = middle;
         }
     }
-    if fitting == 0 {
+    with_resources(if fitting == 0 {
         smallest
     } else {
         keeping(fitting)
-    }
+    })
 }
