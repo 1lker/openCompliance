@@ -1409,7 +1409,28 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    rule_support::fitting_result(workspace, listed.len(), keeping)
+    let result = rule_support::fitting_result(workspace, listed.len(), keeping);
+    rule_support::name_failures(
+        workspace,
+        result,
+        assessment.spotlight_api_status == SpotlightApiStatus::Active
+            && judged_inputs.hosts_unknown_exposure == 0
+            && judged_inputs.hosts_missing_last_seen == 0
+            && judged_inputs.hosts_future_last_seen == 0
+            && judged_inputs.hosts_unknown_rfm == 0
+            && assessment.unknown_status_vulnerabilities == 0
+            && assessment.future_timestamp_vulnerabilities == 0,
+        assessment
+            .hosts
+            .iter()
+            .filter(|h| {
+                matches!(
+                    h.standing,
+                    HostStanding::ReducedFunctionality | HostStanding::Stale
+                )
+            })
+            .map(|h| ("host", h.device_id.as_str())),
+    )
 }
 
 #[cfg(test)]

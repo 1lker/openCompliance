@@ -407,7 +407,6 @@
     "readinessGap": "Voorbereiding {{label}}: {{words}}. {{gap}}",
     "readinessLabel": "Voorbereiding {{label}}: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "percent": "{{value}}%",
     "left_one": "dag over",
     "left_other": "dagen over",
     "toGo_one": "dag te gaan",
