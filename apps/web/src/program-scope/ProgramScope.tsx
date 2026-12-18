@@ -482,7 +482,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     <Page
       type="register"
       primaryAction={(
-        <Button label={t("scope.add")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={records.status === "loading" && !records.page}
+        <Button data-create-action="true" label={t("scope.add")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={records.status === "loading" && !records.page}
           onClick={() => { setErrorKey(""); setForm("create"); }} />
       )}
       toolbar={toolbar}

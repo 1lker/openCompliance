@@ -523,7 +523,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               <Button label={t("connectors.backToList")} variant="secondary"
                 onClick={() => updateFilters(query, statusFilter, categoryFilter)} />
             ) : (
-              <Button label={t("connectors.addConnector")} variant="primary"
+              <Button data-create-action="true" label={t("connectors.addConnector")} variant="primary"
                 href={hrefForViewSearch(connectorsSearch(query, statusFilter, categoryFilter, { query: "" }))} />
             )}
           </>

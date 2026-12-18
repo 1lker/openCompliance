@@ -815,7 +815,7 @@ export default function VulnerabilitiesView({
   ) : undefined;
 
   const addButton = (
-    <Button
+    <Button data-create-action="true"
       label={t("vulnerabilities.add")}
       variant="primary"
       onClick={() => setFormModal("create")}

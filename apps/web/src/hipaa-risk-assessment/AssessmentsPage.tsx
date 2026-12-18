@@ -67,7 +67,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   return (
     <Page
       type="register"
-      primaryAction={<Button label={t("hipaa.newAssessment")} variant="primary" onClick={() => setCreating(true)} />}
+      primaryAction={<Button data-create-action="true" label={t("hipaa.newAssessment")} variant="primary" onClick={() => setCreating(true)} />}
       notice={notice}
       overlays={(
         <NewAssessmentDialog

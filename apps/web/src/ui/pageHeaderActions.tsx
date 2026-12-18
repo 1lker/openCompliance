@@ -73,31 +73,19 @@ function toMenuItem(button: ActionButton, trigger: RefObject<HTMLButtonElement |
   };
 }
 
-/** A label that creates a record: `New control`, `Add risk`, `Create token`. */
-const CREATE_LABEL = /^(New|Add|Create)\s/;
-/**
- * Create buttons whose verb is the record's own (an incident is recorded, a rule defined): named one by one, so a
- * step that starts with the same verb (`Record review`) never takes the plus by accident.
- */
-const CREATE_LABELS: ReadonlySet<string> = new Set(["Record incident", "Record exercise", "Define custom rule"]);
-
 /**
  * The header's primary, with the create icon before its label when it creates a record and names no icon of its own
  * (actions spec, "Icon placement"): shadcn's, Vercel's and Linear's create buttons lead with a plus, which tells a
  * create from a step (`Export statement`, `Run again`) at a glance. Other buttons carry no icon.
+ *
+ * The caller says the button creates with `data-create-action="true"`, never its wording: the plus, the `C` key and
+ * its tooltip (`HeaderShortcuts`, `useListKeyboard`) all read that one mark, so a reworded or translated label keeps
+ * them all.
  */
 function withCreateIcon(button: ActionButton): ActionButton {
-  const { label, children, icon, isIconOnly } = button.props;
-  const text = typeof children === "string" ? children : label;
-  // A translated create action can name its intent without depending on the language's word order.
-  const creates = button.props["data-create-action"] === "true";
-  const addIcon = creates || CREATE_LABEL.test(text) || CREATE_LABELS.has(text);
-  // Mark translated actions too, without changing their existing icon.
-  if (isIconOnly || !(addIcon || /^Yeni | (ekle|oluştur)$|^(Olay kaydet|Tatbikat kaydet|Özel kural tanımla)$/.test(text))) return button;
-  return cloneElement(button, {
-    "data-create-action": "true",
-    ...(addIcon && icon === undefined ? { icon: <Icon icon="oc:add" /> } : {}),
-  });
+  const { icon, isIconOnly } = button.props;
+  if (isIconOnly || icon !== undefined || button.props["data-create-action"] !== "true") return button;
+  return cloneElement(button, { icon: <Icon icon="oc:add" /> });
 }
 
 function menuItemCount(items: DropdownMenuOption[]): number {

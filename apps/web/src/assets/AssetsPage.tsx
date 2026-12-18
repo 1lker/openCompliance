@@ -304,7 +304,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       <Page
         type="register"
         primaryAction={(
-          <Button label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
+          <Button data-create-action="true" label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}
         notice={notice}
         overlays={(

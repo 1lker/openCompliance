@@ -88,7 +88,7 @@ export default function UpdatesPage({ access, settings, tabs, notice }: {
       tabs={tabs}
       notice={failure ?? notice ?? hidden}
       primaryAction={settings.publicVisible && audience && (
-        <Button
+        <Button data-create-action="true"
           label={t("create")}
           variant="primary"
           onClick={() => { publish.reset(); setComposing(true); }}
