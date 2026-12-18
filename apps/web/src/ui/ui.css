@@ -3103,3 +3103,46 @@ a:has(.oc-break-at-separators) {
   border-radius: var(--radius-full);
   background: var(--color-accent);
 }
+
+.oc-register-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  --size-element-sm: var(--spacing-6);
+  --text-label-size: var(--text-supporting-size);
+}
+
+.oc-register-sort > button {
+  color: var(--color-text-secondary);
+}
+
+th[aria-sort] .oc-register-sort > button {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}
+
+.oc-register-table thead th[data-oc-sort-fact] {
+  padding-inline-start: 0;
+  text-align: start;
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-register-sort > button {
+    min-block-size: var(--spacing-6);
+  }
+
+  .oc-register-sort > button::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 50%;
+    block-size: var(--spacing-11);
+    transform: translateY(-50%);
+  }
+}
+
+/* In stacked rows the translated next-review label needs more room than the name. */
+.oc-register-table thead th[data-oc-sort-fact="review"] {
+  width: 55%;
+}
