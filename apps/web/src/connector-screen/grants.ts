@@ -3,6 +3,7 @@ import type { AccessGrant } from "./definition";
 
 // Preserve the roles and SQL identifiers administrators need to find in the provider.
 const grantKeys = new Map([
+  ["Claude Console Admin API key", "anthropic"],
   ["Clerk instance secret key", "clerk"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],

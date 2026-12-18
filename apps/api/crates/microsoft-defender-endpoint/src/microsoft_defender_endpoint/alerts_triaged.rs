@@ -1549,7 +1549,7 @@ pub fn result(
         })
         .collect();
 
-    fit_check_result(workspace, item_observations.len(), |kept| {
+    let result = fit_check_result(workspace, item_observations.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(item_observations[..kept].iter().cloned());
         if kept < item_observations.len() {
@@ -1585,5 +1585,24 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(test_settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::rules::name_failures(
+        workspace,
+        result,
+        assessment.missing_parameters.is_empty()
+            && assessment.unclassified_alerts == 0
+            && assessment.corrupt_timestamp_alerts == 0
+            && assessment.awaiting_settings_alerts == 0
+            && inputs.alerts.iter().all(|a| a.id == sanitize_text(&a.id)),
+        assessment
+            .alerts
+            .iter()
+            .filter(|a| {
+                matches!(
+                    a.standing,
+                    AlertStanding::OverdueTriage | AlertStanding::OverdueInvestigation
+                )
+            })
+            .map(|a| ("alert", a.id.as_str())),
+    )
 }

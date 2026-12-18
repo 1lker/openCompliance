@@ -863,6 +863,17 @@
     "unreachable": "{{label}} could not be reached",
     "unreachableHint": "Nothing was read. Confirm this server can reach {{label}}, then run again.",
     "notionUnset": "Members stay undecided and the test records insufficient evidence until it is set.",
+    "anthropic": "Anthropic",
+    "anthropicLeavers": "Access after departure",
+    "anthropicKeys": "API key age and ownership",
+    "anthropicSetup": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests.",
+    "anthropicRefused": "Check that the Admin API key belongs to the selected organization.",
+    "anthropicRequired": "Connect Anthropic to check access and active API keys.",
+    "anthropicGrace": "Leaver grace days",
+    "anthropicRoster": "Maximum roster age (days)",
+    "anthropicFailed_one": "{{count}} resource failed",
+    "anthropicFailed_other": "{{count}} resources failed",
+    "anthropicAge": "Maximum API key age (days)",
     "clerkRule": "Clerk organization administrator MFA",
     "clerkSetup": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
     "clerkInstance": "Instance ID",
@@ -1311,6 +1322,10 @@
     "auth0Factors": {
       "label": "read:guardian_factors",
       "purpose": "Read which multi-factor authentication factors are enabled via GET /api/v2/guardian/factors."
+    },
+    "anthropic": {
+      "label": "Claude Console Admin API key",
+      "purpose": "Read the organization, members, invitations, workspaces and API key metadata. This key also grants write access."
     },
     "personio": {
       "label": "personio:persons:read",

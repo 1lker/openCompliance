@@ -1722,7 +1722,7 @@ pub fn result(
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
     let coverage = rebuilt_coverage_parts(assessment.coverage, &assessment.coverage_reasons);
 
-    fit_check_result(workspace, listed.len(), |kept| {
+    let result = fit_check_result(workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(
             listed[..kept]
@@ -1762,7 +1762,25 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(test_settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::rules::name_failures(
+        workspace,
+        result,
+        assessment.missing_parameters.is_empty()
+            && assessment.recent_machines > 0
+            && assessment.unknown_onboarding_machines == 0
+            && assessment.unknown_last_seen_machines == 0
+            && assessment.undecided_scan_definitions == 0
+            && inputs
+                .scan_definitions
+                .iter()
+                .all(|s| s.id == sanitize_text(&s.id)),
+        assessment
+            .scan_definitions
+            .iter()
+            .filter(|s| s.standing.is_failing())
+            .map(|s| ("network-scan", s.id.as_str())),
+    )
 }
 
 #[cfg(test)]

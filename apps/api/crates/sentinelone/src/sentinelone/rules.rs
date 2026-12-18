@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -944,7 +944,30 @@ pub fn protection_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
+    let result = fit_check(workspace, listed.len(), keeping);
+    if result.outcome() != ContractOutcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.undecided != 0
+    {
+        return result;
+    }
+
+    // The portable observations may be trimmed. Name every failure or none.
+    let resources = assessment
+        .agents
+        .iter()
+        .filter(|agent| agent.standing.failed())
+        .map(|agent| {
+            let id = agent.agent_id.as_str();
+            (!id.is_empty()
+                && id.len() <= 256
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
+            .then(|| FailingResource::new(format!("agent/{id}"), id))
+        })
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
 }
 
 fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {

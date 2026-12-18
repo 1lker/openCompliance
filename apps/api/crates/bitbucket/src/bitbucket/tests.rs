@@ -190,6 +190,46 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
     assert_eq!(verifications.len(), collected.evaluated.results.len());
     assert_portable_replays(&collected.evaluated.results);
 
+    // An unknown member must keep the entire failure out of a scoped exception.
+    let mut permissions =
+        [USER_ANA_UUID, USER_BOT_UUID].map(|uuid| super::client::RepositoryPermission {
+            user_uuid: uuid.to_owned(),
+            display_name: None,
+            has_2fa_enabled: Some(false),
+            repository_full_name: None,
+            permission: None,
+        });
+    let evaluate = |permissions: &[super::client::RepositoryPermission]| {
+        super::rules::workspace::evaluate_members_2fa(
+            TEST_WORKSPACE_ID,
+            TEST_BB_WORKSPACE,
+            TEST_BB_WORKSPACE,
+            &[],
+            None,
+            permissions,
+            None,
+            now,
+            now,
+        )
+    };
+    let failed = evaluate(&permissions);
+    assert_eq!(
+        failed
+            .failing_resources()
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>(),
+        [
+            format!("member/{USER_ANA_UUID}"),
+            format!("member/{USER_BOT_UUID}")
+        ]
+    );
+    assert_portable_replays(&[failed]);
+    permissions[1].has_2fa_enabled = None;
+    let mixed = evaluate(&permissions);
+    assert_eq!(mixed.outcome(), Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
+
     // Mutating the receipt outcome breaks offline replay.
     let mut tampered = collected.evaluated.receipt.clone();
     tampered.outcomes[0].outcome = Outcome::Failed;

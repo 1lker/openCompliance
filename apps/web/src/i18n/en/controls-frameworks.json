@@ -1726,6 +1726,7 @@
   "tailscaleTailnet": "Tailscale tailnet",
   "auth0Tenant": "Auth0 tenant",
   "personioAccount": "Personio account",
+  "anthropicOrganization": "Anthropic organization",
   "clerkInstance": "Clerk instance",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
