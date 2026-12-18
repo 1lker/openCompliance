@@ -1,6 +1,14 @@
 {
   "formErrors_one": "1 alanı kontrol edin",
   "formErrors_other": "{{count}} alanı kontrol edin",
+  "refusedSave": {
+    "expired": "Oturumunuz sona erdi",
+    "denied": "Bu değişikliği kaydetme yetkiniz yok",
+    "signIn": "Gerekli bilgileri kopyalayın veya başka bir sekmede giriş yapıp yeniden kaydedin.",
+    "checkRole": "Kapatmadan önce gerekli bilgileri kopyalayın veya yöneticinizden rolünüzü kontrol etmesini isteyin.",
+    "back": "Kayıt reddedildiği için geri dönemezsiniz. Yeniden denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
+    "saving": "Kaydet"
+  },
   "nav": {
     "operator": "Yönetici",
     "reviewer": "Denetçi",
