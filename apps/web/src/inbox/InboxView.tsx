@@ -16,13 +16,13 @@ import { isAuthError } from "../shared/apiError";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatCount, parseInstant } from "../ui/format";
+import { formatCount } from "../ui/format";
 import {
-  ActionLink, Actions, ContentStack, DetailPane, EmptyState, InlineFacts, ListRow, Page, PageFailure,
-  PaneHeader, RowSection, Rows, SplitView,
+  ActionLink, Actions, DetailPane, EmptyState, InlineFacts, ListRow, Page, PageFailure,
+  PaneHeader, Rows, SplitView,
 } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
-import { StatusMark } from "../ui/status/StatusMark";
+import { UnreadTitle } from "../ui/status/UnreadTitle";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -32,17 +32,6 @@ function categoryLabel(category: string): string {
     ? categoryText[category as NotificationCategory].label
     : t("notifications.notification");
 }
-
-type InboxSection = "new" | "today" | "yesterday" | "older";
-
-const SECTION_ORDER: readonly InboxSection[] = ["new", "today", "yesterday", "older"];
-
-const SECTION_LABELS: Record<InboxSection, string> = {
-  get new() { return t("inbox.new"); },
-  get today() { return t("inbox.earlierToday"); },
-  get yesterday() { return t("home.yesterday"); },
-  get older() { return t("inbox.older"); },
-};
 
 /** The event one collection run records once per check it found failed. */
 const RUN_EVENT = "check_failed";
@@ -80,23 +69,6 @@ function failedChecks(item: InboxItem): number {
 
 /** Where a run of failed checks opens: the failed results, as the count on Home and the email for the run do. */
 const FAILED_CHECKS_PATH = "/evidence?result=failed";
-
-/** The midnight that starts the viewer's own day, `daysBack` days before `now`. */
-function startOfLocalDay(now: number, daysBack: number): number {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  day.setDate(day.getDate() - daysBack);
-  return day.getTime();
-}
-
-/** An entry with an unread event is New, a failed run included; the rest go by the day of their newest event in the viewer's time zone. */
-function inboxSection(entry: InboxEntry, now: number): InboxSection {
-  if (entry.items.some((item) => item.readAt === null)) return "new";
-  const at = parseInstant(entry.newest.createdAt)?.getTime();
-  if (at === undefined) return "older";
-  if (at >= startOfLocalDay(now, 0)) return "today";
-  return at >= startOfLocalDay(now, 1) ? "yesterday" : "older";
-}
 
 function runTitle(entry: InboxEntry) {
   const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
@@ -148,13 +120,6 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
     if (needsOlder && !isFetching && !isError) void fetchNextPage();
   }, [needsOlder, before, isFetching, isError, fetchNextPage]);
 
-  const sections = SECTION_ORDER.map((section) => ({
-    section,
-    rows: entries.filter((entry) => inboxSection(entry, now) === section),
-  })).filter(({ rows }) => rows.length > 0);
-  // How many times `Show older` brought rows into each section; a section it brought rows into opens again.
-  const [reopened, setReopened] = useState<Partial<Record<InboxSection, number>>>({});
-
   function itemSearch(id: string) {
     const next = new URLSearchParams(params);
     next.set("item", id);
@@ -187,8 +152,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
         href={compact ? item.linkPath : hrefForViewSearch(nextSearch)}
         isCurrent={!isRun && selected === item}
         onActivate={() => open([item], item.linkPath, nextSearch)}
-        title={item.readAt === null ? <strong>{title}</strong> : title}
-        status={item.readAt === null ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
+        title={<UnreadTitle title={title} isUnread={item.readAt === null} label={t("inbox.new")} />}
         meta={categoryLabel(item.category)}
         date={<RelativeTime value={item.createdAt} now={now} isCompact />}
       />
@@ -208,8 +172,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
         href={compact ? FAILED_CHECKS_PATH : hrefForViewSearch(nextSearch)}
         isCurrent={selectedEntry === entry && (isRun || !isShown)}
         onActivate={() => open(entry.items, FAILED_CHECKS_PATH, nextSearch)}
-        title={isUnread ? <strong>{title}</strong> : title}
-        status={isUnread ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
+        title={<UnreadTitle title={title} isUnread={isUnread} label={t("inbox.new")} />}
         meta={categoryLabel(newest.category)}
         date={<RelativeTime value={newest.createdAt} now={now} isCompact />}
         body={(
@@ -228,21 +191,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   }
 
   function showOlder() {
-    const loaded = inbox.data?.pages.length ?? 0;
-    void inbox.fetchNextPage().then(({ data }) => {
-      if (!data || data.pages.length <= loaded) return;
-      const arrived = new Set(data.pages.slice(loaded).flatMap((page) => page.items).map((item) => item.id));
-      const landed = new Set(
-        groupRuns(data.pages.flatMap((page) => page.items))
-          .filter((entry) => entry.items.some((item) => arrived.has(item.id)))
-          .map((entry) => inboxSection(entry, Date.now())),
-      );
-      setReopened((current) => {
-        const next = { ...current };
-        for (const section of landed) next[section] = (next[section] ?? 0) + 1;
-        return next;
-      });
-    });
+    void inbox.fetchNextPage();
   }
 
   const markAll = unread > 0 ? (
@@ -258,11 +207,11 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   ) : undefined;
 
   if (inbox.status === "pending") {
-    return <Page type="register"><DividerRowsSkeleton rows={6} label={t("loading.loadingYourInbox")} /></Page>;
+    return <Page type="overview"><DividerRowsSkeleton rows={6} label={t("loading.loadingYourInbox")} /></Page>;
   }
   if (inbox.status === "error" && (!inbox.data || inbox.error instanceof InboxScopeError || isAuthError(inbox.error))) {
     return (
-      <Page type="register">
+      <Page type="overview">
         <PageFailure kind="load" title={t("inbox.couldNotLoadYourInbox")} onRetry={retry} />
       </Page>
     );
@@ -281,25 +230,10 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
           {t("states.nothingHereYetEventsYouChose")}
         </EmptyState>
       ) : (
-        <ContentStack>
-          {sections.map(({ section, rows }, index) => {
-            // New opens, or the newest day when nothing is unread; the key folds or opens a section again when that changes.
-            const isOpen = index === 0 || reopened[section] !== undefined
-              || (selectedEntry !== undefined && rows.includes(selectedEntry));
-            return (
-              <RowSection
-                key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
-                label={SECTION_LABELS[section]}
-                count={section === "new" ? Math.max(unread, rows.length) : rows.length}
-                defaultIsOpen={isOpen}
-              >
-                <Rows aria-label={SECTION_LABELS[section]}>
-                  {rows.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
-                </Rows>
-              </RowSection>
-            );
-          })}
-        </ContentStack>
+        // One list, newest first, as Linear's inbox: an unread row carries its dot, so no "New" heading repeats it.
+        <Rows aria-label={t("nav.inbox")}>
+          {entries.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
+        </Rows>
       )}
       {inbox.hasNextPage && (
         <Actions>
@@ -315,7 +249,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   );
 
   if (compact || !items.length) {
-    return <Page type="register" secondaryActions={markAll} notice={notice}>{list}</Page>;
+    return <Page type="overview" secondaryActions={markAll} notice={notice}>{list}</Page>;
   }
 
   const detail = selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
