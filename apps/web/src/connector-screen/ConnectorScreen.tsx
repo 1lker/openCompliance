@@ -483,7 +483,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const { mutate: mutateRemove, isPending: removingConnection } = useMutation({
     mutationFn: () => {
       removing.current = new AbortController();
-      return removeConnection(access, provider, removing.current.signal);
+      return removeConnection(access, provider, query.data?.disconnected === true, removing.current.signal);
     },
     onSuccess: () => {
       setConfirmingRemove(false);
