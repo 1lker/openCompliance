@@ -206,7 +206,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
       <ListRow
         key={entry.key}
         href={compact ? FAILED_CHECKS_PATH : hrefForViewSearch(nextSearch)}
-        isCurrent={Boolean(isRun && selectedEntry === entry)}
+        isCurrent={selectedEntry === entry && (isRun || !isShown)}
         onActivate={() => open(entry.items, FAILED_CHECKS_PATH, nextSearch)}
         title={isUnread ? <strong>{title}</strong> : title}
         status={isUnread ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
@@ -326,6 +326,12 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
           <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
         </InlineFacts>
       </PaneHeader>
+      <Actions isFlush>
+        <ActionLink
+          label={isRun ? t("inbox.viewFailedChecks") : t("inbox.openRecord")}
+          href={isRun ? FAILED_CHECKS_PATH : selected.linkPath}
+        />
+      </Actions>
       {isRun && (
         <Rows aria-label={categoryLabel(selected.category)}>
           {selectedEntry.items.map((item) => (
@@ -333,12 +339,6 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
           ))}
         </Rows>
       )}
-      <Actions isFlush>
-        <ActionLink
-          label={isRun ? t("inbox.viewFailedChecks") : t("inbox.openRecord")}
-          href={isRun ? FAILED_CHECKS_PATH : selected.linkPath}
-        />
-      </Actions>
     </DetailPane>
   ) : needsOlder && !isError ? (
     <DividerRowsSkeleton rows={2} label={t("loading.loadingYourInbox")} />
