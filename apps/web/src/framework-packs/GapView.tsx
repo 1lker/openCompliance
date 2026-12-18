@@ -761,7 +761,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <>
       <FilterBar foldOnNarrow label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatInlineCount(total) }) : t("requirementsShown", { value: formatInlineCount(shown), second: formatInlineCount(total) })}>
         <TextInput
-          type="search"
           label={t("searchRequirements")}
           isLabelHidden
           placeholder={t("searchRequirements")}

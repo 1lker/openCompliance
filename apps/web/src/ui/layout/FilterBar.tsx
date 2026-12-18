@@ -11,6 +11,7 @@ import { Popover } from "@astryxdesign/core/Popover";
 import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
   Children,
@@ -797,7 +798,9 @@ export function FilterBar({ label, count, endContent, children, overflowLabels, 
               className="oc-filter-bar-item"
               data-oc-filter-slot="leading"
             >
-              {enhanceToolbarControl(item)}
+              {foldFacets && isValidElement<React.ComponentProps<typeof TextInput>>(item) && item.type === TextInput
+                ? cloneElement(item, { type: "search", placeholder: translate("filterSearch") })
+                : enhanceToolbarControl(item)}
             </div>
           ))}
           {visibleIndexes.map((index) => {

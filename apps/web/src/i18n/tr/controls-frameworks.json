@@ -1852,6 +1852,7 @@
   "unsetSettings": "{{value}} ayarlanmamış",
   "overlappingValue": "{{value}} için çakışan değerler var",
   "overlappingSettings": "{{value}} çakışıyor",
+  "filterSearch": "Ara",
   "filters": "Filtre",
   "moreFilters": "Diğer filtreler",
   "activeFilters": "Filtre ({{value}})",

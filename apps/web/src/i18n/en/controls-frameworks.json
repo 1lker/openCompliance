@@ -1852,6 +1852,7 @@
   "unsetSettings": "{{value}} are not set",
   "overlappingValue": "{{value}} has overlapping values",
   "overlappingSettings": "{{value}} overlap",
+  "filterSearch": "Search",
   "filters": "Filters",
   "moreFilters": "More filters",
   "activeFilters": "Filters ({{value}})",
