@@ -560,7 +560,9 @@
     "answers": "Réponses",
     "revisions": "Révisions",
     "documentVersionReference": "{{documentTitle}} · Version {{version}}",
-    "theOriginalStaysUnchanged": "L’original reste inchangé."
+    "theOriginalStaysUnchanged": "L’original reste inchangé.",
+    "partPassed": "Réussi",
+    "partDidNotPass": "Échoué"
   },
   "connectors": {
     "checked": "Vérifié le",

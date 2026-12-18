@@ -95,8 +95,8 @@ type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => v
 
 /**
  * The requirements a test supports, short (as Controls' requirement fact): the first two codes of the frameworks
- * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else how many
- * inactive frameworks it maps to; else nothing.
+ * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else nothing
+ * (inactive frameworks are listed only on the test's Mappings tab).
  */
 function supportsFact(
   entry: TestCatalogEntry,
@@ -104,15 +104,12 @@ function supportsFact(
   allFrameworks: boolean,
   explicitFrameworks: readonly string[],
 ): string | undefined {
-  const { shown, inactive, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
+  const { shown, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
   const groups = allFrameworks ? ordered : shown;
   const codes = [...new Set(groups.flatMap((group) => group.codes.map((requirement) => requirement.identifier)))];
   if (codes.length > 0) {
     const lead = codes.slice(0, 2).join(", ");
     return codes.length > 2 ? translate("tests.moreCodes", { lead, number: formatInlineCount(codes.length - 2) }) : lead;
-  }
-  if (!allFrameworks && inactive.length > 0) {
-    return translate("tests.inactive", { count: inactive.length, number: formatInlineCount(inactive.length) });
   }
   return undefined;
 }

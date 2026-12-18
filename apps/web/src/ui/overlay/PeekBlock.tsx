@@ -9,6 +9,8 @@ export type PeekBlockProps = {
   title?: string;
   /** Optional actions placed at the end of the block heading row. */
   actions?: ReactNode;
+  /** Draws the block's card frame without a heading, for text that needs no title (a check's summary). */
+  isFramed?: boolean;
   children?: ReactNode;
 };
 
@@ -19,11 +21,11 @@ export type PeekBlockProps = {
  * block that follows other content in the peek opens with a hairline (`.oc-peek-block` in `ui.css`), so the peek reads
  * as facts, then one section after another, as Linear's issue panel does.
  */
-export function PeekBlock({ title, actions, children }: PeekBlockProps) {
+export function PeekBlock({ title, actions, isFramed = false, children }: PeekBlockProps) {
   const headingId = useId();
   const heading = <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}>{title}</Text>;
   return (
-    <VStack as={title ? "section" : "div"} gap={3} className={title ? "oc-peek-block" : undefined} aria-labelledby={title ? headingId : undefined}>
+    <VStack as={title ? "section" : "div"} gap={3} className={title || isFramed ? "oc-peek-block" : undefined} aria-labelledby={title ? headingId : undefined}>
       {title && (
         actions ? (
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">

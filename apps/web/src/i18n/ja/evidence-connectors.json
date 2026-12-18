@@ -550,7 +550,9 @@
     "answers": "回答",
     "revisions": "版一覧",
     "documentVersionReference": "{{documentTitle}} · 第{{version}}版",
-    "theOriginalStaysUnchanged": "原本は変更されません。"
+    "theOriginalStaysUnchanged": "原本は変更されません。",
+    "partPassed": "合格",
+    "partDidNotPass": "不合格"
   },
   "connectors": {
     "checked": "チェック済み",

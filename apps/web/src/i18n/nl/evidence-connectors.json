@@ -550,7 +550,9 @@
     "answers": "Antwoorden",
     "revisions": "Versies",
     "documentVersionReference": "{{documentTitle}} · Versie {{version}}",
-    "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd."
+    "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd.",
+    "partPassed": "Geslaagd",
+    "partDidNotPass": "Niet geslaagd"
   },
   "connectors": {
     "checked": "Gecontroleerd",

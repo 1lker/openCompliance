@@ -550,7 +550,9 @@
     "answers": "Answers",
     "revisions": "Revisions",
     "documentVersionReference": "{{documentTitle}} · Version {{version}}",
-    "theOriginalStaysUnchanged": "The original stays unchanged."
+    "theOriginalStaysUnchanged": "The original stays unchanged.",
+    "partPassed": "Passed",
+    "partDidNotPass": "Did not pass"
   },
   "connectors": {
     "checked": "Checked",
