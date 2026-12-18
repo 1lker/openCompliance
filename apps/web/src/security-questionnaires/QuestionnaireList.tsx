@@ -78,7 +78,6 @@ export default function QuestionnaireList({
       toolbar={(
         <ViewTabs
           label={t("questionnaires.views")}
-          level="secondary"
           tabs={[
             { id: "open", label: t("questionnaires.state.open"), href: questionnairesHref({ status: "open" }) },
             { id: "completed", label: t("questionnaires.state.completed"), href: questionnairesHref({ status: "completed" }) },

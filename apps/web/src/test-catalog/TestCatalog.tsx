@@ -640,7 +640,7 @@ function CatalogList({
         <ContentStack>
           {counts}
           <EmptyLine
-            variant="first-use"
+            variant={narrowed ? "no-results" : "first-use"}
             action={isRoleRestricted(access, "connectors")
               ? undefined
               : <ActionLink href={workspaceHref("connectors")} label={t("tests.setUpConnector")} />}
@@ -847,6 +847,7 @@ function CatalogList({
           label={t("tests.testsShown")}
           isLabelHidden
           defaultValue={CAN_RUN}
+          isViewSwitch
           value={showAll ? ALL_TESTS : CAN_RUN}
           options={[
             { value: CAN_RUN, label: t("tests.runnable") },
