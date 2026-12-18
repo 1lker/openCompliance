@@ -82,9 +82,10 @@
   background-color: transparent;
 }
 
-.oc-filter-overflow-trigger[data-active="true"] {
-  color: var(--color-text-primary);
-  background-color: var(--color-background-muted);
+.oc-filter-bar,
+.oc-filter-popover,
+.oc-filter-footer {
+  --focus-outline-color: var(--color-accent);
 }
 
 @media (width >= 40rem) {
@@ -199,7 +200,7 @@
  * button in the row's one control shape (`--radius-element` corners, the height of the search and the sort) with the
  * same solid hairline as they have: no dashed edge and no plus, which read as a different kind of control beside them
  * (owner's review, 16 Dec 2026). With nothing chosen: the field's name in secondary ink and a chevron. Once it narrows
- * the list: the muted fill and primary ink, "Field | count" and a clear button in the chevron's place. Hover takes
+ * the list: the accent tint and ink, "Field | count" and a clear button in the chevron's place. Hover takes
  * the overlay fill.
  */
 .oc-filter-bar .oc-filter-chip {
@@ -211,7 +212,7 @@
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
-.oc-filter-bar .oc-filter-chip:hover {
+.oc-filter-bar .oc-filter-chip:where(:hover) {
   background-color: var(--color-overlay-hover);
 }
 
@@ -219,15 +220,10 @@
   color: inherit;
 }
 
-/* A chip that holds a value (a resting default, a scope, a chosen filter) or is open has primary ink. */
+/* Resting defaults, scopes and open selectors use primary ink until a filter is applied. */
 .oc-filter-bar .oc-filter-chip-valued,
-.oc-filter-bar .oc-filter-chip-active,
-.oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"]) {
+.oc-filter-bar .oc-filter-chip:where(:has(button[aria-expanded="true"])) {
   color: var(--color-text-primary);
-}
-
-.oc-filter-bar .oc-filter-chip-active {
-  background-color: var(--color-background-muted);
 }
 
 /* A chosen clearable filter shows its clear button where the chevron was. */
@@ -239,10 +235,10 @@
 .oc-filter-chip-value::before {
   content: attr(data-oc-facet);
   content: attr(data-oc-facet) / "";
-  color: var(--color-text-secondary);
+  color: inherit;
   padding-inline-end: var(--spacing-2);
   margin-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
+  border-inline-end: 1px solid var(--oc-filter-edge);
 }
 
 .oc-filter-chip-value {
@@ -252,16 +248,16 @@
 /* The same facet on a multi-value chip, whose value is plain text: an element in the control's start slot. */
 .oc-filter-chip-facet {
   flex: none;
-  color: var(--color-text-secondary);
+  color: inherit;
   padding-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
+  border-inline-end: 1px solid var(--oc-filter-edge);
   white-space: nowrap;
 }
 
 /*
  * The date-range filter (`DateRangeFilter`): the row's control shape around two ghost buttons, the one that opens the
  * ranges and, once a range is set, the one that clears it. Unset it reads as an unapplied facet (secondary ink, a
- * chevron); set, as an applied one (muted fill, primary ink, `Found | 1 selected`). The edge is drawn inside the
+ * chevron); set, as an applied one (accent tint and ink, `Found | 1 selected`). The edge is drawn inside the
  * box, so the chip is as tall as the buttons in it at either pointer.
  */
 .oc-filter-date-chip {
@@ -272,11 +268,6 @@
   box-shadow: inset 0 0 0 1px var(--oc-filter-edge, var(--oc-gray-a7));
   color: var(--color-text-secondary);
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
-}
-
-.oc-filter-date-chip[data-active="true"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
 }
 
 .oc-filter-date-chip .oc-filter-date-trigger,
@@ -292,10 +283,10 @@
 }
 
 .oc-filter-date-facet {
-  color: var(--color-text-secondary);
+  color: inherit;
   padding-inline-end: var(--spacing-2);
   margin-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
+  border-inline-end: 1px solid var(--oc-filter-edge);
 }
 
 .oc-filter-date-chip[data-active="true"] .oc-filter-date-value {
@@ -363,10 +354,18 @@
   height: var(--spacing-6);
   border-radius: var(--radius-element);
   box-shadow: inset 0 0 0 0.5px var(--oc-filter-edge);
-  background: transparent;
-  color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-normal);
+}
+
+/* Keep the same accent when a facet folds into Filters or moves into a date popover. */
+.oc-filter-bar .oc-filter-chip-active,
+.oc-filter-overflow-trigger[data-active="true"],
+.oc-filter-date-chip[data-active="true"],
+.oc-filter-applied .oc-applied-token {
+  --oc-filter-edge: color-mix(in srgb, var(--color-text-accent) 40%, transparent);
+  color: var(--color-text-accent);
+  background-color: var(--color-accent-muted);
 }
 
 .oc-applied-parts {
@@ -389,7 +388,6 @@
 
 .oc-applied-parts > :nth-child(2) {
   flex: none;
-  color: var(--oc-gray-10);
 }
 
 .oc-filter-footer {
@@ -1602,6 +1600,34 @@ button.oc-list-row-trigger {
   font-weight: var(--font-weight-medium);
 }
 
+/* Share the band without putting a second button inside the collapse trigger. */
+.oc-group-with-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.oc-group-with-add > .oc-row-section {
+  display: contents;
+}
+
+.oc-group-with-add > .oc-row-section > button[aria-expanded] {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-inline-end: calc(var(--size-element-md) + var(--spacing-3));
+  min-block-size: var(--size-element-md);
+}
+
+.oc-group-with-add > .oc-row-section > :not(button) {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-group-with-add > :first-child {
+  grid-area: 1 / 2;
+  align-self: center;
+  margin-inline-end: var(--spacing-1);
+  z-index: 1;
+}
+
 /* The open group's first row sits a step under its header. */
 .oc-row-section > button[aria-expanded="true"] + * {
   padding-block-start: var(--spacing-1);
@@ -1656,7 +1682,25 @@ button.oc-list-row-trigger {
   }
 
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex: 1 1 10rem;
+    flex: 1 1 var(--oc-filter-search-basis, 10rem);
+  }
+
+  /* Leave room for the result count beside Filters on phone rows that fold all facets. */
+  .oc-filter-bar[data-fold-facets="true"] {
+    --oc-filter-search-basis: 6rem;
+  }
+
+  /* Keep the selected scope and applied facets distinct from resting controls when filters fold. */
+  .oc-page-layout:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav {
+    --oc-current-bg: var(--color-accent-muted);
+    --oc-current-ink: var(--color-text-accent);
+  }
+
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-overflow-trigger:is([data-active="true"], [aria-expanded="true"]),
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-applied > *,
+  .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
+    background-color: var(--color-accent-muted);
+    color: var(--color-text-accent);
   }
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is

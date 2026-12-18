@@ -1420,6 +1420,7 @@
     "nothingWaiting": "No risks waiting for you",
     "noAssigned": "No risks assigned to you",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "Add risk with a {{rating}} rating",
     "riskWithInputs": "{{rating}} risk ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, strategy not set",
     "noTreatment": "Treatment not set",

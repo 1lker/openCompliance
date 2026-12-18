@@ -31,6 +31,7 @@ import {
   Actions,
   ContentStack,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   Page,
   PageFailure,
@@ -59,7 +60,7 @@ import { SortMenu } from "../ui/SortMenu";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
-import { ADOPT_STARTER_CONTROLS_REQUIRES, changesControl, meets, reachesSection } from "../workspace-session/capabilities";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, CREATE_CONTROL_REQUIRES, changesControl, meets, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
 import BulkRequestEvidenceDrawer from "./BulkRequestEvidenceDrawer";
@@ -238,7 +239,7 @@ export default function ControlRegister({
   const queryClient = useQueryClient();
   const canBulkActions = reachesSection(access, "reassignControlOwners");
   const openThreads = useOpenThreadCounts(access, "control").data;
-  const [form, setForm] = useState<"new" | Control>();
+  const [form, setForm] = useState<"new" | "excluded" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const [bulkEvidenceTargets, setBulkEvidenceTargets] = useState<BulkTarget[] | null>(null);
@@ -562,12 +563,13 @@ export default function ControlRegister({
   const formDrawer = (
     <OverlayPresence value={form && state.kind !== "unavailable" ? form : null}>
       {(activeForm) => {
-        const activeEditing = activeForm === "new" ? undefined : activeForm;
+        const activeEditing = typeof activeForm === "string" ? undefined : activeForm;
         return (
           <ControlDefinitionForm
             key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
             access={access}
             initial={activeEditing}
+            initialApplicability={activeForm === "excluded" ? "excluded" : undefined}
             onAccessChange={onAccessChange}
             save={activeEditing
               ? (definition, requestId, signal) => revise(activeEditing, definition, requestId, signal)
@@ -588,7 +590,7 @@ export default function ControlRegister({
               }
             }}
             onCancel={() => {
-              if (!activeEditing) pendingFocus.current = "new";
+              if (activeForm === "new") pendingFocus.current = "new";
               setForm(undefined);
             }}
           />
@@ -759,7 +761,8 @@ export default function ControlRegister({
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
         />
       )}
-      <Selector
+      <FilterSelector
+        isScope={narrow && route.owner === access.memberId}
         label={t("owner")}
         isLabelHidden
         options={ownerOptions}
@@ -830,8 +833,11 @@ export default function ControlRegister({
     />
   );
 
+  const clearAction = filtered && controls.length > 0 && (
+    <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+  );
   const filterBar = showToolbar ? (
-    <FilterBar committedSearch={route.q} label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar foldOnNarrow committedSearch={route.q} label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden
@@ -846,10 +852,12 @@ export default function ControlRegister({
       />
       {narrow ? (
         <NarrowFilters activeCount={secondaryFilterCount}>
-{secondaryFilterControls}
-</NarrowFilters>
-      ) : secondaryFilterControls}
-      {filtered && controls.length > 0 && <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />}
+          {secondaryFilterControls}
+          {clearAction}
+        </NarrowFilters>
+      ) : (
+        <>{secondaryFilterControls}{clearAction}</>
+      )}
     </FilterBar>
   ) : undefined;
 
@@ -1034,6 +1042,11 @@ export default function ControlRegister({
                   <RowSection
                     key={section.key}
                     label={section.label}
+                    add={section.key === "excluded" && meets(access, CREATE_CONTROL_REQUIRES) && !verifyingNavigation ? {
+                      id: "add-excluded-control",
+                      label: t("newExcludedControl"),
+                      onClick: () => setForm("excluded"),
+                    } : undefined}
                     count={section.rows.length}
                     isOpen={isOpen}
                     onOpenChange={(open) => toggleGroup(section.foldKey, open)}

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { RegisterTable, type RegisterTableProps } from "./RegisterTable";
-import { RowSection, RowSections } from "./Rows";
+import { type GroupAddAction, RowSection, RowSections } from "./Rows";
 import { SelectAllRow } from "./SelectAllRow";
 import type { SelectAllState } from "./useBulkSelection";
 
@@ -79,10 +79,11 @@ export function usePageGroups<T extends { id: string }>(
 }
 
 export function GroupedRegister<T extends Record<string, unknown>>({
-  groups, groupLabel, selectAll, ...table
+  groups, groupLabel, groupAdd, selectAll, ...table
 }: RegisterTableProps<T> & {
   groups: PageGroups<T>;
   groupLabel: (row: T) => string;
+  groupAdd?: (row: T, label: string) => GroupAddAction | undefined;
   selectAll?: SelectAllState;
 }) {
   if (!groups.sections.length) return <RegisterTable {...table} />;
@@ -97,6 +98,7 @@ export function GroupedRegister<T extends Record<string, unknown>>({
             <RowSection
               key={section.key}
               label={label}
+              add={groupAdd?.(section.rows[0]!, label)}
               count={section.rows.length}
               isOpen={section.open}
               onOpenChange={(open) => groups.toggle(section.key, open)}
