@@ -4,7 +4,7 @@ import { hasOpenMenuOrListbox } from "../overlay/OverlayPresence";
 import { hasActiveTextSelection } from "./rowClick";
 
 const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
-const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
+const DIALOG = 'dialog[open], dialog.oc-panel, [role="dialog"], [role="alertdialog"]';
 const FIELD = 'input, textarea, select, [contenteditable], [role="textbox"], [role="searchbox"], [role="combobox"], [role="slider"], [role="spinbutton"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="menu"], [role="listbox"]';
 
 function visible(element: HTMLElement) {
@@ -29,6 +29,7 @@ function handleListKey(event: KeyboardEvent) {
   if (!down && !up && key !== "enter" && key !== "x" && key !== "escape") return;
   const target = event.target;
   if (!(target instanceof HTMLElement) || target.closest(FIELD) || hasActiveTextSelection()) return;
+  if (target.closest("dialog, [role=dialog], [role=alertdialog]")) return;
   if (hasOpenMenuOrListbox() || Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).some(visible)) return;
 
   const current = target.closest<HTMLElement>(ROW);
@@ -46,7 +47,9 @@ function handleListKey(event: KeyboardEvent) {
   if (!current || event.repeat) return;
   if (key === "escape") {
     event.preventDefault();
-    current.closest("main")?.querySelector<HTMLElement>("[data-oc-clear-selection]")?.click();
+    const scope = current.closest('main, [role="main"]') ?? document;
+    const clear = scope.querySelectorAll<HTMLElement>("[data-oc-clear-selection]");
+    if (clear.length === 1) clear[0].click();
     target.blur();
   } else if (key === "x") {
     const checkbox = current.querySelector<HTMLInputElement>(
