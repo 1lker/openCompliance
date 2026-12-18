@@ -8,6 +8,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,8 +24,6 @@ import {
   ContentStack,
   CursorPagination,
   FilterBar,
-  InlineRow,
-  ItemLines,
   NarrowFilters,
   Page,
   PageFailure,
@@ -36,7 +35,9 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityEventPeek } from "./ActivityEventPeek";
 import { ActivityExportDialog } from "./ActivityExportDialog";
-import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
+import { ActivityLine } from "../ui/layout/ActivityLine";
+import { TextLink } from "../ui/layout/TextLink";
+import type { InlinePersonRenderer } from "./ActivityRecordCell";
 import { ActivityRecordFilter, useActivityRecordFilter } from "./ActivityRecordFilter";
 import {
   actionLabel,
@@ -45,6 +46,7 @@ import {
   eventActor,
   eventKindLabel,
   isSystemActor,
+  namedTargets,
   systemActorLabel,
 } from "./eventLabels";
 import {
@@ -97,106 +99,7 @@ function countEventsText(count: number): string {
   return translate("activityCount", { count, total: formatCount(count) });
 }
 
-function renderActivityActor(
-  event: ActivityEvent,
-  renderPerson: InlinePersonRenderer,
-) {
-  const actor = eventActor(event);
-  if (isSystemActor(actor)) {
-    return <Text color="secondary">{translate("system")}</Text>;
-  }
-  return renderPerson(actor);
-}
-
-/** The event's action, in the row's ink with no underline; the whole row opens the same peek. */
-function ActivityActionLink({
-  event,
-  href,
-  isSelected,
-  onOpenPeek,
-}: {
-  event: ActivityEvent;
-  href: string;
-  isSelected: boolean;
-  onOpenPeek: () => void;
-}) {
-  return (
-    <Link
-      href={href}
-      color="inherit"
-      aria-current={isSelected ? "true" : undefined}
-      onClick={(ev) => {
-        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-        ev.preventDefault();
-        onOpenPeek();
-      }}
-    >
-      {actionLabel(event)}
-    </Link>
-  );
-}
-
-/** Who did it and when, as one muted line: at the row's end, or under the action in a stacked row. The full timestamp stays on hover. */
-function ActivityWhoAndWhen({
-  event,
-  renderPerson,
-  atRowEnd = false,
-}: {
-  event: ActivityEvent;
-  renderPerson: InlinePersonRenderer;
-  atRowEnd?: boolean;
-}) {
-  return (
-    <InlineRow justify={atRowEnd ? "end" : "start"}>
-      {renderActivityActor(event, renderPerson)}
-      <Text type="supporting" color="secondary" hasTabularNumbers>
-        <DateText value={event.recordedAt} timeOnly showsRecordedValue />
-        </Text>
-    </InlineRow>
-  );
-}
-
-function NarrowActivityRow({
-  event,
-  peekHref,
-  isSelected,
-  onOpenPeek,
-  renderPerson,
-  selfMemberId,
-}: {
-  event: ActivityEvent;
-  peekHref: string;
-  isSelected: boolean;
-  onOpenPeek: () => void;
-  renderPerson: InlinePersonRenderer;
-  selfMemberId: string;
-}) {
-  return (
-    <ItemLines>
-      <ActivityActionLink
-        event={event}
-        href={peekHref}
-        isSelected={isSelected}
-        onOpenPeek={onOpenPeek}
-      />
-      <ActivityWhoAndWhen event={event} renderPerson={renderPerson} />
-      <ActivityRecordDetails
-        event={event}
-        renderPerson={renderPerson}
-        selfMemberId={selfMemberId}
-        compact
-      />
-    </ItemLines>
-  );
-}
-
-/**
- * DESIGN.md pattern 17 (Activity log): newest-first server-paged register of workspace events
- * grouped by the viewer's day. Each event is one row with no header row over it: the action, which opens the
- * event peek, over the record it concerns (links to records or shows when removed), and who did it
- * and when at the row's end, with the full timestamp on hover. Rows stack below 640 px. URL-synced
- * filters (reads hidden by default), and filtered CSV/JSON export.
- */
+/** DESIGN.md pattern 17. The event peek keeps the full actor, record links and changed values. */
 export default function WorkspaceActivity({
   access,
   search = "",
@@ -570,48 +473,46 @@ export default function WorkspaceActivity({
     commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
 
-  // One line per event: the action, then the record it concerns, with who did it and when at the row's end.
   const columns: TableColumn<ActivityEvent>[] = [
     {
       key: "event",
       header: t("activity"),
-      width: proportional(5, { minWidth: 0 }),
-      renderCell: (event) => (
-        <InlineRow>
-          <ActivityActionLink
-            event={event}
-            href={activityHref({ ...parsed, peekId: event.id })}
-            isSelected={parsed.peekId === event.id}
-            onOpenPeek={() => openPeek(event.id)}
-          />
-          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={null} />
-        </InlineRow>
-      ),
-    },
-    {
-      key: "actor",
-      header: t("activityWhoWhen"),
-      width: proportional(2, { minWidth: 0 }),
-      align: "end",
-      renderCell: (event) => <ActivityWhoAndWhen event={event} renderPerson={renderPerson} atRowEnd />,
-    },
-  ];
-
-  const narrowColumns: TableColumn<ActivityEvent>[] = [
-    {
-      key: "event",
-      header: t("activity"),
-      width: proportional(1),
-      renderCell: (event) => (
-        <NarrowActivityRow
-          event={event}
-          peekHref={activityHref({ ...parsed, peekId: event.id })}
-          isSelected={parsed.peekId === event.id}
-          onOpenPeek={() => openPeek(event.id)}
-          renderPerson={renderPerson}
-          selfMemberId={access.memberId}
-        />
-      ),
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (event) => {
+        const actor = eventActor(event);
+        const action = actionLabel(event);
+        const records = narrow ? [] : namedTargets(event).filter((target) => target.link);
+        return (
+          <ActivityLine
+            actor={isSystemActor(actor)
+              ? <Text type="supporting" color="secondary">{t("system")}</Text>
+              : typeof actor === "string"
+                ? people(actor)
+                : <Person person={actor} inline size="supporting" nameContent={actor.id === access.memberId ? t("you") : undefined} />}
+            time={<DateText value={event.recordedAt} relative showsRecordedValue />}
+          >
+            <Tooltip content={action}>
+              <Link
+                href={activityHref({ ...parsed, peekId: event.id })}
+                color="inherit"
+                aria-current={parsed.peekId === event.id ? "true" : undefined}
+                onClick={(ev) => {
+                  if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+                  ev.preventDefault();
+                  openPeek(event.id);
+                }}
+              >
+                {action}
+              </Link>
+            </Tooltip>
+            {records.map(({ label, link, value }) => link && (
+              <Tooltip key={link.href} content={value}>
+                <TextLink href={link.href} aria-label={`${label}: ${value}`}><bdi>{value}</bdi></TextLink>
+              </Tooltip>
+            ))}
+          </ActivityLine>
+        );
+      },
     },
   ];
 
@@ -773,7 +674,6 @@ export default function WorkspaceActivity({
                       data={group.events}
                       idKey="id"
                       columns={columns}
-                      narrowColumns={narrowColumns}
                       isOneColumnList
                       verticalAlign="top"
                       pagination={index === dayGroups.length - 1 ? pagination : undefined}

@@ -1,0 +1,30 @@
+.oc-activity-line,
+.oc-activity-line .oc-activity-event {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.oc-activity-actor {
+  max-inline-size: 30%;
+  min-inline-size: 0;
+}
+
+.oc-activity-actor .oc-person-text,
+.oc-activity-event a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+
+.oc-activity-event a:first-child {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+
+.oc-activity-line > :last-child {
+  flex: none;
+}
