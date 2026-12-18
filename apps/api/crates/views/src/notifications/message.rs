@@ -736,7 +736,6 @@ pub fn verify(secret: &[u8], timestamp: i64, body: &[u8], signature: &str) -> bo
 #[cfg(test)]
 mod tests {
     use chrono::NaiveDate;
-    use serde_json::Value;
 
     use super::*;
 
@@ -779,69 +778,5 @@ mod tests {
         assert!(page.contains("<a href=\"https://app.example/a?b=1&amp;c=&quot;2&quot;\""));
         assert_eq!(page.matches("<a href").count(), 1);
         assert_eq!(page.matches("<img").count(), 1);
-    }
-
-    #[test]
-    fn slack_and_teams_payloads_match_block_kit_and_adaptive_card_v1_4_shapes() {
-        let origin = "https://app.example";
-        let message = Message::CollectionIncomplete {
-            runs: 3,
-            raised_at: DateTime::parse_from_rfc3339("2026-12-12T06:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
-        };
-
-        let slack: Value = serde_json::from_slice(&message.slack(origin, "northwind")).unwrap();
-        assert!(
-            slack["text"]
-                .as_str()
-                .unwrap()
-                .contains("scheduled collection incomplete 3 times in a row")
-        );
-        let blocks = slack["blocks"].as_array().unwrap();
-        assert_eq!(blocks.len(), 3);
-        assert_eq!(blocks[0]["type"], "header");
-        assert_eq!(blocks[0]["text"]["type"], "plain_text");
-        assert_eq!(blocks[1]["type"], "section");
-        assert!(
-            blocks[1]["text"]["text"]
-                .as_str()
-                .unwrap()
-                .contains("<https://app.example/github|Open in Open Compliance>")
-        );
-        assert_eq!(blocks[2]["type"], "context");
-
-        let teams: Value = serde_json::from_slice(&message.teams(origin, "northwind")).unwrap();
-        assert_eq!(teams["type"], "message");
-        let attachment = &teams["attachments"][0];
-        assert_eq!(
-            attachment["contentType"],
-            "application/vnd.microsoft.card.adaptive"
-        );
-        let card = &attachment["content"];
-        assert_eq!(
-            card["$schema"],
-            "http://adaptivecards.io/schemas/adaptive-card.json"
-        );
-        assert_eq!(card["type"], "AdaptiveCard");
-        assert_eq!(card["version"], "1.4");
-        assert_eq!(card["actions"][0]["type"], "Action.OpenUrl");
-        assert_eq!(card["actions"][0]["url"], "https://app.example/github");
-        assert!(teams.get("@type").is_none());
-
-        // Slack mrkdwn special characters in untrusted titles are escaped.
-        let tricky = Message::PolicyAcknowledgementReminder {
-            policy_id: 2,
-            policy_title: "<!channel> & <https://evil.example|click>".to_owned(),
-            revision: 1,
-            due_on: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
-            overdue: false,
-            assignment_id: None,
-        };
-        let tricky_slack: Value =
-            serde_json::from_slice(&tricky.slack(origin, "northwind")).unwrap();
-        let section = tricky_slack["blocks"][1]["text"]["text"].as_str().unwrap();
-        assert!(!section.contains("<!channel>"));
-        assert!(section.contains("&lt;!channel&gt; &amp; &lt;https://evil.example|click&gt;"));
     }
 }

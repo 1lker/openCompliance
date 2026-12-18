@@ -109,11 +109,6 @@ pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[cfg(test)]
-pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dyn Error>> {
-    run_with_pack(state, pending, None).await
-}
-
 pub(super) async fn run_with_pack(
     state: &AppState,
     pending: Pending,

@@ -42,6 +42,10 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("auth0", "Auth0"),
     ("tailscale", "Tailscale"),
     ("sentinelone", "SentinelOne"),
+    ("sentry", "Sentry"),
+    ("notion", "Notion"),
+    ("confluence", "Confluence"),
+    ("zendesk", "Zendesk"),
     ("azure_devops", "Azure DevOps"),
     ("bitbucket", "Bitbucket Cloud"),
     ("gitlab", "GitLab"),
@@ -89,6 +93,3 @@ fn items() -> String {
          WHERE latest.state IN ('degraded','revoked')"
     )
 }
-
-#[cfg(test)]
-mod tests {}

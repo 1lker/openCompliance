@@ -352,6 +352,89 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Sentry,
+        "Sentry",
+        "OPEN_COMPLIANCE_SENTRY_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_SENTRY_URL",
+                "Sentry address",
+                "Leave empty for sentry.io; a self-hosted Sentry such as https://sentry.example.com"
+            ),
+            text(
+                "OPEN_COMPLIANCE_SENTRY_ORGANIZATION",
+                "Organization slug",
+                "The name in the address of your Sentry pages"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
+                "Auth token",
+                "Of an internal integration with read access to members"
+            ),
+        ]
+    ),
+    connection!(
+        Notion,
+        "Notion",
+        "OPEN_COMPLIANCE_NOTION_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_NOTION_NAME",
+                "Notion workspace name",
+                "The name of the workspace the integration belongs to"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_NOTION_TOKEN_FILE",
+                "Integration token",
+                "Of an internal integration that may read user information with email addresses"
+            ),
+        ]
+    ),
+    connection!(
+        Confluence,
+        "Confluence",
+        "OPEN_COMPLIANCE_CONFLUENCE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_CONFLUENCE_SITE",
+                "Site",
+                "The first part of your atlassian.net address, such as example"
+            ),
+            text(
+                "OPEN_COMPLIANCE_CONFLUENCE_EMAIL",
+                "Account email",
+                "Of the Atlassian account the API token belongs to"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE",
+                "API token",
+                "Of an account that can view every space"
+            ),
+        ]
+    ),
+    connection!(
+        Zendesk,
+        "Zendesk",
+        "OPEN_COMPLIANCE_ZENDESK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
+                "Subdomain",
+                "The first part of your zendesk.com address, such as example"
+            ),
+            text(
+                "OPEN_COMPLIANCE_ZENDESK_EMAIL",
+                "Admin email",
+                "Of the admin the API token belongs to"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
+                "API token",
+                "From Admin Center, under Apps and integrations"
+            ),
+        ]
+    ),
+    connection!(
         Github,
         "GitHub",
         "OPEN_COMPLIANCE_GITHUB_WORKSPACE",

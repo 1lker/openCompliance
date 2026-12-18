@@ -729,6 +729,10 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openSentry": "Sentry sayfasını aç",
+    "openNotion": "Notion sayfasını aç",
+    "openConfluence": "Confluence sayfasını aç",
+    "openZendesk": "Zendesk sayfasını aç",
     "openSnyk": "Snyk sayfasını aç",
     "sophosCentral": "Sophos Central",
     "endpoints": "Uç noktalar",
@@ -744,9 +748,17 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "sentry": "Sentry",
+    "notion": "Notion",
+    "confluence": "Confluence",
+    "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Ana makineler ve disk şifreleme",
     "managementConsole": "Yönetim konsolu",
     "tailnet": "Tailnet",
+    "membersAndTwoFactor": "Üyeler ve iki adımlı doğrulama",
+    "membersAndEmailDomains": "Üyeler ve e-posta alan adları",
+    "spacesAndAnonymousAccess": "Alanlar ve anonim erişim",
+    "teamMembersAndTwoFactor": "Ekip üyeleri ve iki adımlı doğrulama",
     "hrRosterScreeningAndTrainingImports": "İK personel listesi, içe aktarılan tarama ve eğitim kayıtları",
     "openPeopleJoins": "Personel kayıtlarını eşleştirme sayfasını aç",
     "needsHRRosterAndImports": "İK personel listesi ve içe aktarılan kayıtlar gerekiyor",
@@ -1344,6 +1356,50 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+      },
+      "SENTRY_URL": {
+        "label": "Sentry adresi",
+        "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
+      },
+      "SENTRY_ORGANIZATION": {
+        "label": "Kuruluş kısa adı",
+        "hint": "Sentry sayfalarınızın adresindeki ad"
+      },
+      "SENTRY_AUTH_TOKEN_FILE": {
+        "label": "Kimlik doğrulama belirteci",
+        "hint": "Üyeleri okuma erişimi olan bir dahili entegrasyonun"
+      },
+      "NOTION_NAME": {
+        "label": "Notion çalışma alanı adı",
+        "hint": "Entegrasyonun ait olduğu çalışma alanının adı"
+      },
+      "NOTION_TOKEN_FILE": {
+        "label": "Entegrasyon belirteci",
+        "hint": "E-posta adresleriyle kullanıcı bilgilerini okuyabilen bir dahili entegrasyonun"
+      },
+      "CONFLUENCE_SITE": {
+        "label": "Site",
+        "hint": "atlassian.net adresinizin ilk kısmı, örneğin example"
+      },
+      "CONFLUENCE_EMAIL": {
+        "label": "Hesap e-postası",
+        "hint": "API belirtecinin ait olduğu Atlassian hesabının"
+      },
+      "CONFLUENCE_API_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Tüm alanları görebilen bir hesabın"
+      },
+      "ZENDESK_SUBDOMAIN": {
+        "label": "Alt alan adı",
+        "hint": "zendesk.com adresinizin ilk kısmı, örneğin example"
+      },
+      "ZENDESK_EMAIL": {
+        "label": "Yönetici e-postası",
+        "hint": "API belirtecinin ait olduğu yöneticinin"
+      },
+      "ZENDESK_API_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Yönetim Merkezi'nde, Uygulamalar ve entegrasyonlar altından"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",

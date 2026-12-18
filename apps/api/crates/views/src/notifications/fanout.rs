@@ -341,6 +341,3 @@ fn message_for(
         link_path,
     }
 }
-
-#[cfg(test)]
-mod tests {}

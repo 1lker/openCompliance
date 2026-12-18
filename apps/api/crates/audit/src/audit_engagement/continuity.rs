@@ -396,6 +396,3 @@ pub async fn read(
         checks,
     }))
 }
-
-#[cfg(test)]
-mod tests {}

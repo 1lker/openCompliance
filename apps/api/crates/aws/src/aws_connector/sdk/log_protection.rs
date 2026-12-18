@@ -293,6 +293,3 @@ pub(super) async fn probe_s3_bucket_acl(session: &Session, region: &str) -> Resu
         .map(drop)
         .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::BUCKET_ACL))
 }
-
-#[cfg(test)]
-mod tests {}

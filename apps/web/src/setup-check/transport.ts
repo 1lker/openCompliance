@@ -42,6 +42,10 @@ const probeIds = new Set<string>([
   "auth0_connection", "auth0_workspace",
   "tailscale_connection", "tailscale_workspace",
   "sentinelone_connection", "sentinelone_workspace",
+  "sentry_connection", "sentry_workspace",
+  "notion_connection", "notion_workspace",
+  "confluence_connection", "confluence_workspace",
+  "zendesk_connection", "zendesk_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

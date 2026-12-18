@@ -17390,6 +17390,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/confluence": {
+      "get": {
+        "tags": [
+          "confluence::routes"
+        ],
+        "operationId": "readConfluenceConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Confluence connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfluenceConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/confluence/runs": {
+      "post": {
+        "tags": [
+          "confluence::routes"
+        ],
+        "operationId": "runConfluenceCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfluenceOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfluenceConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Confluence site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (confluence_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/confluence/schedule": {
+      "post": {
+        "tags": [
+          "confluence::routes"
+        ],
+        "operationId": "scheduleConfluenceCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfluenceScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfluenceConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Confluence site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/crowdstrike-falcon": {
       "get": {
         "tags": [
@@ -22397,7 +22630,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0 or personio",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -22469,7 +22702,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0 or personio",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -22541,7 +22774,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0 or personio",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -22633,7 +22866,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0 or personio",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -22735,7 +22968,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0 or personio",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -25380,6 +25613,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/notion": {
+      "get": {
+        "tags": [
+          "notion::routes"
+        ],
+        "operationId": "readNotionConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Notion connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotionConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/notion/runs": {
+      "post": {
+        "tags": [
+          "notion::routes"
+        ],
+        "operationId": "runNotionCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotionOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotionConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Notion workspace is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (notion_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/notion/schedule": {
+      "post": {
+        "tags": [
+          "notion::routes"
+        ],
+        "operationId": "scheduleNotionCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotionScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotionConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Notion workspace is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/okta": {
       "get": {
         "tags": [
@@ -27702,6 +28168,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/sentry": {
+      "get": {
+        "tags": [
+          "sentry::routes"
+        ],
+        "operationId": "readSentryConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Sentry connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentryConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sentry/runs": {
+      "post": {
+        "tags": [
+          "sentry::routes"
+        ],
+        "operationId": "runSentryCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentryOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentryConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Sentry organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (sentry_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sentry/schedule": {
+      "post": {
+        "tags": [
+          "sentry::routes"
+        ],
+        "operationId": "scheduleSentryCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentryScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentryConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Sentry organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/server-setup": {
       "get": {
         "tags": [
@@ -29666,6 +30365,239 @@
           },
           "404": {
             "description": "No Vercel team is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/zendesk": {
+      "get": {
+        "tags": [
+          "zendesk::routes"
+        ],
+        "operationId": "readZendeskConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Zendesk connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZendeskConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/zendesk/runs": {
+      "post": {
+        "tags": [
+          "zendesk::routes"
+        ],
+        "operationId": "runZendeskCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZendeskOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZendeskConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Zendesk account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (zendesk_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/zendesk/schedule": {
+      "post": {
+        "tags": [
+          "zendesk::routes"
+        ],
+        "operationId": "scheduleZendeskCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZendeskScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZendeskConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Zendesk account is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -91813,6 +92745,87 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/areas": {
+      "put": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "setWorkspaceAreas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceAreas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The areas left out of the navigation saved. Their pages and records stay. Saving the list the workspace already has changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The list names an area that cannot be hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators choose the areas, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The areas could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/brand": {
       "get": {
         "tags": [
@@ -109362,6 +110375,392 @@
           }
         }
       },
+      "ConfluenceAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "passing",
+          "failing",
+          "undecided",
+          "spaces"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "failing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Always empty: the rule has no required parameter."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ConfluenceOutcome"
+          },
+          "passing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfluenceSpaceResult"
+            }
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfluenceConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Confluence site configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfluenceRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ConfluenceParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfluencePermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfluenceSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Confluence site the connection reads."
+          }
+        }
+      },
+      "ConfluenceOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfluenceOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "ConfluenceParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `confluence.no-anonymous-space-access`.",
+        "required": [
+          "excludedSpaces"
+        ],
+        "properties": {
+          "excludedSpaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfluencePermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run failed before Confluence answered."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfluenceRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/ConfluenceAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfluenceRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ConfluenceOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ConfluenceRunTrigger"
+          }
+        }
+      },
+      "ConfluenceRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Confluence.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "ConfluenceRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "ConfluenceSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "ConfluenceScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfluenceSpaceResult": {
+        "type": "object",
+        "description": "Per-space receipt record.",
+        "required": [
+          "spaceId",
+          "key",
+          "name",
+          "kind",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfluenceOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ConfluenceSpaceStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfluenceSpaceStanding": {
+        "type": "string",
+        "description": "What `confluence.no-anonymous-space-access` established for one space.",
+        "enum": [
+          "restricted",
+          "anonymous",
+          "not_read",
+          "excluded"
+        ]
+      },
       "ConnectionStatus": {
         "type": "object",
         "required": [
@@ -110064,7 +111463,11 @@
           "personio",
           "auth0",
           "tailscale",
-          "sentinelone"
+          "sentinelone",
+          "sentry",
+          "notion",
+          "confluence",
+          "zendesk"
         ]
       },
       "ConnectorResourceCheck": {
@@ -126218,6 +127621,7 @@
           "collection_unavailable",
           "comment_thread_resolved",
           "conflict",
+          "confluence_run_in_progress",
           "connector_connected",
           "connector_disconnected",
           "connector_export_unavailable",
@@ -126603,6 +128007,7 @@
           "notification_delivery_not_failed",
           "notification_destination_not_webhook",
           "notifications_not_configured",
+          "notion_run_in_progress",
           "oauth_client_unknown",
           "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
@@ -126763,6 +128168,7 @@
           "selection_unavailable",
           "self_approval_not_allowed",
           "self_rejection_not_allowed",
+          "sentry_run_in_progress",
           "session_binding_mismatch",
           "session_changed",
           "session_ended",
@@ -126840,7 +128246,8 @@
           "vendor_tiering_unavailable",
           "vercel_run_in_progress",
           "vulnerability_already_open",
-          "vulnerability_not_open"
+          "vulnerability_not_open",
+          "zendesk_run_in_progress"
         ]
       },
       "EvidenceAcceptance": {
@@ -155415,6 +156822,386 @@
           }
         }
       },
+      "NotionAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "passing",
+          "failing",
+          "undecided",
+          "members"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "failing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionMemberResult"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/NotionOutcome"
+          },
+          "passing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotionConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Notion workspace configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotionRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/NotionParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotionSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Notion workspace the connection reads."
+          }
+        }
+      },
+      "NotionMemberResult": {
+        "type": "object",
+        "description": "Per-member receipt record.",
+        "required": [
+          "memberId",
+          "name",
+          "email",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotionOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/NotionMemberStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotionMemberStanding": {
+        "type": "string",
+        "description": "What `notion.members-allowed-domains` established for one user.",
+        "enum": [
+          "allowed_domain",
+          "other_domain",
+          "no_email",
+          "not_decided",
+          "bot"
+        ]
+      },
+      "NotionOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotionOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "NotionParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `notion.members-allowed-domains`.",
+        "required": [
+          "allowedEmailDomains"
+        ],
+        "properties": {
+          "allowedEmailDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty until an operator sets the allowed domains."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotionPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run failed before Notion answered."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "NotionRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/NotionAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotionRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/NotionOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/NotionRunTrigger"
+          }
+        }
+      },
+      "NotionRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Notion.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "NotionRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "NotionSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "NotionScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Observation": {
         "type": "object",
         "required": [
@@ -166230,6 +168017,14 @@
           "tailscale_workspace",
           "sentinelone_connection",
           "sentinelone_workspace",
+          "sentry_connection",
+          "sentry_workspace",
+          "notion_connection",
+          "notion_workspace",
+          "confluence_connection",
+          "confluence_workspace",
+          "zendesk_connection",
+          "zendesk_workspace",
           "azure_devops_connection",
           "azure_devops_workspace",
           "bitbucket_connection",
@@ -184441,6 +186236,400 @@
         },
         "additionalProperties": false
       },
+      "SentryAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "passing",
+          "failing",
+          "undecided",
+          "members"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "failing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentryMemberResult"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Always empty: the rule has no required parameter."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SentryOutcome"
+          },
+          "passing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SentryConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Sentry organization configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentryRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SentryParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentryPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentrySchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Sentry organization the connection reads."
+          }
+        }
+      },
+      "SentryMemberResult": {
+        "type": "object",
+        "description": "Per-member receipt record.",
+        "required": [
+          "memberId",
+          "name",
+          "email",
+          "role",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentryOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SentryMemberStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SentryMemberStanding": {
+        "type": "string",
+        "description": "What `sentry.members-two-factor` established for one member.",
+        "enum": [
+          "two_factor",
+          "sso",
+          "sso_unconfirmed",
+          "no_two_factor",
+          "not_reported",
+          "invited",
+          "excluded"
+        ]
+      },
+      "SentryOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SentryOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "SentryParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `sentry.members-two-factor`.",
+        "required": [
+          "excludedMembers",
+          "ssoEnforcesMfa"
+        ],
+        "properties": {
+          "excludedMembers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ssoEnforcesMfa": {
+            "type": "boolean",
+            "description": "The operator confirmed that the identity provider behind Sentry SSO enforces MFA."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SentryPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run failed before Sentry answered."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "SentryRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/SentryAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentryRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SentryOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SentryRunTrigger"
+          }
+        }
+      },
+      "SentryRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Sentry.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "SentryRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "SentrySchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "SentryScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ServiceCredential": {
         "type": "object",
         "required": [
@@ -201697,14 +203886,40 @@
           "needs_update"
         ]
       },
+      "WorkspaceAreas": {
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas to leave out of the navigation; an empty list shows every area."
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkspaceBrand": {
         "type": "object",
+        "required": [
+          "hiddenAreas"
+        ],
         "properties": {
           "brandAccent": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "hiddenAreas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas this workspace does not use. They are left out of the navigation only: their\npages still open by address and their records are kept."
           },
           "logo": {
             "oneOf": [
@@ -202273,6 +204488,393 @@
             "$ref": "#/components/schemas/IsmsRegisterStatus"
           },
           "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZendeskAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "passing",
+          "failing",
+          "undecided",
+          "members"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "failing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZendeskMemberResult"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Always empty: the rule has no required parameter."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ZendeskOutcome"
+          },
+          "passing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZendeskConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Zendesk account configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ZendeskRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ZendeskParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZendeskPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ZendeskSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Zendesk account the connection reads."
+          }
+        }
+      },
+      "ZendeskMemberResult": {
+        "type": "object",
+        "description": "Per-member receipt record.",
+        "required": [
+          "memberId",
+          "name",
+          "email",
+          "role",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ZendeskOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ZendeskMemberStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZendeskMemberStanding": {
+        "type": "string",
+        "description": "What `zendesk.team-members-two-factor` established for one team member.",
+        "enum": [
+          "two_factor",
+          "no_two_factor",
+          "not_reported",
+          "suspended",
+          "excluded"
+        ]
+      },
+      "ZendeskOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZendeskOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "ZendeskParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `zendesk.team-members-two-factor`.",
+        "required": [
+          "excludedMembers"
+        ],
+        "properties": {
+          "excludedMembers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZendeskPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run failed before Zendesk answered."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "ZendeskRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/ZendeskAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ZendeskRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ZendeskOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ZendeskRunTrigger"
+          }
+        }
+      },
+      "ZendeskRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Zendesk.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "ZendeskRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "ZendeskSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "ZendeskScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
             "type": "string"
           },
           "workspaceId": {

@@ -432,6 +432,3 @@ pub async fn check_domain(
         settings,
     }))
 }
-
-#[cfg(test)]
-mod tests {}

@@ -600,6 +600,3 @@ pub(super) async fn probe_cloudwatch_metric_alarms(
         .map_err(|err| err.classify())?;
     parse_describe_alarms_xml(&xml).map(drop)
 }
-
-#[cfg(test)]
-mod tests {}

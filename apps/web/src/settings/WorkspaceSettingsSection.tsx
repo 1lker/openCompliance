@@ -21,6 +21,7 @@ import { useActionToast } from "../ui/feedback";
 import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
 import RolesSection from "./RolesSection";
+import { WorkspaceAreas } from "./WorkspaceAreasRow";
 import { WorkspaceBrandRow } from "./WorkspaceBrandRow";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
@@ -178,6 +179,9 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
         </SettingRows>
         {guideRow}
       </ContentStack>
+      {showsBrand && meets(access, "workspace_administration:workspace") && brand && (
+        <WorkspaceAreas access={access} brand={brand} />
+      )}
       <AiDraftingSettings access={access} />
       {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (
         <MessageTemplateRegister access={access} />

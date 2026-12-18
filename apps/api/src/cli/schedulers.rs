@@ -21,6 +21,7 @@ use crate::{
     rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central,
     supabase, tailscale, tenable_vm, test_owners, vercel,
 };
+use crate::{confluence, notion, sentry, zendesk};
 
 pub(super) struct StartupExtensions {
     pub(super) prowler: Option<control_register::prowler::ImportScope>,
@@ -311,6 +312,22 @@ pub(super) async fn start_and_layer(
     let sentinelone_schedule = sentinelone
         .clone()
         .map(|config| tokio::spawn(sentinelone::schedule(state.pool.clone(), config)));
+    let sentry = enabled_or_off("Sentry", sentry::Config::load(&state.access, oidc));
+    let sentry_schedule = sentry
+        .clone()
+        .map(|config| tokio::spawn(sentry::schedule(state.pool.clone(), config)));
+    let notion = enabled_or_off("Notion", notion::Config::load(&state.access, oidc));
+    let notion_schedule = notion
+        .clone()
+        .map(|config| tokio::spawn(notion::schedule(state.pool.clone(), config)));
+    let confluence = enabled_or_off("Confluence", confluence::Config::load(&state.access, oidc));
+    let confluence_schedule = confluence
+        .clone()
+        .map(|config| tokio::spawn(confluence::schedule(state.pool.clone(), config)));
+    let zendesk = enabled_or_off("Zendesk", zendesk::Config::load(&state.access, oidc));
+    let zendesk_schedule = zendesk
+        .clone()
+        .map(|config| tokio::spawn(zendesk::schedule(state.pool.clone(), config)));
     let azure_devops = azure_devops::Config::load(&state.access, oidc);
     let azure_devops_refused = azure_devops.is_err();
     let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
@@ -581,6 +598,18 @@ pub(super) async fn start_and_layer(
     if let Some(config) = sentinelone {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = sentry {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = notion {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = confluence {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = zendesk {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = azure_devops {
         router = router.layer(Extension(config));
     }
@@ -679,6 +708,10 @@ pub(super) async fn start_and_layer(
         auth0_schedule,
         tailscale_schedule,
         sentinelone_schedule,
+        sentry_schedule,
+        notion_schedule,
+        confluence_schedule,
+        zendesk_schedule,
         azure_devops_schedule,
         bitbucket_schedule,
         gitlab_schedule,

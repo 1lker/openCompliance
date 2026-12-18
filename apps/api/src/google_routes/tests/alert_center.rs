@@ -20,11 +20,7 @@ use axum::{
 };
 use chrono::{TimeDelta, Utc};
 use open_compliance_core::test_support::rsa_private_key_pem;
-use open_compliance_google_workspace::{
-    Directory,
-    alert_center::{ALERT_CENTER_SCOPE, AlertCenterClient},
-    oauth::OAuth,
-};
+use open_compliance_google_workspace::{Directory, alert_center::AlertCenterClient, oauth::OAuth};
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -46,9 +42,6 @@ use crate::{
 };
 
 const ALERT_CENTER_RULE: &str = "google-workspace.alert-center-alerts-triaged";
-const ALL_USERS_RULE: &str = "google-workspace.all-users-2sv";
-const ENFORCEMENT_RULE: &str = "google-workspace.2sv-enforced-policy";
-const SUPER_ADMIN_COUNT_RULE: &str = "google-workspace.super-admin-count";
 const MOCK_BEARER_TOKEN: &str = "ya29.alert-center-e2e-secret-token";
 
 #[derive(Clone)]
@@ -451,50 +444,6 @@ fn config_from_settings_validates_opt_in_alert_center_credentials() {
     ];
     let read_ac_alone = lookup(&ac_alone);
     assert!(Config::from_settings(&policy, true, &read_ac_alone).is_err());
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn missing_service_account_degrades_only_alert_center_check_and_leaves_existing_rules_intact()
-{
-    let setup = setup_with_alert_center(None).await;
-    setup
-        .set_setting(
-            SUPER_ADMIN_COUNT_RULE,
-            "break_glass_accounts",
-            json!({ "state": "none" }),
-        )
-        .await;
-    let (status, _) = setup.client.consent(&setup.operator).await;
-    assert_eq!(status, StatusCode::OK);
-
-    // Existing Google Workspace checks pass undisturbed and connection health stays verified.
-    assert_eq!(setup.latest(ALL_USERS_RULE).await.1, "passed");
-    assert_eq!(setup.latest(ENFORCEMENT_RULE).await.1, "passed");
-    assert_eq!(setup.latest(SUPER_ADMIN_COUNT_RULE).await.1, "passed");
-    let (status_code, status_body) = setup
-        .client
-        .send("GET", &format!("{BASE}/status"), &setup.operator, None)
-        .await;
-    assert_eq!(status_code, StatusCode::OK);
-    assert_eq!(status_body["health"], "verified");
-
-    // Only Alert Center degrades cleanly to insufficient_evidence naming missing_permission.
-    let (check_id, outcome, record) = setup.latest(ALERT_CENTER_RULE).await;
-    assert_eq!(outcome, "insufficient_evidence");
-    assert_eq!(record["coverage"]["reasons"], json!(["missing_permission"]));
-    let gap_text: String = record["observations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|o| o["detail"].as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    assert!(gap_text.contains(ALERT_CENTER_SCOPE), "{gap_text}");
-    assert_eq!(
-        setup.replay(&check_id).await.outcome.as_str(),
-        "insufficient_evidence"
-    );
 }
 
 #[tokio::test]

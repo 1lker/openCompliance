@@ -133,6 +133,3 @@ pub(crate) fn select_suggested_exclusion(
         starter_control_title,
     })
 }
-
-#[cfg(test)]
-mod tests {}

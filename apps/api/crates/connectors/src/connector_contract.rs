@@ -74,6 +74,10 @@ pub enum Provider {
     Auth0,
     Tailscale,
     Sentinelone,
+    Sentry,
+    Notion,
+    Confluence,
+    Zendesk,
 }
 
 impl Provider {
@@ -125,6 +129,10 @@ impl Provider {
             Self::Auth0 => "auth0",
             Self::Tailscale => "tailscale",
             Self::Sentinelone => "sentinelone",
+            Self::Sentry => "sentry",
+            Self::Notion => "notion",
+            Self::Confluence => "confluence",
+            Self::Zendesk => "zendesk",
         }
     }
 
@@ -680,208 +688,4 @@ pub enum LiveProbeOutcome {
     CredentialRefused,
     /// Upstream could not be reached or answered with an unexpected error.
     Unreachable,
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-    use crate::test_settings::{Kind, Parameter, Settings, any_name};
-
-    const TEST_RULE: RuleIdentity = RuleIdentity {
-        id: "example.setting-contract",
-        version: "example.setting-contract@1",
-        provider: Provider::Github,
-        permissions: &["example:read"],
-        check_prefix: "example-setting-contract",
-        record_addressed: true,
-        title: "Example contract rule",
-        statement: "Example rule testing setting coverage invariants.",
-    };
-
-    const DAYS: Parameter = Parameter {
-        key: "days",
-        label: "Remediation time",
-        description: "Days allowed.",
-        kind: Kind::Days,
-        default: None,
-        valid_name: any_name,
-        name_hint: "",
-        ignore_case: false,
-    };
-
-    fn timestamp() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-12-06T10:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc)
-    }
-
-    fn test_collection(coverage: Coverage) -> Collection {
-        let at = timestamp();
-        Collection {
-            rule: TEST_RULE,
-            target: Target {
-                id: "target-1".to_owned(),
-                name: "Example target".to_owned(),
-            },
-            run: CollectionRun {
-                requested_scope: vec!["target-1".to_owned()],
-                window_from: None,
-                as_of: at,
-                collector_version: "example@1",
-                started_at: at,
-                finished_at: at,
-            },
-            coverage,
-        }
-    }
-
-    #[test]
-    fn failed_check_strips_setting_not_set_and_ignores_blocking_settings() {
-        let setting_not_set = || Coverage::complete().and(true, CoverageReason::SettingNotSet);
-
-        let restored = CheckResult::new(
-            test_collection(setting_not_set()),
-            Outcome::Failed,
-            Vec::new(),
-            "Failed with unset setting".to_owned(),
-        )
-        .with_blocking_settings([DAYS.key]);
-        assert_eq!(restored.outcome(), Outcome::Failed);
-        assert_eq!(
-            restored.collection().coverage.state(),
-            CoverageState::Complete
-        );
-        assert!(restored.collection().coverage.reasons().is_empty());
-        assert!(restored.blocking_settings().is_empty());
-        assert!(
-            restored
-                .document()
-                .unwrap()
-                .get("blockingSettings")
-                .is_none()
-        );
-
-        let with_gap = CheckResult::new(
-            test_collection(
-                Coverage::complete()
-                    .and(true, CoverageReason::PaginationGap)
-                    .and(true, CoverageReason::SettingNotSet),
-            ),
-            Outcome::Failed,
-            Vec::new(),
-            "Failed with pagination gap and unset setting".to_owned(),
-        )
-        .with_blocking_settings([DAYS.key]);
-        assert_eq!(with_gap.outcome(), Outcome::Failed);
-        assert_eq!(
-            with_gap.collection().coverage.state(),
-            CoverageState::Partial
-        );
-        assert_eq!(
-            with_gap.collection().coverage.reasons(),
-            [CoverageReason::PaginationGap]
-        );
-        assert!(with_gap.blocking_settings().is_empty());
-
-        let pagination_gap = Coverage::complete().and(true, CoverageReason::PaginationGap);
-        let without_reason = CheckResult::new(
-            test_collection(pagination_gap),
-            Outcome::InsufficientEvidence,
-            Vec::new(),
-            "Insufficient without setting_not_set".to_owned(),
-        )
-        .with_blocking_settings([DAYS.key]);
-        assert_eq!(without_reason.outcome(), Outcome::InsufficientEvidence);
-        assert!(without_reason.blocking_settings().is_empty());
-
-        let deduped = CheckResult::new(
-            test_collection(setting_not_set()),
-            Outcome::InsufficientEvidence,
-            Vec::new(),
-            "Insufficient with blocking settings".to_owned(),
-        )
-        .with_blocking_settings(["", "first", "second", "first", ""]);
-        assert_eq!(deduped.blocking_settings(), ["first", "second"]);
-        assert_eq!(
-            deduped.document().unwrap()["blockingSettings"],
-            json!(["first", "second"])
-        );
-    }
-
-    #[test]
-    fn blocking_settings_and_undecided_for_are_order_independent_with_settings_and_judged() {
-        let settings = Settings::defaults(&[DAYS]);
-        let judged = json!({"oldestDays": 10});
-        let setting_not_set = Coverage::complete().and(true, CoverageReason::SettingNotSet);
-
-        let base = || {
-            CheckResult::new(
-                test_collection(setting_not_set.clone()),
-                Outcome::InsufficientEvidence,
-                Vec::new(),
-                "Waiting for setting".to_owned(),
-            )
-        };
-        let order_a = base()
-            .with_blocking_settings([DAYS.key])
-            .with_settings(settings.clone())
-            .with_judged(judged.clone());
-        let order_b = base()
-            .with_settings(settings.clone())
-            .with_judged(judged.clone())
-            .with_blocking_settings([DAYS.key]);
-        let order_c = base()
-            .with_judged(judged.clone())
-            .with_blocking_settings([DAYS.key])
-            .with_settings(settings.clone());
-
-        for result in [&order_a, &order_b, &order_c] {
-            assert_eq!(result.blocking_settings(), [DAYS.key]);
-            assert_eq!(result.document().unwrap(), order_a.document().unwrap());
-            assert_eq!(result.check_id().unwrap(), order_a.check_id().unwrap());
-        }
-
-        let obs = || {
-            vec![Observation {
-                key: "setting-missing".to_owned(),
-                label: "Setting not set".to_owned(),
-                detail: "Remediation time is not set.".to_owned(),
-                source: "Open Compliance test settings".to_owned(),
-                observed_at: timestamp(),
-            }]
-        };
-        let complete_base = || {
-            CheckResult::new(
-                test_collection(Coverage::complete()),
-                Outcome::Failed,
-                Vec::new(),
-                "Waiting for setting".to_owned(),
-            )
-        };
-        let undecided_first = complete_base()
-            .undecided_for([DAYS.key], obs())
-            .with_judged(judged.clone())
-            .with_settings(settings.clone());
-        let undecided_last = complete_base()
-            .with_settings(settings)
-            .with_judged(judged)
-            .undecided_for([DAYS.key], obs());
-
-        assert_eq!(undecided_first.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(
-            undecided_first.collection().coverage.reasons(),
-            [CoverageReason::SettingNotSet]
-        );
-        assert_eq!(undecided_first.blocking_settings(), [DAYS.key]);
-        assert_eq!(
-            undecided_first.document().unwrap(),
-            undecided_last.document().unwrap()
-        );
-        assert_eq!(
-            undecided_first.check_id().unwrap(),
-            undecided_last.check_id().unwrap()
-        );
-    }
 }

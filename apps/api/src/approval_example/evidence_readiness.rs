@@ -29,10 +29,6 @@ struct Evidence {
     items: &'static [&'static str],
 }
 
-/// How many documents the evidence adds.
-#[cfg(test)]
-pub(super) const DOCUMENTS: usize = EVIDENCE.len() + DISCLOSURES.len();
-
 const EVIDENCE: [Evidence; 12] = [
     Evidence {
         key: "org-chart",

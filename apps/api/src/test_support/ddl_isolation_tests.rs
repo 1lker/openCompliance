@@ -31,11 +31,7 @@ const EXCLUSIVE_PER_RUN_DATABASES: &[&str] = &[
 
 const KNOWN_SCANNED_FILES: &[&str] = &[
     "src/evidence_documents/tests.rs",
-    "src/external_findings/report_files/tests.rs",
-    "src/control_register/tests/activity.rs",
     "src/error_contract_tests/harness.rs",
-    "src/error_contract_tests/input_constraints.rs",
-    "src/error_contract_tests/internal_errors.rs",
     "src/error_contract_tests/token_and_connectors.rs",
     "src/github_routes/tests/writer_policy_lock.rs",
     "src/test_support.rs",
@@ -46,7 +42,6 @@ const KNOWN_SCANNED_FILES: &[&str] = &[
     "crates/core/src/oidc_store.rs",
     "crates/aws/src/aws_connector/tests.rs",
     "crates/github/src/github_store.rs",
-    "crates/views/src/workspace_activity/labels.rs",
     "tests/cli/check_deployment.rs",
     "tests/cli/recovery_script_fixes.rs",
 ];

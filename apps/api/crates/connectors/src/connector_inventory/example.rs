@@ -20,7 +20,7 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 46] = [
+pub const PROVIDERS: [Provider; 50] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -67,6 +67,10 @@ pub const PROVIDERS: [Provider; 46] = [
     Provider::Auth0,
     Provider::Tailscale,
     Provider::Sentinelone,
+    Provider::Sentry,
+    Provider::Notion,
+    Provider::Confluence,
+    Provider::Zendesk,
 ];
 
 /// Whether the inventory reports on the provider. Slack, email domains and people joins report on
@@ -128,6 +132,10 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Tailscale => &["example.com"],
         Provider::Auth0 => &["example.eu.auth0.com"],
         Provider::Personio => &["Open Compliance"],
+        Provider::Sentry => &["sentry.io/open-compliance"],
+        Provider::Notion => &["Open Compliance"],
+        Provider::Confluence => &["opencompliance.atlassian.net"],
+        Provider::Zendesk => &["opencompliance.zendesk.com"],
     };
     names.iter().map(|name| (*name).to_owned()).collect()
 }
@@ -182,6 +190,3 @@ pub async fn connector(
         .map(|at| at + Duration::hours(i64::from(INTERVAL_HOURS)));
     Ok(connector)
 }
-
-#[cfg(test)]
-mod tests {}

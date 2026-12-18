@@ -92,6 +92,10 @@ export const views = {
   auth0: { get label() { return t("nav.auth0"); }, href: workspaceHref("auth0") },
   tailscale: { get label() { return t("nav.tailscale"); }, href: workspaceHref("tailscale") },
   sentinelone: { get label() { return t("nav.sentinelone"); }, href: workspaceHref("sentinelone") },
+  sentry: { get label() { return t("nav.sentry"); }, href: workspaceHref("sentry") },
+  notion: { get label() { return t("nav.notion"); }, href: workspaceHref("notion") },
+  confluence: { get label() { return t("nav.confluence"); }, href: workspaceHref("confluence") },
+  zendesk: { get label() { return t("nav.zendesk"); }, href: workspaceHref("zendesk") },
   "sophos-central": { get label() { return t("nav.sophosCentral"); }, href: workspaceHref("sophos-central") },
   snowflake: { get label() { return t("nav.snowflake"); }, href: workspaceHref("snowflake") },
   "tenable-vm": { get label() { return t("nav.tenableVm"); }, href: workspaceHref("tenable-vm") },
@@ -210,6 +214,10 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "auth0",
     "tailscale",
     "sentinelone",
+    "sentry",
+    "notion",
+    "confluence",
+    "zendesk",
     "sophos-central",
     "snowflake",
     "tenable-vm",
@@ -334,6 +342,13 @@ export const workflowNavGroups = [
   items: readonly ViewKey[];
 }[];
 
+/**
+ * The optional areas a workspace may switch off (Settings, Workspace, "Optional areas"), in the rail's order; the
+ * server keeps the same list (`HIDEABLE_AREAS`). Every other area is part of every program and always stays. An area
+ * switched off only leaves the rail: its pages still open by address, and its records stay.
+ */
+export const HIDEABLE_AREAS = ["vulnerabilities", "governance", "privacy", "trust-center"] as const satisfies readonly ViewKey[];
+
 /** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
@@ -422,6 +437,10 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   auth0: "connectors",
   tailscale: "connectors",
   sentinelone: "connectors",
+  sentry: "connectors",
+  notion: "connectors",
+  confluence: "connectors",
+  zendesk: "connectors",
   "sophos-central": "connectors",
   snowflake: "connectors",
   "tenable-vm": "connectors",
@@ -495,6 +514,8 @@ export type ResolveWorkflowNavOptions = {
   privacyActive?: boolean;
   /** True when the workspace has at least one data subject request or processing activity. */
   hasPrivacyRecords?: boolean;
+  /** The areas the workspace chose not to use; the one being viewed stays in the rail. */
+  hiddenAreas?: readonly string[];
 };
 
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
@@ -536,6 +557,7 @@ export function resolveWorkflowNavGroups(
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
+        if (selectedKey !== itemKey && options?.hiddenAreas?.includes(itemKey)) continue;
         let href: string = views[itemKey].href;
         if (itemKey === "privacy") {
           if (!showPrivacy) continue;

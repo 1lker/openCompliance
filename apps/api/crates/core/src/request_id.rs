@@ -98,6 +98,3 @@ pub async fn middleware(mut request: Request, next: Next) -> Response {
     }
     response
 }
-
-#[cfg(test)]
-mod tests {}

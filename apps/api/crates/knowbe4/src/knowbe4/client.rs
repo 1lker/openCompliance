@@ -1143,6 +1143,3 @@ impl KnowBe4 {
         .await
     }
 }
-
-#[cfg(test)]
-mod tests {}

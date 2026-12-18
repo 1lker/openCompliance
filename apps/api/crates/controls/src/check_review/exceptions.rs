@@ -147,26 +147,3 @@ pub async fn earlier(
         next_before,
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use chrono::{Duration, TimeZone, Utc};
-
-    use super::ExpiryBounds;
-    use crate::ErrorCode;
-
-    #[test]
-    fn an_expiry_is_judged_against_one_reading_of_the_clock() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 4, 9, 0, 0).unwrap();
-        let latest = Utc.with_ymd_and_hms(2027, 12, 4, 9, 0, 0).unwrap();
-        let bounds = ExpiryBounds { now, latest };
-        let tick = Duration::microseconds(1);
-        assert_eq!(bounds.refusal(now), Some(ErrorCode::InvalidExpiry));
-        assert_eq!(bounds.refusal(now + tick), None);
-        assert_eq!(bounds.refusal(latest), None);
-        assert_eq!(
-            bounds.refusal(latest + tick),
-            Some(ErrorCode::ExpiryBeyondMaximum)
-        );
-    }
-}

@@ -100,6 +100,10 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::Auth0 => "Auth0",
         Provider::Tailscale => "Tailscale",
         Provider::Sentinelone => "SentinelOne",
+        Provider::Sentry => "Sentry",
+        Provider::Notion => "Notion",
+        Provider::Confluence => "Confluence",
+        Provider::Zendesk => "Zendesk",
     }
 }
 
@@ -152,6 +156,10 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::Auth0 => "/connectors",
         Provider::Tailscale => "/connectors",
         Provider::Sentinelone => "/connectors",
+        Provider::Sentry => "/connectors",
+        Provider::Notion => "/connectors",
+        Provider::Confluence => "/connectors",
+        Provider::Zendesk => "/connectors",
     }
 }
 

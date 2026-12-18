@@ -830,6 +830,3 @@ pub(super) async fn probe(
         ResourceProbe::PublicSharingSetting => document_public_sharing(&config).await.map(drop),
     }
 }
-
-#[cfg(test)]
-mod tests {}

@@ -492,6 +492,3 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
     );
     settled(failed, !unread.is_empty(), evidence)
 }
-
-#[cfg(test)]
-mod tests {}

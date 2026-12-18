@@ -43,6 +43,7 @@ mod check_drafts;
 mod check_review;
 mod checks;
 mod cloudflare;
+mod confluence;
 mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
@@ -91,6 +92,7 @@ mod mongodb_atlas_connector;
 mod my_work;
 mod netlify;
 mod notifications;
+mod notion;
 mod offboarding;
 mod oidc_store;
 mod okta_connector;
@@ -109,6 +111,7 @@ mod render_connector;
 mod rippling;
 mod security_questionnaires;
 mod sentinelone;
+mod sentry;
 mod setup_checklist;
 mod signin_throttle;
 mod slack_connector;
@@ -128,12 +131,11 @@ mod vulnerabilities;
 mod workspace_activity;
 mod workspace_brand;
 mod workspace_name;
+mod zendesk;
 
 pub(crate) use crates::*;
 
 pub use cli::run;
-#[cfg(test)]
-pub(crate) use cli::{AccessCommand, access_command};
 #[cfg(test)]
 pub(crate) use openapi::{Api, contract};
 pub use route_guard_app::app;

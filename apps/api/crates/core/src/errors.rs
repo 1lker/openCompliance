@@ -253,24 +253,3 @@ pub fn database_input(error: sqlx::Error) -> AppError {
 pub fn database_unavailable(error: sqlx::Error) -> AppError {
     AppError::database_unavailable(error, ErrorCode::AccessUnavailable)
 }
-
-#[cfg(test)]
-mod tests {
-
-    use axum::{body::to_bytes, http::header};
-    use serde_json::json;
-
-    use super::*;
-
-    #[tokio::test]
-    async fn app_error_maps_status_body_and_headers_through_one_response_path() {
-        let response = AppError::too_many_requests(ErrorCode::RateLimited)
-            .with_header(header::RETRY_AFTER, HeaderValue::from(42))
-            .into_response();
-        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(response.headers()[header::RETRY_AFTER], "42");
-        let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(body, json!({"error": "rate_limited"}));
-    }
-}

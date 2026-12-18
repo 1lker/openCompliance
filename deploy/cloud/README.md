@@ -318,9 +318,9 @@ deployment and a second run. `deploy/cloud/test/upgrade-e2e.sh` updates a server
 releases with the example program's data, the way `opencompliance update` does, then rebuilds it from
 its last backup on a new server with `opencompliance restore`; the [Upgrade and restore](../../.github/workflows/upgrade-restore.yml)
 workflow runs it every week through the last two releases and `main`. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
-runs both, with `terraform validate` for every cloud and `cfn-lint`. While the repository is private,
-the hour-long `host-e2e` job runs only when the workflow is started by hand (Actions → Deploy checks →
-Run workflow), to save Actions minutes.
+runs both, with `terraform validate` for every cloud and `cfn-lint`. The hour-long `host-e2e` job
+runs on `main` after a merge that changes the deploy files, and when the workflow is started by hand
+(Actions → Deploy checks → Run workflow); no pull request waits for it.
 
 ## For maintainers
 

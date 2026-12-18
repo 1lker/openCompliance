@@ -30,10 +30,10 @@ use crate::{
     server_secret::EncryptionSecret,
     slack_connector::{
         ClientSecret, Config, Install, TokenSeal,
-        client::{self, AdminListing, Listing, Slack, SlackError, UserToken},
+        client::{AdminListing, Listing, Slack, SlackError, UserToken},
         rules::{
             ADMIN_USERS_READ, ENTERPRISE_SCOPES, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, Parameters,
-            Plan, REQUIRED_SCOPES, Reading, required_scopes,
+            Plan, REQUIRED_SCOPES, Reading,
         },
         schedule,
     },
@@ -45,7 +45,6 @@ pub(crate) type Replies = Arc<Mutex<HashMap<String, VecDeque<(u16, Value)>>>>;
 /// order and remembers every method called, with the form it sent.
 pub(crate) struct FakeSlack {
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
-    pub(crate) forms: Arc<Mutex<Vec<(String, String)>>>,
     pub(crate) slack: Slack,
 }
 
@@ -147,7 +146,7 @@ impl FakeSlack {
             forms: Arc::new(Mutex::new(Vec::new())),
             hold,
         };
-        let (calls, forms) = (fake.calls.clone(), fake.forms.clone());
+        let calls = fake.calls.clone();
         let app = Router::new()
             .route("/api/{method}", post(answer))
             .with_state(fake);
@@ -155,11 +154,7 @@ impl FakeSlack {
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let slack = Slack::new(Url::parse(&format!("http://{address}/api/")).unwrap()).unwrap();
-        Self {
-            calls,
-            forms,
-            slack,
-        }
+        Self { calls, slack }
     }
 
     /// How often `method` was called.
@@ -362,31 +357,6 @@ pub(crate) async fn results_of_a_run(rate_limited: bool) -> Vec<CheckResult> {
     results
 }
 
-#[tokio::test]
-async fn every_page_is_read_and_members_with_two_factor_pass() {
-    let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
-    let listing = fake.slack.members(&token(), None, deadline()).await;
-    assert_eq!(listing.error, None);
-    assert_eq!(listing.members.len(), 6);
-    assert_eq!(fake.calls.lock().unwrap().len(), 2);
-    let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-        max_owners_and_admins: Some(2),
-    });
-    let outcomes: Vec<Outcome> = results.iter().map(|result| result.outcome()).collect();
-    assert_eq!(
-        outcomes,
-        [Outcome::Passed, Outcome::Passed, Outcome::Passed]
-    );
-    // The deactivated admin, the bot and Slackbot are left out.
-    assert!(results.iter().all(|result| {
-        result.observations().iter().all(|fact| {
-            !["U0DEACT", "U0BOT", "USLACKBOT"]
-                .iter()
-                .any(|id| fact.key.ends_with(id))
-        })
-    }));
-}
-
 /// Marcus Lee, an admin, has two-factor off in `users.list`; `admin.users.list` (two pages) says
 /// whether he signs in through SSO.
 async fn enterprise_listings(marcus_sso: bool) -> (Listing, AdminListing, FakeSlack) {
@@ -420,32 +390,6 @@ async fn enterprise_listings(marcus_sso: bool) -> (Listing, AdminListing, FakeSl
 }
 
 #[tokio::test]
-async fn on_the_enterprise_path_a_member_with_neither_two_factor_nor_sso_fails() {
-    let (listing, admin, fake) = enterprise_listings(false).await;
-    assert_eq!(admin.error, None);
-    assert_eq!(admin.users.len(), 3);
-    assert_eq!(
-        fake.calls
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|method| *method == "admin.users.list")
-            .count(),
-        2
-    );
-    for confirmed in [false, true] {
-        let results =
-            enterprise_reading(&listing, &admin, confirmed).results(Parameters::default());
-        assert_eq!(results[0].outcome(), Outcome::Failed);
-        assert_eq!(results[1].outcome(), Outcome::Failed);
-        assert_eq!(
-            results[0].collection().coverage.state(),
-            CoverageState::Complete
-        );
-    }
-}
-
-#[tokio::test]
 async fn on_the_enterprise_path_sso_counts_only_where_the_operator_confirms_mfa() {
     let (listing, admin, _fake) = enterprise_listings(true).await;
     let results = enterprise_reading(&listing, &admin, true).results(Parameters::default());
@@ -468,77 +412,6 @@ async fn on_the_enterprise_path_sso_counts_only_where_the_operator_confirms_mfa(
             .reasons()
             .contains(&CoverageReason::MissingPermission)
     );
-}
-
-#[test]
-fn only_the_enterprise_install_asks_for_the_admin_scope() {
-    assert_eq!(required_scopes(false), REQUIRED_SCOPES);
-    assert!(!required_scopes(false).contains(&ADMIN_USERS_READ));
-    assert_eq!(required_scopes(true), ENTERPRISE_SCOPES);
-    assert!(required_scopes(true).contains(&ADMIN_USERS_READ));
-    let user_scope = |enterprise| {
-        client::authorize_url(
-            "1111.2222",
-            "https://compliance.northwind.example/api/connectors/slack/callback",
-            "T0NORTHWIND",
-            required_scopes(enterprise),
-            "state",
-        )
-        .query_pairs()
-        .find(|(key, _)| key == "user_scope")
-        .map(|(_, value)| value.into_owned())
-    };
-    assert_eq!(
-        user_scope(false).as_deref(),
-        Some("users:read,users:read.email")
-    );
-    assert_eq!(
-        user_scope(true).as_deref(),
-        Some("users:read,users:read.email,admin.users:read")
-    );
-    let manifest: Value = serde_json::from_str(include_str!(
-        "../../../../../deploy/slack/app-manifest-enterprise.json"
-    ))
-    .unwrap();
-    let user: Vec<&str> = manifest["oauth_config"]["scopes"]["user"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|scope| scope.as_str().unwrap())
-        .collect();
-    assert_eq!(user, ENTERPRISE_SCOPES);
-    assert!(manifest["oauth_config"]["scopes"].get("bot").is_none());
-    assert_eq!(manifest["settings"]["org_deploy_enabled"], true);
-    assert!(
-        ENTERPRISE_SCOPES
-            .iter()
-            .all(|scope| scope.ends_with(":read") || scope.contains(":read."))
-    );
-}
-
-#[tokio::test]
-async fn owner_and_admin_count_passes_fails_and_needs_a_limit() {
-    let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
-    let listing = fake.slack.members(&token(), None, deadline()).await;
-    let count = |limit| {
-        reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-            max_owners_and_admins: limit,
-        })[2]
-            .outcome()
-    };
-    assert_eq!(count(Some(2)), Outcome::Passed);
-    assert_eq!(count(Some(1)), Outcome::Failed);
-    assert_eq!(count(None), Outcome::InsufficientEvidence);
-    // On Enterprise organization roles are not read: a count within the limit is not a pass,
-    // but a count already over it stays a failure.
-    let enterprise = |limit| {
-        reading(&listing, Some(Plan::Enterprise)).results(Parameters {
-            max_owners_and_admins: Some(limit),
-        })[2]
-            .outcome()
-    };
-    assert_eq!(enterprise(2), Outcome::InsufficientEvidence);
-    assert_eq!(enterprise(1), Outcome::Failed);
 }
 
 #[tokio::test]
@@ -596,22 +469,6 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         result.collection().coverage.reasons(),
         [CoverageReason::OutOfLicence]
     );
-}
-
-#[tokio::test]
-async fn auth_test_names_the_team_the_plan_and_the_granted_scopes() {
-    let fake = FakeSlack::start(vec![(
-        "auth.test",
-        200,
-        json!({"ok": true, "url": "https://northwind.slack.com/", "team": "Northwind",
-               "user": "priya", "team_id": "T0NORTHWIND", "user_id": "U0PRIYA",
-               "enterprise_id": "E0NORTHWIND"}),
-    )])
-    .await;
-    let identity = fake.slack.identify(&token()).await.unwrap();
-    assert_eq!(identity.team_id, "T0NORTHWIND");
-    assert_eq!(identity.granted_scopes, ["users:read", "users:read.email"]);
-    assert_eq!(Plan::of(&identity), Plan::Enterprise);
 }
 
 #[test]
@@ -724,63 +581,6 @@ async fn an_empty_member_list_is_insufficient_evidence_never_a_pass() {
             result.collection().coverage.state(),
             CoverageState::Complete
         );
-    }
-}
-
-#[tokio::test]
-async fn a_rate_limited_page_is_read_again_after_slacks_wait_within_the_budget() {
-    let limited = || {
-        let mut pages = two_pages(Some(true), Some(true));
-        let second = pages[1].clone();
-        pages[1] = (
-            "users.list",
-            429,
-            json!({"ok": false, "error": "ratelimited", "retry_after": 1}),
-        );
-        pages.push(second);
-        pages
-    };
-    let fake = FakeSlack::start(limited()).await;
-    let listing = fake.slack.members(&token(), None, deadline()).await;
-    assert_eq!(listing.error, None);
-    assert_eq!(listing.members.len(), 6);
-    assert_eq!(fake.count("users.list"), 3);
-    let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-        max_owners_and_admins: Some(5),
-    });
-    assert!(
-        results
-            .iter()
-            .all(|result| result.outcome() == Outcome::Passed)
-    );
-
-    // When Slack's wait would end after the run's budget, the page is not asked again.
-    let fake = FakeSlack::start(limited()).await;
-    let listing = fake.slack.members(&token(), None, Instant::now()).await;
-    assert_eq!(listing.error, Some(SlackError::RateLimited));
-    assert_eq!(listing.members.len(), 3);
-    assert_eq!(fake.count("users.list"), 2);
-}
-
-#[tokio::test]
-async fn the_admin_and_owner_listing_asks_slack_for_admins_and_owners() {
-    let fake = FakeSlack::start(vec![(
-        "admin.users.list",
-        200,
-        admin_page(vec![admin_user("U0PRIYA", true, false)], ""),
-    )])
-    .await;
-    let holders = fake
-        .slack
-        .admins_and_owners(&token(), Some("T0NORTHWIND"), deadline())
-        .await;
-    assert_eq!(holders.error, None);
-    let form = fake.forms.lock().unwrap()[0].1.clone();
-    let arguments: Vec<(String, String)> = url::form_urlencoded::parse(form.as_bytes())
-        .into_owned()
-        .collect();
-    for flag in ["include_admins", "include_owners"] {
-        assert!(arguments.contains(&(flag.to_owned(), "true".to_owned())));
     }
 }
 

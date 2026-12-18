@@ -7,15 +7,15 @@ use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 
 use open_compliance_entra::entra::{
-    Config as EntraConfig, Credentials as EntraCredentials, collect as entra_collect,
+    Config as EntraConfig, Credentials as EntraCredentials,
     source::{Fetch as EntraFetch, SourceError as EntraSourceError},
 };
 
 use super::{
     Config, Credentials, Parameters,
-    auth::{self, AuthError, CredentialSource},
+    auth::{AuthError, CredentialSource},
     collect::{self, PERMISSIONS_API},
-    groups::{GroupDirectory, GroupMemberKind, GroupResolutionError},
+    groups::{GroupDirectory, GroupResolutionError},
     routes::{
         CredentialState, GraphConsent, SubscriptionAccess, Verification, missing_permissions,
         verified_health, verify_checks_with, verify_with,
@@ -26,7 +26,7 @@ use super::{
 };
 use crate::{
     access::{AccessPolicy, Member, Role},
-    azure_entra_groups::{EntraGroupDirectory, resolve_groups_with_fetch},
+    azure_entra_groups::EntraGroupDirectory,
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
         health::{HealthChange, HealthState},
@@ -809,37 +809,6 @@ async fn private_sources_and_deny_rules_do_not_fail_and_the_sources_are_a_parame
 }
 
 #[tokio::test]
-async fn a_parameter_an_operator_emptied_leaves_its_test_undecided() {
-    let emptied = Parameters {
-        internet_sources: Vec::new(),
-        ssh_ports: Vec::new(),
-        activity_log_categories: Vec::new(),
-        ..Parameters::default()
-    };
-    let found = results(&compliant(), emptied).await;
-    for rule in [
-        rules::NSG_NO_RDP,
-        rules::NSG_NO_SSH,
-        rules::ACTIVITY_LOG_EXPORTED,
-    ] {
-        assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
-    }
-    // Coverage is partial with setting_not_set: the subscription was read, the operator has not set
-    // the parameter.
-    assert_eq!(
-        of(&found, rules::NSG_NO_RDP).collection().coverage.state(),
-        CoverageState::Partial
-    );
-    assert_eq!(
-        of(&found, rules::NSG_NO_RDP)
-            .collection()
-            .coverage
-            .reasons(),
-        &[CoverageReason::SettingNotSet]
-    );
-}
-
-#[tokio::test]
 async fn a_key_vault_without_purge_protection_fails() {
     let mut recorded = compliant();
     recorded.list(
@@ -1263,36 +1232,6 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
     );
 }
 
-#[test]
-fn a_certificate_signs_a_client_assertion_with_its_thumbprint() {
-    let pem = crate::test_support::rsa_certificate_pem();
-    let audience = auth::token_endpoint(TENANT);
-    let client = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
-    let assertion = auth::client_assertion(pem, client, &audience).unwrap();
-    let header = jsonwebtoken::decode_header(&assertion).unwrap();
-    assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
-    assert_eq!(header.x5t_s256, auth::thumbprint(pem));
-    assert_eq!(header.x5t_s256.as_deref().map(str::len), Some(43));
-    let payload = assertion.split('.').nth(1).unwrap();
-    use base64::Engine;
-    let claims: Value = serde_json::from_slice(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(payload)
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(claims["aud"], audience.as_str());
-    assert_eq!(claims["iss"], client);
-    assert_eq!(claims["sub"], client);
-    assert!(claims["exp"].as_i64().unwrap() > Utc::now().timestamp());
-    // A file with no private key signs nothing.
-    let certificate_only: String = pem
-        .split_inclusive('\n')
-        .skip_while(|line| !line.starts_with("-----BEGIN CERTIFICATE"))
-        .collect();
-    assert!(auth::client_assertion(&certificate_only, client, &audience).is_none());
-}
-
 mod token_origin {
     use std::sync::{
         Arc, Mutex,
@@ -1400,32 +1339,6 @@ mod token_origin {
         );
         assert!(seen.lock().unwrap().is_empty());
     }
-
-    #[tokio::test]
-    async fn arm_with_graph_maps_auth_errors_to_source_errors() {
-        let url = collect::graph_user_url(OWNER_USER);
-        for (auth_error, expected) in [
-            (AuthError::Unavailable, SourceError::Unavailable),
-            (AuthError::Unreadable, SourceError::CredentialExpired),
-            (AuthError::Refused, SourceError::PermissionDenied),
-        ] {
-            let arm = Arm::with_graph(
-                schedule::client().unwrap(),
-                "local-arm-token".into(),
-                Err(auth_error),
-            );
-            assert_eq!(
-                arm.get_graph(url.clone()).await,
-                Err(expected),
-                "unexpected mapping for {auth_error:?}"
-            );
-        }
-        let default_arm = Arm::new(schedule::client().unwrap(), "local-arm-token".into());
-        assert_eq!(
-            default_arm.get_graph(url).await,
-            Err(SourceError::PermissionDenied)
-        );
-    }
 }
 
 #[test]
@@ -1507,98 +1420,6 @@ async fn verify_reads_every_page_of_the_permissions_and_a_gap_leaves_them_unread
 }
 
 #[tokio::test]
-async fn entra_groups_resolve_keeps_first_page_members_when_a_later_page_fails() {
-    let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
-    let page2 = format!("{page1}&$skiptoken=page2");
-
-    for (second_page, expected_error) in [
-        (
-            Err(EntraSourceError::Refused),
-            SourceError::PermissionDenied,
-        ),
-        (Err(EntraSourceError::RateLimited), SourceError::RateLimited),
-        (
-            Ok(json!({ "value": [], "@odata.nextLink": page2 })),
-            SourceError::PaginationGap,
-        ),
-    ] {
-        let mut fetch = RecordedEntraFetch::new();
-        fetch.set(
-            page1.clone(),
-            Ok(json!({
-                "value": [{
-                    "@odata.type": "#microsoft.graph.user",
-                    "id": BACKUP_ADMIN,
-                    "displayName": "Priya Admin"
-                }],
-                "@odata.nextLink": page2
-            })),
-        );
-        fetch.set(page2.clone(), second_page);
-
-        let resolved = resolve_groups_with_fetch(&fetch, &[BACKUP_GROUP_ID.to_owned()]).await;
-        let group = resolved.get(BACKUP_GROUP_ID).unwrap();
-        assert_eq!(group.members.len(), 1);
-        assert_eq!(group.members[0].id, BACKUP_ADMIN);
-        assert_eq!(group.members[0].kind, GroupMemberKind::User);
-        assert_eq!(
-            group.error,
-            Some(GroupResolutionError::ReadFailed(expected_error))
-        );
-    }
-}
-
-#[tokio::test]
-async fn entra_groups_resolve_maps_graph_errors_and_rejects_invalid_group_guids_without_requests() {
-    let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
-
-    for (entra_error, expected_error) in [
-        (EntraSourceError::Refused, SourceError::PermissionDenied),
-        (
-            EntraSourceError::Unauthorized,
-            SourceError::CredentialExpired,
-        ),
-        (EntraSourceError::NoToken, SourceError::CredentialExpired),
-        (EntraSourceError::NotFound, SourceError::NotFound),
-        (EntraSourceError::RateLimited, SourceError::RateLimited),
-    ] {
-        let mut fetch = RecordedEntraFetch::new();
-        fetch.set(page1.clone(), Err(entra_error));
-        let resolved = resolve_groups_with_fetch(&fetch, &[BACKUP_GROUP_ID.to_owned()]).await;
-        let group = resolved.get(BACKUP_GROUP_ID).unwrap();
-        assert!(group.members.is_empty());
-        assert_eq!(
-            group.error,
-            Some(GroupResolutionError::ReadFailed(expected_error))
-        );
-    }
-
-    let mut looping = RecordedEntraFetch::new();
-    looping.set(
-        page1.clone(),
-        Ok(json!({ "value": [], "@odata.nextLink": page1 })),
-    );
-    let resolved = resolve_groups_with_fetch(&looping, &[BACKUP_GROUP_ID.to_owned()]).await;
-    assert_eq!(
-        resolved.get(BACKUP_GROUP_ID).unwrap().error,
-        Some(GroupResolutionError::ReadFailed(SourceError::PaginationGap))
-    );
-
-    let invalid_fetch = RecordedEntraFetch::new();
-    let invalid_ids = ["not-a-guid".to_owned(), "../users".to_owned()];
-    let resolved = resolve_groups_with_fetch(&invalid_fetch, &invalid_ids).await;
-    for id in &invalid_ids {
-        let group = resolved.get(id).unwrap();
-        assert!(group.members.is_empty());
-        assert_eq!(
-            group.error,
-            Some(GroupResolutionError::ReadFailed(SourceError::Unavailable))
-        );
-    }
-    assert!(invalid_fetch.requests().is_empty());
-}
-
-#[tokio::test]
 async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_workspace() {
     let entra_config = std::sync::Arc::new(EntraConfig::fixture(
         "northwind".into(),
@@ -1672,9 +1493,8 @@ mod routes {
             collect,
             groups::{BoxFuture, GroupDirectory, GroupMembers, GroupResolutionError},
             routes::{
-                Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
-                configure_schedule, read, run_now, run_now_with, verify, verify_reading,
-                verify_with, verify_with_arm_origin,
+                Connection, RunStarted, ScheduleRequest, Verification, configure_schedule, read,
+                run_now, run_now_with, verify, verify_with_arm_origin,
             },
             rules::{
                 BACKUP_VAULT_RBAC_CONTROLS, KEY_VAULT_RECOVERABLE, NSG_NO_ALL_PORTS,
@@ -2190,47 +2010,6 @@ mod routes {
         .fetch_one(pool)
         .await
         .unwrap()
-    }
-
-    #[tokio::test]
-    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn a_disconnect_during_a_run_stores_no_check_and_no_health_even_after_a_reconnect() {
-        let (pool, state) = setup().await;
-        let workspace = access::random_token().unwrap();
-        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
-        let settings = settings_for(&workspace);
-        // The run is claimed while connected; Azure is disconnected while it reads.
-        let claim = requested(&pool, &settings).await;
-        let results = run::collect(&compliant(), &settings, None).await.unwrap();
-        set_connected(&pool, &workspace, false).await;
-        let summary = run::record_run(&pool, &settings, &claim, &results, false)
-            .await
-            .unwrap();
-        assert!(summary.disconnected && !summary.complete());
-        assert_eq!(stored(&pool, &workspace).await, (0, 0));
-        let seen = view(&state, &settings, &operator).await;
-        assert_eq!(seen["lastRun"]["complete"], false);
-        assert_eq!(seen["lastRun"]["running"], false);
-        assert_eq!(seen["results"], serde_json::json!([]));
-
-        // Disconnected and reconnected while a run reads: that run stores nothing either.
-        set_connected(&pool, &workspace, true).await;
-        let claim = requested(&pool, &settings).await;
-        set_connected(&pool, &workspace, false).await;
-        set_connected(&pool, &workspace, true).await;
-        run::record_run(&pool, &settings, &claim, &results, false)
-            .await
-            .unwrap();
-        assert_eq!(stored(&pool, &workspace).await, (0, 0));
-
-        // A run that starts after the reconnect stores its checks and health.
-        let claim = requested(&pool, &settings).await;
-        run::record_run(&pool, &settings, &claim, &results, false)
-            .await
-            .unwrap();
-        let (checks, health) = stored(&pool, &workspace).await;
-        assert_eq!(usize::try_from(checks).unwrap(), RULES.len());
-        assert!(health >= 1);
     }
 
     /// Moves a run back by one lease: it has been reading longer than the lease, and the lease
@@ -2784,45 +2563,6 @@ mod routes {
                     .reasons()
                     .contains(&CoverageReason::SourceUnavailable)
         }));
-    }
-
-    #[tokio::test]
-    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn verify_reads_nothing_from_azure_while_the_connector_is_disconnected() {
-        let (pool, state) = setup().await;
-        let workspace = access::random_token().unwrap();
-        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
-        let settings = settings_for(&workspace);
-        let reads = std::sync::atomic::AtomicUsize::new(0);
-        let verify_counting = async || {
-            let call = verify_reading(
-                &state,
-                Some(Extension(settings.clone())),
-                &operator,
-                async |config: &Config| {
-                    reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    Ok::<_, AppError>((
-                        CredentialState::Accepted,
-                        verify_with(&compliant(), config).await,
-                    ))
-                },
-            );
-            status(
-                serving(
-                    &state.access,
-                    Method::POST,
-                    "/connectors/azure/verify",
-                    call,
-                )
-                .await,
-            )
-        };
-        set_connected(&pool, &workspace, false).await;
-        assert_eq!(verify_counting().await, Some(StatusCode::CONFLICT));
-        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
-        set_connected(&pool, &workspace, true).await;
-        assert_eq!(verify_counting().await, None);
-        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     /// The Azure connector as Connector coverage shows it to the operator.

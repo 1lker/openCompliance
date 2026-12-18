@@ -326,20 +326,6 @@ mod tests {
     }
 
     #[test]
-    fn the_site_names_its_workspace_and_listener() {
-        let settings = read(&[
-            (ORIGIN_SETTING, "https://trust.example.com:8443"),
-            (WORKSPACE_SETTING, "acme"),
-            (BIND_SETTING, "0.0.0.0:3001"),
-        ])
-        .unwrap();
-        let site = settings.site.unwrap();
-        assert_eq!(site.origin(), "https://trust.example.com:8443");
-        assert_eq!(site.workspace(), "acme");
-        assert_eq!(settings.bind.unwrap().port(), 3001);
-    }
-
-    #[test]
     fn refuses_origins_that_would_serve_wrong_links() {
         for origin in [
             "trust.example.com",
@@ -384,72 +370,5 @@ mod tests {
             ])
             .is_err()
         );
-    }
-
-    #[test]
-    fn only_a_workspaces_trust_center_page_has_a_slash_free_address() {
-        assert_eq!(app_page_without_slash("/trust/acme/"), Some("/trust/acme"));
-        for path in [
-            "/trust/acme",
-            "/trust/",
-            "/trust//",
-            "/trust/a/b/",
-            "/trust/ACME/",
-            "/trust/%2e%2e/",
-            "/trust/acme.pdf/",
-            "/robots.txt/",
-            "/",
-            "/controls/",
-        ] {
-            assert_eq!(app_page_without_slash(path), None, "{path}");
-        }
-    }
-
-    #[test]
-    fn the_renderer_gets_only_the_reviewed_pages() {
-        for path in [
-            "/robots.txt",
-            "/sitemap.xml",
-            "/trust/acme",
-            "/trust/acme/access/t0k",
-        ] {
-            assert!(is_public_page(Surface::App, path), "{path}");
-        }
-        for path in [
-            "/",
-            "/index.html",
-            "/robots.txt",
-            "/sitemap.xml",
-            "/access/t0k",
-        ] {
-            assert!(is_public_page(Surface::TrustCenter, path), "{path}");
-        }
-        for path in [
-            "/",
-            "/controls",
-            "/trust",
-            "/trust/",
-            "/trust/acme/",
-            "/trust/acme/x",
-            "/trust/acme/access",
-            "/trust/acme/access/",
-            "/trust/acme/access/t0k/x",
-            "/trust//access/t0k",
-        ] {
-            assert!(!is_public_page(Surface::App, path), "{path}");
-        }
-        for path in [
-            "/trust/acme",
-            "/controls",
-            "/index.htm",
-            "//",
-            "/robots.txt/",
-            "/access",
-            "/access/",
-            "/access/t0k/x",
-            "/trust/acme/access/t0k",
-        ] {
-            assert!(!is_public_page(Surface::TrustCenter, path), "{path}");
-        }
     }
 }

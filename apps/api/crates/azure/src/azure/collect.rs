@@ -1195,6 +1195,3 @@ pub(crate) fn resource_name(value: &Value) -> String {
         .unwrap_or("unnamed resource")
         .to_owned()
 }
-
-#[cfg(test)]
-mod tests {}

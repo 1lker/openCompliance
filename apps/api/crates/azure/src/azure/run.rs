@@ -410,6 +410,3 @@ async fn finish(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {}

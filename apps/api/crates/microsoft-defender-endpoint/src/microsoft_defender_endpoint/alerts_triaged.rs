@@ -1587,6 +1587,3 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     })
 }
-
-#[cfg(test)]
-mod tests {}

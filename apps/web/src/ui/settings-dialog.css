@@ -127,6 +127,16 @@
   min-block-size: 0;
 }
 
+/*
+ * Below 40rem wide or tall a page unpins its header and scrolls in whatever holds it (`useIsAutoHeightViewport`). On a
+ * workspace page that is the shell's main region; here it is the pane, or the section could be reached by keyboard only.
+ */
+.oc-settings-dialog-pane[data-scrolls="true"] {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .oc-settings-dialog-pane[hidden] {
   display: none;
 }

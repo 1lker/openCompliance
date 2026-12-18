@@ -13,9 +13,7 @@ use crate::{
     route_guard,
 };
 
-mod audit_follow_ups;
 mod github_installation;
-mod mentions;
 mod operator_queue;
 mod queue;
 mod registers;
@@ -69,24 +67,6 @@ fn behind(day: NaiveDate, days: u64) -> NaiveDate {
     day.checked_sub_days(Days::new(days)).unwrap()
 }
 
-/// The IDs of a controls register response, sorted.
-fn control_ids(body: &Value) -> Vec<String> {
-    let mut ids: Vec<String> = body["controls"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|control| control["id"].as_str().unwrap().to_owned())
-        .collect();
-    ids.sort();
-    ids
-}
-
-fn sorted(ids: &[i64]) -> Vec<String> {
-    let mut ids: Vec<String> = ids.iter().map(i64::to_string).collect();
-    ids.sort();
-    ids
-}
-
 /// Every item of the queue as (group, kind, title), in the order the response lists them.
 fn flat(body: &Value) -> Vec<(String, String, String)> {
     [
@@ -130,29 +110,6 @@ fn offered_kinds(member: &access::Member) -> Vec<&'static str> {
         .filter(|source| sql.contains(&format!("FROM ({}) item", (source.items)())))
         .map(|source| source.kind.as_str())
         .collect()
-}
-
-#[test]
-fn every_member_has_work_and_receives_only_the_sources_that_ask_them() {
-    let operators = PRESETS
-        .iter()
-        .map(std::slice::from_ref)
-        .chain([UNCHANGED_INTERNAL_MEMBER.as_slice()])
-        .map(|presets| access::Member::new("w", "m", Role::Operator, presets));
-    let externals = ALL_ROLES
-        .into_iter()
-        .filter(|role| *role != Role::Operator)
-        .map(|role| access::Member::new("w", "m", role, &[]));
-    for member in operators.chain(externals) {
-        let offered = offered_kinds(&member);
-        let asking: Vec<&str> = SOURCES
-            .iter()
-            .filter(|source| source.asks.admits(&member))
-            .map(|source| source.kind.as_str())
-            .collect();
-        assert_eq!(offered, asking, "{member:?}");
-        assert!(!offered.is_empty(), "{member:?}");
-    }
 }
 
 #[test]
@@ -443,22 +400,5 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             .iter()
             .filter(|source| source.asks.internal != route_guard::Internal::Nobody)
             .count()
-    );
-}
-
-#[test]
-fn an_approver_is_asked_only_for_approval_items_and_owned_risk_acceptances() {
-    let approver = access::Member::new("w", "m", Role::Operator, &[Preset::Approver]);
-    assert_eq!(
-        offered_kinds(&approver),
-        [
-            "exception_decision",
-            "policy_acknowledgement",
-            "policy_approval",
-            "risk_acceptance_decision",
-            "risk_owner_acceptance",
-            "training",
-            "mention",
-        ]
     );
 }

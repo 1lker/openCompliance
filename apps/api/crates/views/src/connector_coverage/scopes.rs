@@ -34,6 +34,7 @@ use crate::{
     },
     test_settings, vercel,
 };
+use crate::{confluence, notion, sentry, zendesk};
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
 
@@ -169,6 +170,10 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
+        Provider::Sentry => ScopeKind::Server,
+        Provider::Notion => ScopeKind::Server,
+        Provider::Confluence => ScopeKind::Server,
+        Provider::Zendesk => ScopeKind::Server,
         Provider::AzureDevops if ADO_ORGANIZATION_RULES.contains(&rule_id) => {
             ScopeKind::Organization
         }
@@ -215,6 +220,10 @@ pub(super) struct Configured {
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
+    sentry_decided: BTreeSet<&'static str>,
+    notion_decided: BTreeSet<&'static str>,
+    confluence_decided: BTreeSet<&'static str>,
+    zendesk_decided: BTreeSet<&'static str>,
     crowdstrike_decided: BTreeSet<&'static str>,
     defender_decided: BTreeSet<&'static str>,
     datadog_decided: bool,
@@ -498,6 +507,58 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentinelone, Listed::Only(sentinelone_scopes)));
+        let mut sentry_scopes = BTreeSet::new();
+        let mut sentry_decided = BTreeSet::new();
+        if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
+            sentry_scopes.insert(config.target().to_owned());
+            for rule in sentry::rules::RULES {
+                if sentry::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    sentry_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Sentry, Listed::Only(sentry_scopes)));
+        let mut notion_scopes = BTreeSet::new();
+        let mut notion_decided = BTreeSet::new();
+        if let Some(config) = notion::routes::configured_for(&platforms.notion, workspace) {
+            notion_scopes.insert(config.target().to_owned());
+            for rule in notion::rules::RULES {
+                if notion::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    notion_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Notion, Listed::Only(notion_scopes)));
+        let mut confluence_scopes = BTreeSet::new();
+        let mut confluence_decided = BTreeSet::new();
+        if let Some(config) = confluence::routes::configured_for(&platforms.confluence, workspace) {
+            confluence_scopes.insert(config.target().to_owned());
+            for rule in confluence::rules::RULES {
+                if confluence::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    confluence_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Confluence, Listed::Only(confluence_scopes)));
+        let mut zendesk_scopes = BTreeSet::new();
+        let mut zendesk_decided = BTreeSet::new();
+        if let Some(config) = zendesk::routes::configured_for(&platforms.zendesk, workspace) {
+            zendesk_scopes.insert(config.target().to_owned());
+            for rule in zendesk::rules::RULES {
+                if zendesk::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    zendesk_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Zendesk, Listed::Only(zendesk_scopes)));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
         // `crowdstrike_decided` tracks per-rule decidedness so each rule stays uncovered unless
@@ -1056,6 +1117,10 @@ impl Configured {
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
+            sentry_decided,
+            notion_decided,
+            confluence_decided,
+            zendesk_decided,
             crowdstrike_decided,
             defender_decided,
             datadog_decided,
@@ -1114,6 +1179,10 @@ impl Configured {
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
+            Provider::Sentry => self.sentry_decided.contains(rule_id),
+            Provider::Notion => self.notion_decided.contains(rule_id),
+            Provider::Confluence => self.confluence_decided.contains(rule_id),
+            Provider::Zendesk => self.zendesk_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided.contains(rule_id),
             Provider::MicrosoftDefenderEndpoint => self.defender_decided.contains(rule_id),
             Provider::Datadog => self.datadog_decided,

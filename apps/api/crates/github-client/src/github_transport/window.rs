@@ -646,6 +646,3 @@ impl GitHubTransport {
         Ok((ListedPage { pulls, next }, end_cursor))
     }
 }
-
-#[cfg(test)]
-mod tests {}

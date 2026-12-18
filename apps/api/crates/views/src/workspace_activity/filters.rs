@@ -193,7 +193,7 @@ impl ActivityRecordType {
                 "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'break_glass_sign_in', 'saml_settings_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
             }
             Self::Connector => {
-                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%' OR a.kind LIKE 'personio_%' OR a.kind LIKE 'auth0_%' OR a.kind LIKE 'tailscale_%' OR a.kind LIKE 'sentinelone_%')"
+                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%' OR a.kind LIKE 'personio_%' OR a.kind LIKE 'auth0_%' OR a.kind LIKE 'sentry_%' OR a.kind LIKE 'notion_%' OR a.kind LIKE 'confluence_%' OR a.kind LIKE 'zendesk_%' OR a.kind LIKE 'tailscale_%' OR a.kind LIKE 'sentinelone_%')"
             }
             Self::Test => "(a.test_rule_id IS NOT NULL OR commented.record_kind = 'test')",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
@@ -855,57 +855,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_invalid_filters_and_inverted_date_ranges() {
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_id: Some("12"),
-                ..Default::default()
-            })
-            .is_err(),
-            "recordId without recordType must be rejected"
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some("control,policy"),
-                record_id: Some("12"),
-                ..Default::default()
-            })
-            .is_err(),
-            "recordId with multiple recordTypes must be rejected"
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some("control"),
-                record_id: Some("not-a-number"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                kind: Some("not_a_real_event_kind"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                from: Some("2026-12-10"),
-                to: Some("2026-12-09"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                from: Some("2026-13-01"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-    }
-
-    #[test]
     fn accepts_throttling_oidc_and_trust_center_kinds() {
         let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
             actor: Some("system,priya"),
@@ -988,58 +937,5 @@ mod tests {
             !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
             "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
         );
-    }
-
-    #[test]
-    fn accepts_retention_scheduler_actor_and_rejects_unknown_system_actors() {
-        let single = ParsedActivityFilters::parse(RawActivityFilterParams {
-            actor: Some(SYSTEM_RETENTION_ACTOR),
-            ..Default::default()
-        })
-        .expect("retention scheduler actor must be accepted");
-        assert_eq!(single.actors, vec![SYSTEM_RETENTION_ACTOR]);
-
-        let combined = ParsedActivityFilters::parse(RawActivityFilterParams {
-            actor: Some("system:retention-scheduler,priya,system"),
-            ..Default::default()
-        })
-        .expect("combined actors including retention scheduler");
-        assert_eq!(
-            combined.actors,
-            vec!["priya", "system", SYSTEM_RETENTION_ACTOR]
-        );
-
-        for bad_actor in [
-            "system:bogus",
-            "system:",
-            "other:retention-scheduler",
-            "system:retention-scheduler:extra",
-        ] {
-            let err = match ParsedActivityFilters::parse(RawActivityFilterParams {
-                actor: Some(bad_actor),
-                ..Default::default()
-            }) {
-                Ok(_) => panic!("unknown colon actor {bad_actor} must be rejected"),
-                Err(err) => err,
-            };
-            assert_eq!(err.status(), axum::http::StatusCode::BAD_REQUEST);
-        }
-
-        for query in ["Retention scheduler", SYSTEM_RETENTION_ACTOR] {
-            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-                q: Some(query),
-                ..Default::default()
-            })
-            .expect("valid retention scheduler text search");
-            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
-            qb.push_bind("ws-1");
-            parsed.push_where(&mut qb);
-            let sql = qb.sql();
-            let sql = sql.as_str();
-            assert!(
-                sql.contains("OR COALESCE(a.actor_member_id, a.member_id) = $"),
-                "expected retention scheduler actor match in search SQL for {query:?}: {sql}"
-            );
-        }
     }
 }

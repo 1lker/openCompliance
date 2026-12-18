@@ -1216,6 +1216,3 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
 
     Some(analysis)
 }
-
-#[cfg(test)]
-mod tests {}

@@ -725,6 +725,10 @@
     "openTenableVM": "Tenable VMを開く",
     "openQualysVMDR": "Qualys VMDRを開く",
     "openFleet": "Fleetを開く",
+    "openSentry": "Sentryを開く",
+    "openNotion": "Notionを開く",
+    "openConfluence": "Confluenceを開く",
+    "openZendesk": "Zendeskを開く",
     "openSnyk": "Snykを開く",
     "sophosCentral": "Sophos Central",
     "endpoints": "エンドポイント",
@@ -736,7 +740,15 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "ホストと脆弱性の検出",
     "fleet": "Fleet",
+    "sentry": "Sentry",
+    "notion": "Notion",
+    "confluence": "Confluence",
+    "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "ホストとディスク暗号化",
+    "membersAndTwoFactor": "メンバーと二要素認証",
+    "membersAndEmailDomains": "メンバーとメールドメイン",
+    "spacesAndAnonymousAccess": "スペースと匿名アクセス",
+    "teamMembersAndTwoFactor": "チームメンバーと二要素認証",
     "hrRosterScreeningAndTrainingImports": "人事名簿、審査と研修のインポート",
     "openPeopleJoins": "人員の照合を開く",
     "needsHRRosterAndImports": "人事名簿とインポートが必要",
@@ -1294,6 +1306,50 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "APIトークン",
         "hint": "Observerロールを持つAPI専用ユーザーのトークン"
+      },
+      "SENTRY_URL": {
+        "label": "Sentry のアドレス",
+        "hint": "sentry.io の場合は空欄。セルフホストの場合は https://sentry.example.com のように入力"
+      },
+      "SENTRY_ORGANIZATION": {
+        "label": "組織スラッグ",
+        "hint": "Sentry のページのアドレスに含まれる名前"
+      },
+      "SENTRY_AUTH_TOKEN_FILE": {
+        "label": "認証トークン",
+        "hint": "メンバーの読み取り権限を持つ内部インテグレーションのもの"
+      },
+      "NOTION_NAME": {
+        "label": "Notion ワークスペース名",
+        "hint": "インテグレーションが属するワークスペースの名前"
+      },
+      "NOTION_TOKEN_FILE": {
+        "label": "インテグレーショントークン",
+        "hint": "メールアドレスを含むユーザー情報を読み取れる内部インテグレーションのもの"
+      },
+      "CONFLUENCE_SITE": {
+        "label": "サイト",
+        "hint": "atlassian.net アドレスの先頭部分（例: example）"
+      },
+      "CONFLUENCE_EMAIL": {
+        "label": "アカウントのメール",
+        "hint": "API トークンが属する Atlassian アカウントのもの"
+      },
+      "CONFLUENCE_API_TOKEN_FILE": {
+        "label": "API トークン",
+        "hint": "すべてのスペースを閲覧できるアカウントのもの"
+      },
+      "ZENDESK_SUBDOMAIN": {
+        "label": "サブドメイン",
+        "hint": "zendesk.com アドレスの先頭部分（例: example）"
+      },
+      "ZENDESK_EMAIL": {
+        "label": "管理者のメール",
+        "hint": "API トークンが属する管理者のもの"
+      },
+      "ZENDESK_API_TOKEN_FILE": {
+        "label": "API トークン",
+        "hint": "管理センターの「アプリおよびインテグレーション」から"
       },
       "GITHUB_APP_ID": {
         "label": "アプリID",

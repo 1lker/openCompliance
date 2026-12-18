@@ -743,6 +743,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
   });
+  const sentryRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.sentry,
+    validateSearch: searchParams(),
+    ...screenOptions("sentry", () => import("./screens/SentryScreen")),
+  });
+  const notionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.notion,
+    validateSearch: searchParams(),
+    ...screenOptions("notion", () => import("./screens/NotionScreen")),
+  });
+  const confluenceRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.confluence,
+    validateSearch: searchParams(),
+    ...screenOptions("confluence", () => import("./screens/ConfluenceScreen")),
+  });
+  const zendeskRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.zendesk,
+    validateSearch: searchParams(),
+    ...screenOptions("zendesk", () => import("./screens/ZendeskScreen")),
+  });
   const sophosCentralRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["sophos-central"],
@@ -1139,6 +1163,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       auth0Route,
       tailscaleRoute,
       sentineloneRoute,
+      sentryRoute,
+      notionRoute,
+      confluenceRoute,
+      zendeskRoute,
       sophosCentralRoute,
       snowflakeRoute,
       tenableVmRoute,

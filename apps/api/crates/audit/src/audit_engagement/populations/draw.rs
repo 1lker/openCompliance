@@ -48,6 +48,3 @@ pub(super) fn valid_seed(seed: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'))
 }
-
-#[cfg(test)]
-mod tests {}

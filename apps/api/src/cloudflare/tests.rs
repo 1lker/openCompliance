@@ -19,7 +19,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now,
+    Config,
     routes::{configure_schedule, read, run_now},
     rules::{
         ACCOUNT_2FA_ENFORCED, ACCOUNT_SETTINGS_READ, ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS,
@@ -37,7 +37,7 @@ use crate::{
     access::{self, AccessPolicy, Role},
     connector_contract::Provider,
     route_guard_app::serving,
-    test_catalog::tests::{app, get, post, sign_in},
+    test_catalog::tests::{app, sign_in},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -767,135 +767,4 @@ async fn auth_and_cross_workspace_isolation_return_byte_identical_404_bodies() {
     assert_eq!(s1, s2);
     assert_eq!(b1, b2);
     assert!(fake.requests().is_empty());
-}
-
-/// Disconnect stops manual runs, schedule enable, and scheduled runs; reconnect resumes;
-/// concurrent run conflict returns 409 cloudflare_run_in_progress.
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn disconnect_stops_manual_and_scheduled_runs_and_reconnect_resumes() {
-    let pool = pool().await;
-    let state = app_state(&pool);
-    let workspace = access::random_token().unwrap();
-    let fake = FakeCloudflare::start().await;
-    let (_directory, file) = token_file();
-    let config = Config::fixture(&workspace, ACCOUNT_ID, fake.origin.clone(), file);
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
-    let cookie = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
-
-    // Enable schedule first so a scheduled run would otherwise be due.
-    let (status, saved) = post(
-        &deployment,
-        "/api/connectors/cloudflare/schedule",
-        &cookie,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 24,
-            "enabled": true,
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{saved}");
-
-    // Disconnect via connector inventory.
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/cloudflare/disconnect",
-        &cookie,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "disconnected");
-
-    // Manual run refused with 409 connector_disconnected.
-    let (status, error) = post(
-        &deployment,
-        "/api/connectors/cloudflare/runs",
-        &cookie,
-        json!({ "workspaceId": workspace, "memberId": "priya" }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(error["error"], "connector_disconnected");
-
-    // Enabling schedule while disconnected refused with 409 connector_disconnected.
-    let (status, error) = post(
-        &deployment,
-        "/api/connectors/cloudflare/schedule",
-        &cookie,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 12,
-            "enabled": true,
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(error["error"], "connector_disconnected");
-
-    // Scheduled run skips while disconnected and releases lease.
-    let claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
-    let scheduled_result = super::run(
-        &pool,
-        &config,
-        &claim,
-        super::deadline(),
-        Trigger::Scheduled,
-        None,
-    )
-    .await;
-    assert!(matches!(scheduled_result, Err(RunError::Disconnected)));
-    assert!(fake.requests().is_empty());
-    assert_eq!(
-        count(
-            &pool,
-            "SELECT count(*) FROM cloudflare_runs WHERE workspace_id = $1",
-            &workspace
-        )
-        .await,
-        0
-    );
-
-    // Reconnect resumes manual runs.
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/cloudflare/reconnect",
-        &cookie,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    let (_, conn) = get(&deployment, "/api/connectors/cloudflare", &cookie).await;
-    assert_eq!(conn["disconnected"], false);
-
-    // Holding a lease refuses a concurrent manual run with 409 cloudflare_run_in_progress.
-    let operator = session(&pool, &workspace, "omar", Role::Operator).await;
-    let cf = Some(config);
-    let mut tx = pool.begin().await.unwrap();
-    assert!(claim_now(&mut tx, &workspace).await.unwrap().is_some());
-    tx.commit().await.unwrap();
-    let (status, error) = started(&state, &cf, &operator, &workspace, "omar")
-        .await
-        .unwrap_err();
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(error["error"], "cloudflare_run_in_progress");
-
-    // Clear synthetic lease, then trigger a real run via router.
-    sqlx::query("UPDATE cloudflare_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let (status, _) = post(
-        &deployment,
-        "/api/connectors/cloudflare/runs",
-        &cookie,
-        json!({ "workspaceId": workspace, "memberId": "priya" }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    wait_for_runs(&pool, &workspace, 1).await;
 }

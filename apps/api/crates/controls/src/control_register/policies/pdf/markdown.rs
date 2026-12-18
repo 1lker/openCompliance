@@ -457,6 +457,3 @@ fn heading_level(level: HeadingLevel) -> u8 {
         HeadingLevel::H6 => 6,
     }
 }
-
-#[cfg(test)]
-mod tests {}

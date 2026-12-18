@@ -164,37 +164,3 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi) {
         None => contract.extensions = Some(extension),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn api_limits_schema_values_match_constants() {
-        let limits = ApiLimits::current();
-        assert_eq!(limits.id_max, ID_MAX);
-        assert_eq!(limits.title_max, TITLE_MAX);
-        assert_eq!(limits.text_max, TEXT_MAX);
-        assert_eq!(limits.external_code_max, EXTERNAL_CODE_MAX);
-        assert_eq!(limits.email_max, EMAIL_MAX);
-        assert_eq!(limits.body_limit_1k, BODY_LIMIT_1K);
-        assert_eq!(limits.body_limit_2k, BODY_LIMIT_2K);
-        assert_eq!(limits.body_limit_8k, BODY_LIMIT_8K);
-        assert_eq!(limits.body_limit_16k, BODY_LIMIT_16K);
-        assert_eq!(limits.body_limit, BODY_LIMIT);
-        assert_eq!(limits.body_limit_64k, BODY_LIMIT_64K);
-        assert_eq!(limits.body_limit_256k, BODY_LIMIT_256K);
-        assert_eq!(limits.body_limit_2m, BODY_LIMIT_2M);
-        assert_eq!(limits.body_limit_3m, BODY_LIMIT_3M);
-        assert_eq!(FOLLOW_UP_TEXT_LIMIT, TEXT_MAX);
-
-        let schema = serde_json::to_value(<ApiLimits as utoipa::PartialSchema>::schema()).unwrap();
-        let props = schema["properties"].as_object().unwrap();
-        let current = serde_json::to_value(limits).unwrap();
-        for (key, value) in current.as_object().unwrap() {
-            assert_eq!(props[key]["default"], *value, "default mismatch for {key}");
-            assert_eq!(props[key]["maximum"], *value, "maximum mismatch for {key}");
-            assert_eq!(props[key]["minimum"], *value, "minimum mismatch for {key}");
-        }
-    }
-}

@@ -239,6 +239,3 @@ fn wrap(fonts: &Fonts<'_>, style: Style, text: &str) -> Vec<String> {
     }
     lines
 }
-
-#[cfg(test)]
-mod tests {}

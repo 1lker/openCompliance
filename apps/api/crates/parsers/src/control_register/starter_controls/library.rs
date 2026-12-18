@@ -256,6 +256,3 @@ fn entry_id_shape(value: &str) -> bool {
                     .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
         })
 }
-
-#[cfg(test)]
-mod tests {}

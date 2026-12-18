@@ -717,6 +717,3 @@ fn derive_connector_step(states: &[ConnectorState]) -> Option<OpenStep> {
         None
     }
 }
-
-#[cfg(test)]
-mod tests {}

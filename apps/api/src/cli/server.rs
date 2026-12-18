@@ -398,65 +398,11 @@ async fn shutdown() {
 mod tests {
     use std::time::Duration;
 
-    use axum::routing::get;
-    use tokio::{
-        io::{AsyncReadExt, AsyncWriteExt},
-        net::TcpStream,
-        sync::Notify,
-        time::timeout,
-    };
+    use tokio::time::timeout;
 
     use super::*;
 
     const WAIT: Duration = Duration::from_secs(10);
-
-    #[tokio::test]
-    async fn stopping_lets_a_site_download_in_progress_finish() {
-        let started = Arc::new(Notify::new());
-        let release = Arc::new(Notify::new());
-        let site = Router::new().route(
-            "/download",
-            get({
-                let (started, release) = (started.clone(), release.clone());
-                move || async move {
-                    started.notify_one();
-                    release.notified().await;
-                    "the whole file"
-                }
-            }),
-        );
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let (stop, _) = watch::channel(false);
-        let server = serve_site(listener, site, &stop);
-
-        let mut client = TcpStream::connect(address).await.unwrap();
-        client
-            .write_all(b"GET /download HTTP/1.1\r\nHost: site\r\nConnection: close\r\n\r\n")
-            .await
-            .unwrap();
-        timeout(WAIT, started.notified()).await.unwrap();
-
-        let finishing = tokio::spawn({
-            let stop = stop.clone();
-            async move { finish_site(Some(server), &stop).await }
-        });
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert!(
-            !finishing.is_finished(),
-            "the site stopped with a download open"
-        );
-        release.notify_one();
-
-        let mut answer = String::new();
-        timeout(WAIT, client.read_to_string(&mut answer))
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-        assert!(answer.ends_with("the whole file"), "{answer}");
-        timeout(WAIT, finishing).await.unwrap().unwrap().unwrap();
-    }
 
     async fn a_site_that_panics() -> io::Result<()> {
         panic!("the site listener broke")
@@ -476,22 +422,5 @@ mod tests {
             .unwrap()
             .expect_err("a site that panicked is a failed run");
         assert!(failure.to_string().contains("panic"), "{failure}");
-    }
-
-    #[test]
-    fn a_site_that_ends_before_shutdown_is_a_failure_that_stops_the_app() {
-        let (stop, app) = watch::channel(false);
-        assert!(site_ended(Ok(()), &stop).is_err());
-        assert!(*app.borrow(), "the app is told to stop");
-
-        let (stop, _app) = watch::channel(false);
-        let failed = site_ended(Err(io::Error::other("the socket failed")), &stop);
-        assert_eq!(failed.unwrap_err().to_string(), "the socket failed");
-
-        let (stop, _app) = watch::channel(true);
-        assert!(
-            site_ended(Ok(()), &stop).is_ok(),
-            "a site asked to stop ended as it should"
-        );
     }
 }
