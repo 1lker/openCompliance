@@ -1293,7 +1293,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
-        "hint": "Your cloud's API address: https://api.crowdstrike.com for US-1, or api.us-2, api.eu-1, api.laggar.gcw"
+        "hint": "Your cloud's API address: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com or https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client ID",

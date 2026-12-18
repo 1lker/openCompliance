@@ -1293,7 +1293,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
-        "hint": "Bulutunuzun API adresi: US-1 için https://api.crowdstrike.com, ya da api.us-2, api.eu-1, api.laggar.gcw"
+        "hint": "Bulutunuzun API adresi: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com veya https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "İstemci kimliği",

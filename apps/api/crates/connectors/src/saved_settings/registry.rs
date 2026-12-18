@@ -285,7 +285,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
                 "API address",
-                "Your cloud's API address: https://api.crowdstrike.com for US-1, or api.us-2, api.eu-1, api.laggar.gcw"
+                "Your cloud's API address: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com or https://api.laggar.gcw.crowdstrike.com"
             ),
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",

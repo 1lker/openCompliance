@@ -1,76 +1,87 @@
 {
   "bamboohr": {
-    "user": "Legen Sie in BambooHR einen eigenen Benutzer mit einer benutzerdefinierten View-only-Zugriffsstufe an, die bei jedem Mitarbeitenden die geschäftliche E-Mail, Eintritts- und Austrittsdatum, Abteilung und Vorgesetzte sieht.",
+    "admin": "Sie brauchen einen BambooHR-Full-Admin, um eine Zugriffsstufe und einen Benutzer anzulegen.",
+    "user": "Legen Sie einen eigenen Benutzer mit einer benutzerdefinierten View-only-Zugriffsstufe an, die bei jedem Mitarbeitenden Status, geschäftliche E-Mail, Eintritts- und Austrittsdatum, Abteilung, Stellenbezeichnung und Vorgesetzte sieht.",
     "fieldsLink": "Felder, die er sehen muss",
     "key": "Öffnen Sie als dieser Benutzer oben rechts das Kontomenü > API Keys > Add New Key. Nennen Sie ihn Open Compliance und kopieren Sie den Schlüssel (wird einmal angezeigt).",
     "connect": "Wählen Sie BambooHR verbinden, geben Sie die Subdomain Ihres Unternehmens ein (der Teil vor .bamboohr.com), fügen Sie den Schlüssel ein und wählen Sie Speichern und verbinden."
   },
   "deel": {
+    "prereq": "Die Customer Due Diligence Ihrer Organisation muss abgeschlossen sein, und Sie brauchen die Berechtigung developer_center.manage.",
     "token": "Öffnen Sie in Deel Developer Center > Access tokens > Generate new token und wählen Sie ein Organization-Token.",
     "preset": "Wählen Sie die Vorlage Read-only. Schalten Sie Hide compensation data ein und lassen Sie Hide personally identifiable information aus: Die Liste braucht die geschäftlichen E-Mails.",
     "connect": "Kopieren Sie das Token, wählen Sie Deel verbinden, fügen Sie es ein und wählen Sie Speichern und verbinden. Das Token läuft nach 90 Tagen ab, sofern Sie nichts anderes gewählt haben."
   },
   "personio": {
+    "admin": "Sie brauchen einen Personio-Admin, der API-Zugangsdaten verwalten darf.",
     "credential": "Öffnen Sie in Personio Settings > Integrations > API credentials > Generate new credential und nennen Sie sie Open Compliance.",
     "scope": "Geben Sie nur Lesezugriff auf Persons (personio:persons:read). Mehr ist nicht nötig.",
     "connect": "Wählen Sie Personio verbinden, fügen Sie Client ID und Client secret ein und wählen Sie Speichern und verbinden."
   },
   "rippling": {
-    "owner": "Melden Sie sich in Rippling als Admin an, der im Unternehmen bleibt, am besten ein eigener Service-Admin. Rippling widerruft ein Token, wenn sein Inhaber das Unternehmen verlässt.",
+    "owner": "Sie brauchen die Berechtigung Create and manage API Tokens, auf einem Konto, das im Unternehmen bleibt (am besten ein eigener Service-Admin) und dessen Berechtigungsprofil alle Mitarbeitenden, Abteilungen und Geräte sieht. Rippling widerruft ein Token, wenn sein Inhaber geht.",
     "token": "Öffnen Sie Developer > API credentials > New API token und wählen Sie nur diese Scopes, keinen read-write-Scope:",
     "connect": "Kopieren Sie das Token, wählen Sie Rippling verbinden, fügen Sie es ein und wählen Sie Speichern und verbinden. Lassen Sie den Zeitplan an: Ein 30 Tage unbenutztes Token läuft ab."
   },
   "knowbe4": {
-    "plan": "Die Reporting API braucht ein Platinum-, Diamond-, SAT-Foundation- oder SAT-Advanced-Abonnement.",
+    "plan": "Die Reporting API braucht ein Platinum-, Diamond-, SAT-Foundation- oder SAT-Advanced-Abonnement, und Sie müssen KnowBe4-Kontoadmin sein.",
     "token": "Öffnen Sie in KnowBe4 Account Settings > Account Integrations > API > Reporting API, schalten Sie den Reporting-API-Zugriff ein und kopieren Sie das Token. Verwenden Sie nie den User Event API Key.",
     "connect": "Wählen Sie KnowBe4 verbinden, geben Sie die Reporting-API-Adresse Ihrer Region ein (us, eu, ca, uk oder de, etwa https://eu.api.knowbe4.com), fügen Sie das Token ein und wählen Sie Speichern und verbinden.",
     "roster": "Die Schulungsprüfung braucht außerdem eine Personenliste aus einem HR-Connector, etwa BambooHR, Deel, Personio oder Rippling."
   },
   "jamfPro": {
-    "role": "Öffnen Sie in Jamf Pro 11.30 oder neuer Settings > System > API roles and clients. Wählen Sie unter API Roles New, nennen Sie sie Open Compliance read-only und fügen Sie nur das Recht Read Computers hinzu.",
+    "prereq": "Sie brauchen Jamf Pro 11.30 oder neuer und ein Konto, das API-Rollen und -Clients verwalten darf.",
+    "role": "Öffnen Sie Settings > System > API roles and clients. Wählen Sie unter API Roles New, nennen Sie sie Open Compliance read-only und fügen Sie nur das Recht Read Computers hinzu.",
     "client": "Wählen Sie unter API Clients New, nennen Sie ihn Open Compliance, wählen Sie diese Rolle, schalten Sie Enable API client ein und speichern Sie. Wählen Sie dann Generate client secret.",
     "connect": "Wählen Sie Jamf Pro verbinden, geben Sie die Adresse ein, unter der Sie Jamf Pro öffnen, fügen Sie Client ID und Client Secret (wird einmal angezeigt) ein und wählen Sie Speichern und verbinden."
   },
   "kandji": {
     "admin": "Melden Sie sich in Kandji (Iru) als eigener Service-Admin an: Wird ein Admin gelöscht, werden seine Tokens gelöscht.",
+    "api": "Der API-Zugriff muss für Ihren Tenant eingeschaltet sein. Sehen Sie keinen Abschnitt API Token oder antwortet der erste Abruf mit 404, bitten Sie den Kandji-(Iru)-Support, ihn einzuschalten.",
     "token": "Öffnen Sie Settings > Access. Kopieren Sie Your organization's API URL, wählen Sie dann unter API Token Add Token, nennen Sie es Open Compliance und kopieren Sie das Token (wird einmal angezeigt).",
     "permissions": "Wählen Sie Manage API Permissions und geben Sie nur die Leserechte Device information und FileVault. Geben Sie nie Rechte für Wiederherstellungsschlüssel, Bypass-Codes oder Schreibzugriff.",
     "connect": "Wählen Sie Kandji (Iru) verbinden, fügen Sie API-URL und Token ein und wählen Sie Speichern und verbinden."
   },
   "fleet": {
+    "admin": "Sie brauchen die Rolle Admin in Fleet, um Benutzer anzulegen.",
     "user": "Legen Sie einen reinen API-Benutzer mit der Rolle Observer an. Mit fleetctl wird das Token ausgegeben; in der Fleet-Oberfläche fügen Sie den Benutzer unter Settings > Users hinzu.",
     "team": "Um nur ein Team zu lesen, geben Sie dem Benutzer stattdessen Observer in diesem Team und kopieren Sie die Teamnummer aus der Adresse seiner Seite (team_id=…).",
     "connect": "Wählen Sie Fleet verbinden, geben Sie die Adresse ein, unter der Sie Fleet öffnen, und gegebenenfalls die Teamnummer, fügen Sie das Token ein und wählen Sie Speichern und verbinden."
   },
   "crowdstrikeFalcon": {
+    "admin": "Sie brauchen die Rolle Falcon Administrator, um API-Clients anzulegen.",
     "client": "Öffnen Sie in der Falcon-Konsole Support and resources > API clients and keys > Create API client und nennen Sie ihn open-compliance-read-only.",
     "scopes": "Haken Sie nur diese Read-Scopes an, nie einen Write-Scope: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities und Network scanning, wenn Sie Netzwerkscans prüfen.",
     "scopesLink": "Was jeder Scope liest",
-    "connect": "Wählen Sie CrowdStrike Falcon verbinden, geben Sie die API-Adresse Ihrer Cloud ein (https://api.crowdstrike.com für US-1, api.us-2, api.eu-1 oder api.laggar.gcw), fügen Sie Client ID und Secret (wird einmal angezeigt) ein und wählen Sie Speichern und verbinden."
+    "connect": "Wählen Sie CrowdStrike Falcon verbinden, geben Sie die API-Adresse Ihrer Cloud ein (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com, US-GOV-1 https://api.laggar.gcw.crowdstrike.com), fügen Sie Client ID und Secret (wird einmal angezeigt) ein und wählen Sie Speichern und verbinden."
   },
   "sentinelone": {
+    "admin": "Sie brauchen die Rolle Admin im Konto (oder in der Site), um Service-Benutzer anzulegen.",
     "user": "Öffnen Sie in der Management Console Settings > Users > Service Users > Create New Service User. Geben Sie ihm die Rolle Viewer im Konto (oder in der einen zu lesenden Site) und wählen Sie ein Ablaufdatum.",
     "connect": "Kopieren Sie das angezeigte API-Token, wählen Sie SentinelOne verbinden, geben Sie die Konsolenadresse ohne Pfad ein (etwa https://usea1-example.sentinelone.net), fügen Sie das Token ein und wählen Sie Speichern und verbinden.",
     "renew": "Ersetzen Sie das Token vor seinem Ablaufdatum."
   },
   "sophosCentral": {
+    "admin": "Sie brauchen die Rolle Super Admin in Sophos Central, um API-Zugangsdaten zu verwalten.",
     "credential": "Öffnen Sie in Sophos Central Global Settings > API Credentials Management > Add Credential, nennen Sie sie Open Compliance und wählen Sie die Rolle Service Principal Read-Only.",
     "connect": "Wählen Sie Sophos Central verbinden, fügen Sie Client ID und Client Secret (wird einmal angezeigt) ein und wählen Sie Speichern und verbinden.",
     "renew": "Sophos entfernt abgelaufene Zugangsdaten ohne Warnung; ersetzen Sie sie also vor dem Ablauf."
   },
   "qualysVmdr": {
+    "admin": "Sie brauchen einen Manager in Qualys, um Benutzer hinzuzufügen, und Ihr Abonnement muss API-Zugriff enthalten.",
     "user": "Öffnen Sie in Qualys Users > New User. Geben Sie die Rolle Reader, schalten Sie API access ein und geben Sie jeden Host oder Tag im Umfang. Verwenden Sie nie Auditor: Diese Rolle sieht keine gescannten Hosts.",
     "password": "Melden Sie sich einmal als dieser Benutzer an, um sein Passwort festzulegen.",
-    "connect": "Wählen Sie Qualys VMDR verbinden, wählen Sie Ihre Plattform anhand der Anmeldeadresse (qualysguard.qualys.com ist US1, qualysguard.qg2.apps.qualys.com ist US2, qualysguard.qualys.eu ist EU1), geben Sie Benutzername und Passwort ein und wählen Sie Speichern und verbinden."
+    "connect": "Wählen Sie Qualys VMDR verbinden, wählen Sie Ihre Plattform anhand der Anmeldeadresse (qualysguard.qualys.com ist US1, qualysguard.qg2.apps.qualys.com ist US2, qualysguard.qualys.eu ist EU1 und so weiter), geben Sie Benutzername und Passwort ein und wählen Sie Speichern und verbinden."
   },
   "tenableVm": {
+    "admin": "Sie brauchen einen Administrator in Tenable Vulnerability Management, um den Benutzer anzulegen.",
     "user": "Legen Sie in Tenable Vulnerability Management einen eigenen Benutzer mit der Rolle Basic, Can View auf All Assets und Can View auf Scans an.",
     "userLink": "Engste Leserolle",
     "keys": "Öffnen Sie als dieser Benutzer Settings > My Account > API Keys > Generate und kopieren Sie beide Schlüssel (werden einmal angezeigt).",
-    "connect": "Wählen Sie Tenable VM verbinden, fügen Sie beide Schlüssel ein, lassen Sie Deployment für cloud.tenable.com leer (oder geben Sie fedcloud ein) und wählen Sie Speichern und verbinden."
+    "connect": "Wählen Sie Tenable VM verbinden, fügen Sie beide Schlüssel ein, lassen Sie Bereitstellung für cloud.tenable.com leer (oder geben Sie fedcloud ein) und wählen Sie Speichern und verbinden."
   },
   "snyk": {
-    "plan": "Die Snyk-API und Service-Accounts brauchen Snyk Enterprise.",
+    "plan": "Die Snyk-API und Service-Accounts brauchen Snyk Enterprise, und Sie brauchen die Rolle Group Admin (oder Org Admin für eine Organisation).",
     "account": "Öffnen Sie in Snyk die Settings > Service accounts Ihrer Gruppe und legen Sie einen mit der Rolle Group Viewer an (oder in den Einstellungen einer Organisation einen mit einer schreibgeschützten benutzerdefinierten Rolle). Kopieren Sie das Token (wird einmal angezeigt).",
     "connect": "Wählen Sie Snyk verbinden, wählen Sie Ihre Region (SNYK-US-01 für app.snyk.io, SNYK-US-02, SNYK-EU-01 oder SNYK-AU-01), fügen Sie das Token ein und wählen Sie Speichern und verbinden. Um nur eine Organisation zu lesen, ergänzen Sie ihre Organization ID aus Settings > General."
   }

@@ -1,76 +1,87 @@
 {
   "bamboohr": {
-    "user": "BambooHR で専用ユーザーを作成し、全従業員の勤務先メール、入社日と退職日、部署、上司を閲覧できるカスタムの View-only アクセスレベルを割り当てます。",
+    "admin": "アクセスレベルとユーザーを作成するには BambooHR の full admin が必要です。",
+    "user": "専用ユーザーを作成し、全従業員のステータス、勤務先メール、入社日と退職日、部署、役職、上司を閲覧できるカスタムの View-only アクセスレベルを割り当てます。",
     "fieldsLink": "閲覧が必要な項目",
     "key": "そのユーザーでサインインし、右上のアカウントメニュー > API Keys > Add New Key を開きます。名前を Open Compliance にしてキーをコピーします（一度だけ表示）。",
     "connect": "BambooHRに接続 を選び、会社のサブドメイン（.bamboohr.com の前の部分）を入力し、キーを貼り付けて 保存して接続 を選びます。"
   },
   "deel": {
+    "prereq": "組織の Customer Due Diligence が完了していること、および developer_center.manage 権限が必要です。",
     "token": "Deel で Developer Center > Access tokens > Generate new token を開き、Organization トークンを選びます。",
     "preset": "Read-only プリセットを選びます。Hide compensation data をオンにし、Hide personally identifiable information はオフのままにします。名簿には勤務先メールが必要です。",
     "connect": "トークンをコピーし、Deelに接続 を選んで貼り付け、保存して接続 を選びます。別の期間を選ばない限り、トークンは 90 日で期限切れになります。"
   },
   "personio": {
+    "admin": "API 認証情報を管理できる Personio 管理者が必要です。",
     "credential": "Personio で Settings > Integrations > API credentials > Generate new credential を開き、名前を Open Compliance にします。",
     "scope": "Persons の読み取りアクセスだけを付与します（personio:persons:read）。ほかは不要です。",
     "connect": "Personioに接続 を選び、Client ID と Client secret を貼り付けて 保存して接続 を選びます。"
   },
   "rippling": {
-    "owner": "会社に残る管理者、できれば専用のサービス管理者で Rippling にサインインします。所有者が退職すると Rippling はトークンを無効にします。",
+    "owner": "Create and manage API Tokens 権限が必要です。会社に残るアカウント（できれば専用のサービス管理者）で、権限プロファイルがすべての従業員、部署、デバイスを閲覧できるものにしてください。所有者が退職すると Rippling はトークンを無効にします。",
     "token": "Developer > API credentials > New API token を開き、次のスコープだけを選びます。read-write スコープは選びません:",
     "connect": "トークンをコピーし、Ripplingに接続 を選んで貼り付け、保存して接続 を選びます。スケジュールはオンのままにしてください。30 日使われないトークンは期限切れになります。"
   },
   "knowbe4": {
-    "plan": "Reporting API には Platinum、Diamond、SAT Foundation、SAT Advanced のいずれかのサブスクリプションが必要です。",
+    "plan": "Reporting API には Platinum、Diamond、SAT Foundation、SAT Advanced のいずれかのサブスクリプションと、KnowBe4 のアカウント管理者権限が必要です。",
     "token": "KnowBe4 で Account Settings > Account Integrations > API > Reporting API を開き、Reporting API アクセスをオンにしてトークンをコピーします。User Event API キーは決して使わないでください。",
     "connect": "KnowBe4に接続 を選び、リージョンの Reporting API アドレス（us、eu、ca、uk、de。例: https://eu.api.knowbe4.com）を入力し、トークンを貼り付けて 保存して接続 を選びます。",
     "roster": "トレーニングのチェックには、BambooHR、Deel、Personio、Rippling などの人事コネクタからの人員名簿も必要です。"
   },
   "jamfPro": {
-    "role": "Jamf Pro 11.30 以降で Settings > System > API roles and clients を開きます。API Roles で New を選び、名前を Open Compliance read-only にして、権限 Read Computers だけを追加します。",
+    "prereq": "Jamf Pro 11.30 以降と、API ロールとクライアントを管理できるアカウントが必要です。",
+    "role": "Settings > System > API roles and clients を開きます。API Roles で New を選び、名前を Open Compliance read-only にして、権限 Read Computers だけを追加します。",
     "client": "API Clients で New を選び、名前を Open Compliance にしてそのロールを選び、Enable API client をオンにして保存します。続けて Generate client secret を選びます。",
     "connect": "Jamf Proに接続 を選び、Jamf Pro を開くアドレスを入力し、Client ID と Client Secret（一度だけ表示）を貼り付けて 保存して接続 を選びます。"
   },
   "kandji": {
     "admin": "専用のサービス管理者で Kandji (Iru) にサインインします。管理者を削除するとそのトークンも削除されます。",
+    "api": "テナントで API アクセスが有効である必要があります。API Token の項目が見当たらない、または最初の読み取りが 404 を返す場合は、Kandji (Iru) サポートに有効化を依頼してください。",
     "token": "Settings > Access を開きます。Your organization's API URL をコピーし、API Token で Add Token を選び、名前を Open Compliance にしてトークンをコピーします（一度だけ表示）。",
     "permissions": "Manage API Permissions を選び、読み取り権限 Device information と FileVault だけを付与します。リカバリキー、バイパスコード、書き込みの権限は決して付与しないでください。",
     "connect": "Kandji (Iru)に接続 を選び、API URL とトークンを貼り付けて 保存して接続 を選びます。"
   },
   "fleet": {
+    "admin": "ユーザーを作成するには Fleet の Admin ロールが必要です。",
     "user": "Observer ロールの API 専用ユーザーを作成します。fleetctl ではトークンが表示されます。Fleet の画面では Settings > Users でユーザーを追加します。",
     "team": "1 つのチームだけを読む場合は、代わりにそのチームで Observer を付与し、チームのページのアドレス（team_id=…）から番号をコピーします。",
     "connect": "Fleetに接続 を選び、Fleet を開くアドレスと、あればチーム番号を入力し、トークンを貼り付けて 保存して接続 を選びます。"
   },
   "crowdstrikeFalcon": {
+    "admin": "API クライアントを作成するには Falcon Administrator ロールが必要です。",
     "client": "Falcon コンソールで Support and resources > API clients and keys > Create API client を開き、名前を open-compliance-read-only にします。",
     "scopes": "次の Read スコープだけにチェックし、Write スコープには決してチェックしません: Hosts、Alerts、Assets、Sensor update policies、Vulnerabilities、ネットワークスキャンを確認する場合は Network scanning。",
     "scopesLink": "各スコープが読むもの",
-    "connect": "CrowdStrike Falconに接続 を選び、クラウドの API アドレス（US-1 は https://api.crowdstrike.com、ほかに api.us-2、api.eu-1、api.laggar.gcw）を入力し、Client ID と Secret（一度だけ表示）を貼り付けて 保存して接続 を選びます。"
+    "connect": "CrowdStrike Falconに接続 を選び、クラウドの API アドレス（US-1 https://api.crowdstrike.com、US-2 https://api.us-2.crowdstrike.com、EU-1 https://api.eu-1.crowdstrike.com、US-GOV-1 https://api.laggar.gcw.crowdstrike.com）を入力し、Client ID と Secret（一度だけ表示）を貼り付けて 保存して接続 を選びます。"
   },
   "sentinelone": {
+    "admin": "サービスユーザーを作成するには、アカウント（またはサイト）の Admin ロールが必要です。",
     "user": "Management Console で Settings > Users > Service Users > Create New Service User を開きます。アカウント（または読む対象の 1 サイト）で Viewer ロールを付与し、有効期限を選びます。",
     "connect": "表示された API トークンをコピーし、SentinelOneに接続 を選び、パスなしのコンソールアドレス（例: https://usea1-example.sentinelone.net）を入力し、トークンを貼り付けて 保存して接続 を選びます。",
     "renew": "有効期限の前にトークンを差し替えてください。"
   },
   "sophosCentral": {
+    "admin": "API 認証情報を管理するには Sophos Central の Super Admin ロールが必要です。",
     "credential": "Sophos Central で Global Settings > API Credentials Management > Add Credential を開き、名前を Open Compliance にしてロール Service Principal Read-Only を選びます。",
     "connect": "Sophos Centralに接続 を選び、Client ID と Client Secret（一度だけ表示）を貼り付けて 保存して接続 を選びます。",
     "renew": "Sophos は期限切れの認証情報を予告なく削除するため、期限前に差し替えてください。"
   },
   "qualysVmdr": {
+    "admin": "ユーザーを追加するには Qualys の Manager が必要で、サブスクリプションに API アクセスが含まれている必要があります。",
     "user": "Qualys で Users > New User を開きます。Reader ロールを付与し、API access をオンにして、対象のすべてのホストまたはタグを割り当てます。Auditor は決して使わないでください。スキャン済みホストが見えません。",
     "password": "パスワードを設定するため、そのユーザーで一度サインインします。",
-    "connect": "Qualys VMDRに接続 を選び、サインインするアドレスからプラットフォームを選び（qualysguard.qualys.com は US1、qualysguard.qg2.apps.qualys.com は US2、qualysguard.qualys.eu は EU1）、ユーザー名とパスワードを入力して 保存して接続 を選びます。"
+    "connect": "Qualys VMDRに接続 を選び、サインインするアドレスからプラットフォームを選び（qualysguard.qualys.com は US1、qualysguard.qg2.apps.qualys.com は US2、qualysguard.qualys.eu は EU1 など）、ユーザー名とパスワードを入力して 保存して接続 を選びます。"
   },
   "tenableVm": {
+    "admin": "ユーザーを作成するには Tenable Vulnerability Management の Administrator が必要です。",
     "user": "Tenable Vulnerability Management で、Basic ロール、All Assets の Can View、スキャンの Can View を持つ専用ユーザーを作成します。",
     "userLink": "最小の読み取り専用ロール",
     "keys": "そのユーザーでサインインし、Settings > My Account > API Keys > Generate を開いて両方のキーをコピーします（一度だけ表示）。",
-    "connect": "Tenable VMに接続 を選び、両方のキーを貼り付け、cloud.tenable.com なら Deployment を空のまま（または fedcloud と入力）にして 保存して接続 を選びます。"
+    "connect": "Tenable VMに接続 を選び、両方のキーを貼り付け、cloud.tenable.com なら デプロイ を空のまま（または fedcloud と入力）にして 保存して接続 を選びます。"
   },
   "snyk": {
-    "plan": "Snyk の API とサービスアカウントには Snyk Enterprise が必要です。",
+    "plan": "Snyk の API とサービスアカウントには Snyk Enterprise と、Group Admin ロール（1 つの組織なら Org Admin）が必要です。",
     "account": "Snyk でグループの Settings > Service accounts を開き、Group Viewer ロールで作成します（または 1 つの組織の設定で、読み取り専用のカスタムロールで作成）。トークンをコピーします（一度だけ表示）。",
     "connect": "Snykに接続 を選び、リージョン（app.snyk.io は SNYK-US-01、ほかに SNYK-US-02、SNYK-EU-01、SNYK-AU-01）を選び、トークンを貼り付けて 保存して接続 を選びます。1 つの組織だけを読む場合は、その Settings > General の Organization ID を追加します。"
   }
