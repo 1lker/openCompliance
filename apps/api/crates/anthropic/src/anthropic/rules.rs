@@ -6,7 +6,7 @@ use crate::{
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         leavers,
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
         settle,
     },
     hr_roster::Roster,
@@ -47,9 +47,9 @@ pub const CATALOG: [CatalogRule; 2] = [
         versions: &[RuleVersion {
             version: RULES[0].version,
             checks: "Matches members and open invitations to leavers by work email, ignoring case, using the recorded HR roster.",
-            passes_when: "The lists and roster are complete, the roster is current, both limits are set and every leaver assessed is clear or within grace.",
+            passes_when: "The lists and roster are complete, the roster is current, both limits are set, at least one leaver has no access and none has access past the grace period.",
             fails_when: "A leaver still has access or an open invitation after the grace period.",
-            insufficient_when: "A page, setting or current roster is missing, no leaver can be assessed, or a match is ambiguous.",
+            insufficient_when: "A page, setting or current roster is missing, or a match is ambiguous. A complete run with no leavers due is not applicable.",
         }],
     },
     CatalogRule {
@@ -176,11 +176,13 @@ pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
+    NotApplicable,
 }
 
 impl Outcome {
     pub fn contract(self) -> ContractOutcome {
         match self {
+            Self::NotApplicable => ContractOutcome::NotApplicable,
             Self::Passed => ContractOutcome::Passed,
             Self::Failed => ContractOutcome::Failed,
             Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
@@ -303,7 +305,7 @@ fn evaluate_keys(inputs: &Inputs) -> Evaluation {
             facts.unbound += 1;
         }
         if key.principal.is_none() || days.is_some_and(|d| too_old(key.created_at, now, d)) {
-            failures.push(FailingResource::new(&key.id, &key.id));
+            failures.push(FailingResource::new(format!("api-key/{}", key.id), &key.id));
         }
     }
     let mut coverage = Coverage::complete();
@@ -369,7 +371,7 @@ fn evaluate_access(inputs: &Inputs) -> Evaluation {
     );
     let mut failures = Vec::new();
     let mut coverage = Coverage::complete();
-    if !roster.conflicts.is_empty() {
+    if !roster.conflicts.is_empty() || result.leavers.iter().any(|l| l.standing.undecided()) {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster)
     }
     let outcome = if inputs.parameters.max_roster_age_days.is_none() {
@@ -379,7 +381,15 @@ fn evaluate_access(inputs: &Inputs) -> Evaluation {
             if item.standing == leavers::Standing::ActiveAfterGrace
                 && let Some(account) = item.account
             {
-                failures.push(FailingResource::new(&account.id, &account.email));
+                let kind = if account.status.is_some() {
+                    "invite"
+                } else {
+                    "user"
+                };
+                failures.push(FailingResource::new(
+                    format!("{kind}/{}", account.id),
+                    &account.email,
+                ));
             }
         }
         result.outcome
@@ -426,7 +436,8 @@ impl Inputs {
             outcome: match settle(&e.coverage, e.outcome) {
                 ContractOutcome::Passed => Outcome::Passed,
                 ContractOutcome::Failed => Outcome::Failed,
-                _ => Outcome::InsufficientEvidence,
+                ContractOutcome::NotApplicable => Outcome::NotApplicable,
+                ContractOutcome::InsufficientEvidence => Outcome::InsufficientEvidence,
             },
             coverage: e.coverage.state(),
             coverage_reasons: e.coverage.reasons().to_vec(),
@@ -434,53 +445,65 @@ impl Inputs {
             failing_resources: e.failures,
         }
     }
-    pub fn result(&self, i: usize, settings: Settings, started_at: DateTime<Utc>) -> CheckResult {
+    pub fn result(
+        &self,
+        workspace: &str,
+        i: usize,
+        settings: Settings,
+        started_at: DateTime<Utc>,
+    ) -> CheckResult {
         let e = self.evaluate(i);
         let rule = RULES[i];
         let source = "Anthropic Admin API";
-        let mut facts = vec![Observation {
-            key: "summary".into(),
-            label: rule.title.into(),
-            detail: e.summary,
-            source: source.into(),
-            observed_at: self.observed_at,
-        }];
-        for r in e.failures.iter().take(100) {
-            facts.push(Observation {
-                key: format!("failed-{}", r.id),
-                label: r.name.clone(),
-                detail: rule.statement.into(),
+        // Keep the all-or-nothing resource list separate from the bounded observation list.
+        let resources = (e.coverage.state() == CoverageState::Complete
+            && self.parameters.missing(i).is_empty())
+        .then(|| e.failures.clone());
+        let result = portable::fit_check(workspace, e.failures.len().min(100), |keep| {
+            let mut facts = vec![Observation {
+                key: "summary".into(),
+                label: rule.title.into(),
+                detail: e.summary.clone(),
                 source: source.into(),
                 observed_at: self.observed_at,
-            });
-        }
-        CheckResult::new(
-            Collection {
-                rule,
-                target: Target {
-                    id: self.target.clone(),
-                    name: format!("Anthropic {}", self.target),
+            }];
+            for r in e.failures.iter().take(keep) {
+                facts.push(Observation {
+                    key: format!("failed-{}", r.id),
+                    label: r.name.clone(),
+                    detail: rule.statement.into(),
+                    source: source.into(),
+                    observed_at: self.observed_at,
+                });
+            }
+            CheckResult::new(
+                Collection {
+                    rule,
+                    target: Target {
+                        id: self.target.clone(),
+                        name: format!("Anthropic {}", self.target),
+                    },
+                    run: CollectionRun {
+                        requested_scope: ["users", "invites", "workspaces", "api_keys"]
+                            .map(str::to_owned)
+                            .to_vec(),
+                        window_from: None,
+                        as_of: self.observed_at,
+                        collector_version: "anthropic-collector@1",
+                        started_at,
+                        finished_at: self.observed_at,
+                    },
+                    coverage: e.coverage.clone(),
                 },
-                run: CollectionRun {
-                    requested_scope: ["users", "invites", "workspaces", "api_keys"]
-                        .map(str::to_owned)
-                        .to_vec(),
-                    window_from: None,
-                    as_of: self.observed_at,
-                    collector_version: "anthropic-collector@1",
-                    started_at,
-                    finished_at: self.observed_at,
-                },
-                coverage: e.coverage,
-            },
-            e.outcome,
-            facts,
-            rule.title.into(),
-        )
-        .with_judged(e.judged)
-        .with_settings(settings)
-        .with_blocking_settings(self.parameters.missing(i))
-        .with_failing_resources(Some(e.failures))
+                e.outcome,
+                facts,
+                rule.title.into(),
+            )
+            .with_judged(e.judged.clone())
+            .with_settings(settings.clone())
+            .with_blocking_settings(self.parameters.missing(i))
+        });
+        portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
     }
 }
 
@@ -506,7 +529,10 @@ impl Receipt {
         };
         if results.iter().any(|r| r.outcome == Outcome::Failed) {
             Outcome::Failed
-        } else if results.iter().all(|r| r.outcome == Outcome::Passed) {
+        } else if results
+            .iter()
+            .all(|r| matches!(r.outcome, Outcome::Passed | Outcome::NotApplicable))
+        {
             Outcome::Passed
         } else {
             Outcome::InsufficientEvidence

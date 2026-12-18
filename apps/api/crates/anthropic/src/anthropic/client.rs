@@ -4,11 +4,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 use chrono::Utc;
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{
-    Client, StatusCode,
-    header::{self, HeaderMap},
-    redirect::Policy,
-};
+use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use url::Url;
@@ -93,7 +89,7 @@ impl Anthropic {
         url: Url,
         token: &AuthToken,
         deadline: Instant,
-    ) -> Result<(Vec<u8>, HeaderMap), SourceError> {
+    ) -> Result<Vec<u8>, SourceError> {
         use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
         let mut rate_limited = false;
         let mut retries = 0u32;
@@ -121,9 +117,8 @@ impl Anthropic {
             };
             match response.status() {
                 StatusCode::OK => {
-                    let headers = response.headers().clone();
                     return match read_response_body(response, Some(deadline), None).await {
-                        Ok(bytes) => Ok((bytes, headers)),
+                        Ok(bytes) => Ok(bytes),
                         Err(BodyReadError::TooLarge) => Err(SourceError::ResponseTooLarge),
                         Err(BodyReadError::TimedOut) => Err(ran_out(rate_limited)),
                         Err(BodyReadError::Transport) => Err(SourceError::Unavailable),
@@ -157,7 +152,7 @@ impl Anthropic {
         token: &AuthToken,
         deadline: Instant,
     ) -> Result<serde_json::Value, SourceError> {
-        let (bytes, _) = self.fetch_page(url, token, deadline).await?;
+        let bytes = self.fetch_page(url, token, deadline).await?;
         let body = std::str::from_utf8(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         if body.contains(&token.0) {
             return Err(SourceError::InvalidResponse);

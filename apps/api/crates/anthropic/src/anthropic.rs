@@ -230,7 +230,21 @@ pub async fn observe(
         target: config.target.clone(),
         observed_at: started_at,
         parameters: Parameters::from_settings(&settings),
-        roster: roster.single().map(|r| r.roster.clone()),
+        roster: roster.into_parts().0.map(|r| {
+            // Only matching data belongs in the offline leaver receipt.
+            let mut snapshot = r.roster;
+            for person in &mut snapshot.people {
+                person.screening = None;
+                person.candidate_id = None;
+                person.manager_id = None;
+                person.country = None;
+                person.title = None;
+                person.department = None;
+                person.start_date = None;
+                person.sources.clear();
+            }
+            snapshot
+        }),
         data: Default::default(),
         source_error: None,
     };

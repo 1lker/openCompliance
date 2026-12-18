@@ -1310,6 +1310,10 @@
       "label": "read:guardian_factors",
       "purpose": "GET /api/v2/guardian/factors üzerinden hangi çok faktörlü kimlik doğrulama faktörlerinin etkin olduğunu okur."
     },
+    "anthropic": {
+      "label": "Claude Console yönetici API anahtarı",
+      "purpose": "Kuruluşu, üyeleri, davetleri, çalışma alanlarını ve API anahtarlarının üst verilerini okur. Bu anahtar yazma yetkisi de verir."
+    },
     "personio": {
       "label": "personio:persons:read",
       "purpose": "GET /v2/persons üzerinden kişileri listeler ve her kişinin kimliğini, e-postasını ve durumunu saklar. GET /v2/persons/{id}/employments üzerinden her kişinin son istihdam kaydını (durum, başlangıç tarihi, bitiş tarihi ve yönetici) okur."

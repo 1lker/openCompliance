@@ -62,9 +62,12 @@ pub(crate) async fn write_run(
     let mut check_ids = Vec::new();
     let mut complete = true;
     for (i, settings) in collected.settings.iter().enumerate() {
-        let check = receipt
-            .inputs
-            .result(i, settings.clone(), collected.started_at);
+        let check = receipt.inputs.result(
+            config.workspace(),
+            i,
+            settings.clone(),
+            collected.started_at,
+        );
         complete &= run_complete(&collected, &check);
         check_ids.push(store::record(connection, config.workspace(), &check).await?);
     }

@@ -1020,11 +1020,13 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         let mut replay: anthropic::rules::Receipt = serde_json::from_str(&encoded).unwrap();
         let [access, keys] = replay.replay().unwrap();
         assert_eq!(access.outcome, Outcome::Failed);
-        assert_eq!(access.failing_resources[0].id, "inv_1");
+        assert_eq!(access.failing_resources[0].id, "invite/inv_1");
         assert_eq!(keys.outcome, Outcome::InsufficientEvidence);
         assert_eq!(keys.missing_parameters, ["max_key_age_days"]);
         for (i, settings) in collected.settings.iter().enumerate() {
-            let check = replay.inputs.result(i, settings.clone(), start);
+            let check = replay
+                .inputs
+                .result(&fresh_workspace, i, settings.clone(), start);
             let bytes =
                 serde_json::to_vec(&portable::export(&fresh_workspace, &check).unwrap()).unwrap();
             assert!(!String::from_utf8_lossy(&bytes).contains(&synthetic));
@@ -1037,7 +1039,10 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
             .unwrap();
         }
         replay.inputs.parameters.max_key_age_days = Some(30);
-        assert_eq!(replay.inputs.assessment(1).failing_resources[0].id, "key_1");
+        assert_eq!(
+            replay.inputs.assessment(1).failing_resources[0].id,
+            "api-key/key_1"
+        );
         replay.inputs.data.keys[0].created_at = start;
         assert_eq!(replay.inputs.assessment(1).outcome, Outcome::Passed);
         replay.inputs.data.keys[0].principal = None;

@@ -1310,6 +1310,10 @@
       "label": "read:guardian_factors",
       "purpose": "Read which multi-factor authentication factors are enabled via GET /api/v2/guardian/factors."
     },
+    "anthropic": {
+      "label": "Claude Console Admin API key",
+      "purpose": "Read the organization, members, invitations, workspaces and API key metadata. This key also grants write access."
+    },
     "personio": {
       "label": "personio:persons:read",
       "purpose": "List people via GET /v2/persons and keep each person's ID, email and status, and read each person's latest employment (status, start date, end date and supervisor) via GET /v2/persons/{id}/employments."

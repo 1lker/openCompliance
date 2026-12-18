@@ -4195,6 +4195,30 @@ Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Con
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
 
+## Anthropic setup
+
+Connect one Claude Console organization. An [organization admin](https://platform.claude.com/docs/en/manage-claude/admin-api-keys) must create the key. Individual Console accounts cannot create it. **The Admin API key can change organization data.** Console offers no scope selector for this key. Open Compliance sends only GET requests to `https://api.anthropic.com` and does not follow redirects.
+
+1. In Claude Console, open [Settings > Organization](https://platform.claude.com/settings/organization) and copy the organization ID. The connector checks this ID against `GET /v1/organizations/me` before collecting data.
+2. Open [Admin keys](https://platform.claude.com/keys/admin-keys), choose **Create admin key**, enter a name, choose an expiration and select **Add**. Store the key securely when it appears. Claude Console displays it only once.
+3. In **Connectors > Anthropic**, choose **Connect Anthropic**, enter the organization ID and Admin API key, and choose **Save and connect**. For a server-managed connection use the settings below instead.
+4. In **Tests > Settings**, set the maximum age of an active API key, the grace period after someone leaves and the maximum age of the HR roster, all in days. Connect an HR source and collect a complete roster for this workspace. No threshold has a default.
+
+The connector reads [users and roles](https://platform.claude.com/docs/en/api/organization/users/list), [invitations](https://platform.claude.com/docs/en/api/organization/invites/list), [workspaces](https://platform.claude.com/docs/en/api/organization/workspaces/list) and [API key metadata](https://platform.claude.com/docs/en/api/organization/api_keys/list). It reads no messages or key values.
+
+- **Leaver access** matches work email against organization members and pending, unexpired invitations. Remove the membership or revoke the invitation if access remains after the grace period.
+- **API key age and ownership** checks active keys against the age limit and flags keys with no bound user or service account. The creator may differ from the principal. Legacy workspace and admin keys can be unbound by design. Review those keys before replacing them.
+
+### Anthropic settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE` | Private workspace ID with shared OIDC sign-in |
+| `OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION` | Claude Console organization ID |
+| `OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE` | Path to a regular file containing the Admin API key, at most 64 KiB |
+
+For Docker Compose, `deploy/compose/anthropic.yaml` mounts the key at `/run/secrets/anthropic_admin_key`. The server reads the file on each run. Replace it before the key expires.
+
 ## Sentry setup
 
 The Sentry connector reads the members of one Sentry organization (`GET /api/0/organizations/{organization}/members/`, on sentry.io or a self-hosted Sentry) through the Bearer auth token of an internal integration, and evaluates **Sentry member two-factor authentication** (`sentry.members-two-factor@1`): every accepted member must have two-factor authentication turned on, or sign in through the organization's SSO provider where you confirmed that the provider enforces multi-factor authentication. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Sentry, and reads no project, event or issue data. Like the other enterprise connectors it refuses to start in public demo mode.
