@@ -572,6 +572,7 @@ export function Page({
     >
       <VStack gap={4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
+          isRecord={isRecord}
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}

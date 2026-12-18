@@ -229,6 +229,10 @@
     "loadingTaskSync": "Loading task sync"
   },
   "shell": {
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "copyLinkFailed": "Could not copy the link. Copy it from the address bar.",
+    "moreActionsFor": "More actions for {{title}}",
     "failed": "Failed",
     "insufficientEvidence": "Insufficient evidence",
     "passed": "Passed",
