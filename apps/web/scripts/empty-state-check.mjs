@@ -52,7 +52,7 @@ function check(path) {
       : !owners.has("") && namespaces.size > 0 && ![...namespaces].some((n) => owners.has(n))) continue;
     const before = text.slice(0, match.index);
     if (!/i18nKey=\s*\{?$/.test(before.trimEnd()) && !insideTranslateCall(before)) continue;
-    const open = Math.max(...hosts.map((name) => before.lastIndexOf(`<${name}`)));
+    const open = Math.max(...hosts.map((name) => lastTag(before, new RegExp(`<${name}(?=[\\s/>])`, "g"))));
     const close = Math.max(...hosts.map((name) => before.lastIndexOf(`</${name}>`)), selfClosedSince(before, open));
     if (open > close) continue;
     if (insideEmptyProp(before)) continue;
@@ -64,6 +64,11 @@ function check(path) {
       failures.push(`src/${file}:${before.split("\n").length}: "${key}" announces an empty place outside EmptyState`);
     }
   }
+}
+function lastTag(text, pattern) {
+  let last = -1;
+  for (const match of text.matchAll(pattern)) last = match.index;
+  return last;
 }
 // The literal is an argument of a call (`t(...)`, `auditT(...)`, `connectorText(...)`), maybe one side of a ternary.
 function insideTranslateCall(before) {

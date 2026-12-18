@@ -103,6 +103,9 @@ function isSelectorElement(node: ReactNode): node is ReactElement<FilterSelector
 }
 
 function isViewSwitch(node: ReactNode): boolean {
+  if (isValidElement<{ children?: ReactNode }>(node) && node.type === NarrowFilters) {
+    return flattenChildren(node.props.children).some(isViewSwitch);
+  }
   return isSelectorElement(node) && Boolean(node.props.isViewSwitch);
 }
 

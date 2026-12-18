@@ -103,6 +103,7 @@ export function PageLayoutGroups() {
         options={[{ value: "active", label: "Active controls" }, { value: "all", label: "All controls" }]}
         value={scopeFilter}
         defaultValue="active"
+        isViewSwitch
         onChange={(value) => setScopeFilter(value ?? "active")}
       />
       <Selector
