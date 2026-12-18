@@ -900,7 +900,6 @@
     "deleteWithoutReplies": "Its text and files are removed for everyone. Anyone it mentions is no longer asked.",
     "deleteComment": "Delete comment",
     "risk": "risk",
-    "test": "test",
     "policy": "policy",
     "vendor": "vendor",
     "control": "control"

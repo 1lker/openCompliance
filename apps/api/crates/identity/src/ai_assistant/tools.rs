@@ -1039,25 +1039,18 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_comments",
         title: "Comments",
-        description: "The comment threads on one control, policy, risk, evidence request, vendor or test, newest first: each thread's opening comment, its replies, and who resolved it, if anyone. The opening comment's id names the thread to the tools that reply to, resolve or reopen it.",
+        description: "The comment threads on one control, policy, risk, evidence request or vendor, newest first: each thread's opening comment, its replies, and who resolved it, if anyone. The opening comment's id names the thread to the tools that reply to, resolve or reopen it.",
         path: "/comments",
         arguments: &[
             Argument {
                 name: "record_kind",
                 description: "The kind of the record.",
-                kind: Kind::OneOf(&[
-                    "control",
-                    "policy",
-                    "risk",
-                    "evidence_request",
-                    "vendor",
-                    "test",
-                ]),
+                kind: Kind::OneOf(&["control", "policy", "risk", "evidence_request", "vendor"]),
                 place: Place::RequiredQuery("recordKind"),
             },
             Argument {
                 name: "record_id",
-                description: "The record's ID, from the tool that read it, such as get_risk; for a test, its rule identifier from list_tests.",
+                description: "The record's ID, from the tool that read it, such as get_risk.",
                 kind: Kind::Text,
                 place: Place::RequiredQuery("recordId"),
             },
@@ -2939,10 +2932,10 @@ mod tests {
         assert_eq!(
             address(
                 comments,
-                Some(&json!({"record_kind": "test", "record_id": "github.change-approval", "before": "9"}))
+                Some(&json!({"record_kind": "risk", "record_id": "12", "before": "9"}))
             )
             .unwrap(),
-            "/comments?recordKind=test&recordId=github%2Echange-approval&before=9"
+            "/comments?recordKind=risk&recordId=12&before=9"
         );
         assert_eq!(
             describe(comments)["inputSchema"]["required"],

@@ -22,9 +22,6 @@ use crate::{
 };
 use open_compliance_core::api_tokens::{ApiToken, Scope};
 
-/// A test every workspace has, so a comment needs no record made first.
-const RULE: &str = "github.change-approval";
-
 /// A tool that changes the workspace is listed only to a member its route admits, so whom it says
 /// the route admits is whom the route is registered to admit.
 #[test]
@@ -791,7 +788,8 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     )
     .await;
     assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
-    let comment = |body: &str| json!({"idempotency_key":body,"record_kind": "test", "record_id": RULE, "body": body});
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
+    let comment = |body: &str| json!({"idempotency_key":body,"record_kind": "control", "record_id": control, "body": body});
 
     // A token made without the grant is offered no tool that changes the workspace, and its call
     // of one is recorded as refused without making a change.
@@ -906,8 +904,8 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     let (failed, text) = call(&app, &writer, "add_comment", reply).await;
     assert!(!failed, "{text}");
 
-    // The grant changes nothing a role may do: a participant reads no test, so their assistant
-    // cannot comment on one.
+    // The grant changes nothing a role may do: a participant does not take part in a control's
+    // discussion, so their assistant cannot comment on one.
     let (participant_token, participants) = changing_token(&app, &participant, "participant").await;
     let (failed, text) = call(
         &app,
@@ -1076,6 +1074,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     let presets = [Preset::Administrator, Preset::ComplianceManager];
     let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
     assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
     let (writer_id, _) = changing_token(&app, &manager, "writer").await;
     let (reader_id, _) = token(&app, &manager, "reader").await;
     let assistant = |id: &str, scopes: Vec<Scope>| {
@@ -1103,8 +1102,8 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
                     "workspaceId": workspace,
                     "memberId": "manager",
                     "requestId": request_id,
-                    "recordKind": "test",
-                    "recordId": RULE,
+                    "recordKind": "control",
+                    "recordId": control,
                     "body": "From an assistant",
                 })
                 .to_string(),
@@ -1194,18 +1193,15 @@ async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
     assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
     let (_, writer) = changing_token(&app, &manager, "writer").await;
     let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
-    let mut opened = Vec::new();
-    for (kind, id) in [("test", RULE), ("control", control.as_str())] {
-        let (failed, text) = call(
-            &app,
-            &writer,
-            "add_comment",
-            json!({"idempotency_key":kind,"record_kind": kind, "record_id": id, "body": "Checked the failing runs."}),
-        )
-        .await;
-        assert!(!failed, "{text}");
-        opened.push(serde_json::from_str::<Value>(&text).unwrap()["id"].clone());
-    }
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "add_comment",
+        json!({"idempotency_key":"control","record_kind": "control", "record_id": control, "body": "Checked the failing runs."}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let opened = serde_json::from_str::<Value>(&text).unwrap()["id"].clone();
 
     // The member's own assistant reads each thread, named by its opening comment.
     let (_, reader) = token(&app, &manager, "reader").await;
@@ -1219,7 +1215,7 @@ async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
     assert!(!failed, "{text}");
     let read: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(read["total"], 1, "{text}");
-    assert_eq!(read["threads"][0]["comment"]["id"], opened[1], "{text}");
+    assert_eq!(read["threads"][0]["comment"]["id"], opened, "{text}");
     assert_eq!(
         read["threads"][0]["comment"]["body"],
         "Checked the failing runs."
@@ -1228,13 +1224,13 @@ async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
         &app,
         &reader,
         "list_comments",
-        json!({"record_kind": "test"}),
+        json!({"record_kind": "control"}),
     )
     .await;
     assert!(failed && text.contains("record_id: required"), "{text}");
 
-    // Another workspace's assistant reads none of it: its own test carries no thread, and the
-    // control reads exactly as one that does not exist.
+    // Another workspace's assistant reads none of it: the control reads exactly as one that does
+    // not exist.
     let other = access::random_token().unwrap();
     let other_manager = sign_in(&pool, &app, &other, "manager", Role::Operator, &presets).await;
     assert_eq!(
@@ -1242,17 +1238,6 @@ async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
         StatusCode::OK
     );
     let (_, others) = token(&app, &other_manager, "reader").await;
-    let (failed, text) = call(
-        &app,
-        &others,
-        "list_comments",
-        json!({"record_kind": "test", "record_id": RULE}),
-    )
-    .await;
-    assert!(!failed, "{text}");
-    let read: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(read["total"], 0, "{text}");
-    assert_eq!(read["threads"], json!([]), "{text}");
     let (failed, foreign) = call(
         &app,
         &others,
