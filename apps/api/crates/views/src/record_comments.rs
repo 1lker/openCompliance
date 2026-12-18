@@ -94,6 +94,8 @@ pub enum RecordKind {
 }
 
 impl RecordKind {
+    /// Every kind a stored comment may have. Comments on tests are no longer taken, but the ones
+    /// written before stay in the workspace's Activity history, which reads them through this list.
     pub const ALL: [Self; 6] = [
         Self::Control,
         Self::Policy,
@@ -101,6 +103,15 @@ impl RecordKind {
         Self::EvidenceRequest,
         Self::Vendor,
         Self::Test,
+    ];
+
+    /// The kinds that take comments now: every route and My work's open mentions use these.
+    pub const OPEN: [Self; 5] = [
+        Self::Control,
+        Self::Policy,
+        Self::Risk,
+        Self::EvidenceRequest,
+        Self::Vendor,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -114,8 +125,9 @@ impl RecordKind {
         }
     }
 
+    /// A kind that takes comments; `test` is refused like an unknown kind.
     fn parse(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.as_str() == value)
+        Self::OPEN.into_iter().find(|kind| kind.as_str() == value)
     }
 
     /// The record's ID as stored: the decimal ID of a register record, the rule ID of a test.
@@ -300,7 +312,8 @@ pub fn link_path(kind: RecordKind, id: &str, control_id: Option<i64>) -> String 
         (RecordKind::Policy, _) => format!("/policies/{id}?tab=comments"),
         (RecordKind::Risk, _) => format!("/risk-register?risk={id}&tab=comments"),
         (RecordKind::Vendor, _) => format!("/vendors?vendor={id}&tab=comments"),
-        (RecordKind::Test, _) => format!("/tests?rule={id}&tab=comments"),
+        // Tests no longer have comments: an older one's link opens the test.
+        (RecordKind::Test, _) => format!("/tests?rule={id}"),
         (RecordKind::EvidenceRequest, Some(control)) => {
             format!("/controls?control={control}&request={id}")
         }
@@ -314,7 +327,7 @@ pub fn link_path(kind: RecordKind, id: &str, control_id: Option<i64>) -> String 
 /// `evidence_request:<control ID>:<request ID>`; `detail` is who wrote the comment and its
 /// beginning; the member was asked when it was written.
 pub fn open_mentions_sql() -> String {
-    let branches = RecordKind::ALL
+    let branches = RecordKind::OPEN
         .into_iter()
         .map(|kind| {
             let parent = match kind {

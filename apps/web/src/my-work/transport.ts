@@ -578,8 +578,6 @@ function mentionHref(parentId: string | null): string {
     case "policy":
     case "risk":
     case "vendor":
-    // A test is named by its rule ID: everything after the kind.
-    case "test":
       return recordCommentsHref(kind, rest, null);
     case "evidence_request": {
       const [controlId, requestId] = rest.split(":");
