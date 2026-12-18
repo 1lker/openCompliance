@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
@@ -371,6 +372,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function OnePasswordConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "onepassword");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -607,6 +609,7 @@ export default function OnePasswordConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -658,6 +661,7 @@ export default function OnePasswordConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

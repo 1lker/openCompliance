@@ -468,6 +468,19 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         StatusCode::OK
                     );
                 }
+                // Remove connection must clear the active copy as well as the form values.
+                let clear = json!({"changes":[{"key":format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()),"value":null}]});
+                assert_eq!(
+                    request("settings", clear).await.unwrap().status(),
+                    StatusCode::OK
+                );
+                let removed = state().await;
+                assert!(removed[0].is_null());
+                assert!(
+                    removed[3].as_array().is_some_and(|fields| fields
+                        .iter()
+                        .all(|row| row["sealed_value"].is_null()))
+                );
             }
         }
         for (method, path, body) in [
