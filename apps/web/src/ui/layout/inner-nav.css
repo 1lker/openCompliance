@@ -261,6 +261,16 @@
   min-inline-size: 0;
 }
 
+/* A filter bar that names folded filters on a second line: the tabs stay on the search's line, not between the two. */
+.oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) {
+  align-items: flex-start;
+}
+
+/* The tabs are 4 px shorter than the row's controls: half of that above them centres them on the search's line. */
+.oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) > .oc-area-nav {
+  margin-block-start: calc(var(--spacing-1) / 2);
+}
+
 .oc-view-tabs > .oc-area-nav {
   inline-size: auto;
   flex: 0 1 auto;

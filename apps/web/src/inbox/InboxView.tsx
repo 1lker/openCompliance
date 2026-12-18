@@ -153,7 +153,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         title={item.readAt === null ? <strong>{title}</strong> : title}
         status={item.readAt === null ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(item.category)}
-        date={<RelativeTime value={item.createdAt} now={now} />}
+        date={<RelativeTime value={item.createdAt} now={now} isCompact />}
       />
     );
   }
@@ -172,7 +172,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         title={isUnread ? <strong>{title}</strong> : title}
         status={isUnread ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(newest.category)}
-        date={<RelativeTime value={newest.createdAt} now={now} />}
+        date={<RelativeTime value={newest.createdAt} now={now} isCompact />}
         body={(
           <Actions>
             <Button

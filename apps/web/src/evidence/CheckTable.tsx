@@ -228,15 +228,14 @@ export function CheckTable({
       <ListRow
         key={check.id}
         title={check.title}
-        status={<CheckResultBadge result={check.status} />}
         meta={(
-          <InlineFacts
+          <InlineRow><CheckResultBadge result={check.status} size="supporting" /><InlineFacts
             items={[
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
               // At most three facts: a self-reported check says so in place of its date, which the open check shows.
               check.selfReported ? t("evidence.selfReported") : <DateText key="checked" value={check.checkedAt} />,
             ]}
-          />
+          /></InlineRow>
         )}
         metaTitle={check.selfReported ? t("evidence.rowMeta", { subject: check.repository, source: t("evidence.selfReported") }) : check.repository}
         href={hrefForViewSearch(openCheckSearch(pageSearch, check))}

@@ -3,7 +3,6 @@ import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -26,7 +25,7 @@ import {
 import { workspaceHref } from "../routes/paths";
 import { BULK_SELECTION_MAX } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
-import { DateField } from "../ui/DateField";
+import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { useActionToast } from "../ui/feedback";
 import {
   ActionLink,
@@ -111,12 +110,6 @@ import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-function dateInputValue(value: string | undefined): DateInputProps["value"] {
-  return value && ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
-}
 
 function statusOptions() {
   return VULNERABILITY_STATUSES.map((value) => ({ value, label: statusLabels[value] }));
@@ -368,8 +361,8 @@ export default function VulnerabilitiesView({
     route.filters.severity,
     route.filters.source,
     route.filters.timeliness,
-    route.filters.foundFrom,
-    route.filters.foundTo,
+    // A first and a last day are one filter, the date range.
+    route.filters.foundFrom || route.filters.foundTo,
   ].filter(Boolean).length;
   const fromSearch = useMemo(() => serializeRegisterFrom(route), [route]);
   const ownerSave = useVulnerabilityOwnerSave(access);
@@ -522,20 +515,12 @@ export default function VulnerabilitiesView({
   );
 
   const foundDateFields = (
-    <>
-      <DateField
-        label={t("vulnerabilities.foundFrom")}
-        hasClear
-        value={dateInputValue(route.filters.foundFrom)}
-        onChange={(value) => updateFilters({ foundFrom: value || undefined })}
-      />
-      <DateField
-        label={t("vulnerabilities.foundTo")}
-        hasClear
-        value={dateInputValue(route.filters.foundTo)}
-        onChange={(value) => updateFilters({ foundTo: value || undefined })}
-      />
-    </>
+    <DateRangeFilter
+      label={t("vulnerabilities.found")}
+      from={route.filters.foundFrom}
+      to={route.filters.foundTo}
+      onChange={(range) => updateFilters({ foundFrom: range.from, foundTo: range.to })}
+    />
   );
 
   // Sections count what each one holds, rows past its first page included; one list counts the rows of its page.
@@ -759,7 +744,7 @@ export default function VulnerabilitiesView({
     <FilterBar label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
-      <ContentStack>{foundDateFields}</ContentStack>
+      {foundDateFields}
       {clearFiltersButton}
     </FilterBar>
   );
