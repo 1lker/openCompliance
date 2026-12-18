@@ -1574,6 +1574,11 @@ fn failing_resources(inputs: &Inputs, assessment: &Assessment) -> Option<Vec<Fai
             return None;
         }
     }
+    if resources.iter().any(|resource| {
+        resource.id.chars().any(char::is_control) || resource.name.chars().any(char::is_control)
+    }) {
+        return None;
+    }
     Some(resources)
 }
 
@@ -1711,7 +1716,7 @@ pub fn result(
                 observed_at: finished_at,
             });
         }
-        return build_check(compact);
+        return portable::without_unfit_resources(workspace, build_check(compact));
     }
     if listed.is_empty() {
         return base;
