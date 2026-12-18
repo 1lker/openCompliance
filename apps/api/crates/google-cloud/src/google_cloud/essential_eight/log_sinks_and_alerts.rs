@@ -478,10 +478,24 @@ pub(super) fn logging_sinks_and_alerts(snapshot: &Snapshot, settings: &Settings)
         }
     }
 
+    let mut resources = super::Resources::default();
+    if sinks_configured {
+        resources.unknown();
+    }
     let mut required = Vec::new();
     if let Some(names) = required_alerts.as_ref().filter(|names| !names.is_empty()) {
         for (index, name) in names.iter().enumerate() {
-            let state = find_alert(snapshot, name).map_or(AlertState::Missing, alert_state);
+            let policy = find_alert(snapshot, name);
+            let state = policy.map_or(AlertState::Missing, alert_state);
+            match state {
+                AlertState::Ready => {}
+                AlertState::Missing | AlertState::StateUnknown => resources.unknown(),
+                _ => resources.nested(
+                    &snapshot.project,
+                    &["alertPolicies"],
+                    policy.and_then(|p| p["name"].as_str()),
+                ),
+            }
             let (label, detail) = match state {
                 AlertState::Ready => (
                     "Log alert policy",
@@ -592,7 +606,8 @@ pub(super) fn logging_sinks_and_alerts(snapshot: &Snapshot, settings: &Settings)
         || !snapshot.alert_policies.items.is_empty()
         || !snapshot.compute_instances.items.is_empty();
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         blocking,
         observed_any,
     )
