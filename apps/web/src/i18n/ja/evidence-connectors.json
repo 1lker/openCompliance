@@ -4041,7 +4041,8 @@
       "unexpected": "想定外",
       "value2StepVerification": "2段階認証プロセス",
       "value2StepVerificationEnforced": "2段階認証プロセスを強制",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。"
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。",
+      "signInAndRun": "Google にログインして実行"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Herokuはすでに実行中です。",
