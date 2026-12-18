@@ -136,8 +136,11 @@ verify_bundle() {
 
 # The release the server reports, from versions that report one.
 server_release() {
-    curl -fsS -k --noproxy "*" --max-time 10 --connect-to "$domain:443:127.0.0.1:$port" "https://$domain/api/health/live" 2>/dev/null \
-        | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version", "not reported"))' 2>/dev/null || echo "not reported"
+    local body
+    # The answer is read as JSON text and never run.
+    body=$(curl -fsS -k --noproxy "*" --max-time 10 --connect-to "$domain:443:127.0.0.1:$port" "https://$domain/api/health/live" 2>/dev/null) \
+        || { echo "not reported"; return; }
+    python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("version", "not reported"))' "$body" 2>/dev/null || echo "not reported"
 }
 
 ready() {
