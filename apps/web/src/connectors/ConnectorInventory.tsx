@@ -38,7 +38,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { connectorRowHealth, needsAttention } from "./connectionState";
-import { CONNECTOR_RELOAD_WAIT_MS, switchConnector } from "./connectorSettings";
+import { readAgainAfterConnectorReload, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
 import { ConnectorConnect } from "./ConnectorConnect";
 import type { RowConnectProvider } from "./sections";
@@ -406,7 +406,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     }
     toast.done(t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     // The server loads every connector again after the change, so this page reads them again once it has.
-    window.setTimeout(() => void queryClient.invalidateQueries(), CONNECTOR_RELOAD_WAIT_MS);
+    readAgainAfterConnectorReload(queryClient);
   }
 
   async function reconnect(connector: Connector) {

@@ -9,6 +9,7 @@ import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
+import { onConnectorsReloaded } from "./connectors/connectorSettings";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -524,6 +525,9 @@ export default function GitHubConnection() {
     refuse(lifetime.current, refused, onAccessChangeRef.current);
     return true;
   }, []);
+
+  // Settings saved in the Connect form reach the server's connectors a moment later; read the page again then.
+  useEffect(() => onConnectorsReloaded(() => void revalidateRef.current?.()), []);
 
   const handleHealthChanged = useCallback(() => {
     void refreshConnectorRef.current?.();

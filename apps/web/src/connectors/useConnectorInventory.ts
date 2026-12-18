@@ -8,6 +8,7 @@ import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { onConnectorsReloaded } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import {
   changeScope, loadInventory, rotateSecretReference, setConnected, validateConnector,
@@ -88,6 +89,21 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     void load();
     return () => controller.abort();
   }, [load]);
+
+  // A connector saved or turned off from this page changes the inventory on the server a moment later; the list reads
+  // it again then, quietly: the rows stay in place and a failed read leaves them as they were.
+  useEffect(() => onConnectorsReloaded(() => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || access.workspaceId === "demo") return;
+    void loadInventory(access, withRequestTimeout(signal)).then(
+      (items) => {
+        if (signal.aborted) return;
+        setConnectors(items);
+        setStatus("ready");
+      },
+      (failure: unknown) => { if (!signal.aborted) rejectRead(failure); },
+    );
+  }), [access, rejectRead]);
 
   const replace = (connector: Connector) => setConnectors((current) =>
     current?.map((item) => (item.provider === connector.provider ? connector : item)));

@@ -1,3 +1,4 @@
+import { onConnectorsReloaded } from "../connectors/connectorSettings";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -226,6 +227,8 @@ export function useGoogleWorkspaceConnector(
     const interval = window.setInterval(onFocus, REVALIDATE_INTERVAL_MS);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    // Settings saved in the Connect form reach the server's connectors a moment later.
+    const stopReloads = onConnectorsReloaded(onFocus);
     onFocus();
 
     return () => {
@@ -233,6 +236,7 @@ export function useGoogleWorkspaceConnector(
       if (lifetimeRef.current === controller) lifetimeRef.current = null;
       cancelMutations();
       window.clearInterval(interval);
+      stopReloads();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
