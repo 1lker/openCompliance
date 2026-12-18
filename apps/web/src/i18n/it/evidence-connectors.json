@@ -925,6 +925,10 @@
     "couldNotLoadServerSetup": "Impossibile caricare la configurazione del server",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} reindirizza gli utenti solo a indirizzi HTTPS e questo server risponde in HTTP. Creare un token {{tokenProvider}} come descritto nella guida alla configurazione.",
     "createReadOnlyCredentialsAsTheSetup": "Creare credenziali in sola lettura per {{name}} come descritto nella guida alla configurazione.",
+    "makeTheCredentialsWithTheStepsAbove": "Creare le credenziali di {{name}} con i passaggi sopra.",
+    "chooseFile": "Scegli file",
+    "chooseFileFor": "Scegli un file per {{name}}",
+    "fileCouldNotBeRead": "Impossibile leggere il file per {{name}}. Scegliere un file di chiave sotto i 64 KB o incollarne il contenuto.",
     "addThisRedirectAddressToTheApp": "Aggiungere questo indirizzo di reindirizzamento all’app {{name}}:",
     "copyEachSecretFileToTheServer": "Copiare ogni file dei segreti sul server e consentirne la lettura solo a Open Compliance:",
     "addFileSettings": "Aggiungere al file delle impostazioni del server i parametri di {{name}} elencati nella guida alla configurazione. Per ogni parametro relativo a un file indicare il percorso della copia:",
@@ -1409,15 +1413,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID organizzazione",
-        "hint": "Numerico. In alternativa, elencare i progetti di seguito"
+        "hint": "Numerico, da gcloud organizations list. Compilare questo o Progetti, non entrambi"
       },
       "GCP_PROJECTS": {
         "label": "Progetti",
-        "hint": "ID dei progetti separati da virgole, senza organizzazione"
+        "hint": "ID dei progetti (non i nomi), separati da virgole, da gcloud projects list. Compilare questo o l'ID organizzazione, non entrambi"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Chiave dell’account di servizio",
-        "hint": "Chiave JSON dell’account di servizio in sola lettura"
+        "hint": "Scegliere key.json, scaricato dai comandi sopra, o incollarlo per intero"
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID cliente",
@@ -6233,5 +6237,9 @@
     "rowKind": "Sincronizzazione bidirezionale",
     "rowResources": "Linear, Asana e comandi Slack",
     "rowWritesOnly": "Scrive solo responsabile e completamento"
+  },
+  "setupSteps": {
+    "title": "Come collegare",
+    "openSetupGuide": "Apri la guida alla configurazione"
   }
 }

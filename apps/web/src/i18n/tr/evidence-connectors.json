@@ -927,6 +927,10 @@
     "couldNotLoadServerSetup": "Sunucu yapılandırması yüklenemedi",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} kullanıcıları yalnızca HTTPS adreslerine yönlendiriyor ancak bu sunucu HTTP üzerinden yanıt veriyor. Bunun yerine kurulum kılavuzunda açıklandığı gibi bir {{tokenProvider}} belirteci oluşturun.",
     "createReadOnlyCredentialsAsTheSetup": "Kurulum kılavuzunda açıklandığı gibi salt okunur {{name}} kimlik bilgileri oluşturun.",
+    "makeTheCredentialsWithTheStepsAbove": "{{name}} kimlik bilgilerini yukarıdaki adımlarla oluşturun.",
+    "chooseFile": "Dosya seç",
+    "chooseFileFor": "{{name}} için dosya seçin",
+    "fileCouldNotBeRead": "{{name}} dosyası okunamadı. 64 KB'den küçük bir anahtar dosyası seçin ya da içeriğini yapıştırın.",
     "addThisRedirectAddressToTheApp": "Bu yönlendirme adresini {{name}} uygulamasına ekleyin:",
     "copyEachSecretFileToTheServer": "Her gizli bilgi dosyasını yalnızca Open Compliance okuyabilecek şekilde sunucuya kopyalayın:",
     "addFileSettings": "Kurulum kılavuzunda listelenen {{name}} ayarlarını sunucunun ayar dosyasına ekleyin. Her dosya ayarı kopyalanan dosyayı göstermelidir:",
@@ -1433,15 +1437,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Sayısal kimlik girin veya projeleri aşağıda listeleyin"
+        "hint": "Sayısal, gcloud organizations list çıktısından. Bunu ya da Projeler'i doldurun, ikisini birden değil"
       },
       "GCP_PROJECTS": {
         "label": "Projeler",
-        "hint": "Kuruluş belirtilmediğinde virgülle ayrılmış proje kimlikleri"
+        "hint": "Proje kimlikleri (adları değil), virgülle ayrılmış, gcloud projects list çıktısından. Bunu ya da Kuruluş kimliği'ni doldurun, ikisini birden değil"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Hizmet hesabı anahtarı",
-        "hint": "Salt okunur hizmet hesabının JSON anahtarı"
+        "hint": "Yukarıdaki komutların indirdiği key.json dosyasını seçin ya da tamamını yapıştırın"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
@@ -6180,5 +6184,9 @@
     "rowKind": "Çift yönlü eşitleme",
     "rowResources": "Linear, Asana ve Slack komutları",
     "rowWritesOnly": "Yalnızca sahip ve tamamlanma yazılır"
+  },
+  "setupSteps": {
+    "title": "Nasıl bağlanır",
+    "openSetupGuide": "Kurulum kılavuzunu aç"
   }
 }

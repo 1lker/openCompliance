@@ -915,6 +915,10 @@
     "couldNotLoadServerSetup": "Serverkonfiguration konnte nicht geladen werden",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} leitet Benutzer nur an HTTPS-Adressen zurück. Dieser Server antwortet über HTTP. Erstellen Sie stattdessen wie in der Einrichtungsanleitung beschrieben ein Token für {{tokenProvider}}.",
     "createReadOnlyCredentialsAsTheSetup": "Erstellen Sie wie in der Einrichtungsanleitung beschrieben Anmeldedaten mit reinem Lesezugriff für {{name}}.",
+    "makeTheCredentialsWithTheStepsAbove": "Erstellen Sie die Anmeldedaten für {{name}} mit den Schritten oben.",
+    "chooseFile": "Datei wählen",
+    "chooseFileFor": "Datei für {{name}} wählen",
+    "fileCouldNotBeRead": "Die Datei für {{name}} konnte nicht gelesen werden. Wählen Sie eine Schlüsseldatei unter 64 KB oder fügen Sie ihren Inhalt ein.",
     "addThisRedirectAddressToTheApp": "Fügen Sie der App für {{name}} diese Weiterleitungsadresse hinzu:",
     "copyEachSecretFileToTheServer": "Kopieren Sie alle Dateien mit Geheimnissen auf den Server. Nur Open Compliance darf sie lesen:",
     "addFileSettings": "Ergänzen Sie die Konfigurationsdatei des Servers um die in der Anleitung genannten Einstellungen für {{name}}. Jeder Dateipfad muss auf die jeweilige kopierte Datei verweisen:",
@@ -1380,15 +1384,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisations-ID",
-        "hint": "Numerisch. Alternativ unten die Projekte auflisten"
+        "hint": "Numerisch, aus gcloud organizations list. Füllen Sie dies oder Projekte aus, nicht beides"
       },
       "GCP_PROJECTS": {
         "label": "Projekte",
-        "hint": "Durch Kommas getrennte Projekt-IDs ohne Organisation"
+        "hint": "Projekt-IDs (keine Namen), durch Kommas getrennt, aus gcloud projects list. Füllen Sie dies oder die Organisations-ID aus, nicht beides"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Dienstkontoschlüssel",
-        "hint": "JSON-Schlüssel des Dienstkontos mit reinem Lesezugriff"
+        "hint": "Wählen Sie key.json, das die Befehle oben heruntergeladen haben, oder fügen Sie es vollständig ein"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Kunden-ID",
@@ -6122,5 +6126,9 @@
     "rowKind": "Zwei-Wege-Abgleich",
     "rowResources": "Linear, Asana und Slack-Befehle",
     "rowWritesOnly": "Schreibt nur Verantwortliche und Abschluss"
+  },
+  "setupSteps": {
+    "title": "So verbinden Sie",
+    "openSetupGuide": "Einrichtungsanleitung öffnen"
   }
 }

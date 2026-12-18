@@ -1,0 +1,9 @@
+{
+  "googleCloud": {
+    "openCloudShell": "プロジェクトのオーナー（Owner）としてCloud Shellを開きます。",
+    "openCloudShellLink": "Cloud Shellを開く",
+    "runScript": "1行目のPROJECT_IDを置き換えてから、すべてをCloud Shellに貼り付けます。読み取りAPIを有効にし、サービスアカウントopen-compliance-readerを8つの閲覧者ロールと1つのカスタムロール（読み取り専用、データアクセスなし）で作成し、キーをkey.jsonとしてダウンロードします。",
+    "organization": "組織のすべてのプロジェクトを対象にする場合は、代わりに設定スクリプトを--organization付きで実行します。",
+    "connect": "Connect Google Cloudを選び、同じプロジェクトIDを入力し、key.jsonを選んで保存します。その後、コンピューターからkey.jsonを削除します。"
+  }
+}

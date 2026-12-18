@@ -927,6 +927,10 @@
     "couldNotLoadServerSetup": "Could not load server setup",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} sends people back only to an HTTPS address, and this server answers on HTTP. Create a {{tokenProvider}} token instead, as the setup guide describes.",
     "createReadOnlyCredentialsAsTheSetup": "Create read-only {{name}} credentials, as the setup guide describes.",
+    "makeTheCredentialsWithTheStepsAbove": "Make the {{name}} credentials with the steps above.",
+    "chooseFile": "Choose file",
+    "chooseFileFor": "Choose a file for {{name}}",
+    "fileCouldNotBeRead": "The file for {{name}} could not be read. Choose a key file under 64 KB, or paste its contents.",
     "addThisRedirectAddressToTheApp": "Add this redirect address to the {{name}} app:",
     "copyEachSecretFileToTheServer": "Copy each secret file to the server, readable only by Open Compliance:",
     "addFileSettings": "Add the {{name}} settings the setup guide lists to the server's settings file, each file setting pointing at the copied file:",
@@ -1433,15 +1437,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
-        "hint": "Numeric; or list projects below"
+        "hint": "Numeric, from gcloud organizations list. Fill in this or Projects, not both"
       },
       "GCP_PROJECTS": {
         "label": "Projects",
-        "hint": "Comma-separated project IDs, without an organization"
+        "hint": "Project IDs (not names), comma-separated, from gcloud projects list. Fill in this or Organization ID, not both"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Service account key",
-        "hint": "The read-only service account's JSON key"
+        "hint": "Choose key.json, which the commands above downloaded, or paste all of it"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
@@ -6180,5 +6184,9 @@
     "rowKind": "Two-way sync",
     "rowResources": "Linear, Asana and Slack commands",
     "rowWritesOnly": "Writes owner and completion only"
+  },
+  "setupSteps": {
+    "title": "How to connect",
+    "openSetupGuide": "Open setup guide"
   }
 }
