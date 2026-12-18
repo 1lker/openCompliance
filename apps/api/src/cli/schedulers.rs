@@ -18,8 +18,8 @@ use crate::{
     jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, offboarding, okta_connector, onepassword,
     ops_metrics, pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
-    signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
-    test_owners, vercel,
+    sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase,
+    tailscale, tenable_vm, test_owners, vercel,
 };
 use crate::{confluence, notion, sentry, zendesk};
 
@@ -293,6 +293,17 @@ pub(super) async fn start_and_layer(
     let fleet_schedule = fleet
         .clone()
         .map(|config| tokio::spawn(fleet::schedule(state.pool.clone(), config)));
+    let tailscale = enabled_or_off("Tailscale", tailscale::Config::load(&state.access, oidc));
+    let tailscale_schedule = tailscale
+        .clone()
+        .map(|config| tokio::spawn(tailscale::schedule(state.pool.clone(), config)));
+    let sentinelone = enabled_or_off(
+        "SentinelOne",
+        sentinelone::Config::load(&state.access, oidc),
+    );
+    let sentinelone_schedule = sentinelone
+        .clone()
+        .map(|config| tokio::spawn(sentinelone::schedule(state.pool.clone(), config)));
     let sentry = enabled_or_off("Sentry", sentry::Config::load(&state.access, oidc));
     let sentry_schedule = sentry
         .clone()
@@ -567,6 +578,12 @@ pub(super) async fn start_and_layer(
     if let Some(config) = fleet {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = tailscale {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = sentinelone {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = sentry {
         router = router.layer(Extension(config));
     }
@@ -673,6 +690,8 @@ pub(super) async fn start_and_layer(
         jamf_pro_schedule,
         kandji_schedule,
         fleet_schedule,
+        tailscale_schedule,
+        sentinelone_schedule,
         sentry_schedule,
         notion_schedule,
         confluence_schedule,

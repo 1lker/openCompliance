@@ -964,6 +964,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             jamf_pro_interval_hours: None,
             kandji_interval_hours: None,
             fleet_interval_hours: None,
+            tailscale_interval_hours: None,
+            sentinelone_interval_hours: None,
             sentry_interval_hours: None,
             notion_interval_hours: None,
             confluence_interval_hours: None,

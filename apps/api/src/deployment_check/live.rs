@@ -63,11 +63,13 @@ pub(crate) mod pagerduty;
 pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
+pub(crate) mod sentinelone;
 pub(crate) mod sentry;
 pub(crate) mod snowflake;
 pub(crate) mod snyk;
 pub(crate) mod sophos_central;
 pub(crate) mod supabase;
+pub(crate) mod tailscale;
 pub(crate) mod tenable_vm;
 mod tls;
 pub(crate) mod vercel;
@@ -135,6 +137,10 @@ pub(crate) enum ProbeId {
     KandjiWorkspace,
     FleetConnection,
     FleetWorkspace,
+    TailscaleConnection,
+    TailscaleWorkspace,
+    SentineloneConnection,
+    SentineloneWorkspace,
     SentryConnection,
     SentryWorkspace,
     NotionConnection,
@@ -391,6 +397,8 @@ pub(crate) struct Target {
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) kandji: ConnectorSetup<Arc<crate::kandji::Config>, kandji::Issue>,
     pub(crate) fleet: ConnectorSetup<Arc<crate::fleet::Config>, fleet::Issue>,
+    pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
+    pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
     pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
@@ -456,6 +464,8 @@ impl Target {
             jamf_pro: jamf_pro::load(policy, shared_oidc),
             kandji: kandji::load(policy, shared_oidc),
             fleet: fleet::load(policy, shared_oidc),
+            tailscale: tailscale::load(policy, shared_oidc),
+            sentinelone: sentinelone::load(policy, shared_oidc),
             sentry: sentry::load(policy, shared_oidc),
             notion: notion::load(policy, shared_oidc),
             confluence: confluence::load(policy, shared_oidc),
@@ -609,6 +619,8 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         jamf_pro,
         kandji,
         fleet,
+        tailscale,
+        sentinelone,
         sentry,
         notion,
         confluence,
@@ -625,6 +637,8 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         jamf_pro::probes(&target.jamf_pro, scope),
         kandji::probes(&target.kandji, scope),
         fleet::probes(&target.fleet, scope),
+        tailscale::probes(&target.tailscale, scope),
+        sentinelone::probes(&target.sentinelone, scope),
         sentry::probes(&target.sentry, scope),
         notion::probes(&target.notion, scope),
         confluence::probes(&target.confluence, scope),
@@ -642,6 +656,8 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(jamf_pro);
     probes.extend(kandji);
     probes.extend(fleet);
+    probes.extend(tailscale);
+    probes.extend(sentinelone);
     probes.extend(sentry);
     probes.extend(notion);
     probes.extend(confluence);

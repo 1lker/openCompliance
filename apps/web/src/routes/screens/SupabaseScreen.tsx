@@ -1,4 +1,5 @@
-import SupabaseConnection from "../../supabase-connection/SupabaseConnection";
+import ConnectorScreen from "../../connector-screen/ConnectorScreen";
+import { supabaseScreen } from "../../connector-screen/supabase";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
@@ -9,6 +10,6 @@ export default function SupabaseScreen() {
   return verifyingNavigation ? (
     <WorkspacePending view="supabase" />
   ) : (
-    <SupabaseConnection key={sessionKey} access={access} />
+    <ConnectorScreen key={sessionKey} access={access} definition={supabaseScreen} />
   );
 }

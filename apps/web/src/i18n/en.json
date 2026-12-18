@@ -196,6 +196,8 @@
     "linear": "Sign in to view Linear",
     "snyk": "Sign in to view Snyk",
     "fleet": "Sign in to view Fleet",
+    "sentinelone": "Sign in to view SentinelOne",
+    "tailscale": "Sign in to view Tailscale",
     "sentry": "Sign in to view Sentry",
     "notion": "Sign in to view Notion",
     "confluence": "Sign in to view Confluence",

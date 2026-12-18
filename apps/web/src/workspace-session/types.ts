@@ -90,6 +90,8 @@ export type WorkspaceView =
   | "linear"
   | "snyk"
   | "fleet"
+  | "tailscale"
+  | "sentinelone"
   | "sentry"
   | "notion"
   | "confluence"

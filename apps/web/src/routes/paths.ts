@@ -73,6 +73,8 @@ export const viewPaths = {
   linear: "/linear",
   snyk: "/snyk",
   fleet: "/fleet",
+  tailscale: "/tailscale",
+  sentinelone: "/sentinelone",
   sentry: "/sentry",
   notion: "/notion",
   confluence: "/confluence",

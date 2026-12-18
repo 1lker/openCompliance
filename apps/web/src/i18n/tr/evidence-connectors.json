@@ -725,6 +725,8 @@
     "openTenableVM": "Tenable VM sayfasını aç",
     "openQualysVMDR": "Qualys VMDR sayfasını aç",
     "openFleet": "Fleet sayfasını aç",
+    "openSentinelone": "SentinelOne sayfasını aç",
+    "openTailscale": "Tailscale sayfasını aç",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -740,11 +742,15 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Ana makineler ve saptanan güvenlik açıkları",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
     "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Ana makineler ve disk şifreleme",
+    "managementConsole": "Yönetim konsolu",
+    "tailnet": "Tailnet",
     "membersAndTwoFactor": "Üyeler ve iki adımlı doğrulama",
     "membersAndEmailDomains": "Üyeler ve e-posta alan adları",
     "spacesAndAnonymousAccess": "Alanlar ve anonim erişim",
@@ -1306,6 +1312,26 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
         "hint": "Observer rolüne sahip, yalnızca API erişimi olan bir kullanıcıya ait olmalıdır"
+      },
+      "SENTINELONE_URL": {
+        "label": "Konsol adresi",
+        "hint": "Örneğin https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet adı",
+        "hint": "Örneğin example.com. Settings > General sayfasında yazar"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "label": "OAuth istemci kimliği",
+        "hint": "OAuth istemcisi oluşturulurken gösterilir"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "devices:core:read kapsamına sahip bir OAuth istemcisine ait olmalıdır"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

@@ -17,6 +17,8 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) jamf_pro: OptionalConfiguration,
     pub(super) kandji: OptionalConfiguration,
     pub(super) fleet: OptionalConfiguration,
+    pub(super) tailscale: OptionalConfiguration,
+    pub(super) sentinelone: OptionalConfiguration,
     pub(super) sentry: OptionalConfiguration,
     pub(super) notion: OptionalConfiguration,
     pub(super) confluence: OptionalConfiguration,
@@ -53,6 +55,8 @@ impl AsyncConnectorChecks {
             jamf_pro: state,
             kandji: state,
             fleet: state,
+            tailscale: state,
+            sentinelone: state,
             sentry: state,
             notion: state,
             confluence: state,
@@ -97,6 +101,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jamf_pro,
                     kandji,
                     fleet,
+                    tailscale,
+                    sentinelone,
                     sentry,
                     notion,
                     confluence,
@@ -165,6 +171,14 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     OptionalConfiguration::fleet(
                         crate::fleet::Config::load(&runtime.policy, oidc,)
                     ),
+                    OptionalConfiguration::tailscale(crate::tailscale::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::sentinelone(crate::sentinelone::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                     OptionalConfiguration::sentry(crate::sentry::Config::load(
                         &runtime.policy,
                         oidc,
@@ -244,6 +258,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jamf_pro,
                     kandji,
                     fleet,
+                    tailscale,
+                    sentinelone,
                     sentry,
                     notion,
                     confluence,

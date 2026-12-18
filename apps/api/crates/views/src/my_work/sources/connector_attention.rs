@@ -38,6 +38,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("jamf_pro", "Jamf Pro"),
     ("kandji", "Kandji (Iru)"),
     ("fleet", "Fleet"),
+    ("tailscale", "Tailscale"),
+    ("sentinelone", "SentinelOne"),
     ("sentry", "Sentry"),
     ("notion", "Notion"),
     ("confluence", "Confluence"),

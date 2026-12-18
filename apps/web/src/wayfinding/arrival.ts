@@ -121,6 +121,8 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   linear: "connectors",
   snyk: "connectors",
   fleet: "connectors",
+  tailscale: "connectors",
+  sentinelone: "connectors",
   sentry: "connectors",
   notion: "connectors",
   confluence: "connectors",

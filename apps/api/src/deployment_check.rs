@@ -56,6 +56,8 @@ pub(crate) struct Report {
     jamf_pro: OptionalConfiguration,
     kandji: OptionalConfiguration,
     fleet: OptionalConfiguration,
+    tailscale: OptionalConfiguration,
+    sentinelone: OptionalConfiguration,
     sentry: OptionalConfiguration,
     notion: OptionalConfiguration,
     confluence: OptionalConfiguration,
@@ -115,6 +117,8 @@ impl Report {
             && self.jamf_pro.valid()
             && self.kandji.valid()
             && self.fleet.valid()
+            && self.tailscale.valid()
+            && self.sentinelone.valid()
             && self.sentry.valid()
             && self.notion.valid()
             && self.confluence.valid()
@@ -273,6 +277,8 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         kandji,
         fleet,
+        tailscale,
+        sentinelone,
         sentry,
         notion,
         confluence,
@@ -415,6 +421,8 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         kandji,
         fleet,
+        tailscale,
+        sentinelone,
         sentry,
         notion,
         confluence,

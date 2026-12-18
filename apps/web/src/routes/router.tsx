@@ -719,6 +719,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("fleet", () => import("./screens/FleetScreen")),
   });
+  const tailscaleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.tailscale,
+    validateSearch: searchParams(),
+    ...screenOptions("tailscale", () => import("./screens/TailscaleScreen")),
+  });
+  const sentineloneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.sentinelone,
+    validateSearch: searchParams(),
+    ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
+  });
   const sentryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.sentry,
@@ -1129,6 +1141,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       linearRoute,
       snykRoute,
       fleetRoute,
+      tailscaleRoute,
+      sentineloneRoute,
       sentryRoute,
       notionRoute,
       confluenceRoute,

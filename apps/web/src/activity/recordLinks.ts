@@ -56,6 +56,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "snyk_",
   "sophos_central_",
   "fleet_",
+  "tailscale_",
+  "sentinelone_",
   "sentry_",
   "notion_",
   "confluence_",

@@ -7,7 +7,8 @@ use crate::{
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword, pagerduty_connector, people_joins, qualys_vmdr, render_connector, rippling,
-    slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm, vercel,
+    sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
+    vercel,
 };
 use crate::{confluence, notion, sentry, zendesk};
 
@@ -133,6 +134,12 @@ define_openapi! {
         fleet::routes::read,
         fleet::routes::run_now,
         fleet::routes::configure_schedule,
+        tailscale::routes::read,
+        tailscale::routes::run_now,
+        tailscale::routes::configure_schedule,
+        sentinelone::routes::read,
+        sentinelone::routes::run_now,
+        sentinelone::routes::configure_schedule,
         sentry::routes::read,
         sentry::routes::run_now,
         sentry::routes::configure_schedule,

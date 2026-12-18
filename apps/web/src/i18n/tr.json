@@ -196,6 +196,8 @@
     "linear": "Linear’ı açmak için giriş yapın",
     "snyk": "Snyk’i açmak için giriş yapın",
     "fleet": "Fleet bağlantısını görmek için giriş yapın",
+    "sentinelone": "SentinelOne bağlantısını görmek için giriş yapın",
+    "tailscale": "Tailscale bağlantısını görmek için giriş yapın",
     "sentry": "Sentry bağlantısını görmek için giriş yapın",
     "notion": "Notion bağlantısını görmek için giriş yapın",
     "confluence": "Confluence bağlantısını görmek için giriş yapın",

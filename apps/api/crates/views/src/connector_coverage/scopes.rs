@@ -25,8 +25,8 @@ use crate::{
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling, snowflake, snyk,
-    sophos_central, supabase, tenable_vm,
+    onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling, sentinelone,
+    snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -166,6 +166,8 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::JamfPro => ScopeKind::Server,
         Provider::Kandji => ScopeKind::Tenant,
         Provider::Fleet => ScopeKind::Server,
+        Provider::Tailscale => ScopeKind::Organization,
+        Provider::Sentinelone => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
         Provider::Confluence => ScopeKind::Server,
@@ -212,6 +214,8 @@ pub(super) struct Configured {
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
     fleet_decided: BTreeSet<&'static str>,
+    tailscale_decided: BTreeSet<&'static str>,
+    sentinelone_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
     confluence_decided: BTreeSet<&'static str>,
@@ -441,6 +445,38 @@ impl Configured {
             }
         }
         listed.push((Provider::Fleet, Listed::Only(fleet_scopes)));
+        let mut tailscale_scopes = BTreeSet::new();
+        let mut tailscale_decided = BTreeSet::new();
+        if let Some(config) = tailscale::routes::configured_for(&platforms.tailscale, workspace) {
+            tailscale_scopes.insert(config.scope_id().to_owned());
+            for rule in tailscale::rules::RULES {
+                if tailscale::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                    .await?
+                {
+                    tailscale_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Tailscale, Listed::Only(tailscale_scopes)));
+        let mut sentinelone_scopes = BTreeSet::new();
+        let mut sentinelone_decided = BTreeSet::new();
+        if let Some(config) = sentinelone::routes::configured_for(&platforms.sentinelone, workspace)
+        {
+            sentinelone_scopes.insert(config.scope_id().to_owned());
+            for rule in sentinelone::rules::RULES {
+                if sentinelone::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.scope_id(),
+                    rule.id,
+                )
+                .await?
+                {
+                    sentinelone_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Sentinelone, Listed::Only(sentinelone_scopes)));
         let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
         if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
@@ -1047,6 +1083,8 @@ impl Configured {
             jamf_pro_decided,
             kandji_decided,
             fleet_decided,
+            tailscale_decided,
+            sentinelone_decided,
             sentry_decided,
             notion_decided,
             confluence_decided,
@@ -1105,6 +1143,8 @@ impl Configured {
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::Fleet => self.fleet_decided.contains(rule_id),
+            Provider::Tailscale => self.tailscale_decided.contains(rule_id),
+            Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
             Provider::Confluence => self.confluence_decided.contains(rule_id),

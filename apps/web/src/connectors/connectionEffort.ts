@@ -16,6 +16,8 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get deel() { return connectorText("connectors.organizationAPIToken"); },
   get digitalocean() { return connectorText("connectors.readOnlyToken"); },
   get fleet() { return connectorText("connectors.apiToken"); },
+  get tailscale() { return connectorText("connectors.oauthClientSecret"); },
+  get sentinelone() { return connectorText("connectors.apiToken"); },
   get sentry() { return connectorText("connectors.apiToken"); },
   get notion() { return connectorText("connectors.apiToken"); },
   get confluence() { return connectorText("connectors.apiToken"); },
