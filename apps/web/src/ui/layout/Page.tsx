@@ -1,10 +1,10 @@
 import { i18n } from "../../i18n";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
-import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
+import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
   PageHeader,
@@ -20,6 +20,7 @@ import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
+import { PhoneTabList } from "./PhoneTabs";
 import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
 import { TopBarTrailSlotContext, TrailTargetProvider } from "./TopBarTrail";
@@ -381,6 +382,7 @@ export function Page({
   const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+  const narrowTabs = useIsNarrow();
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
   // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
   const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
@@ -447,7 +449,7 @@ export function Page({
 
   const resolvedTabs =
     tabs
-    && isValidElement<{ isFullBleed?: boolean; overflow?: TabListOverflow; size?: TabListSize }>(tabs)
+    && isValidElement<TabListProps>(tabs)
     && tabs.type === TabList
       ? cloneElement(tabs, {
           isFullBleed: tabs.props.isFullBleed ?? false,
@@ -460,7 +462,8 @@ export function Page({
     && isValidElement<{ isFullBleed?: boolean }>(resolvedTabs)
     && resolvedTabs.props.isFullBleed,
   );
-  const isTabListRow = isValidElement(resolvedTabs) && resolvedTabs.type === TabList;
+  const isTabListRow = isValidElement<TabListProps>(resolvedTabs) && resolvedTabs.type === TabList;
+  const pageTabs = narrowTabs && isTabListRow ? <PhoneTabList list={resolvedTabs} /> : resolvedTabs;
   const tabsWrapperClass = isFullBleedTabs
     ? "oc-page-tabs oc-page-tabs-bleed"
     : isTabListRow
@@ -591,12 +594,12 @@ export function Page({
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-            <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
+            <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
           </VStack>
         ) : resolvedAreaTabs ? (
           <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
         ) : resolvedTabs ? (
-          <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
+          <div ref={setTabsContainer} className={tabsWrapperClass}>{pageTabs}</div>
         ) : null}
         {toolbar}
       </VStack>

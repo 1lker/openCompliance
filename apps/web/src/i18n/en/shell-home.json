@@ -1,4 +1,5 @@
 {
+  "moreTabs": "{{value}} more",
   "descriptionTip": {
     "about": "About {{title}}"
   },
