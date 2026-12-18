@@ -25,7 +25,9 @@ const AWS_COMMANDS = [
   "aws iam attach-user-policy --user-name $U --policy-arn arn:aws:iam::aws:policy/SecurityAudit",
   "aws iam put-user-policy --user-name $U --policy-name OpenComplianceBackupRestoreReadOnly --policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"backup:ListRestoreJobs\",\"Resource\":\"*\"}]}'",
   "echo \"Account ID: $(aws sts get-caller-identity --query Account --output text)\"",
-  "[ \"$(aws iam list-access-keys --user-name $U --query 'length(AccessKeyMetadata)' --output text)\" = 0 ] || echo \"$U already has a key: delete the old one in IAM once the new one is saved.\"",
+  "K=$(aws iam list-access-keys --user-name $U --query 'length(AccessKeyMetadata)' --output text)",
+  "[ \"$K\" -lt 2 ] || { echo \"$U already has 2 access keys (the AWS limit): delete one in IAM, then paste this again.\"; exit 1; }",
+  "[ \"$K\" = 0 ] || echo \"$U already has a key: delete the old one in IAM once the new one is saved.\"",
   "aws iam create-access-key --user-name $U --output table",
   ")",
 ].join("\n");
