@@ -973,9 +973,20 @@ ol.oc-rows {
   --oc-row-fill: var(--color-overlay-hover);
 }
 
-.oc-list-row-item[data-current="true"],
-.oc-list-row-item[data-interactive="true"][data-current="true"]:is(:hover, :focus-within:has(:focus-visible)) {
-  --oc-row-fill: var(--color-overlay-pressed);
+/* Keep the current or checked row tinted when the keyboard cursor moves on. */
+.oc-rows > .oc-list-row-item:is([data-current="true"], :has(> .oc-list-row-select input:checked), [tabindex="-1"]:focus-visible) {
+  --oc-row-fill: var(--color-accent-muted);
+}
+
+.oc-register-table[data-oc-kind] tbody > tr:is(
+  [tabindex="-1"]:focus-visible,
+  [aria-selected="true"],
+  [aria-current="true"],
+  :has(> .oc-selection-cell input:checked),
+  :has([aria-current="true"]:not(.oc-row-trigger))
+) {
+  --oc-row-fill: var(--oc-row-saved-bg, var(--color-accent-muted));
+  --oc-row-radius: var(--radius-element);
 }
 
 /* A filled row hides the hairline above and below it, so its rounded box reads as one shape. */
