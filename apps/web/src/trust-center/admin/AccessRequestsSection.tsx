@@ -107,8 +107,8 @@ export default function AccessRequestsSection({
       ) : !requests || requests.length === 0 ? (
         <OcEmptyState variant="first-use" headingLevel={3}
           hint={hasOnRequestDocuments
-                    ? t("requests.hint")
-                    : t("requests.publish")}>
+            ? t("requests.hint")
+            : t("requests.publish")}>
           {t("requests.empty")}
         </OcEmptyState>
       ) : (

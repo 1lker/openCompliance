@@ -897,19 +897,19 @@ function IncidentsList({
         ) : page && (
           <OcEmptyState variant="first-use" headingLevel={2}
             hint={isExercises
-                        ? (canManage
-                          ? t("recordATabletopDrillOrRecoveryExercise")
-                          : t("exercisesSharedThroughYourAuditEngagementsAppear"))
-                        : (canManage
-                          ? t("startARecordToLogResponseTimelines")
-                          : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
+              ? (canManage
+                ? t("recordATabletopDrillOrRecoveryExercise")
+                : t("exercisesSharedThroughYourAuditEngagementsAppear"))
+              : (canManage
+                ? t("startARecordToLogResponseTimelines")
+                : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
             action={canManage ? (
-                        <Button
-                          label={isExercises ? t("recordExercise") : t("recordIncident")}
-                          variant="secondary"
-                          onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
-                        />
-                      ) : undefined}>
+              <Button
+                label={isExercises ? t("recordExercise") : t("recordIncident")}
+                variant="secondary"
+                onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
+              />
+            ) : undefined}>
             {isExercises ? t("noExercisesRecordedYet") : t("noIncidentsRecordedYet")}
           </OcEmptyState>
         )}

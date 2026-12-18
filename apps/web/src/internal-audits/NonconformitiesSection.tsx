@@ -479,10 +479,10 @@ export default function NonconformitiesSection({
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={canManageProgram
-                                ? t("recordACorrectiveActionFromAnAudit")
-                                : canReadProgramRecords
-                                  ? t("correctiveActionsSelectedInYourAuditEngagements")
-                                  : t("correctiveActionsAssignedToYouAppearHere")}
+                  ? t("recordACorrectiveActionFromAnAudit")
+                  : canReadProgramRecords
+                    ? t("correctiveActionsSelectedInYourAuditEngagements")
+                    : t("correctiveActionsAssignedToYouAppearHere")}
                 action={canManageProgram ? <Button label={t("newCorrectiveAction")} variant="secondary" onClick={onRecordNonconformity} /> : undefined}>
                 {t("noCorrectiveActionsRecorded")}
               </OcEmptyState>

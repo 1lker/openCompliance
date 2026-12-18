@@ -84,7 +84,7 @@ function RecordSwitcher({ source, close }: { source: RecordSource; close: () => 
         <Notice status="error" title={t("failed")}
           action={<Button variant="secondary" label={t("retry")} onClick={() => query.load()} />} />
       )}
-      {query.status === "ready" && records.length === 0 && <EmptyState variant="first-use">{t("empty")}</EmptyState>}
+      {query.status === "ready" && records.length === 0 && <EmptyState variant="no-results">{t("empty")}</EmptyState>}
       {records.length > 0 && (
         <Rows kind="links" aria-label={source.switchLabel}>
           {records.map((record) => record.id === source.id ? (

@@ -9,7 +9,7 @@ function clean(value: string) {
 }
 
 /** Search the rows already on screen, keeping the current page, tab and sibling filters. */
-export function useListSearch(label: string, key = "q") {
+export function useListSearch(label: string, key = "q", placeholder = label) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const params = new URLSearchParams(search);
   const q = clean(params.get(key) ?? "").trim();
@@ -28,7 +28,7 @@ export function useListSearch(label: string, key = "q") {
       <TextInput
         label={label}
         isLabelHidden
-        placeholder={label}
+        placeholder={placeholder}
         htmlName={key}
         type="search"
         enterKeyHint="search"

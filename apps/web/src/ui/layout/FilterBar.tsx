@@ -820,6 +820,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
                 className="oc-filter-bar-item"
                 data-oc-filter-slot="filter"
                 data-oc-filter-index={index}
+                data-oc-view-switch={isSelectorElement(item) && item.props.defaultValue !== undefined ? "true" : undefined}
               >
                 {enhanceToolbarControl(item)}
               </div>

@@ -425,8 +425,8 @@ export default function InternalAuditsSection({
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={operator
-                                ? t("planYourFirstInternalAuditToRecordScope")
-                                : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
+                  ? t("planYourFirstInternalAuditToRecordScope")
+                  : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
                 action={operator ? <Button label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}>
                 {t("noInternalAuditsRecorded")}
               </OcEmptyState>

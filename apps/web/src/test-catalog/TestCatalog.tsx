@@ -640,7 +640,7 @@ function CatalogList({
         <ContentStack>
           {counts}
           <EmptyLine
-            variant="first-use"
+            variant={narrowed ? "no-results" : "first-use"}
             action={isRoleRestricted(access, "connectors")
               ? undefined
               : <ActionLink href={workspaceHref("connectors")} label={t("tests.setUpConnector")} />}

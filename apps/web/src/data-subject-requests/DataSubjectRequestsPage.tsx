@@ -732,17 +732,17 @@ export function DataSubjectRequestsPage({
             ) : (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={
-                                canManage
-                                  ? t("dsr.emptyHint")
-                                  : access.role === "reviewer"
-                                    ? t("dsr.emptyReviewer")
-                                    : t("dsr.emptyOperator")
-                              }
+                  canManage
+                    ? t("dsr.emptyHint")
+                    : access.role === "reviewer"
+                      ? t("dsr.emptyReviewer")
+                      : t("dsr.emptyOperator")
+                }
                 action={
-                                canManage ? (
-                                  <Button label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
-                                ) : undefined
-                              }>
+                  canManage ? (
+                    <Button label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
+                  ) : undefined
+                }>
                 {t("dsr.empty")}
               </OcEmptyState>
             )}

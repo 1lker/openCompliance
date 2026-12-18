@@ -66,7 +66,7 @@ export default function AccessReviewList({
   const [starting, setStarting] = useState(false);
   const canStart = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
   const { status, q } = route;
-  const search = useListSearch(t("searchReviews"));
+  const search = useListSearch(t("searchReviews"), "q", t("searchReviewsPlaceholder"));
   const toPage = useCallback((page: number) => {
     onNavigateSearch(accessReviewsSearch({ status, page, q }), { replace: true, settled: true });
   }, [onNavigateSearch, status, q]);
@@ -130,7 +130,7 @@ export default function AccessReviewList({
             accessReviewsSearch({ q, status: id === "completed" ? "completed" : "in_review" }),
             { replace: true, settled: true },
           )}
-          end={!records.page || reviews.length > 0 || search.q ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : undefined}
+          end={!records.page || reviews.length > 0 ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : undefined}
         />
       )}
       overlays={(
@@ -153,9 +153,7 @@ export default function AccessReviewList({
           <EmptyState
             headingLevel={2}
             variant="first-use"
-            hint={route.status === "completed"
-              ? t("signedHint")
-              : t("startHint")}
+            hint={route.status === "completed" ? t("signedHint") : t("startHint")}
           >
             {route.status === "completed" ? t("noSigned") : t("noOpen")}
           </EmptyState>

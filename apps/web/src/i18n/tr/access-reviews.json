@@ -1,5 +1,6 @@
 {
   "searchReviews": "Bu sayfadaki incelemelerde ara",
+  "searchReviewsPlaceholder": "İncelemelerde ara",
   "decisionRequired": "Bu erişim için bir karar seçin.",
   "changeRequired": "Erişimde yapılacak değişikliği açıklayın.",
   "reasonRequired": "Erişimin neden kaldırıldığını açıklayın.",

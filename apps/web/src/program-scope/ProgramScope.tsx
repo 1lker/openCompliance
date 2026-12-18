@@ -517,10 +517,8 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}
             />
           ) : (
-            <OcEmptyState variant="first-use" headingLevel={2}
-              hint={filter === "active"
-                            ? t("scope.emptyHint")
-                            : t("scope.emptyRetiredHint")}>
+            <OcEmptyState variant={filter === "active" ? "first-use" : "no-results"} headingLevel={2}
+              hint={filter === "active" ? t("scope.emptyHint") : t("scope.emptyRetiredHint")}>
               {filter === "active" ? t("scope.empty") : t("scope.emptyRetired")}
             </OcEmptyState>
           ))}

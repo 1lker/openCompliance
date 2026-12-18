@@ -206,7 +206,9 @@
   max-inline-size: 26rem;
 }
 
-.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state-title, .oc-empty-state-title) {
+/* Four classes, after the quiet one-line rule above, so a one-line state in a pane keeps the page's title ink. */
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state)
+  :is(.astryx-empty-state-title, .oc-empty-state-title) {
   color: var(--color-text-primary);
   font-size: var(--text-large-size);
   line-height: var(--text-large-leading);
@@ -231,9 +233,10 @@
     padding: var(--spacing-8) var(--spacing-4);
   }
 
-  /* (0,1,0), so the quiet placement in a card or panel still wins. */
-  :where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane) :is(.astryx-empty-state, .oc-empty-state),
-  .oc-empty-state:where([data-placement="region"]) {
+  /* Never in a card or a floating panel, where the quiet placement keeps its own padding. */
+  :where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane)
+    :is(.astryx-empty-state, .oc-empty-state):not(:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) *),
+  .oc-empty-state[data-placement="region"]:not(:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) *) {
     padding: var(--spacing-5) var(--spacing-4);
   }
 }

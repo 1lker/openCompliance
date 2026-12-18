@@ -120,7 +120,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
   useEffect(() => {
     if (needsOlder && !isFetching && !isError) void fetchNextPage();
   }, [needsOlder, before, isFetching, isError, fetchNextPage]);
-  const search = useListSearch(t("inbox.searchLoaded"));
+  const search = useListSearch(t("inbox.searchLoaded"), "q", t("inbox.searchLoadedPlaceholder"));
   const entries = allEntries.filter((entry) => !search.q
     || (entry.items.length > 1 && search.matches(runTitle(entry)))
     || entry.items.some((item) => search.matches(inboxTitle(item), categoryLabel(item.category))));

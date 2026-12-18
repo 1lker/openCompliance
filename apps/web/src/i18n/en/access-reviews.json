@@ -1,5 +1,6 @@
 {
-  "searchReviews": "Search reviews",
+  "searchReviews": "Search reviews on this page",
+  "searchReviewsPlaceholder": "Search reviews",
   "decisionRequired": "Choose what to do with this access.",
   "changeRequired": "Describe the access change.",
   "reasonRequired": "Say why the access is revoked.",
