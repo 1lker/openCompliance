@@ -1180,5 +1180,24 @@ pub(crate) fn evaluate_repository(
         undecided,
     );
 
+    // PR numbers are scoped by the check's repository UUID.
+    let failures = evaluated_prs
+        .iter()
+        .filter(|(_, eval)| eval.outcome == Outcome::Failed)
+        .map(|(pr, _)| {
+            let id = pr.pull_request_id;
+            (id > 0).then(|| {
+                crate::connector_contract::FailingResource::new(
+                    format!("pull-request/{id}"),
+                    format!("Pull request #{id}"),
+                )
+            })
+        });
+    let result = super::workspace::named_failures(
+        workspace,
+        result,
+        insufficient_count == 0 && repo.listing_failure.is_none() && unset_settings.is_empty(),
+        failures,
+    );
     (result, receipts, open_emergencies)
 }

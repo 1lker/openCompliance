@@ -78,7 +78,9 @@ export const workToolsSetupSteps: SetupSteps = {
   linear: () => [
     { text: text("linear.create"), link: { href: "https://linear.app/settings/account/security", label: text("links.linearApi") } },
     { text: text("linear.scope") },
+    { text: text("linear.oauth"), link: { href: "https://linear.app/settings/api/applications/new", label: text("links.linearOAuth") } },
     { text: text("linear.connect") },
+    { text: text("linear.teams") },
   ],
   slack: () => [
     { text: text("slack.role") },
@@ -108,6 +110,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.turnOn") },
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
+  ],
+  anthropic: () => [
+    { text: text("anthropic.role") },
+    { text: text("anthropic.create") },
+    { text: text("anthropic.permissions") },
+    { text: text("anthropic.organization") },
+    { text: text("anthropic.connect") },
   ],
   sentry: () => [
     { text: text("sentry.role") },

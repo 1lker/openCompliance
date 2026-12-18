@@ -82,7 +82,7 @@ export function CertificateText({ vendor, showDocument = true }: { vendor: Vendo
  * The next review as one fact of a register row's muted meta line, worded and ranked as Controls' rows: a late or near
  * review is ranked by ink, not by a badge, and a vendor with no review date says so.
  */
-export function ReviewFact({ vendor }: { vendor: Vendor }) {
+export function ReviewFact({ vendor, inColumn = false }: { vendor: Vendor; inColumn?: boolean }) {
   const { t: tVendor } = useTranslation("vendors");
   const date = vendor.reviewState === "not_scheduled" ? null : vendor.nextReviewOn;
   if (!date) return <>{tVendor("noReviewDate")}</>;
@@ -92,7 +92,7 @@ export function ReviewFact({ vendor }: { vendor: Vendor }) {
   if (vendor.reviewState === "due_soon") {
     return <Text type="supporting" color="primary">{tVendor("reviewDue")} <DateText value={date} /></Text>;
   }
-  return <>{tVendor("review")} <DateText value={date} /></>;
+  return inColumn ? <DateText value={date} /> : <>{tVendor("review")} <DateText value={date} /></>;
 }
 
 /**

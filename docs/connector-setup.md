@@ -3879,11 +3879,15 @@ The **Connect Linear** form asks for **Organization** and an **API key**. An OAu
 1. **Organization:** the part after `linear.app/` in your Linear address.
 2. In Linear, go to **Settings** > **Account** > **Security & Access** and, under **Personal API keys**, choose **New API key**. Name it `Open Compliance`. If you cannot create one, a Linear admin allows it in **Settings** > **Administration** > **API** > **Member API keys**.
 3. Give it the **Read** permission only, not full access. You can limit it to the teams whose issues the tests read.
-4. Create the key and copy it. The key reads as you, so it stops working if your Linear account is removed.
+4. Create the key and copy it. The key reads as you. It stops working if your account is suspended or removed and works again if the suspension is lifted.
 5. In Open Compliance, open **Connectors** > **Linear**, choose **Connect Linear**, paste the key into **API key**, leave the OAuth fields empty and choose **Save and connect**.
 6. Under **Tests**, open each Linear test's **Settings** and name the teams and states to read.
 
-To connect without a person's key, create an OAuth app instead: **Settings** > **API** > **OAuth Applications** > **New OAuth application**, turn on **Client credentials**, leave **Redirect URIs** empty, and enter its **Client ID** and **Client secret** in the form with the **API key** field empty.
+To connect without a person's key, use an OAuth app in place of steps 2–5.
+
+1. As a [workspace admin](https://linear.app/docs/api-and-webhooks), open **Settings** > **Administration** > **API** and open [Create OAuth app](https://linear.app/settings/api/applications/new). Enable **Client credentials**. Linear documents at least one HTTP or HTTPS redirect URI for a [complete app manifest](https://linear.app/developers/oauth-app-manifests). Use a URI your organization controls if prompted. The connector uses client credentials and does not receive an OAuth redirect.
+2. Choose **Connect Linear**, enter the organization and the app's **OAuth client ID** and **OAuth client secret**, leave **API key** empty and choose **Save and connect**. Open Compliance requests only the `read` scope.
+3. The app initially has access to public teams. After the [first app token is issued](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens), grant access to any required private teams on the app details page in Linear.
 
 Connected looks like this: the **Linear** row on **Connectors** reads **Connected** and the approval checks show results.
 
@@ -3891,7 +3895,7 @@ Connected looks like this: the **Linear** row on **Connectors** reads **Connecte
 
 Open Compliance supports two mutually exclusive server-side credential modes (setting `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` alongside `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` or `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` is refused at startup). Secret files must be operator-managed regular files on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a secret file needs no server restart. Client secrets and bearer access tokens stay in memory for one run only (wiped on drop) and never enter browser payloads, PostgreSQL, logs, checks, or receipts.
 
-- **Mode A — OAuth 2.0 `client_credentials` app (`actor=app`, recommended for unattended and scheduled runs):** Create a Linear OAuth application with **Client credentials** enabled (`read` scope only), grant it access to any required private teams on the app's details page in Linear, and set `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` and `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE`. On each run, Open Compliance exchanges those credentials at `POST https://api.linear.app/oauth/token` (`grant_type=client_credentials`, `scope=read`) for a fresh **30 days** (`expires_in: 2591999`) `actor=app` bearer token in memory (see [Linear OAuth 2.0 client credentials](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens)). Scheduled runs keep working past the 30-day token lifetime without manual token rotation, and a running check automatically renews the in-memory token if `expires_in` elapses during the run (tracked at exact `expires_in` with no pre-expiry margin) or hits an authentication refusal mid-run. Rotating the client secret in Linear immediately invalidates previously issued client-credentials tokens; updating `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` takes effect on the next run with no server restart.
+- **Mode A — OAuth 2.0 `client_credentials` app (`actor=app`, recommended for unattended and scheduled runs):** Create a Linear OAuth application with **Client credentials** enabled (`read` scope only) and set `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` and `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE`. On each run, Open Compliance exchanges those credentials at `POST https://api.linear.app/oauth/token` (`grant_type=client_credentials`, `scope=read`) for a fresh **30 days** (`expires_in: 2591999`) `actor=app` bearer token in memory (see [Linear OAuth 2.0 client credentials](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens)). Scheduled runs keep working past the 30-day token lifetime without manual token rotation, and a running check automatically renews the in-memory token if `expires_in` elapses during the run (tracked at exact `expires_in` with no pre-expiry margin) or hits an authentication refusal mid-run. Rotating the client secret in Linear immediately invalidates previously issued client-credentials tokens; updating `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` takes effect on the next run with no server restart.
 - **Mode B — API key or OAuth 2.0 bearer token file (`OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`):** Sends a personal API key as `Authorization: <key>`, or `Authorization: Bearer <token>` for a pre-minted `read`-scope OAuth token, read fresh from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` on every run. Under Linear's OAuth 2.0 token lifetimes (migrated April 1, 2026):
   - **`client_credentials` (`actor=app`) app tokens:** Valid for **30 days**; if supplied via `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` instead of Mode A, rotate externally before expiry.
   - **Authorization-code user tokens:** Access tokens expire after **24 hours** (with **30-day** rotating refresh tokens), so unattended schedules using `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` require external refresh at least daily.
@@ -3917,7 +3921,7 @@ Plan and coverage notes:
 
 - **Plan support:** GraphQL read access (`read` scope) works on **every Linear plan including Free**. Linear's workspace Audit Log (`auditEntries`, 90-day retention) requires **Linear Enterprise** and is not queried by this check.
 - **State-transition approval model:** Linear has no native approval object, so approvals are verified from `IssueHistory` transitions where `fromState != toState`, `toState` matches `approved_states`, `createdAt <= implemented_at`, and `actor.id != creator.id`.
-- **Private teams:** Private teams are invisible to Linear's API unless the OAuth app has been granted access to those private teams on its app details page (for `client_credentials` / `actor=app` tokens) or the authorizing user belongs to those teams (for authorization-code tokens). Open Compliance resolves every configured `team_keys` entry against accessible `teams` before querying issues; any missing or hidden private team fails closed to `insufficient_evidence` (`missing_permission`).
+- **Private teams:** For a [personal API key](https://linear.app/docs/api-and-webhooks), the owner must have access to each required team and any team restrictions on the key must include it. For client credentials, grant the app access on its details page after token generation. For authorization-code user tokens, the authorizing user must belong to the team. Open Compliance resolves every configured `team_keys` entry against accessible `teams` before querying issues; any missing or hidden private team fails closed to `insufficient_evidence` (`missing_permission`).
 
 ### Test settings
 
@@ -4195,6 +4199,30 @@ Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Con
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
 
+## Anthropic setup
+
+Connect one Claude Console organization. An [organization admin](https://platform.claude.com/docs/en/manage-claude/admin-api-keys) must create the key. Individual Console accounts cannot create it. **The Admin API key can change organization data.** Console offers no scope selector for this key. Open Compliance sends only GET requests to `https://api.anthropic.com` and does not follow redirects.
+
+1. In Claude Console, open [Settings > Organization](https://platform.claude.com/settings/organization) and copy the organization ID. The connector checks this ID against `GET /v1/organizations/me` before collecting data.
+2. Open [Admin keys](https://platform.claude.com/keys/admin-keys), choose **Create admin key**, enter a name, choose an expiration and select **Add**. Store the key securely when it appears. Claude Console displays it only once.
+3. In **Connectors > Anthropic**, choose **Connect Anthropic**, enter the organization ID and Admin API key, and choose **Save and connect**. For a server-managed connection use the settings below instead.
+4. In **Tests > Settings**, set the maximum age of an active API key, the grace period after someone leaves and the maximum age of the HR roster, all in days. Connect an HR source and collect a complete roster for this workspace. No threshold has a default.
+
+The connector reads [users and roles](https://platform.claude.com/docs/en/api/organization/users/list), [invitations](https://platform.claude.com/docs/en/api/organization/invites/list), [workspaces](https://platform.claude.com/docs/en/api/organization/workspaces/list) and [API key metadata](https://platform.claude.com/docs/en/api/organization/api_keys/list). It reads no messages or key values.
+
+- **Leaver access** matches work email against organization members and pending, unexpired invitations. Remove the membership or revoke the invitation if access remains after the grace period.
+- **API key age and ownership** checks active keys against the age limit and flags keys with no bound user or service account. The creator may differ from the principal. Legacy workspace and admin keys can be unbound by design. Review those keys before replacing them.
+
+### Anthropic settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE` | Private workspace ID with shared OIDC sign-in |
+| `OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION` | Claude Console organization ID |
+| `OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE` | Path to a regular file containing the Admin API key, at most 64 KiB |
+
+For Docker Compose, `deploy/compose/anthropic.yaml` mounts the key at `/run/secrets/anthropic_admin_key`. The server reads the file on each run. Replace it before the key expires.
+
 ## Sentry setup
 
 The Sentry connector reads the members of one Sentry organization (`GET /api/0/organizations/{organization}/members/`, on sentry.io or a self-hosted Sentry) through the Bearer auth token of an internal integration, and evaluates **Sentry member two-factor authentication** (`sentry.members-two-factor@1`): every accepted member must have two-factor authentication turned on, or sign in through the organization's SSO provider where you confirmed that the provider enforces multi-factor authentication. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Sentry, and reads no project, event or issue data. Like the other enterprise connectors it refuses to start in public demo mode.
@@ -4206,7 +4234,7 @@ An administrator can connect it from **Connectors** > **Sentry** > **Connect** i
 The **Connect Sentry** form asks for an optional **Sentry address**, **Organization slug** and **Auth token**.
 
 1. **Organization slug:** the name in your Sentry address, such as `example` in `example.sentry.io` or `sentry.io/organizations/example/`.
-2. As a **Manager** or **Owner** of the Sentry organization, open the organization menu at the top left and choose **Organization settings** (not **Account settings**, whose Developer Settings hold personal tokens and OAuth applications). In its side panel go to **Custom Integrations** > **Create New Integration** > **Internal Integration**.
+2. As a **Manager** or **Owner** of the Sentry organization, open the organization menu at the top left and choose **Settings** to open **Organization Settings** (not **Account Settings**, whose Developer Settings hold personal tokens and OAuth applications). In its side panel go to **Custom Integrations** > **Create New Integration**, then select **Get started** next to **Internal Integration**.
 3. Name it `Open Compliance`, set **Member** to **Read**, leave every other permission at **No Access**, and save.
 4. Under **Tokens**, copy the token.
 5. In Open Compliance, open **Connectors** > **Sentry**, choose **Connect Sentry**, leave **Sentry address** empty for sentry.io, fill the rest and choose **Save and connect**.

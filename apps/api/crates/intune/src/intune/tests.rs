@@ -286,7 +286,7 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
             "SN-WIN-01",
             "Windows",
             "10.0.22631.4460",
-            Some(true),
+            Some(false),
             "priya@northwind.example",
             Some(recent),
             "company",
@@ -308,7 +308,7 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
             protection_state_json(
                 Some(true),
                 Some(true),
-                Some(true),
+                Some(false),
                 Some(false),
                 Some(recent),
             ),
@@ -320,6 +320,32 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
         AntimalwareStanding::NonCompliant
     );
     assert_all_replay("acme", &res);
+
+    let checks = rules::results("acme", &res.receipt, &res.settings, res.started_at);
+    for check in checks.all() {
+        let failed = check.failing_resources();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].id, format!("device/{DEV_WIN_OK}"));
+        assert_eq!(failed[0].name, DEV_WIN_OK);
+    }
+
+    let mut inputs = res.receipt.inputs.clone();
+    let mut other = inputs.managed_devices[0].clone();
+    other.id = "second".to_owned();
+    inputs.managed_devices.push(other);
+    let settings = &res.settings.disk_encryption;
+    let disk = |inputs: &super::collect::Snapshot| {
+        let assessment = rules::disk_encryption::assess(
+            inputs,
+            &rules::DiskEncryptionParameters::from_settings(settings),
+        );
+        rules::disk_encryption::result("acme", inputs, &assessment, settings, res.started_at)
+    };
+    assert_eq!(disk(&inputs).failing_resources().len(), 2);
+    inputs.managed_devices[1].is_encrypted = None;
+    let mixed = disk(&inputs);
+    assert_eq!(mixed.outcome(), Outcome::Failed.contract());
+    assert!(mixed.failing_resources().is_empty());
 
     // Explicit matched `status: "notAssigned"` -> Failed (NotAssigned).
     let explicit_not_assigned = FakeGraph::new()
