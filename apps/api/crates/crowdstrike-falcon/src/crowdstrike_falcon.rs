@@ -21,6 +21,7 @@ use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc, time::Durati
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
+#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
