@@ -55,17 +55,19 @@ pub(super) async fn verify(
     configs: &PlatformConfigs,
 ) -> Result<Option<Fence>, AppError> {
     let provider = connection.provider;
-    if !matches!(
-        provider,
-        Provider::Cloudflare
-            | Provider::Vercel
-            | Provider::Supabase
-            | Provider::Netlify
-            | Provider::Sentry
-            | Provider::Auth0
-            | Provider::Confluence
-            | Provider::Zendesk
-    ) {
+    // First setup and repair of a connector that failed to load stay on the setup path.
+    let configured = match provider {
+        Provider::Cloudflare => configs.cloudflare.is_some(),
+        Provider::Vercel => configs.vercel.is_some(),
+        Provider::Supabase => configs.supabase.is_some(),
+        Provider::Netlify => configs.netlify.is_some(),
+        Provider::Sentry => configs.sentry.is_some(),
+        Provider::Auth0 => configs.auth0.is_some(),
+        Provider::Confluence => configs.confluence.is_some(),
+        Provider::Zendesk => configs.zendesk.is_some(),
+        _ => false,
+    };
+    if !configured {
         return Ok(None);
     }
     let field = connection
@@ -91,7 +93,6 @@ pub(super) async fn verify(
             settings,
         }
     };
-    // A first setup that never loaded still needs its repair form.
     let [(key, Change::Set(value))] = changes else {
         return Err(errors::invalid());
     };
@@ -102,7 +103,7 @@ pub(super) async fn verify(
         ($name:ident) => {{
             let Some(config) = crate::$name::routes::configured_for(&configs.$name, workspace)
             else {
-                return Ok(None);
+                return Err(changed());
             };
             Box::pin(config.accepts_replacement(value.trim())).await
         }};
