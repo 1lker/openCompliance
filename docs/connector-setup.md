@@ -707,6 +707,95 @@ The thirteen additional critical exposure and credential tests use permissions a
 
 The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms, and ten tenant-wide tests: whether every active user is enrolled in 2-Step Verification, whether the number of super admins is in range, whether 2-Step Verification enforcement is in force for every organizational unit and group that has a policy, whether the accounts of the people an HR connector records as having left are suspended, whether managed Chrome browser security policies are enforced, whether managed ChromeOS and mobile devices run vendor-supported OS releases, whether managed ChromeOS and mobile devices run latest or previous OS releases, whether managed Chrome browsers and extensions are vendor-supported, whether required system-defined security alert rules are active and routed to Alert Center and monitored recipients, and (with opt-in Alert Center service-account auth) whether Google Workspace Alert Center security alerts are triaged within operator SLAs. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
 
+### Connect Google Workspace step by step
+
+The **Connect Google Workspace** form asks for three values: **Customer ID**, **OAuth client ID** and **OAuth client secret**. This takes about fifteen minutes. You need a **super admin** account of your Google Workspace (or Cloud Identity) organization, and the address people use to open Open Compliance. Google sends you back only to an HTTPS address, or to `http://localhost` on your own computer.
+
+**1. Copy your Customer ID**
+
+1. Open the [Google Admin console](https://admin.google.com) as a super admin.
+2. Go to **Account** > **Account settings** > **Profile**.
+3. Copy **Customer ID**, such as `C01234567`. Do not use `my_customer`.
+
+**2. Choose a Google Cloud project**
+
+1. Open the [Google Cloud console](https://console.cloud.google.com) with the same account.
+2. In the project picker, choose a project that belongs to your organization, or choose **New project** and keep your organization as its **Location**.
+
+**3. Turn on four APIs**
+
+In **APIs & Services** > **Library**, search for each API and choose **Enable**:
+
+- **Admin SDK API**
+- **Cloud Identity API**
+- **Chrome Policy API**
+- **Chrome Management API**
+
+Or in Cloud Shell:
+
+```sh
+gcloud services enable admin.googleapis.com cloudidentity.googleapis.com \
+  chromepolicy.googleapis.com chromemanagement.googleapis.com --project my-project
+```
+
+These APIs need no extra licence. Without the Chrome APIs only the Chrome and device tests read insufficient evidence.
+
+**4. Set up the consent screen**
+
+1. Go to **Google Auth Platform** > **Branding** (older consoles: **APIs & Services** > **OAuth consent screen**). Choose **Get started** if it asks.
+2. **App name**: `Open Compliance`. **User support email**: your address. Choose **Next**.
+3. **Audience**: choose **Internal**. Only accounts of your organization can then approve it, and Google does not review the app. Choose **Next**.
+4. Enter a contact email, accept the policy and choose **Create**.
+5. Go to **Data Access** > **Add or remove scopes**. Under **Manually add scopes**, paste these nine lines, choose **Add to table**, then **Update** and **Save**:
+
+   ```text
+   https://www.googleapis.com/auth/admin.directory.user.readonly
+   https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly
+   https://www.googleapis.com/auth/admin.directory.group.member.readonly
+   https://www.googleapis.com/auth/cloud-identity.policies.readonly
+   https://www.googleapis.com/auth/admin.directory.orgunit.readonly
+   https://www.googleapis.com/auth/chrome.management.policy.readonly
+   https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly
+   https://www.googleapis.com/auth/admin.directory.device.mobile.readonly
+   https://www.googleapis.com/auth/chrome.management.reports.readonly
+   ```
+
+   All nine are read-only. Step 2 of the server steps below says what each one reads.
+
+**5. Create the OAuth client**
+
+1. In Open Compliance, open **Connectors** > **Google Workspace** and choose **Connect Google Workspace**. The top of the form shows the redirect address to add, such as `https://compliance.example.com/api/connectors/google-workspace/callback`. Copy it and leave the form open.
+2. In the Google Cloud console, go to **Google Auth Platform** > **Clients** (older consoles: **APIs & Services** > **Credentials** > **Create credentials** > **OAuth client ID**). Choose **Create client**.
+3. **Application type**: **Web application**. **Name**: `Open Compliance`.
+4. Under **Authorized redirect URIs**, choose **Add URI** and paste the address from the form. Leave **Authorized JavaScript origins** empty.
+5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google may not show the secret in full again.
+
+**6. Connect it in Open Compliance**
+
+1. Back in the form, paste **Customer ID**, **OAuth client ID** and **OAuth client secret**, and choose **Save and connect**.
+2. On the **Google Workspace** page, choose **Connect Google Workspace**, then **Continue to Google**.
+3. Sign in as a super admin and choose **Allow**. Only a super admin can read the 2-Step Verification policies.
+4. Google sends you to **Finish connecting Google Workspace**. Choose **Collect administrator evidence**. The browser returns to **Google Workspace** with the first run.
+
+**7. Check that it works**
+
+1. The first run lists every administrator under **Administrator roster**. Accept or exclude each one ([Administrator roster](#administrator-roster)), then choose **Run again**. Until then the run reads incomplete.
+2. Choose **Enable schedule** so Google Workspace is read without you. The schedule needs the server's encryption secret; the cloud installer always sets one.
+3. Connected looks like this: the page reads **Connected · Verified** with the time of the last complete run, and each test lists its result under **Tests**.
+
+| What you see | What to do |
+| --- | --- |
+| Google shows `redirect_uri_mismatch` | The redirect URI in the client differs from the address the form shows. Check `https`, the host name, and that there is no trailing `/`. |
+| Google shows `org_internal` | You signed in with an account outside the organization. Sign in with your work super admin account. |
+| Google says the app is blocked by your administrator | In the Admin console, go to **Security** > **Access and data control** > **API controls**, and turn on **Trust internal, domain-owned apps**, or mark the client ID as **Trusted** under **Manage Third-Party App Access**. |
+| The page lists missing scopes | Add those scopes under **Data Access**, then choose **Reconnect** and allow again. |
+| The 2-Step Verification policy test reads insufficient evidence | Approve as a super admin, and check that the Cloud Identity API is on. |
+| The form says the address must be HTTPS | Open Compliance must answer on HTTPS, or on `http://localhost` for a test on your own computer. |
+
+The Alert Center triage test is optional and set up on the server only: follow [Opt-in Alert Center service-account setup](#opt-in-alert-center-service-account-setup-domain-wide-delegation). Without it that one test reads insufficient evidence and every other test runs.
+
+The numbered steps below set the same connector up on the server instead.
+
 1. Select an organization-owned Google Cloud project and enable the Admin SDK API, the Cloud Identity API, the Chrome Policy API, and the Chrome Management API.
 2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
    - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `isAdmin`, `suspended`, `archived`, `orgUnitPath` and `lastLoginTime` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs. It also reads the account's `aliases` and `nonEditableAliases`, the other addresses the leaver test matches a work email to. It reads every user of the customer for the enrollment, super admin count and leaver tests, and the roster accounts for the administrator test.
@@ -1038,6 +1127,80 @@ Each run keeps a receipt with everything the rule read: the parameters, the work
 The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
 
 Google Cloud holds provider credentials, so the server refuses its settings in public demo mode, and **Setup check** names the reason.
+
+### Connect Google Cloud step by step
+
+The **Connect Google Cloud** form asks for three values: **Organization ID** or **Projects** (fill exactly one), and **Service account key**. This takes about ten minutes. You need a Google account that may change IAM on the projects, or on the organization.
+
+**1. Choose what Open Compliance reads**
+
+- **A few projects:** you fill **Projects**. In the [Google Cloud console](https://console.cloud.google.com), open the project picker at the top of the page. Copy the value in the **ID** column, such as `my-app-prod`. Do not use the project name or the project number.
+- **Every project of an organization:** you fill **Organization ID**. Open the project picker, select the organization (the row with the building icon) and copy its **ID**, a number such as `123456789012`. `gcloud organizations list` shows it too.
+- Fill one of the two, never both. With both, or neither, the server refuses the settings and the form says so.
+
+**2. Create the read-only service account**
+
+1. In the Google Cloud console, open **Cloud Shell** (the `>_` button at the top right).
+2. Get the setup script and run it. For projects:
+
+   ```sh
+   git clone --depth 1 https://github.com/1lker/openCompliance && cd openCompliance
+   deploy/gcp/setup-read-only.sh --projects my-app-prod,my-app-staging \
+     --operator you@example.com --workspace default
+   ```
+
+   For an organization, name the project that holds the service account with `--host-project`:
+
+   ```sh
+   deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
+     --operator you@example.com --workspace default
+   ```
+
+   `--operator` is your own Google account. `--workspace` only fills the settings the script prints; the app fills in the workspace itself, so `default` is fine here.
+3. The script turns on the read APIs, creates the service account `open-compliance-reader@<host project>.iam.gserviceaccount.com`, and gives it eight Google read-only roles and one custom role, `openComplianceReadOnly` ([Access the tests need](#access-the-tests-need) lists them). It gives no Owner, Editor or Viewer role and no access to data. It is safe to run again.
+4. The script ends with settings for a server and a `gcloud auth application-default login` step. Skip them: they are for [setting it up on the server](#set-up-with-the-script) instead of in the app.
+5. With `--organization`, the script turns the APIs on only in the host project. Turn them on in each other project with the `gcloud services enable` command under [Set up with the script](#set-up-with-the-script). A project where an API is off shows that API's tests as insufficient evidence, not as passed.
+
+To do the same by hand, follow [The same steps with gcloud](#the-same-steps-with-gcloud).
+
+**3. Create the service account key**
+
+In Cloud Shell, with your host project (the first project you listed, or `--host-project`):
+
+```sh
+gcloud iam service-accounts keys create open-compliance-key.json \
+  --iam-account=open-compliance-reader@my-ops-project.iam.gserviceaccount.com
+cat open-compliance-key.json
+```
+
+Or in the console: **IAM & Admin** > **Service Accounts** > `open-compliance-reader` > **Keys** > **Add key** > **Create new key** > **JSON** > **Create**. The browser downloads the file.
+
+If Google answers that key creation is not allowed, your organization enforces the policy **Disable service account key creation** (`iam.managed.disableServiceAccountKeyCreation`, or the older `iam.disableServiceAccountKeyCreation`). Google turns it on by default for organizations created since May 2024. You have two choices:
+
+- Ask an **Organization Policy Administrator** to open **IAM & Admin** > **Organization policies** with the host project selected, open the policy, choose **Manage policy** > **Override parent's policy** and set it to **Not enforced** for that project only. Create the key, then set the policy back. The key keeps working.
+- Use no key: set the connector up on the server with impersonation or the identity of a Google Cloud VM ([Connect the server](#connect-the-server), `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` or `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY`). The app form only takes a key.
+
+**4. Connect it in Open Compliance**
+
+1. Open **Connectors** > **Google Cloud** and choose **Connect Google Cloud**.
+2. Fill **Organization ID** or **Projects** from step 1. Projects are separated by commas.
+3. In **Service account key**, paste the whole content of the JSON file, from the first `{` to the last `}`.
+4. Choose **Save and connect**. The key is encrypted on the server and never shown again.
+5. Delete the key file: `rm open-compliance-key.json` in Cloud Shell, and the downloaded copy if you used the console.
+
+**5. Check that it works**
+
+1. On the **Google Cloud** page, choose **Verify connection**. It lists each project and any permission or API a project is missing. Fix those and verify again.
+2. The server reads every project right after the save and then every 24 hours. Choose **Run now** to read again at once, and change the schedule on the same page.
+3. Connected looks like this: the **Google Cloud** row on **Connectors** reads **Connected**, and each test on the page has one result per project. A result reads insufficient evidence when a project, API or permission could not be read; it never passes by default.
+
+| What you see | What to do |
+| --- | --- |
+| Set exactly one of projects and organization | Empty either **Organization ID** or **Projects**. |
+| Projects must list Google Cloud project IDs | Use the **ID** column of the project picker, not the name or number. |
+| A project misses a permission | Run the script again for that project, or for the organization. |
+| A test names an API that is off | Turn that API on in that project (`gcloud services enable <api> --project <project>`). |
+| Security Command Center tests are insufficient evidence | Those tests need Security Command Center Premium or Enterprise and the Security Center Management API. |
 
 | Setting | Value |
 | --- | --- |
