@@ -30,18 +30,23 @@ export function usePhoneTabs(
       const style = getComputedStyle(strip);
       const available = row.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const gap = parseFloat(style.columnGap);
-      const widths = tabs.map(tab => tab.getBoundingClientRect().width);
-      const current = Math.max(0, tabs.findIndex(tab => tab.dataset.tabValue === currentId));
+      // Measure without wrapping even when a long current label has to share the row with the menu.
+      strip.setAttribute("data-measuring", "");
+      const sizes = tabs.map(tab => ({ id: tab.dataset.tabValue, width: tab.getBoundingClientRect().width }));
+      strip.removeAttribute("data-measuring");
+      const current = sizes.find(tab => tab.id === currentId) ?? sizes[0];
+      if (!current) return;
       const next: string[] = [];
-      if (widths.reduce((sum, width) => sum + width + gap, -gap) > available) {
+      if (sizes.reduce((sum, tab) => sum + tab.width + gap, -gap) > available) {
         // First reserve the current tab. Once mounted, the translated trigger supplies its actual width.
-        let free = more ? available - widths[current] - more.getBoundingClientRect().width - parseFloat(getComputedStyle(row).columnGap) : 0;
-        tabs.forEach((tab, index) => {
-          if (index === current) return;
-          const cost = widths[index] + gap;
+        const menuWidth = more && more.getBoundingClientRect().width + parseFloat(getComputedStyle(row).columnGap);
+        let free = menuWidth ? available - current.width - menuWidth : 0;
+        for (const tab of sizes) {
+          if (tab === current || !tab.id) continue;
+          const cost = tab.width + gap;
           if (cost <= free) free -= cost;
-          else next.push(tab.dataset.tabValue!);
-        });
+          else next.push(tab.id);
+        }
       }
       setHidden(previous => previous.join("\n") === next.join("\n") ? previous : next);
     };
@@ -77,12 +82,14 @@ export function usePhoneTabs(
 export function PhoneTabList({ list }: { list: ReactElement<TabListProps> }) {
   const row = useRef<HTMLDivElement>(null);
   const { value, onChange, children } = list.props;
-  const tabs = Children.toArray(children).filter((child): child is ReactElement<TabProps> =>
+  const elements = Children.toArray(children);
+  const tabs = elements.filter((child): child is ReactElement<TabProps> =>
     isValidElement(child) && child.type === Tab);
   const items = tabs.map(({ props }) => ({
     id: props.value, label: props.label, href: props.href ?? "", endContent: props.endContent,
   }));
   const { menu, isFolded } = usePhoneTabs(row, items, value, onChange);
+  if (tabs.length !== elements.length) return list;
   return (
     <div ref={row} className="oc-phone-tabs">
       {cloneElement(list, { overflow: "visible" }, tabs.map(tab => isFolded(tab.props.value)

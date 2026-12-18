@@ -441,6 +441,19 @@
     overflow-clip-margin: var(--spacing-1-5);
   }
 
+  /* A long translation can need two lines even with only the current pill and the menu. */
+  .oc-area-nav-list:not([data-measuring]) .oc-area-nav-item:has([aria-current="page"]),
+  .oc-phone-tabs .astryx-tab-strip:not([data-measuring]) .astryx-tab[data-selected="selected"] {
+    max-inline-size: 100%;
+  }
+
+  .oc-area-nav-list:not([data-measuring]) .oc-area-nav-link[aria-current="page"],
+  .oc-phone-tabs .astryx-tab-strip:not([data-measuring]) .astryx-tab[data-selected="selected"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    block-size: auto;
+  }
+
   .oc-tabs-more {
     flex: none;
   }
