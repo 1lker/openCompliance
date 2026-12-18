@@ -7,8 +7,8 @@ use chrono::{DateTime, Days, Duration, Utc};
 
 use super::{
     BackupCopySetting, BackupPolicyItem, BackupSnapshot, Cluster, EvalCtx, Facts, GroupData,
-    RestoreJob, RestoreScopeLevel, SourceError, access_rules::project_scope, catalog,
-    cidr_prefix_length, coverage_reason, error_detail, major_minor_version, slug,
+    RestoreJob, RestoreScopeLevel, SourceError, access_entry, access_rules::project_scope, catalog,
+    cidr_prefix_length, coverage_reason, error_detail, major_minor_version, resource, slug,
 };
 use crate::connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome};
 
@@ -93,6 +93,7 @@ pub(super) fn eval_ip_access_list_no_wildcard(ctx: &EvalCtx<'_>) -> CheckResult 
             {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    access_entry("ip-access-list", &group.id, cidr),
                     format!("broad-cidr-{}-{}", slug(&group.id), slug(cidr)),
                     "Unapproved broad IP access list CIDR",
                     format!(
@@ -273,6 +274,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                 Some(rank) if rank < required_rank => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("tls-version-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "TLS version below minimum",
                         format!(
@@ -385,6 +387,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                     Some(false) => {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            resource("cluster", &[&cluster.id], &cluster.name),
                             format!("tls-cipher-{}-{}", slug(&group.id), slug(&cluster.name)),
                             "Custom TLS cipher config disallowed",
                             format!(
@@ -442,6 +445,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                         if !bad.is_empty() {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("cluster", &[&cluster.id], &cluster.name),
                                 format!("tls-cipher-{}-{}", slug(&group.id), slug(&cluster.name)),
                                 "Unapproved custom TLS cipher suites",
                                 format!(
@@ -644,6 +648,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                         &mut violations,
                         &group.id,
                         &group.name,
+                        &cluster.id,
                         &cluster.name,
                         &cluster.backup_snapshots,
                         now,
@@ -654,6 +659,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                 } else if cluster.pit_enabled == Some(false) {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!(
                             "infinite-backup-off-{}-{}",
                             slug(&group.id),
@@ -689,6 +695,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                 Some(false) => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("backup-off-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Cloud Backups disabled",
                         format!(
@@ -735,6 +742,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                 &mut violations,
                 &group.id,
                 &group.name,
+                &cluster.id,
                 &cluster.name,
                 &cluster.backup_snapshots,
                 now,
@@ -767,6 +775,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                 Some(false) => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&flex.id], &flex.name),
                         format!("flex-backup-off-{}-{}", slug(&group.id), slug(&flex.name)),
                         "Flex backups disabled",
                         format!(
@@ -821,6 +830,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                 &mut violations,
                 &group.id,
                 &group.name,
+                &flex.id,
                 &flex.name,
                 &flex.backup_snapshots,
                 now,
@@ -862,6 +872,7 @@ fn evaluate_snapshot_freshness(
     violations: &mut usize,
     group_id: &str,
     group_name: &str,
+    cluster_id: &str,
     cluster_name: &str,
     snapshots: &[BackupSnapshot],
     now: DateTime<Utc>,
@@ -875,6 +886,7 @@ fn evaluate_snapshot_freshness(
     if latest.is_some_and(|snap| snap.status.eq_ignore_ascii_case("failed")) {
         *violations = violations.saturating_add(1);
         facts.push_failure(
+            resource("cluster", &[cluster_id], cluster_name),
             format!("snap-failed-{}-{}", slug(group_id), slug(cluster_name)),
             "Latest backup snapshot failed",
             format!(
@@ -900,6 +912,7 @@ fn evaluate_snapshot_freshness(
     if !has_recent {
         *violations = violations.saturating_add(1);
         facts.push_failure(
+            resource("cluster", &[cluster_id], cluster_name),
             format!("snap-stale-{}-{}", slug(group_id), slug(cluster_name)),
             "No recent completed snapshot",
             format!(
@@ -1000,6 +1013,7 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
                 Some(ref version) if !supported.is_empty() => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("ver-eol-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Unsupported MongoDB version",
                         format!(
@@ -1059,6 +1073,7 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
                 Some(ref version) if !supported.is_empty() => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&flex.id], &flex.name),
                         format!("ver-flex-eol-{}-{}", slug(&group.id), slug(&flex.name)),
                         "Unsupported Flex MongoDB version",
                         format!(
@@ -1261,6 +1276,7 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>, v1: bool) -> CheckRes
                 )
             };
             facts.push_failure(
+                resource("project", &[&group.id], &group.name),
                 format!("no-private-net-{}", slug(&group.id)),
                 "Project lacks private connectivity",
                 detail,
@@ -1293,7 +1309,12 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>, v1: bool) -> CheckRes
                 );
             } else if !group.ip_access_list.is_empty() {
                 violations = violations.saturating_add(1);
+                let mut entries = group
+                    .ip_access_list
+                    .iter()
+                    .map(|entry| entry.resource("ip-access-list", &group.id));
                 facts.push_failure(
+                    entries.next().flatten(),
                     format!("public-al-present-{}", slug(&group.id)),
                     "Public IP access list entries present under requirePrivateOnly",
                     format!(
@@ -1304,6 +1325,9 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>, v1: bool) -> CheckRes
                     ),
                     "GET /api/atlas/v2/groups/{groupId}/accessList",
                 );
+                for entry in entries {
+                    facts.record_resource(entry);
+                }
             }
         }
     }
@@ -1455,6 +1479,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
             if provider == "NONE" {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("cluster", &[&cluster.id], &cluster.name),
                     format!("cmk-fail-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "CMK encryption disabled",
                     format!(
@@ -1504,6 +1529,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                 Some((Some(false), _)) | Some((_, Some(false))) => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("cmk-fail-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "CMK encryption disabled or invalid",
                         format!(
@@ -1542,6 +1568,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                 Some(false) => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("project", &[&group.id], &group.name),
                         format!("cmk-search-{}", slug(&group.id)),
                         "Search node CMK disabled",
                         format!(
@@ -1696,6 +1723,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 if pit_disabled {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("pitr-off-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Continuous Cloud Backups (PITR) disabled",
                         format!(
@@ -1726,6 +1754,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         Some(restore_window) if restore_window < min_restore_days => {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("cluster", &[&cluster.id], &cluster.name),
                                 format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
                                 "PITR restore window below target",
                                 format!(
@@ -1742,6 +1771,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                             {
                                 violations = violations.saturating_add(1);
                                 facts.push_failure(
+                                    resource("cluster", &[&cluster.id], &cluster.name),
                                     format!(
                                         "restore-win-{}-{}",
                                         slug(&group.id),
@@ -1824,6 +1854,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                                 )
                             };
                             facts.push_failure(
+                                resource("cluster", &[&cluster.id], &cluster.name),
                                 format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
                                 "Snapshot retention below target",
                                 detail,
@@ -1837,6 +1868,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         if included < min_restore_days {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("cluster", &[&cluster.id], &cluster.name),
                                 format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
                                 "PITR restore window below target",
                                 format!(
@@ -1849,6 +1881,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         if included < min_retention_days {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("cluster", &[&cluster.id], &cluster.name),
                                 format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
                                 "Snapshot retention below target",
                                 format!(
@@ -1915,6 +1948,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 Some(false) => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("pitr-no-backup-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Cloud Backups disabled",
                         format!(
@@ -1949,6 +1983,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                     Some(false) => {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            resource("cluster", &[&cluster.id], &cluster.name),
                             format!("pitr-off-{}-{}", slug(&group.id), slug(&cluster.name)),
                             "Continuous Cloud Backups (PITR) disabled",
                             format!(
@@ -2011,6 +2046,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 Some(restore_window) if restore_window < min_restore_days => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("restore-win-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "PITR restore window below target",
                         format!(
@@ -2062,6 +2098,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 } else {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("retention-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Snapshot retention below target",
                         format!(
@@ -2078,6 +2115,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                     if schedule.copy_settings.is_empty() {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            resource("cluster", &[&cluster.id], &cluster.name),
                             format!("copy-region-{}-{}", slug(&group.id), slug(&cluster.name)),
                             "Missing cross-region snapshot copy",
                             format!(
@@ -2317,6 +2355,7 @@ fn evaluate_zone_cross_region_copy(
     if off_primary_copies.is_empty() {
         let primary_list: Vec<&str> = primary_regions.iter().map(String::as_str).collect();
         facts.push_failure(
+            resource("cluster", &[&cluster.id], &cluster.name),
             format!("copy-region-{id_suffix}"),
             "Missing off-primary snapshot copy",
             format!(
@@ -2360,6 +2399,7 @@ fn evaluate_zone_cross_region_copy(
         ZoneCopyOutcome::SourceUnavailable
     } else {
         facts.push_failure(
+            resource("cluster", &[&cluster.id], &cluster.name),
             format!("copy-oplogs-off-{id_suffix}"),
             "Off-primary PITR oplog copy disabled",
             format!(
@@ -2426,6 +2466,11 @@ pub(super) fn eval_resource_policy_compliance(ctx: &EvalCtx<'_>) -> CheckResult 
             format!(" (names: {:?})", resource.violated_policy_names)
         };
         facts.push_failure(
+            super::resource(
+                "policy-resource",
+                &[&resource.resource_type, &resource.resource_id],
+                &resource.resource_name,
+            ),
             format!("noncompliant-{}", slug(&resource.resource_id)),
             "Non-compliant Atlas resource",
             format!(
@@ -2668,6 +2713,7 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
                 if !covered {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("project", &[&group.id], &group.name),
                         format!("missing-alert-{}-{}", slug(&group.id), slug(event_type)),
                         "Required alert configuration missing or disabled",
                         format!(
@@ -2705,6 +2751,7 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
                 if !acknowledged && alert.created < max_age_cutoff {
                     violations = violations.saturating_add(1);
                     facts.push_failure_at(
+                        resource("alert", &[&alert.id], &alert.id),
                         format!("open-alert-{}-{}", slug(&group.id), slug(&alert.id)),
                         "Unacknowledged open security/critical alert",
                         format!(
@@ -2814,6 +2861,7 @@ pub(super) fn eval_cluster_termination_protection(ctx: &EvalCtx<'_>) -> CheckRes
             if cluster.termination_protection_enabled != Some(true) {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("cluster", &[&cluster.id], &cluster.name),
                     format!("term-off-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Termination Protection disabled",
                     format!(
@@ -2843,6 +2891,7 @@ pub(super) fn eval_cluster_termination_protection(ctx: &EvalCtx<'_>) -> CheckRes
             if flex.termination_protection_enabled != Some(true) {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("cluster", &[&flex.id], &flex.name),
                     format!("term-flex-off-{}-{}", slug(&group.id), slug(&flex.name)),
                     "Flex Termination Protection disabled",
                     format!(
@@ -3040,6 +3089,7 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
                 if !ok {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!(
                             "no-restore-test-{}-{}",
                             slug(&group.id),
@@ -3095,6 +3145,7 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
                 if !ok {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&flex.id], &flex.name),
                         format!(
                             "no-flex-restore-{}-{}",
                             slug(&group.id),
@@ -3129,6 +3180,7 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
             if !project_has_completed {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("project", &[&group.id], &group.name),
                     format!("no-project-restore-{}", slug(&group.id)),
                     "No recent completed project restore job",
                     format!(
@@ -3295,6 +3347,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                 if !approved {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("support-grant-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Unapproved active MongoDB Support access grant",
                         format!(
@@ -3312,6 +3365,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                     Some(false) => {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            resource("cluster", &[&cluster.id], &cluster.name),
                             format!("log-redact-{}-{}", slug(&group.id), slug(&cluster.name)),
                             "Client log redaction disabled",
                             format!(
@@ -3395,6 +3449,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                 Some(true) => {
                     violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("cluster", &[&cluster.id], &cluster.name),
                         format!("js-enabled-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Server-side JavaScript enabled",
                         format!(
@@ -3436,6 +3491,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                         Some(false) => {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("cluster", &[&cluster.id], &cluster.name),
                                 format!(
                                     "notablescan-off-{}-{}",
                                     slug(&group.id),
@@ -3573,6 +3629,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
                         Some(false) => {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("project", &[&group.id], &group.name),
                                 format!("aws-kms-public-{}", slug(&group.id)),
                                 "AWS KMS private networking disabled",
                                 format!(
@@ -3629,6 +3686,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
                         Some(false) => {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                resource("project", &[&group.id], &group.name),
                                 format!("azure-kv-public-{}", slug(&group.id)),
                                 "Azure Key Vault private networking disabled",
                                 format!(
@@ -3800,6 +3858,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
                 violations = violations.saturating_add(1);
                 group_violated = true;
                 facts.push_failure(
+                    resource("project", &[&group.id], &group.name),
                     format!("genai-sample-{}", slug(&group.id)),
                     "Data Explorer GenAI sample document passing enabled",
                     format!(
@@ -3848,6 +3907,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
                         violations = violations.saturating_add(1);
                         group_violated = true;
                         facts.push_failure(
+                            resource("project", &[&group.id], &group.name),
                             format!("{flag_key}-{}", slug(&group.id)),
                             "Project GenAI feature enabled",
                             format!(
@@ -3881,6 +3941,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
                     violations = violations.saturating_add(1);
                     group_violated = true;
                     facts.push_failure(
+                        resource("project", &[&group.id], &group.name),
                         format!("data-explorer-{}", slug(&group.id)),
                         "Data Explorer enabled",
                         format!(

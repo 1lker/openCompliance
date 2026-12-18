@@ -25,7 +25,8 @@ use crate::{
     ErrorCode,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome, Provider, RuleIdentity, Target, portable,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome, Provider, RuleIdentity,
+        Target, portable,
     },
     hr_roster,
 };
@@ -1712,11 +1713,12 @@ impl EvalCtx<'_> {
         window_from: Option<DateTime<Utc>>,
         coverage: Coverage,
         outcome: Outcome,
-        facts: Facts,
+        mut facts: Facts,
         description: String,
         blocking_settings: &[&str],
     ) -> CheckResult {
         let mut collection = self.collection(rule, scope, window_from, coverage);
+        let resources = facts.resources.take();
         let items = facts.into_items();
         let full_observations: Vec<Observation> =
             items.iter().map(|(_, obs)| obs.clone()).collect();
@@ -1728,6 +1730,15 @@ impl EvalCtx<'_> {
         )
         .with_blocking_settings(blocking_settings.iter().copied());
         if portable::fits(EXPORT_BOUND_WORKSPACE, &full) {
+            if outcome == Outcome::Failed && collection.coverage.state() == CoverageState::Complete
+            {
+                return portable::without_unfit_resources(
+                    EXPORT_BOUND_WORKSPACE,
+                    full.with_failing_resources(
+                        resources.map(|entries| entries.into_values().collect()),
+                    ),
+                );
+            }
             return full;
         }
 
@@ -1933,9 +1944,69 @@ pub(crate) enum FactKind {
     Info,
 }
 
+/// Use Atlas identifiers verbatim, never the lossy observation slug. Only the final
+/// component can contain a slash (e.g. a CIDR or database username).
+fn resource(kind: &str, parts: &[&str], name: &str) -> Option<FailingResource> {
+    let valid = |s: &str| {
+        !s.is_empty()
+            && s.trim() == s
+            && !s.chars().any(char::is_control)
+            && s.chars().count() <= 256
+    };
+    let (_, parents) = parts.split_last()?;
+    if !valid(name)
+        || !parts.iter().all(|part| valid(part))
+        || parents.iter().any(|part| part.contains('/'))
+    {
+        return None;
+    }
+    Some(FailingResource::new(
+        format!("{kind}/{}", parts.join("/")),
+        name,
+    ))
+}
+
+fn database_user(group_id: &str, user: &DatabaseUser) -> Option<FailingResource> {
+    resource(
+        "database-user",
+        &[group_id, &user.database_name, &user.username],
+        &format!("{} ({} / {})", user.username, group_id, user.database_name),
+    )
+}
+
+impl AccessListEntry {
+    fn resource(&self, kind: &str, owner: &str) -> Option<FailingResource> {
+        if let Some(cidr) = &self.cidr_block {
+            return access_entry(kind, owner, cidr);
+        }
+        let value = if let Some(address) = &self.ip_address {
+            address.parse::<std::net::IpAddr>().ok()?;
+            address
+        } else {
+            let group = self.aws_security_group.as_deref()?;
+            if !group.starts_with("sg-") || group.contains('/') {
+                return None;
+            }
+            group
+        };
+        resource(kind, &[owner, value], &format!("{value} ({owner})"))
+    }
+}
+
+fn access_entry(kind: &str, owner: &str, cidr: &str) -> Option<FailingResource> {
+    let (address, prefix) = cidr.split_once('/')?;
+    let ip = address.parse::<std::net::IpAddr>().ok()?;
+    if prefix.parse::<u8>().ok()? > if ip.is_ipv4() { 32 } else { 128 } {
+        return None;
+    }
+    resource(kind, &[owner, cidr], &format!("{cidr} ({owner})"))
+}
+
 /// Builder guaranteeing non-empty, uniquely keyed observations with `observed_at <= finished_at`.
 pub(crate) struct Facts {
     finished_at: DateTime<Utc>,
+    // None is sticky: one unnamed failure or gap rules out a resource exception.
+    resources: Option<BTreeMap<String, FailingResource>>,
     keys: BTreeSet<String>,
     items: Vec<(FactKind, Observation)>,
 }
@@ -1944,6 +2015,7 @@ impl Facts {
     fn new(finished_at: DateTime<Utc>) -> Self {
         Self {
             finished_at,
+            resources: Some(BTreeMap::new()),
             keys: BTreeSet::new(),
             items: Vec::new(),
         }
@@ -1966,13 +2038,25 @@ impl Facts {
         );
     }
 
+    fn record_resource(&mut self, resource: Option<FailingResource>) {
+        if let (Some(entries), Some(resource)) = (&mut self.resources, resource) {
+            entries.insert(resource.id.clone(), resource);
+            if entries.len() <= FAILING_RESOURCES_MAX {
+                return;
+            }
+        }
+        self.resources = None;
+    }
+
     pub(crate) fn push_failure(
         &mut self,
+        resource: Option<FailingResource>,
         key: impl Into<String>,
         label: impl Into<String>,
         detail: impl Into<String>,
         source: impl Into<String>,
     ) {
+        self.record_resource(resource);
         self.push_kind_at(
             FactKind::Failure,
             key,
@@ -1985,12 +2069,14 @@ impl Facts {
 
     pub(crate) fn push_failure_at(
         &mut self,
+        resource: Option<FailingResource>,
         key: impl Into<String>,
         label: impl Into<String>,
         detail: impl Into<String>,
         source: impl Into<String>,
         observed_at: DateTime<Utc>,
     ) {
+        self.record_resource(resource);
         self.push_kind_at(FactKind::Failure, key, label, detail, source, observed_at);
     }
 
@@ -2001,6 +2087,7 @@ impl Facts {
         detail: impl Into<String>,
         source: impl Into<String>,
     ) {
+        self.resources = None;
         self.push_kind_at(FactKind::Gap, key, label, detail, source, self.finished_at);
     }
 

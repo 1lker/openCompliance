@@ -319,10 +319,18 @@ async fn rule_08_service_account_secret_hygiene_pass_fail_and_insufficient() {
         public_key: "pub123".to_owned(),
         ..Default::default()
     });
-    assert_eq!(
-        eval_single(&fail, rules::SERVICE_ACCOUNT_SECRET_HYGIENE.id).outcome(),
-        Outcome::Failed
-    );
+    let hygiene = |inputs: &Inputs| eval_single(inputs, rules::SERVICE_ACCOUNT_SECRET_HYGIENE.id);
+    let result = hygiene(&fail);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(result.failing_resources()[0].id, "api-key/legacy-key-1");
+    fail.org_api_keys_error = Some(SourceError::PaginationGap);
+    assert!(hygiene(&fail).failing_resources().is_empty());
+    fail.org_api_keys_error = None;
+    fail.org_settings
+        .as_mut()
+        .unwrap()
+        .max_service_account_secret_validity_in_hours = Some(8760);
+    assert!(hygiene(&fail).failing_resources().is_empty());
 
     // InsufficientEvidence: parameters unset
     let mut unset = base;
@@ -543,6 +551,67 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
     let mut tampered_receipt = redir.receipt.clone();
     tampered_receipt.assessments[0].summary = "tampered summary".to_owned();
     assert_ne!(tampered_receipt.replay(), tampered_receipt);
+
+    // Resource identities survive replay and cannot be narrowed to a partial list.
+    let mut named = baseline_inputs().await;
+    named.parameters.in_scope_projects_or_tags = Some(vec![GROUP_ID.to_owned()]);
+    let group = &mut named.groups[0];
+    group.clusters[0].termination_protection_enabled = Some(false);
+    group.clusters[0].id = "a".into();
+    let mut other = group.clusters[0].clone();
+    other.id = "b".into();
+    other.name = "other".into();
+    group.clusters.push(other);
+    group.database_users[0].scopes.clear();
+    group.database_users[0].username = "app".into();
+    group.ip_access_list[0].cidr_block = Some("0.0.0.0/0".into());
+    let termination = rules::catalog::CLUSTER_TERMINATION_PROTECTION.id;
+    let result = eval_single(&named, termination);
+    assert_eq!(
+        result
+            .failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        ["cluster/a", "cluster/b"]
+    );
+    portable::export(WORKSPACE, &result)
+        .unwrap()
+        .replay(RULES.iter().copied())
+        .unwrap();
+    let receipt = Receipt::new(named.clone());
+    assert_eq!(receipt.replay(), receipt);
+    assert_eq!(
+        eval_single(&named, rules::catalog::DATABASE_USERS_LEAST_PRIVILEGE.id).failing_resources()
+            [0]
+        .id,
+        format!("database-user/{GROUP_ID}/$external/app")
+    );
+    assert_eq!(
+        eval_single(&named, rules::catalog::IP_ACCESS_LIST_NO_WILDCARD.id).failing_resources()[0]
+            .id,
+        format!("ip-access-list/{GROUP_ID}/0.0.0.0/0")
+    );
+    for invalid in [String::new(), "bad\nname".to_owned(), "x".repeat(257)] {
+        named.groups[0].clusters[1].name = invalid;
+        assert!(
+            eval_single(&named, termination)
+                .failing_resources()
+                .is_empty()
+        );
+    }
+    let template = named.groups[0].clusters[0].clone();
+    named.groups[0].clusters = (0..101)
+        .map(|i| rules::Cluster {
+            id: i.to_string(),
+            ..template.clone()
+        })
+        .collect();
+    assert!(
+        eval_single(&named, termination)
+            .failing_resources()
+            .is_empty()
+    );
 
     // 319-51: Retry-After: 0 enforces a non-zero backoff floor.
     let retry_fake = FakeMongodbAtlas::start().await;
