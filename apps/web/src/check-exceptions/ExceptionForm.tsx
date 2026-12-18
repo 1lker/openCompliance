@@ -44,13 +44,11 @@ export function beyondMaximumText(months: number | null) {
 
 /** Proposes an exception on the check, or a renewal of an earlier one. */
 export default function ExceptionForm({
-  access, checkTitle, targetName, failingResources = [], acceptedBefore, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error,
+  access, checkTitle, failingResources = [], acceptedBefore, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error,
   expiryError = "", onOwnerAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
   checkTitle?: string;
-  /** What the test ran on, such as an AWS account, for the choice that accepts the whole test. */
-  targetName?: string;
   /** The resources this run failed on; with any, the proposal may accept only some of them. */
   failingResources?: readonly FailingResource[];
   /** For a renewal, the resources the renewed exception accepted: chosen again where this run still fails on them. */
@@ -158,7 +156,7 @@ export default function ExceptionForm({
             onChange={(value) => { setCovers(value === "whole" ? "whole" : "chosen"); clear("resources"); }}>
             <RadioListItem value="chosen" label={t("exceptions.coversChosen")}
               description={t("exceptions.coversChosenHint")} align="first-line" />
-            <RadioListItem value="whole" label={targetName ? t("exceptions.coversWholeOn", { target: targetName }) : t("exceptions.coversWhole")}
+            <RadioListItem value="whole" label={t("exceptions.coversWhole")}
               description={t("exceptions.coversWholeHint")} align="first-line" />
           </RadioList>
           {covers === "chosen" && (

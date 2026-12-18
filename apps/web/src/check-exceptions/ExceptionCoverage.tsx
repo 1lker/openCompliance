@@ -10,7 +10,10 @@ import { Actions, ContentStack, Facts, InlineRow, ListRow, MachineText, PageFail
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
-import { exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
+import {
+  exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringException, type FailingResource,
+  type PartlyAccepted as PartlyAcceptedData,
+} from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 /**
@@ -47,6 +50,39 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
       </TightStack>
       {linked && <ActionLink isFlush href={evidenceHref(covering.checkId)} label={t("exceptions.openException")} />}
+    </ContentStack>
+  );
+}
+
+/** The names of failing resources, one after another. */
+export function ResourceNames({ resources }: { resources: readonly FailingResource[] }) {
+  return (
+    <TightStack>
+      {resources.map((resource) => <Text key={resource.id}><bdi>{resource.name}</bdi></Text>)}
+    </TightStack>
+  );
+}
+
+/**
+ * A failed run that an approved exception of an earlier run accepts in part: it names the resources it accepts, and
+ * this run also failed on others, so the run still fails.
+ */
+export function PartlyAccepted({ partly, failing }: { partly: PartlyAcceptedData; failing: readonly FailingResource[] }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const headingId = useId();
+  const accepted = new Set(partly.accepted.map((resource) => resource.id));
+  const stillFailing = failing.filter((resource) => !accepted.has(resource.id));
+  return (
+    <ContentStack as="section" aria-labelledby={headingId}>
+      <Text type="label" id={headingId}>{t("exceptions.partlyAccepted")}</Text>
+      <Facts placement="page">
+        <MetadataListItem label={t("exceptions.accepts")}><ResourceNames resources={partly.accepted} /></MetadataListItem>
+        {stillFailing.length > 0 && (
+          <MetadataListItem label={t("exceptions.stillFailing")}><ResourceNames resources={stillFailing} /></MetadataListItem>
+        )}
+        <MetadataListItem label={t("exceptions.expires")}><DateText value={partly.expiresAt} withTime /></MetadataListItem>
+      </Facts>
+      <ActionLink isFlush href={evidenceHref(partly.checkId)} label={t("exceptions.openException")} />
     </ContentStack>
   );
 }

@@ -108884,6 +108884,16 @@
           "decision"
         ],
         "properties": {
+          "acceptedResources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FailingResource"
+            },
+            "description": "The resources this exception accepts, named as the run it was proposed on named them;\nabsent when it accepts the whole rule and target. Any other resource that fails still\nfails the check."
+          },
           "checkId": {
             "type": "string",
             "description": "The check the exception was recorded on: this check, or for a connector check another\nrun of the same rule and target."
@@ -131157,7 +131167,9 @@
           "exception",
           "earlier",
           "earlierNextBefore",
-          "coveredBy"
+          "coveredBy",
+          "failingResources",
+          "partlyAccepted"
         ],
         "properties": {
           "access": {
@@ -131208,6 +131220,13 @@
               }
             ]
           },
+          "failingResources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailingResource"
+            },
+            "description": "The resources this run failed on, which a proposal may accept one by one; empty when the\nrun names none and an exception can only accept its whole rule and target."
+          },
           "latestExpiresAt": {
             "type": [
               "string",
@@ -131223,6 +131242,17 @@
             ],
             "format": "int32",
             "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
+          },
+          "partlyAccepted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartlyAccepted",
+                "description": "For a failed run no exception covers: the approved exception, decided before it on another\nrun of its rule and target, that accepts some of the resources it failed on. Operators and\napprovers only."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "proposalWaitsFor": {
             "type": [
@@ -131671,6 +131701,25 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FailingResource": {
+        "type": "object",
+        "description": "One resource a failed run failed on (a bucket, a function, a user), named so an exception can\naccept that resource alone.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable identifier at the source (an ARN, a bucket name, a user ID); at most 256 characters."
+          },
+          "name": {
+            "type": "string",
+            "description": "What people call it; at most 256 characters."
           }
         },
         "additionalProperties": false
@@ -162240,6 +162289,37 @@
           "acknowledged"
         ]
       },
+      "PartlyAccepted": {
+        "type": "object",
+        "description": "An approved exception that accepts some, not all, of the resources a failed run failed on.",
+        "required": [
+          "exceptionId",
+          "checkId",
+          "expiresAt",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailingResource"
+            },
+            "description": "The resources of this run the exception accepts; any other failing resource still fails."
+          },
+          "checkId": {
+            "type": "string",
+            "description": "The check the exception was decided on."
+          },
+          "exceptionId": {
+            "type": "string",
+            "description": "Exception ID."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PastedAccount": {
         "type": "object",
         "description": "One account of a pasted list.",
@@ -169710,6 +169790,17 @@
           "expiresAt"
         ],
         "properties": {
+          "acceptedResources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs of the resources the exception accepts, each one this check failed on; omit to\naccept the whole rule and target.",
+            "maxItems": 100
+          },
           "compensatingControl": {
             "oneOf": [
               {
