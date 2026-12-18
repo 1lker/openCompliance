@@ -196,7 +196,9 @@
     "create": "Créer un administrateur",
     "commands": "Retrouvez-le avec <logs/> ou générez-en un autre avec <create/>.",
     "logs": "docker compose logs app",
-    "createLink": "docker compose exec app open-compliance-api setup-link"
+    "createLink": "docker compose exec app open-compliance-api setup-link",
+    "hostLogs": "sudo opencompliance logs app",
+    "hostCreateLink": "sudo opencompliance setup-link"
   },
   "unsubscribe": {
     "title": "Désactiver les e-mails",

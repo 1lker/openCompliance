@@ -13,13 +13,20 @@ export type FirstAdministrator = {
   invitationCode: string;
 };
 
+export type SetupState = {
+  needed: boolean;
+  /** The one-step cloud install set the server up, so its commands are `sudo opencompliance ...`. */
+  hostInstall: boolean;
+};
+
 /** Whether the deployment still has no administrator, so the sign-in screen offers setup. */
-export async function loadSetupNeeded(signal?: AbortSignal): Promise<boolean> {
+export async function loadSetupState(signal?: AbortSignal): Promise<SetupState> {
   const response = await fetch("/api/setup", { signal, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status);
   const body: unknown = await response.json();
   if (!isRecord(body) || typeof body.needed !== "boolean") throw new Error("Invalid setup state");
-  return body.needed;
+  // A server older than this field runs from Compose files as far as the screen can tell.
+  return { needed: body.needed, hostInstall: body.hostInstall === true };
 }
 
 /** Creates the first administrator with the setup link's code. */

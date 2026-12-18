@@ -10,7 +10,7 @@ import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
 import { useExampleRoster } from "./example-roles/useExampleRoster";
 import FirstSetup from "./first-setup/FirstSetup";
-import { loadSetupNeeded, type FirstAdministrator } from "./first-setup/transport";
+import { loadSetupState, type FirstAdministrator, type SetupState } from "./first-setup/transport";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { SignInFrame } from "./ui/layout";
@@ -26,17 +26,17 @@ const SETUP_HEADING = "Set up Open Compliance";
  * Whether the deployment still needs its first administrator. A failed read offers sign-in, unless
  * the page holds a setup link: then the setup form shows, and the server decides when it is sent.
  */
-function useSetupNeeded(withSetupLink: boolean): boolean | "loading" {
-  const [needed, setNeeded] = useState<boolean | "loading">("loading");
+function useSetupState(withSetupLink: boolean): SetupState | "loading" {
+  const [state, setState] = useState<SetupState | "loading">("loading");
   useEffect(() => {
     const controller = new AbortController();
-    void loadSetupNeeded(withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS)).then(
-      (value) => { if (!controller.signal.aborted) setNeeded(value); },
-      () => { if (!controller.signal.aborted) setNeeded(withSetupLink); },
+    void loadSetupState(withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS)).then(
+      (value) => { if (!controller.signal.aborted) setState(value); },
+      () => { if (!controller.signal.aborted) setState({ needed: withSetupLink, hostInstall: false }); },
     );
     return () => controller.abort();
   }, [withSetupLink]);
-  return needed;
+  return state;
 }
 
 export default function WorkspaceSignIn({
@@ -52,7 +52,9 @@ export default function WorkspaceSignIn({
 }) {
   const { t } = useTranslation();
   const [setupCode] = useState(takeSetupCodeFromLocation);
-  const setupNeeded = useSetupNeeded(setupCode !== undefined);
+  const setupState = useSetupState(setupCode !== undefined);
+  const setupNeeded = setupState === "loading" ? "loading" : setupState.needed;
+  const hostInstall = setupState !== "loading" && setupState.hostInstall;
   const [administrator, setAdministrator] = useState<FirstAdministrator | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [linkCode] = useState(takeCodeFromLocation);
@@ -93,7 +95,7 @@ export default function WorkspaceSignIn({
       <SignInFrame appearanceMenu={appearanceMenu}>
         <Heading level={1}>{heading}</Heading>
         {settingUp
-          ? <FirstSetup setupCode={setupCode} onCreated={created} />
+          ? <FirstSetup setupCode={setupCode} hostInstall={hostInstall} onCreated={created} />
           : <RegionSkeleton label={t("signIn.loading")} rows={2} />}
       </SignInFrame>
     );
