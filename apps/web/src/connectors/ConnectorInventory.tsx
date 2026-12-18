@@ -117,8 +117,8 @@ const BUCKET_RANK: Record<RowBucket, number> = {
 };
 
 function rowBucket(row: ConnectorListRow): RowBucket {
-  if (row.kind === "not_enabled") return "not_enabled";
   if (needsAttention(row)) return "attention";
+  if (row.kind === "not_enabled") return "not_enabled";
   const health = connectorRowHealth(row);
   if (health === "configured") return "unfinished";
   if (health === "verified") return "connected";
@@ -247,7 +247,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const { t } = useTranslation("evidence-connectors");
   const { isExampleWorkspace } = useExampleIdentity(access);
   const vm = useConnectorInventory(access, onAccessChange);
-  const { rows, fileImportRows, taskSyncRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors);
+  const { rows, fileImportRows, taskSyncRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors, vm.refused);
   // The list draws the connectors and, with them, the file-import sources; the catalogue and the peek take connectors only.
   const listRows = useMemo<ConnectorListRow[]>(() => [...rows, ...fileImportRows, ...taskSyncRows], [rows, fileImportRows, taskSyncRows]);
   const unreadLabels = [

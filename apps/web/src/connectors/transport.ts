@@ -123,12 +123,28 @@ function write(access: WorkspaceAccess, path: string, method: "POST" | "PUT", bo
 
 const actionPath = (provider: ConnectorProvider, action: string) => `${INVENTORY_PATH}/${provider}/${action}`;
 
-export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {
+/** A connector the server turned off because it refused its saved settings, with which setting is wrong and how. */
+export type ConnectorRefusal = { provider: ConnectorProvider; reason: string };
+
+function isRefusal(value: unknown): value is ConnectorRefusal {
+  return isRecord(value) && typeof value.provider === "string" && typeof value.reason === "string";
+}
+
+/** The inventory, and the connectors the server refused at its last start or reload (absent from an older server). */
+export async function loadInventoryRead(access: WorkspaceAccess, signal: AbortSignal): Promise<{
+  connectors: Connector[];
+  refused: ConnectorRefusal[];
+}> {
   const payload = await requestControlPayload(INVENTORY_PATH, access, { signal });
-  if (!Array.isArray(payload.connectors) || !payload.connectors.every(isConnector)) {
+  if (!Array.isArray(payload.connectors) || !payload.connectors.every(isConnector)
+    || (payload.refused !== undefined && (!Array.isArray(payload.refused) || !payload.refused.every(isRefusal)))) {
     throw new Error("Invalid connector inventory");
   }
-  return payload.connectors;
+  return { connectors: payload.connectors, refused: payload.refused ?? [] };
+}
+
+export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {
+  return (await loadInventoryRead(access, signal)).connectors;
 }
 
 export async function validateConnector(access: WorkspaceAccess, provider: ConnectorProvider): Promise<Validation> {

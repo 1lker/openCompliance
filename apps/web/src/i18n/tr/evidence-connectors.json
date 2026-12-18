@@ -817,6 +817,7 @@
     "aValueIsEmptyTooLongOr": "Bir değer boş, çok uzun veya birden fazla satır içeriyor.",
     "setOnTheServerSoItIs": "Sunucuda ayarlandığı için oradan değiştirilmelidir.",
     "savedLeaveEmptyToKeepItOr": "Kaydedildi. Korumak için boş bırakın veya değiştirmek için yenisini girin.",
+    "settingsRefused": "Ayarlar reddedildi",
     "settingsSavedTheServerIsConnectingIt": "{{name}} ayarları kaydedildi. Sunucu bağlantıyı kuruyor.",
     "settingsCouldNotBeSaved": "{{name}} ayarları kaydedilemedi.",
     "turnedOn": "{{name}} etkinleştirildi.",

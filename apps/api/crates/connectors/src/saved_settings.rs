@@ -80,7 +80,17 @@ pub async fn apply<'e>(
     let directory = runtime_directory();
     let applied = install(&rows, &turned_off, secret, &directory);
     startup::clear_refusals();
+    *LOADED_AT.write().unwrap_or_else(PoisonError::into_inner) = Some(chrono::Utc::now());
     Ok(applied)
+}
+
+/// When the server last loaded its connectors with the saved settings.
+static LOADED_AT: RwLock<Option<chrono::DateTime<chrono::Utc>>> = RwLock::new(None);
+
+/// When the server last loaded its connectors with the saved settings: a page that saved
+/// settings waits for this to change, then reads whether the server refused them.
+pub fn loaded_at() -> Option<chrono::DateTime<chrono::Utc>> {
+    *LOADED_AT.read().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn runtime_directory() -> PathBuf {

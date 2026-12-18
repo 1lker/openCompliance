@@ -11,8 +11,8 @@ import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { onConnectorsReloaded } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import {
-  changeScope, loadInventory, rotateSecretReference, setConnected, validateConnector,
-  type Connector, type ConnectorProvider, type Validation,
+  changeScope, loadInventoryRead, rotateSecretReference, setConnected, validateConnector,
+  type Connector, type ConnectorProvider, type ConnectorRefusal, type Validation,
 } from "./transport";
 
 export type InventoryStatus = "loading" | "ready" | "error" | "unavailable";
@@ -36,6 +36,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const [connectors, setConnectors] = useState<Connector[]>();
+  const [refused, setRefused] = useState<ConnectorRefusal[]>([]);
   const [status, setStatus] = useState<InventoryStatus>("loading");
   const [busy, setBusy] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -73,9 +74,10 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     }
     setStatus("loading");
     try {
-      const items = await loadInventory(access, withRequestTimeout(signal));
+      const read = await loadInventoryRead(access, withRequestTimeout(signal));
       if (signal.aborted) return;
-      setConnectors(items);
+      setConnectors(read.connectors);
+      setRefused(read.refused);
       setStatus("ready");
     } catch (failure) {
       if (signal.aborted || rejectRead(failure)) return;
@@ -95,10 +97,11 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   useEffect(() => onConnectorsReloaded(() => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || access.workspaceId === "demo") return;
-    void loadInventory(access, withRequestTimeout(signal)).then(
-      (items) => {
+    void loadInventoryRead(access, withRequestTimeout(signal)).then(
+      (read) => {
         if (signal.aborted) return;
-        setConnectors(items);
+        setConnectors(read.connectors);
+        setRefused(read.refused);
         setStatus("ready");
       },
       (failure: unknown) => { if (!signal.aborted) rejectRead(failure); },
@@ -132,6 +135,8 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
 
   return {
     connectors,
+    /** The connectors the server refused at its last start or reload, so they are off. */
+    refused,
     status,
     busy,
     reload: load,

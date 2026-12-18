@@ -19174,6 +19174,11 @@ export interface components {
         ConnectorInventory: {
             access: components["schemas"]["Member"];
             connectors: components["schemas"]["ConnectorInventoryItem"][];
+            /**
+             * @description Connectors whose saved settings the server refused at its last start or reload, so they
+             *     are off. Empty on a server that hosts several workspaces.
+             */
+            refused: components["schemas"]["ConnectorRefusal"][];
         };
         /**
          * @description Connection health as the inventory shows it, separate from coverage and check results.
@@ -19209,6 +19214,12 @@ export interface components {
         };
         /** @enum {string} */
         ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins" | "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr" | "fleet" | "personio" | "auth0" | "tailscale" | "sentinelone" | "sentry" | "notion" | "confluence" | "zendesk";
+        /** @description A connector the server turned off because it refused its settings. */
+        ConnectorRefusal: {
+            provider: components["schemas"]["ConnectorProvider"];
+            /** @description Which setting is wrong and how, never its value; a setting is named by its form label. */
+            reason: string;
+        };
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -19280,6 +19291,12 @@ export interface components {
             /** @description The server can seal secrets (it has an encryption secret). */
             canSaveSecrets: boolean;
             fields: components["schemas"]["ConnectorSettingField"][];
+            /**
+             * Format: date-time
+             * @description When the server last loaded its connectors. A save answers before the server loads them
+             *     again; once this changes, `refusal` says whether it took the saved settings.
+             */
+            loadedAt: string | null;
             provider: components["schemas"]["ConnectorProvider"];
             /**
              * @description Why the server refused the connector's settings at its last start, when it did. Names the
@@ -71024,7 +71041,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved; the server loads its connectors again */
+            /** @description Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off) */
             200: {
                 headers: {
                     [name: string]: unknown;
