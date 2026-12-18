@@ -108,6 +108,8 @@ export function GroupedRegister<T extends Record<string, unknown>>({
                 aria-label={label}
                 data={section.rows}
                 tableRef={section === first ? table.tableRef : undefined}
+                // The column header is said once, above the first open group, as Linear does.
+                sortHeaders={section === first ? table.sortHeaders : undefined}
                 hasSelectAll={false}
                 pagination={undefined}
               />
