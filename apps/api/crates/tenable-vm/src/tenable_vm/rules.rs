@@ -30,7 +30,7 @@ use super::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -1956,6 +1956,66 @@ fn error_observations(
     facts
 }
 
+fn asset_resource(id: &str) -> Option<FailingResource> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return None;
+    }
+    Some(FailingResource::new(format!("asset/{id}"), id))
+}
+
+fn failed_scans(inputs: &Inputs, assessment: &ScannedAssessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.missing_from_scanner != 0
+        || assessment.not_decided != 0
+    {
+        return None;
+    }
+    // A scope entry can match several records. Name only the ones that missed the window.
+    let parameters = &inputs.parameters.scanned;
+    let overrides = normalize_asset_overrides(&parameters.in_scope_assets);
+    let window = parameters
+        .scan_window_days
+        .and_then(|days| Duration::try_days(i64::from(days)));
+    let mut resources = Vec::new();
+    for asset in &inputs.assets {
+        if !overrides.is_empty()
+            && !(overrides
+                .iter()
+                .any(|entry| asset_matches_override(asset, entry)))
+        {
+            continue;
+        }
+        if let Some(scan) = asset.last_scan_at
+            && non_negative_age(inputs.observed_at, scan) <= window?
+        {
+            continue;
+        }
+        resources.push(asset_resource(&asset.id)?);
+    }
+    Some(resources)
+}
+
+fn overdue_assets(assessment: &SlaAssessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.recently_scanned_assets != assessment.in_scope_assets
+    {
+        return None;
+    }
+    let mut resources = Vec::new();
+    for finding in &assessment.open_findings {
+        match finding.status {
+            FindingStatus::PastDeadline => resources.push(asset_resource(&finding.asset_id)?),
+            FindingStatus::MissingFirstFound | FindingStatus::DeadlineUnset => return None,
+            FindingStatus::WithinDeadline
+            | FindingStatus::Accepted
+            | FindingStatus::FalsePositive => {}
+        }
+    }
+    Some(resources)
+}
+
 /// Builds the connector-contract [`CheckResult`] for `tenable-vm.assets-scanned@1` using a
 /// pre-evaluated compact judged payload so `store::write_run` never re-runs rule evaluation.
 pub(crate) fn scanned_result_with_judged(
@@ -2078,7 +2138,11 @@ pub(crate) fn scanned_result_with_judged(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    portable::fit_check(workspace, ordered.len(), keeping)
+    let result = portable::fit_check(workspace, ordered.len(), keeping);
+    portable::without_unfit_resources(
+        workspace,
+        result.with_failing_resources(failed_scans(inputs, assessment)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `tenable-vm.assets-scanned@1`, trimming
@@ -2256,7 +2320,11 @@ pub(crate) fn sla_result_with_judged(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    portable::fit_check(workspace, item_observations.len(), keeping)
+    let result = portable::fit_check(workspace, item_observations.len(), keeping);
+    portable::without_unfit_resources(
+        workspace,
+        result.with_failing_resources(overdue_assets(assessment)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `tenable-vm.critical-high-within-sla@1`,
