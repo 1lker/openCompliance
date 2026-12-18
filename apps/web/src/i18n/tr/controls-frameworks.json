@@ -1705,6 +1705,8 @@
   "tenableVMDeployment": "Tenable VM kurulumu",
   "qualysVMDRPlatform": "Qualys VMDR platformu",
   "fleetServer": "Fleet sunucusu",
+  "sentineloneConsole": "SentinelOne konsolu",
+  "tailscaleTailnet": "Tailscale tailnet’i",
   "peopleJoins": "Kişi eşleştirmeleri",
   "openTestSettings": "Test ayarlarını aç",
   "pinNewer": "Daha yeni bir sürüm var ({{latest}}). Sabitlenen sürüm {{pinned}} olarak kalır.",

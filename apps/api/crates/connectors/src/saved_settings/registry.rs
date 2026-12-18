@@ -720,6 +720,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ),]
     ),
     connection!(
+        Sentinelone,
+        "SentinelOne",
+        "OPEN_COMPLIANCE_SENTINELONE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SENTINELONE_URL",
+                "Console address",
+                "Such as https://usea1-example.sentinelone.net"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
+                "API token",
+                "Of a service user with the Viewer role"
+            ),
+        ]
+    ),
+    connection!(
         Slack,
         "Slack",
         "OPEN_COMPLIANCE_SLACK_WORKSPACE",
@@ -819,6 +836,28 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
                 "Scoped access token",
                 "Read-only, starts with sbp_"
+            ),
+        ]
+    ),
+    connection!(
+        Tailscale,
+        "Tailscale",
+        "OPEN_COMPLIANCE_TAILSCALE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_TAILSCALE_TAILNET",
+                "Tailnet name",
+                "Such as example.com, from Settings > General"
+            ),
+            text(
+                "OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID",
+                "OAuth client ID",
+                "Shown when the OAuth client is created"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                "Of an OAuth client with the devices:core:read scope"
             ),
         ]
     ),

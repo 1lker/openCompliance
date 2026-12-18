@@ -719,6 +719,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("fleet", () => import("./screens/FleetScreen")),
   });
+  const tailscaleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.tailscale,
+    validateSearch: searchParams(),
+    ...screenOptions("tailscale", () => import("./screens/TailscaleScreen")),
+  });
+  const sentineloneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.sentinelone,
+    validateSearch: searchParams(),
+    ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
+  });
   const sophosCentralRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["sophos-central"],
@@ -1105,6 +1117,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       linearRoute,
       snykRoute,
       fleetRoute,
+      tailscaleRoute,
+      sentineloneRoute,
       sophosCentralRoute,
       snowflakeRoute,
       tenableVmRoute,

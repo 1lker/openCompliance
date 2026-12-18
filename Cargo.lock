@@ -3290,11 +3290,13 @@ dependencies = [
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
+ "open-compliance-sentinelone",
  "open-compliance-slack",
  "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
+ "open-compliance-tailscale",
  "open-compliance-tenable-vm",
  "open-compliance-vercel",
  "open-compliance-views",
@@ -3573,11 +3575,13 @@ dependencies = [
  "open-compliance-parsers",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
+ "open-compliance-sentinelone",
  "open-compliance-slack",
  "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
+ "open-compliance-tailscale",
  "open-compliance-tenable-vm",
  "open-compliance-vercel",
  "pdf-writer",
@@ -4317,6 +4321,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-sentinelone"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-slack"
 version = "0.1.0"
 dependencies = [
@@ -4420,6 +4443,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-tailscale"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-tenable-vm"
 version = "0.1.0"
 dependencies = [
@@ -4504,10 +4546,12 @@ dependencies = [
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
+ "open-compliance-sentinelone",
  "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
+ "open-compliance-tailscale",
  "open-compliance-tenable-vm",
  "open-compliance-vercel",
  "reqwest",

@@ -451,6 +451,22 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/tailscale.yaml",
+            &[(
+                "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",
+                "tailscale_client_secret",
+                "/run/secrets/tailscale_client_secret",
+            )],
+        ),
+        (
+            "deploy/compose/sentinelone.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
+                "sentinelone_api_token",
+                "/run/secrets/sentinelone_api_token",
+            )],
+        ),
+        (
             "deploy/compose/snyk.yaml",
             &[(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
