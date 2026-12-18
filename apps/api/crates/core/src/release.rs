@@ -26,6 +26,3 @@ pub fn is_release_name(value: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
 }
-
-#[cfg(test)]
-mod tests {}

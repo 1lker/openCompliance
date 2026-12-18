@@ -375,19 +375,6 @@ impl Graph {
         self
     }
 
-    /// Rewrites validated `https://graph.microsoft.com/v1.0/...` requests to `{origin}/v1.0/...`
-    /// in synthetic HTTP tests while keeping strict Graph v1.0 URL validation intact.
-    #[cfg(test)]
-    pub(super) fn with_graph_origin(mut self, origin: &str) -> Self {
-        let trimmed = origin.trim_end_matches('/');
-        self.v1_base_override = Some(if trimmed.is_empty() {
-            String::new()
-        } else {
-            format!("{trimmed}/v1.0")
-        });
-        self
-    }
-
     /// Rewrites validated `https://graph.microsoft.com/v1.0/...` requests to `{base}/...`
     /// (replacing the `/v1.0` prefix) in synthetic HTTP tests while keeping strict Graph v1.0 URL
     /// validation intact.
@@ -403,13 +390,6 @@ impl Graph {
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_v1_base(&mut self, base: &str) {
         self.v1_base_override = Some(base.trim_end_matches('/').to_owned());
-    }
-
-    /// Overrides the exponential backoff base unit for synthetic HTTP tests.
-    #[cfg(test)]
-    pub(super) fn with_backoff_unit(mut self, unit: Duration) -> Self {
-        self.set_backoff_unit(unit);
-        self
     }
 
     /// Overrides the exponential backoff base unit for composite test wrappers.

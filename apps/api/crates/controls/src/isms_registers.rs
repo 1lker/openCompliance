@@ -558,6 +558,3 @@ async fn replay(
         None => Ok(None),
     }
 }
-
-#[cfg(test)]
-mod tests {}

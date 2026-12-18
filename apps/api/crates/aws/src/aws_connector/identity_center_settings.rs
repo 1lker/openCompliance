@@ -584,6 +584,3 @@ fn judge_session_duration(judged: &Judged<'_>) -> Option<Outcome> {
         Some(Outcome::Passed)
     }
 }
-
-#[cfg(test)]
-mod tests {}

@@ -1459,6 +1459,3 @@ pub fn leavers_result(
         .with_settings(settings.clone())
     }
 }
-
-#[cfg(test)]
-mod tests {}

@@ -840,6 +840,3 @@ pub fn result(
         finished_at,
     )
 }
-
-#[cfg(test)]
-mod tests {}

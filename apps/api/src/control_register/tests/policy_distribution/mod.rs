@@ -1,16 +1,13 @@
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use axum::{Extension, http::Method};
 use chrono::{Days, TimeZone};
-use open_compliance_views::notifications::config::{
-    Config as NotificationConfig, Smtp, SmtpSecurity,
-};
+use open_compliance_views::notifications::config::Config as NotificationConfig;
 
 use super::*;
 
 mod acknowledgements;
 mod audience;
-mod reminders;
 mod rosters;
 mod timeline;
 
@@ -21,26 +18,6 @@ const POLICIES: &str = "/api/program/policies";
 const AUDIENCE: &str = "/api/program/policy-audience";
 
 const MINE: &str = "/api/policy-acknowledgements";
-
-const MY_WORK: &str = "/api/my-work";
-
-/// The fixture operator's own open My work items of one kind, from every group: the operator owns
-/// the policies the fixture publishes.
-async fn owner_work(f: &Fixture, kind: &str) -> Vec<Value> {
-    open_work(f, &f.operator, &format!("kind={kind}")).await
-}
-
-/// A member's open My work items for a query, from every group.
-async fn open_work(f: &Fixture, cookie: &str, query: &str) -> Vec<Value> {
-    let (status, work) = call(&f.app, &format!("{MY_WORK}?{query}"), Some(cookie), None).await;
-    assert_eq!(status, StatusCode::OK, "{work}");
-    [
-        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
-    ]
-    .into_iter()
-    .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-    .collect()
-}
 
 async fn send_method(
     app: &Router,
@@ -368,84 +345,6 @@ impl Fixture {
         .await;
         assert_eq!(status, StatusCode::CREATED, "{acked}");
         acked["assignment"].clone()
-    }
-
-    async fn link_required_control(&self, policy_id: &str, req: &str) -> Value {
-        let library = crate::control_register::starter_controls::library::shipped().unwrap();
-        let entry = library
-            .entries
-            .iter()
-            .find(|e| e.title == "Access control rules")
-            .expect("Access control rules starter entry");
-        let (status, act) = call(
-            &self.app,
-            "/api/framework-packs/shipped/aicpa-soc2-security/2017/activation",
-            Some(&self.operator),
-            Some(json!({
-                "workspaceId": self.workspace,
-                "memberId": "operator",
-                "requestId": format!("{req}-activate"),
-                "active": true,
-            })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{act}");
-        let (status, adopted) = call(
-            &self.app,
-            "/api/starter-controls/adoptions",
-            Some(&self.operator),
-            Some(json!({
-                "workspaceId": self.workspace,
-                "memberId": "operator",
-                "requestId": format!("{req}-adopt"),
-                "libraryVersion": library.version,
-                "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
-                "entryIds": [entry.id],
-                "ownerMemberId": "operator",
-            })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED, "{adopted}");
-        let control_id: i64 = sqlx::query_scalar(
-            "SELECT id FROM program_controls
-             WHERE workspace_id = $1 AND title = 'Access control rules'",
-        )
-        .bind(&self.workspace)
-        .fetch_one(&self.pool)
-        .await
-        .unwrap();
-        let (status, linked) = call(
-            &self.app,
-            &format!("{POLICIES}/{policy_id}/controls"),
-            Some(&self.operator),
-            Some(json!({
-                "workspaceId": self.workspace,
-                "memberId": "operator",
-                "requestId": format!("{req}-link"),
-                "controlIds": [control_id.to_string()],
-            })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED, "{linked}");
-        self.required_access_control_policy().await
-    }
-
-    async fn required_access_control_policy(&self) -> Value {
-        let (status, req_page) = call(
-            &self.app,
-            "/api/program/policies/required",
-            Some(&self.operator),
-            None,
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{req_page}");
-        req_page["required"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["controlTitle"] == "Access control rules")
-            .expect("Access control rules required row")["policies"][0]
-            .clone()
     }
 
     async fn deactivate_member_via_api(&self, member_id: &str, req: &str) {

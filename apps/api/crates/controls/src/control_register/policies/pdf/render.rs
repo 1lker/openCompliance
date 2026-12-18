@@ -1184,6 +1184,3 @@ pub(crate) fn write(
     }
     Ok(pdf.finish())
 }
-
-#[cfg(test)]
-mod tests {}

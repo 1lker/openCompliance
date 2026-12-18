@@ -639,6 +639,3 @@ pub(super) fn classify_negated_principal_arn_deny(
         Some(NegatedPrincipalArnDeny::ExemptArns(exempt))
     }
 }
-
-#[cfg(test)]
-mod tests {}

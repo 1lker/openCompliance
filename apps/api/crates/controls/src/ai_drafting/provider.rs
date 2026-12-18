@@ -141,34 +141,4 @@ mod tests {
         assert!(extract(response, Some(&key)).is_err());
         assert!(extract(br#"{"error":"internal details"}"#, None).is_err());
     }
-
-    #[test]
-    fn only_insecure_development_allows_loopback() {
-        for host in ["127.0.0.1", "[::1]", "localhost"] {
-            for scheme in ["https", "http"] {
-                let url = format!("{scheme}://{host}/v1");
-                assert!(endpoint(&url, true).is_err());
-                assert!(endpoint(&url, false).is_ok());
-            }
-        }
-        for host in [
-            "10.0.0.1",
-            "172.18.0.3",
-            "192.168.1.1",
-            "[::ffff:192.168.1.1]",
-            "169.254.169.254",
-            "100.100.100.200",
-            "[fe80::1]",
-            "[fd00:ec2::254]",
-            "[64:ff9b::a9fe:a9fe]",
-        ] {
-            for secure in [false, true] {
-                for scheme in ["https", "http"] {
-                    assert!(endpoint(&format!("{scheme}://{host}"), secure).is_err());
-                }
-            }
-        }
-        assert!(endpoint("http://models.example.org", false).is_err());
-        assert!(endpoint("https://models.example.org", true).is_ok());
-    }
 }

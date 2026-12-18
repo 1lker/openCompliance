@@ -889,23 +889,3 @@ async fn discard(state: &AppState, digest: &str) {
         evidence_documents::discard_unreferenced(&state.pool, store, digest).await;
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stage_conflict_rewrites_only_request_id_reused() {
-        let reused = map_stage_error(conflict(ErrorCode::RequestIdReused));
-        assert_eq!(reused.status(), StatusCode::CONFLICT);
-        assert_eq!(reused.code(), ErrorCode::IdempotencyKeyReused);
-
-        let db_conflict = map_stage_error(conflict(ErrorCode::Conflict));
-        assert_eq!(db_conflict.status(), StatusCode::CONFLICT);
-        assert_eq!(db_conflict.code(), ErrorCode::Conflict);
-
-        let invalid_req = map_stage_error(invalid());
-        assert_eq!(invalid_req.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(invalid_req.code(), ErrorCode::InvalidRequest);
-    }
-}

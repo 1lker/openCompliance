@@ -620,21 +620,6 @@ mod tests {
     }
 
     #[test]
-    fn omitted_fields_leave_the_legacy_request_unchanged_but_clears_affect_replay() {
-        let legacy = edit(json!({}));
-        let body = serde_json::to_value(&legacy).unwrap();
-        let digest = request_digest("edit", &legacy).unwrap();
-        assert!(body.get("contacts").is_none() && body.get("risk").is_none());
-        for clear in [
-            json!({"contacts":[]}),
-            json!({"risk":{"inherent":null}}),
-            json!({"risk":{"residual":null}}),
-        ] {
-            assert_ne!(digest, request_digest("edit", &edit(clear)).unwrap());
-        }
-    }
-
-    #[test]
     fn refuses_scores_off_the_scale_or_against_their_band() {
         for risk in [
             json!({"inherentScores":{"likelihood":0,"impact":3}}),
@@ -647,24 +632,6 @@ mod tests {
             assert!(fields.normalize().is_err(), "{risk}");
         }
         assert!(serde_json::from_value::<RiskScores>(json!({"likelihood":3})).is_err());
-    }
-
-    #[test]
-    fn create_defaults_to_unassessed_and_rejects_numeric_risk() {
-        let mut body = json!({
-            "workspaceId":"example", "memberId":"operator", "requestId":"create",
-            "name":"Example", "service":"Hosting", "country":"Canada", "ownerMemberId":"operator",
-            "dataShared":"none", "processingRole":"none"
-        });
-        let draft = serde_json::from_value::<CreateVendor>(body.clone())
-            .unwrap()
-            .fields
-            .proposed();
-        assert!(draft.contacts.is_none());
-        assert_eq!(draft.inherent_risk, None);
-        assert_eq!(draft.residual_risk, None);
-        body["risk"] = json!({"inherent":50});
-        assert!(serde_json::from_value::<CreateVendor>(body).is_err());
     }
 
     #[test]

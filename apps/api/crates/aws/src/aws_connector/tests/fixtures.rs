@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use super::{
     ACCOUNT, AlarmMetricRef, CloudWatchMetricAlarm, Ec2Instance, ElbV2LoadBalancer,
     ElbV2TargetGroup, Fake, GuardDutyCoverageResource, InspectorCoveredResource, LogGroup,
-    LogMetricFilter, MetricTransformation, Outcome, RuleIdentity, collect, regions, rules,
+    LogMetricFilter, MetricTransformation, RuleIdentity, collect, regions, rules,
 };
 use crate::connector_contract::{CheckResult, portable};
 
@@ -41,15 +41,6 @@ pub(super) fn recorded_check(
         fake.now_utc,
         finished_at,
     )
-}
-
-pub(super) fn replay_eval_ok(
-    fake: &Fake,
-    rule: RuleIdentity,
-    eval: collect::Evaluation,
-    finished_at: DateTime<Utc>,
-) -> Outcome {
-    super::replay_eval(fake, rule, eval, finished_at).expect("portable receipt must verify offline")
 }
 
 pub(super) fn verify_portable_bundle(check: &CheckResult) -> portable::Verification {

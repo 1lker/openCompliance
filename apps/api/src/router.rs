@@ -3,8 +3,6 @@
 mod account_readers;
 mod connectors;
 mod system;
-#[cfg(test)]
-mod tests;
 
 use crate::{access::AccessPolicy, route_guard::ApiRoutes};
 

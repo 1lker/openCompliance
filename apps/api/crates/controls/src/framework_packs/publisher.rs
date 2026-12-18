@@ -133,6 +133,3 @@ fn requirement(
         details: format::RequirementDetails::default(),
     }
 }
-
-#[cfg(test)]
-mod tests {}

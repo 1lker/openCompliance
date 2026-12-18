@@ -459,6 +459,3 @@ pub(super) async fn probe_elb_target_health(
     let answer = sigv4::post_form_with_retry(session, &url, region, ELB_SERVICE, &form).await;
     classify_probe_result(answer, TARGET_GROUP_NOT_FOUND)
 }
-
-#[cfg(test)]
-mod tests {}

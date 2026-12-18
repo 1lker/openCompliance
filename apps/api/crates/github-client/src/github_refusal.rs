@@ -108,6 +108,3 @@ pub fn classify_forbidden_message(message: &str) -> Option<ForbiddenReason> {
     }
     None
 }
-
-#[cfg(test)]
-mod tests {}

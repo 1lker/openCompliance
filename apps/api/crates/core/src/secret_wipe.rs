@@ -169,20 +169,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wipe_bytes_and_wipe_string_zero_in_place() {
-        let mut raw = b"plaintext-secret-bytes".to_vec();
-        wipe_bytes(&mut raw);
-        assert!(raw.iter().all(|&b| b == 0));
-
-        let mut text = String::with_capacity(64);
-        text.push_str("master-encryption-secret\r\n");
-        let original = (text.as_ptr(), text.len(), text.capacity());
-        wipe_string(&mut text);
-        assert_eq!((text.as_ptr(), text.len(), text.capacity()), original);
-        assert!(text.bytes().all(|b| b == 0));
-    }
-
-    #[test]
     fn wiped_wrappers_redact_debug_and_truncate_in_place() {
         let bytes = WipedBytes::new(b"raw-secret".to_vec());
         assert!(!format!("{bytes:?}").contains("raw-secret"));

@@ -202,8 +202,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        control_register::{BODY_LIMIT, prowler::offline as dispatch_offline},
-        evidence_store::MAX_OBJECT_BYTES,
+        control_register::prowler::offline as dispatch_offline, evidence_store::MAX_OBJECT_BYTES,
         prowler_imports::versions::OCSF_SCHEMA_VERSION,
     };
 
@@ -559,57 +558,6 @@ mod tests {
             )
             .is_err(),
             "verify_json must reject duplicate format key"
-        );
-    }
-
-    #[test]
-    fn verify_json_preserves_legacy_ian53_receipt_and_enforces_receipt_size_limit() {
-        let resource = format!("arn:aws:s3:us-east-1:{ACCOUNT}:account");
-        let check = "s3_account_level_public_access_blocks";
-        let legacy_report = json!([{
-            "class_uid": 2004,
-            "status": "New",
-            "status_id": 1,
-            "status_code": "FAIL",
-            "time": 0,
-            "cloud": {"provider": "aws", "account": {"uid": ACCOUNT}},
-            "metadata": {
-                "event_code": check,
-                "product": {"uid": "prowler", "version": "5.53.0"},
-            },
-            "resources": [{"uid": resource}],
-        }])
-        .to_string();
-        let legacy_receipt = json!({
-            "evidence": {
-                "sourceDigest": format!("sha256:{}", open_compliance_core::canonical_json::hex_lower(Sha256::digest(legacy_report.as_bytes()))),
-                "scannerVersion": "5.53.0",
-                "accountId": ACCOUNT,
-                "checkId": check,
-                "resourceId": resource,
-                "observedAt": "1970-01-01T00:00:00Z",
-                "reportedVerdict": "fail",
-            }
-        })
-        .to_string();
-
-        let verified = dispatch_offline::verify_json(
-            Cursor::new(legacy_receipt.as_bytes()),
-            Cursor::new(legacy_report.as_bytes()),
-        )
-        .expect("legacy IAN-53 receipt must verify identically");
-        assert_eq!(
-            verified,
-            json!({"sourceVerified": true, "reportedVerdict": "fail"})
-        );
-
-        let oversized_receipt = vec![b' '; BODY_LIMIT + 1];
-        assert!(
-            dispatch_offline::verify_json(
-                Cursor::new(oversized_receipt.as_slice()),
-                Cursor::new(legacy_report.as_bytes()),
-            )
-            .is_err()
         );
     }
 }

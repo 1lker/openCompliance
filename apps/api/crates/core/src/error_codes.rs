@@ -748,6 +748,3 @@ impl fmt::Display for ErrorCode {
         formatter.write_str(self.as_str())
     }
 }
-
-#[cfg(test)]
-mod tests {}

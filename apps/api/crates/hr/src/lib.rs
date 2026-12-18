@@ -101,6 +101,3 @@ fn configured_providers(
     .filter_map(|(workspace, provider)| workspace.map(|workspace| (workspace, provider)))
     .collect()
 }
-
-#[cfg(test)]
-mod tests {}

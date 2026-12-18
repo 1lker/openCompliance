@@ -1430,6 +1430,3 @@ pub(super) async fn probe(
             .or_else(|err| granted_or_not_found(&err, missing::SECURITY_HUB_INACTIVE)),
     }
 }
-
-#[cfg(test)]
-mod tests {}

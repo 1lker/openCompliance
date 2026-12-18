@@ -2742,9 +2742,4 @@ pub(crate) fn evaluate(
 // =========================================================================
 
 #[cfg(test)]
-mod tests {
-
-    /// The backing Cloud Run service reads of 2nd gen Cloud Functions in
-    /// `google-cloud.functions-no-public-invoker`, collected from hand-written Google responses.
-    mod function_backing_reads {}
-}
+mod tests {}

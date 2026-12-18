@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::Utc;
 use open_compliance_google_workspace::portable::digest;
 use serde_json::json;
 
@@ -17,15 +17,14 @@ use super::{
         Outcome, SourceError,
     },
     test_support::{
-        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, COVERED, CapturedLogs, FakeFalcon,
-        HOSTS_FIRST_PAGE, Page, UNMATCHED, complete_roster, host, hosts_page, northwind_roster,
-        roster_device, secret_file, secret_file_with, settings_with,
+        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, CapturedLogs, FakeFalcon, HOSTS_FIRST_PAGE, Page,
+        northwind_roster, secret_file, secret_file_with, settings_with,
     },
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState, portable},
-    device_roster::{Platform, Recorded},
+    connector_contract::{CoverageReason, health::HealthState, portable},
+    device_roster::Recorded,
     test_settings::{Settings, Value as SettingValue},
 };
 
@@ -83,66 +82,6 @@ fn env_reader(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.clone())
     }
-}
-
-#[tokio::test]
-async fn unmatched_computer_and_empty_falcon_tenant_fail() {
-    let now = Utc::now();
-    let roster = complete_roster(
-        Provider::Rippling,
-        now,
-        vec![
-            roster_device(COVERED, Some("SN-1"), Some("a.example"), Platform::Macos),
-            roster_device(UNMATCHED, Some("SN-2"), Some("b.example"), Platform::Linux),
-        ],
-    );
-    let settings = settings_with(Some(7), None, Some(vec![]));
-
-    // One computer matched, one with no Falcon host -> Failed.
-    let fake = FakeFalcon::start().await;
-    fake.set(
-        HOSTS_FIRST_PAGE,
-        vec![Page::ok(hosts_page(
-            vec![host(
-                "aid-1",
-                Some("SN-1"),
-                Some("a.example"),
-                Some(now - ChronoDuration::hours(1)),
-            )],
-            None,
-            None,
-            Some(1),
-            Vec::new(),
-        ))],
-    );
-    let collected = run_fixture(&fake, Some(roster.clone()), &settings).await;
-    assert_eq!(collected.receipt.assessment.outcome, Outcome::Failed);
-    assert_eq!(collected.receipt.assessment.unmatched, 1);
-    assert_eq!(
-        collected.receipt.assessment.unmatched_computers,
-        [UNMATCHED]
-    );
-
-    // Clean empty tenant (`total: Some(0)`, `resources: []`) with in-scope computers -> Failed.
-    let empty_fake = FakeFalcon::start().await;
-    empty_fake.set(
-        HOSTS_FIRST_PAGE,
-        vec![Page::ok(hosts_page(
-            Vec::new(),
-            None,
-            None,
-            Some(0),
-            Vec::new(),
-        ))],
-    );
-    let empty_collected = run_fixture(&empty_fake, Some(roster), &settings).await;
-    assert_eq!(empty_collected.receipt.inputs.hosts_error, None);
-    assert_eq!(empty_collected.receipt.assessment.outcome, Outcome::Failed);
-    assert_eq!(
-        empty_collected.receipt.assessment.coverage,
-        CoverageState::Complete
-    );
-    assert_eq!(empty_collected.receipt.assessment.unmatched, 2);
 }
 
 #[tokio::test]

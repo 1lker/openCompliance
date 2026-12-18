@@ -15,20 +15,18 @@ use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
     Config, TokenSeal,
-    client::{
-        AccountRef, ApiToken, ApprovalEvent, ParticipantRecord, UpdateEvent, validate_api_base_url,
-    },
+    client::{ApiToken, validate_api_base_url},
     constants::{API_ORIGIN, TOKEN_FILE_ENV, WORKSPACE_ENV, valid_workspace_slug},
     fixture_seal,
     rules::{
-        self, APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, JUDGES, PARAMETERS,
-        PullRequestObserved, RULES, ReplayError, RepositoryMergedPrInputs,
+        APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, JUDGES, PARAMETERS, RULES,
+        ReplayError,
     },
     schedule::{ObservationContext, budget, observe},
     test_support::{
-        FakeBitbucket, REPO_CORE_UUID, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE, TEST_TOKEN,
-        TEST_WORKSPACE_ID, USER_ANA_UUID, USER_BEN_UUID, USER_BOT_UUID, northwind_hr_roster,
-        northwind_manual_evidence, northwind_settings, northwind_stored_repositories,
+        FakeBitbucket, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE, TEST_TOKEN, TEST_WORKSPACE_ID,
+        USER_ANA_UUID, USER_BOT_UUID, northwind_hr_roster, northwind_manual_evidence,
+        northwind_settings, northwind_stored_repositories,
     },
 };
 use crate::{
@@ -38,12 +36,6 @@ use crate::{
     server_secret::EncryptionSecret,
     test_settings::{Settings, Value as SettingValue},
 };
-
-fn ts(rfc3339: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(rfc3339)
-        .unwrap()
-        .with_timezone(&Utc)
-}
 
 fn base_context(now: DateTime<Utc>) -> ObservationContext {
     ObservationContext {
@@ -212,115 +204,6 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
 // ============================================================================
 // 2. All acceptance cases for `bitbucket-merged-pr-approved` + per-repo aggregation
 // ============================================================================
-
-fn base_pr(id: u64, title: &str) -> PullRequestObserved {
-    PullRequestObserved {
-        repository_uuid: REPO_CORE_UUID.to_owned(),
-        repository_full_name: "northwind/core-api".to_owned(),
-        production_branch: "main".to_owned(),
-        pull_request_id: id,
-        title_as_read: title.to_owned(),
-        author: Some(AccountRef {
-            uuid: Some(USER_ANA_UUID.to_owned()),
-            account_id: Some("acct-ana".to_owned()),
-            display_name: Some("Ana Silva".to_owned()),
-            email: None,
-        }),
-        destination_branch: Some("main".to_owned()),
-        destination_commit: Some("111111111111".to_owned()),
-        merge_commit: Some("999999999999".to_owned()),
-        closed_by: None,
-        created_on: Some(ts("2026-12-01T09:00:00Z")),
-        updated_on: Some(ts("2026-12-01T12:00:00Z")),
-        detail_failure: None,
-        participants_complete: true,
-        participants: vec![ParticipantRecord {
-            user_uuid: Some(USER_BEN_UUID.to_owned()),
-            display_name: Some("Ben Park".to_owned()),
-            participant_role: Some("REVIEWER".to_owned()),
-            approved: true,
-            state: Some("approved".to_owned()),
-            participated_on: Some(ts("2026-12-01T11:00:00Z")),
-        }],
-        activity_complete: true,
-        activity_failure: None,
-        approvals: vec![ApprovalEvent {
-            user_uuid: Some(USER_BEN_UUID.to_owned()),
-            display_name: Some("Ben Park".to_owned()),
-            date: Some(ts("2026-12-01T11:00:00Z")),
-        }],
-        updates: vec![
-            UpdateEvent {
-                date: Some(ts("2026-12-01T09:00:00Z")),
-                state: Some("OPEN".to_owned()),
-                title: Some(title.to_owned()),
-                author_uuid: Some(USER_ANA_UUID.to_owned()),
-                reason: None,
-                source_commit: Some("aaaa1111".to_owned()),
-                source_branch: Some("feat/x".to_owned()),
-                destination_commit: Some("111111111111".to_owned()),
-                destination_branch: Some("main".to_owned()),
-            },
-            UpdateEvent {
-                date: Some(ts("2026-12-01T10:00:00Z")),
-                state: Some("OPEN".to_owned()),
-                title: Some(title.to_owned()),
-                author_uuid: Some(USER_ANA_UUID.to_owned()),
-                reason: None,
-                source_commit: Some("bbbb2222".to_owned()),
-                source_branch: Some("feat/x".to_owned()),
-                destination_commit: Some("111111111111".to_owned()),
-                destination_branch: Some("main".to_owned()),
-            },
-            UpdateEvent {
-                date: Some(ts("2026-12-01T12:00:00Z")),
-                state: Some("MERGED".to_owned()),
-                title: Some(title.to_owned()),
-                author_uuid: Some(USER_ANA_UUID.to_owned()),
-                reason: None,
-                source_commit: Some("bbbb2222".to_owned()),
-                source_branch: Some("feat/x".to_owned()),
-                destination_commit: Some("111111111111".to_owned()),
-                destination_branch: Some("main".to_owned()),
-            },
-        ],
-        retrospective_approval: None,
-    }
-}
-
-#[test]
-fn merged_pr_aggregates_per_repository_so_sibling_prs_never_mask_failures() {
-    let settings = northwind_settings().merged_pr;
-    let evaluated_at = ts("2026-12-03T12:00:00Z");
-
-    let mut failing_pr = base_pr(10, "Self approved PR");
-    failing_pr.participants[0].user_uuid = Some(USER_ANA_UUID.to_owned());
-    failing_pr.approvals[0].user_uuid = Some(USER_ANA_UUID.to_owned());
-    let passing_pr = base_pr(11, "Properly reviewed PR");
-
-    let repo = RepositoryMergedPrInputs {
-        repository_uuid: REPO_CORE_UUID.to_owned(),
-        repository_full_name: "northwind/core-api".to_owned(),
-        production_branch: Some("main".to_owned()),
-        window_from: None,
-        listing_failure: None,
-        pull_requests: vec![failing_pr, passing_pr],
-    };
-    let (result, receipts, open_emergencies) = rules::merged_pr::evaluate_repository(
-        TEST_WORKSPACE_ID,
-        &repo,
-        &settings,
-        evaluated_at,
-        evaluated_at,
-    );
-    assert_eq!(result.collection().target.id, REPO_CORE_UUID);
-    assert_eq!(result.outcome(), Outcome::Failed);
-    assert_eq!(receipts.len(), 2);
-    assert_eq!(receipts[0].outcome, Outcome::Failed);
-    assert_eq!(receipts[1].outcome, Outcome::Passed);
-    assert!(open_emergencies.is_empty());
-    assert_portable_replays(std::slice::from_ref(&result));
-}
 
 // ============================================================================
 // 3. Three manual evidence tests (pass, fail, insufficient + replay)

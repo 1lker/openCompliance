@@ -266,6 +266,3 @@ fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {}
