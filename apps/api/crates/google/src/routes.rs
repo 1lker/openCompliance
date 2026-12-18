@@ -47,7 +47,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/run",
-            route_guard::post(DirectMembers(ADMINISTER), google_routes::screen::request_run),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                google_routes::screen::request_run,
+            ),
         )
         .route(
             "/connectors/google-workspace/roster/{user_id}",

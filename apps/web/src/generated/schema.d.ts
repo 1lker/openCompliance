@@ -3572,6 +3572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-workspace/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestGoogleWorkspaceRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/runs/{id}/export": {
         parameters: {
             query?: never;
@@ -26435,6 +26451,8 @@ export interface components {
             /** @description The read-only scopes consent asks for. */
             requestedScopes: string[];
             roster: components["schemas"]["GoogleRoster"];
+            /** @description An operator asked for a run under the stored grant and it has not been recorded yet. */
+            runRequested: boolean;
             schedule: components["schemas"]["GoogleWorkspaceSchedule"] | null;
             unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
@@ -63187,6 +63205,62 @@ export interface operations {
                 };
             };
             /** @description No open difference for this account, and it is not an excluded account to return; or, for an exclusion, the account's roles changed since they were shown */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestGoogleWorkspaceRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run was requested; the collector starts it under the stored grant within its next poll */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleWorkspaceStatus"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required, or the connector is not set up for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unattended collection is not set up, no grant is stored, or the connector is disconnected */
             409: {
                 headers: {
                     [name: string]: unknown;
