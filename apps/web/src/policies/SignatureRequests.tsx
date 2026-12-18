@@ -16,6 +16,7 @@ import { listSignatureRequests, postSignature, signatureFile, signatureKeys, typ
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
+import { EmptyState } from "../ui/states/EmptyState";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { ContentStack, InlineRow, ListRow, RecordPages, Region, Rows, TightStack } from "../ui/layout";
@@ -230,7 +231,7 @@ export function SignatureRequests(props: Props) {
       {items?.length ?
         <Rows kind="records" aria-label={t("policies.signatureRequests")}>
           {items.map((item) => <RequestRow key={item.id} access={access} item={item} refresh={() => refresh(item.policyId)} />)}
-        </Rows> : list.status === "ready" && <Text color="secondary">{t(policy ? "seals.emptyPolicy" : "seals.empty")}</Text>}
+        </Rows> : list.status === "ready" && <EmptyState variant="first-use">{t(policy ? "seals.emptyPolicy" : "seals.empty")}</EmptyState>}
       {(list.pageNumber > 1 || list.hasNext) && <RecordPages label={t("seals.pages")} page={list.pageNumber}
         pageSize={REGISTER_PAGE_SIZE} itemCount={items?.length ?? 0} hasMore={list.hasNext}
         isDisabled={list.busy} onChange={list.goTo}
