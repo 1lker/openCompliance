@@ -368,16 +368,20 @@ impl Fetch for Google {
             let refusal = classify(status, &body);
             // Google's reason codes only, never its message or the response body: the codes say
             // whether a role, a token scope or a disabled API refused the read.
+            // A resource that is not there is an ordinary answer, not a refusal worth a line.
+            if refusal == SourceError::NotFound {
+                return Err(refusal);
+            }
             let (error_status, detail_reasons, legacy_reasons) = normalized_reasons(&body["error"]);
             tracing::warn!(
                 status = status.as_u16(),
                 read = %read_name(&resolved_url),
-                google_status = error_status.as_deref().unwrap_or(""),
+                google_status = %error_status.unwrap_or_default().chars().take(48).collect::<String>(),
                 reasons = %detail_reasons
                     .iter()
                     .chain(&legacy_reasons)
                     .take(6)
-                    .map(String::as_str)
+                    .map(|reason| reason.chars().take(48).collect::<String>())
                     .collect::<Vec<_>>()
                     .join(","),
                 refusal = ?refusal,
