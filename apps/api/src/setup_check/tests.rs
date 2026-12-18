@@ -333,6 +333,38 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
+    // An unreadable key records one incomplete run in its own workspace only.
+    let local_oci = crate::oci::test_support::fixture(
+        workspace.clone(),
+        api.clone(),
+        "missing-oci-key".into(),
+    );
+    let claim = crate::oci::claim_now(&mut pool.acquire().await.unwrap(), &workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    let run_id = crate::oci::run(
+        &pool,
+        &local_oci,
+        &claim,
+        crate::oci::deadline(),
+        crate::oci::Trigger::Manual,
+        Some("owner"),
+    )
+    .await
+    .unwrap();
+    let recorded = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM oci_runs r JOIN connector_check_records c
+         ON c.workspace_id = r.workspace_id AND c.check_id = ANY(r.check_ids)
+         WHERE r.id = $1 AND r.workspace_id = $2 AND NOT r.complete
+         AND r.failure = 'secret_unreadable' AND c.provider = 'oci' AND c.coverage = 'unknown'",
+    )
+    .bind(run_id)
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, 5);
     let other_oci = std::sync::Arc::new(crate::oci::test_support::fixture(
         other_workspace.clone(),
         api.clone(),
