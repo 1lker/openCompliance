@@ -518,7 +518,6 @@ function IncidentFormDrawerBody({
       />
       <Selector
         label={t("responsePhase")}
-        labelTooltip={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={draft.csfFunction}
         onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}

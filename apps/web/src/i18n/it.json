@@ -30,7 +30,6 @@
     "revision": "Revisione {{number}} del fornitore",
     "loading": "Caricamento delle valutazioni dei trasferimenti",
     "missing": "Dato non registrato in questa versione",
-    "signHint": "Il nome di chi prende la decisione e la data verranno salvati insieme alla decisione.",
     "sectionTransfer": "Trasferimento",
     "sectionAssessment": "Valutazione",
     "sectionDecision": "Decisione"

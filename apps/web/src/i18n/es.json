@@ -46,7 +46,6 @@
     "revision": "Revisión {{number}} del proveedor",
     "loading": "Cargando evaluaciones de las transferencias",
     "missing": "Sin registrar en esta versión",
-    "signHint": "Su nombre y la fecha se guardarán junto con esta decisión.",
     "sectionTransfer": "Transferencia",
     "sectionAssessment": "Evaluación",
     "sectionDecision": "Decisión"

@@ -167,7 +167,6 @@ export function ConfigureRetentionDrawer({
       {!keepIndefinitely && (
         <TextInput
           label={t("retention.configure.period")}
-          labelTooltip={t("retention.configure.periodHint")}
           inputMode="numeric"
           value={daysText}
           onChange={(value) => {
@@ -183,7 +182,6 @@ export function ConfigureRetentionDrawer({
       <TextArea
         label={t("retention.reason")}
         isOptional
-        labelTooltip={t("retention.configure.reasonHint")}
         value={reason}
         onChange={(value) => {
           setReason(value);

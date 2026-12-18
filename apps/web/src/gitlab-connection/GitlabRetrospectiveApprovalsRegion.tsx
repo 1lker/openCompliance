@@ -245,7 +245,6 @@ function GitlabRetrospectiveApprovalDrawerInner({
         value={projectIdText}
         isRequired
         isDisabled={busy}
-        labelTooltip={t("providers.gitlab.projectsDiscoveredOnThisGitLabConnection")}
         options={orderedProjects.map((project) => ({
           value: String(project.projectId),
           label: project.pathWithNamespace,

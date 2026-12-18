@@ -46,7 +46,6 @@
     "revision": "Anbieterdaten, Version {{number}}",
     "loading": "Bewertungen der Übermittlungen werden geladen",
     "missing": "In dieser Version nicht erfasst",
-    "signHint": "Ihr Name und das Datum werden zusammen mit dieser Entscheidung gespeichert.",
     "sectionTransfer": "Übermittlung",
     "sectionAssessment": "Bewertung",
     "sectionDecision": "Entscheidung"

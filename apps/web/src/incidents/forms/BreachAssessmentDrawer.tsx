@@ -851,7 +851,6 @@ function BreachAssessmentDrawerBody({
 
       <NumberInput
         label={t("approximateDataSubjects")}
-        labelTooltip={t("approximateNumberOfAffectedIndividuals")}
         value={draft.approximateDataSubjects}
         min={0}
         isIntegerOnly
@@ -898,7 +897,6 @@ function BreachAssessmentDrawerBody({
 
       <NumberInput
         label={t("approximatePersonalDataRecords")}
-        labelTooltip={t("approximateNumberOfPersonalDataRecordsConcerned")}
         value={draft.approximateRecords}
         min={0}
         isIntegerOnly

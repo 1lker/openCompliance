@@ -582,7 +582,6 @@ export function EmergencyChangesSection({
   return (
     <Region
       title={t("providers.azureDevops.emergencyChanges")}
-      description={t("providers.azureDevops.emergencyChangeSettingsForCompletedPullRequestsAnd")}
       actions={regionActions}
     >
       <ContentStack>

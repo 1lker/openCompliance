@@ -336,7 +336,6 @@ export function TimelineEntryDrawer({
 
       <TextInput
         label={t("summary")}
-        labelTooltip={t("shortHeadlineShownInTheTimelineList")}
         value={summary}
         onChange={(value) => { setSummary(value); clearField("summary"); }}
         onBlur={() => { if (summary.trim()) setProblem((current) => current ?? validateSummary()); }}
@@ -365,7 +364,6 @@ export function TimelineEntryDrawer({
       <FormSection title={t("phaseAndTime")}>
       <Selector
         label={t("responsePhase")}
-        labelTooltip={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {

@@ -243,7 +243,6 @@ function ChangeSeverityDialog({
       />
       <TextArea
         label={t("reason")}
-        labelTooltip={t("recordedInTheTimeline")}
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
         rows={2}
@@ -360,7 +359,6 @@ function ChangeStateDialog({
       />
       <Selector
         label={t("responsePhase")}
-        labelTooltip={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {

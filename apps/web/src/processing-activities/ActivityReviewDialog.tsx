@@ -211,7 +211,6 @@ export function MarkReviewedDialog({
         rows={3}
         value={note}
         isDisabled={busy}
-        labelTooltip={t("processing.reviewNoteHint")}
         onChange={(value) => {
           setNote(value);
           setNoteError(undefined);

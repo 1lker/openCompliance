@@ -431,7 +431,7 @@ export function CloseIncidentDrawer({
           />
           </FormSection>
 
-          <FormSection title={t("followUpItems")} description={t("trackCorrectiveActionsAssignedAfterClosure")}>
+          <FormSection title={t("followUpItems")}>
 
             {followUps.map((item, index) => {
               const number = index + 1;

@@ -106,7 +106,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       {asksForDate && (
         <DateField label={t("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
-          labelTooltip={t("leaveEmptyIfNone")} isOptional isDisabled={busy} />
+          isOptional isDisabled={busy} />
       )}
       </FormSection>
       {needsWork && (

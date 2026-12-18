@@ -271,7 +271,6 @@ export default function ReassignRecipientDialog({
       <TextInput
         label={t("ack.reason")}
         isOptional
-        labelTooltip={t("ack.reasonHint")}
         placeholder={t("ack.reasonPlaceholder")}
         value={reason}
         isDisabled={submitting}

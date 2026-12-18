@@ -336,7 +336,7 @@ export function ManualEvidenceDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
-      <FormSection title={t("providers.bitbucket.check")} description={t("providers.bitbucket.recordsSettingsPageEvidenceForAnAdminOnly")}>
+      <FormSection title={t("providers.bitbucket.check")}>
       <Selector
         label={t("providers.bitbucket.check")}
         value={ruleId}

@@ -189,7 +189,6 @@
     "missing": "Deze installatie heeft nog geen beheerder. Open de installatielink die de server bij het opstarten toonde om de eerste beheerder aan te maken.",
     "intro": "Geef je werkruimte een naam en vul je eigen naam in. Je wordt de eerste beheerder en nodigt anderen uit via Leden.",
     "workspace": "Naam van werkruimte",
-    "company": "Meestal je bedrijfsnaam.",
     "name": "Je naam",
     "required": "Voer je naam in.",
     "email": "Zakelijk e-mailadres",
@@ -1195,7 +1194,6 @@
       "closedBy": "Gesloten door",
       "completedBy": "Voltooid door",
       "completionNote": "Notitie bij voltooiing",
-      "noteHint": "Wat er is gedaan. Dit blijft bij de taak bewaard.",
       "complete": "Voltooien",
       "more": "Meer acties voor deze taak",
       "required": "Beschrijf wat er moet gebeuren.",
@@ -1215,7 +1213,6 @@
       "repeatHint": "Een terugkerende taak verschijnt opnieuw nadat de eigenaar deze heeft voltooid.",
       "null": "Verwijder het nulteken.",
       "explain": "Geef aan waarom deze taak niet van toepassing is.",
-      "reasonHint": "Dit blijft vastgelegd bij de taak.",
       "limit": "Gebruik maximaal {{limit}} tekens."
     },
     "owner": "Eigenaar",
@@ -1586,7 +1583,6 @@
       "createTitle": "Token voor AI-assistent aanmaken",
       "create": "Token aanmaken",
       "name": "Naam",
-      "nameHint": "Kies een naam die je herkent in Activiteit.",
       "expiry": "Vervalt op (UTC)",
       "expiryHint": "De toegang eindigt aan het begin van deze dag.",
       "roleHint": "Je rol bepaalt wat de assistent mag doen. Elke leesactie en wijziging wordt vastgelegd onder Activiteit. Kopieer het token zodra het verschijnt.",
@@ -2232,7 +2228,6 @@
       "transient": "Tijdelijke aanmeldgegevens",
       "privateEvidence": "Controle van afgeschermd bewijs",
       "encryption": "Controle van versleutelingsgeheim",
-      "notesHint": "Waarnemingen, omgevingsgegevens of vervolgacties.",
       "performedDate": "Uitvoeringsdatum (UTC)",
       "performedTime": "Uitvoeringstijd (UTC)",
       "dateMissing": "Voer de uitvoeringsdatum in UTC in.",
@@ -2390,9 +2385,7 @@
       "schedule": "Bewaarschema",
       "keep": "Onbeperkt bewaren",
       "delete": "Na een vast aantal dagen wissen",
-      "period": "Bewaartermijn (dagen)",
-      "periodHint": "Positief geheel aantal dagen.",
-      "reasonHint": "Wordt samen met deze wijziging van het bewaarschema vastgelegd in het activiteitenlogboek."
+      "period": "Bewaartermijn (dagen)"
     },
     "rules": {
       "records_one": "{{value}} record",

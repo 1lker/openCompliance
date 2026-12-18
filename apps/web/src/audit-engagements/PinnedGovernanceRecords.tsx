@@ -279,7 +279,6 @@ export default function PinnedGovernanceRecords({
       title={auditT("internalAuditsManagementReviewsAndCorrectiveActionsTotal", { total: inlineCount(total) })}
       headingId="pinned-governance-heading"
       level={2}
-      description={auditT("governanceRecordsPinnedAtTheRevisionSelectedForThis")}
     >
       <ContentStack>
         {internalAudits.length > 0 && (

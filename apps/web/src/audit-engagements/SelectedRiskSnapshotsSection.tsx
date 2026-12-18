@@ -538,7 +538,6 @@ export default function SelectedRiskSnapshotsSection({
       isFocusTarget
       level={2}
       meta={snapshots.length > 0 ? String(snapshots.length) : undefined}
-      description={auditT("frozenPointInTimeRiskAssessmentsSelectedForThis")}
       actions={canManage && access.role === "operator" ? (
         <Button
           label={auditT("selectSnapshot")}

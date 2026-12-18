@@ -30,7 +30,6 @@
     "revision": "Fiche fournisseur, révision {{number}}",
     "loading": "Chargement des analyses des transferts",
     "missing": "Non renseigné dans cette version",
-    "signHint": "Votre nom et la date seront enregistrés avec cette décision.",
     "sectionTransfer": "Transfert",
     "sectionAssessment": "Évaluation",
     "sectionDecision": "Décision"

@@ -46,7 +46,6 @@
     "revision": "ベンダー情報の第{{number}}版",
     "loading": "移転影響評価を読み込み中",
     "missing": "この版には記録がありません",
-    "signHint": "この判断とともに氏名と日付が保存されます。",
     "sectionTransfer": "移転",
     "sectionAssessment": "評価",
     "sectionDecision": "判定"

@@ -468,7 +468,6 @@ export function InternalAuditFormDrawer({
         />
         <TextInput
           label={t("auditorName")}
-          labelTooltip={t("fullNameOfTheInternalOrExternalAuditor")}
           value={auditorName}
           onChange={setAuditorName}
           status={auditorNameTooLong ? { type: "error", message: t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}

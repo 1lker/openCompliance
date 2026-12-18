@@ -207,7 +207,6 @@ export function CreateCheckRedactionDrawer({
 
       <TextArea
         label={t("evidence.reason")}
-        labelTooltip={t("evidence.recordedInActivityLogAlongsideTheCopy")}
         value={reason}
         onChange={setReason}
         rows={3}

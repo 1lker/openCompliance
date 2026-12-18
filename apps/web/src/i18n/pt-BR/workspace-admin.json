@@ -189,7 +189,6 @@
     "missing": "Esta instalação ainda não tem administrador. Abra o link de configuração exibido pelo servidor na inicialização para criar o primeiro.",
     "intro": "Informe o nome do espaço de trabalho e o seu. Você será o primeiro administrador e poderá convidar os demais em Membros.",
     "workspace": "Nome do espaço de trabalho",
-    "company": "Geralmente, o nome da sua empresa.",
     "name": "Seu nome",
     "required": "Digite seu nome.",
     "email": "E-mail profissional",
@@ -1211,7 +1210,6 @@
       "closedBy": "Encerrada por",
       "completedBy": "Concluída por",
       "completionNote": "Nota de conclusão",
-      "noteHint": "O que foi feito. Fica registrado na tarefa.",
       "complete": "Concluir",
       "more": "Mais ações para esta tarefa",
       "required": "Digite o que precisa ser feito.",
@@ -1231,7 +1229,6 @@
       "repeatHint": "Uma tarefa recorrente volta quando o responsável a conclui.",
       "null": "Remova o caractere nulo.",
       "explain": "Informe por que esta tarefa não se aplica.",
-      "reasonHint": "A informação fica no registro da tarefa.",
       "limit": "Use no máximo {{limit}} caracteres."
     },
     "owner": "Responsável",
@@ -1617,7 +1614,6 @@
       "createTitle": "Criar token de assistente de IA",
       "create": "Criar token",
       "name": "Nome",
-      "nameHint": "Use um nome que você reconheça em Atividade.",
       "expiry": "Expira em (UTC)",
       "expiryHint": "O acesso termina no início deste dia.",
       "roleHint": "Sua função limita o que o assistente pode fazer. Cada leitura e alteração fica registrada em Atividade. Copie o token quando ele aparecer.",
@@ -2289,7 +2285,6 @@
       "transient": "Dados temporários de login",
       "privateEvidence": "Verificação das evidências privadas",
       "encryption": "Verificação do segredo de criptografia",
-      "notesHint": "Observações, detalhes do ambiente ou ações de acompanhamento.",
       "performedDate": "Data de realização (UTC)",
       "performedTime": "Hora de realização (UTC)",
       "dateMissing": "Informe a data de realização em UTC.",
@@ -2448,9 +2443,7 @@
       "schedule": "Cronograma de retenção",
       "keep": "Manter por tempo indeterminado",
       "delete": "Excluir após um número definido de dias",
-      "period": "Período de retenção (dias)",
-      "periodHint": "Número inteiro positivo de dias.",
-      "reasonHint": "Consta no Registro de atividades com esta alteração no cronograma de retenção."
+      "period": "Período de retenção (dias)"
     },
     "rules": {
       "records_one": "{{value}} registro",

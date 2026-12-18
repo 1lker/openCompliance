@@ -196,7 +196,6 @@
     "missing": "This deployment has no administrator yet. Open the setup link the server printed when it started; it creates the first one.",
     "intro": "Name your workspace and yourself. You become its first administrator and invite everyone else from Members.",
     "workspace": "Workspace name",
-    "company": "Usually your company's name.",
     "name": "Your name",
     "required": "Enter your name.",
     "email": "Work email",
@@ -1367,7 +1366,6 @@
       "closedBy": "Closed by",
       "completedBy": "Completed by",
       "completionNote": "Completion note",
-      "noteHint": "What was done. It stays with the task.",
       "complete": "Complete",
       "more": "More actions for this task",
       "required": "Enter what needs to be done.",
@@ -1387,7 +1385,6 @@
       "repeatHint": "A repeating task comes back after its owner completes it.",
       "null": "Remove the null character.",
       "explain": "Enter why this task does not apply.",
-      "reasonHint": "It stays in the task's record.",
       "limit": "Use {{limit}} characters or fewer."
     },
     "owner": "Owner",
@@ -1758,7 +1755,6 @@
       "createTitle": "Create AI assistant token",
       "create": "Create token",
       "name": "Name",
-      "nameHint": "Use a name you’ll recognize in Activity.",
       "expiry": "Expires on (UTC)",
       "expiryHint": "Access ends at the start of this day.",
       "roleHint": "Your role limits what the assistant can do. Activity logs every read and change. Copy the token when it appears.",
@@ -2404,7 +2400,6 @@
       "transient": "Transient sign-in data",
       "privateEvidence": "Private evidence check",
       "encryption": "Encryption secret check",
-      "notesHint": "Observations, environment details, or follow-up actions.",
       "performedDate": "Performed date (UTC)",
       "performedTime": "Performed time (UTC)",
       "dateMissing": "Enter performed date in UTC.",
@@ -2562,9 +2557,7 @@
       "schedule": "Retention schedule",
       "keep": "Keep indefinitely",
       "delete": "Delete after a set number of days",
-      "period": "Retention period (days)",
-      "periodHint": "Positive whole number of days.",
-      "reasonHint": "Recorded in Activity log alongside this retention schedule change."
+      "period": "Retention period (days)"
     },
     "rules": {
       "records_one": "{{value}} record",

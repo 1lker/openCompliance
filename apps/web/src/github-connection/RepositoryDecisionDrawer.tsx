@@ -319,7 +319,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
               <RepositoryDetails repository={repository} />
             </FormSection>
           )}
-          <FormSection title={t("providers.common.decision")} description={t("providers.github.savesYourDecisionForItIsRecordedIn", { v0: repository.fullName })}>
+          <FormSection title={t("providers.common.decision")}>
           <RadioList label={t("providers.common.decision")} value={decision} isDisabled={busy}
             onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
             <RadioListItem value="selected" label={t("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
