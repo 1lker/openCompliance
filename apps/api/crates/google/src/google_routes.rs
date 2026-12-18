@@ -697,12 +697,90 @@ pub async fn complete(
     // The consent page's form is a page the browser submits: it goes back to the screen, which
     // reads the run it just saved or shows why the consent did not finish.
     let is_browser = browser_page(&headers);
-    match complete_run(&state, config, &headers, input).await {
+    // The page has no script, and the completion reads Google before it answers, so a second
+    // press of its button arrives while the first is still at work. The second must not read as
+    // an expired consent, and the first must not stop when the browser leaves it for the second.
+    let key = state
+        .access
+        .session_digest(&headers)
+        .zip(access::digest_token(&input.state))
+        .map(|(session, consent)| (session.to_vec(), consent.to_vec()));
+    let (finished, earlier) = tokio::sync::watch::channel(None);
+    if let Some(key) = &key {
+        let earlier = {
+            let mut completions = COMPLETIONS.lock().unwrap_or_else(|held| held.into_inner());
+            match completions.get(key) {
+                Some(earlier) => Some(earlier.clone()),
+                None => {
+                    completions.insert(key.clone(), earlier);
+                    None
+                }
+            }
+        };
+        if let Some(mut earlier) = earlier {
+            let saved = tokio::time::timeout(
+                REPEAT_WAIT,
+                earlier.wait_for(|outcome: &Option<bool>| outcome.is_some()),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .is_some_and(|outcome| *outcome == Some(true));
+            return if saved && is_browser {
+                Ok(Redirect::to(SCREEN).into_response())
+            } else if is_browser {
+                Ok(consent_refused("invalid_google_consent"))
+            } else {
+                Err(invalid_consent())
+            };
+        }
+    }
+    // Its own task: the run is stored also when the browser drops this request.
+    let task = tokio::spawn(async move {
+        let result = complete_run(&state, config, &headers, input).await;
+        // A waiting repeat hears the outcome. A stored run answers repeats a little longer; a
+        // failed one is forgotten at once, so a later repeat is refused as a used consent.
+        finished.send_replace(Some(result.is_ok()));
+        if let Some(key) = key {
+            if result.is_ok() {
+                tokio::spawn(async move {
+                    tokio::time::sleep(REPEAT_WAIT).await;
+                    forget_completion(&key);
+                });
+            } else {
+                forget_completion(&key);
+            }
+        }
+        result
+    });
+    let result = task
+        .await
+        .unwrap_or_else(|_| Err(AppError::internal(ErrorCode::GoogleCheckUnavailable)));
+    match result {
         Ok(_) if is_browser => Ok(Redirect::to(SCREEN).into_response()),
         Ok(run) => Ok(Json(run).into_response()),
         Err(error) if is_browser => Ok(consent_refused(consent_error_reason(&error))),
         Err(error) => Err(error),
     }
+}
+
+/// How long a repeat of a completion waits for the first, and how long a stored run keeps
+/// answering repeats.
+const REPEAT_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A completion's outcome once it is known: whether its run was stored.
+type Completion = tokio::sync::watch::Receiver<Option<bool>>;
+
+/// Completions at work or just stored, by the session and consent they belong to, so only the
+/// browser that started a consent can meet its completion again.
+type Completions = std::sync::Mutex<std::collections::HashMap<(Vec<u8>, Vec<u8>), Completion>>;
+static COMPLETIONS: std::sync::LazyLock<Completions> = std::sync::LazyLock::new(Default::default);
+
+fn forget_completion(key: &(Vec<u8>, Vec<u8>)) {
+    COMPLETIONS
+        .lock()
+        .unwrap_or_else(|held| held.into_inner())
+        .remove(key);
 }
 
 async fn complete_run(
