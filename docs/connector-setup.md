@@ -58,9 +58,8 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
      -f deploy/compose/github.yaml up -d
    ```
 
-6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)).
-7. On **Connectors**, choose **Validate** for GitHub. Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
-8. On **GitHub**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
+6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)). Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
+7. On **GitHub**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
 
 ### First Google Workspace run
 
@@ -101,14 +100,14 @@ GitHub, Google Workspace and **Connectors** name a connection's state with the s
 | --- | --- | --- |
 | Disabled | **Not connected** | The server has no settings for the connector in this workspace, or an operator disconnected it on **Connectors** |
 | Configured | **Connected · Not checked yet** | The settings are present and no validation or run has reached the provider yet |
-| Verified | **Connected · Verified**, with the time of the last complete run | The latest validation or run reached the provider |
+| Verified | **Connected · Verified**, with the time of the last complete run | The latest verification or run reached the provider |
 | Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
 
-Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
+Only these attempts set the state: for GitHub, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
 
-After you remove the GitHub App installation, the next validation or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Reconnect** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
+After you remove the GitHub App installation, the next verification or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Reconnect** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
 
-A validation or run that reached only part of the provider reads **Needs attention** with what stopped the rest, for example **A permission is missing** when a selected repository is outside the App's installation or Google refused one administrator listing. A test whose own permission or scope is missing records insufficient evidence that names that permission or scope in its result, and the connection state stays as it was ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
+A verification or run that reached only part of the provider reads **Needs attention** with what stopped the rest, for example **A permission is missing** when a selected repository is outside the App's installation or Google refused one administrator listing. A test whose own permission or scope is missing records insufficient evidence that names that permission or scope in its result, and the connection state stays as it was ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
 
 ### Connector response size limit
 
@@ -248,9 +247,8 @@ Every organization result records the installation it was read through. Connecto
 
 #### Check it works
 
-1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
-2. On **GitHub**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
-3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
+1. On **GitHub**, choose **Verify repositories**: every selected repository is reachable. Select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
+2. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
 
@@ -1368,7 +1366,7 @@ The service account receives **eight predefined non-data viewer roles** plus **o
   - `logging.sinks.list` — `roles/logging.viewer` grants opt-in log-content reading and `roles/logging.configWriter` grants write access.
 - **Opt-in log-content reading (`logging.logEntries.list`, excluded from the default setup):** Reading log entry contents is opt-in and is not granted by `deploy/gcp/setup-read-only.sh`. **Verify connection** probes `logging.logEntries.list` and runs call `entries:list` only when `app_control_log_window_hours` is configured on `google-cloud.cloud-logging-app-control-events`'s **Settings** page. Missing `logging.logEntries.list` makes only `google-cloud.cloud-logging-app-control-events` insufficient evidence and never degrades connector health. To opt in, create a custom role granting `logging.logEntries.list` (or bind `roles/logging.viewer` if your policy allows reading project logs) on the target projects or organization.
 
-The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them (Resource Manager, Cloud Storage, Compute Engine, and BigQuery); IAM, Cloud SQL Admin, Cloud Run Admin, Cloud KMS, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [BigQuery Metadata Viewer](https://cloud.google.com/iam/docs/roles-permissions/bigquery#bigquery.metadataViewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
+The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them (Resource Manager, Cloud Storage, Compute Engine, and BigQuery); a bucket's allow policy, IAM, Cloud SQL Admin, Cloud Run Admin, Cloud KMS, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [BigQuery Metadata Viewer](https://cloud.google.com/iam/docs/roles-permissions/bigquery#bigquery.metadataViewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
 
 ### Set up with the script
 
@@ -1596,13 +1594,12 @@ The deployment kit needs no change: there are no environment variables, secrets 
 
 ## Credential management
 
-Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture, Verify and Validate read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.
+Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture and Verify read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.
 
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY` | Absolute path of the directory every runtime secret reference must resolve inside, for example `/run/secrets` in Docker Compose. Without it, rotation on the Connectors screen is unavailable and the `*_FILE` settings stay the only source. The directory must be owned by the operator and not shared with other services. |
 
-- **Validate** makes a dry read: GitHub mints a repository-scoped token for each selected repository and reports which are reachable and which read permissions are missing, or lists the installation's repositories when no repository is selected. The result is recorded as connection health.
 - **Change scope** sets the GitHub repositories the connector may read. Names compare case-insensitively, as on GitHub. Scheduled runs, manual capture and date windows collect only the configured repository and only while it is selected; the screen marks it as collected, and shows no next run while it is left out.
 - **Rotate secret** takes a file name or a path inside the secret directory, never the secret itself. A reference with `..`, a path outside the directory, a symbolic link at any step, a hard link, anything but a regular file, or a file over 4 KiB (a 4096-bit RSA key in PEM is about 3.3 KB) is refused. Mount key files directly, not through links. The new key passes a dry read first, against every selected repository, or against the installation when none is selected; the next run uses it without a restart, and the replaced reference is kept until a run with the new one completes. GitHub Apps accept two private keys at once, so delete the old key in GitHub only after the screen no longer lists a previous reference.
 - **Disconnect** stops every new run, scheduled or manual, and records who disconnected and when. Earlier runs, checks and receipts stay readable and exportable. **Reconnect** resumes collection with the recorded selection and reference.
@@ -2007,7 +2004,7 @@ JumpCloud's API exposes no documented endpoint for a single-organisation tenant 
 
 ## Supabase setup
 
-The Supabase connector reads one Supabase organization over HTTPS (`https://api.supabase.com`) using a read-only **Scoped Personal Access Token** (`sbp_fc...`) and runs 11 security checks: **Organization Owners and Administrators MFA**, **Organization members MFA**, **Organization leavers removed**, **Database network restrictions applied**, **Postgres SSL/TLS enforcement enabled**, **Automated database backups enabled**, **Security Advisor RLS and Data API protection**, **Security Advisor no critical findings**, **Storage buckets not public**, **Point-in-Time Recovery (PITR) enabled**, and **Project Auth MFA enabled**.
+The Supabase connector reads one Supabase organization over HTTPS (`https://api.supabase.com`) using a read-only **Scoped Personal Access Token** (`sbp_fc...`) and runs 15 security checks: **Organization Owners and Administrators MFA**, **Organization members MFA**, **Organization leavers removed**, **Database network restrictions applied**, **Postgres SSL/TLS enforcement enabled**, **Automated database backups enabled**, **Security Advisor RLS and Data API protection**, **Security Advisor no critical findings**, **Storage buckets not public**, **Point-in-Time Recovery (PITR) enabled**, **Project Auth MFA enabled**, **Leaked password protection**, **Minimum password length**, **Email confirmation**, and **Refresh token rotation**.
 
 It issues strictly HTTP `GET` requests, never follows HTTP redirects (so the `Authorization` header cannot leak across origins), and writes nothing to Supabase. In public demo mode the connector stays off, and an invalid setting keeps it off with a startup log line naming the setting.
 
@@ -2016,26 +2013,10 @@ It issues strictly HTTP `GET` requests, never follows HTTP redirects (so the `Au
 The **Connect Supabase** form asks for **Organization slug** and **Scoped access token**.
 
 1. **Organization slug:** open your organization in the [Supabase Dashboard](https://supabase.com/dashboard). The slug is the part after `/org/` in the address.
-2. Go to **Account Settings** > **Access Tokens** and choose **Generate new token** (a scoped token, `sbp_…`).
-3. Pick the organization, set an expiry, and grant only the read-only permissions in [Supabase permissions](#supabase-permissions). Never grant a `Read and write` permission or a secret permission.
-4. Copy the token.
-5. In Open Compliance, open **Connectors** > **Supabase**, choose **Connect Supabase**, fill both values and choose **Save and connect**.
-
-The token acts with your own Supabase role, and stops working if you leave the organization: on Team and Enterprise plans use a dedicated **Read-Only** member. Connected looks like this: the **Supabase** row on **Connectors** reads **Connected** and the checks show results.
-
-### Create a read-only Scoped Personal Access Token
-
-Use a **Scoped Personal Access Token** (`sbp_fc...`), which is strictly narrower than both Legacy PATs and OAuth 2.0 apps because it separates metadata reads from secret reads. **Never use a Legacy (classic) full-access PAT.**
-
-1. Sign in to the Supabase Dashboard as an organization member whose role covers the enabled checks:
-   - On **Team** and **Enterprise** plans, a **Read-Only** member role covers all 11 checks.
-   - On **Free** and **Pro** plans (where `Read-Only` is not available), use a **Developer**, **Administrator**, or **Owner** account.
-   - Note that a Personal Access Token inherits the creating member's effective access and stops working if that member is removed from the organization.
-2. Open **Account Settings** -> **Access Tokens** (`https://supabase.com/dashboard/account/tokens`) and choose **Generate new token** (Scoped token, `sbp_fc...`).
-3. Set an explicit expiry, scope the token to the target organization (and its in-scope projects), and grant **only** the Read-only permissions in [Supabase permissions](#supabase-permissions). Do **not** grant any `Read and write` permission, `API key secrets (Read only)`, or `Data API JWT secret (Read only)`.
-4. Save the token to a server-side file outside the checkout readable only by the application user (for example `/secure/open-compliance/supabase-pat` with mode `0400`). The file is read when each run starts so rotating the token requires no server restart; the token stays in memory only and is never stored in the database, logged, or included in responses, receipts, or exports.
-
-[Supabase Personal Access Tokens](https://supabase.com/docs/guides/platform/personal-access-tokens) · [Supabase Access Control](https://supabase.com/docs/guides/platform/access-control)
+2. Open **Account Settings** > **Access Tokens** and create a [scoped personal access token](https://supabase.com/docs/guides/platform/personal-access-tokens) (`sbp_fc…`). Select only this organization and all its projects. Set an expiry. The token cannot extend the [member’s access](https://supabase.com/docs/guides/platform/access-control). A project subset can leave projects outside the connector’s view.
+3. Select **Read only** for the nine entries in [Supabase permissions](#supabase-permissions). Leave everything else unchecked, including secret permissions and every **Read and write** option. Never use a legacy full-access token.
+4. Copy the token into **Connectors** > **Supabase** > **Connect Supabase** along with the organization slug. Choose **Save and connect**. Confirm the project scope, permissions and results after the first run.
+5. For server configuration instead, put the token in a file outside the checkout readable only by the application user (for example mode `0400`). The connector reads this file at the start of each run.
 
 ### Supabase settings
 
@@ -2047,44 +2028,40 @@ Use a **Scoped Personal Access Token** (`sbp_fc...`), which is strictly narrower
 
 ### Supabase permissions
 
-Every permission granted to the Scoped PAT is strictly read-only. In Supabase's OpenAPI specification (`GET /v1/organizations/{slug}`), reading one organization requires **Organization settings (Read only)** (`organization_admin_read`); do **not** grant **Organizations (Read only)** (`organizations_read`), which authorizes only the unused `GET /v1/organizations` listing endpoint. If any permission is missing, the affected checks record `insufficient_evidence` with `missing_permission` naming the exact permission rather than failing.
+Use the [full permission matrix](https://supabase.com/docs/guides/platform/personal-access-tokens#permission-scopes) and select **Read only** for each label below. The connector does not list organizations or account-wide projects. Project settings, Action runs, Analytics config, Logs, Usage analytics, SQL snippets and all other unlisted permissions are unnecessary. No Auth hook or user access is required. A refused permission leaves the affected evidence incomplete.
 
 | Permission (`x-fga-permissions`) | Dashboard label | Exact reason / checks unlocked |
 | --- | --- | --- |
-| `members_read` | Organization members (Read only) | Lists organization members (`GET /v2/organizations/{slug}/members` with v1 fallback) with their roles and `mfa_enabled` status for **Organization Owners and Administrators MFA**, **Organization members MFA**, and **Organization leavers removed**. |
-| `organization_admin_read` | Organization settings (Read only) | Reads organization name and billing plan (`GET /v1/organizations/{slug}`) so Free-plan and unlicensed features degrade cleanly to `insufficient_evidence` (`out_of_licence`) for **Automated database backups enabled**, **Point-in-Time Recovery (PITR) enabled**, and **Security Advisor no critical findings**. |
-| `organization_projects_read` | Organization projects (Read only) | Enumerates organization projects via `GET /v1/organizations/{slug}/projects` (preserving `is_branch` so preview branches are skipped) for all project-scoped checks. |
-| `database_network_restrictions_read` | Network restrictions (Read only) | Reads `GET /v1/projects/{ref}/network-restrictions` to check entitlement, applied status, and IPv4/IPv6 CIDR allowlists for **Database network restrictions applied**. |
-| `database_ssl_config_read` | SSL enforcement (Read only) | Reads `GET /v1/projects/{ref}/ssl-enforcement` to verify `currentConfig.database` and `appliedSuccessfully` for **Postgres SSL/TLS enforcement enabled**. |
-| `backups_read` | Backups (Read only) | Reads `GET /v1/projects/{ref}/database/backups` to verify completed daily backups, WAL-G status, and PITR physical backup timestamps for **Automated database backups enabled** and **Point-in-Time Recovery (PITR) enabled**. |
-| `advisors_read` | Advisors (Read only) | Reads `GET /v1/projects/{ref}/advisors/security` to detect ERROR-level RLS/Data API exposure lints (including `insecure_queue_exposed_in_api`), WARN-level `rls_policy_always_true`, and unresolved ERROR-level security findings. |
-| `storage_read` | Storage (Read only) | Lists Storage bucket metadata (`GET /v1/projects/{ref}/storage/buckets`) to check each bucket's `public` flag for **Storage buckets not public**. |
-| `auth_config_read` | Auth config (Read only) | Reads non-secret MFA enrollment/verification flags from `GET /v1/projects/{ref}/config/auth` for **Project Auth MFA enabled**; secret fields are never decoded or stored. |
+| `members_read` | [Organization members (Read only)](https://supabase.com/docs/reference/api/v2-list-organization-members) | Lists organization members (`GET /v2/organizations/{slug}/members` with [v1 fallback](https://supabase.com/docs/reference/api/v1-list-organization-members)) with their roles and `mfa_enabled` status for **Organization Owners and Administrators MFA**, **Organization members MFA**, and **Organization leavers removed**. |
+| `organization_admin_read` | [Organization settings (Read only)](https://supabase.com/docs/reference/api/v1-get-an-organization) | Reads organization name and billing plan (`GET /v1/organizations/{slug}`) so Free-plan and unlicensed features degrade cleanly to `insufficient_evidence` (`out_of_licence`) for **Automated database backups enabled**, **Point-in-Time Recovery (PITR) enabled**, **Leaked password protection**, and **Security Advisor no critical findings**. |
+| `organization_projects_read` | [Organization projects (Read only)](https://supabase.com/docs/reference/api/v1-get-all-projects-for-organization) | Enumerates organization projects via `GET /v1/organizations/{slug}/projects` (preserving `is_branch` so preview branches are skipped) for all project-scoped checks. |
+| `database_network_restrictions_read` | [Network restrictions (Read only)](https://supabase.com/docs/reference/api/v1-get-network-restrictions) | Reads `GET /v1/projects/{ref}/network-restrictions` to check entitlement, applied status, and IPv4/IPv6 CIDR allowlists for **Database network restrictions applied**. |
+| `database_ssl_config_read` | [SSL enforcement (Read only)](https://supabase.com/docs/reference/api/v1-get-ssl-enforcement-config) | Reads `GET /v1/projects/{ref}/ssl-enforcement` to verify `currentConfig.database` and `appliedSuccessfully` for **Postgres SSL/TLS enforcement enabled**. |
+| `backups_read` | [Backups (Read only)](https://supabase.com/docs/reference/api/v1-list-all-backups) | Reads `GET /v1/projects/{ref}/database/backups` to verify completed daily backups, WAL-G status, and PITR physical backup timestamps for **Automated database backups enabled** and **Point-in-Time Recovery (PITR) enabled**. |
+| `advisors_read` | [Advisors (Read only)](https://supabase.com/docs/reference/api/v1-get-security-advisors) | Reads `GET /v1/projects/{ref}/advisors/security` to detect ERROR-level RLS/Data API exposure lints (including `insecure_queue_exposed_in_api`), WARN-level `rls_policy_always_true`, and unresolved ERROR-level security findings. |
+| `storage_read` | [Storage (Read only)](https://supabase.com/docs/reference/api/v1-list-all-buckets) | Lists Storage bucket metadata (`GET /v1/projects/{ref}/storage/buckets`) to check each bucket's `public` flag for **Storage buckets not public**. |
+| `auth_config_read` | [Auth config (Read only)](https://supabase.com/docs/reference/api/v1-get-auth-service-config) | Reads only MFA, password, email confirmation and refresh rotation settings from `GET /v1/projects/{ref}/config/auth`. Secret fields are ignored. |
 
-### Excluded endpoints and read-only guarantees
+### What the checks establish
 
-To guarantee strictly read-only, zero-secret, zero-customer-PII operation, the connector explicitly excludes:
-
-- `GET /v1/projects/{ref}/pgsodium` (requires write permission `project_admin_write` and returns the plaintext Vault `root_key`)
-- `GET /v1/projects/{ref}/database/jit/list` (requires write permission `database_jit_write`)
-- `POST /v1/projects/{ref}/database/query/read-only` (executes SQL with `pg_read_all_data`, which can expose customer table PII/PHI)
-- All API key secret endpoints (`GET /v1/projects/{ref}/api-keys?reveal=true`, signing keys, Edge Function secrets) and internal `x-internal: true` endpoints
-- All write HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE`)
+- [Password security](https://supabase.com/docs/guides/auth/password-security) recommends at least eight characters and makes leaked password protection available from Pro. The connector checks `password_min_length >= 8` and `password_hibp_enabled = true` separately. A Free plan or an unknown plan leaves the latter check without sufficient evidence.
+- The [Auth configuration](https://supabase.com/docs/reference/api/v1-get-auth-service-config) checks require `mailer_autoconfirm = false` for [email confirmation](https://supabase.com/docs/guides/auth/general-configuration) and `refresh_token_rotation_enabled = true` for [session refresh](https://supabase.com/docs/guides/auth/sessions). These are project settings. They do not establish that individual users have confirmed addresses or enrolled in MFA. A missing setting cannot establish a pass.
+- [Security Advisor](https://supabase.com/docs/reference/api/v1-get-security-advisors) reports findings. A clean report cannot establish [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) on every table. Review tables outside Advisor coverage separately. The connector does not request **Database**, submit [SQL](https://supabase.com/docs/reference/api/v1-read-only-query), read customer rows or retrieve keys.
 
 Preview branches (`is_branch: true`) are skipped during project enumeration, and non-`ACTIVE_HEALTHY` (for example paused) projects record `insufficient_evidence` rather than failing.
 
 ### Plan requirements and add-on gates
 
-Supabase's plans are **Free**, **Pro**, **Team**, and **Enterprise**. Whenever an endpoint or feature is unavailable on the workspace's plan, add-on, or project tier, the check evaluates to `insufficient_evidence` with coverage reason `out_of_licence` — **never `failed`** — and does not degrade connection health:
+The connector records confirmed plan restrictions as insufficient evidence (`out_of_licence`) separately from operational errors and check failures. See [backups and PITR](https://supabase.com/docs/guides/platform/backups), [network restrictions](https://supabase.com/docs/guides/platform/network-restrictions) and [SSL enforcement](https://supabase.com/docs/guides/platform/ssl-enforcement).
 
-- **All plans (Free, Pro, Team, Enterprise):** Organization member MFA checks (`supabase-org-admins-mfa`, `supabase-org-members-mfa`, `supabase-org-leavers-removed`), Security Advisor RLS protection (`supabase-security-advisor-rls-protected`, inspecting ERROR-level RLS and Data API exposure lints including `insecure_queue_exposed_in_api`, plus `rls_policy_always_true` at WARN level where Supabase's linter emits it), Storage bucket public access (`supabase-storage-buckets-not-public`), and Project Auth TOTP MFA (`supabase-auth-mfa-enabled`). `no_backup_admin` is remediable on all plans including Free (Free includes unlimited team members and Owner, Admin, and Developer roles), so an `ERROR`-level `no_backup_admin` finding fails `supabase-security-advisor-no-critical-findings` on every plan.
-- **Pro, Team, and Enterprise:** Automated daily database backups (`supabase-database-backups-enabled`; Free plan returns `out_of_licence`), Network Restrictions (`entitlement: "disallowed"` or documented HTTP `400` plan/High Availability refusal returns `out_of_licence`; HTTP `404` or other operational errors return `source_unavailable`), SSL Enforcement (documented HTTP `400` plan/High Availability refusal returns `out_of_licence`; HTTP `404` or other operational errors return `source_unavailable`), and paid Security Advisor lints (`pitr_not_enabled`, `auth_leaked_password_protection`, `network_restrictions_not_set`, `ssl_not_enforced` return `out_of_licence` when confirmed unlicensed, or degrade to `insufficient_evidence` with the underlying coverage reason when plan/add-on eligibility cannot be verified).
-- **Paid PITR add-on (Pro, Team, Enterprise):** Point-in-Time Recovery (`supabase-database-pitr-enabled`). Free plans and projects where `/v1/projects/{ref}/database/backups` reports `pitr_enabled: false` return `out_of_licence`; `pitr_enabled: true` with `walg_enabled: false` or missing/invalid `physical_backup_data` timestamps fails.
+- A Free plan leaves managed backups and PITR unverified. The PITR check treats `pitr_enabled: false` as unavailable and checks WAL-G and physical backup timestamps when enabled.
+- Network and SSL checks require applied settings. An unavailable project or unreadable configuration cannot establish a pass.
 - **Note on SSO and MFA:** Per policy, organization SSO accounts (`is_sso_user: true`) still require Supabase account-level `mfa_enabled: true` in `supabase-org-admins-mfa` and `supabase-org-members-mfa`. Organization-level leaver checks (`supabase-org-leavers-removed`) join against the shared HR people roster in `hr_rosters` and treat duplicate SSO + non-SSO accounts sharing a leaver's email as unremoved access.
 
 ### Rate limits and pagination
 
-- **Management API rate limit:** `120 requests per minute` on `https://api.supabase.com`, isolated per identifier (PAT User ID / OAuth App ID / IP), per scope (organization or project), and per endpoint.
+See [Management API rate limits](https://supabase.com/docs/reference/api/introduction).
+
 - **429 handling:** When Supabase returns `429 Too Many Requests`, the client honors `Retry-After` (delay-seconds or HTTP-date) or `X-RateLimit-Reset` within the run's lease budget; without a valid wait header or if the budget would be exceeded, the affected check records `insufficient_evidence` with coverage reason `rate_limit`.
 - **Pagination integrity:** Organization members follow `links.next` cursor pagination on Management API v2 (same-origin checked, loop-guarded, falling back to v1 on 404/405/410/501), and projects use v1 `offset`/`limit` (page size 100). Any mid-pagination failure records `insufficient_evidence` with `pagination_gap` and never passes on partial data.
 

@@ -21,7 +21,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createContext, useId, useState, type MouseEvent, type ReactNode, type SVGProps } from "react";
-import { shortcuts } from "../shortcuts";
+import { ShortcutTooltip } from "../ShortcutTooltip";
+import { goShortcut, shortcuts } from "../shortcuts";
 import { WorkspaceBrandMark } from "./BrandMark";
 import type { ShellNavGroup, ShellNavItem } from "./WorkspaceShellFrame";
 
@@ -103,10 +104,9 @@ function MenuLink({
       {hasCount && <span className="oc-sb-dot" aria-hidden="true" />}
     </a>
   );
-  // The same elements in both states, so the row can move between them: the tooltip is only switched on as icons.
   return (
     <li className="oc-sb-item">
-      <Tooltip content={label ?? item.label} placement="end" isEnabled={collapsed}>{link}</Tooltip>
+      <ShortcutTooltip label={label ?? item.label} keys={goShortcut(item.key)} placement="end">{link}</ShortcutTooltip>
     </li>
   );
 }
@@ -172,14 +172,15 @@ function Section({
         {collapsed && (
           <DropdownMenuGroup title={group.title}>
             {group.items.map((item) => (
-              <DropdownMenuItem
-                key={item.key}
-                href={item.href}
-                label={item.label}
-                aria-current={item.isSelected ? "page" : undefined}
-                className="oc-flyout-item"
-                onClick={onNavigate}
-              />
+              <ShortcutTooltip key={item.key} label={item.label} keys={goShortcut(item.key)} placement="end">
+                <DropdownMenuItem
+                  href={item.href}
+                  label={item.label}
+                  aria-current={item.isSelected ? "page" : undefined}
+                  className="oc-flyout-item"
+                  onClick={onNavigate}
+                />
+              </ShortcutTooltip>
             ))}
           </DropdownMenuGroup>
         )}
@@ -189,14 +190,16 @@ function Section({
           <ul className="oc-sb-sub" aria-label={group.title}>
             {group.items.map((item) => (
               <li key={item.key}>
-                <a
-                  href={item.href}
-                  className="oc-sb-sub-btn"
-                  aria-current={item.isSelected ? "page" : undefined}
-                  onClick={onNavigate}
-                >
-                  <span>{item.label}</span>
-                </a>
+                <ShortcutTooltip label={item.label} keys={goShortcut(item.key)} placement="end">
+                  <a
+                    href={item.href}
+                    className="oc-sb-sub-btn"
+                    aria-current={item.isSelected ? "page" : undefined}
+                    onClick={onNavigate}
+                  >
+                    <span>{item.label}</span>
+                  </a>
+                </ShortcutTooltip>
                 {item.isSelected && showsSub && recordTarget && <div ref={recordTarget} />}
               </li>
             ))}
@@ -382,7 +385,7 @@ export function AppSidebar({
           )}
         </div>
         {openSearch && (
-          <Tooltip content={t("nav.shortcut", { shortcut: shortcuts.search.text })} placement="end" isEnabled={collapsed}>
+          <ShortcutTooltip label={t("shell.search")} keys={shortcuts.search.text} placement="end">
             <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcuts.search.aria}>
               <Glyph icon={Search} />
               <span className="oc-sb-body">
@@ -390,7 +393,7 @@ export function AppSidebar({
                 <kbd className="oc-command-shortcut oc-sb-kbd" aria-hidden="true">{shortcuts.search.text}</kbd>
               </span>
             </button>
-          </Tooltip>
+          </ShortcutTooltip>
         )}
       </div>
 

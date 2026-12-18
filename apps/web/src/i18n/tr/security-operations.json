@@ -239,6 +239,11 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Katalog sırası",
+    "testNameAscending": "Test adı (A–Z)",
+    "testNameDescending": "Test adı (Z–A)",
+    "providerDescending": "Sağlayıcı (Z–A)",
+    "requirements": "Gereksinimler",
     "countRule": "0 veya daha büyük bir tam sayı.",
     "count": "Sayı",
     "invalidCount": "0 veya daha büyük bir tam sayı girin.",
@@ -475,6 +480,8 @@
     },
     "versionLabel": "Sürüm",
     "openConnector": "Bağlayıcıyı aç",
+    "openCheck": "Kontrolü aç",
+    "proposeException": "İstisna öner",
     "notNeeded": "Framework'lerinizin gerektirmedikleri",
     "notCounted": "Sayılmıyor"
   },

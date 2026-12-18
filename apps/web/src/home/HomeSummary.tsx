@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { CheckStatus, NextAuditMilestone, Overview, WorkspaceAccess } from "../api";
+import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { phaseDays, phaseName } from "../audit-engagements/EngagementPlan";
 import { listPhases, type EngagementPhases } from "../audit-engagements/phasesTransport";
@@ -11,12 +11,15 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
 import { formatCount, formatDate } from "../ui/format";
-import { HomeSummary, HomeSummaryTile, StackedBar, UrgencyText } from "../ui/layout";
+import { HomeSummary, HomeSummaryTile, StackedBar, UrgencyText, type HomeSwatch } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { COUNTED_RESULTS, countResults, type CountedResult } from "../test-catalog/display";
+import { readCatalog } from "../test-catalog/transport";
+import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { meets } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { AuditPhases, AuditPlanTrack, currentPhaseIndex } from "./AuditPhases";
-import { checkResults, RESULT_SWATCHES, useNextAudit } from "./HomeCounts";
+import { useNextAudit } from "./HomeCounts";
 import { waitingAudit } from "./waitingAudit";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -87,48 +90,64 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
   );
 }
 
+/** The test results Home counts, in the order and with the swatches of the Tests page's counts. */
+const TEST_SWATCHES: Record<CountedResult, HomeSwatch> = {
+  failed: "failed",
+  insufficient_evidence: "insufficient",
+  passed: "passed",
+  not_run: "neutral",
+};
+
 /**
- * The checks, each counted once by its latest run, as Tests reads a test: the count that needs work as the figure (failed checks, else checks with insufficient evidence, else the
- * passed ones), the other results that have any on one line, when the latest check ran, and one bar of the results.
- * The tile opens Evidence filtered to the latest runs with the figure's result and `Open Evidence` opens all of it. Before any check is
- * recorded, the step that records them.
+ * The tests, counted as the Tests page counts them (each test once, by the worst result of its latest runs, leaving out
+ * the tests no active framework needs and those whose source is not connected), so both pages give the same numbers:
+ * the count that needs work as the figure (failed tests, else tests with insufficient evidence, else the passed ones),
+ * the other results that have any on one line, when the latest check ran, and one bar of the results. The tile opens
+ * Tests filtered to the figure's result and `Open Tests` opens all of it. Before any test has a result, the step that
+ * runs them. Until the catalog is read, or when it cannot be, the tile is left out.
  */
-function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
-  const canOpen = !isRoleRestricted(access, "evidence");
-  if (overview.total === 0) {
+function TestsTile({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
+  const catalog = useQuery({
+    queryKey: ["home-test-counts", ...sessionScopeKey(access)],
+    queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
+    select: (data) => countResults(data.entries),
+  });
+  const counts = catalog.data;
+  if (!counts) return null;
+  const results = COUNTED_RESULTS.map((result) => [result, counts[result]] as const);
+  const total = results.reduce((sum, [, part]) => sum + part, 0);
+  if (counts.failed + counts.insufficient_evidence + counts.passed === 0) {
     return (
       <HomeSummaryTile
-        label={t("home.checks")}
-        details={[t("states.noChecksRecordedYet")]}
+        label={t("home.tests")}
+        details={[t("home.noTestHasRunYet")]}
         action={!isRoleRestricted(access, "connectors") && <ActionLink href={workspaceHref("connectors")} label={t("home.setUpAConnector")} />}
       />
     );
   }
-  const results = checkResults(overview);
-  const lead: CheckStatus = overview.failed > 0 ? "failed" : overview.insufficientEvidence > 0 ? "insufficient_evidence" : "passed";
-  const count = results.find(([result]) => result === lead)?.[1] ?? 0;
+  const lead: CountedResult = counts.failed > 0 ? "failed" : counts.insufficient_evidence > 0 ? "insufficient_evidence" : "passed";
   const others = results.filter(([result, part]) => result !== lead && part > 0)
-    .map(([result, part]) => `${t(`results.${result}`)} ${formatCount(part)}`);
+    .map(([result, part]) => `${CHECK_RESULT_FORMS[result].label} ${formatCount(part)}`);
+  const label = lead === "failed" ? t("home.failedTests") : lead === "insufficient_evidence" ? t("home.testsWithInsufficientEvidence") : t("home.passedTests");
   return (
     <HomeSummaryTile
-      label={lead === "failed" ? t("home.failedChecks") : lead === "insufficient_evidence" ? t("shell.insufficientEvidence") : t("home.checks")}
-      value={formatCount(count)}
-      unit={t("home.ofTotal", { total: formatCount(overview.total) })}
+      label={label}
+      value={formatCount(counts[lead])}
+      unit={t("home.ofTotal", { total: formatCount(total) })}
       tone={lead === "failed" ? "danger" : "neutral"}
-      href={canOpen ? workspaceHref("evidence", lead === "passed" ? { runs: "latest" } : { result: lead, runs: "latest" }) : undefined}
+      href={workspaceHref("tests", { status: lead })}
       details={[
         others.length > 0 && others.join(" · "),
-        overview.passed === overview.total && t("home.everyCheckPasses"),
-        overview.latestCheckedAt && <>{t("home.checked")} <RelativeTime value={overview.latestCheckedAt} isCompact /></>,
+        overview?.latestCheckedAt && <>{t("home.checked")} <RelativeTime value={overview.latestCheckedAt} isCompact /></>,
       ]}
-      chart={<StackedBar parts={results.map(([result, part]) => ({ key: result, count: part, swatch: RESULT_SWATCHES[result] }))} />}
-      action={canOpen && <ActionLink href={workspaceHref("evidence")} label={t("home.openEvidence")} />}
+      chart={<StackedBar parts={results.map(([result, part]) => ({ key: result, count: part, swatch: TEST_SWATCHES[result] }))} />}
+      action={<ActionLink href={workspaceHref("tests")} label={t("home.openTests")} />}
     />
   );
 }
 
 /**
- * Home's summary band (DESIGN.md pattern 4): the next audit, the failed checks and the open audit requests, each a
+ * Home's summary band (DESIGN.md pattern 4): the next audit, the failed tests and the open audit requests, each a
  * count with its noun and the link to the records counted. The late and due work is counted once, by the groups of
  * Needs attention under the band. It observes the queue's read and the
  * overview and reads only the audit's request list itself; a figure whose read has not answered, or that the member
@@ -149,7 +168,7 @@ export default function HomeSummaryBand({ access, overview }: { access: Workspac
   return (
     <HomeSummary label={t("home.summary")}>
       {milestone && <NextAuditTile access={access} milestone={milestone} />}
-      {overview && <ChecksTile access={access} overview={overview} />}
+      <TestsTile access={access} overview={overview} />
       {waiting && (
         <HomeSummaryTile
           label={t("home.auditRequests")}

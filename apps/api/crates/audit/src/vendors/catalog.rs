@@ -593,6 +593,7 @@ mod tests {
         ("google-analytics", "safety.google"),
         ("google-gemini-api-vertex-ai", "safety.google"),
         ("greenhouse", "greenhouse.io"),
+        ("groq", "groqstatus.com"),
         ("hackerone", "hacker.one"),
         ("heap", "contentsquare.com"),
         ("heroku", "salesforce.com"),
@@ -604,13 +605,17 @@ mod tests {
         ("lucca", "luccasoftware.com"),
         ("mailchimp", "intuit.com"),
         ("mailgun", "sinch.com"),
+        ("moonshot-ai", "kimi.com"),
         ("neon", "databricks.com"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
         ("oracle-netsuite", "oracle.com"),
         ("outreach", "outreach.io"),
         ("paypal", "paypal-trustcenter.com"),
+        ("perplexity", "perplexity.com"),
         ("postmark", "activecampaign.com"),
+        ("replicate", "cloudflarestatus.com"),
+        ("runway", "runwayml.com"),
         ("segment", "twilio.com"),
         ("slack", "salesforce.com"),
         ("splunk", "cisco.com"),
@@ -620,6 +625,7 @@ mod tests {
         ("trello", "atlassian.com"),
         ("wiz", "google.com"),
         ("workato", "ctfassets.net"),
+        ("xai", "x.ai"),
     ];
 
     /// Exact hosts on shared public-suffix domains that a source link may use, one reviewed
@@ -627,6 +633,7 @@ mod tests {
     const OTHER_HOSTS: &[(&str, &str)] = &[
         ("netlify", "compliance-buddy-gateway.netlify.app"),
         ("notion", "notion.notion.site"),
+        ("voyage-ai", "voyageai-status.statuspage.io"),
     ];
 
     const CSA_STAR_REGISTRY: &str = "cloudsecurityalliance.org";

@@ -19,7 +19,7 @@ use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
-        self, Bootstrap, Connector, SecretProblem, SecretReference, describe, lock_provider,
+        self, Bootstrap, Connector, SecretReference, describe, lock_provider,
         secret_reference::{self, ReferenceError},
         store,
     },
@@ -1351,105 +1351,6 @@ pub async fn server_setup(
         origin: state.access.origin().trim_end_matches('/').to_owned(),
         host_install: open_compliance_core::config::setting(HOST_INSTALL).as_deref()
             == Some("true"),
-    }))
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/connectors/inventory/{provider}/validate",
-    operation_id = "validateConnector",
-    tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk")),
-    responses(
-        (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
-        (status = 401, description = "A current session is required", body = ApiError),
-        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
-        (status = 404, description = "No such connector in this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected or cannot be validated here", body = ApiError),
-        (status = 422, description = "The current secret reference cannot be read", body = ApiError)
-    )
-)]
-#[allow(clippy::too_many_arguments)]
-pub async fn validate(
-    State(state): State<AppState>,
-    google: GoogleConfig,
-    azure: AzureConfig,
-    aws: AwsConfig,
-    entra: EntraConfig,
-    okta: OktaConfig,
-    rippling: RipplingConfig,
-    jumpcloud: JumpcloudConfig,
-    platforms: PlatformConfigs,
-    Path(provider_name): Path<String>,
-    headers: HeaderMap,
-) -> Result<Json<Validation>, AppError> {
-    state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
-    let provider = provider(&provider_name)?;
-    // A restored key file is read again before the connector is described and checked.
-    if provider == Provider::Github
-        && let Some(connection) = github_connection(&state, &member.workspace_id)
-    {
-        github::reload_unreadable_key(&mut tx, connection)
-            .await
-            .map_err(errors::database_unavailable)?;
-    }
-    let bootstrap = bootstrap_for(
-        &mut tx,
-        &state,
-        &google,
-        &azure,
-        &aws,
-        &entra,
-        &okta,
-        &rippling,
-        &jumpcloud,
-        &platforms,
-        &member.workspace_id,
-        provider,
-    )
-    .await?;
-    let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
-    let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
-        .await
-        .map_err(errors::database_unavailable)?;
-    if row
-        .as_ref()
-        .is_some_and(|row| row.disconnected_at.is_some())
-    {
-        return Err(disconnected());
-    }
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    let (resources, _) = bootstrap.effective(row.as_ref());
-    let reference = row.and_then(|row| row.secret_reference);
-    let credentials = github::read_key(connection, reference.as_deref())
-        .await
-        .credentials
-        .map_err(|problem| {
-            unreadable(match problem {
-                SecretProblem::Refused => ReferenceError::Refused,
-                SecretProblem::Unreadable | SecretProblem::InvalidKey => ReferenceError::Unreadable,
-            })
-        })?;
-    let read = github::validate(connection, &credentials, &resources).await;
-
-    let mut tx = same_operator(&state, &headers, &member).await?;
-    health::record(
-        &mut tx,
-        &member.workspace_id,
-        bootstrap.provider,
-        read.health,
-    )
-    .await
-    .map_err(errors::database_unavailable)?;
-    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
-        .await
-        .map_err(errors::database_unavailable)?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(Validation {
-        access: member,
-        connector,
-        resources: read.checks,
     }))
 }
 

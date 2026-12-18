@@ -61,7 +61,8 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
     },
   ];
 
-  await expect(table.getByRole("link")).toHaveCount(scenarios.length);
+  // The example workspace holds other connectors' checks too; these are its GitHub change approvals.
+  await expect(table.getByRole("link", { name: /^Change approval #/ })).toHaveCount(scenarios.length);
   for (const [index, { number, outcome, headSha, reviewedSha, dismissals }] of scenarios.entries()) {
     const title = `Change approval #${number}`;
     const row = table.getByRole("listitem").filter({
@@ -80,11 +81,11 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
       has: page.getByText(label, { exact: true }),
     });
     await expect(observation("Pull request merged")).toContainText(
-      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${truncateMiddle(headSha)}.`,
+      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${truncateMiddle(headSha)}`,
     );
     await expect(observation("Pull request merged").getByRole("button", { name: "Copy commit", exact: true })).toBeVisible();
     if (reviewedSha) {
-      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${truncateMiddle(reviewedSha)}.`);
+      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${truncateMiddle(reviewedSha)}`);
     } else {
       await expect(observation("Pull request review")).toHaveCount(0);
     }
@@ -111,7 +112,8 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
 test("enters every example role from the browser and records each switch", async ({ page }) => {
   const navigation = () => page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   const switchFromAccountArea = async (role: string) => {
-    await navigation().getByRole("button", { name: /Example workspace/ }).click();
+    // The account row, not the workspace switcher above it ("Open Compliance Example workspace").
+    await navigation().getByRole("button", { name: /^(?!Open Compliance Example workspace$).+Example workspace$/ }).click();
     await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
     // A roster item is named by the person, with the role after it ("Penetration tester Tester").
     await page.getByRole("menuitemradio", { name: new RegExp(`${role}$`) }).click();
@@ -142,6 +144,7 @@ test("enters every example role from the browser and records each switch", async
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "No checks yet" })).toHaveCount(0);
 
-  await page.goto("/?view=activity");
-  await expect(page.getByText("Example role switched").first()).toBeVisible();
+  // The Activity log leaves example role switches out unless their kind is asked for.
+  await page.goto("/settings/activity?kind=example_role_switched");
+  await expect(page.getByRole("table").getByText("Example role switched").first()).toBeVisible();
 });

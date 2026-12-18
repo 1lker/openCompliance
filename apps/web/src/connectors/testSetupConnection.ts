@@ -2,7 +2,7 @@ import { connectorText } from "./connectorText";
 import { isConnectorHealth, type WorkspaceAccess } from "../api";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { connectionState, type ConnectionState } from "./connectionState";
-import { loadInventory, validateConnector, type ConnectorProvider } from "./transport";
+import { loadInventory, type ConnectorProvider } from "./transport";
 
 type SetupResult = ConnectionState | { state: null; detail: string };
 
@@ -72,12 +72,6 @@ export async function testSetupConnection(access: WorkspaceAccess, provider: Con
       const inventory = await loadInventory(access, withRequestTimeout());
       const connector = inventory.find((item) => item.provider === provider);
       if (!connector) return { state: "not_configured" };
-      if (connector.actions.validate) {
-        const result = await validateConnector(access, provider);
-        if (result.connector.provider !== provider) throw new Error("Unexpected connector");
-        const resultState = connectionState(result.connector);
-        return resultState.state === "configured" ? probeResult({ health: "configured" }) : resultState;
-      }
       // Inventory health can reflect a previous run. Only a new probe may confirm this setup.
       if (connector.collection !== "connected" || connector.secretProblem) return connectionState(connector);
       return { state: null, detail: connectorText("connectors.serverSettingsFoundOpenTheConnectionTo") };

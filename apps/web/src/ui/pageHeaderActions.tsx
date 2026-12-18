@@ -91,8 +91,13 @@ function withCreateIcon(button: ActionButton): ActionButton {
   const text = typeof children === "string" ? children : label;
   // A translated create action can name its intent without depending on the language's word order.
   const creates = button.props["data-create-action"] === "true";
-  if (icon !== undefined || isIconOnly || !(creates || CREATE_LABEL.test(text) || CREATE_LABELS.has(text))) return button;
-  return cloneElement(button, { icon: <Icon icon="oc:add" /> });
+  const addIcon = creates || CREATE_LABEL.test(text) || CREATE_LABELS.has(text);
+  // Mark translated actions too, without changing their existing icon.
+  if (isIconOnly || !(addIcon || /^Yeni | (ekle|oluştur)$|^(Olay kaydet|Tatbikat kaydet|Özel kural tanımla)$/.test(text))) return button;
+  return cloneElement(button, {
+    "data-create-action": "true",
+    ...(addIcon && icon === undefined ? { icon: <Icon icon="oc:add" /> } : {}),
+  });
 }
 
 function menuItemCount(items: DropdownMenuOption[]): number {

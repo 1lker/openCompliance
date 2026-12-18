@@ -7,15 +7,15 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
-import { listKeyLabel, listShortcuts } from "./layout/useListKeyboard";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
-import { commandShortcut, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
+import { commandShortcut, listKeyLabel, listShortcuts, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
 export type ShellCommand = {
   id: string;
+  sequence?: string;
   label: string;
   /** The heading the command is listed under. Commands keep the order they are given in, group by group. */
   group: string;
@@ -127,7 +127,11 @@ function ShortcutGroup({ title, rows }: {
   );
 }
 
-export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+export function ShortcutsDialog({ isOpen, onClose, commands }: {
+  isOpen: boolean;
+  onClose: () => void;
+  commands: readonly ShellCommand[];
+}) {
   const { t } = useTranslation("shell-home");
   const { t: listLabel } = useTranslation("controls-frameworks");
   const shellRow = ({ label, text }: { label: string; text: string }) => ({ label: t(label), text });
@@ -137,8 +141,14 @@ export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose:
         <ShortcutGroup title={t("shell.shortcutSearch")} rows={Object.values(searchShortcuts).map(shellRow)} />
         <ShortcutGroup title={t("shell.shortcutLists")} rows={listShortcuts.map(({ label, keys }) => ({
           label: listLabel(label),
-          text: keys.map(listKeyLabel).join(" / "),
+          text: keys.map((key) => listKeyLabel(key, listLabel("listSpace"))).join(" / "),
         }))} />
+        <ShortcutGroup title={t("shell.goTo")} rows={[
+          shellRow(shortcuts.pageTab),
+          ...commands.flatMap(({ label, sequence }) => sequence
+            ? [{ label, text: sequence.replace(" ", ` ${t("shell.shortcutThen")} `) }]
+            : []),
+        ]} />
         <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
       </VStack>
     </InfoDialog>

@@ -66,13 +66,13 @@
     "connect": "Connect Netlify'ı seçin, ekip kısa adını ve belirteci girip kaydedin."
   },
   "supabase": {
-    "access": "Belirteç sizin Supabase rolünüzle çalışır. Team ve Enterprise planlarında Read-Only rolünde ayrı bir üye kullanın.",
+    "access": "Kuruluşa ve tüm projelerine okuma erişimi olan bir hesap kullanın. Kapsamı sınırlı bir belirteç erişim yetkilerinizi genişletemez.",
     "orgSlug": "Kuruluşunuzu Supabase'de açın ve kısa adı kopyalayın: adreste /org/ sonrasındaki kısım.",
     "openDashboard": "Supabase panosunu aç",
-    "createToken": "Account Settings > Access Tokens altında o kuruluş için bitiş tarihli yeni bir belirteç oluşturun.",
+    "createToken": "Access Tokens bölümünde yalnızca bu kuruluşu ve tüm projelerini kapsayan bir belirteç oluşturun. Son kullanma tarihini belirleyin.",
     "openTokens": "Erişim belirteçlerini aç",
-    "permissions": "Yalnızca bu izinlere Read only verin. Read and write veya bir sır iznini asla vermeyin.",
-    "connect": "Connect Supabase'i seçin, kısa adı ve belirteci (sbp_…) girip kaydedin."
+    "permissions": "Aşağıdaki dokuz izin için Read only seçeneğini işaretleyin. Project settings, Logs, gizli bilgilere erişim ve yazma izinleri dahil diğer tüm izinleri boş bırakın.",
+    "connect": "Connect Supabase seçeneğini belirleyin, kuruluşun kısa adını ve kapsamı sınırlı belirteci (sbp_fc…) girip kaydedin."
   },
   "mongodbAtlas": {
     "access": "MongoDB Atlas'ta Organization Owner rolü gerekir.",

@@ -244,7 +244,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const evidenceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
-    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "propose", "section", "document",
       "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
       "scope", "runs"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
@@ -825,7 +825,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "owner", "page", "peek", "tab"),
+    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "owner", "sort", "group", "hide", "page", "peek", "tab"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const prowlerScansRoute = createRoute({

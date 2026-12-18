@@ -131,6 +131,8 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     setSsoNotUsed(opened.ssoNotUsed);
   }, [isOpen, mode, connection, enterpriseOffered]);
   const enterprisePath = installing ? enterprise : (connection?.enterpriseInstall ?? false);
+  // Slack shows SSO sign-in on the Enterprise plan only, so the confirmation is for the others.
+  const noSsoOffered = !enterprisePath && connection?.plan !== "enterprise";
   const hours = Number(interval.trim());
   const intervalValid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
   const limitValid = limit.trim() === "" || /^[0-9]+$/.test(limit.trim());
@@ -153,7 +155,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
           maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()),
           enterpriseInstall: installing ? enterpriseOffered && enterprise : undefined,
           ssoEnforcesMfa: enterprisePath && ssoEnforcesMfa,
-          ssoNotUsed: !enterprisePath && ssoNotUsed,
+          ssoNotUsed: noSsoOffered && ssoNotUsed,
         });
       }}
     >
@@ -192,7 +194,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
           isDisabled={busy}
         />
       )}
-      {!enterprisePath && (
+      {noSsoOffered && (
         <CheckboxInput
           label={t("providers.slack.noSSOInThisWorkspace")}
           description={t("providers.slack.noSSOThenTwoFactorOffFails")}
@@ -531,7 +533,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
           <Region
             isDescriptionShown
             title={t("providers.common.tests")}
-            description={!connected.enterpriseInstall && !connected.ssoNotUsed
+            description={!connected.enterpriseInstall && !(connected.ssoNotUsed && connected.plan !== "enterprise")
               ? t("providers.slack.slackShowsSSOSignInOnlyToAn")
               : undefined}
           >

@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
@@ -104,6 +105,7 @@ import type {
   VulnerabilitySource,
   VulnerabilityStatus,
   VulnerabilityTimeliness,
+  VulnerabilitySort,
 } from "./types";
 import { useVulnerabilityList, useVulnerabilityPolicy } from "./useVulnerabilities";
 import { useVulnerabilityMutations } from "./useVulnerabilityMutations";
@@ -640,6 +642,15 @@ export default function VulnerabilitiesView({
       />
     ),
   }];
+  const defaultSort = defaultVulnerabilitySort(sectioned);
+  const currentSort = sort ?? defaultSort;
+  const changeSort = (next: VulnerabilitySort) => updateFilters({ sort: next === defaultSort ? undefined : next });
+  const sortHeaders = {
+    facts: [
+      { key: "severity", ...sortHeader(currentSort, changeSort, t("vulnerabilities.severity"), "severity_asc", "severity_desc") },
+      { key: "deadline", ...sortHeader(currentSort, changeSort, t("deadlineProperty"), "due_asc", "due_desc") },
+    ].filter(({ key }) => shownProperty(key)),
+  };
   const columns = columnsFor();
 
   // One table for each section, under the list's one select-all, which selects the rows of the open sections only. A
@@ -662,6 +673,7 @@ export default function VulnerabilitiesView({
             data={section.rows}
             idKey="id"
             columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
+            sortHeaders={sortHeaders}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -722,7 +734,6 @@ export default function VulnerabilitiesView({
   // The menu names the order the list reads: with none in the address that is the register's default, which in
   // sections is the urgency order of the groups that need action, not newest first. Choosing the default leaves the
   // order out of the address.
-  const defaultSort = defaultVulnerabilitySort(sectioned);
   const sortControl = (
     <SortMenu
       settings={{
@@ -740,8 +751,8 @@ export default function VulnerabilitiesView({
         }, { replace: true, settled: true }),
       }}
       options={VULNERABILITY_SORT_OPTIONS}
-      value={sort ?? defaultSort}
-      onChange={(value) => updateFilters({ sort: value === defaultSort ? undefined : value })}
+      value={currentSort}
+      onChange={changeSort}
     />
   );
 
@@ -1008,6 +1019,7 @@ export default function VulnerabilitiesView({
               data={rows}
               idKey="id"
               columns={columns}
+              sortHeaders={sortHeaders}
               isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}

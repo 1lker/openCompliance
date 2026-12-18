@@ -319,13 +319,6 @@ export const LIFECYCLES = {
     get missing() { return attention(adminText("lifecycle.connector_scope.missing")); },
     get unchecked() { return plain(adminText("lifecycle.connector_scope.unchecked")); },
   },
-  resource_check: {
-    reachable: done("Reachable"),
-    missing_permission: attention("Not reachable: permission missing"),
-    credential_invalid: attention("Not reachable: credential refused"),
-    rate_limited: attention("Not checked: rate limited"),
-    unreachable: attention("Not reachable"),
-  },
   entra_roster: {
     not_evaluated: attention("Not evaluated"),
     outside_roster: attention("Outside roster"),
