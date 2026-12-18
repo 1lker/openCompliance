@@ -589,6 +589,8 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
         now,
     );
     assert_portable_replay(&pub_fail, Outcome::Failed);
+    assert_eq!(pub_fail.failing_resources()[0].id, "project/proj-1");
+    assert!(priv_ok.failing_resources().is_empty());
 
     let pub_unset = rules::public_project_check(
         proj_target,
@@ -677,7 +679,10 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
         nc.iter()
             .any(|r| r.reasons.contains(&NotCoveredReason::Undecided))
     );
-    let (judged_fail, details_fail) = repo_coverage_judged(&[renamed, undecided], true);
+    let (judged_fail, details_fail) = repo_coverage_judged(
+        &[renamed, undecided, mk_repo("r4", "other", None, true, None)],
+        true,
+    );
     let cov_fail = rules::repos_covered_check(
         WORKSPACE,
         org_target.clone(),
@@ -688,6 +693,27 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
         now,
     );
     assert_portable_replay(&cov_fail, Outcome::Failed);
+    assert_eq!(
+        cov_fail
+            .failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        ["repository/r3", "repository/r4"]
+    );
+    let mut incomplete = judged_fail.clone();
+    incomplete.no_production_branch_count = 1;
+    let mixed = rules::repos_covered_check(
+        WORKSPACE,
+        org_target.clone(),
+        &incomplete,
+        &details_fail,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_eq!(mixed.outcome(), Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
 
     let cov_insuff = rules::repos_covered_check(
         WORKSPACE,

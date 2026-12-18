@@ -1096,6 +1096,22 @@ pub(crate) fn check_result(
         (fitted_result, fitted_judged)
     };
 
+    let resources = if listing_complete && evaluation.insufficient_count == 0 {
+        evaluation
+            .receipts
+            .iter()
+            .filter(|pr| pr.verdict.outcome() == Outcome::Failed)
+            .map(|pr| {
+                let id = pr.pull_request_id;
+                (id > 0).then(|| {
+                    super::FailingResource::new(format!("pull-request/{id}"), format!("PR #{id}"))
+                })
+            })
+            .collect()
+    } else {
+        None
+    };
+    let result = super::named_failures(workspace, result, resources);
     let settled = settle(&coverage, evaluation.outcome);
     let mut settled_eval = evaluation;
     settled_eval.outcome = settled;
