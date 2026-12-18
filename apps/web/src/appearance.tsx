@@ -535,7 +535,7 @@ const appComponents = {
  * side panels read the cap through `overlay/widths.ts`.
  */
 const measuredLocalTokens = {
-  /** Control radius: claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
+  /** Control radius: 8 px for fields, rail items, menu items and icon tiles; buttons, toggles and tabs are pills (DESIGN.md "Pills"). */
   "--oc-radius-control": "8px",
   /** Menu and popover radius: claude.ai's row menu, sort menu and filter menu measure 14 px. */
   "--oc-radius-menu": "14px",
@@ -555,7 +555,7 @@ const measuredLocalTokens = {
   "--oc-dialog-width": "32.5rem",
 } as const;
 
-/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the control radius above. */
+/** `--radius-element` is the radius every Astryx control reads; it takes the control radius above, and `ui/ui.css` points it at the full radius on buttons, toggles and segmented controls (DESIGN.md "Pills"). */
 const controlRadiusTokens = {
   "--radius-element": "var(--oc-radius-control)",
 } satisfies Record<string, string>;

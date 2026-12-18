@@ -57,7 +57,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Filters, sort, paging, selection
 
-- `FilterBar`: search (hairline box, no fill), facet buttons (`--radius-element`, never pills, always a
+- `FilterBar`: search (hairline box, no fill), facet buttons (pills, like the search and `Filters`, always a
   solid hairline, never a dashed edge or a plus): unapplied `Field ⌄` in secondary ink, applied tinted
   `Field | value ×`, default-valued primary ink with a chevron; `SegmentedControl` for a mode, count, then
   `SortMenu` last. Pages pass no `variant`. Below 40rem facets fold into `NarrowFilters`.
