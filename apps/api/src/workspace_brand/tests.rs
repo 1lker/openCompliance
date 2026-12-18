@@ -226,7 +226,10 @@ async fn an_administrator_sets_the_website_and_each_change_is_recorded_once() {
 
     let (status, brand) = json_call(&app, "GET", "/api/workspace/brand", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK, "{brand}");
-    assert_eq!(brand, json!({ "website": null, "logo": null }));
+    assert_eq!(
+        brand,
+        json!({ "website": null, "logo": null, "hiddenAreas": [] })
+    );
 
     let (status, saved) =
         set_website(&app, Some(&admin), json!("  https://northwind.example  ")).await;
@@ -501,7 +504,10 @@ async fn a_brand_stays_in_the_workspace_that_set_it() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(brand, json!({ "website": null, "logo": null }));
+    assert_eq!(
+        brand,
+        json!({ "website": null, "logo": null, "hiddenAreas": [] })
+    );
     let (status, _, other_workspace) = call(
         &app,
         "GET",
