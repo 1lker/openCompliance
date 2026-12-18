@@ -601,7 +601,16 @@ pub fn leavers_result<'a>(
         .take_while(|leaver| leaver.standing.order() == 0)
         .count();
     let listable_total = total + conflict_facts.len();
-    shared::fit_within_export(run.workspace, listable_total, |kept| {
+    let mut failures = super::Failures::new(undecided == 0 && conflicts == 0);
+    for leaver in &evaluation.leavers {
+        if leaver.standing == shared::Standing::ActiveAfterGrace {
+            match leaver.account {
+                Some(account) => failures.add("google-user", &account.0.user_id),
+                None => failures.invalidate(),
+            }
+        }
+    }
+    let result = shared::fit_within_export(run.workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
         let kept_conflicts = (kept - kept_failing).min(conflict_facts.len());
         let kept_rest = kept - kept_failing - kept_conflicts;
@@ -635,7 +644,8 @@ pub fn leavers_result<'a>(
         .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(inputs.clone())
         .with_settings(settings.clone())
-    })
+    });
+    failures.attach(run.workspace, result)
 }
 
 #[cfg(test)]
