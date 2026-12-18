@@ -177,6 +177,7 @@ export const sophosCentralScreen: ConnectorScreenDefinition<Connection> = {
     noun: "role",
     get setupDescription() { return translate("connections.sophosSetup"); },
     get connectedDescription() { return translate("connections.sophosAccess"); },
+    cautionInDescription: true,
     get refusedAdvice() { return translate("connections.sophosRefused"); },
   },
   get consequence() { return translate("connections.sophosRequired"); },

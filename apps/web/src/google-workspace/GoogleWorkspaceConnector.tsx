@@ -29,8 +29,6 @@ import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
 import { reasonText } from "../test-catalog/display";
-import { evidenceHref } from "../overview-workflow/workflowState";
-import { ActionLink } from "../ui/layout/ActionLink";
 import { Notice } from "../ui/layout";
 import type { GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
@@ -73,6 +71,7 @@ function PageNotice({
   latest,
   onRefresh,
   onReconnect,
+  reconnectDisabled,
 }: {
   refreshFailed: boolean;
   loadedAt: string;
@@ -81,8 +80,9 @@ function PageNotice({
   status: GoogleWorkspaceStatus | null;
   latest: NarrowedGoogleRecordedRun | null;
   onRefresh: () => void;
-  /** Opens Google's consent again; null when the member cannot start it now. */
+  /** Opens Google's consent again; null when the member cannot start it. */
   onReconnect: (() => void) | null;
+  reconnectDisabled: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (refreshFailed) {
@@ -127,17 +127,17 @@ function PageNotice({
   // The latest run could not decide: say why once, here, with the one step that fixes it.
   if (latest && !isSelectedListRun(latest) && latest.receipt.check.outcome !== "passed" && latest.receipt.coverageReasons.length > 0) {
     const reasons = latest.receipt.coverageReasons;
-    const needsConsent = reasons.includes("missing_permission");
+    // A consent given after this run already answers a refused scope: only a run read since then can ask again.
+    const consentedSince = status?.grant ? Date.parse(status.grant.consentedAt) > Date.parse(latest.recordedAt) : false;
+    const needsConsent = reasons.includes("missing_permission") && !consentedSince;
     return (
       <Notice
         status="warning"
         title={reasonText([...reasons])}
         description={reasons.map((reason) => COVERAGE_REASONS[reason]).join(" ")}
         action={needsConsent && onReconnect
-          ? <Button label={t("providers.common.reconnect")} variant="secondary" onClick={onReconnect} />
-          : latest.checkId
-            ? <ActionLink href={evidenceHref(latest.checkId)} label={t("providers.common.openCheck2")} />
-            : undefined}
+          ? <Button label={t("providers.common.reconnect")} variant="secondary" isDisabled={reconnectDisabled} onClick={onReconnect} />
+          : undefined}
       />
     );
   }
@@ -461,7 +461,8 @@ export default function GoogleWorkspaceConnector({
           status={status}
           latest={viewState.latest}
           onRefresh={refresh}
-          onReconnect={canConnect && !busy ? openConsent : null}
+          onReconnect={canConnect ? openConsent : null}
+          reconnectDisabled={busy}
         />
       )}
       facts={facts}

@@ -439,7 +439,7 @@ export function CheckDetail({
 
   const needsAttention = check.status === "failed" || check.status === "insufficient_evidence";
   // Why the check could not decide, in the words the test and connector pages use, and where it is fixed.
-  const sourceGap = needsAttention && check.source && check.source.coverageReasons.length > 0
+  const sourceGap = check.status === "insufficient_evidence" && check.source && check.source.coverageReasons.length > 0
     ? reasonText(check.source.coverageReasons, check.source.unsetSettings, check.source.overlappingSettings)
     : null;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;

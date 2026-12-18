@@ -677,7 +677,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           grants={grants}
           noun={definition.access.noun}
           description={displacedAdvisory ?? definition.access.connectedDescription}
-          pressing={displacedAdvisory !== null}
+          pressing={displacedAdvisory !== null || definition.access.cautionInDescription === true}
         />
       )}
     </Page>

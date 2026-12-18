@@ -775,7 +775,7 @@ export default function TestRecord({
         </MetadataListItem>
       ) : (
         <MetadataListItem label={t("tests.latestResult")}>
-          <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: t("tests.openConnector") } : undefined} reviewer={reviewer} />
+          <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
         </MetadataListItem>
       )}
       <MetadataListItem label={t("tests.lastCompleteRun")}>

@@ -388,9 +388,9 @@ export default function GoogleDirectoryRunSection({
     return (
       <Region title={t("providers.common.tests")}>
         <TestsTable latest={latest} />
-        {/* What the run read is reference: the result and its reason are in the table and the page notice. */}
+        {/* What the run read: open when the run failed (which accounts failed), folded when the page notice says why it could not decide. */}
         <Collapsible
-          defaultIsOpen={false}
+          defaultIsOpen={latest.receipt.check.outcome === "failed"}
           trigger={<Text as="span" type="label" weight="semibold">{t("providers.googleWorkspace.runDetails")}</Text>}
         >
           <ContentStack>
