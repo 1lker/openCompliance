@@ -21731,6 +21731,67 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/google-workspace/run": {
+      "post": {
+        "tags": [
+          "google_routes::screen"
+        ],
+        "operationId": "requestGoogleWorkspaceRun",
+        "responses": {
+          "200": {
+            "description": "The run was requested; the collector starts it under the stored grant within its next poll",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleWorkspaceStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator access required, or the connector is not set up for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Unattended collection is not set up, no grant is stored, or the connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/google-workspace/runs/{id}/export": {
       "post": {
         "tags": [
@@ -136935,6 +136996,7 @@
           "missingScopes",
           "health",
           "schedule",
+          "runRequested",
           "roster"
         ],
         "properties": {
@@ -136969,6 +137031,10 @@
           },
           "roster": {
             "$ref": "#/components/schemas/GoogleRoster"
+          },
+          "runRequested": {
+            "type": "boolean",
+            "description": "An operator asked for a run under the stored grant and it has not been recorded yet."
           },
           "schedule": {
             "oneOf": [
