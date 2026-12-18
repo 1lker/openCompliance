@@ -1805,5 +1805,72 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    fit_check_result(workspace, listed.len(), keeping)
+    let result = fit_check_result(workspace, listed.len(), keeping);
+    name_failures(
+        workspace,
+        result,
+        assessment.missing_parameters.is_empty() && assessment.undecided == 0,
+        assessment
+            .computers
+            .iter()
+            .filter(|c| c.standing.is_failing())
+            .map(|c| {
+                if c.standing == Standing::Unmatched {
+                    roster_device(inputs.roster.as_ref(), &c.device_id)
+                } else {
+                    (
+                        "machine",
+                        c.matched_machine_id.as_deref().unwrap_or_default(),
+                    )
+                }
+            }),
+    )
+}
+
+/// Attach only a complete set, without displacing any of the existing portable evidence.
+pub(super) fn name_failures<'a>(
+    workspace: &str,
+    result: CheckResult,
+    decided: bool,
+    failures: impl Iterator<Item = (&'a str, &'a str)>,
+) -> CheckResult {
+    use crate::connector_contract::FailingResource;
+    if !decided
+        || result.outcome() != ContractOutcome::Failed
+        || result.collection().coverage.state() != CoverageState::Complete
+    {
+        return result;
+    }
+    let resources = failures
+        .map(|(kind, id)| {
+            (!id.is_empty()
+                && id.len() <= 256
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b)))
+            .then(|| FailingResource::new(format!("{kind}/{id}"), id))
+        })
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
+}
+
+/// A merged roster already prefixes each device ID with its provider.
+pub(super) fn roster_device<'a>(
+    recorded: Option<&Recorded>,
+    id: &'a str,
+) -> (&'static str, &'a str) {
+    match recorded {
+        Some(roster) if roster.providers.is_empty() => (roster.provider.as_str(), id),
+        Some(roster) => roster
+            .providers
+            .iter()
+            .find_map(|provider| {
+                let kind = provider.as_str();
+                id.strip_prefix(kind)?
+                    .strip_prefix(':')
+                    .map(|raw| (kind, raw))
+            })
+            .unwrap_or(("roster-device", "")),
+        None => ("roster-device", ""),
+    }
 }

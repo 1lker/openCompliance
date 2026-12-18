@@ -1716,7 +1716,7 @@ pub fn result(
         })
         .collect();
 
-    fit_check_result(workspace, item_observations.len(), |kept| {
+    let result = fit_check_result(workspace, item_observations.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(item_observations[..kept].iter().cloned());
         if kept < item_observations.len() {
@@ -1752,7 +1752,29 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(test_settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::rules::name_failures(
+        workspace,
+        result,
+        assessment.missing_parameters.is_empty()
+            && assessment.undecided == 0
+            && inputs
+                .incidents
+                .iter()
+                .all(|i| i.id == sanitize_text(&i.id)),
+        assessment
+            .incidents
+            .iter()
+            .filter(|i| {
+                matches!(
+                    i.standing,
+                    IncidentStanding::BreachingBoth
+                        | IncidentStanding::BreachingInitialResponse
+                        | IncidentStanding::BreachingResolution
+                )
+            })
+            .map(|i| ("incident", i.id.as_str())),
+    )
 }
 
 #[cfg(test)]
@@ -1930,7 +1952,17 @@ mod tests {
             alerts_expanded: false,
             missing_permissions: Vec::new(),
         };
-        let (assessment, _, _) = verify_replay(&past_inputs, &settings, Outcome::Failed);
+        let (assessment, check, _) = verify_replay(&past_inputs, &settings, Outcome::Failed);
+        assert_eq!(check.failing_resources()[0].id, "incident/inc-104b");
+        let mut mixed = past_inputs.clone();
+        let mut second = mixed.incidents[0].clone();
+        second.id = "inc-105".into();
+        mixed.incidents.push(second);
+        let (_, check, _) = verify_replay(&mixed, &settings, Outcome::Failed);
+        assert_eq!(check.failing_resources().len(), 2);
+        mixed.incidents[1].id.push('\n');
+        let (_, check, _) = verify_replay(&mixed, &settings, Outcome::Failed);
+        assert!(check.failing_resources().is_empty());
         assert_eq!(assessment.breaching_incidents, 1);
         assert_eq!(assessment.breaching_initial_response, 1);
         assert_eq!(assessment.breaching_resolution, 0);
