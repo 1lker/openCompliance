@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText, RelativeTime } from "../ui/DateText";
+import { DateText, DaysAgo } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
@@ -242,8 +242,8 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    // How long ago, as the other lists say it; the date and time stay on the element for a tooltip and a screen reader.
-    return item.waitingSince ? { status: <UrgencyText><RelativeTime value={item.waitingSince} isCompact /></UrgencyText> } : {};
+    // The value is a calendar day, so the row counts days ("Today", "2 d ago") and keeps the date as the element's title.
+    return item.waitingSince ? { status: <UrgencyText><DaysAgo value={item.waitingSince} asOf={asOf} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
   if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
@@ -294,13 +294,15 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
 }
 
 /**
- * The resource a check's source names, without the account, Region and service in front of it: the last fact of the
- * source's line, and of an ARN its last part ("arn:aws:rds:…:db:example-replica" reads "example-replica").
+ * A check's source line as the row shows it. Where the source ends in an ARN after its account, Region and service
+ * ("210987654321 · eu-central-1 · rds · arn:aws:rds:…:db:example-replica"), the row names the resource alone
+ * ("example-replica") and its tooltip keeps the whole line. Any other line is an account's name and stays whole.
  */
 function resourceName(detail: string): string {
-  const last = detail.split(" · ").at(-1)?.trim() || detail;
-  if (!last.startsWith("arn:")) return last;
-  return last.split(/[:/]/).filter(Boolean).at(-1) ?? last;
+  const parts = detail.split(" · ");
+  const last = parts.at(-1)!.trim();
+  if (parts.length < 2 || !last.startsWith("arn:")) return detail;
+  return last.split(/[:/]/).filter(Boolean).at(-1) ?? detail;
 }
 
 /** The selection a queue offers a member who may act on many items at once. */

@@ -13,7 +13,8 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText, RelativeTime } from "../ui/DateText";
-import { formatDate } from "../ui/format";
+import { formatDate, parseInstant } from "../ui/format";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -240,6 +241,12 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
   if (row.read.status !== "ready" || row.read.connection.lastRunAt === null) return undefined;
   return <>{connectorText("connectors.lastRunLabel")} <DateText value={row.read.connection.lastRunAt} /></>;
+}
+
+/** Whether a run is recent enough to read as a relative time (DESIGN.md, dates: the date from seven days on). */
+function ranRecently(value: string): boolean {
+  const at = parseInstant(value);
+  return at !== null && Date.now() - at.getTime() < 7 * 86_400_000;
 }
 
 /** The test count, which opens the connector's tests peek. */
@@ -505,6 +512,7 @@ export default function ConnectorTable({
       const connected = row.kind !== "not_enabled";
       const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
       const ranAt = lastRun ?? lastImport;
+      const ranLabel = connectorText(fileImport ? "connectors.lastScanLabel" : row.kind === "inventory" ? "connectors.lastCompleteRun" : "connectors.lastRunLabel");
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
@@ -526,8 +534,11 @@ export default function ConnectorTable({
                 detail?.note,
                 tests,
                 summaryTone ? undefined : summary,
-                // Nothing to act on: the row ends with how long ago it last ran, and its tooltip has the date.
-                state ? undefined : ranAt ? <RelativeTime value={ranAt} isCompact /> : lastRunFact(row),
+                // No state to report: the row ends with how long ago it last ran, named for a screen reader; from seven
+                // days on it is the labelled date again.
+                state ? undefined : ranAt && ranRecently(ranAt)
+                  ? <><VisuallyHidden>{`${ranLabel} `}</VisuallyHidden><RelativeTime value={ranAt} isCompact /></>
+                  : lastRunFact(row),
               ] : [
                 state ?? lastRunFact(row),
                 detail?.note,
