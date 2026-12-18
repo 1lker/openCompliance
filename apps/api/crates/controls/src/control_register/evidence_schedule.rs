@@ -351,12 +351,88 @@ impl CheckResults {
             Self::Passed => "link.result='passed'",
         }
     }
+
+    /// SQL predicate on a run of one of the control's own tests ([`control_test_runs`], `run`).
+    const fn run_predicate(self) -> &'static str {
+        match self {
+            Self::Reported => "run.result<>'not_applicable'",
+            Self::Passed => "run.result='passed'",
+        }
+    }
+}
+
+/// SQL: the tests that check a control, by rule ID without its version: the automated test of
+/// its current definition, the connector tests of the starter entry it was adopted from (as the
+/// entry was offered), and the rule of each active evidence item.
+fn control_test_rules(workspace: &str, control: &str) -> String {
+    format!(
+        "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
+             SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
+             FROM program_controls pc
+             LEFT JOIN LATERAL (
+                 SELECT r.definition FROM program_control_revisions r
+                 WHERE (r.workspace_id,r.control_id)=(pc.workspace_id,pc.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) latest ON TRUE
+             WHERE (pc.workspace_id,pc.id)=({workspace},{control})
+             UNION ALL
+             SELECT entry.library_entry->>'automatedRule' FROM control_adoption_entries entry
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control})
+             UNION ALL
+             SELECT tests.rule FROM control_adoption_entries entry
+             CROSS JOIN LATERAL jsonb_array_elements_text(
+                 CASE WHEN jsonb_typeof(entry.library_entry->'connectorTests')='array'
+                      THEN entry.library_entry->'connectorTests' ELSE '[]'::jsonb END
+             ) AS tests(rule)
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control})
+             UNION ALL
+             SELECT item_latest.definition->>'rule' FROM control_evidence_items item
+             CROSS JOIN LATERAL (
+                 SELECT r.definition,r.status FROM control_evidence_item_revisions r
+                 WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) item_latest
+             WHERE (item.workspace_id,item.control_id)=({workspace},{control})
+               AND item_latest.status='active'
+         ) named
+         WHERE named.rule IS NOT NULL AND named.rule<>''"
+    )
+}
+
+/// SQL: every run of the control's own tests ([`control_test_rules`]) a connector recorded, so a
+/// test that checks a control gives it evidence without anyone attaching the result: `check_id`,
+/// `title`, `result`, `checked_at`, the run's `provider`, `rule_id` and `target_id`, and the
+/// control `revision` in force when it ran. A removed check, a run after `before` (a
+/// `timestamptz` expression, or none) and a test the workspace does not count
+/// (`test_rule_needed`) are left out; the tests are found among the targets' latest runs
+/// (`live_connector_heads`), so the workspace's test choice is read once per test.
+pub(crate) fn control_test_runs(workspace: &str, control: &str, before: Option<&str>) -> String {
+    let recorded = before.map_or_else(String::new, |before| {
+        format!(" AND ({before} IS NULL OR ch.checked_at<{before})")
+    });
+    let rules = control_test_rules(workspace, control);
+    format!(
+        "SELECT ch.id AS check_id,ch.title,ch.status::text AS result,ch.checked_at,
+                rec.provider,rec.rule_id,rec.target_id,
+                COALESCE((SELECT max(r.revision) FROM program_control_revisions r
+                          WHERE (r.workspace_id,r.control_id)=({workspace},{control})
+                            AND r.revised_at<=ch.checked_at),1) AS revision
+         FROM (
+             SELECT DISTINCT head.provider,head.rule_id FROM live_connector_heads head
+             WHERE head.workspace_id={workspace} AND head.rule_id IN ({rules})
+               AND test_rule_needed(head.workspace_id,head.provider,head.rule_id)
+         ) counted
+         JOIN connector_check_records rec
+           ON (rec.workspace_id,rec.provider,rec.rule_id)=({workspace},counted.provider,counted.rule_id)
+         JOIN checks ch ON (ch.workspace_id,ch.id)=(rec.workspace_id,rec.check_id)
+         WHERE ch.tombstoned_at IS NULL{recorded}"
+    )
 }
 
 /// SQL: a control's evidence records (manual records, linked check results with `checks`, passing
-/// restore drills and pinned document versions; a linked check that was not applicable is never
-/// evidence) with the control revision they were recorded on, the dates they cover, the date the
-/// activity happened and whether the record is still valid on `day`. `revision` limits them to one
+/// restore drills, pinned document versions and the runs of the control's own tests with
+/// `checks`, one per day; a check that was not applicable is never evidence) with the control
+/// revision they were recorded on, the dates they cover, the date the activity happened and whether the record is still valid on `day`. `revision` limits them to one
 /// control revision; `None` reads every revision. Only records made before `on`'s cut-off count.
 fn dated_evidence(
     workspace: &str,
@@ -417,8 +493,21 @@ fn dated_evidence(
                 pin.evidence_on, TRUE
          FROM control_document_pins pin
          WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}
-           AND {}",
-        super::APPLICABLE_PIN
+           AND {}
+         UNION ALL
+         SELECT run.revision,
+                daterange(run.checked_on,run.checked_on,'[]'),
+                run.checked_on, TRUE
+         FROM (
+             SELECT DISTINCT run.revision,(run.checked_at AT TIME ZONE 'UTC')::date AS checked_on
+             FROM ({runs}) run
+             WHERE {run_result}
+         ) run
+         WHERE TRUE{run_revision}",
+        super::APPLICABLE_PIN,
+        runs = control_test_runs(workspace, control, on.recorded_before),
+        run_result = checks.run_predicate(),
+        run_revision = revision.map_or_else(String::new, |revision| format!(" AND run.revision={revision}")),
     )
 }
 
