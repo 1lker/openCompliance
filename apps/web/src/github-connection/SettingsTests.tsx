@@ -5,7 +5,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { CONNECTOR_SETUP_GUIDE_URL } from "../connector-coverage/display";
+import { connectorSetupGuide } from "../connector-coverage/display";
+import { GuideTextLinks } from "../ui/GuideLinks";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -31,7 +32,7 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
-export const GITHUB_PERMISSIONS_GUIDE_URL = `${CONNECTOR_SETUP_GUIDE_URL}#install-the-app-and-set-the-connection`;
+export const GITHUB_PERMISSIONS_GUIDE = connectorSetupGuide("install-the-app-and-set-the-connection");
 
 /** The search parameter that holds the repository whose tests are open in the side panel. */
 const OPEN_TESTS_PARAM = "tests";
@@ -176,9 +177,7 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
           </Text>
           <Text as="p">
             {t("providers.github.value2ThenHaveAnOrganizationOwnerOpenThe")}{" "}
-            <TextLink href={GITHUB_PERMISSIONS_GUIDE_URL} isExternalLink color="inherit">
-              {t("providers.github.setupGuide")}
-            </TextLink>
+            <GuideTextLinks guide={GITHUB_PERMISSIONS_GUIDE} label={t("providers.github.setupGuide")} />
           </Text>
           {isNarrow && <Actions stretchBelow="narrow">{action}</Actions>}
         </TightStack>

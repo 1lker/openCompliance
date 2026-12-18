@@ -18,7 +18,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { countedTest } from "./counting";
-import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref, UnreadScopes } from "./display";
+import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuide, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -163,6 +163,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   runFacts?: ReactNode;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const { t: shell } = useTranslation("shell-home");
   const { label, resources, setup } = providerDisplay[connector.provider];
   const { health, detail } = CONNECTOR_STATES[connector.state];
   // Program management reads coverage too; only workspace administration opens a connector's
@@ -198,7 +199,8 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         {runFacts}
         <MetadataListItem label={t("connectors.setup")}>
           <InlineRow>
-            <Link href={setupGuideHref(connector.provider)} isExternalLink>{t("connectors.setupGuide")}</Link>
+            <Link href={setupGuide(connector.provider).site} isExternalLink>{t("connectors.setupGuide")}</Link>
+            <Link href={setupGuide(connector.provider).source} isExternalLink>{shell("states.guideOnGitHub")}</Link>
             {!lacksViewCapability(access, "setup-check") && (
               <Link href={serverHealthHref}>{t("connectors.openWorkspaceSettings")}</Link>
             )}

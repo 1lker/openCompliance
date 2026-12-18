@@ -7,6 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { Region, Rows } from "../ui/layout";
+import { guide, type Guide } from "../ui/GuideLinks";
 import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
@@ -14,16 +15,15 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 export type ServerCapability = "document-storage" | "handoff-signing" | "notifications";
 
 const t = i18n.getFixedT(null, "shell-home");
-const GUIDE_BASE_URL = "https://github.com/1lker/openCompliance/blob/main/docs";
 
 /** Each capability's own section of the self-hosting guides, where its setting names are. */
-export const serverCapabilityGuideHref: Record<ServerCapability, string> = {
-  "document-storage": `${GUIDE_BASE_URL}/evidence-documents.md`,
-  "handoff-signing": `${GUIDE_BASE_URL}/offline-verification.md#verify-an-audit-handoff-package-offline`,
-  notifications: `${GUIDE_BASE_URL}/notifications.md`,
+export const serverCapabilityGuideHref: Record<ServerCapability, Guide> = {
+  "document-storage": guide("evidence-documents"),
+  "handoff-signing": guide("offline-verification", "verify-an-audit-handoff-package-offline"),
+  notifications: guide("notifications"),
 };
 
-const capabilityLabels: Record<ServerCapability, string> = {
+const capabilityLabels: Record<ServerCapability, Guide> = {
   get "document-storage"() { return t("states.storage"); },
   get "handoff-signing"() { return t("states.signing"); },
   get notifications() { return t("states.channels"); },
@@ -117,7 +117,7 @@ export function ServerCapabilityNotSetUp({
         headingLevel={headingLevel}
         access={access}
         consequence={consequence}
-        setupGuideHref={serverCapabilityGuideHref[capability]}
+        setupGuide={serverCapabilityGuideHref[capability]}
         guideAdvice={isExampleWorkspace ? t("states.exampleSetup") : t("states.serverSetup")}
       />
       {showSteps && isOperator && settled && !isExampleWorkspace && <ServerTurnOnSteps capability={capability} />}

@@ -742,6 +742,7 @@
     "memberAdvice": "Pida a un operador de este espacio de trabajo que solicite la configuración al administrador del servidor.",
     "demoSetup": "El administrador del servidor lo configura en un espacio de trabajo privado.",
     "guide": "Abrir guía de configuración",
+    "guideOnGitHub": "Ver en GitHub",
     "workspaceSettings": "Abrir Configuración del espacio de trabajo",
     "serverSetup": "El administrador del servidor lo activa en los ajustes del servidor, fuera de esta página.",
     "exampleSetup": "No se puede activar en el espacio de trabajo de ejemplo. Actívelo en su propio servidor como indica la guía.",

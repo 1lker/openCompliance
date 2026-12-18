@@ -5,7 +5,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { setupGuideHref } from "../connector-coverage/display";
+import { setupGuide } from "../connector-coverage/display";
+import { GuideTextLinks } from "../ui/GuideLinks";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { setupActionLabel, testHref, versionLabel } from "../test-catalog/display";
@@ -89,7 +90,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
                         <>{" "}<Link href={provider.setup.href} type="inherit" color="primary">{setupActionLabel(entry)}</Link></>
                       )
                       : (
-                        <>{" "}<Link href={setupGuideHref(entry.provider)} isExternalLink type="inherit" color="primary">{provider.setup.label}</Link></>
+                        <>{" "}<GuideTextLinks guide={setupGuide(entry.provider)} label={provider.setup.label} /></>
                       )}
                   </Text>
                 )}

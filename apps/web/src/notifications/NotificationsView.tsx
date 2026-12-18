@@ -668,7 +668,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           capability={channelLabels[channel]}
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
-          setupGuideHref={serverCapabilityGuideHref.notifications}
+          setupGuide={serverCapabilityGuideHref.notifications}
           guideAdvice={t("notifications.serverGuide")}
         />
       ))}

@@ -8,7 +8,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
-import { setupGuideHref } from "../connector-coverage/display";
+import { setupGuide } from "../connector-coverage/display";
+import { GuideLinks } from "../ui/GuideLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
@@ -302,7 +303,7 @@ export default function TestPeek({
               {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
                 <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
               ) : (
-                <ActionLink isFlush href={setupGuideHref("people_joins")} label={t("tests.setupGuide")} isExternal />
+                <GuideLinks isFlush guide={setupGuide("people_joins")} label={t("tests.setupGuide")} />
               )}
             </TightStack>
           ) : (

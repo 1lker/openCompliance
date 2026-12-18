@@ -730,6 +730,7 @@
     "memberAdvice": "Çalışma alanındaki bir yöneticiden kurulumu sunucu yöneticisine yaptırmasını isteyin.",
     "demoSetup": "Sunucu yöneticiniz bu kurulumu özel bir çalışma alanında yapar.",
     "guide": "Kurulum kılavuzunu aç",
+    "guideOnGitHub": "GitHub'da görüntüle",
     "workspaceSettings": "Çalışma alanı ayarlarını aç",
     "serverSetup": "Bu özelliği sunucu yöneticiniz sunucu ayarlarından etkinleştirir.",
     "exampleSetup": "Bu özellik örnek çalışma alanında etkinleştirilemez. Kılavuzdaki adımları izleyerek kendi sunucunuzda etkinleştirin.",

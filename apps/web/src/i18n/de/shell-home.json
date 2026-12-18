@@ -722,6 +722,7 @@
     "memberAdvice": "Bitten Sie einen Operator dieses Arbeitsbereichs, die Einrichtung durch den Serveradministrator zu veranlassen.",
     "demoSetup": "Ihr Serveradministrator richtet dies in einem privaten Arbeitsbereich ein.",
     "guide": "Einrichtungsanleitung öffnen",
+    "guideOnGitHub": "Auf GitHub ansehen",
     "workspaceSettings": "Arbeitsbereichseinstellungen öffnen",
     "serverSetup": "Ihr Serveradministrator aktiviert dies in den Servereinstellungen, nicht auf dieser Seite.",
     "exampleSetup": "Im Beispielarbeitsbereich ist keine Aktivierung möglich. Aktivieren Sie die Funktion wie in der Anleitung beschrieben auf Ihrem eigenen Server.",
