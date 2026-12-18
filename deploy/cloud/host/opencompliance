@@ -166,12 +166,12 @@ cmd_certs() {
 # settings show it.
 report_site() { compose exec -T app open-compliance-api trust-center-site certificate "$1" "$2" >/dev/null 2>&1 || true; }
 
-# Writes the Compose settings again and applies them. Only the proxy changes: the app serves the
-# chosen address without a restart.
+# Writes the Compose settings again and recreates the proxy with them. The app serves the chosen
+# address without a restart, and anything else waiting in settings.env stays for the next update.
 apply_site() {
     load_config
     write_compose_env
-    compose up -d --remove-orphans --wait --wait-timeout 600
+    compose up -d --no-deps --wait --wait-timeout 120 proxy
 }
 
 # The address of the last certificate request, and when it was made.
@@ -206,13 +206,17 @@ cmd_site() {
     if [ -n "$current" ]; then
         # Removed or replaced in the app, which already stopped serving it.
         log "the Trust Center address $current was removed in the app; no longer publishing it"
-        rm -f "$SITE_STATE"
-        apply_site
+        # Put back if the proxy could not be changed, so the next run tries again.
+        mv "$SITE_STATE" "$SITE_STATE.removed"
+        # In a subshell: a refused setting ends write_compose_env with `exit`.
+        (apply_site) || { mv "$SITE_STATE.removed" "$SITE_STATE"; return 1; }
+        rm -f "$SITE_STATE.removed"
+        load_config
         certbot delete --non-interactive --cert-name opencompliance-trust >/dev/null 2>&1 || true
         rm -rf "$DATA/tls/trust"
     fi
     [ -n "$wanted" ] || return 0
-    if ! valid_hostname "$wanted" || [ "$wanted" = "$OC_DOMAIN" ]; then
+    if ! valid_hostname "$wanted" || [ "$wanted" = "${OC_DOMAIN,,}" ]; then
         [ "$reported" = issuer ] || report_site "$wanted" issuer
         return 0
     fi

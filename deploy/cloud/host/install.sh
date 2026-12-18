@@ -34,6 +34,9 @@ console() {
 
 load_config() {
     [ -r "$CONFIG" ] || fail "missing $CONFIG"
+    # Read again after `opencompliance site` changed the address: nothing an earlier read took
+    # from the state file may pass for a setting of the install.
+    OC_TRUST_DOMAIN="" SITE_FROM_APP=false
     # shellcheck disable=SC1090
     . "$CONFIG"
     OC_CLOUD=${OC_CLOUD:-generic}
@@ -67,7 +70,7 @@ load_config() {
     if [ -z "$OC_TRUST_DOMAIN" ] && [ -s "$SITE_STATE" ]; then
         OC_TRUST_DOMAIN=$(head -n 1 "$SITE_STATE" | tr -d '[:space:]')
         SITE_FROM_APP=true
-        if ! valid_hostname "$OC_TRUST_DOMAIN" || [ "$OC_TRUST_DOMAIN" = "$OC_DOMAIN" ]; then
+        if ! valid_hostname "$OC_TRUST_DOMAIN" || [ "$OC_TRUST_DOMAIN" = "${OC_DOMAIN,,}" ]; then
             OC_TRUST_DOMAIN="" SITE_FROM_APP=false
         fi
     fi

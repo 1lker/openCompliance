@@ -19,8 +19,10 @@ export function parseCustomDomain(raw: string): string | null | undefined {
 
 /** Names many organisations give the page, offered on the organisation's own domain. */
 const SUGGESTED_LABELS = ["trust", "security", "compliance"];
-/** Hosts whose parent is not the organisation's domain: an address, or a name a DNS service lends out. */
-const NOT_OWN_DOMAIN = /^(\d{1,3}(\.\d{1,3}){3}|localhost|.*\.(sslip\.io|nip\.io|localhost|local|internal))$/;
+/** Hosts whose parent is not the organisation's domain: an address, or a name a DNS or hosting service lends out. */
+const NOT_OWN_DOMAIN = /^(\d{1,3}(\.\d{1,3}){3}|localhost|.*\.(sslip\.io|nip\.io|duckdns\.org|herokuapp\.com|onrender\.com|fly\.dev|vercel\.app|netlify\.app|run\.app|azurewebsites\.net|amazonaws\.com|localhost|local|internal))$/;
+/** A parent that is a registry's own suffix, such as `co.uk` or `com.tr`, not an organisation's domain. */
+const REGISTRY_SUFFIX = /^(co|com|org|net|gov|edu|ac)\.[a-z]{2}$/;
 
 /**
  * Addresses to offer for the page, on the domain the app itself runs under: `compliance.example.com` gives
@@ -31,6 +33,7 @@ export function suggestedDomains(appHost: string): string[] {
   const labels = host.split(".");
   if (labels.length < 3 || NOT_OWN_DOMAIN.test(host)) return [];
   const parent = labels.slice(1).join(".");
+  if (REGISTRY_SUFFIX.test(parent)) return [];
   return SUGGESTED_LABELS
     .map((label) => `${label}.${parent}`)
     .filter((name) => name !== host && parseCustomDomain(name) === name);
