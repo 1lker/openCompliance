@@ -81276,6 +81276,33 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "controlId",
+            "in": "query",
+            "description": "The control of kind=evidence, and of one control's kind=evidence-requests",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "For kind=tasks: mine (default), everyone or no_owner",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "For kind=tasks: one due date group, to continue it with after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
