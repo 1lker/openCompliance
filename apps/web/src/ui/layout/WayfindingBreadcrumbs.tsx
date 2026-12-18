@@ -122,15 +122,28 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
  * - Renders nothing on a top-level page (single-segment trails, area tabs) or when no ancestor links anywhere; linkless
  *   ancestors (an area name) read as regular-weight secondary text.
  */
-export function WayfindingBreadcrumbs({
-  label: providedLabel,
-  areaBreadcrumbs,
-  screenBreadcrumbs,
-  hasAreaTabs = false,
-  title,
-}: WayfindingBreadcrumbsProps): ReactNode {
+export function WayfindingBreadcrumbs(props: WayfindingBreadcrumbsProps): ReactNode {
   const { t } = useTranslation("shell-home");
-  const label = providedLabel ?? t("shell.location");
+  return buildTrail(props, props.label ?? t("shell.location")).node;
+}
+
+export type TrailParent = { label: string; href: string };
+
+/**
+ * The page's parent: the nearest ancestor of its trail that has a page of its own (a record's register, a connector's
+ * Connectors list). `undefined` on a top-level page, which has no trail. The shell's top row offers it as the way back
+ * when the user did not arrive from another area.
+ */
+export function trailParent(props: WayfindingBreadcrumbsProps): TrailParent | undefined {
+  return buildTrail(props, "").parent;
+}
+
+const NO_TRAIL: { node: ReactNode; parent?: TrailParent } = { node: null };
+
+function buildTrail(
+  { areaBreadcrumbs, screenBreadcrumbs, hasAreaTabs = false, title }: WayfindingBreadcrumbsProps,
+  label: string,
+): { node: ReactNode; parent?: TrailParent } {
   if (isValidElement<BreadcrumbsElementProps>(screenBreadcrumbs) && screenBreadcrumbs.type === Breadcrumbs) {
     const screenItems = flattenBreadcrumbChildren(screenBreadcrumbs.props.children);
     const firstItem = screenItems[0];
@@ -151,7 +164,7 @@ export function WayfindingBreadcrumbs({
     }
 
     if (prefixSegments.length + screenItems.length < 2) {
-      return null;
+      return NO_TRAIL;
     }
 
     const prefixItems = prefixSegments.map((segment, index) => (
@@ -166,29 +179,44 @@ export function WayfindingBreadcrumbs({
       ? combinedItems.slice(0, -1)
       : combinedItems;
     const ancestors = trimTitleRepeats(trail, title, extractPlainText, isNavigableItem);
-    if (!ancestors.some(isNavigableItem)) return null;
+    if (!ancestors.some(isNavigableItem)) return NO_TRAIL;
 
-    const normalizedItems = ancestors.map((item) => {
+    const normalizedItems = ancestors.map((item, index) => {
       if (!isValidElement<BreadcrumbItemElementProps>(item) || item.type !== BreadcrumbItem) {
         return item;
       }
       const { children } = item.props;
-      return cloneElement(item, { isCurrent: false }, isNavigableItem(item) ? children : unlinkedLabel(children));
+      if (isNavigableItem(item)) return cloneElement(item, { isCurrent: false }, children);
+      // An area's name (always one of the leading segments) leads to the area's first page.
+      const areaHref = prefixSegments[index]?.areaHref;
+      return areaHref
+        ? cloneElement(item, { isCurrent: false, href: areaHref }, children)
+        : cloneElement(item, { isCurrent: false }, unlinkedLabel(children));
     });
 
+    let parent: TrailParent | undefined;
+    for (const item of ancestors) {
+      if (isValidElement<BreadcrumbItemElementProps>(item) && typeof item.props.href === "string" && item.props.href) {
+        parent = { label: extractPlainText(item), href: item.props.href };
+      }
+    }
+
     const ownClass = screenBreadcrumbs.props.className;
-    return cloneElement(
-      screenBreadcrumbs,
-      {
-        ...(screenBreadcrumbs.props.label ? {} : { label }),
-        className: ownClass ? `${WAYFINDING_CLASS} ${ownClass}` : WAYFINDING_CLASS,
-      },
-      ...normalizedItems,
-    );
+    return {
+      node: cloneElement(
+        screenBreadcrumbs,
+        {
+          ...(screenBreadcrumbs.props.label ? {} : { label }),
+          className: ownClass ? `${WAYFINDING_CLASS} ${ownClass}` : WAYFINDING_CLASS,
+        },
+        ...normalizedItems,
+      ),
+      parent,
+    };
   }
 
   if (screenBreadcrumbs !== null && screenBreadcrumbs !== undefined && screenBreadcrumbs !== false) {
-    return <>{screenBreadcrumbs}</>;
+    return { node: <>{screenBreadcrumbs}</> };
   }
 
   const segments: BreadcrumbSegment[] = areaBreadcrumbs ? [...areaBreadcrumbs] : [];
@@ -197,8 +225,8 @@ export function WayfindingBreadcrumbs({
   // breadcrumbs appear only on pages below one (a record, a connector page, or a settings section
   // with a navigable ancestor).
   const hasNavigableAncestor = segments.slice(0, -1).some((segment) => Boolean(segment.href));
-  if (segments.length < 2 || !hasNavigableAncestor) return null;
-  if (hasAreaTabs && segments.length < 3) return null;
+  if (segments.length < 2 || !hasNavigableAncestor) return NO_TRAIL;
+  if (hasAreaTabs && segments.length < 3) return NO_TRAIL;
 
   // The last segment is the page itself, which the `<h1>` names.
   const ancestors = trimTitleRepeats(
@@ -208,13 +236,20 @@ export function WayfindingBreadcrumbs({
     (segment) => Boolean(segment.href),
   );
 
-  return (
-    <Breadcrumbs label={label} className={WAYFINDING_CLASS}>
-      {ancestors.map((segment, index) => (
-        <BreadcrumbItem key={`${index}-${segment.label}`} href={segment.href} isCurrent={false}>
-          {segment.href ? segment.label : unlinkedLabel(segment.label)}
-        </BreadcrumbItem>
-      ))}
-    </Breadcrumbs>
-  );
+  const parentSegment = [...ancestors].reverse().find((segment) => Boolean(segment.href));
+  return {
+    node: (
+      <Breadcrumbs label={label} className={WAYFINDING_CLASS}>
+        {ancestors.map((segment, index) => {
+          const href = segment.href ?? segment.areaHref;
+          return (
+            <BreadcrumbItem key={`${index}-${segment.label}`} href={href} isCurrent={false}>
+              {href ? segment.label : unlinkedLabel(segment.label)}
+            </BreadcrumbItem>
+          );
+        })}
+      </Breadcrumbs>
+    ),
+    parent: parentSegment?.href ? { label: parentSegment.label, href: parentSegment.href } : undefined,
+  };
 }

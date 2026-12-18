@@ -5,6 +5,12 @@ import type { PageType } from "./Page";
 export type BreadcrumbSegment = {
   label: string;
   href?: string;
+  /**
+   * Where an area's name leads when the area has no page of its own (its first page in the sidebar). The crumb is
+   * drawn as a link to it, but the area still counts as an ancestor without a page when the trail decides whether it
+   * has anything to show.
+   */
+  areaHref?: string;
 };
 
 export type ArrivalBackLinkData = {

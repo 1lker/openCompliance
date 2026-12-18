@@ -199,9 +199,9 @@ dialog.oc-command-menu {
 .oc-inset-back {
   display: flex;
   align-items: center;
-  flex: 0 1 auto;
+  position: relative;
+  flex: none;
   min-inline-size: 0;
-  max-inline-size: 45%;
   font-size: var(--text-body-size);
   line-height: 20px;
   white-space: nowrap;
@@ -211,18 +211,27 @@ dialog.oc-command-menu {
   display: none;
 }
 
-/* The link clips its own long label at its padding edge, which leaves its focus ring its room. */
 .oc-inset-back > .oc-arrival-back {
-  overflow: hidden;
-  padding: var(--spacing-1);
-  margin-inline-start: calc(-1 * var(--spacing-1));
+  min-inline-size: 0;
 }
 
-.oc-inset-back > .oc-arrival-back a,
-.oc-inset-back > .oc-arrival-back a span {
-  min-inline-size: 0;
+/* A long origin shortens with an ellipsis; the link itself is never clipped, so its focus ring keeps its room. */
+.oc-inset-back .oc-arrival-back-label {
+  max-inline-size: 16rem;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A phone keeps the chevron alone, so the trail has the row; the origin's name stays the link's accessible name. */
+@media (width < 40rem) {
+  .oc-inset-back .oc-arrival-back-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .oc-inset-back::after {
@@ -230,7 +239,7 @@ dialog.oc-command-menu {
   flex: none;
   inline-size: 1px;
   block-size: 16px;
-  margin-inline-start: var(--spacing-1);
+  margin-inline-start: var(--spacing-2);
   background-color: var(--color-border);
 }
 
@@ -254,6 +263,26 @@ dialog.oc-command-menu {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--color-text-primary);
+}
+
+/* A step that links: same ink, never underlined, primary on hover, the shared focus ring on keyboard focus. */
+a.oc-inset-crumb-root,
+a.oc-inset-crumb {
+  border-radius: var(--radius-element);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+a.oc-inset-crumb-root:hover,
+a.oc-inset-crumb:hover {
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+a.oc-inset-crumb-root:focus-visible,
+a.oc-inset-crumb:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 2px;
 }
 
 /* One "›" between every step of the row, the section's name and the page's trail alike. */

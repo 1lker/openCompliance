@@ -239,6 +239,14 @@ export function WorkspaceShellFrame({
     : inbox?.isSelected || selectedGroup?.id === "primary" || publicLinks?.some((item) => item.isSelected)
       ? t("nav.overview")
       : selectedGroup?.title;
+  // Every step of the row is a way there: the workspace's name leads to the start page, the section's to its first page.
+  const primaryItems = navGroups.find((group) => group.id === "primary")?.items;
+  const homeHref = (primaryItems?.find((item) => item.key === "overview") ?? primaryItems?.[0] ?? publicLinks?.[0])?.href;
+  const crumbHref = pinnedFooterNav?.isSelected
+    ? pinnedFooterNav.href
+    : inbox?.isSelected || selectedGroup?.id === "primary" || publicLinks?.some((item) => item.isSelected)
+      ? homeHref
+      : selectedGroup?.items[0]?.href;
 
   const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
@@ -309,12 +317,16 @@ export function WorkspaceShellFrame({
           <span className="oc-inset-sep" aria-hidden="true" />
           {/* The way back to where the user came from (`TopBarBack`), before the workspace's name. */}
           <div ref={setBackSlot} className="oc-inset-back" />
-          <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs">
-            <span className="oc-inset-crumb-root">{workspaceName}</span>
+          <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs" data-oc-nav="top">
+            {homeHref
+              ? <a href={homeHref} className="oc-inset-crumb-root">{workspaceName}</a>
+              : <span className="oc-inset-crumb-root">{workspaceName}</span>}
             {crumb && (
               <>
                 <span className="oc-inset-crumb-sep" aria-hidden="true" />
-                <span className="oc-inset-crumb">{crumb}</span>
+                {crumbHref
+                  ? <a href={crumbHref} className="oc-inset-crumb">{crumb}</a>
+                  : <span className="oc-inset-crumb">{crumb}</span>}
               </>
             )}
           </nav>

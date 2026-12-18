@@ -35,7 +35,9 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   workspace's name (`TopBarBack`), never above the title in the shell. Secondary ink,
   never underlined, primary on hover.
 - Ancestors only: the trail ends at the parent and never repeats the `h1`. No `separator` prop (lint). No Back buttons
-  on pages; `Back` exists only between steps of a stepped drawer or setup page.
+  on pages; `Back` exists only between steps of a stepped drawer or setup page. The one way back is the top row's:
+  `Page` draws a lone `‹` to the trail's parent when the user did not arrive from another area. Every step of the row
+  links (workspace name to the start page, an area's name to its first page through `areaHref`).
 
 ## Tabs: one style
 
