@@ -638,12 +638,12 @@
 /*
  * Regions (design-system page-frame, 16 Dec 2026).
  * - A top-level region's title is the one section-title step: 15 / 20 semibold in primary ink, the title a record
- *   page's section card carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
+ *   page's section carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
  * - Flat pages (register, overview, settings, form): regions sit straight on the page, 32 px apart (the stack's
  *   `--spacing-6` gap and the `--spacing-2` that `ui.css` puts before every region after the first).
- * - A connection page is a connector's record: each top-level region is a card with a tinted title bar, `--spacing-4`
- *   apart, the same section card a record page draws (`record-page.css`; this block mirrors its values). A card takes
- *   no `--spacing-2` before it: inside its border that space would be a white band above the title bar.
+ * - A connection page is a connector's record: each top-level region is a section on a muted band, `--spacing-4`
+ *   apart, the same section a record page draws (`record-page.css`). It takes no `--spacing-2` before it: the gap
+ *   between sections already sets it apart.
  */
 .oc-region-title h2 {
   font-size: calc(var(--text-body-size) + 1px);
@@ -759,11 +759,11 @@
  * list (owner's review, 16 Dec 2026). Two variables set its place, and a `RegisterTable` reads the same two:
  * - On the page (the default) the fill is the row: it runs from content edge to content edge, level with the tab line,
  *   the search field and the hairlines, and the row's text sits `--oc-row-inset` (`--spacing-3`) inside it.
- * - Inside a card (a record's section card, a Home card), whose padding gives it room, the text stays on the card's content line
+ * - Inside a card or a section (a record's section, a Home card), whose padding gives it room, the text stays on its content line
  *   and the fill reaches `--oc-row-reach` (`--spacing-3`) past it, short of the card's edge.
  * A list none of whose rows can show a fill keeps its text on the content line.
  */
-/* The cards: a record page's and a reading pane's section cards and Properties, and Home's cards. */
+/* The cards and sections: a record page's and a reading pane's sections (12 px inset, `record-page.css`) and Properties, and Home's cards. */
 :is(.oc-detail-page .oc-page-regions, .oc-page-type-connection .oc-page-regions, .oc-detail-pane) .oc-region:not([data-title-hidden="true"]),
 .oc-detail-pane > :is(section, .astryx-collapsible),
 .oc-record-properties,
