@@ -5780,6 +5780,8 @@
       "membersWhoSignInThroughSSOThenCount": "Mitglieder, die sich über SSO anmelden, gelten dann als Nutzer der Zwei-Faktor-Authentifizierung.",
       "mostOwnersAndAdmins": "Höchstzahl der Inhaber und Administratoren",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance liest nur die Mitgliederliste und schreibt keine Daten in Slack.",
+      "noSSOInThisWorkspace": "Wir nutzen in diesem Slack-Workspace kein SSO",
+      "noSSOThenTwoFactorOffFails": "Ein Mitglied mit deaktivierter Zwei-Faktor-Authentifizierung besteht die Zwei-Faktor-Tests dann nicht. Ohne diese Angabe kann Slack nicht zeigen, ob es sich über SSO anmeldet, und die Tests bleiben unentschieden.",
       "ourIdentityProviderEnforcesMFA": "Unser Identitätsanbieter erzwingt MFA",
       "ownersAndAdminsUseTwoFactorAuthentication": "Inhaber und Administratoren nutzen Zwei-Faktor-Authentifizierung",
       "ownersAndAdminsWithinTheLimit": "Anzahl der Inhaber und Administratoren im zulässigen Bereich",

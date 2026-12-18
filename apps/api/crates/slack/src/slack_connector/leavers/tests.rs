@@ -113,6 +113,7 @@ fn reading<'a>(
         admins_and_owners: None,
         granted_scopes: granted,
         sso_enforces_mfa: false,
+        sso_not_used: false,
         started_at: at("2026-12-06T10:00:00Z"),
         finished_at: finished(),
     }

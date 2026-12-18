@@ -114,11 +114,13 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const [limit, setLimit] = useState("");
   const [enterprise, setEnterprise] = useState(false);
   const [ssoEnforcesMfa, setSsoEnforcesMfa] = useState(false);
+  const [ssoNotUsed, setSsoNotUsed] = useState(false);
   const opened = {
     interval: String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS),
     limit: connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins),
     enterprise: enterpriseOffered && (mode === "reconnect" || (connection?.enterpriseInstall ?? false)),
     ssoEnforcesMfa: connection?.ssoEnforcesMfa ?? false,
+    ssoNotUsed: connection?.ssoNotUsed ?? false,
   };
   useEffect(() => {
     if (!isOpen) return;
@@ -126,8 +128,11 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     setLimit(opened.limit);
     setEnterprise(opened.enterprise);
     setSsoEnforcesMfa(opened.ssoEnforcesMfa);
+    setSsoNotUsed(opened.ssoNotUsed);
   }, [isOpen, mode, connection, enterpriseOffered]);
   const enterprisePath = installing ? enterprise : (connection?.enterpriseInstall ?? false);
+  // Slack shows SSO sign-in on the Enterprise plan only, so the confirmation is for the others.
+  const noSsoOffered = !enterprisePath && connection?.plan !== "enterprise";
   const hours = Number(interval.trim());
   const intervalValid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
   const limitValid = limit.trim() === "" || /^[0-9]+$/.test(limit.trim());
@@ -140,7 +145,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
       isSubmitting={busy}
       submitLabel={installing ? t("providers.slack.continueToSlack") : t("providers.slack.saveSchedule")}
       isDirty={interval !== opened.interval || limit !== opened.limit || enterprise !== opened.enterprise
-        || ssoEnforcesMfa !== opened.ssoEnforcesMfa}
+        || ssoEnforcesMfa !== opened.ssoEnforcesMfa || ssoNotUsed !== opened.ssoNotUsed}
       disabledReason={reason}
       error={error || undefined}
       onSubmit={() => {
@@ -150,6 +155,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
           maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()),
           enterpriseInstall: installing ? enterpriseOffered && enterprise : undefined,
           ssoEnforcesMfa: enterprisePath && ssoEnforcesMfa,
+          ssoNotUsed: noSsoOffered && ssoNotUsed,
         });
       }}
     >
@@ -185,6 +191,15 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
           description={t("providers.slack.membersWhoSignInThroughSSOThenCount")}
           value={ssoEnforcesMfa}
           onChange={setSsoEnforcesMfa}
+          isDisabled={busy}
+        />
+      )}
+      {noSsoOffered && (
+        <CheckboxInput
+          label={t("providers.slack.noSSOInThisWorkspace")}
+          description={t("providers.slack.noSSOThenTwoFactorOffFails")}
+          value={ssoNotUsed}
+          onChange={setSsoNotUsed}
           isDisabled={busy}
         />
       )}
@@ -518,7 +533,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
           <Region
             isDescriptionShown
             title={t("providers.common.tests")}
-            description={!connected.enterpriseInstall
+            description={!connected.enterpriseInstall && !(connected.ssoNotUsed && connected.plan !== "enterprise")
               ? t("providers.slack.slackShowsSSOSignInOnlyToAn")
               : undefined}
           >
