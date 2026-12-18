@@ -272,7 +272,9 @@ pub(super) async fn load(state: &AppState) -> Result<Option<Config>, sqlx::Error
         tracing::warn!("Task sync disabled: more than one workspace saved a configuration");
         return Ok(None);
     }
-    let Some(secret) = encryption_secret() else {
+    // A secret file that cannot be read right now is a failed read: the caller keeps the last
+    // configuration. Only a server without an encryption secret turns the integration off.
+    let Some(secret) = server_secret::configure().map_err(sqlx::Error::Io)? else {
         tracing::warn!("Task sync disabled: no encryption secret opens the saved configuration");
         return Ok(None);
     };
@@ -335,7 +337,8 @@ async fn link_views(
     let kinds: Vec<&str> = links.iter().map(|l| l.kind.as_str()).collect();
     let ids: Vec<i64> = links.iter().map(|l| l.id).collect();
     let remotes: Vec<&str> = links.iter().map(|l| l.remote.as_str()).collect();
-    let rows: Vec<(String, i64, String, Option<String>, Option<bool>)> = sqlx::query_as(
+    type Found = (String, i64, String, Option<String>, Option<bool>);
+    let rows: Vec<Found> = sqlx::query_as(
         "SELECT l.kind, l.id, l.remote,
                 CASE WHEN l.kind = 'task'
                      THEN (SELECT title FROM ad_hoc_tasks WHERE workspace_id = $1 AND id = l.id)
@@ -497,7 +500,7 @@ fn line(value: Option<String>, max: usize) -> Result<Option<String>, AppError> {
     if value.is_empty() {
         return Ok(None);
     }
-    if value.chars().count() > max || value.chars().any(char::is_control) {
+    if value.len() > max || value.chars().any(char::is_control) {
         return Err(errors::invalid());
     }
     Ok(Some(value.to_owned()))
@@ -588,8 +591,14 @@ pub(crate) async fn save(
     let token = line(input.token, MAX_SECRET)?.filter(|_| tracker);
     let signing = line(input.secret, MAX_SECRET)?;
 
-    let current: Option<(Option<Vec<u8>>, Vec<u8>)> = sqlx::query_as(
-        "SELECT sealed_token, sealed_secret FROM task_sync_settings
+    type Saved = (
+        Option<Vec<u8>>,
+        Vec<u8>,
+        sqlx::types::Json<HashMap<String, String>>,
+        sqlx::types::Json<Vec<Link>>,
+    );
+    let current: Option<Saved> = sqlx::query_as(
+        "SELECT sealed_token, sealed_secret, users, links FROM task_sync_settings
           WHERE workspace_id = $1 AND provider = $2 FOR UPDATE",
     )
     .bind(&workspace)
@@ -597,7 +606,10 @@ pub(crate) async fn save(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (kept_token, kept_secret) = current.map_or((None, None), |(t, s)| (t, Some(s)));
+    let (kept_token, kept_secret, saved_users, saved_links) = current
+        .map_or((None, None, HashMap::new(), Vec::new()), |(t, s, u, l)| {
+            (t, Some(s), u.0, l.0)
+        });
     // A secret that is not sent again stays as saved; a first save needs each one.
     if (signing.is_none() && kept_secret.is_none())
         || (tracker && token.is_none() && kept_token.is_none())
@@ -639,7 +651,13 @@ pub(crate) async fn save(
         return Err(errors::invalid());
     }
 
-    let members: Vec<&str> = users.values().map(String::as_str).collect();
+    // Only what this save adds is checked against the workspace: a person who has since left or
+    // a record that is gone must not block every later save, and can still be removed here.
+    let members: Vec<&str> = users
+        .iter()
+        .filter(|(remote, member)| saved_users.get(*remote) != Some(*member))
+        .map(|(_, member)| member.as_str())
+        .collect();
     let known: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM workspace_members WHERE workspace_id = $1 AND member_id = ANY($2)",
     )
@@ -651,7 +669,16 @@ pub(crate) async fn save(
     if known != members.iter().collect::<HashSet<_>>().len() as i64 {
         return Err(errors::invalid());
     }
-    if link_views(&mut tx, &workspace, provider, &links)
+    let added: Vec<Link> = links
+        .iter()
+        .filter(|link| {
+            !saved_links.iter().any(|saved| {
+                saved.kind == link.kind && saved.id == link.id && saved.remote == link.remote
+            })
+        })
+        .cloned()
+        .collect();
+    if link_views(&mut tx, &workspace, provider, &added)
         .await?
         .iter()
         .any(|link| link.title.is_none())

@@ -144,9 +144,12 @@ fn install(config: Option<Config>, file: bool) {
 
 /// Reads what an administrator saved in the app again. A failed read keeps the last one.
 async fn refresh(state: &AppState) {
+    // One read and install at a time, so an older read can never replace a newer one.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     if from_file() {
         return;
     }
+    let _turn = TURN.lock().await;
     match settings::load(state).await {
         Ok(config) => install(config, false),
         Err(_) => tracing::warn!("Task sync configuration could not be read"),
