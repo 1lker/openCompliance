@@ -12,16 +12,21 @@ function modified(key: string, label: string) {
 
 // Register each binding once. Use the ShellCommand id for actions that also appear in Search.
 // Contextual handlers (e.g. record previews) stay with the component that owns their scope.
-export const shortcuts = {
+export const searchShortcuts = {
   search: modified("K", "shell.searchAndGoTo"),
   "shell:rail": modified("B", "shell.toggle"),
   "shell:shortcuts": { text: "?", label: "shell.keyboardShortcuts" },
   menuMove: { text: "↑ ↓", label: "shell.moveInSearch" },
   menuSelect: { text: "Enter", label: "shell.selectInSearch" },
+};
+
+export const previewShortcuts = {
   next: { text: "J", label: "shell.nextPreview" },
   previous: { text: "K", label: "shell.previousPreview" },
   close: { text: "Esc", label: "shell.closeSearchOrPreview" },
 };
+
+export const shortcuts = { ...searchShortcuts, ...previewShortcuts };
 
 export function commandShortcut(id: string) {
   return Object.hasOwn(shortcuts, id) ? shortcuts[id as keyof typeof shortcuts].text : undefined;
