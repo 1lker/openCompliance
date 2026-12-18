@@ -26,7 +26,7 @@ export function GuideLinks({ guide: target, label, isFlush = false }: { guide: G
   const { t } = useTranslation("shell-home");
   return (
     <Actions isFlush={isFlush}>
-      <ActionLink isFlush={isFlush} href={target.site} label={label} isExternal />
+      <ActionLink href={target.site} label={label} isExternal />
       <ActionLink href={target.source} label={t("states.guideOnGitHub")} isExternal />
     </Actions>
   );
