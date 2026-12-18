@@ -116,6 +116,11 @@ fn rule_29_app_platform_secrets_encrypted() {
         ["app/app-1", "app/app-2"]
     );
     assert_replayable(&both);
+    fail_inputs.apps_error = Some(SourceError::PaginationGap);
+    let partial = eval(APP_PLATFORM_SECRETS_ENCRYPTED, &fail_inputs);
+    assert_eq!(partial.outcome(), Outcome::Failed);
+    assert!(partial.failing_resources().is_empty());
+    fail_inputs.apps_error = None;
     fail_inputs.apps[1].id.clear();
     assert!(
         eval(APP_PLATFORM_SECRETS_ENCRYPTED, &fail_inputs)

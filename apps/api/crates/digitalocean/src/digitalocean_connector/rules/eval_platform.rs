@@ -376,7 +376,8 @@ pub(super) fn database_supported_version(
         let non_compliant = past_or_near_eol || unsupported_by_options || !has_maint;
         if non_compliant {
             failures.record("database", &db.id, &db.name);
-        } else if version_unconfirmed {
+        }
+        if version_unconfirmed {
             undetermined = true;
         }
         let detail = if is_v1 {
