@@ -50,6 +50,13 @@ fn spread(rule_id: &str) -> u64 {
 /// The example's verdict on a rule's latest run: most pass, a few fail, a few could not read
 /// everything. An earlier run of some passing rules failed, so their history shows a fix.
 fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
+    // The resource API never exposes the storage representation of Secrets.
+    if rule_id == "kubernetes.secrets-encryption" {
+        return (
+            Outcome::InsufficientEvidence,
+            Coverage::complete().and(false, CoverageReason::SourceUnavailable),
+        );
+    }
     let spread = spread(rule_id);
     let latest = run == RUNS - 1;
     if spread.is_multiple_of(11) {
