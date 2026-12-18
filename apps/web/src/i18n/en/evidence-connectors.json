@@ -1104,6 +1104,7 @@
     "fixedDueDate": "Due date was fixed when the {{item}} was recorded.",
     "utcTodayOrLaterFixedOnceThe": "UTC, today or later. Fixed once the task is recorded.",
     "changeOwner": "Change owner",
+    "severityLabel": "Severity",
     "severity": {
       "critical": "Critical",
       "high": "High",
