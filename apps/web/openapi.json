@@ -77672,6 +77672,58 @@
         "x-required-capability": "public"
       }
     },
+    "/api/session/activity": {
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "The browser reports that its reader is there. A session ends after the workspace's time\nwithout such a report, so a tab left open does not keep it alive by its own background reads.",
+        "operationId": "recordSessionActivity",
+        "responses": {
+          "200": {
+            "description": "The session was extended; when it ends now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionLifetime"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The session could not be extended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/setup": {
       "get": {
         "tags": [
@@ -94807,6 +94859,126 @@
           },
           "409": {
             "description": "Request ID reused"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/session-settings": {
+      "get": {
+        "tags": [
+          "session_settings"
+        ],
+        "operationId": "readSessionSettings",
+        "responses": {
+          "200": {
+            "description": "How long a session of the workspace lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The settings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "session_settings"
+        ],
+        "operationId": "changeSessionSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved settings; open sessions follow them at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A limit is out of range, or the idle limit is longer than the longest session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -187010,6 +187182,46 @@
           "request",
           "rule"
         ]
+      },
+      "SessionLifetime": {
+        "type": "object",
+        "description": "When the browser's session ends.",
+        "required": [
+          "expiresAt",
+          "signInAgainAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The session ends then unless the browser reports its reader again before."
+          },
+          "signInAgainAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The session ends then however much it is used: the reader signs in again."
+          }
+        }
+      },
+      "SessionSettings": {
+        "type": "object",
+        "required": [
+          "idleMinutes",
+          "maxMinutes"
+        ],
+        "properties": {
+          "idleMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A session ends after this many minutes without use (15 to 43,200)."
+          },
+          "maxMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A session ends this many minutes after sign-in at the latest (60 to 43,200, and no\nshorter than the idle limit)."
+          }
+        },
+        "additionalProperties": false
       },
       "SetActivation": {
         "allOf": [
