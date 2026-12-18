@@ -120,6 +120,66 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
     // Portable export & verify_judged succeed for every rule and leak zero secrets.
     verify_all_portable(&results);
 
+    // A two-project failure must not let an exception for one hide the other.
+    let mut inputs = stored.inputs;
+    for project in &mut inputs.projects {
+        project.git_fork_protection = Some(false);
+        project.sso_protection_type = None;
+    }
+    for read in &mut inputs.firewalls {
+        read.config.as_mut().unwrap().firewall_enabled = Some(false);
+    }
+    let member = inputs
+        .members
+        .iter_mut()
+        .find(|m| m.uid == "usr_dev")
+        .unwrap();
+    member.email = Some("cleo@northwind.example".to_owned());
+    inputs.certs[0].expires_at = inputs.observed_at;
+    inputs.drains[0].status = Some("disabled".to_owned());
+    let evaluate = |inputs: &rules::Inputs| {
+        rules::evaluate_all(WORKSPACE, inputs, &collected.settings, collected.started_at)
+    };
+    let failed = evaluate(&inputs);
+    verify_all_portable(&failed);
+    let ids = |rule: &str| {
+        result_for(&failed, rule)
+            .failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>()
+    };
+    for rule in [
+        rules::WAF_ENABLED,
+        rules::PREVIEW_DEPLOYMENT_PROTECTION,
+        rules::GIT_FORK_PROTECTION,
+    ] {
+        assert_eq!(ids(rule.id), ["project/prj_api", "project/prj_web"]);
+    }
+    assert_eq!(ids(rules::LEAVERS_REMOVED.id), ["member/usr_dev"]);
+    assert_eq!(
+        ids(rules::TLS_CERTIFICATES_VALID.id),
+        ["certificate/cert_wild"]
+    );
+    assert_eq!(ids(rules::AUDIT_LOG_DRAIN.id), ["drain/drn_audit_1"]);
+
+    let remaining = &inputs.projects[1].id;
+    inputs
+        .firewalls
+        .retain(|read| &read.project_id == remaining);
+    inputs.projects[0].git_fork_protection = None;
+    inputs.projects[0].id = "invalid/id".to_owned();
+    let partial = evaluate(&inputs);
+    for rule in [
+        rules::WAF_ENABLED,
+        rules::GIT_FORK_PROTECTION,
+        rules::PREVIEW_DEPLOYMENT_PROTECTION,
+    ] {
+        let check = result_for(&partial, rule.id);
+        assert_eq!(check.outcome(), Outcome::Failed.contract());
+        assert!(check.failing_resources().is_empty());
+    }
+
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     assert!(!receipt_json.contains(TOKEN));
     assert!(!receipt_json.contains(TRAP_SECRET));
@@ -179,6 +239,18 @@ async fn env_secret_checks_flag_readable_or_shared_prod_secrets_and_degrade_on_4
         Outcome::Failed.contract()
     );
     verify_all_portable(&results);
+
+    for (rule, expected) in [
+        (ENV_NO_READABLE_SECRETS, "project-env/prj_web/env_plain"),
+        (
+            PRODUCTION_SECRETS_SEPARATED,
+            "project-env/prj_web/env_shared",
+        ),
+    ] {
+        let resources = result_for(&results, rule.id).failing_resources();
+        assert_eq!(resources.len(), 1);
+        assert_eq!(resources[0].id, expected);
+    }
 
     // Viewer RBAC 403 on project/shared env vars -> InsufficientEvidence naming both permissions.
     for project_id in [PROJECT_WEB, PROJECT_API] {

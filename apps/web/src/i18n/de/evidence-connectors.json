@@ -590,7 +590,6 @@
     "apiClientSecret": "API-Clientgeheimnis",
     "administratorAPIKey": "API-Schlüssel des Administrators",
     "reportingAPIKey": "API-Schlüssel für Berichte",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth-Clientgeheimnis (optional), OAuth-Zugriffstoken (optional)",
     "serviceAccountSecret": "Dienstkontogeheimnis",
     "personalAccessToken": "Persönliches Zugriffstoken",
     "readOnlyAPIKeyOptionalOAuthClient": "API-Schlüssel mit reinem Lesezugriff (optional), OAuth-Clientgeheimnis (optional)",
@@ -809,6 +808,11 @@
     "thisServerDoesNotConnectRealAccounts": "Dieser Server stellt keine Verbindung zu echten Konten her.",
     "aValueIsEmptyTooLongOr": "Ein Wert ist leer, zu lang oder mehrzeilig.",
     "setOnTheServerSoItIs": "Auf dem Server festgelegt. Änderungen sind nur dort möglich.",
+    "savedValueRemovedWhenYouSave": "Wird beim Speichern entfernt.",
+    "removeTheSavedValue": "Gespeicherten Wert entfernen",
+    "keepTheSavedValue": "Gespeicherten Wert behalten",
+    "removeTheSavedValueOf": "Gespeicherten Wert von {{name}} entfernen",
+    "keepTheSavedValueOf": "Gespeicherten Wert von {{name}} behalten",
     "savedLeaveEmptyToKeepItOr": "Gespeichert. Lassen Sie das Feld leer, um den Wert beizubehalten, oder geben Sie einen neuen ein.",
     "settingsSavedTheServerIsConnectingIt": "Einstellungen für {{name}} gespeichert. Der Server stellt die Verbindung her.",
     "settingsCouldNotBeSaved": "Einstellungen für {{name}} konnten nicht gespeichert werden.",
@@ -1464,15 +1468,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-Client-ID",
-        "hint": "Aus Settings > API > OAuth Applications in Linear, mit einem Client-Secret; oder unten ein Token"
+        "hint": "Nur für eine Linear-OAuth-App, mit ihrem Client-Secret; leer lassen, wenn Sie einen API-Schlüssel verwenden"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis",
         "hint": "Einer Linear-OAuth-App mit aktivierten Client credentials und nur dem Bereich read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth-Zugriffstoken",
-        "hint": "Mit dem Berechtigungsumfang read"
+        "label": "API-Schlüssel",
+        "hint": "Aus Settings > Account > Security & Access in Linear, nur mit Read erstellt; oder ein OAuth-Zugriffstoken mit dem Scope read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Mandanten-ID",
@@ -4872,6 +4876,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Vom OAuth-Token-Endpunkt oder GraphQL-Endpunkt von Linear wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung und starten Sie den Lauf erneut.",
       "nothingWasReadFromLinearTheTokenMay": "Aus Linear wurden keine Daten gelesen. Das Token ist möglicherweise abgelaufen, wurde widerrufen oder gehört zu einem anderen Arbeitsbereich in Linear. Bitten Sie den Serveradministrator, es zu aktualisieren, und starten Sie den Lauf erneut.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Vom GraphQL-Endpunkt von Linear wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung und starten Sie den Lauf erneut.",
+      "apiKeyOrOAuthAccessToken": "API-Schlüssel oder OAuth-Zugriffstoken",
       "oauth20ClientCredentials": "OAuth 2.0-Client-Anmeldedaten",
       "planSupport": "Unterstützte Tarife",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "GraphQL-Lesezugriff auf die Identität des Arbeitsbereichs, zugängliche Teams, aktive und archivierte Vorgänge in konfigurierten Teams, Workflow-Statuswechsel und angehängte Pull Requests.",
