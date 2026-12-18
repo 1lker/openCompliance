@@ -1941,3 +1941,10 @@ button.oc-list-row-trigger {
   align-items: center;
   gap: var(--spacing-1);
 }
+
+.oc-rows > li[tabindex="-1"]:focus-visible,
+.oc-register-table tbody > tr[tabindex="-1"]:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+  border-radius: var(--radius-element);
+}
