@@ -25,6 +25,7 @@ export const netlifyScreen = tokenChecksScreen<components["schemas"]["NetlifyCon
   tokenUnreadable: ["common.theAPITokenCouldNotBeRead", "netlify.nothingWasReadCheckThatOPENCOMPLIANCENETLIFY"],
   tokenRefused: ["netlify.netlifyRefusedTheAPIToken", "netlify.nothingWasReadTheTokenMayHaveExpired"],
   secretSetting: "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
+  isValid: (payload) => typeof payload.readOnlyWarning === "string",
   // Netlify has no read-only token: the server says so in its own words, and the page repeats them.
   advisory: (connection) => (connection.readOnlyWarning.trim().length > 0 ? {
     title: connectorText("providers.netlify.netlifyTokensAreNotReadOnly"),

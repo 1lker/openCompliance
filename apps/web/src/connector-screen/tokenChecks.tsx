@@ -1,5 +1,6 @@
 import { connectorText } from "../connectors/connectorText";
 import type { ConnectorProvider } from "../connectors/transport";
+import { isRecord } from "../shared/decoders";
 import { MachineText } from "../ui/layout";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -20,6 +21,23 @@ export type TokenChecksConnection = BaseConnection & {
     }[];
   }) | null;
 };
+
+function isGrant(value: unknown): boolean {
+  return isRecord(value) && typeof value.permission === "string" && typeof value.purpose === "string"
+    && (value.granted === null || typeof value.granted === "boolean");
+}
+
+function isCheck(value: unknown): boolean {
+  return isRecord(value) && typeof value.ruleId === "string" && typeof value.checkId === "string"
+    && typeof value.outcome === "string" && typeof value.coverage === "string" && Array.isArray(value.coverageReasons);
+}
+
+function isValid(payload: Record<string, unknown>): boolean {
+  const run = payload.latestRun;
+  return (payload.target === null || typeof payload.target === "string")
+    && Array.isArray(payload.permissions) && payload.permissions.every(isGrant)
+    && (run === null || (isRecord(run) && Array.isArray(run.checks) && run.checks.every(isCheck)));
+}
 
 /**
  * The definition of a token-and-checks connector. Every text is a key of the `evidence-connectors` namespace under
@@ -43,6 +61,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
   secretSetting: string;
   advisory?: (connection: C) => RunFailureText | null;
   testsMeta?: (count: number) => string;
+  isValid?: (payload: Record<string, unknown>) => boolean;
 }): ConnectorScreenDefinition<C> {
   const text = (key: string) => connectorText(`providers.${key}`);
   const pair = ([title, description]: readonly [string, string]): RunFailureText => ({
@@ -82,6 +101,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
     revoked: options.revoked && pair(options.revoked),
     advisory: options.advisory,
     testsMeta: options.testsMeta,
+    isValid: (payload) => isValid(payload) && (options.isValid?.(payload) ?? true),
     secretSetting: options.secretSetting,
     parameterNames: {},
     unsetParameterAdvice: "",

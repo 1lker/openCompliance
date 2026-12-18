@@ -122,6 +122,10 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     );
   }
 
+  if (!diagnostic && connection.health === "revoked" && definition.revoked) {
+    return <Banner status="error" role="alert" title={definition.revoked.title} description={definition.revoked.description} />;
+  }
+
   const refused = definition.access.grants(connection).filter((item) => item.granted === false).map((item) => grantLabel(item.permission));
   if (refused.length > 0) {
     return (
@@ -143,10 +147,6 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
         description={diagnostic}
       />
     );
-  }
-
-  if (connection.health === "revoked" && definition.revoked) {
-    return <Banner status="error" role="alert" title={definition.revoked.title} description={definition.revoked.description} />;
   }
 
   if (run) {

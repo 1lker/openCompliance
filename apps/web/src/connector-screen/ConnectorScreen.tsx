@@ -345,7 +345,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   // Read again while a run holds the lease, so its result appears when it ends.
   const query = useQuery(queryOptions({
     queryKey: keys.connection,
-    queryFn: ({ signal }) => loadConnection<C>(access, path, label, signal),
+    queryFn: ({ signal }) => loadConnection<C>(access, path, label, signal, definition.isValid),
     refetchInterval: (current) => (current.state.data?.running ? REVALIDATE_INTERVAL_MS : false),
   }));
   const connection = query.data;
