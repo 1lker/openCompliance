@@ -87,9 +87,9 @@
     "connect": "「Datadogに接続」を選びます。サイトは Datadog のアドレスのドメインです（datadoghq.com、datadoghq.eu、us5.datadoghq.com など）。2 つのキーを貼り付けて保存します。"
   },
   "linear": {
-    "create": "Linear で Settings > API > OAuth Applications > New OAuth application を開きます。名前を Open Compliance にし、Client credentials をオンにします。",
-    "scope": "read スコープだけと、読み取る必要のあるプライベートチームへのアクセスを与えます。Client ID と Client secret をコピーします。個人用 API キー（lin_api_…）は拒否されます。",
-    "connect": "「Linearに接続」を選びます。組織は Linear のアドレスの linear.app/ の後ろの部分です。クライアント ID とシークレットを入力して保存します。"
+    "create": "Linear で Settings > Account > Security & Access を開き、Personal API keys の New API key を選びます。名前を Open Compliance にします。作成できない場合は、Linear の管理者が Settings > Administration > API > Member API keys で許可します。",
+    "scope": "フルアクセスではなく Read 権限だけを与え、必要ならテストが読み取るチームに限定します。キーを作成してコピーします。キーはあなたとして読み取るため、Linear アカウントが削除されると使えなくなります。",
+    "connect": "「Linearに接続」を選びます。組織は Linear のアドレスの linear.app/ の後ろの部分です。キーを APIキー に貼り付け、OAuth の欄は空のままにして保存します。"
   },
   "confluence": {
     "site": "サイト：Confluence のアドレスの最初の部分です。https://example.atlassian.net なら example。",

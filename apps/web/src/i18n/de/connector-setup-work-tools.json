@@ -87,9 +87,9 @@
     "connect": "Wählen Sie „Datadog verbinden“. Site ist die Domain in Ihrer Datadog-Adresse, etwa datadoghq.com, datadoghq.eu oder us5.datadoghq.com. Beide Schlüssel einfügen und speichern."
   },
   "linear": {
-    "create": "Öffnen Sie in Linear Settings > API > OAuth Applications > New OAuth application. Nennen Sie sie Open Compliance und aktivieren Sie Client credentials.",
-    "scope": "Geben Sie ihr nur den Scope read und Zugriff auf jedes private Team, das sie lesen muss. Kopieren Sie Client ID und Client secret. Persönliche API-Schlüssel (lin_api_…) werden abgelehnt.",
-    "connect": "Wählen Sie „Linear verbinden“. Die Organisation ist der Teil nach linear.app/ in Ihrer Linear-Adresse. Füllen Sie Client-ID und Secret aus und speichern Sie."
+    "create": "Öffnen Sie in Linear Settings > Account > Security & Access und wählen Sie unter Personal API keys New API key. Nennen Sie ihn Open Compliance. Können Sie keinen erstellen, erlaubt es ein Linear-Admin unter Settings > Administration > API > Member API keys.",
+    "scope": "Geben Sie ihm nur die Berechtigung Read, keinen Vollzugriff, und beschränken Sie ihn bei Bedarf auf die Teams, deren Issues die Tests lesen. Erstellen Sie den Schlüssel und kopieren Sie ihn. Er liest in Ihrem Namen und funktioniert nicht mehr, wenn Ihr Linear-Konto entfernt wird.",
+    "connect": "Wählen Sie „Linear verbinden“. Die Organisation ist der Teil nach linear.app/ in Ihrer Linear-Adresse. Fügen Sie den Schlüssel bei API-Schlüssel ein, lassen Sie die OAuth-Felder leer und speichern Sie."
   },
   "confluence": {
     "site": "Site: der erste Teil Ihrer Confluence-Adresse, example für https://example.atlassian.net.",

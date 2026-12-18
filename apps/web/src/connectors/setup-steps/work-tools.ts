@@ -76,7 +76,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("jira.connect") },
   ],
   linear: () => [
-    { text: text("linear.create"), link: { href: "https://linear.app/settings/api", label: text("links.linearApi") } },
+    { text: text("linear.create"), link: { href: "https://linear.app/settings/account/security", label: text("links.linearApi") } },
     { text: text("linear.scope") },
     { text: text("linear.connect") },
   ],

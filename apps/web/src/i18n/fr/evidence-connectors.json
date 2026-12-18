@@ -601,7 +601,6 @@
     "apiClientSecret": "Secret du client d’API",
     "administratorAPIKey": "Clé d’API administrateur",
     "reportingAPIKey": "Clé d’API de rapports",
-    "oauthClientSecretOptionalOAuthAccessToken": "Secret client OAuth (facultatif), jeton d’accès OAuth (facultatif)",
     "serviceAccountSecret": "Secret du compte de service",
     "personalAccessToken": "Jeton d’accès personnel",
     "readOnlyAPIKeyOptionalOAuthClient": "Clé d’API en lecture seule (facultative), secret client OAuth (facultatif)",
@@ -1499,15 +1498,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
-        "hint": "Depuis Settings > API > OAuth Applications dans Linear, avec un secret client ; ou un jeton ci-dessous"
+        "hint": "Seulement pour une application OAuth Linear, avec son secret client ; laissez vide si vous utilisez une clé d’API"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Secret client OAuth",
         "hint": "D’une application OAuth Linear avec Client credentials activé et la seule portée read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "Jeton d’accès OAuth",
-        "hint": "Avec l’autorisation read"
+        "label": "Clé d’API",
+        "hint": "Depuis Settings > Account > Security & Access dans Linear, créée avec Read seulement ; ou un jeton d’accès OAuth avec l’autorisation read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "ID du locataire",
@@ -4964,6 +4963,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Aucune donnée lue via les points de terminaison de jeton OAuth ou GraphQL de Linear. Vérifiez la connectivité réseau et relancez l’exécution.",
       "nothingWasReadFromLinearTheTokenMay": "Aucune donnée lue dans Linear. Le jeton a peut-être expiré ou été révoqué. Il peut aussi appartenir à un autre espace de travail Linear. Demandez à l’administrateur du serveur de le mettre à jour, puis relancez l’exécution.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Aucune donnée lue via le point de terminaison GraphQL de Linear. Vérifiez la connectivité réseau et relancez l’exécution.",
+      "apiKeyOrOAuthAccessToken": "Clé d’API ou jeton d’accès OAuth",
       "oauth20ClientCredentials": "Identifiants client OAuth 2.0",
       "planSupport": "Offres compatibles",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Accès GraphQL en lecture seule à l’identité de l’espace de travail, aux équipes accessibles, aux tickets actifs et archivés des équipes configurées, aux transitions d’état du flux et aux pull requests jointes.",

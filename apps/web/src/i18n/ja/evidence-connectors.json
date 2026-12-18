@@ -590,7 +590,6 @@
     "apiClientSecret": "APIクライアントシークレット",
     "administratorAPIKey": "管理者APIキー",
     "reportingAPIKey": "Reporting APIキー",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuthクライアントシークレット（任意）、OAuthアクセストークン（任意）",
     "serviceAccountSecret": "サービスアカウントのシークレット",
     "personalAccessToken": "個人アクセストークン",
     "readOnlyAPIKeyOptionalOAuthClient": "読み取り専用APIキー（任意）、OAuthクライアントシークレット（任意）",
@@ -1469,15 +1468,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "Linear の Settings > API > OAuth Applications から。クライアントシークレットと一緒に。または下にトークン"
+        "hint": "Linear の OAuth アプリを使う場合のみ。クライアントシークレットと一緒に。APIキーを使う場合は空のまま"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
         "hint": "Client credentials を有効にし、read スコープのみを持つ Linear OAuth アプリのもの"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuthアクセストークン",
-        "hint": "readスコープ付き"
+        "label": "APIキー",
+        "hint": "Linear の Settings > Account > Security & Access から、Read のみで作成。または read スコープの OAuth アクセストークン"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "テナントID",
@@ -4877,6 +4876,7 @@
       "nothingWasReadFromLinearSOAuthToken": "LinearのOAuthトークンまたはGraphQLエンドポイントから何も読み取れませんでした。ネットワーク接続を確認し、もう一度実行してください。",
       "nothingWasReadFromLinearTheTokenMay": "Linearから何も読み取れませんでした。トークンが期限切れになったか取り消されたか、別のLinearワークスペースのものかもしれません。サーバー管理者に更新を依頼し、もう一度実行してください。",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "LinearのGraphQLエンドポイントから何も読み取れませんでした。ネットワーク接続を確認し、もう一度実行してください。",
+      "apiKeyOrOAuthAccessToken": "APIキーまたはOAuthアクセストークン",
       "oauth20ClientCredentials": "OAuth 2.0クライアント認証情報",
       "planSupport": "対応プラン",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "ワークスペースの識別情報、アクセス可能なチーム、設定済みチームの有効な課題とアーカイブ済み課題、ワークフローの状態遷移、添付されたプルリクエストにGraphQLで読み取り専用アクセスします。",

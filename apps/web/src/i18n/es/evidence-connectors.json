@@ -601,7 +601,6 @@
     "apiClientSecret": "Secreto de cliente de API",
     "administratorAPIKey": "Clave de API de administrador",
     "reportingAPIKey": "Clave de API de informes",
-    "oauthClientSecretOptionalOAuthAccessToken": "Secreto de cliente OAuth (opcional), token de acceso OAuth (opcional)",
     "serviceAccountSecret": "Secreto de cuenta de servicio",
     "personalAccessToken": "Token de acceso personal",
     "readOnlyAPIKeyOptionalOAuthClient": "Clave de API de solo lectura (opcional), secreto de cliente OAuth (opcional)",
@@ -1499,15 +1498,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID de cliente OAuth",
-        "hint": "De Settings > API > OAuth Applications en Linear, con un secreto de cliente; o un token abajo"
+        "hint": "Solo para una aplicación OAuth de Linear, con su secreto de cliente; déjelo vacío si usa una clave de API"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente OAuth",
         "hint": "De una aplicación OAuth de Linear con Client credentials activado y solo el ámbito read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "Token de acceso OAuth",
-        "hint": "Con el permiso read"
+        "label": "Clave de API",
+        "hint": "De Settings > Account > Security & Access en Linear, creada solo con Read; o un token de acceso OAuth con el permiso read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "ID de inquilino",
@@ -4964,6 +4963,7 @@
       "nothingWasReadFromLinearSOAuthToken": "No se leyeron datos del punto de conexión de tokens de OAuth o de GraphQL de Linear. Revise la conectividad de red y repita la ejecución.",
       "nothingWasReadFromLinearTheTokenMay": "No se leyeron datos de Linear. Es posible que el token haya caducado, se haya revocado o pertenezca a otro espacio de trabajo de Linear. Pida al administrador del servidor que lo actualice y repita la ejecución.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "No se leyeron datos del punto de conexión de GraphQL de Linear. Revise la conectividad de red y repita la ejecución.",
+      "apiKeyOrOAuthAccessToken": "Clave de API o token de acceso OAuth",
       "oauth20ClientCredentials": "Credenciales de cliente de OAuth 2.0",
       "planSupport": "Planes compatibles",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Acceso de solo lectura mediante GraphQL a la identidad del espacio de trabajo, los equipos accesibles, las incidencias activas y archivadas de los equipos configurados, las transiciones de estado y las pull requests adjuntas.",

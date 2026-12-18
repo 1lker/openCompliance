@@ -1,6 +1,6 @@
 //! Setup check of the Linear connector: every required setting is present and valid, mutually
 //! exclusive authentication modes are enforced, and the configured OAuth token file (rejecting
-//! `lin_api_` Personal API Keys) or OAuth client secret file is a readable regular file on the
+//! `lin_api_` personal API keys) or OAuth client secret file is a readable regular file on the
 //! server.
 
 use std::{path::Path, sync::Arc};
@@ -112,8 +112,8 @@ pub(super) async fn probes(
     }
 }
 
-/// Checks that the OAuth token file is a readable regular file holding a valid read-only Linear
-/// OAuth token (rejecting `lin_api_` Personal API Keys), without printing or logging its contents.
+/// Checks that the token file is a readable regular file holding a usable Linear API key or OAuth
+/// access token, without printing or logging its contents.
 pub(crate) async fn token_status(path: &Path) -> Result<(), TokenParseError> {
     let Ok(buffer) = secret_file::read(path).await else {
         return Err(TokenParseError::Invalid);
@@ -143,17 +143,12 @@ async fn check(config: &Config) -> Probe {
     match config.credentials() {
         Credentials::TokenFile { file } => match token_status(file).await {
             Ok(()) => Probe::ok(id, "configured").with_hint(
-                "Reads the Linear read-only OAuth token from OPEN_COMPLIANCE_LINEAR_TOKEN_FILE.",
-            ),
-            Err(TokenParseError::PersonalApiKey) => Probe::failed(
-                id,
-                "personal_api_key_rejected",
-                "Linear Personal API Keys (lin_api_...) are not accepted: they use a different Authorization header format (without Bearer) and their scopes cannot be checked from the key string. Write a read-only Linear OAuth 2.0 read-scope Bearer token to OPEN_COMPLIANCE_LINEAR_TOKEN_FILE.",
+                "Reads the Linear read-only API key or OAuth token from OPEN_COMPLIANCE_LINEAR_TOKEN_FILE.",
             ),
             Err(TokenParseError::Invalid) => Probe::failed(
                 id,
                 "token_unreadable",
-                "The Linear OAuth token file cannot be read or holds no usable read-only token. Check OPEN_COMPLIANCE_LINEAR_TOKEN_FILE names a readable, non-empty regular file on the server.",
+                "The Linear token file cannot be read or holds no usable API key or OAuth token. Check OPEN_COMPLIANCE_LINEAR_TOKEN_FILE names a readable, non-empty regular file on the server.",
             ),
         },
         Credentials::OauthApp {

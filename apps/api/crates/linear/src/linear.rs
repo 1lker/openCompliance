@@ -329,8 +329,7 @@ pub enum RunTrigger {
 #[serde(rename_all = "snake_case")]
 #[schema(as = LinearRunFailure)]
 pub enum Failure {
-    /// The OAuth token file or client secret file could not be read, held no usable credential,
-    /// or held a `lin_api_` Personal API Key.
+    /// The token file or client secret file could not be read or held no usable credential.
     TokenUnreadable,
     /// Linear refused the OAuth token or `client_credentials` app credentials (HTTP 401 /
     /// `AUTHENTICATION_ERROR` / refused grant) or `organization.urlKey` did not match
