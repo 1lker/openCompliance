@@ -827,7 +827,6 @@
     "turnedOffItsTestsStopRunning": "O conector {{name}} foi desativado. Os testes não serão mais executados.",
     "connect": "Conectar {{name}}",
     "saveAndConnect": "Salvar e conectar",
-    "settingsCouldNotBeRead": "Não foi possível ler as configurações de {{name}}.",
     "turnOn": "Ativar {{name}}",
     "isTurnedOff": "O conector {{name}} está desativado",
     "itsTestsDoNotRunEvenIf": "Os testes não são executados mesmo com a configuração no servidor. Ative o conector para estabelecer a conexão.",

@@ -13,7 +13,7 @@ export type DetailPaneProps = {
 /**
  * The record a split view's reading pane shows (DESIGN.md 4.1, "Record page template"): the same parts as a record
  * page in one column. Its header comes first, its facts sit in a `PaneProperties` card, and each top-level `Region`
- * is a card with a tinted title bar. A screen composes it and sets no spacing of its own.
+ * is a section whose title sits on a muted band. A screen composes it and sets no spacing of its own.
  */
 export function DetailPane({ id, "aria-labelledby": labelledBy, children }: DetailPaneProps) {
   return (

@@ -15,6 +15,7 @@ type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
 export type ShellCommand = {
   id: string;
+  sequence?: string;
   label: string;
   /** The heading the command is listed under. Commands keep the order they are given in, group by group. */
   group: string;
@@ -126,7 +127,11 @@ function ShortcutGroup({ title, rows }: {
   );
 }
 
-export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+export function ShortcutsDialog({ isOpen, onClose, commands }: {
+  isOpen: boolean;
+  onClose: () => void;
+  commands: readonly ShellCommand[];
+}) {
   const { t } = useTranslation("shell-home");
   const { t: listLabel } = useTranslation("controls-frameworks");
   const shellRow = ({ label, text }: { label: string; text: string }) => ({ label: t(label), text });
@@ -138,6 +143,12 @@ export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose:
           label: listLabel(label),
           text: keys.map((key) => listKeyLabel(key, listLabel("listSpace"))).join(" / "),
         }))} />
+        <ShortcutGroup title={t("shell.goTo")} rows={[
+          shellRow(shortcuts.pageTab),
+          ...commands.flatMap(({ label, sequence }) => sequence
+            ? [{ label, text: sequence.replace(" ", ` ${t("shell.shortcutThen")} `) }]
+            : []),
+        ]} />
         <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
       </VStack>
     </InfoDialog>

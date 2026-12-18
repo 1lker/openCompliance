@@ -1332,7 +1332,10 @@ pub async fn snapshot(
                 url: format!(
                     "{STORAGE}/b/{name}/iam?optionsRequestedPolicyVersion={POLICY_VERSION}"
                 ),
-                scope: TokenScope::ReadOnly,
+                // Cloud Storage answers a bucket's allow policy only to a token with the
+                // cloud-platform or full-control scope; under a read-only scope it refuses
+                // the read whatever roles the service account holds.
+                scope: TokenScope::Platform,
             })
             .await;
         bucket_policies.push(BucketPolicy {

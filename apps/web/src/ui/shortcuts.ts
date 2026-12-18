@@ -45,7 +45,12 @@ export const previewShortcuts = {
   close: { text: "Esc", label: "shell.closeSearchOrPreview" },
 };
 
-export const shortcuts = { ...searchShortcuts, ...previewShortcuts };
+export const pageTabKeys = "1234567890";
+export const shortcuts = {
+  ...searchShortcuts,
+  ...previewShortcuts,
+  pageTab: { label: "shell.shortcutTab", text: `${pageTabKeys[0]}–${pageTabKeys[8]}, ${pageTabKeys[9]}` },
+};
 
 export function commandShortcut(id: string) {
   return Object.hasOwn(shortcuts, id) ? shortcuts[id as keyof typeof shortcuts].text : undefined;
@@ -55,4 +60,20 @@ export function matchesSearch(event: KeyboardEvent) {
   const { key } = shortcuts.search;
   return !event.shiftKey && (apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
     && (event.key.toUpperCase() === key || event.code === `Key${key}`);
+}
+
+// Match only commands offered by the current workspace and role.
+const destinations = new Map(Object.entries({
+  overview: "H", "my-work": "M", inbox: "I", evidence: "E", tests: "T",
+  connectors: "N", vulnerabilities: "U", controls: "C", frameworks: "F",
+  policies: "P", "assigned-policies": "Y", people: "L", "risk-register": "R",
+  governance: "G", vendors: "V", incidents: "D", changes: "B", "access-reviews": "W",
+  "internal-audits": "X", privacy: "Q", audits: "A", "trust-center": "Z", settings: "S",
+}));
+
+export const goPrefix = "G";
+
+export function goShortcut(key: string) {
+  const next = destinations.get(key);
+  return next && `${goPrefix} ${next}`;
 }

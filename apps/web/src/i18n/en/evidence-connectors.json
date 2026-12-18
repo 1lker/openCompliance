@@ -827,7 +827,6 @@
     "turnedOffItsTestsStopRunning": "{{name}} turned off. Its tests stop running.",
     "connect": "Connect {{name}}",
     "saveAndConnect": "Save and connect",
-    "settingsCouldNotBeRead": "{{name}} settings could not be read.",
     "turnOn": "Turn on {{name}}",
     "isTurnedOff": "{{name}} is turned off",
     "itsTestsDoNotRunEvenIf": "Its tests do not run, even if the server sets it up. Turn it on to connect it.",
