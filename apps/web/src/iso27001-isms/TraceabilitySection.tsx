@@ -14,6 +14,7 @@ import { policyRecordHref } from "../policies/policyRoute";
 import { formatLevelPair } from "./labels";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
@@ -22,6 +23,7 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  NarrowFilters,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -129,6 +131,20 @@ export default function TraceabilitySection({
       return `${row.riskTitle} ${controlsText} ${gapsText}`.toLowerCase().includes(needle);
     });
   }, [breaksOnly, rows, searchField.draft]);
+  const narrow = useIsNarrow();
+  const mode = (
+    <SegmentedControl
+      label={t("traceabilityFilter")}
+      value={breaksOnly ? "breaks" : "all"}
+      onChange={(value) => {
+        const q = searchField.takeCommittedDraft();
+        onNavigate({ section: "traceability", state: value === "breaks" ? "breaks" : null, q: q || null }, true);
+      }}
+    >
+      <SegmentedControlItem value="all" label={t("all")} />
+      <SegmentedControlItem value="breaks" label={t("withBreaks")} />
+    </SegmentedControl>
+  );
   const hasFilters = Boolean(breaksOnly || searchField.draft.trim());
 
   const openRiskPeek = (row: TraceabilityRow, target: HTMLElement) => {
@@ -321,17 +337,7 @@ export default function TraceabilitySection({
               onChange={searchField.onChange}
               onKeyDown={searchField.onKeyDown}
             />
-            <SegmentedControl
-              label={t("traceabilityFilter")}
-              value={breaksOnly ? "breaks" : "all"}
-              onChange={(value) => {
-                const q = searchField.takeCommittedDraft();
-                onNavigate({ section: "traceability", state: value === "breaks" ? "breaks" : null, q: q || null }, true);
-              }}
-            >
-              <SegmentedControlItem value="all" label={t("all")} />
-              <SegmentedControlItem value="breaks" label={t("withBreaks")} />
-            </SegmentedControl>
+            {narrow ? <NarrowFilters activeCount={breaksOnly ? 1 : 0}>{mode}</NarrowFilters> : mode}
           </FilterBar>
         )}
         <RegisterTable<TraceabilityRow>

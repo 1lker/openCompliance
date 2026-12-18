@@ -557,8 +557,9 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   );
 
   const filterBar = (
-    <FilterBar label={t("connectors.filterConnectors")} count={countText}>
+    <FilterBar foldOnNarrow label={t("connectors.filterConnectors")} count={countText}>
       <TextInput
+        type="search"
         label={t("connectors.searchConnectors")}
         isLabelHidden
         placeholder={t("connectors.searchConnectors")}

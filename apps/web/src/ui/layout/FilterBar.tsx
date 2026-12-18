@@ -480,6 +480,8 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
 }
 
 export type FilterBarProps = {
+  /** Fold the row's facets into Filters below 40rem, keeping search and count inline. */
+  foldOnNarrow?: boolean;
   overflowLabels?: { more: string; trigger: (activeCount: number) => string };
   /** Accessible name for `role="search"`. */
   label?: string;
@@ -498,7 +500,7 @@ export type FilterBarProps = {
  *   quiet filters, an optional `"Filters"` overflow popover for any remaining filters, a quiet
  *   trailing sort control, and a non-wrapping muted result count on one single row.
  * - Below `40rem`, inside narrow split panes (`< 600 px`), or when nested inside another
- *   `FilterBar`, renders controls directly without collapsing into an overflow popover.
+ *   `FilterBar`, renders controls directly unless the phone row opts into `foldOnNarrow`.
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  * - When the row has no room for every filter, the applied ones keep their place and the unapplied
@@ -506,7 +508,7 @@ export type FilterBarProps = {
  *   filter the row still has no room for is a removable chip on a line under the row.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, count, endContent, children, overflowLabels }: FilterBarProps) {
+export function FilterBar({ label, count, endContent, children, overflowLabels, foldOnNarrow }: FilterBarProps) {
   const narrow = useIsNarrow();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
@@ -569,7 +571,8 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
 
   const manageOverflow = canManageOverflow && !isNarrowPane;
   const sig = filterSignature(filterItems);
-  const effectiveVisibleCount = manageOverflow
+  const foldFacets = narrow && !insideFilterBar && foldOnNarrow;
+  const effectiveVisibleCount = foldFacets ? 0 : manageOverflow
     ? Math.min(visibleFilterCount, filterItems.length)
     : filterItems.length;
   const filterActiveCounts = useMemo(
@@ -608,7 +611,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
   const overflowWidthTier = activeOverflowCount === 0 ? 0 : activeOverflowCount < 10 ? 1 : 2;
   // Where the row has no room even for the applied filters, the ones folded into "Filters" are named on a line under
   // the row, as on a phone, so what narrows the list is always read without opening anything.
-  const foldedApplied = manageOverflow && activeOverflowCount > 0
+  const foldedApplied = (manageOverflow || foldFacets) && activeOverflowCount > 0
     ? appliedFilters(overflowIndexes.map((index) => filterItems[index]))
     : [];
 
@@ -783,6 +786,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
         aria-label={label}
         className="oc-filter-bar"
         data-overflow-managed={manageOverflow ? "true" : undefined}
+        data-fold-facets={foldFacets ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
         data-applied-line={foldedApplied.length > 0 ? "true" : undefined}
       >

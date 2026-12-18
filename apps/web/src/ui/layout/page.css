@@ -1626,6 +1626,11 @@ button.oc-list-row-trigger {
     flex: 1 1 10rem;
   }
 
+  /* Leave room for the result count beside Filters on phone rows that fold all facets. */
+  .oc-filter-bar[data-fold-facets="true"] > .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-filter-slot="leading"]:has(input[type="search"]) {
+    flex-basis: 6rem;
+  }
+
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
    * what a 360 px phone needs to show the search's hint whole. */
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {

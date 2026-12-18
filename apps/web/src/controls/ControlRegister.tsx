@@ -819,6 +819,9 @@ export default function ControlRegister({
     />
   );
 
+  const clearAction = filtered && controls.length > 0 && (
+    <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+  );
   const filterBar = showToolbar ? (
     <FilterBar label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
@@ -834,11 +837,13 @@ export default function ControlRegister({
         onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
-        <NarrowFilters activeCount={secondaryFilterCount}>
-{secondaryFilterControls}
-</NarrowFilters>
-      ) : secondaryFilterControls}
-      {filtered && controls.length > 0 && <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />}
+        <NarrowFilters activeCount={route.owner === access.memberId && secondaryFilterCount === 1 ? 0 : secondaryFilterCount}>
+          {secondaryFilterControls}
+          {clearAction}
+        </NarrowFilters>
+      ) : (
+        <>{secondaryFilterControls}{clearAction}</>
+      )}
     </FilterBar>
   ) : undefined;
 
