@@ -2,8 +2,135 @@
 
 use std::time::Duration;
 
+use super::Provider;
+
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
 /// A claimed run must record its result within this lease; it is the run budget.
 pub const LEASE_SECONDS: i32 = 180;
 /// The hours a schedule may wait between runs.
 pub const INTERVAL_HOURS: std::ops::RangeInclusive<i32> = 1..=168;
+
+/// The hours between runs of the schedule a connector gets when an administrator first saves
+/// its settings in the app.
+pub const FIRST_INTERVAL_HOURS: i32 = 24;
+
+/// How a connector's schedule table is shaped, for [`read_after_save`].
+#[derive(Clone, Copy)]
+enum Table {
+    /// `interval_hours`, `next_due_at` and `updated_by_member_id` are null until an operator
+    /// saves a schedule; a run is due once `enabled` and `next_due_at` has passed.
+    Due(&'static str),
+    /// Like [`Table::Due`], but every column is set from the first save.
+    DueSet(&'static str),
+    /// No due time: a run is due while `enabled` and no run started within the interval.
+    SinceLastRun(&'static str),
+}
+
+fn table(provider: Provider) -> Option<Table> {
+    use Provider as P;
+    use Table::{Due, DueSet, SinceLastRun};
+    Some(match provider {
+        P::Auth0 => Due("auth0_check_schedules"),
+        P::Aws => Due("aws_check_schedules"),
+        P::Bamboohr => Due("bamboohr_check_schedules"),
+        P::Cloudflare => Due("cloudflare_check_schedules"),
+        P::Confluence => Due("confluence_check_schedules"),
+        P::CrowdstrikeFalcon => Due("crowdstrike_falcon_check_schedules"),
+        P::Datadog => Due("datadog_check_schedules"),
+        P::Deel => Due("deel_check_schedules"),
+        P::Digitalocean => Due("digitalocean_check_schedules"),
+        P::Fleet => Due("fleet_check_schedules"),
+        P::Heroku => Due("heroku_check_schedules"),
+        P::Intune => Due("intune_check_schedules"),
+        P::JamfPro => Due("jamf_pro_check_schedules"),
+        P::Jira => Due("jira_check_schedules"),
+        P::Kandji => Due("kandji_check_schedules"),
+        P::Knowbe4 => Due("knowbe4_check_schedules"),
+        P::Linear => Due("linear_check_schedules"),
+        P::MicrosoftDefenderEndpoint => Due("microsoft_defender_endpoint_check_schedules"),
+        P::MongodbAtlas => Due("mongodb_atlas_check_schedules"),
+        P::Netlify => Due("netlify_check_schedules"),
+        P::Notion => Due("notion_check_schedules"),
+        P::Okta => Due("okta_check_schedules"),
+        P::Onepassword => Due("onepassword_check_schedules"),
+        P::Pagerduty => Due("pagerduty_check_schedules"),
+        P::Personio => Due("personio_check_schedules"),
+        P::QualysVmdr => Due("qualys_vmdr_check_schedules"),
+        P::Render => Due("render_check_schedules"),
+        P::Rippling => Due("rippling_check_schedules"),
+        P::Sentinelone => Due("sentinelone_check_schedules"),
+        P::Sentry => Due("sentry_check_schedules"),
+        P::Snowflake => Due("snowflake_check_schedules"),
+        P::Snyk => Due("snyk_check_schedules"),
+        P::SophosCentral => Due("sophos_central_check_schedules"),
+        P::Supabase => Due("supabase_check_schedules"),
+        P::Tailscale => Due("tailscale_check_schedules"),
+        P::TenableVm => Due("tenable_vm_check_schedules"),
+        P::Vercel => Due("vercel_check_schedules"),
+        P::Zendesk => Due("zendesk_check_schedules"),
+        P::GoogleCloud => DueSet("google_cloud_schedules"),
+        P::Azure => SinceLastRun("azure_check_schedules"),
+        P::Entra => SinceLastRun("entra_check_schedules"),
+        // GitHub and the source-control connectors read only once repositories or projects are
+        // chosen, Google Workspace once an administrator grants consent, and Slack and JumpCloud
+        // keep their connection in their own flow: each starts reading from that step.
+        P::Github
+        | P::GoogleWorkspace
+        | P::Slack
+        | P::Jumpcloud
+        | P::AzureDevops
+        | P::Bitbucket
+        | P::Gitlab
+        | P::EmailDomain
+        | P::PeopleJoins => return None,
+    })
+}
+
+/// After an administrator saves a connector's settings in the app, makes its first read due as
+/// soon as the server has loaded the connector again, so its state turns verified or failing
+/// without Run now. A connector nobody has scheduled yet gets a schedule every
+/// [`FIRST_INTERVAL_HOURS`], which an operator can change or turn off on its page; a schedule an
+/// operator turned off stays off and reads nothing.
+pub async fn read_after_save(
+    connection: &mut sqlx::PgConnection,
+    provider: Provider,
+    workspace: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    let statement = match table(provider) {
+        None => return Ok(()),
+        Some(Table::Due(table)) => format!(
+            "INSERT INTO {table}
+                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, $2, true, statement_timestamp(), $3)
+             ON CONFLICT (workspace_id) DO UPDATE SET
+                 interval_hours = COALESCE({table}.interval_hours, EXCLUDED.interval_hours),
+                 enabled = {table}.enabled OR {table}.interval_hours IS NULL,
+                 next_due_at = CASE WHEN {table}.enabled OR {table}.interval_hours IS NULL
+                                    THEN statement_timestamp() ELSE {table}.next_due_at END,
+                 updated_by_member_id =
+                     COALESCE({table}.updated_by_member_id, EXCLUDED.updated_by_member_id),
+                 updated_at = CASE WHEN {table}.interval_hours IS NULL
+                                   THEN statement_timestamp() ELSE {table}.updated_at END"
+        ),
+        Some(Table::DueSet(table)) => format!(
+            "INSERT INTO {table}
+                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, $2, true, statement_timestamp(), $3)
+             ON CONFLICT (workspace_id) DO UPDATE SET next_due_at = statement_timestamp()
+             WHERE {table}.enabled"
+        ),
+        Some(Table::SinceLastRun(table)) => format!(
+            "INSERT INTO {table} (workspace_id, interval_hours, enabled, updated_by_member_id)
+             VALUES ($1, $2, true, $3)
+             ON CONFLICT (workspace_id) DO NOTHING"
+        ),
+    };
+    sqlx::query(sqlx::AssertSqlSafe(statement))
+        .bind(workspace)
+        .bind(FIRST_INTERVAL_HOURS)
+        .bind(member)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}

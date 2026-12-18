@@ -14,7 +14,9 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay, type FileImportSource } from "./providerDisplay";
-import { isInventoryProvider, type Connector, type ConnectorProvider, type InventoryProvider } from "./transport";
+import {
+  isInventoryProvider, type Connector, type ConnectorProvider, type ConnectorRefusal, type InventoryProvider,
+} from "./transport";
 import { TASK_SYNC_PROVIDERS, taskSyncSettingsQuery, type TaskSyncProvider } from "../task-sync/transport";
 import { TASK_SYNC_ROW } from "./providerDisplay";
 
@@ -52,7 +54,8 @@ export type ConnectorRow =
   | { provider: InventoryProvider; kind: "inventory"; connector: Connector }
   /** Not reported by the inventory; `read` says whether its own read has answered. */
   | { provider: ConnectorProvider; kind: "own"; read: OwnRead }
-  | { provider: ConnectorProvider; kind: "not_enabled" };
+  /** Off; `refusal` says which saved setting the server refused, when that is why. */
+  | { provider: ConnectorProvider; kind: "not_enabled"; refusal?: string };
 
 /** Where the read of a file-import source's imports stands, and when the newest imported file was observed. */
 export type FileImportRead =
@@ -212,7 +215,12 @@ function exampleRead(entries: readonly TestCatalogEntry[] | undefined, provider:
 export function useConnectorRows(
   access: WorkspaceAccess,
   inventory: Connector[] | undefined,
+  refused: readonly ConnectorRefusal[] = [],
 ) {
+  const notEnabled = (provider: ConnectorProvider): ConnectorRow => {
+    const refusal = refused.find((item) => item.provider === provider)?.reason;
+    return refusal === undefined ? { provider, kind: "not_enabled" } : { provider, kind: "not_enabled", refusal };
+  };
   const own = useOwnConnections(access);
   const fileImports = useFileImportRows(access);
   const taskSyncRows = useTaskSyncRows(access);
@@ -221,14 +229,14 @@ export function useConnectorRows(
   const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
     if (isInventoryProvider(provider)) {
       const connector = inventory?.find((item) => item.provider === provider);
-      return connector ? { provider, kind: "inventory", connector } : { provider, kind: "not_enabled" };
+      return connector ? { provider, kind: "inventory", connector } : notEnabled(provider);
     }
     const read = own.reads[provider];
     if (read.status === "ready" && !read.connection.enabled) {
       // The example workspace's server answers every connector as connected to a synthetic account; its results
       // are in the test catalog.
       return isExampleWorkspace ? { provider, kind: "own", read: exampleRead(exampleTests.data?.entries, provider) }
-        : { provider, kind: "not_enabled" };
+        : notEnabled(provider);
     }
     return { provider, kind: "own", read };
   });

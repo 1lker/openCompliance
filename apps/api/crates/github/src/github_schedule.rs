@@ -145,7 +145,7 @@ pub async fn configure(
         return Err(github_routes::denied());
     }
 
-    // The configured connection is available only under the OIDC policy.
+    // The configured connection is this workspace's only.
     // Resolve its scope before opening the transaction that changes the schedule.
     let scope = if payload.enabled {
         let connection =
@@ -282,7 +282,7 @@ fn source_limits() -> SourceLimits {
 }
 
 pub async fn run(state: AppState, settings: CatchUpSettings) {
-    if github_routes::connection(&state).is_none() || state.access.oidc.is_none() {
+    if github_routes::connection(&state).is_none() {
         return;
     }
 
@@ -300,12 +300,11 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     let Some(connection) = github_routes::connection(state) else {
         return Ok(false);
     };
-    let Some(policy) = state.access.oidc.as_ref() else {
-        return Ok(false);
-    };
-    let generation = policy.generation;
+    // A server that signs people in with single sign-on runs under its current sign-in policy;
+    // one without it has no policy to hold.
+    let generation = state.access.oidc.as_ref().map(|policy| policy.generation);
     let mut claim_tx = state.pool.begin().await?;
-    if !oidc_store::require_current_policy(&mut claim_tx, generation).await? {
+    if !policy_current(&mut claim_tx, generation).await? {
         return Ok(false);
     }
     if open_compliance_core::installation_identity::is_paused_held(&mut claim_tx).await? {
@@ -351,7 +350,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     let mut finished = Vec::with_capacity(repositories.len());
     for repository in &repositories {
         let mut tx = state.pool.begin().await?;
-        if !oidc_store::require_current_policy(&mut tx, generation).await?
+        if !policy_current(&mut tx, generation).await?
             || !schedules::renew_lease(&mut tx, &job).await?
         {
             return Ok(false);
@@ -375,7 +374,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         };
         let mut tx = state.pool.begin().await?;
         // Hold the current policy lock through the run write.
-        if !oidc_store::require_current_policy(&mut tx, generation).await?
+        if !policy_current(&mut tx, generation).await?
             || !schedules::lock_claim(&mut tx, &job).await?
         {
             return Ok(false);
@@ -409,9 +408,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     let results =
         github_tests::run::collect_latest(connection, &repositories, &settings, &roster).await;
     let mut tx = state.pool.begin().await?;
-    if !oidc_store::require_current_policy(&mut tx, generation).await?
-        || !schedules::lock_claim(&mut tx, &job).await?
-    {
+    if !policy_current(&mut tx, generation).await? || !schedules::lock_claim(&mut tx, &job).await? {
         return Ok(false);
     }
     let batch_key = job.alert_batch_key();
@@ -430,7 +427,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     tx.commit().await?;
 
     let mut tx = state.pool.begin().await?;
-    if !oidc_store::require_current_policy(&mut tx, generation).await? {
+    if !policy_current(&mut tx, generation).await? {
         return Ok(false);
     }
     // The inventory row before the claim, the order a new claim takes them in (`gate`, then
@@ -448,6 +445,18 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     schedules::advance(&mut tx, &job, resume).await?;
     tx.commit().await?;
     Ok(true)
+}
+
+/// Whether the sign-in policy the run started under is still current, held `FOR SHARE` until the
+/// transaction ends. A server without single sign-on has no policy, so nothing can change it.
+async fn policy_current(
+    connection: &mut sqlx::PgConnection,
+    generation: Option<i64>,
+) -> Result<bool, sqlx::Error> {
+    match generation {
+        Some(generation) => oidc_store::require_current_policy(connection, generation).await,
+        None => Ok(true),
+    }
 }
 
 /// The later of two resumes: the schedule never resumes before any wait a repository asked
@@ -477,7 +486,7 @@ async fn collect_repository(
     connection: &Connection,
     job: &Job,
     repository: &github_repositories::SelectedRepository,
-    (readable, generation): (bool, i64),
+    (readable, generation): (bool, Option<i64>),
     settings: &CatchUpSettings,
 ) -> Result<Option<RepositoryRun>, sqlx::Error> {
     let limits = source_limits();
@@ -559,7 +568,8 @@ pub struct ScheduledWindows<'a> {
     pub connection: &'a Connection,
     pub job: &'a Job,
     pub scope: Scope,
-    pub generation: i64,
+    /// The sign-in policy the run holds; `None` on a server without single sign-on.
+    pub generation: Option<i64>,
     pub check_ids: Vec<String>,
     pub results: Vec<Outcome>,
 }
@@ -591,7 +601,7 @@ impl WindowCollector for ScheduledWindows<'_> {
         let limited = captured.failure == Some(SourceError::RateLimited);
 
         let mut tx = self.state.pool.begin().await?;
-        if !oidc_store::require_current_policy(&mut tx, self.generation).await?
+        if !policy_current(&mut tx, self.generation).await?
             || !schedules::lock_claim(&mut tx, self.job).await?
         {
             return Ok(Step::ClaimLost);

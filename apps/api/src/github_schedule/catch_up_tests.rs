@@ -439,7 +439,7 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
     let test = harness(merges(start, 10, TimeDelta::hours(1))).await;
     test.place(start, due).await;
     let connection = crate::github_routes::connection(&test.state).unwrap();
-    let generation = test.state.access.oidc.as_ref().unwrap().generation;
+    let generation = Some(test.state.access.oidc.as_ref().unwrap().generation);
     let claim = || async {
         let mut tx = test.pool.begin().await.unwrap();
         let job = schedules::claim(

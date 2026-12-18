@@ -87,7 +87,7 @@ async fn finish(transaction: &mut Transaction<'_, Postgres>, job: &Job) -> Resul
 }
 
 pub async fn run(state: AppState, config: Arc<Config>) {
-    if state.access.oidc.is_none() || config.seal().is_none() {
+    if config.seal().is_none() {
         return;
     }
     let mut tick = tokio::time::interval(POLL_INTERVAL);

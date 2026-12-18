@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    connector_contract::Provider,
+    connector_contract::{Provider, schedule},
     errors,
 };
 
@@ -73,6 +73,10 @@ pub struct Settings {
     single_sign_on: bool,
     /// Saved secrets of this connector that the server could not open at its last start.
     unreadable: Vec<String>,
+    /// When the server last loaded its connectors. A save answers before the server loads them
+    /// again; once this changes, `refusal` says whether it took the saved settings.
+    #[schema(required = true)]
+    loaded_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// One field of a save: a new value, or `null` to forget the saved one.
@@ -159,6 +163,7 @@ async fn view(
         can_save_secrets: encryption_secret().is_some(),
         single_sign_on: state.access.oidc.is_some(),
         unreadable,
+        loaded_at: saved_settings::loaded_at(),
     })
 }
 
@@ -196,7 +201,7 @@ pub async fn read(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SaveRequest,
     responses(
-        (status = 200, description = "Saved; the server loads its connectors again", body = Settings),
+        (status = 200, description = "Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off)", body = Settings),
         (status = 400, description = "A value is empty, too long or not one line, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
@@ -227,6 +232,9 @@ pub async fn save(
             (change.key, value)
         })
         .collect();
+    let sets_a_value = changes
+        .iter()
+        .any(|(_, change)| matches!(change, Change::Set(_)));
     let secret = encryption_secret();
     let rows = saved_settings::validate(connection, &changes, secret.as_ref()).map_err(
         |error| match error {
@@ -247,6 +255,17 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    // The connector reads as soon as the server has loaded it again with these settings.
+    if sets_a_value {
+        schedule::read_after_save(
+            &mut tx,
+            connection.provider,
+            &member.workspace_id,
+            &member.member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     access::event(
         &mut tx,
         &member.workspace_id,

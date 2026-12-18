@@ -817,6 +817,7 @@
     "aValueIsEmptyTooLongOr": "A value is empty, too long, or not on one line.",
     "setOnTheServerSoItIs": "Set on the server, so it is changed there.",
     "savedLeaveEmptyToKeepItOr": "Saved. Leave empty to keep it, or enter a new one to replace it.",
+    "settingsRefused": "Settings refused",
     "settingsSavedTheServerIsConnectingIt": "{{name}} settings saved. The server is connecting it.",
     "settingsCouldNotBeSaved": "{{name}} settings could not be saved.",
     "turnedOn": "{{name}} turned on.",

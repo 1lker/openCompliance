@@ -30719,7 +30719,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved; the server loads its connectors again",
+            "description": "Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off)",
             "content": {
               "application/json": {
                 "schema": {
@@ -111256,7 +111256,8 @@
         "type": "object",
         "required": [
           "access",
-          "connectors"
+          "connectors",
+          "refused"
         ],
         "properties": {
           "access": {
@@ -111267,6 +111268,13 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorInventoryItem"
             }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorRefusal"
+            },
+            "description": "Connectors whose saved settings the server refused at its last start or reload, so they\nare off. Empty on a server that hosts several workspaces."
           }
         }
       },
@@ -111469,6 +111477,23 @@
           "confluence",
           "zendesk"
         ]
+      },
+      "ConnectorRefusal": {
+        "type": "object",
+        "description": "A connector the server turned off because it refused its settings.",
+        "required": [
+          "provider",
+          "reason"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Which setting is wrong and how, never its value; a setting is named by its form label."
+          }
+        }
       },
       "ConnectorResourceCheck": {
         "type": "object",
@@ -111682,7 +111707,8 @@
           "turnedOff",
           "canSaveSecrets",
           "singleSignOn",
-          "unreadable"
+          "unreadable",
+          "loadedAt"
         ],
         "properties": {
           "access": {
@@ -111697,6 +111723,14 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorSettingField"
             }
+          },
+          "loadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the server last loaded its connectors. A save answers before the server loads them\nagain; once this changes, `refusal` says whether it took the saved settings."
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
