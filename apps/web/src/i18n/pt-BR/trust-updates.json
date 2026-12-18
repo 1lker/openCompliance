@@ -1,4 +1,9 @@
 {
+  "uploads": "Questionários de segurança",
+  "uploadsHint": "Permita que visitantes enviem arquivos CSV ou XLSX. A equipe recebe cada questionário na caixa de entrada.",
+  "uploadsAdmin": "Somente administradores do espaço de trabalho podem alterar quem pode enviar questionários.",
+  "uploadsEnabled": "Envio de questionários ativado",
+  "uploadsDisabled": "Envio de questionários desativado",
   "activityPublished": "Atualização da Central de Confiança publicada",
   "privacyRequests": "Solicitações de privacidade",
   "privacyDescription": "Permitir que visitantes enviem solicitações como titulares de dados. Cada solicitação inicia um prazo de resposta e segue para um membro com acesso à área de privacidade.",

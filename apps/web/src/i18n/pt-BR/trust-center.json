@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Incorporar documentos publicados",
+    "hint": "Copie o trecho no seu site para listar títulos e resumos públicos.",
+    "code": "Copiar código de incorporação",
+    "json": "Ver JSON",
+    "copied": "Código de incorporação copiado"
+  },
   "link": {
     "subject": "{{title}}: documentos solicitados",
     "body": "Olá, {{name}}!\n\nAcesse os documentos que você solicitou pelo link abaixo:\n{{link}}\n",
@@ -397,7 +404,13 @@
     "index": "Indexação em buscadores",
     "indexHint": "Permitir que buscadores listem a página visível quando houver conteúdo público.",
     "frameworks": "Mostrar referenciais",
-    "frameworksHint": "Listar os referenciais ativos e seus status na página pública."
+    "frameworksHint": "Listar os referenciais ativos e seus status na página pública.",
+    "sections": {
+      "commitments": "Mostrar compromissos de segurança",
+      "faqs": "Mostrar perguntas e respostas",
+      "links": "Mostrar links"
+    },
+    "sectionHint": "Desative para deixar esta seção fora da página pública. O que você escreveu é mantido."
   },
   "edit": "Editar",
   "icon": {
@@ -522,5 +535,48 @@
       "in_use": "Em uso",
       "ended": "Encerrada"
     }
-  }
+  },
+  "commitment": {
+    "title": "Compromissos de segurança",
+    "public": "Compromissos de segurança na página pública",
+    "add": "Adicionar compromisso",
+    "edit": "Editar compromisso",
+    "save": "Salvar compromisso",
+    "name": "Título",
+    "nameHint": "Uma afirmação curta, como “Os dados são criptografados em repouso”.",
+    "description": "Descrição",
+    "missingName": "Informe um título.",
+    "line": "Mantenha o título em uma única linha.",
+    "missingDescription": "Informe uma descrição.",
+    "editItem": "Editar {{title}}",
+    "actions": "Ações para {{title}}",
+    "empty": "Ainda não há compromissos. Explique em alguns cartões curtos como você protege os dados, para que os visitantes leiam antes de abrir um documento.",
+    "remove": "Remover este compromisso?",
+    "removeHint": "“{{title}}” sai da página pública.",
+    "removeAction": "Remover compromisso",
+    "added": "Compromisso adicionado",
+    "saved": "Compromisso salvo",
+    "removed": "Compromisso removido",
+    "group": "Grupo",
+    "groupHint": "Cartões vizinhos com o mesmo grupo compartilham um título na página pública, como “Controle de acesso”.",
+    "label": "Rótulo",
+    "labelHint": "Uma ou duas palavras acima do título, como “Criptografia”.",
+    "icon": "Ícone",
+    "oneLine": "Mantenha em uma única linha.",
+    "icons": {
+      "shield": "Escudo",
+      "lock": "Cadeado",
+      "key": "Chave",
+      "eye": "Olho",
+      "server": "Servidor",
+      "database": "Banco de dados",
+      "cloud": "Nuvem",
+      "code": "Código",
+      "bug": "Inseto",
+      "people": "Pessoas",
+      "document": "Documento",
+      "monitoring": "Monitoramento"
+    }
+  },
+  "cancel": "Cancelar"
 }

@@ -738,6 +738,8 @@
   "noActiveFrameworks": "Nessun framework attivo",
   "loadingFrameworks": "Caricamento dei framework",
   "chooseAnActiveFrameworkText": "Scegli un framework attivo",
+  "expandAll": "Espandi tutto",
+  "collapseAll": "Comprimi tutto",
   "requirements": "Requisiti",
   "searchRequirements": "Cerca requisiti",
   "matchesCodeTitleOrSectionPressEnterTo": "Ricerca per codice, titolo o sezione. Premere Invio per cercare.",

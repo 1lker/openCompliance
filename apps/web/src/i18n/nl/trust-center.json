@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Gepubliceerde documenten insluiten",
+    "hint": "Kopieer het fragment naar je website om openbare titels en samenvattingen te tonen.",
+    "code": "Insluitcode kopiëren",
+    "json": "JSON bekijken",
+    "copied": "Insluitcode gekopieerd"
+  },
   "link": {
     "subject": "{{title}}: je aangevraagde documenten",
     "body": "Hallo {{name}},\n\nJe kunt de aangevraagde documenten hier openen:\n{{link}}\n",
@@ -390,7 +397,13 @@
     "index": "Indexering door zoekmachines",
     "indexHint": "Sta zoekmachines toe de zichtbare pagina te indexeren als deze openbare inhoud heeft.",
     "frameworks": "Normenkaders tonen",
-    "frameworksHint": "Toon actieve normenkaders en hun status op de openbare pagina."
+    "frameworksHint": "Toon actieve normenkaders en hun status op de openbare pagina.",
+    "sections": {
+      "commitments": "Beveiligingstoezeggingen tonen",
+      "faqs": "Vragen en antwoorden tonen",
+      "links": "Links tonen"
+    },
+    "sectionHint": "Schakel uit om deze sectie niet op de openbare pagina te tonen. Wat je hebt geschreven blijft bewaard."
   },
   "edit": "Bewerken",
   "icon": {
@@ -515,5 +528,48 @@
       "in_use": "In gebruik",
       "ended": "Beëindigd"
     }
-  }
+  },
+  "commitment": {
+    "title": "Beveiligingstoezeggingen",
+    "public": "Beveiligingstoezeggingen op de openbare pagina",
+    "add": "Toezegging toevoegen",
+    "edit": "Toezegging bewerken",
+    "save": "Toezegging opslaan",
+    "name": "Titel",
+    "nameHint": "Een korte uitspraak, zoals ‘Gegevens worden in rust versleuteld’.",
+    "description": "Beschrijving",
+    "missingName": "Voer een titel in.",
+    "line": "Houd de titel op één regel.",
+    "missingDescription": "Voer een beschrijving in.",
+    "editItem": "{{title}} bewerken",
+    "actions": "Acties voor {{title}}",
+    "empty": "Nog geen toezeggingen. Leg in een paar korte kaarten uit hoe je gegevens beschermt, zodat bezoekers dat lezen voordat ze een document openen.",
+    "remove": "Deze toezegging verwijderen?",
+    "removeHint": "‘{{title}}’ verdwijnt van de openbare pagina.",
+    "removeAction": "Toezegging verwijderen",
+    "added": "Toezegging toegevoegd",
+    "saved": "Toezegging opgeslagen",
+    "removed": "Toezegging verwijderd",
+    "group": "Groep",
+    "groupHint": "Kaarten naast elkaar met dezelfde groep delen één kop op de openbare pagina, zoals ‘Toegangsbeheer’.",
+    "label": "Label",
+    "labelHint": "Een of twee woorden boven de titel, zoals ‘Versleuteling’.",
+    "icon": "Pictogram",
+    "oneLine": "Houd dit op één regel.",
+    "icons": {
+      "shield": "Schild",
+      "lock": "Slot",
+      "key": "Sleutel",
+      "eye": "Oog",
+      "server": "Server",
+      "database": "Database",
+      "cloud": "Cloud",
+      "code": "Code",
+      "bug": "Bug",
+      "people": "Mensen",
+      "document": "Document",
+      "monitoring": "Monitoring"
+    }
+  },
+  "cancel": "Annuleren"
 }

@@ -738,6 +738,8 @@
   "noActiveFrameworks": "Nenhum referencial ativo",
   "loadingFrameworks": "Carregando referenciais",
   "chooseAnActiveFrameworkText": "Escolha um referencial ativo",
+  "expandAll": "Expandir tudo",
+  "collapseAll": "Recolher tudo",
   "requirements": "Requisitos",
   "searchRequirements": "Buscar requisitos",
   "matchesCodeTitleOrSectionPressEnterTo": "Busca por código, título ou seção. Pressione Enter para buscar.",

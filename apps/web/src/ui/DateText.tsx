@@ -126,3 +126,24 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
     </TimeElement>
   );
 }
+
+/**
+ * How long ago a calendar day was, for a row read by recency whose date has no time of day (a check's latest run on
+ * Home): `Today`, `2 d ago`, then the date from seven days on. Days are counted against `asOf`, the server's day, so
+ * the phrase never claims hours the value does not hold. The date is the element's title and what a screen reader hears.
+ */
+export function DaysAgo({ value, asOf }: { value: string; asOf: string }) {
+  const { t } = useTranslation("shell-home");
+  const day = parseInstant(value);
+  const today = parseInstant(asOf);
+  if (!day) return <>{t("setup.notAvailable")}</>;
+  const date = formatDate(value);
+  const days = today ? Math.floor(today.getTime() / 86_400_000) - Math.floor(day.getTime() / 86_400_000) : null;
+  if (days === null || days < 0 || days >= 7) return <time dateTime={value} className="oc-date-part">{date}</time>;
+  return (
+    <time dateTime={value} title={date} className="oc-relative-time">
+      {days === 0 ? t("home.today") : t("time.d", { value: formatCount(days) })}
+      <VisuallyHidden>{`, ${date}`}</VisuallyHidden>
+    </time>
+  );
+}

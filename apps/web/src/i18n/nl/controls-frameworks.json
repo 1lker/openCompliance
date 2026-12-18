@@ -725,6 +725,8 @@
   "noActiveFrameworks": "Geen actieve normenkaders",
   "loadingFrameworks": "Normenkaders laden",
   "chooseAnActiveFrameworkText": "Actief normenkader kiezen",
+  "expandAll": "Alles uitklappen",
+  "collapseAll": "Alles inklappen",
   "requirements": "Eisen",
   "searchRequirements": "Eisen zoeken",
   "matchesCodeTitleOrSectionPressEnterTo": "Zoek op code, titel of onderdeel. Druk op Enter om te zoeken.",
