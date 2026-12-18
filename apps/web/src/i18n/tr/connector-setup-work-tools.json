@@ -38,10 +38,10 @@
   },
   "jira": {
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
-    "openTokens": "Değişiklik veya erişim kayıtları olan her projeyi görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token with scopes'u seçin.",
-    "create": "Bitiş tarihi verin, Jira'yı seçin ve yalnızca read:jira-work ile read:jira-user'ı işaretleyin (Jira Service Management için read:servicedesk-request'i de ekleyin). Belirteci kopyalayın.",
-    "plan": "Jira Service Management projeleri onay kayıtlarından kontrol edilir; bunları JSM Premium veya Enterprise'daki Change Management sağlar. Free veya Standard'da bu kayıtlar yetersiz kanıt okuyabilir. Diğer projeler her planda iş akışı durumlarından kontrol edilir.",
-    "connect": "“Jira Cloud bağlantısını kur”u seçin; Cloud ID, belirteç, hesabın e-postası ve site adresinizi girip kaydedin. Sonra her Jira testinin Ayarlar'ında projeleri ve durumları belirtin."
+    "openTokens": "İlgili her alanda Browse spaces izni olan ve erişimi kısıtlı kayıtları görebilen ayrı bir Atlassian hesabı kullanın. Jira Service Management (JSM) için hesap müşteri taleplerini de görebilmelidir.",
+    "create": "Create API token with scopes seçeneğini seçin. Belirtece ad verin, geçerlilik süresini (1–365 gün) belirleyin ve Jira’yı seçin. read:jira-work ve read:jira-user kapsamlarını işaretleyin. Yalnızca JSM kullanıyorsanız read:servicedesk-request kapsamını da ekleyin. Sırasıyla Create ve Copy to clipboard düğmelerine basın.",
+    "plan": "JSM testleri onay kayıtlarını kullanır. Değişiklik yönetimi için Premium veya Enterprise gerekir. Free ve Standard planlarındaki mevcut alanlarda tanımlı talep türleri korunur. Onay kayıtlarına erişilemezse kanıt yetersiz kalabilir. Diğer projelerde tüm planlarda iş akışı durumları kontrol edilir.",
+    "connect": "“Jira Cloud bağlantısını kur” seçeneğini seçip bulut kimliğini girin. Kapsamlarını belirlediğiniz API belirtecini ve hesabın e-posta adresini girin veya OAuth 2.0 erişim belirteci kullanıp e-posta alanını boş bırakın. Site adresi isteğe bağlıdır. “Kaydet ve bağlan”ı seçin. Her Jira testinin Ayarlar bölümünde projeleri ve durumları belirtin."
   },
   "slack": {
     "role": "Slack çalışma alanının sahibi veya yöneticisi olmanız gerekir: her üyenin iki adımlı doğrulama durumunu yalnızca onların belirteci gösterir.",
@@ -73,7 +73,7 @@
     },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
-    "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",
+    "create": "Sentry'de sol üstteki kuruluş menüsünü açın ve Account settings'i değil, Organization settings'i seçin. Oradaki yan panelde Custom Integrations > Create New Integration > Internal Integration'ı açın.",
     "permissions": "Adını Open Compliance koyun, Member'ı Read yapın, diğer tüm izinleri No Access bırakıp kaydedin. Tokens altındaki belirteci kopyalayın.",
     "slug": "Kuruluş kısa adı: Sentry adresinizdeki ad; örneğin example.sentry.io içindeki example.",
     "connect": "“Sentry bağlantısını kur”u seçin, sentry.io için Sentry adresini boş bırakın, kısa adı ve belirteci girip kaydedin."
@@ -95,9 +95,9 @@
     "connect": "“Datadog bağlantısını kur” seçeneğine tıklayın. Site alanına https:// ve app. ön eklerini eklemeden datadoghq.com, datadoghq.eu veya us5.datadoghq.com gibi bir site değeri girin. İki anahtarı da yapıştırıp “Kaydet ve bağlan” seçeneğine tıklayın."
   },
   "linear": {
-    "create": "Linear'da Settings > API > OAuth Applications > New OAuth application'ı açın. Adını Open Compliance koyun ve Client credentials'ı açın.",
-    "scope": "Yalnızca read kapsamını ve okuması gereken özel takımlara erişim verin. Client ID ile Client secret'ı kopyalayın. Kişisel API anahtarları (lin_api_…) reddedilir.",
-    "connect": "“Linear bağlantısını kur”u seçin. Kuruluş, Linear adresinizde linear.app/ sonrasındaki kısımdır. İstemci kimliğini ve gizli anahtarı girip kaydedin."
+    "create": "Linear'da Settings > Account > Security & Access'i açın ve Personal API keys altında New API key'i seçin. Adını Open Compliance koyun. Oluşturamıyorsanız bir Linear yöneticisi Settings > Administration > API > Member API keys'ten izin verir.",
+    "scope": "Tam erişim değil, yalnızca Read iznini verin; isterseniz testlerin okuyacağı takımlarla sınırlayın. Anahtarı oluşturup kopyalayın. Sizin adınıza okur; Linear hesabınız kaldırılırsa çalışmaz.",
+    "connect": "“Linear bağlantısını kur”u seçin. Kuruluş, Linear adresinizde linear.app/ sonrasındaki kısımdır. Anahtarı API anahtarı alanına yapıştırın, OAuth alanlarını boş bırakın ve kaydedin."
   },
   "confluence": {
     "site": "Site: Confluence adresinizin ilk kısmı; https://example.atlassian.net için example.",

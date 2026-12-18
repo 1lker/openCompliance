@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "Il vous faut le rôle Manager ou Owner dans l’organisation Sentry pour créer une intégration interne.",
-    "create": "Dans Sentry, ouvrez Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "create": "Dans Sentry, ouvrez le menu de l'organisation en haut à gauche et choisissez Organization settings, et non Account settings. Dans son panneau latéral, ouvrez Custom Integrations > Create New Integration > Internal Integration.",
     "permissions": "Nommez-la Open Compliance, mettez Member sur Read, laissez toutes les autres autorisations sur No Access et enregistrez. Copiez le jeton sous Tokens.",
     "slug": "Slug de l’organisation : le nom dans votre adresse Sentry, comme example dans example.sentry.io.",
     "connect": "Choisissez « Connecter Sentry », laissez l’adresse Sentry vide pour sentry.io, remplissez le slug et le jeton, et enregistrez."
@@ -87,9 +87,9 @@
     "connect": "Choisissez « Connecter Datadog ». Le site est le domaine de votre adresse Datadog, comme datadoghq.com, datadoghq.eu ou us5.datadoghq.com. Collez les deux clés et enregistrez."
   },
   "linear": {
-    "create": "Dans Linear, ouvrez Settings > API > OAuth Applications > New OAuth application. Nommez-la Open Compliance et activez Client credentials.",
-    "scope": "Donnez-lui seulement le scope read et l’accès à chaque équipe privée à lire. Copiez Client ID et Client secret. Les clés d’API personnelles (lin_api_…) sont refusées.",
-    "connect": "Choisissez « Connecter Linear ». L’organisation est la partie après linear.app/ dans votre adresse Linear. Remplissez l’ID et le secret client, et enregistrez."
+    "create": "Dans Linear, ouvrez Settings > Account > Security & Access et, sous Personal API keys, choisissez New API key. Nommez-la Open Compliance. Si vous ne pouvez pas en créer, un administrateur Linear l’autorise dans Settings > Administration > API > Member API keys.",
+    "scope": "Donnez-lui seulement l’autorisation Read, pas l’accès complet, et limitez-la si vous le souhaitez aux équipes dont les tests lisent les tickets. Créez la clé et copiez-la. Elle lit en votre nom et cesse de fonctionner si votre compte Linear est supprimé.",
+    "connect": "Choisissez « Connecter Linear ». L’organisation est la partie après linear.app/ dans votre adresse Linear. Collez la clé dans Clé d’API, laissez les champs OAuth vides et enregistrez."
   },
   "confluence": {
     "site": "Site : la première partie de votre adresse Confluence, example pour https://example.atlassian.net.",

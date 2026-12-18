@@ -38,10 +38,10 @@
   },
   "jira": {
     "cloudId": "Cloud ID: open this address with your site name and copy cloudId.",
-    "openTokens": "Sign in as a dedicated Atlassian account that can browse every project with change or access tickets, and choose Create API token with scopes.",
-    "create": "Set an expiry, choose Jira, and tick only read:jira-work and read:jira-user (add read:servicedesk-request for Jira Service Management). Copy the token.",
-    "plan": "Jira Service Management projects are checked by their approval records, which Change Management on JSM Premium or Enterprise provides; on Free or Standard those tickets may read insufficient evidence. Other projects are checked by their workflow statuses on any plan.",
-    "connect": "Choose Connect Jira Cloud, fill Cloud ID, the token, the account's email and your site address, and save. Then name the projects and statuses in each Jira test's Settings."
+    "openTokens": "Use a dedicated Atlassian account with Browse spaces in each relevant space and access to secured tickets. For Jira Service Management (JSM), it must also be able to view the customer requests.",
+    "create": "Select Create API token with scopes. Name the token, set an expiry (1–365 days) and choose Jira. Select read:jira-work and read:jira-user. Add read:servicedesk-request only for JSM. Choose Create, then Copy to clipboard.",
+    "plan": "JSM checks use approval records. Change management requires Premium or Enterprise. Existing Free and Standard spaces retain existing request types. Missing approvals may leave insufficient evidence. Other projects use workflow statuses on any plan.",
+    "connect": "Choose Connect Jira Cloud and enter the Cloud ID. Enter the scoped API token and its account email, or use an OAuth 2.0 access token and leave the email blank. Site address is optional. Choose Save and connect, then set projects and statuses in each Jira test’s Settings."
   },
   "slack": {
     "role": "You need to be an owner or admin of the Slack workspace: only their token shows each member's two-factor state.",
@@ -73,7 +73,7 @@
     },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",
-    "create": "In Sentry, open Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "create": "In Sentry, open the organization menu at the top left and choose Organization settings, not Account settings. In its side panel open Custom Integrations > Create New Integration > Internal Integration.",
     "permissions": "Name it Open Compliance, set Member to Read, leave every other permission at No Access and save. Copy the token under Tokens.",
     "slug": "Organization slug: the name in your Sentry address, such as example in example.sentry.io.",
     "connect": "Choose Connect Sentry, leave Sentry address empty for sentry.io, fill the slug and the token, and save."
@@ -95,9 +95,9 @@
     "connect": "Choose Connect Datadog. For Site, enter a value such as datadoghq.com, datadoghq.eu or us5.datadoghq.com. Omit the https:// and app. prefixes. Paste both keys and choose Save and connect."
   },
   "linear": {
-    "create": "In Linear, open Settings > API > OAuth Applications > New OAuth application. Name it Open Compliance and turn on Client credentials.",
-    "scope": "Give it the read scope only and access to any private team it must read. Copy the Client ID and Client secret. Personal API keys (lin_api_…) are refused.",
-    "connect": "Choose Connect Linear. Organization is the part after linear.app/ in your Linear address. Fill in the client ID and secret and save."
+    "create": "In Linear, open Settings > Account > Security & Access and, under Personal API keys, choose New API key. Name it Open Compliance. If you cannot create one, a Linear admin allows it in Settings > Administration > API > Member API keys.",
+    "scope": "Give it the Read permission only, not full access, and limit it to the teams whose issues the tests read if you like. Create the key and copy it. It reads as you, so it stops working if your Linear account is removed.",
+    "connect": "Choose Connect Linear. Organization is the part after linear.app/ in your Linear address. Paste the key into API key, leave the OAuth fields empty and save."
   },
   "confluence": {
     "site": "Site: the first part of your Confluence address, example for https://example.atlassian.net.",

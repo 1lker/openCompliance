@@ -142,7 +142,8 @@ impl DetectorWorkloadScope {
 
 struct FeatureEvalOut<'a> {
     summary_parts: Vec<String>,
-    failures: &'a mut Vec<String>,
+    region: &'a str,
+    failures: &'a mut Vec<Failure>,
     unproven: &'a mut Vec<String>,
 }
 
@@ -165,10 +166,10 @@ impl FeatureEvalOut<'_> {
         }
         match state {
             FeatureState::Enabled => {}
-            FeatureState::Disabled => self.failures.push(format!(
+            FeatureState::Disabled => self.failures.push(Failure::regional("guardduty-detector", self.region, &detector.id, format!(
                 "GuardDuty detector {} has RUNTIME_MONITORING additional configuration {config_name} disabled while {workload_phrase}.",
                 detector.id
-            )),
+            ))),
             FeatureState::Missing => self.unproven.push(format!(
                 "GuardDuty detector {} omitted status for {config_name}.",
                 detector.id
@@ -239,9 +240,10 @@ fn format_coverage_metadata(res: &GuardDutyCoverageResource) -> String {
 }
 
 fn record_cluster_coverage(
+    region: &str,
     kind: &str,
     res: &GuardDutyCoverageResource,
-    failures: &mut Vec<String>,
+    failures: &mut Vec<Failure>,
     unproven: &mut Vec<String>,
     info: &mut Vec<String>,
 ) {
@@ -254,9 +256,14 @@ fn record_cluster_coverage(
             ));
         }
         CoverageHealth::Unhealthy => {
-            failures.push(format!(
-                "{kind} cluster {} reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
-                res.resource_id
+            failures.push(Failure::regional(
+                kind,
+                region,
+                &res.resource_id,
+                format!(
+                    "{kind} cluster {} reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
+                    res.resource_id
+                ),
             ));
         }
         CoverageHealth::Unknown => {
@@ -298,9 +305,10 @@ fn format_detector_feature_summary(detector: &GuardDutyDetector) -> String {
 }
 
 fn evaluate_detector_features(
+    region: &str,
     detector: &GuardDutyDetector,
     scope: DetectorWorkloadScope,
-    failures: &mut Vec<String>,
+    failures: &mut Vec<Failure>,
     unproven: &mut Vec<String>,
 ) -> String {
     if !scope.has_confirmed_workloads() {
@@ -308,6 +316,7 @@ fn evaluate_detector_features(
     }
 
     let mut out = FeatureEvalOut {
+        region,
         summary_parts: Vec::with_capacity(6),
         failures,
         unproven,
@@ -319,10 +328,10 @@ fn evaluate_detector_features(
         out.summary_parts.push(entry);
         match state {
             FeatureState::Enabled => {}
-            FeatureState::Disabled => out.failures.push(format!(
+            FeatureState::Disabled => out.failures.push(Failure::regional("guardduty-detector", region, &detector.id, format!(
                 "GuardDuty detector {} has required feature {feature_name} disabled.",
                 detector.id
-            )),
+            ))),
             FeatureState::Missing => out.unproven.push(format!(
                 "GuardDuty detector {} omitted status for feature {feature_name}.",
                 detector.id
@@ -577,6 +586,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 det_has_eks = true;
                                 cluster_count = cluster_count.saturating_add(1);
                                 record_cluster_coverage(
+                                    region,
                                     "EKS",
                                     &res,
                                     &mut failures,
@@ -591,6 +601,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 }
                                 cluster_count = cluster_count.saturating_add(1);
                                 record_cluster_coverage(
+                                    region,
                                     "ECS",
                                     &res,
                                     &mut failures,
@@ -607,10 +618,10 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                     .unwrap_or("omitted");
                                 let meta = format_coverage_metadata(&res);
                                 match classify_coverage_health(res.coverage_status.as_deref()) {
-                                    CoverageHealth::Unhealthy => failures.push(format!(
+                                    CoverageHealth::Unhealthy => failures.push(Failure::from(format!(
                                         "GuardDuty covered resource {} (type {raw_type}) reports coverageStatus=UNHEALTHY{meta}.",
                                         res.resource_id
-                                    )),
+                                    ))),
                                     _ => unproven.push(format!(
                                         "GuardDuty covered resource {} reported unrecognized or missing resourceType ({raw_type}){meta}.",
                                         res.resource_id
@@ -629,8 +640,13 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 has_ecs_fargate: det_has_ecs_fargate,
                 coverage_read_succeeded: det_coverage_read_succeeded,
             };
-            let feature_summary =
-                evaluate_detector_features(det, workload_scope, &mut failures, &mut unproven);
+            let feature_summary = evaluate_detector_features(
+                region,
+                det,
+                workload_scope,
+                &mut failures,
+                &mut unproven,
+            );
 
             let ec2_summary = match &ec2_state {
                 Some(inv) => match inv.exposure_counts {
@@ -669,10 +685,10 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                         let exp = exposure_label(*exposure);
                         match ec2_coverage_by_id.get(norm_id) {
                             None if all_coverage_reads_succeeded => {
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                     "Running EC2 instance {} ({exp}) is absent from GuardDuty ListCoverage.",
                                     inst.id
-                                ));
+                                )));
                             }
                             None => {}
                             Some(entries) => {
@@ -687,10 +703,10 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                             ));
                                         }
                                         CoverageHealth::Unhealthy => {
-                                            failures.push(format!(
+                                            failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                                 "Running EC2 instance {} ({exp}) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                                 inst.id
-                                            ));
+                                            )));
                                         }
                                         CoverageHealth::Unknown => {
                                             let raw = entry
@@ -720,10 +736,10 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 == CoverageHealth::Unhealthy
                             {
                                 let meta = format_coverage_metadata(entry);
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &entry.resource_id, format!(
                                     "EC2 instance {} (exposure unclassified) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                     entry.resource_id
-                                ));
+                                )));
                             }
                         }
                     }
@@ -737,10 +753,10 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                             if classify_coverage_health(entry.coverage_status.as_deref())
                                 == CoverageHealth::Unhealthy
                             {
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &entry.resource_id, format!(
                                     "EC2 instance {} (exposure unread) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                     entry.resource_id
-                                ));
+                                )));
                             }
                         }
                     }
@@ -751,7 +767,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         verdicts.push((
             region.clone(),
             RegionVerdict::Detailed {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: read_any,
                 gaps,
