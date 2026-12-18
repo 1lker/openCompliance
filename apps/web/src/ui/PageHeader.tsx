@@ -1,3 +1,6 @@
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { useClipboard } from "@astryxdesign/core/hooks";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
@@ -19,6 +22,8 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { useActionToast } from "./feedback";
 import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { TopBarBack, TopBarTrail } from "./layout/TopBarTrail";
@@ -107,9 +112,11 @@ export function PageHeader({
   headingRef,
   titleSize = "page",
   areaRefs,
+  isRecord = false,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
   areaRefs?: HeaderAreaRefs;
+  isRecord?: boolean;
 }) {
   const narrow = useIsNarrow();
   const heading = titleSize === "section" ? (
@@ -144,19 +151,20 @@ export function PageHeader({
   collectActionNodes(secondaryActions, "secondary", "s", nodes);
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
-  const arranged = arrangeActions(nodes, narrow, title, menuTrigger);
+  const arranged = arrangeActions(nodes, narrow, title, menuTrigger, isRecord);
   // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
   // control, a label that wraps onto more lines or large text, so it never spills over what follows.
   const firstLine = arranged.titlePrimary
     ? ({ minBlockSize: titleLine.blockSize, "--oc-header-title-line": titleLine.blockSize } as CSSProperties)
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
-  const hasActions = nodes.length > 0 || areaRefs !== undefined;
+  const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
       {markedTitle}
       {status}
+      {arranged.statusSelect}
     </HStack>
   );
   const actionsBesideTitle = (
@@ -174,6 +182,7 @@ export function PageHeader({
           <Actions align="end">
             {narrow ? null : arranged.lead}
             {narrow ? null : arranged.secondaries}
+            {isRecord && <CopyRecordLink />}
             {arranged.menu}
             {slot}
             {narrow ? arranged.titlePrimary : arranged.primary}
@@ -207,6 +216,28 @@ export function PageHeader({
       <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
     </VStack>
+  );
+}
+
+function CopyRecordLink() {
+  const { t } = useTranslation("shell-home");
+  const toast = useActionToast();
+  const { copy, isCopied } = useClipboard({ announce: t("shell.linkCopied") });
+  const label = t("shell.copyLink");
+  return (
+    <span className="oc-action-fixed">
+      <IconButton
+        label={label}
+        tooltip={isCopied ? t("shell.linkCopied") : label}
+        icon={<Icon icon={isCopied ? "check" : "copy"} />}
+        variant="ghost"
+        onClick={async () => {
+          // Some records use search parameters for their identity. Read the live route after tab changes.
+          const { origin, pathname, search } = window.location;
+          if (!await copy(origin + pathname + search)) toast.failed(t("shell.copyLinkFailed"));
+        }}
+      />
+    </span>
   );
 }
 

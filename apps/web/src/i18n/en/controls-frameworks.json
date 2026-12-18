@@ -167,6 +167,7 @@
   "chooseHowOftenEvidenceIsCollected": "Choose how often evidence is collected.",
   "couldNotLoadTheLatestRevisionTryAgain": "Could not load the latest revision. Try again.",
   "editControl": "Edit control",
+  "newExcludedControl": "New excluded control",
   "newControl": "New control",
   "loadLatestRevision": "Load latest revision",
   "saveChanges": "Save changes",
