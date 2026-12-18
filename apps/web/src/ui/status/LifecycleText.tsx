@@ -429,6 +429,11 @@ export const LIFECYCLES = {
     get superseded() { return plain(adminText("lifecycle.fleet_disk_encryption.superseded")); },
     get out_of_scope() { return plain(adminText("lifecycle.fleet_disk_encryption.out_of_scope")); },
   },
+  auth0_factor: {
+    get enabled() { return done(adminText("lifecycle.auth0_factor.enabled")); },
+    get fallback() { return plain(adminText("lifecycle.auth0_factor.fallback")); },
+    get off() { return plain(adminText("lifecycle.auth0_factor.off")); },
+  },
   tailscale_key_expiry: {
     get expires() { return done(adminText("lifecycle.tailscale_key_expiry.expires")); },
     get expiry_off() { return attention(adminText("lifecycle.tailscale_key_expiry.expiry_off")); },

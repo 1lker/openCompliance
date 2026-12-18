@@ -90,6 +90,7 @@ export type WorkspaceView =
   | "linear"
   | "snyk"
   | "fleet"
+  | "auth0"
   | "tailscale"
   | "sentinelone"
   | "sophos-central"

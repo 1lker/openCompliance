@@ -770,6 +770,33 @@
     "tailscaleDeniedHint": "Nothing was read. The OAuth client may have been revoked or its secret replaced: create a new client, update the client ID and secret, then run again.",
     "tailscaleOffline": "Tailscale could not be reached",
     "tailscaleOfflineHint": "Nothing was read. Confirm this server can reach api.tailscale.com and that the tailnet name is right, then run again.",
+    "auth0Factors": "Auth0 MFA factors",
+    "auth0Title": "Multi-factor authentication",
+    "auth0Factor": "Factor",
+    "auth0State": "State",
+    "auth0Policy": "MFA policy",
+    "auth0PolicyAlways": "Always",
+    "auth0PolicyAdaptive": "Adaptive",
+    "auth0PolicyNever": "Never",
+    "auth0PolicyUnrecognized": "Not recognized",
+    "auth0PolicyNotRead": "Not read",
+    "auth0Failed": "The MFA settings could not be read in the latest run.",
+    "auth0Latest": "MFA in the latest run",
+    "auth0SecondFactors": "Second factors enabled",
+    "auth0NoFactors": "Auth0 reported no factors in the latest run.",
+    "auth0Summary_one": "Policy {{policy}}, {{count}} second factor",
+    "auth0Summary_other": "Policy {{policy}}, {{count}} second factors",
+    "auth0Rule": "Auth0 tenant always requires multi-factor authentication",
+    "auth0Tenant": "Tenant",
+    "auth0Setup": "In the Auth0 dashboard, create a machine-to-machine application and authorize it for the Auth0 Management API with only the read:mfa_policies and read:guardian_factors scopes. Enter its client ID and secret here; never grant a scope that can change the tenant or read users.",
+    "auth0Access": "What the application must be allowed to read, and whether the latest run was allowed under each one.",
+    "auth0Refused": "The MFA test records insufficient evidence until the application holds both read scopes on the Auth0 Management API.",
+    "auth0Required": "The MFA check cannot run until an administrator connects an Auth0 tenant with a read-only machine-to-machine application.",
+    "auth0SecretHint": "Nothing was read. Check that the secret file on the server is a readable regular file holding the application's client secret, then run again.",
+    "auth0Denied": "Auth0 refused the application",
+    "auth0DeniedHint": "Nothing was read. The application may have been deleted or its secret rotated: check the client ID, update the client secret, then run again.",
+    "auth0Offline": "Auth0 could not be reached",
+    "auth0OfflineHint": "Nothing was read. Confirm the tenant domain is right and reachable from this server, then run again.",
     "notSet": "Not set",
     "none": "None",
     "testSettings": "Test settings",
@@ -1056,6 +1083,11 @@
       "not_reported": "Not reported",
       "out_of_scope": "Out of scope"
     },
+    "auth0_factor": {
+      "enabled": "Enabled",
+      "fallback": "Enabled, fallback only",
+      "off": "Not enabled"
+    },
     "sophos_central_computer": {
       "covered": "Covered",
       "unhealthy": "Unhealthy",
@@ -1138,6 +1170,14 @@
     "tailscale": {
       "label": "devices:core:read",
       "purpose": "List devices (name, hostname, operating system, the person who added it, tags, approval, key expiry setting, key expiry time, and last seen time) via GET /api/v2/tailnet/{tailnet}/devices. Give the OAuth client only this read scope."
+    },
+    "auth0Policies": {
+      "label": "read:mfa_policies",
+      "purpose": "Read the tenant's multi-factor authentication policy (Never, Adaptive or Always) via GET /api/v2/guardian/policies."
+    },
+    "auth0Factors": {
+      "label": "read:guardian_factors",
+      "purpose": "Read which multi-factor authentication factors are enabled via GET /api/v2/guardian/factors."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

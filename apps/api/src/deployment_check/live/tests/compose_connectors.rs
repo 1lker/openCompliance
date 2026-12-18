@@ -451,6 +451,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/auth0.yaml",
+            &[(
+                "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",
+                "auth0_client_secret",
+                "/run/secrets/auth0_client_secret",
+            )],
+        ),
+        (
             "deploy/compose/tailscale.yaml",
             &[(
                 "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",

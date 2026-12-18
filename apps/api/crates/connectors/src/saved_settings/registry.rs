@@ -176,6 +176,28 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Auth0,
+        "Auth0",
+        "OPEN_COMPLIANCE_AUTH0_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_AUTH0_DOMAIN",
+                "Tenant domain",
+                "Such as example.eu.auth0.com"
+            ),
+            text(
+                "OPEN_COMPLIANCE_AUTH0_CLIENT_ID",
+                "Client ID",
+                "Of a machine-to-machine application"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",
+                "Client secret",
+                "Authorized for read:mfa_policies and read:guardian_factors"
+            ),
+        ]
+    ),
+    connection!(
         AzureDevops,
         "Azure DevOps",
         "OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE",

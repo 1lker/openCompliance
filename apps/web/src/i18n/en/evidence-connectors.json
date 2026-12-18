@@ -727,6 +727,7 @@
     "openFleet": "Open Fleet",
     "openSentinelone": "Open SentinelOne",
     "openTailscale": "Open Tailscale",
+    "openAuth0": "Open Auth0",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -740,6 +741,7 @@
     "fleet": "Fleet",
     "sentinelone": "SentinelOne",
     "tailscale": "Tailscale",
+    "auth0": "Auth0",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
     "managementConsole": "Management Console",
     "tailnet": "Tailnet",
@@ -1320,6 +1322,18 @@
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
         "hint": "Of an OAuth client with the devices:core:read scope"
+      },
+      "AUTH0_DOMAIN": {
+        "label": "Tenant domain",
+        "hint": "Such as example.eu.auth0.com"
+      },
+      "AUTH0_CLIENT_ID": {
+        "label": "Client ID",
+        "hint": "Of a machine-to-machine application"
+      },
+      "AUTH0_CLIENT_SECRET_FILE": {
+        "label": "Client secret",
+        "hint": "Authorized for read:mfa_policies and read:guardian_factors"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",

@@ -121,6 +121,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   linear: "connectors",
   snyk: "connectors",
   fleet: "connectors",
+  auth0: "connectors",
   tailscale: "connectors",
   sentinelone: "connectors",
   "sophos-central": "connectors",

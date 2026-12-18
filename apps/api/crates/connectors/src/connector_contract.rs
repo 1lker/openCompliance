@@ -70,6 +70,7 @@ pub enum Provider {
     TenableVm,
     QualysVmdr,
     Fleet,
+    Auth0,
     Tailscale,
     Sentinelone,
 }
@@ -119,6 +120,7 @@ impl Provider {
             Self::TenableVm => "tenable_vm",
             Self::QualysVmdr => "qualys_vmdr",
             Self::Fleet => "fleet",
+            Self::Auth0 => "auth0",
             Self::Tailscale => "tailscale",
             Self::Sentinelone => "sentinelone",
         }

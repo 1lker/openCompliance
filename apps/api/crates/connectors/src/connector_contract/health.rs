@@ -96,6 +96,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::TenableVm => "Tenable Vulnerability Management",
         Provider::QualysVmdr => "Qualys VMDR",
         Provider::Fleet => "Fleet",
+        Provider::Auth0 => "Auth0",
         Provider::Tailscale => "Tailscale",
         Provider::Sentinelone => "SentinelOne",
     }
@@ -146,6 +147,7 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::TenableVm => "/connectors",
         Provider::QualysVmdr => "/connectors",
         Provider::Fleet => "/connectors",
+        Provider::Auth0 => "/connectors",
         Provider::Tailscale => "/connectors",
         Provider::Sentinelone => "/connectors",
     }

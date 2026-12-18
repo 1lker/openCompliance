@@ -198,6 +198,7 @@
     "fleet": "Fleet bağlantısını görmek için giriş yapın",
     "sentinelone": "SentinelOne bağlantısını görmek için giriş yapın",
     "tailscale": "Tailscale bağlantısını görmek için giriş yapın",
+    "auth0": "Auth0 bağlantısını görmek için giriş yapın",
     "sophos-central": "Sophos Central bağlantısını görmek için giriş yapın",
     "snowflake": "Snowflake bağlantısını görmek için giriş yapın",
     "tenable-vm": "Tenable VM bağlantısını görmek için giriş yapın",

@@ -208,6 +208,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let auth0 = match &target.auth0 {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let tailscale = match &target.tailscale {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -310,6 +314,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::JamfProWorkspace, jamf_pro),
         (ProbeId::KandjiWorkspace, kandji),
         (ProbeId::FleetWorkspace, fleet),
+        (ProbeId::Auth0Workspace, auth0),
         (ProbeId::TailscaleWorkspace, tailscale),
         (ProbeId::SentineloneWorkspace, sentinelone),
         (ProbeId::AzureDevopsWorkspace, azure_devops),

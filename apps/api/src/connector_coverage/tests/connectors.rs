@@ -54,6 +54,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "jamf_pro",
             "kandji",
             "fleet",
+            "auth0",
             "tailscale",
             "sentinelone",
             "azure_devops",

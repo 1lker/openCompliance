@@ -16,6 +16,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Connector | Server inputs and existing sealed connections | Workspace binding | Iterates? | Additional work in multi mode |
 | --- | --- | --- | --- | --- |
 | 1Password | `BASE_URL`, `ACCOUNT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE` | No | Bind the regional client to its account and local people roster. |
+| Auth0 | `DOMAIN`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_AUTH0_WORKSPACE` | No | Keep the tenant domain and client ID with the secret. |
 | AWS | `ACCOUNT_ID`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY_FILE`, `ROLE_ARN`, `EXTERNAL_ID`, `REGIONS`. Extra `PROFILE` | `OPEN_COMPLIANCE_AWS_WORKSPACE` | No | Isolate account, regions and role assumption. Exclude the host credential chain. |
 | Azure | `TENANT_ID`, `SUBSCRIPTIONS`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`. Extra `USE_AZURE_CLI` | `OPEN_COMPLIANCE_AZURE_WORKSPACE` | No | Use a tenant-specific app secret or certificate and subscription list. Exclude the host CLI login. |
 | Azure DevOps | `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`, `PAT_FILE`. Extra `DELEGATED_TOKEN_FILE`, `MANAGED_IDENTITY`. Sealed in DB — credential material for file modes | `OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE` | No | Bind tenant, organization and credential type together. Exclude host managed identity. |

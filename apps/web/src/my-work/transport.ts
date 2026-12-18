@@ -204,6 +204,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   tenable_vm: "connectors",
   qualys_vmdr: "connectors",
   fleet: "connectors",
+  auth0: "connectors",
   tailscale: "connectors",
   sentinelone: "connectors",
   people_joins: "people-joins",

@@ -120,6 +120,7 @@ open-compliance-intune = { path = "apps/api/crates/intune" }
 open-compliance-jamf-pro = { path = "apps/api/crates/jamf-pro" }
 open-compliance-kandji = { path = "apps/api/crates/kandji" }
 open-compliance-fleet = { path = "apps/api/crates/fleet" }
+open-compliance-auth0 = { path = "apps/api/crates/auth0" }
 open-compliance-tailscale = { path = "apps/api/crates/tailscale" }
 open-compliance-sentinelone = { path = "apps/api/crates/sentinelone" }
 open-compliance-azure-devops = { path = "apps/api/crates/azure-devops" }

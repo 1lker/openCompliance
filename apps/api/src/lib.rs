@@ -31,6 +31,7 @@ mod api_tokens;
 mod asset_routes;
 mod assignment_members;
 mod audit_engagement;
+mod auth0;
 mod aws_connector;
 mod azure;
 mod azure_devops;

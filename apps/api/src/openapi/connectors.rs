@@ -1,7 +1,7 @@
 //! OpenAPI paths for external connector integrations.
 
 use crate::{
-    aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare, crowdstrike_falcon,
+    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare, crowdstrike_falcon,
     datadog, deel, digitalocean_connector, email_domain, entra, fleet, github_remediation,
     github_repositories, github_routes, github_schedule, github_tests, gitlab, google_cloud,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
@@ -133,6 +133,9 @@ define_openapi! {
         fleet::routes::read,
         fleet::routes::run_now,
         fleet::routes::configure_schedule,
+        auth0::routes::read,
+        auth0::routes::run_now,
+        auth0::routes::configure_schedule,
         tailscale::routes::read,
         tailscale::routes::run_now,
         tailscale::routes::configure_schedule,

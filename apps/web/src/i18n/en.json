@@ -198,6 +198,7 @@
     "fleet": "Sign in to view Fleet",
     "sentinelone": "Sign in to view SentinelOne",
     "tailscale": "Sign in to view Tailscale",
+    "auth0": "Sign in to view Auth0",
     "sophos-central": "Sign in to view Sophos Central",
     "snowflake": "Sign in to view Snowflake",
     "tenable-vm": "Sign in to view Tenable VM",

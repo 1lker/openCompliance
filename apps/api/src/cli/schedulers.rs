@@ -10,8 +10,8 @@ use open_compliance_email_domain::public_signals::breaches;
 use tokio::task::JoinHandle;
 
 use crate::{
-    AppState, audit_engagement, aws_connector, azure, azure_devops, azure_entra_groups, bamboohr,
-    bitbucket, check_drafts, cloudflare, config::DueSoonWindow, control_register,
+    AppState, audit_engagement, auth0, aws_connector, azure, azure_devops, azure_entra_groups,
+    bamboohr, bitbucket, check_drafts, cloudflare, config::DueSoonWindow, control_register,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, email_domain, entra,
     evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
     google_cloud, google_routes, google_schedule, handoff_package, heroku_connector, intune,
@@ -292,6 +292,10 @@ pub(super) async fn start_and_layer(
     let fleet_schedule = fleet
         .clone()
         .map(|config| tokio::spawn(fleet::schedule(state.pool.clone(), config)));
+    let auth0 = enabled_or_off("Auth0", auth0::Config::load(&state.access, oidc));
+    let auth0_schedule = auth0
+        .clone()
+        .map(|config| tokio::spawn(auth0::schedule(state.pool.clone(), config)));
     let tailscale = enabled_or_off("Tailscale", tailscale::Config::load(&state.access, oidc));
     let tailscale_schedule = tailscale
         .clone()
@@ -561,6 +565,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = fleet {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = auth0 {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = tailscale {
         router = router.layer(Extension(config));
     }
@@ -661,6 +668,7 @@ pub(super) async fn start_and_layer(
         jamf_pro_schedule,
         kandji_schedule,
         fleet_schedule,
+        auth0_schedule,
         tailscale_schedule,
         sentinelone_schedule,
         azure_devops_schedule,

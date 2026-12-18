@@ -141,6 +141,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   deel: () => providerDisplay.deel.resources,
   sophos_central: () => providerDisplay.sophos_central.resources,
   fleet: ({ resources }) => resources[0] ?? providerDisplay.fleet.resources,
+  auth0: ({ resources }) => resources[0] ?? providerDisplay.auth0.resources,
   tailscale: ({ resources }) => resources[0] ?? providerDisplay.tailscale.resources,
   sentinelone: ({ resources }) => resources[0] ?? providerDisplay.sentinelone.resources,
   snowflake: ({ resources }) => (resources.length > 0 ? resourceCount("countAccount", resources.length) : providerDisplay.snowflake.resources),
