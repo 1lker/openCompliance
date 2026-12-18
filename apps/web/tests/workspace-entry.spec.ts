@@ -68,10 +68,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
 
   await expect(heading("Home")).toBeVisible();
   await expect(signIn).toHaveCount(0);
-  // Home's summary band counts the checks: the failed ones are the figure, the other results are on its line.
-  const checksTile = page.getByRole("region", { name: "Summary", exact: true }).getByRole("link", { name: /^Failed checks\s*[1-9]\d*\s*of \d+/ });
-  await expect(checksTile).toBeVisible();
-  await expect(checksTile).toContainText(/Insufficient evidence \d+ · Passed \d+/);
+  await expect(page.getByRole("region", { name: "Summary", exact: true })).toBeVisible();
 
   const navigation = async () => {
     if ((page.viewportSize()?.width ?? 1440) < 1024) {

@@ -16,7 +16,7 @@ import HomeSummaryBand from "./HomeSummary";
 import SetupChecklist from "./HomeSetupChecklist";
 
 /**
- * The operator's Home (DESIGN pattern 4): the summary band (the next audit, the late work, the failed checks, the open
+ * The operator's Home (DESIGN pattern 4): the summary band (the next audit, the failed tests, the open
  * audit requests), then from 1024 px the work that needs attention as one card, the late work first, beside a rail of
  * the program's cards (each active framework's readiness, the people figures, the setup checklist, the recent
  * record). On a phone the band comes first, then the work, then the rest. Then, at full width and only for a member
