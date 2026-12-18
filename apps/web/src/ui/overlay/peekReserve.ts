@@ -7,8 +7,8 @@ import { useLayoutEffect, type RefObject } from "react";
 const MIN_PAGE_ROOM_PX = 400;
 /** The page's own inset on both sides of its column (`Page`: `--spacing-6` each). */
 const PAGE_INSET_PX = 48;
-/** The page has reached its new width (`--duration-medium` in `page.css`, with a frame to spare). */
-const SETTLED_AFTER_MS = 320;
+/** How long the page takes to reach its new width (`--duration-medium` in `page.css`), with room to spare. */
+const SETTLE_MS = 450;
 
 /** The outermost page frame: the one the peek sits beside. */
 function findPageFrame(): HTMLElement | null {
@@ -20,8 +20,14 @@ function findPageFrame(): HTMLElement | null {
  * it part-way through the page's move would push the list down under the reader's eyes. So a row that will not hold
  * both at the page's new width gives its filters their own line at once, as the peek starts to open.
  */
-function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): HTMLElement[] {
-  const marked: HTMLElement[] = [];
+function clearWrapMarks(frame: HTMLElement): void {
+  for (const row of frame.querySelectorAll<HTMLElement>('.oc-view-tabs[data-peek-wrap="true"]')) {
+    delete row.dataset.peekWrap;
+  }
+}
+
+function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): void {
+  clearWrapMarks(frame);
   for (const row of frame.querySelectorAll<HTMLElement>('.oc-view-tabs[data-has-tabs="true"]')) {
     const nav = row.querySelector<HTMLElement>(":scope > .oc-area-nav");
     const end = row.querySelector<HTMLElement>(":scope > .oc-view-tabs-end");
@@ -29,12 +35,61 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): HTMLEl
     const floor = Number.parseFloat(getComputedStyle(end).getPropertyValue("--oc-view-tabs-end-min")) || 0;
     const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
     const widthAfter = Math.min(row.clientWidth, roomForColumn);
-    if (floor > 0 && nav.offsetWidth + gap + floor > widthAfter) {
-      row.dataset.peekWrap = "true";
-      marked.push(row);
+    if (floor > 0 && nav.offsetWidth + gap + floor > widthAfter) row.dataset.peekWrap = "true";
+  }
+}
+
+function findScroller(element: HTMLElement): HTMLElement | null {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && parent !== document.body && parent !== document.documentElement) {
+      return parent;
     }
   }
-  return marked;
+  return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null;
+}
+
+/**
+ * Keeps one row where the reader's eye is while the page around it changes width. What stands above a list can grow
+ * when the page narrows (filters take their own line, two charts stack) and shrink again when it widens; the page is
+ * scrolled by exactly that much, frame by frame, so the row the peek belongs to does not move up or down. It stops at
+ * once when the reader scrolls. Returns the function that stops it.
+ */
+function holdRowInPlace(row: HTMLElement, top: number): () => void {
+  const scroller = findScroller(row);
+  if (!scroller) return () => {};
+  let frame = 0;
+  const started = performance.now();
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("wheel", stop);
+    window.removeEventListener("touchmove", stop);
+    window.removeEventListener("keydown", stop);
+  };
+  const hold = () => {
+    if (!row.isConnected) {
+      stop();
+      return;
+    }
+    const moved = row.getBoundingClientRect().top - top;
+    if (Math.abs(moved) >= 1) scroller.scrollTop += moved;
+  };
+  const tick = () => {
+    hold();
+    if (performance.now() - started < SETTLE_MS) frame = requestAnimationFrame(tick);
+    else stop();
+  };
+  window.addEventListener("wheel", stop, { passive: true });
+  window.addEventListener("touchmove", stop, { passive: true });
+  window.addEventListener("keydown", stop);
+  // Once now, before the next paint: a change that lands at once (a line of filters under the tabs) is never seen.
+  hold();
+  frame = requestAnimationFrame(tick);
+  return stop;
+}
+
+function findOpenedRow(): HTMLElement | null {
+  return findPageFrame()?.querySelector<HTMLElement>('[aria-current="true"]') ?? null;
 }
 
 /**
@@ -45,29 +100,40 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): HTMLEl
  * The peek tells the page through values on the root element: `data-oc-peek-open`, `--oc-peek-overlap` (the peek's
  * width) and, while the page keeps at least `MIN_PAGE_ROOM_PX` beside the peek, `data-oc-peek-push`. `page.css` turns
  * them into the page frame's end padding. A page with less room than that is not narrowed: its column moves as far as
- * it fits and the peek lies over the rest. Once the page has settled, the row the peek was opened from is brought
- * into view if the narrower page moved it out.
+ * it fits and the peek lies over the rest. The decision follows the window: it is taken again whenever the peek or
+ * the page frame changes size. While the page narrows or widens, the row the peek was opened from is held where it
+ * is (`holdRowInPlace`).
  */
 export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     if (!isActive || typeof document === "undefined") return;
     const root = document.documentElement;
     let frame = 0;
-    let settle = 0;
     let observer: ResizeObserver | undefined;
-    let wrapped: HTMLElement[] = [];
+    let stopHolding = () => {};
+    let lastRow: HTMLElement | null = null;
     // offsetWidth ignores the slide-in transform, so the page moves once, to where the peek will end.
     const measure = (dialog: HTMLElement) => {
       const overlap = dialog.offsetWidth;
-      root.style.setProperty("--oc-peek-overlap", `${overlap}px`);
-      root.dataset.ocPeekOpen = "true";
       const page = findPageFrame();
       const room = page ? page.clientWidth - overlap - PAGE_INSET_PX : 0;
-      if (page && room >= MIN_PAGE_ROOM_PX) {
-        if (root.dataset.ocPeekPush !== "true") wrapped = markRowsThatWillWrap(page, room);
+      const push = page !== null && room >= MIN_PAGE_ROOM_PX;
+      const changes = root.dataset.ocPeekOpen !== "true" || (root.dataset.ocPeekPush === "true") !== push;
+      const row = changes ? findOpenedRow() : null;
+      const top = row?.getBoundingClientRect().top;
+      root.style.setProperty("--oc-peek-overlap", `${overlap}px`);
+      root.dataset.ocPeekOpen = "true";
+      if (page && push) {
+        markRowsThatWillWrap(page, room);
         root.dataset.ocPeekPush = "true";
       } else {
+        if (page) clearWrapMarks(page);
         delete root.dataset.ocPeekPush;
+      }
+      if (row && top !== undefined) {
+        lastRow = row;
+        stopHolding();
+        stopHolding = holdRowInPlace(row, top);
       }
     };
     const attach = () => {
@@ -79,21 +145,24 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
       measure(dialog);
       observer = new ResizeObserver(() => measure(dialog));
       observer.observe(dialog);
-      settle = window.setTimeout(() => {
-        if (root.dataset.ocPeekPush !== "true") return;
-        const row = findPageFrame()?.querySelector<HTMLElement>('[aria-current="true"]');
-        row?.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }, SETTLED_AFTER_MS);
+      // The frame's own box does not change with its end padding, so watching it starts no loop.
+      const page = findPageFrame();
+      if (page) observer.observe(page);
     };
     attach();
     return () => {
       cancelAnimationFrame(frame);
-      window.clearTimeout(settle);
       observer?.disconnect();
-      for (const row of wrapped) delete row.dataset.peekWrap;
+      stopHolding();
+      // Any row of the list tells how far the list moves; the opened one may already have lost its mark.
+      const row = findOpenedRow() ?? (lastRow?.isConnected ? lastRow : null);
+      const top = row?.getBoundingClientRect().top;
+      const page = findPageFrame();
+      if (page) clearWrapMarks(page);
       delete root.dataset.ocPeekOpen;
       delete root.dataset.ocPeekPush;
       root.style.removeProperty("--oc-peek-overlap");
+      if (row && top !== undefined) holdRowInPlace(row, top);
     };
   }, [isActive, dialogRef]);
 }
