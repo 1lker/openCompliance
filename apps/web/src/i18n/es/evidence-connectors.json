@@ -4072,6 +4072,8 @@
       "rosterAccounts": "Cuentas de la lista",
       "savesARosterDecisionKeepsItAndRecords": "Guarda una decisión sobre la lista, la conserva y la anota en el registro de actividad.",
       "scheduleDisabled": "Programación desactivada.",
+      "runStarted": "Ejecución iniciada. Los resultados aparecerán aquí en un minuto aproximadamente.",
+      "couldNotStartTheRunTryAgain": "No se pudo iniciar la ejecución. Inténtelo de nuevo.",
       "scheduleSaved2": "Programación guardada.",
       "scheduledCollection": "Recopilación programada",
       "scheduledCollectionIsNotSetUpOnThis": "La recopilación programada no está configurada en este servidor. Esta aprobación solo se usa para esta recopilación y Open Compliance no guarda ningún token.",

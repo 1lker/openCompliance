@@ -4072,6 +4072,8 @@
       "rosterAccounts": "Comptes de la liste",
       "savesARosterDecisionKeepsItAndRecords": "Enregistre une décision concernant la liste, la conserve et la consigne dans le journal d’activité.",
       "scheduleDisabled": "Planification désactivée.",
+      "runStarted": "Exécution lancée. Les résultats apparaîtront ici dans environ une minute.",
+      "couldNotStartTheRunTryAgain": "Impossible de lancer l'exécution. Réessayez.",
       "scheduleSaved2": "Planification enregistrée.",
       "scheduledCollection": "Collecte planifiée",
       "scheduledCollectionIsNotSetUpOnThis": "La collecte planifiée n’est pas configurée sur ce serveur. Cette approbation ne vaut que pour cette collecte et Open Compliance ne conserve aucun jeton.",
