@@ -1,0 +1,9 @@
+{
+  "googleCloud": {
+    "openCloudShell": "Open Cloud Shell als Eigenaar (Owner) van het project.",
+    "openCloudShellLink": "Cloud Shell openen",
+    "runScript": "Vervang PROJECT_ID op de eerste regel en plak alles in Cloud Shell. Het zet de lees-API's aan, maakt het serviceaccount open-compliance-reader met 8 kijkersrollen en één aangepaste rol (alleen lezen, geen toegang tot gegevens) en downloadt de sleutel als key.json.",
+    "organization": "Voor alle projecten van een organisatie voert u in plaats daarvan het installatiescript uit met --organization.",
+    "connect": "Kies Connect Google Cloud, vul hetzelfde project-ID in, kies key.json en sla op. Verwijder daarna key.json van uw computer."
+  }
+}

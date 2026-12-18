@@ -916,6 +916,9 @@
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}}はHTTPSアドレスにのみリダイレクトできますが、このサーバーはHTTPで応答します。設定ガイドに従って{{tokenProvider}}トークンを作成してください。",
     "createReadOnlyCredentialsAsTheSetup": "設定ガイドに従って{{name}}の読み取り専用認証情報を作成してください。",
     "makeTheCredentialsWithTheStepsAbove": "上の手順で{{name}}の認証情報を作成してください。",
+    "chooseFile": "ファイルを選択",
+    "chooseFileFor": "{{name}}のファイルを選択",
+    "fileCouldNotBeRead": "{{name}}のファイルを読み取れませんでした。64 KB未満のキーファイルを選ぶか、内容を貼り付けてください。",
     "addThisRedirectAddressToTheApp": "{{name}}アプリに次のリダイレクト先アドレスを追加してください。",
     "copyEachSecretFileToTheServer": "各シークレットファイルをサーバーにコピーし、Open Complianceだけが読み取れるようにしてください。",
     "addFileSettings": "設定ガイドにある{{name}}の設定をサーバーの設定ファイルに追加し、各ファイルの設定でコピー先を指定してください。",
@@ -1389,7 +1392,7 @@
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "サービスアカウントキー",
-        "hint": "設定スクリプトが書き出したkey.jsonの内容をすべて貼り付けます"
+        "hint": "上のコマンドでダウンロードしたkey.jsonを選ぶか、内容をすべて貼り付けます"
       },
       "GOOGLE_CUSTOMER": {
         "label": "顧客ID",
@@ -6126,12 +6129,6 @@
   },
   "setupSteps": {
     "title": "接続方法",
-    "googleCloud": {
-      "openCloudShell": "プロジェクトのオーナー（Owner）としてCloud Shellを開きます。",
-      "openCloudShellLink": "Cloud Shellを開く",
-      "runScript": "プロジェクトIDを指定してこれを実行します。サービスアカウントopen-compliance-readerを8つの閲覧者ロールと1つのカスタムロール（読み取り専用、データアクセスなし）で作成し、読み取りAPIを有効にして、キーをkey.jsonに保存します。",
-      "organization": "組織全体の場合は、--projectsの代わりに--organization ORG_ID --host-project PROJECT_IDと書きます。",
-      "connect": "Connect Google Cloudを選び、同じプロジェクトIDを入力し、key.jsonの内容をすべて貼り付けて保存します。その後key.jsonを削除します。"
-    }
+    "openSetupGuide": "設定ガイドを開く"
   }
 }

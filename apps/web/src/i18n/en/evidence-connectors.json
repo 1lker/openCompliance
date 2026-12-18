@@ -928,6 +928,9 @@
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} sends people back only to an HTTPS address, and this server answers on HTTP. Create a {{tokenProvider}} token instead, as the setup guide describes.",
     "createReadOnlyCredentialsAsTheSetup": "Create read-only {{name}} credentials, as the setup guide describes.",
     "makeTheCredentialsWithTheStepsAbove": "Make the {{name}} credentials with the steps above.",
+    "chooseFile": "Choose file",
+    "chooseFileFor": "Choose a file for {{name}}",
+    "fileCouldNotBeRead": "The file for {{name}} could not be read. Choose a key file under 64 KB, or paste its contents.",
     "addThisRedirectAddressToTheApp": "Add this redirect address to the {{name}} app:",
     "copyEachSecretFileToTheServer": "Copy each secret file to the server, readable only by Open Compliance:",
     "addFileSettings": "Add the {{name}} settings the setup guide lists to the server's settings file, each file setting pointing at the copied file:",
@@ -1442,7 +1445,7 @@
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Service account key",
-        "hint": "Paste all of key.json, which the setup script wrote"
+        "hint": "Choose key.json, which the commands above downloaded, or paste all of it"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
@@ -6184,12 +6187,6 @@
   },
   "setupSteps": {
     "title": "How to connect",
-    "googleCloud": {
-      "openCloudShell": "Open Cloud Shell as an Owner of the project.",
-      "openCloudShellLink": "Open Cloud Shell",
-      "runScript": "Run this with your project ID. It creates the service account open-compliance-reader with 8 viewer roles and one custom role (read-only, no data access), turns on the read APIs and saves a key in key.json.",
-      "organization": "For a whole organization, write --organization ORG_ID --host-project PROJECT_ID instead of --projects.",
-      "connect": "Choose Connect Google Cloud, enter the same project ID, paste all of key.json and save. Then delete key.json."
-    }
+    "openSetupGuide": "Open setup guide"
   }
 }

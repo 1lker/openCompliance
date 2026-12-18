@@ -926,6 +926,9 @@
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} reindirizza gli utenti solo a indirizzi HTTPS e questo server risponde in HTTP. Creare un token {{tokenProvider}} come descritto nella guida alla configurazione.",
     "createReadOnlyCredentialsAsTheSetup": "Creare credenziali in sola lettura per {{name}} come descritto nella guida alla configurazione.",
     "makeTheCredentialsWithTheStepsAbove": "Creare le credenziali di {{name}} con i passaggi sopra.",
+    "chooseFile": "Scegli file",
+    "chooseFileFor": "Scegli un file per {{name}}",
+    "fileCouldNotBeRead": "Impossibile leggere il file per {{name}}. Scegliere un file di chiave sotto i 64 KB o incollarne il contenuto.",
     "addThisRedirectAddressToTheApp": "Aggiungere questo indirizzo di reindirizzamento all’app {{name}}:",
     "copyEachSecretFileToTheServer": "Copiare ogni file dei segreti sul server e consentirne la lettura solo a Open Compliance:",
     "addFileSettings": "Aggiungere al file delle impostazioni del server i parametri di {{name}} elencati nella guida alla configurazione. Per ogni parametro relativo a un file indicare il percorso della copia:",
@@ -1418,7 +1421,7 @@
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Chiave dell’account di servizio",
-        "hint": "Incollare tutto key.json, scritto dallo script di configurazione"
+        "hint": "Scegliere key.json, scaricato dai comandi sopra, o incollarlo per intero"
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID cliente",
@@ -6237,12 +6240,6 @@
   },
   "setupSteps": {
     "title": "Come collegare",
-    "googleCloud": {
-      "openCloudShell": "Aprire Cloud Shell come Proprietario (Owner) del progetto.",
-      "openCloudShellLink": "Apri Cloud Shell",
-      "runScript": "Eseguire questo con l'ID del progetto. Crea l'account di servizio open-compliance-reader con 8 ruoli di visualizzatore e un ruolo personalizzato (sola lettura, nessun accesso ai dati), attiva le API di lettura e salva una chiave in key.json.",
-      "organization": "Per un'intera organizzazione, scrivere --organization ORG_ID --host-project PROJECT_ID invece di --projects.",
-      "connect": "Scegliere Connect Google Cloud, inserire lo stesso ID progetto, incollare tutto key.json e salvare. Poi eliminare key.json."
-    }
+    "openSetupGuide": "Apri la guida alla configurazione"
   }
 }

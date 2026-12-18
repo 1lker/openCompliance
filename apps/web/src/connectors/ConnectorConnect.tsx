@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack } from "../ui/layout";
+import { Actions, ContentStack, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -32,6 +32,50 @@ import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
 
 type Draft = Record<string, string>;
+
+/** The largest key or certificate file the form reads; a service account key or PEM file is a few kilobytes. */
+const MAX_SECRET_FILE_BYTES = 64 * 1024;
+
+/**
+ * Fills a multi-line secret (a JSON key, a PEM key or certificate) from a file on this computer, for a provider that
+ * hands the key out as a download: the file is read here and sent only when the form is saved, like typed text.
+ */
+function SecretFileButton({ label, isDisabled, onRead, onFailed }: {
+  label: string;
+  isDisabled: boolean;
+  onRead: (text: string) => void;
+  onFailed: () => void;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <Actions>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        aria-label={t("connectors.chooseFileFor", { name: label })}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (!file) return;
+          if (file.size > MAX_SECRET_FILE_BYTES) {
+            onFailed();
+            return;
+          }
+          file.text().then((text) => onRead(text.trim()), onFailed);
+        }}
+      />
+      <Button
+        label={t("connectors.chooseFile")}
+        aria-label={t("connectors.chooseFileFor", { name: label })}
+        variant="secondary"
+        isDisabled={isDisabled}
+        onClick={() => input.current?.click()}
+      />
+    </Actions>
+  );
+}
 
 /** What a refused save or switch says, by the server's error code. */
 function failureMessage(failure: unknown, fallback: string): string {
@@ -312,9 +356,20 @@ export function ConnectorConnect({
             isDisabled: save.isPending || field.source === "environment",
             status: missing.has(field.key) ? { type: "error" as const, message: t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) } : undefined,
           };
-          return isMultilineSecret(field)
-            ? <TextArea key={field.key} {...shared} />
-            : <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+          if (!isMultilineSecret(field)) {
+            return <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+          }
+          return (
+            <TightStack key={field.key}>
+              <TextArea {...shared} />
+              <SecretFileButton
+                label={label}
+                isDisabled={shared.isDisabled}
+                onRead={shared.onChange}
+                onFailed={() => setError(t("connectors.fileCouldNotBeRead", { name: label }))}
+              />
+            </TightStack>
+          );
         })}
         </FormSection>
       </FormDrawer>

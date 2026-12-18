@@ -928,6 +928,9 @@
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} kullanıcıları yalnızca HTTPS adreslerine yönlendiriyor ancak bu sunucu HTTP üzerinden yanıt veriyor. Bunun yerine kurulum kılavuzunda açıklandığı gibi bir {{tokenProvider}} belirteci oluşturun.",
     "createReadOnlyCredentialsAsTheSetup": "Kurulum kılavuzunda açıklandığı gibi salt okunur {{name}} kimlik bilgileri oluşturun.",
     "makeTheCredentialsWithTheStepsAbove": "{{name}} kimlik bilgilerini yukarıdaki adımlarla oluşturun.",
+    "chooseFile": "Dosya seç",
+    "chooseFileFor": "{{name}} için dosya seçin",
+    "fileCouldNotBeRead": "{{name}} dosyası okunamadı. 64 KB'den küçük bir anahtar dosyası seçin ya da içeriğini yapıştırın.",
     "addThisRedirectAddressToTheApp": "Bu yönlendirme adresini {{name}} uygulamasına ekleyin:",
     "copyEachSecretFileToTheServer": "Her gizli bilgi dosyasını yalnızca Open Compliance okuyabilecek şekilde sunucuya kopyalayın:",
     "addFileSettings": "Kurulum kılavuzunda listelenen {{name}} ayarlarını sunucunun ayar dosyasına ekleyin. Her dosya ayarı kopyalanan dosyayı göstermelidir:",
@@ -1442,7 +1445,7 @@
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Hizmet hesabı anahtarı",
-        "hint": "Kurulum betiğinin yazdığı key.json dosyasının tamamını yapıştırın"
+        "hint": "Yukarıdaki komutların indirdiği key.json dosyasını seçin ya da tamamını yapıştırın"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
@@ -6184,12 +6187,6 @@
   },
   "setupSteps": {
     "title": "Nasıl bağlanır",
-    "googleCloud": {
-      "openCloudShell": "Cloud Shell'i projenin Sahibi (Owner) olarak açın.",
-      "openCloudShellLink": "Cloud Shell'i aç",
-      "runScript": "Bunu proje kimliğinizle çalıştırın. open-compliance-reader hizmet hesabını 8 görüntüleyici rolü ve bir özel rolle (salt okunur, veri erişimi yok) oluşturur, okuma API'lerini açar ve bir anahtarı key.json dosyasına kaydeder.",
-      "organization": "Tüm kuruluş için --projects yerine --organization ORG_ID --host-project PROJECT_ID yazın.",
-      "connect": "Connect Google Cloud'u seçin, aynı proje kimliğini girin, key.json dosyasının tamamını yapıştırıp kaydedin. Sonra key.json dosyasını silin."
-    }
+    "openSetupGuide": "Kurulum kılavuzunu aç"
   }
 }

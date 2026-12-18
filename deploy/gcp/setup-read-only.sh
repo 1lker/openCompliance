@@ -250,17 +250,6 @@ if [ -n "$member" ]; then
     --member "$member" --role "$TOKEN_ROLE" >/dev/null
 fi
 
-if [ -n "$key_file" ]; then
-  echo "Creating a JSON key for $account in $key_file"
-  if ! (umask 077 && gcloud iam service-accounts keys create "$key_file" \
-      --iam-account "$account" --project "$host"); then
-    echo "Google refused the key. If an organization policy blocks key creation" >&2
-    echo "(iam.disableServiceAccountKeyCreation), an organization policy administrator can allow it" >&2
-    echo "for $host, or connect the server with impersonation instead (docs/connector-setup.md)." >&2
-    exit 1
-  fi
-fi
-
 check_projects=()
 if [ "${#project_list[@]}" -gt 0 ]; then
   check_projects=("${project_list[@]}")
@@ -277,6 +266,24 @@ for project in "${check_projects[@]}"; do
 done
 
 if [ -n "$key_file" ]; then
+  existing="$(gcloud iam service-accounts keys list --iam-account "$account" --project "$host" \
+      --managed-by user --format "value(name.basename())")"
+  if [ -n "$existing" ]; then
+    echo "Note: $account already has these keys; delete the ones no longer in use with"
+    echo "      gcloud iam service-accounts keys delete KEY_ID --iam-account $account"
+    echo "$existing" | sed 's/^/      /'
+  fi
+  echo "Creating a JSON key for $account in $key_file"
+  if ! (umask 077 && gcloud iam service-accounts keys create "$key_file" \
+      --iam-account "$account" --project "$host"); then
+    echo "Google refused the key (its reason is above). One common cause is the organization policy" >&2
+    echo "iam.disableServiceAccountKeyCreation: an organization policy administrator can allow keys" >&2
+    echo "for $host, or connect the server with impersonation instead (docs/connector-setup.md)." >&2
+    exit 1
+  fi
+fi
+
+if [ -n "$key_file" ]; then
   if [ -n "$organization" ]; then
     scope_text="Organization ID: $organization"
   else
@@ -287,7 +294,7 @@ if [ -n "$key_file" ]; then
 Done. In Open Compliance, open Connectors, Google Cloud, and choose Connect Google Cloud:
 
 $scope_text
-Service account key: paste the whole of $key_file (cat $key_file)
+Service account key: choose $key_file (cloudshell download $key_file) or paste all of it
 
 Then delete $key_file here. The server keeps the key encrypted and never shows it again.
 CONNECT

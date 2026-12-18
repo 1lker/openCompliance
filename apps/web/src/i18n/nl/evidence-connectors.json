@@ -916,6 +916,9 @@
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} stuurt gebruikers alleen terug naar een HTTPS-adres. Deze server gebruikt HTTP. Maak daarom een token voor {{tokenProvider}} aan volgens de installatiehandleiding.",
     "createReadOnlyCredentialsAsTheSetup": "Maak volgens de installatiehandleiding toegangsgegevens met alleen leesrechten aan voor {{name}}.",
     "makeTheCredentialsWithTheStepsAbove": "Maak de toegangsgegevens voor {{name}} met de stappen hierboven.",
+    "chooseFile": "Bestand kiezen",
+    "chooseFileFor": "Een bestand kiezen voor {{name}}",
+    "fileCouldNotBeRead": "Het bestand voor {{name}} kon niet worden gelezen. Kies een sleutelbestand kleiner dan 64 KB of plak de inhoud.",
     "addThisRedirectAddressToTheApp": "Voeg dit omleidingsadres toe aan de app voor {{name}}.",
     "copyEachSecretFileToTheServer": "Kopieer elk bestand met een geheim naar de server. Zorg dat alleen Open Compliance het kan lezen.",
     "addFileSettings": "Voeg de instellingen voor {{name}} uit de installatiehandleiding toe aan het configuratiebestand van de server. Laat elke bestandsinstelling naar het gekopieerde bestand verwijzen.",
@@ -1389,7 +1392,7 @@
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Sleutel voor serviceaccount",
-        "hint": "Plak heel key.json, dat het installatiescript schreef"
+        "hint": "Kies key.json, dat de opdrachten hierboven downloadden, of plak het helemaal"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
@@ -6126,12 +6129,6 @@
   },
   "setupSteps": {
     "title": "Zo koppelt u",
-    "googleCloud": {
-      "openCloudShell": "Open Cloud Shell als Eigenaar (Owner) van het project.",
-      "openCloudShellLink": "Cloud Shell openen",
-      "runScript": "Voer dit uit met uw project-ID. Het maakt het serviceaccount open-compliance-reader met 8 kijkersrollen en één aangepaste rol (alleen lezen, geen toegang tot gegevens), zet de lees-API's aan en slaat een sleutel op in key.json.",
-      "organization": "Voor een hele organisatie schrijft u --organization ORG_ID --host-project PROJECT_ID in plaats van --projects.",
-      "connect": "Kies Connect Google Cloud, vul hetzelfde project-ID in, plak heel key.json en sla op. Verwijder daarna key.json."
-    }
+    "openSetupGuide": "Installatiehandleiding openen"
   }
 }
