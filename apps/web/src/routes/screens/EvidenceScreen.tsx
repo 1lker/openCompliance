@@ -109,7 +109,8 @@ export default function EvidenceScreen() {
         cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
         filters={filters}
-        check={session.selected}
+        // Only a check the URL names opens its record; the list opens checks in a peek.
+        check={requestedCheckId ? session.selected : undefined}
         retentionDueAt={session.selectedRetentionDueAt}
         retentionHolders={session.selectedBlockers}
         openingId={session.openingId ?? undefined}
@@ -118,6 +119,17 @@ export default function EvidenceScreen() {
         missingCheckId={session.unavailable ? requestedCheckId : undefined}
         onRetryDetail={session.refresh}
         followUpId={evidenceRoute.followUpId}
+        peekId={requestedCheckId ? null : new URLSearchParams(search).get("peek")?.trim() || null}
+        onPeekChange={(checkId) => {
+          const params = new URLSearchParams(search);
+          if (checkId) params.set("peek", checkId);
+          else params.delete("peek");
+          if (!params.has("view")) params.set("view", "evidence");
+          // Switching between checks replaces the entry; closing unwinds to the list it opened from.
+          onNavigateSearch(`?${params}`, checkId
+            ? { replace: new URLSearchParams(search).has("peek"), settled: true }
+            : { unwindPeek: true, settled: true });
+        }}
         access={access}
         confirmedReview404={session.confirmedReview404}
         openDetail={session.requested !== undefined}

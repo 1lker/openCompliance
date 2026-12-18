@@ -71,6 +71,9 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     await expectAccountRole(reviewPage, "Reviewer");
     await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
     await expect(reviewPage.getByRole("link", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
+    // The list opens a check in its peek; the full record holds the export.
+    await reviewPage.getByRole("link", { name: /Alpha shared check/ }).click();
+    await reviewPage.getByText("Open full record", { exact: true }).click();
     await expect(reviewPage.getByText("Alpha observation detail")).toBeVisible();
     await expect(reviewPage.getByText("Beta observation detail")).toHaveCount(0);
     const download = reviewPage.waitForEvent("download");
@@ -111,6 +114,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   await page.goto("/?view=evidence");
   await expectAccountRole(page, operatorChipLabel);
   await page.getByRole("link", { name: /Alpha shared check/ }).click();
+  await page.getByText("Open full record", { exact: true }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
@@ -130,9 +134,11 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(mismatch.status()).toBe(404);
   expect(await mismatch.json()).toEqual({ error: "not_found" });
 
-  await page.reload();
+  // The full record of the alpha check is open; the list is read again from its own address with the new cookie.
+  await page.goto("/?view=evidence");
   await expectAccountRole(page, operatorChipLabel);
   await page.getByRole("link", { name: /Beta shared check/ }).click();
+  await page.getByText("Open full record", { exact: true }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),
     page.waitForEvent("download"),
