@@ -1903,8 +1903,8 @@
   "activityEvents": "Activités",
   "activityEventsOn": "Événements du {{date}}",
   "activityCount_zero": "0 événements",
-  "activityCount_one": "{{total}} événement · du plus récent au plus ancien",
-  "activityCount_other": "{{total}} événements · du plus récent au plus ancien",
+  "activityCount_one": "{{total}} événement",
+  "activityCount_other": "{{total}} événements",
   "activityDayCount_one": "{{total}} événement",
   "activityDayCount_other": "{{total}} événements",
   "activityRecords": {
@@ -2091,6 +2091,6 @@
   "role_testers_many": "{{total}} testeurs",
   "role_participants_many": "{{total}} participants",
   "revisionCount_many": "{{total}} révisions",
-  "activityCount_many": "{{total}} événements · du plus récent au plus ancien",
+  "activityCount_many": "{{total}} événements",
   "activityDayCount_many": "{{total}} événements"
 }

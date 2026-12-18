@@ -1482,9 +1482,6 @@
     "within_one": "Within {{value}} day",
     "within_other": "Within {{value}} days",
     "range": {
-      "empty": "0 of {{total}}",
-      "single": "Showing {{start}} of {{total}}",
-      "multiple": "Showing {{start}}–{{end}} of {{total}}",
       "pages": "{{title}} pages",
       "selectAll": "Select every item in {{title}}",
       "loading": "Loading {{title}}",
@@ -1497,20 +1494,11 @@
     "refreshFailed": "Your work could not be refreshed",
     "filters": {
       "clear": "Clear filters",
-      "within_one": "Due today or within {{value}} day",
-      "within_other": "Due today or within {{value}} days",
-      "asOf": "As of {{date}}",
-      "asOfWithDetail": "{{detail}}. As of {{date}}",
-      "today": "Due today only",
-      "week": "This week",
-      "later": "Later",
-      "laterDetail": "Upcoming or no due date",
       "kind": "Kind",
       "urgency": "Urgency",
       "scope": "Queue scope",
       "queue": "Filter work queue",
-      "search": "Search work",
-      "byUrgency": "Filter by urgency"
+      "search": "Search work"
     },
     "title": "My work",
     "toDo": "To do",

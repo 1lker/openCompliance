@@ -17,11 +17,6 @@ import "./home-cards.css";
 /** What a card or group is about, as its accent: `danger` for late work, `attention` for work due now. */
 export type HomeTone = "danger" | "attention" | "neutral";
 
-/** A count beside a title, as a quiet pill; tinted when the tone says the count is late or due. */
-function CountPill({ count, tone = "neutral" }: { count: number; tone?: HomeTone }) {
-  return <span className="oc-home-count" data-tone={tone}>{formatCount(count)}</span>;
-}
-
 /**
  * One card: a region named by its title. `meta` is one quiet fact after the title, `actions` end the bar. `footer` is a
  * hairline-separated line at the bottom (a link to the rest).
@@ -62,8 +57,8 @@ export function HomeCard({
 
 /**
  * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
- * named in the outline and its state is announced). It is a band inside a card (`HomePanel isFlush`), apart from the band
- * above by a hairline. `footer` ends the group.
+ * named in the outline and its state is announced). Its header is a filled band with no line (Linear's group header,
+ * as on My work): the chevron, a dot in the group's tone, the label and its count in quiet ink. `footer` ends the group.
  */
 export function HomeGroup({
   label,
@@ -88,8 +83,9 @@ export function HomeGroup({
       <h3 className="oc-home-group-head" id={headId}>
         <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => setIsOpen(!isOpen)}>
           <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />
+          <span className="oc-home-group-dot" data-tone={tone} aria-hidden />
           <span className="oc-home-group-label">{label}</span>
-          {count !== undefined && <>{" "}<CountPill count={count} tone={tone} /></>}
+          {count !== undefined && <>{" "}<span className="oc-home-group-count">{formatCount(count)}</span></>}
         </button>
       </h3>
       <div id={bodyId} className="oc-home-group-body" hidden={!isOpen}>
