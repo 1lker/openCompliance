@@ -60,6 +60,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "auth0_",
   "tailscale_",
   "sentinelone_",
+  "anthropic_",
   "sentry_",
   "notion_",
   "confluence_",

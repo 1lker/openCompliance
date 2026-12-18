@@ -364,6 +364,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Anthropic,
+        "Anthropic",
+        "OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION",
+                "Organization ID",
+                "The Claude Console organization ID"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE",
+                "Admin API key",
+                "This key can make changes. The connector only reads data."
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",

@@ -28,6 +28,7 @@ mod trust_site_cli;
 mod access_reviews;
 mod ai_assistant;
 mod ai_drafting;
+mod anthropic;
 mod api_tokens;
 mod asset_routes;
 mod assignment_members;

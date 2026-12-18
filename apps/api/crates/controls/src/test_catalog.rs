@@ -17,7 +17,7 @@ use open_compliance_hr::people_joins;
 
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
-    auth0,
+    anthropic, auth0,
     aws_connector::rules as aws,
     azure::rules as azure,
     azure_devops::rules as ado,
@@ -612,6 +612,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
+    anthropic::rules::CATALOG[0],
+    anthropic::rules::CATALOG[1],
     sentry::rules::CATALOG[0],
     notion::rules::CATALOG[0],
     confluence::rules::CATALOG[0],
@@ -735,6 +737,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
+    rules.extend(anthropic::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(notion::rules::RULES);
     rules.extend(confluence::rules::RULES);
@@ -828,6 +831,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
+        .chain(anthropic::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -945,6 +949,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
+        .chain(anthropic::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(notion::rules::JUDGES)
         .chain(confluence::rules::JUDGES)

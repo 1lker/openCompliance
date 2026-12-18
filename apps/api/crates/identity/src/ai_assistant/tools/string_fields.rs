@@ -101,7 +101,7 @@ const NON_PERSONAL: &[&str] = &[
     "linkedCheckIds", "linkedControlIds", "linkedTicketRef", "low", "managementReviewId",
     "managementReviewTitle", "manualEvidenceId", "materialKind", "materialUrl", "measurementMethod",
     "measures", "measuresTaken", "mechanism", "medium", "memberId", "memberRole", "message",
-    "method", "mlDsaFingerprint", "model", "name", "nameHint", "names", "ndaAcceptedAt", "ndaText",
+    "method", "missingParameters", "mlDsaFingerprint", "model", "name", "nameHint", "names", "ndaAcceptedAt", "ndaText",
     "necessityAndProportionality", "need", "nextAfter", "nextBefore", "nextCursor",
     "nextHistoryBefore", "nextRenewalOn", "nextReview", "nextReviewDueOn", "nextReviewOn", "nextTaskId",
     "nonconformityId", "nonconformityIds", "nonconformityTitle", "notApplicableReason",

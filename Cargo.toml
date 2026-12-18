@@ -124,6 +124,7 @@ open-compliance-personio = { path = "apps/api/crates/personio" }
 open-compliance-auth0 = { path = "apps/api/crates/auth0" }
 open-compliance-tailscale = { path = "apps/api/crates/tailscale" }
 open-compliance-sentinelone = { path = "apps/api/crates/sentinelone" }
+open-compliance-anthropic = { path = "apps/api/crates/anthropic" }
 open-compliance-sentry = { path = "apps/api/crates/sentry" }
 open-compliance-notion = { path = "apps/api/crates/notion" }
 open-compliance-confluence = { path = "apps/api/crates/confluence" }

@@ -109,6 +109,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
   ],
+  anthropic: () => [
+    { text: text("anthropic.role") },
+    { text: text("anthropic.create") },
+    { text: text("anthropic.permissions") },
+    { text: text("anthropic.slug") },
+    { text: text("anthropic.connect") },
+  ],
   sentry: () => [
     { text: text("sentry.role") },
     { text: text("sentry.create") },

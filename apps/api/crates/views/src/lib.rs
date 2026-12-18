@@ -32,6 +32,7 @@ pub mod test_selection_routes;
 pub mod test_settings_routes;
 pub mod workspace_activity;
 
+use open_compliance_anthropic::anthropic;
 use open_compliance_audit::{audit_engagement, vendors};
 use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;

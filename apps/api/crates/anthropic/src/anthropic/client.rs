@@ -1,0 +1,345 @@
+//! Bounded GET requests to the fixed Anthropic origin. Never follow response links.
+use std::{collections::BTreeSet, fmt, time::Duration};
+
+use chrono::Utc;
+use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
+use reqwest::{
+    Client, StatusCode,
+    header::{self, HeaderMap},
+    redirect::Policy,
+};
+use serde::Deserialize;
+use tokio::time::Instant;
+use url::Url;
+
+use super::rules::SourceError;
+use serde::Serialize;
+/// Anthropic auth token held in memory only for one run; never prints and is wiped on drop.
+pub struct AuthToken(String);
+
+impl fmt::Debug for AuthToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AuthToken(..)")
+    }
+}
+
+impl Drop for AuthToken {
+    fn drop(&mut self) {
+        secret_file::wipe_string(&mut self.0);
+    }
+}
+
+impl AuthToken {
+    /// Trims surrounding whitespace; returns `None` when empty or containing whitespace,
+    /// control characters, or non-ASCII bytes.
+    pub fn new(value: &str) -> Option<Self> {
+        let trimmed = value.trim();
+        if !trimmed.starts_with("sk-ant-admin")
+            || trimmed.len() <= 12
+            || !trimmed.bytes().all(|byte| byte.is_ascii_graphic())
+        {
+            return None;
+        }
+        let mut formatted = trimmed.to_owned();
+        if header::HeaderValue::from_str(&formatted).is_err() {
+            secret_file::wipe_string(&mut formatted);
+            return None;
+        }
+        Some(Self(formatted))
+    }
+
+    fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
+        let mut value =
+            header::HeaderValue::from_str(&self.0).map_err(|_| SourceError::Authentication)?;
+        value.set_sensitive(true);
+        Ok(value)
+    }
+}
+
+pub struct Anthropic {
+    client: Client,
+    origin: Url,
+    backoff_unit: Duration,
+}
+
+impl fmt::Debug for Anthropic {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Anthropic")
+            .field("origin", &self.origin.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Anthropic {
+    pub(super) fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = Client::builder()
+            .https_only(origin.scheme() == "https")
+            .redirect(Policy::none())
+            .timeout(REQUEST_TIMEOUT)
+            .user_agent("Open Compliance")
+            .build()
+            .map_err(|_| SourceError::Unavailable)?;
+        Ok(Self {
+            client,
+            origin,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+
+    async fn fetch_page(
+        &self,
+        url: Url,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<(Vec<u8>, HeaderMap), SourceError> {
+        use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        let ran_out = |rate_limited: bool| {
+            if rate_limited {
+                SourceError::RateLimited
+            } else {
+                SourceError::Unavailable
+            }
+        };
+        loop {
+            if Instant::now() >= deadline {
+                return Err(ran_out(rate_limited));
+            }
+            let request = self
+                .client
+                .get(url.clone())
+                .header(header::ACCEPT, "application/json")
+                .header("anthropic-version", "2023-06-01")
+                .header("x-api-key", token.header_value()?);
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => return Err(ran_out(rate_limited)),
+            };
+            match response.status() {
+                StatusCode::OK => {
+                    let headers = response.headers().clone();
+                    return match read_response_body(response, Some(deadline), None).await {
+                        Ok(bytes) => Ok((bytes, headers)),
+                        Err(BodyReadError::TooLarge) => Err(SourceError::ResponseTooLarge),
+                        Err(BodyReadError::TimedOut) => Err(ran_out(rate_limited)),
+                        Err(BodyReadError::Transport) => Err(SourceError::Unavailable),
+                    };
+                }
+                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
+                StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
+                StatusCode::NOT_FOUND => return Err(SourceError::NotFound),
+                StatusCode::TOO_MANY_REQUESTS => {
+                    rate_limited = true;
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = retry_after_header(response.headers(), Utc::now())
+                        .filter(|wait| !wait.is_zero())
+                        .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(SourceError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                    retries += 1;
+                }
+                _ => return Err(SourceError::Unavailable),
+            }
+        }
+    }
+
+    async fn read(
+        &self,
+        url: Url,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<serde_json::Value, SourceError> {
+        let (bytes, _) = self.fetch_page(url, token, deadline).await?;
+        let body = std::str::from_utf8(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        if body.contains(&token.0) {
+            return Err(SourceError::InvalidResponse);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
+    }
+
+    async fn list<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<Vec<T>, SourceError> {
+        let mut records = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut cursor = None;
+        for _ in 0..1000 {
+            let mut url = self.origin.clone();
+            url.set_path(&format!("/v1/organizations/{path}"));
+            url.query_pairs_mut().append_pair("limit", "100");
+            if path == "api_keys" {
+                // Admin keys are omitted unless explicitly requested.
+                for kind in [
+                    "user",
+                    "service_account",
+                    "legacy_workspace",
+                    "legacy_admin",
+                ] {
+                    url.query_pairs_mut().append_pair("key_types[]", kind);
+                }
+            }
+            if let Some(id) = cursor.as_deref() {
+                url.query_pairs_mut().append_pair("after_id", id);
+            }
+            let page: Page = serde_json::from_value(self.read(url, token, deadline).await?)
+                .map_err(|_| SourceError::InvalidResponse)?;
+            let mut last = None;
+            for item in page.data {
+                let id = item["id"]
+                    .as_str()
+                    .filter(|id| valid_id(id))
+                    .ok_or(SourceError::InvalidResponse)?;
+                if !seen.insert(id.to_owned()) {
+                    return Err(SourceError::PaginationGap);
+                }
+                last = Some(id.to_owned());
+                records
+                    .push(serde_json::from_value(item).map_err(|_| SourceError::InvalidResponse)?);
+            }
+            if !page.has_more {
+                return Ok(records);
+            }
+            if last.is_none() || last != page.last_id {
+                return Err(SourceError::PaginationGap);
+            }
+            cursor = last;
+        }
+        Err(SourceError::PaginationGap)
+    }
+
+    pub(super) async fn collect(
+        &self,
+        token: &AuthToken,
+        target: &str,
+        deadline: Instant,
+        data: &mut Data,
+    ) -> Result<(), SourceError> {
+        let mut url = self.origin.clone();
+        url.set_path("/v1/organizations/me");
+        let org = self.read(url, token, deadline).await?;
+        if org["id"] != target || org["type"] != "organization" {
+            return Err(SourceError::NotFound);
+        }
+        data.users = self.list("users", token, deadline).await?;
+        data.invites = self.list("invites", token, deadline).await?;
+        data.workspaces = self.list("workspaces", token, deadline).await?;
+        data.keys = self.list("api_keys", token, deadline).await?;
+        if data.users.is_empty()
+            || data.users.iter().chain(&data.invites).any(|a| !a.valid())
+            || data.keys.iter().any(|key| !key.valid())
+        {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn valid_id(id: &str) -> bool {
+    (1..=128).contains(&id.len())
+        && !id.starts_with("sk-")
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+#[derive(Deserialize)]
+struct Page {
+    data: Vec<serde_json::Value>,
+    has_more: bool,
+    last_id: Option<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Data {
+    pub users: Vec<Account>,
+    pub invites: Vec<Account>,
+    pub workspaces: Vec<Workspace>,
+    pub keys: Vec<Key>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Workspace {
+    id: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Account {
+    pub id: String,
+    pub email: String,
+    role: String,
+    pub status: Option<String>,
+    pub expires_at: Option<chrono::DateTime<Utc>>,
+}
+impl Account {
+    fn valid(&self) -> bool {
+        self.email.len() <= 254
+            && self
+                .email
+                .split_once('@')
+                .is_some_and(|(l, r)| !l.is_empty() && !r.is_empty() && !r.contains('@'))
+            && !self.email.contains(char::is_whitespace)
+            && !self.email.contains("sk-ant-")
+            && valid_id(&self.role)
+    }
+}
+impl crate::connector_contract::leavers::Account for Account {
+    type Inactive = ();
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn emails(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.email.as_str())
+    }
+    fn inactive(&self) -> Option<()> {
+        None
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Key {
+    pub id: String,
+    pub status: String,
+    pub created_at: chrono::DateTime<Utc>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    created_by: Option<Creator>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub principal: Option<Principal>,
+}
+#[derive(Serialize, Deserialize)]
+struct Creator {
+    id: String,
+    r#type: String,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Principal {
+    UserActor { user_id: String },
+    ServiceAccountActor { service_account_id: String },
+}
+impl Key {
+    fn valid(&self) -> bool {
+        matches!(
+            self.status.as_str(),
+            "active" | "inactive" | "archived" | "expired"
+        ) && self.created_by.as_ref().is_none_or(|c| {
+            valid_id(&c.id) && matches!(c.r#type.as_str(), "user" | "service_account")
+        }) && match &self.principal {
+            None => true,
+            Some(Principal::UserActor { user_id }) => valid_id(user_id),
+            Some(Principal::ServiceAccountActor { service_account_id }) => {
+                valid_id(service_account_id)
+            }
+        }
+    }
+}
