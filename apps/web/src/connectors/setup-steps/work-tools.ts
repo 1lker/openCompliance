@@ -126,7 +126,8 @@ export const workToolsSetupSteps: SetupSteps = {
   datadog: () => [
     { text: text("datadog.admin") },
     { text: text("datadog.plan") },
-    { text: text("datadog.serviceAccount"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.role"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.serviceAccount") },
     { text: text("datadog.appKey") },
     { text: text("datadog.apiKey") },
     { text: text("datadog.connect") },
