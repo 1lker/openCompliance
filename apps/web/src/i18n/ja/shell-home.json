@@ -99,7 +99,8 @@
     "sophosCentral": "Sophos Central",
     "snowflake": "Snowflake",
     "tenableVm": "Tenable VM",
-    "qualysVmdr": "Qualys VMDR"
+    "qualysVmdr": "Qualys VMDR",
+    "taskSync": "タスク同期"
   },
   "loading": {
     "pageNotFound": "ページが見つかりません",
@@ -191,7 +192,8 @@
     "sophosCentral": "Sophos Central を読み込み中",
     "snowflake": "Snowflake を読み込み中",
     "tenableVm": "Tenable VM を読み込み中",
-    "qualysVmdr": "Qualys VMDR を読み込み中"
+    "qualysVmdr": "Qualys VMDR を読み込み中",
+    "loadingTaskSync": "タスク同期を読み込み中"
   },
   "shell": {
     "failed": "不合格",

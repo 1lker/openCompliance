@@ -6012,5 +6012,117 @@
       "vercelTests": "Pruebas de Vercel",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall está activado en todos los proyectos"
     }
+  },
+  "taskSync": {
+    "title": "Sincronización de tareas",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Comandos de Slack"
+    },
+    "connection": "Conexión",
+    "connect": "Conectar {{name}}",
+    "editConnection": "Editar la conexión de {{name}}",
+    "editConnectionAction": "Editar conexión",
+    "saveConnection": "Guardar conexión",
+    "notConnected": "{{name}} no está conectado",
+    "what": {
+      "linear": "Las tareas y acciones correctivas vinculadas conservan el mismo responsable y estado de finalización en Linear y aquí.",
+      "asana": "Las tareas y acciones correctivas vinculadas conservan el mismo responsable y estado de finalización en Asana y aquí.",
+      "slack": "Las personas ven lo que vence y completan sus tareas con el comando /compliance."
+    },
+    "token": {
+      "linear": "Clave de API de Linear",
+      "asana": "Token de acceso de Asana"
+    },
+    "tokenHint": {
+      "linear": "Debe poder leer y actualizar las incidencias vinculadas.",
+      "asana": "Debe poder leer y actualizar las tareas vinculadas."
+    },
+    "signingSecret": "Secreto de firma",
+    "secretHint": {
+      "linear": "El secreto de firma del webhook de Linear, al menos 16 caracteres.",
+      "asana": "Guarde un valor aleatorio de al menos 32 caracteres, registre el webhook y luego guarde el X-Hook-Secret que devolvió Asana.",
+      "slack": "El secreto de firma de la aplicación de Slack."
+    },
+    "savedLeaveEmptyToKeep": "Guardado. Déjelo vacío para conservarlo.",
+    "secretTooShort": "Introduzca al menos 16 caracteres.",
+    "enter": "{{name}} es obligatorio.",
+    "workflowStates": "Estados del flujo de trabajo",
+    "workflowStatesHint": "Los ID de los estados del equipo para trabajo abierto y completado. Una incidencia en otro estado no se sincroniza.",
+    "openState": "ID del estado abierto",
+    "doneState": "ID del estado completado",
+    "statesMustDiffer": "Use un estado distinto para el trabajo completado.",
+    "slackTeam": "Espacio de trabajo de Slack",
+    "teamId": "ID del equipo",
+    "teamIdHint": "El ID del espacio de Slack donde está instalado el comando, por ejemplo T0123ABCD.",
+    "addPerson": "Añadir persona",
+    "member": "Miembro",
+    "chooseMember": "Elija un miembro.",
+    "userId": "ID de usuario de {{name}}",
+    "userIdHint": "El ID permanente de esta persona en el proveedor, no su nombre ni su correo.",
+    "userAlreadyMapped": "Este ID de usuario ya está asignado.",
+    "memberAlreadyMapped": "Ya asignado",
+    "linkRecord": "Vincular registro",
+    "record": "Tarea o acción correctiva",
+    "recordHint": "Asigne a ambos el mismo responsable y estado antes de vincularlos.",
+    "chooseRecord": "Elija un registro",
+    "recordOption": {
+      "task": "Tarea · {{title}}",
+      "action": "Acción correctiva · {{title}}"
+    },
+    "remoteId": "ID del registro de {{name}}",
+    "remoteIdHint": "El ID de la incidencia o tarea en el proveedor: letras, dígitos y guiones.",
+    "remoteIdShape": "Use solo letras, dígitos y guiones.",
+    "remoteAlreadyLinked": "Este registro ya está vinculado.",
+    "nothingToLink": "No queda ninguna tarea ni acción correctiva abierta por vincular.",
+    "setByTheServerFile": "El archivo del servidor define la sincronización de tareas",
+    "setByTheServerFileDetail": "Cámbiela en el archivo indicado por OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE o quite ese ajuste para gestionarla aquí.",
+    "aValueIsMissingOrAlreadyUsed": "Falta un valor, es demasiado largo o ya está en uso.",
+    "theChangeWasNotSaved": "El cambio no se guardó. Inténtelo de nuevo.",
+    "couldNotBeLoaded": "No se pudo cargar la sincronización de tareas",
+    "enterTheSecretsAgain": "El secreto de cifrado del servidor cambió. Edite la conexión y vuelva a introducir los secretos de {{name}}.",
+    "webhookUrl": "URL del webhook",
+    "requestUrl": "URL de solicitud",
+    "secrets": "Credenciales",
+    "secretsSaved": "Guardadas, cifradas",
+    "actions": "Acciones de {{name}}",
+    "disconnect": "Desconectar {{name}}",
+    "disconnectAction": "Desconectar",
+    "disconnectConsequence": "Los registros vinculados dejan de sincronizarse y las entregas de {{name}} se rechazan. Se eliminan las asignaciones de personas y los vínculos. Actividad conserva el historial.",
+    "disconnectSlackConsequence": "El comando /compliance deja de funcionar. Se eliminan las asignaciones de personas. Actividad conserva el historial.",
+    "people": "Personas",
+    "peopleCount_one": "{{amount}} persona",
+    "peopleCount_other": "{{amount}} personas",
+    "noPeople": "Aún no hay nadie asignado",
+    "noPeopleHint": "La sincronización empieza cuando un usuario de {{name}} se asigna a un miembro.",
+    "noPeopleHintSlack": "Una persona puede usar el comando cuando su usuario de Slack se asigna a un miembro.",
+    "removePerson": "Quitar asignación",
+    "personAdded": "Persona añadida",
+    "personRemoved": "Asignación quitada",
+    "linkedRecords": "Registros vinculados",
+    "linkCount_one": "{{amount}} registro",
+    "linkCount_other": "{{amount}} registros",
+    "noLinks": "Aún no hay registros vinculados",
+    "noLinksHint": "Vincule una tarea o acción correctiva a un registro de {{name}} para mantener ambos al día.",
+    "removeLink": "Quitar vínculo",
+    "recordLinked": "Registro vinculado",
+    "linkRemoved": "Vínculo quitado",
+    "recordGone": "El registro ya no existe",
+    "kind": {
+      "task": "Tarea",
+      "action": "Acción correctiva"
+    },
+    "connected": "{{name}} conectado",
+    "connectionSaved": "Conexión de {{name}} guardada",
+    "disconnected": "{{name}} desconectado",
+    "rowKind": "Sincronización bidireccional",
+    "rowResources": "Linear, Asana y comandos de Slack",
+    "rowWritesOnly": "Solo escribe responsable y finalización"
   }
 }

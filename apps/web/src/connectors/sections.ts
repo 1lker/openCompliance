@@ -76,7 +76,9 @@ export const PROVIDER_VIEW = {
 export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
 /** Prowler's page lists the scan reports imported from files; it is a connector's page, not a tab of the area. */
 export const FILE_IMPORT_VIEW = "prowler-scans" satisfies WorkspaceView;
-export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView | typeof FILE_IMPORT_VIEW;
+/** Task sync writes owners and completion to a tracker and takes Slack commands: a page of the area, with no evidence of its own. */
+export const TASK_SYNC_VIEW = "task-sync" satisfies WorkspaceView;
+export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView | typeof FILE_IMPORT_VIEW | typeof TASK_SYNC_VIEW;
 
 export const VIEW_TO_PROVIDER = new Map<string, ConnectorProvider>(
   (Object.entries(PROVIDER_VIEW) as [ConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
@@ -101,7 +103,7 @@ export const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
 export const ASSET_RECORD_PATH = /\/connectors\/assets\/[^/]+/;
 
 export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
-  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view) || view === FILE_IMPORT_VIEW);
+  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view) || view === FILE_IMPORT_VIEW || view === TASK_SYNC_VIEW);
 }
 
 export function firstAllowedConnectorsAreaView(access: WorkspaceAccess | undefined): ConnectorTabView | undefined {

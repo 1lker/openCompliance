@@ -6012,5 +6012,117 @@
       "vercelTests": "Test di Vercel",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall attivo su tutti i progetti"
     }
+  },
+  "taskSync": {
+    "title": "Sincronizzazione attività",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Comandi Slack"
+    },
+    "connection": "Connessione",
+    "connect": "Collega {{name}}",
+    "editConnection": "Modifica connessione {{name}}",
+    "editConnectionAction": "Modifica connessione",
+    "saveConnection": "Salva connessione",
+    "notConnected": "{{name}} non è collegato",
+    "what": {
+      "linear": "Le attività e le azioni correttive collegate mantengono lo stesso responsabile e lo stesso stato di completamento in Linear e qui.",
+      "asana": "Le attività e le azioni correttive collegate mantengono lo stesso responsabile e lo stesso stato di completamento in Asana e qui.",
+      "slack": "Le persone vedono le scadenze e completano le attività con il comando /compliance."
+    },
+    "token": {
+      "linear": "Chiave API di Linear",
+      "asana": "Token di accesso Asana"
+    },
+    "tokenHint": {
+      "linear": "Deve poter leggere e aggiornare le issue collegate.",
+      "asana": "Deve poter leggere e aggiornare le attività collegate."
+    },
+    "signingSecret": "Segreto di firma",
+    "secretHint": {
+      "linear": "Il segreto di firma del webhook Linear, almeno 16 caratteri.",
+      "asana": "Salva un valore casuale di almeno 32 caratteri, registra il webhook, poi salva l'X-Hook-Secret restituito da Asana.",
+      "slack": "Il segreto di firma dell'app Slack."
+    },
+    "savedLeaveEmptyToKeep": "Salvato. Lascia vuoto per mantenerlo.",
+    "secretTooShort": "Inserisci almeno 16 caratteri.",
+    "enter": "{{name}} è obbligatorio.",
+    "workflowStates": "Stati del flusso di lavoro",
+    "workflowStatesHint": "Gli ID degli stati del team per il lavoro aperto e completato. Una issue in un altro stato non viene sincronizzata.",
+    "openState": "ID dello stato aperto",
+    "doneState": "ID dello stato completato",
+    "statesMustDiffer": "Usa uno stato diverso per il lavoro completato.",
+    "slackTeam": "Workspace Slack",
+    "teamId": "ID del team",
+    "teamIdHint": "L'ID del workspace Slack in cui è installato il comando, ad esempio T0123ABCD.",
+    "addPerson": "Aggiungi persona",
+    "member": "Membro",
+    "chooseMember": "Scegli un membro.",
+    "userId": "ID utente {{name}}",
+    "userIdHint": "L'ID permanente di questa persona presso il provider, non il nome o l'email.",
+    "userAlreadyMapped": "Questo ID utente è già associato.",
+    "memberAlreadyMapped": "Già associato",
+    "linkRecord": "Collega record",
+    "record": "Attività o azione correttiva",
+    "recordHint": "Assegna a entrambi lo stesso responsabile e stato prima di collegarli.",
+    "chooseRecord": "Scegli un record",
+    "recordOption": {
+      "task": "Attività · {{title}}",
+      "action": "Azione correttiva · {{title}}"
+    },
+    "remoteId": "ID del record {{name}}",
+    "remoteIdHint": "L'ID della issue o dell'attività del provider: lettere, cifre e trattini.",
+    "remoteIdShape": "Usa solo lettere, cifre e trattini.",
+    "remoteAlreadyLinked": "Questo record è già collegato.",
+    "nothingToLink": "Non ci sono altre attività o azioni correttive aperte da collegare.",
+    "setByTheServerFile": "Il file del server definisce la sincronizzazione attività",
+    "setByTheServerFileDetail": "Modificala nel file indicato da OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE oppure rimuovi quell'impostazione per gestirla qui.",
+    "aValueIsMissingOrAlreadyUsed": "Un valore manca, è troppo lungo o è già in uso.",
+    "theChangeWasNotSaved": "La modifica non è stata salvata. Riprova.",
+    "couldNotBeLoaded": "Impossibile caricare la sincronizzazione attività",
+    "enterTheSecretsAgain": "Il segreto di cifratura del server è cambiato. Modifica la connessione e inserisci di nuovo i segreti di {{name}}.",
+    "webhookUrl": "URL del webhook",
+    "requestUrl": "URL di richiesta",
+    "secrets": "Credenziali",
+    "secretsSaved": "Salvate, cifrate",
+    "actions": "Azioni {{name}}",
+    "disconnect": "Scollega {{name}}",
+    "disconnectAction": "Scollega",
+    "disconnectConsequence": "I record collegati smettono di sincronizzarsi e le consegne di {{name}} vengono rifiutate. Le associazioni delle persone e i collegamenti vengono rimossi. Attività conserva la cronologia.",
+    "disconnectSlackConsequence": "Il comando /compliance smette di funzionare. Le associazioni delle persone vengono rimosse. Attività conserva la cronologia.",
+    "people": "Persone",
+    "peopleCount_one": "{{amount}} persona",
+    "peopleCount_other": "{{amount}} persone",
+    "noPeople": "Nessuno è ancora associato",
+    "noPeopleHint": "La sincronizzazione parte quando un utente {{name}} viene associato a un membro.",
+    "noPeopleHintSlack": "Una persona può usare il comando quando il suo utente Slack viene associato a un membro.",
+    "removePerson": "Rimuovi associazione",
+    "personAdded": "Persona aggiunta",
+    "personRemoved": "Associazione rimossa",
+    "linkedRecords": "Record collegati",
+    "linkCount_one": "{{amount}} record",
+    "linkCount_other": "{{amount}} record",
+    "noLinks": "Nessun record collegato",
+    "noLinksHint": "Collega un'attività o un'azione correttiva a un record {{name}} per tenerli allineati.",
+    "removeLink": "Rimuovi collegamento",
+    "recordLinked": "Record collegato",
+    "linkRemoved": "Collegamento rimosso",
+    "recordGone": "Il record non esiste più",
+    "kind": {
+      "task": "Attività",
+      "action": "Azione correttiva"
+    },
+    "connected": "{{name}} collegato",
+    "connectionSaved": "Connessione {{name}} salvata",
+    "disconnected": "{{name}} scollegato",
+    "rowKind": "Sincronizzazione bidirezionale",
+    "rowResources": "Linear, Asana e comandi Slack",
+    "rowWritesOnly": "Scrive solo responsabile e completamento"
   }
 }

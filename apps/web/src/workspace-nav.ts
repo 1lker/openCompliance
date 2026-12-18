@@ -127,6 +127,7 @@ export const views = {
   notifications: { get label() { return t("nav.notifications"); }, href: workspaceHref("notifications") },
   tests: { get label() { return t("nav.tests"); }, href: workspaceHref("tests") },
   "prowler-scans": { get label() { return t("nav.prowler"); }, href: workspaceHref("prowler-scans") },
+  "task-sync": { get label() { return t("nav.taskSync"); }, href: workspaceHref("task-sync") },
   "connector-coverage": { get label() { return t("nav.connectorCoverage"); }, href: workspaceHref("connector-coverage") },
   assets: { get label() { return t("nav.assets"); }, href: workspaceHref("assets") },
   privacy: { get label() { return t("nav.privacy"); }, href: workspaceHref("privacy") },
@@ -241,6 +242,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "assets",
     "tests",
     "prowler-scans",
+    "task-sync",
     "privacy",
     "cookie-banner",
     "processing-activities",
@@ -370,6 +372,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "connector-coverage": "connectors",
   assets: "connectors",
   "prowler-scans": "connectors",
+  "task-sync": "connectors",
   github: "connectors",
   "google-workspace": "connectors",
   "google-cloud": "connectors",
@@ -636,6 +639,13 @@ export function areaBreadcrumbsForView(
       { label: t("nav.evidence") },
       { label: t("nav.connectors"), href: workspaceHref("connectors") },
       { label: t("nav.prowler"), href: workspaceHref("prowler-scans") },
+    ];
+  }
+  if (view === "task-sync") {
+    return [
+      { label: t("nav.evidence") },
+      { label: t("nav.connectors"), href: workspaceHref("connectors") },
+      { label: t("nav.taskSync"), href: workspaceHref("task-sync") },
     ];
   }
 

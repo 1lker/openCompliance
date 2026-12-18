@@ -218,7 +218,8 @@
     "privacy": "Sign in to view privacy",
     "audits": "Sign in to view audits",
     "governance": "Sign in to manage governance records",
-    "cookie-banner": "Sign in to manage cookies"
+    "cookie-banner": "Sign in to manage cookies",
+    "task-sync": "Sign in to view task sync"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

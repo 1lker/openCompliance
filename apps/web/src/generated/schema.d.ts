@@ -11757,6 +11757,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/task-sync-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaskSyncSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/task-sync-settings/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveTaskSyncSettings"];
+        post?: never;
+        delete: operations["removeTaskSyncSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/task-sync/{provider}": {
         parameters: {
             query?: never;
@@ -40744,6 +40776,97 @@ export interface components {
             label: string;
             /** Format: date-time */
             recordedAt: string;
+        };
+        /** @description One local record paired with one remote record. */
+        TaskSyncLink: {
+            /** Format: int64 */
+            id: number;
+            /** @description `task` for a free-form task, `action` for a corrective action. */
+            kind: string;
+            remote: string;
+            state: components["schemas"]["TaskSyncLinkState"];
+            /** @description The local record's title; absent when the record no longer exists. */
+            title?: string | null;
+        };
+        TaskSyncLinkInput: {
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            remote: string;
+        };
+        /**
+         * @description Whether a linked pair agrees in both systems.
+         * @enum {string}
+         */
+        TaskSyncLinkState: "waiting" | "in_sync" | "conflict";
+        /** @description One provider user and the member they act as. */
+        TaskSyncMappedUser: {
+            member: components["schemas"]["PersonRef"];
+            remote: string;
+        };
+        /** @description An open free-form task or corrective action an administrator can link to a tracker. */
+        TaskSyncRecord: {
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            title: string;
+        };
+        /** @description One provider's set-up. Omit `token` or `secret` to keep the saved one. */
+        TaskSyncSave: {
+            doneState?: string | null;
+            links?: components["schemas"]["TaskSyncLinkInput"][];
+            openState?: string | null;
+            /** @description The webhook or app signing secret. */
+            secret?: string | null;
+            /** @description The Slack team the command is installed in. */
+            team?: string | null;
+            /** @description The credential that may update linked records (Linear or Asana). */
+            token?: string | null;
+            users: components["schemas"]["TaskSyncUser"][];
+        };
+        TaskSyncSettings: {
+            access: components["schemas"]["Member"];
+            asana?: components["schemas"]["TaskSyncTracker"] | null;
+            /**
+             * @description An administrator can change the set-up here: no file sets it and this is not an example
+             *     or demo server.
+             */
+            canChange: boolean;
+            /** @description The server can seal secrets (it has an encryption secret). */
+            canSaveSecrets: boolean;
+            linear?: components["schemas"]["TaskSyncTracker"] | null;
+            /** @description The open tasks and corrective actions that can be linked, newest first, at most 500. */
+            linkable: components["schemas"]["TaskSyncRecord"][];
+            slack?: components["schemas"]["TaskSyncSlack"] | null;
+            source: components["schemas"]["TaskSyncSource"];
+        };
+        /** @description Slack commands as saved, without the signing secret. */
+        TaskSyncSlack: {
+            readable: boolean;
+            team: string;
+            users: components["schemas"]["TaskSyncMappedUser"][];
+        };
+        /**
+         * @description Where the running configuration comes from.
+         * @enum {string}
+         */
+        TaskSyncSource: "file" | "app";
+        /** @description A tracker (Linear or Asana) as saved, without its credential and signing secret. */
+        TaskSyncTracker: {
+            /** @description Linear's workflow state for completed work. */
+            doneState?: string | null;
+            links: components["schemas"]["TaskSyncLink"][];
+            /** @description Linear's workflow state for open work. */
+            openState?: string | null;
+            /** @description False when the server could not open the saved secrets (another encryption secret). */
+            readable: boolean;
+            users: components["schemas"]["TaskSyncMappedUser"][];
+        };
+        /** @description One provider user mapped to one member. */
+        TaskSyncUser: {
+            memberId: string;
+            /** @description The provider's immutable user ID. */
+            remote: string;
         };
         /** @description Framework requirement identifiers and need level for one shipped pack edition. */
         TemplateFrameworkMapping: {
@@ -105493,6 +105616,184 @@ export interface operations {
             };
             /** @description The adoption could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTaskSyncSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task sync set-up without credentials or signing secrets, and whether each linked pair agrees */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSyncSettings"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode or on a server that hosts several workspaces */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveTaskSyncSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description linear, asana or slack */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskSyncSave"];
+            };
+        };
+        responses: {
+            /** @description Saved; the running integration reads it at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSyncSettings"];
+                };
+            };
+            /** @description A value is missing, too long or repeated, a member is unknown, or a linked record does not exist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such provider, or unavailable on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server's file sets task sync, the server has no encryption secret, or this server cannot change it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeTaskSyncSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description linear, asana or slack */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; the provider's deliveries are refused from now on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSyncSettings"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such provider, or unavailable on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server's file sets task sync, or this server cannot change it */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -160,7 +160,8 @@
     "audits": "Connectez-vous pour consulter les audits",
     "governance": "Connectez-vous pour gérer les fiches de gouvernance",
     "cookie-banner": "Connectez-vous pour gérer les cookies",
-    "scim": "Connectez-vous pour gérer le provisionnement SCIM"
+    "scim": "Connectez-vous pour gérer le provisionnement SCIM",
+    "task-sync": "Connectez-vous pour voir la synchronisation des tâches"
   },
   "signIn": {
     "loading": "Chargement des options de connexion",

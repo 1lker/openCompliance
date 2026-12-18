@@ -84,6 +84,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   "connector-coverage": "connectors",
   assets: "connectors",
   "prowler-scans": "connectors",
+  "task-sync": "connectors",
   github: "connectors",
   "google-workspace": "connectors",
   "google-cloud": "connectors",

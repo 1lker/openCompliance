@@ -100,7 +100,8 @@
     "sophosCentral": "Sophos Central",
     "snowflake": "Snowflake",
     "tenableVm": "Tenable VM",
-    "qualysVmdr": "Qualys VMDR"
+    "qualysVmdr": "Qualys VMDR",
+    "taskSync": "Taaksynchronisatie"
   },
   "loading": {
     "pageNotFound": "Pagina niet gevonden",
@@ -192,7 +193,8 @@
     "sophosCentral": "Sophos Central laden",
     "snowflake": "Snowflake laden",
     "tenableVm": "Tenable VM laden",
-    "qualysVmdr": "Qualys VMDR laden"
+    "qualysVmdr": "Qualys VMDR laden",
+    "loadingTaskSync": "Taaksynchronisatie laden"
   },
   "shell": {
     "failed": "Mislukt",

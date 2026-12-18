@@ -1047,6 +1047,11 @@
     "restore_drill": {
       "passed": "Réussi",
       "failed": "Échec"
+    },
+    "task_sync_link": {
+      "waiting": "En attente de la première synchronisation",
+      "in_sync": "Synchronisé",
+      "conflict": "Conflit de synchronisation"
     }
   },
   "grants": {

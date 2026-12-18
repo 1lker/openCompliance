@@ -217,7 +217,8 @@
     "privacy": "Anmelden, um den Bereich Datenschutz zu öffnen",
     "audits": "Anmelden, um Audits anzuzeigen",
     "governance": "Anmelden, um Governance-Datensätze zu verwalten",
-    "cookie-banner": "Anmelden, um Cookies zu verwalten"
+    "cookie-banner": "Anmelden, um Cookies zu verwalten",
+    "task-sync": "Anmelden, um den Aufgabenabgleich anzuzeigen"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

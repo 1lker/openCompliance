@@ -23,7 +23,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
-import { fileImportDisplay, providerDisplay } from "./providerDisplay";
+import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
 import { connectsFromRow, type RowConnectProvider } from "./sections";
 import {
@@ -148,6 +148,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
 /** The first fact under a connector's name: what it reads. */
 function supportingText(row: ConnectorListRow): string {
   if (row.kind === "file_import") return fileImportDisplay[row.provider].resources;
+  if (row.kind === "task_sync") return taskSyncDisplay.resources;
   if (row.kind === "inventory") return selectionText[row.provider](row.connector);
   // A screen's own summary is a sentence; in the meta line it is one fact, without its full stop.
   if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) {
@@ -189,6 +190,7 @@ function FileImportStatus({ row }: { row: FileImportRow }) {
  */
 function RowStatus({ row }: { row: ConnectorListRow }) {
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
+  if (row.kind === "task_sync" && row.connected.length === 0) return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
@@ -230,6 +232,9 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
     return row.read.lastImportAt !== null
       ? <>{connectorText("connectors.lastScanLabel")} <DateText value={row.read.lastImportAt} /></>
       : connectorText("connectors.noScansImported");
+  }
+  if (row.kind === "task_sync") {
+    return row.connected.length > 0 ? row.connected.map((provider) => connectorText(`taskSync.tab.${provider}`)).join(", ") : undefined;
   }
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
@@ -284,6 +289,13 @@ function ConnectorTitle({ row }: { row: ConnectorListRow }) {
     return (
       <Mark kind="scanner" id={row.provider}>
         <Link href={source.href} color="inherit">{source.label}</Link>
+      </Mark>
+    );
+  }
+  if (row.kind === "task_sync") {
+    return (
+      <Mark kind="connector" id={row.provider}>
+        <Link href={taskSyncDisplay.href} color="inherit">{taskSyncDisplay.label}</Link>
       </Mark>
     );
   }
@@ -451,7 +463,7 @@ export default function ConnectorTable({
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorListRow): MoreMenuProps["items"] => {
     // A file-import source is neither connected nor turned off: its page holds its one action, the import.
-    if (row.kind === "file_import") return [];
+    if (row.kind === "file_import" || row.kind === "task_sync") return [];
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
     // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
     if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
@@ -473,7 +485,7 @@ export default function ConnectorTable({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const fileImport = row.kind === "file_import";
-      const coverage = fileImport ? undefined : coverageByProvider?.get(row.provider);
+      const coverage = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
@@ -483,15 +495,16 @@ export default function ConnectorTable({
         : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) })
           : lastImport ? `${connectorText("connectors.lastScanLabel")} ${formatDate(lastImport)}`
             : fileImport && row.read.status === "ready" ? connectorText("connectors.noScansImported") : undefined;
-      const effort = fileImport ? connectorText("connectors.noCredentialsRequired") : connectionEffort[row.provider];
+      const effort = row.kind === "file_import" ? connectorText("connectors.noCredentialsRequired")
+        : row.kind === "task_sync" ? connectorText("taskSync.rowWritesOnly") : connectionEffort[row.provider];
       const summary = supportingText(row);
       const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
       const requirements = coverage && hasFrameworks
         ? resourceCount("countRequirement", coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0))
         : undefined;
       // A file-import source has no tests in the catalogue, so it has no test count to wait for.
-      const unavailable = !fileImport && coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
-      const tests = fileImport ? undefined : coverage ? (
+      const unavailable = row.kind !== "file_import" && row.kind !== "task_sync" && coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
+      const tests = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverage ? (
         <TestsFact
           provider={row.provider}
           summary={coverage}
@@ -526,7 +539,7 @@ export default function ConnectorTable({
               ]}
             />
           )}
-          menu={items.length > 0 && row.kind !== "file_import" ? (
+          menu={items.length > 0 && row.kind !== "file_import" && row.kind !== "task_sync" ? (
             <MoreMenu label={rowActionsLabel(row.provider)} alignment="end" items={items} />
           ) : undefined}
           keepsMenuSlot={anyMenu}
