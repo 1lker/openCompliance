@@ -62,8 +62,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Observation, Outcome as ContractOutcome,
-        RuleIdentity,
+        CheckResult, CoverageReason, CoverageState, FailingResource, Observation,
+        Outcome as ContractOutcome, RuleIdentity,
         catalog::CatalogRule,
         portable::{self, Judge},
     },
@@ -859,6 +859,29 @@ pub(crate) fn missing_parameter_observation(
         source: SETTINGS_SOURCE.to_owned(),
         observed_at,
     }
+}
+
+/// Name every failed device from the full assessment, even when observations were shortened.
+fn with_failed_devices<'a>(
+    workspace: &str,
+    result: CheckResult,
+    complete: bool,
+    devices: impl Iterator<Item = (&'a str, Option<Outcome>)>,
+) -> CheckResult {
+    if !complete || result.outcome() != ContractOutcome::Failed {
+        return result;
+    }
+    let mut resources = Vec::new();
+    for (id, outcome) in devices {
+        match outcome {
+            Some(Outcome::Passed) => continue,
+            Some(Outcome::Failed) if valid_intune_id(id) && id == id.trim() => {
+                resources.push(FailingResource::new(format!("device/{id}"), id));
+            }
+            _ => return result,
+        }
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
 }
 
 /// Keeps the largest prefix of `device_observations` whose portable export fits within
