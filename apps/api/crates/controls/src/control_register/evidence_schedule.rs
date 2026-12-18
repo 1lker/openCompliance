@@ -353,6 +353,75 @@ impl CheckResults {
     }
 }
 
+/// SQL: the tests that check a control, by rule ID without its version: the automated test of
+/// its current definition, the connector tests of the starter entry it was adopted from (as the
+/// entry was offered) and the rule of each active evidence item.
+fn control_test_rules(workspace: &str, control: &str) -> String {
+    format!(
+        "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
+             SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
+             FROM program_controls pc
+             LEFT JOIN LATERAL (
+                 SELECT r.definition FROM program_control_revisions r
+                 WHERE (r.workspace_id,r.control_id)=(pc.workspace_id,pc.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) latest ON TRUE
+             WHERE (pc.workspace_id,pc.id)=({workspace},{control})
+             UNION ALL
+             SELECT tests.rule FROM control_adoption_entries entry
+             CROSS JOIN LATERAL jsonb_array_elements_text(
+                 CASE WHEN jsonb_typeof(entry.library_entry->'connectorTests')='array'
+                      THEN entry.library_entry->'connectorTests' ELSE '[]'::jsonb END
+             ) AS tests(rule)
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control})
+             UNION ALL
+             SELECT item_latest.definition->>'rule' FROM control_evidence_items item
+             CROSS JOIN LATERAL (
+                 SELECT r.definition,r.status FROM control_evidence_item_revisions r
+                 WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) item_latest
+             WHERE (item.workspace_id,item.control_id)=({workspace},{control})
+               AND item_latest.status='active'
+         ) named
+         WHERE named.rule IS NOT NULL AND named.rule<>''"
+    )
+}
+
+/// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
+/// the Tests page reads a test: its worst result across the latest run on each of its targets
+/// (`live_connector_heads`, imported Prowler findings left out), with that run's `check_id`, `title` and `checked_at`, and the time of
+/// its newest run as `latest_at`. A removed check, a run that was not applicable and a test the
+/// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
+/// today's results only: a past day's readiness reads the checks attached to the control alone.
+pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
+    let rules = control_test_rules(workspace, control);
+    format!(
+        "SELECT DISTINCT ON (counted.provider,counted.rule_id)
+                ch.id AS check_id,ch.title,ch.status::text AS result,ch.checked_at,
+                max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
+         FROM (
+             SELECT listed.provider,listed.rule_id FROM (
+                 SELECT DISTINCT head.provider,head.rule_id FROM live_connector_heads head
+                 WHERE head.workspace_id={workspace} AND head.rule_id IN ({rules})
+                 OFFSET 0
+             ) listed
+             WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
+         ) counted
+         CROSS JOIN LATERAL (
+             SELECT DISTINCT ON (head.target_id) head.check_id FROM live_connector_heads head
+             WHERE (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
+               AND head.target_id NOT LIKE 'prowler:%'
+             ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
+         ) target
+         JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
+         WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
+         ORDER BY counted.provider,counted.rule_id,
+                  CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
+                  ch.checked_at DESC,ch.id"
+    )
+}
+
 /// SQL: a control's evidence records (manual records, linked check results with `checks`, passing
 /// restore drills and pinned document versions; a linked check that was not applicable is never
 /// evidence) with the control revision they were recorded on, the dates they cover, the date the
@@ -557,8 +626,11 @@ fn period_answer_counting(
 /// definition document is `definition`. The current and previous periods are the latest two of
 /// the control's schedule periods, and whether each is covered is [`period_answer`], so
 /// freshness and the period list give one answer per period. That answer decides first: a
-/// current-revision record is only read when neither period gives one. This is the one rule for whether a
-/// control counts as evidenced: readiness, its counts and Needs attention all read it.
+/// current-revision record is only read when neither period gives one. A control without
+/// recurring manual evidence is also current today while its own tests ([`control_test_results`])
+/// pass and none fails; such a test never settles a recurring period. This is the one
+/// rule for whether a control counts as evidenced: readiness, its counts and Needs attention all
+/// read it.
 pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition: &str) -> String {
     freshness_join_on(workspace, control, revision, definition, OnDay::TODAY)
 }
@@ -586,6 +658,18 @@ pub(crate) fn freshness_join_on(
     let covers_current = period_answer_on(workspace, control, "period.current_period", on);
     let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
     let periods = on.schedule_periods(workspace, control, "schedule.day");
+    // A control without recurring manual evidence is evidenced today while its own tests pass on
+    // every target they read and none fails; a past day reads only the evidence recorded for it.
+    let today = on
+        .recorded_before
+        .map_or_else(|| "TRUE".to_owned(), |before| format!("{before} IS NULL"));
+    let own_tests = format!(
+        "SELECT CASE WHEN bool_and(own.result='passed')
+                     THEN max((own.latest_at AT TIME ZONE 'UTC')::date) END AS latest
+         FROM ({}) own
+         WHERE {today} AND NOT schedule.periodic",
+        control_test_results(workspace, control)
+    );
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
@@ -593,16 +677,16 @@ pub(crate) fn freshness_join_on(
                        WHEN period.scheduled
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN 'due_soon'
-                       WHEN evidence.latest IS NULL THEN 'never_provided'
+                       WHEN evidence.latest IS NULL AND own.latest IS NULL THEN 'never_provided'
                        WHEN NOT period.scheduled THEN
-                           CASE WHEN evidence.any_valid THEN 'current' ELSE 'stale' END
+                           CASE WHEN evidence.any_valid OR own.latest IS NOT NULL THEN 'current' ELSE 'stale' END
                        ELSE 'stale'
                    END AS freshness,
                    CASE
                        WHEN period.scheduled AND NOT evidence.covers_current
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN lower(period.current_period)+schedule.grace_days
-                       ELSE evidence.latest
+                       ELSE GREATEST(evidence.latest,own.latest)
                    END AS freshness_on
             FROM (
                 SELECT COALESCE({definition}->>'evidenceCadence'='periodic_manual',FALSE) AS periodic,
@@ -623,6 +707,7 @@ pub(crate) fn freshness_join_on(
                        {covers_previous}='covered' AS covers_previous
                 FROM ({dated}) dated
             ) evidence
+            CROSS JOIN LATERAL ({own_tests}) own
         ) freshness ON TRUE",
         day = on.day,
     )
