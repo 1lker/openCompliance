@@ -36,6 +36,7 @@ define_openapi! {
         ops_health::ready,
         ops_metrics::public_endpoint,
         access::current_session,
+        access::session_lifetime,
         access::record_activity,
         embedding::read_origins,
         embedding::save_origins,

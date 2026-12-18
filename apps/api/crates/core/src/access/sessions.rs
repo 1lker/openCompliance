@@ -330,6 +330,43 @@ pub struct SessionLifetime {
     sign_in_again_at: DateTime<Utc>,
 }
 
+/// When the browser's session ends. Reading it is not use: it never moves the end, so a tab
+/// can ask before it warns its reader, also when another tab kept the session alive.
+#[utoipa::path(
+    get,
+    path = "/api/session/activity",
+    operation_id = "readSessionLifetime",
+    responses(
+        (status = 200, description = "When the session ends", body = SessionLifetime),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "The session could not be read", body = ApiError)
+    )
+)]
+pub async fn session_lifetime(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionLifetime>, AppError> {
+    let (mut tx, _member) = super::guard(&state, &headers).await?;
+    let digest = state
+        .access
+        .session_digest(&headers)
+        .ok_or_else(unauthorized)?;
+    let (expires_at, sign_in_again_at) = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>)>(
+        "SELECT expires_at, started_at + make_interval(mins => session_max_minutes(workspace_id))
+         FROM sessions WHERE digest = $1 AND expires_at > statement_timestamp()",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(unauthorized)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SessionLifetime {
+        expires_at,
+        sign_in_again_at,
+    }))
+}
+
 /// The browser reports that its reader is there. A session ends after the workspace's time
 /// without such a report, so a tab left open does not keep it alive by its own background reads.
 #[utoipa::path(

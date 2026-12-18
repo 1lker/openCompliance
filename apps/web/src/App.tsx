@@ -100,7 +100,7 @@ function WorkspaceApp({
     else if (signedOut) rememberSignedIn(undefined);
   }, [accessRole, signedOut]);
   useQuerySessionScope(sessionKey, onAccessChange);
-  useSessionActivity(!!access && !publicDemo && access.workspaceId !== "demo");
+  useSessionActivity(!!access && !publicDemo && access.workspaceId !== "demo", sessionKey);
   useSessionLanguage(publicDemo ? "demo" : access, sessionResolved && state.kind !== "loading");
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);

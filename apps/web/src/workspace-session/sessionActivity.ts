@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { isRecord } from "../shared/decoders";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
@@ -21,13 +21,9 @@ function decode(value: unknown): SessionLifetime | undefined {
   return Number.isNaN(expiresAt) || Number.isNaN(signInAgainAt) ? undefined : { expiresAt, signInAgainAt };
 }
 
-/**
- * Tells the server the reader is there, which moves the end of the session. Answers nothing when the server did
- * not extend it (no session, a read-only example, an older server): the session monitor reports a session that ended.
- */
-export async function reportSessionActivity(signal?: AbortSignal): Promise<SessionLifetime | undefined> {
+async function lifetimeFrom(method: "GET" | "POST", signal?: AbortSignal): Promise<SessionLifetime | undefined> {
   const response = await fetch("/api/session/activity", {
-    method: "POST",
+    method,
     cache: "no-store",
     signal: withRequestTimeout(signal, SESSION_TIMEOUT_MS),
   });
@@ -36,21 +32,41 @@ export async function reportSessionActivity(signal?: AbortSignal): Promise<Sessi
 }
 
 /**
- * Keeps the session of a reader who is there, and says so before it ends. The server ends a session after the
- * workspace's time without use, so the screen's own background reads never count: only a press, a key or a scroll
- * does, reported at most every five minutes. Five minutes before the end a toast names the time; while the idle
- * limit is the nearer one it offers to stay signed in, and any press, key or scroll does the same.
+ * Tells the server the reader is there, which moves the end of the session. Answers nothing when the server did
+ * not extend it (no session, an older server): the session monitor reports a session that ended.
  */
-export function useSessionActivity(enabled: boolean) {
+export function reportSessionActivity(signal?: AbortSignal): Promise<SessionLifetime | undefined> {
+  return lifetimeFrom("POST", signal);
+}
+
+/** Reads when the session ends without moving that end: another tab or a changed limit may have moved it. */
+export function readSessionLifetime(signal?: AbortSignal): Promise<SessionLifetime | undefined> {
+  return lifetimeFrom("GET", signal);
+}
+
+/**
+ * Keeps the session of a reader who is there, and says so before it ends. The server ends a session after the
+ * workspace's time without use, so nothing the page does by itself counts: opening it, its background reads and
+ * a change of language only read the end. Only a press, a key or a scroll is reported, at most every five
+ * minutes. Five minutes before the end a toast names the time, after the end was read again (another tab may have
+ * kept the session); while the idle limit is the nearer one it offers to stay signed in, and any press, key or
+ * scroll does the same. `sessionKey` names the session, so a new one starts from its own end.
+ */
+export function useSessionActivity(enabled: boolean, sessionKey: string | undefined) {
   const toast = useActionToast();
   const { t } = useTranslation("shell-home");
+  // The newest toast and translator, so a change of language does not start the watch again.
+  const said = useRef({ toast, t });
+  useEffect(() => {
+    said.current = { toast, t };
+  }, [toast, t]);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     let lifetime: SessionLifetime | undefined;
-    let lastInput = Date.now();
-    let lastReport = 0;
-    let reporting = false;
+    let lastInput = 0;
+    let lastAttempt = 0;
+    let asking = false;
     let dismissWarning: (() => void) | undefined;
     let warnedFor = 0;
 
@@ -59,23 +75,24 @@ export function useSessionActivity(enabled: boolean) {
       dismissWarning = undefined;
       warnedFor = 0;
     };
-    const report = async () => {
-      if (reporting || controller.signal.aborted) return;
-      reporting = true;
-      const askedAt = Date.now();
+    /** Reports use (`POST`) or only reads the end (`GET`), then says what the fresh end calls for. */
+    const ask = async (method: "GET" | "POST") => {
+      if (asking || controller.signal.aborted) return;
+      asking = true;
+      // A report that failed is not sent again on the next tick: the next one waits for a new press, key or scroll.
+      if (method === "POST") lastAttempt = Date.now();
       try {
-        const next = await reportSessionActivity(controller.signal);
-        if (next) {
-          lifetime = next;
-          lastReport = askedAt;
-        }
+        const next = await lifetimeFrom(method, controller.signal);
+        if (next) lifetime = next;
       } catch {
-        // A failed report changes nothing: the next one follows the next press, key or scroll.
+        // Nothing changes: the session monitor says when the session has ended.
       } finally {
-        reporting = false;
+        asking = false;
       }
       if (!controller.signal.aborted) check();
     };
+    const nearEnd = () => lifetime !== undefined && lifetime.expiresAt - Date.now() <= WARN_BEFORE_MS;
+    /** Only called with an end that was just read, or to take the warning down. */
     const check = () => {
       if (!lifetime) return;
       const remaining = lifetime.expiresAt - Date.now();
@@ -87,30 +104,33 @@ export function useSessionActivity(enabled: boolean) {
       clearWarning();
       warnedFor = lifetime.expiresAt;
       const time = formatTime(new Date(lifetime.expiresAt).toISOString());
+      const { toast: show, t: say } = said.current;
       // At the longest session nothing extends it; before that, staying is one press.
       dismissWarning = lifetime.expiresAt >= lifetime.signInAgainAt
-        ? toast.lasting("session-ending", t("session.signInAgain", { time }))
-        : toast.lasting("session-ending", t("session.ending", { time }), { label: t("session.stay"), run: () => void report() });
+        ? show.lasting("session-ending", say("session.signInAgain", { time }))
+        : show.lasting("session-ending", say("session.ending", { time }), { label: say("session.stay"), run: () => void ask("POST") });
     };
     const onInput = () => {
       lastInput = Date.now();
       // Someone who comes back just before the end stays signed in without pressing the toast.
-      if (lifetime && lifetime.expiresAt < lifetime.signInAgainAt && lifetime.expiresAt - lastInput <= WARN_BEFORE_MS) void report();
+      if (lifetime && lifetime.expiresAt < lifetime.signInAgainAt && nearEnd()) void ask("POST");
     };
     const tick = () => {
-      if (lastInput > lastReport && Date.now() - lastReport >= REPORT_EVERY_MS) void report();
+      if (lastInput > lastAttempt && Date.now() - lastAttempt >= REPORT_EVERY_MS) void ask("POST");
+      // Near the end the end is read again each time, so a tab left beside a busy one neither warns nor keeps a warning.
+      else if (nearEnd()) void ask("GET");
       else check();
     };
 
     const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
     for (const name of events) window.addEventListener(name, onInput, { capture: true, passive: true });
     const interval = window.setInterval(tick, TICK_MS);
-    void report();
+    void ask("GET");
     return () => {
       controller.abort();
       window.clearInterval(interval);
       for (const name of events) window.removeEventListener(name, onInput, { capture: true });
       clearWarning();
     };
-  }, [enabled, toast, t]);
+  }, [enabled, sessionKey]);
 }

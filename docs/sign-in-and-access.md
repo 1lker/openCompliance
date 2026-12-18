@@ -26,9 +26,9 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 
 ## How long a session lasts
 
-A session ends after a time without use, and at the latest a fixed time after sign-in, however it was started (a sign-in link, the identity provider or SAML). Out of the box that is 24 hours without use and 7 days in all. A workspace administrator changes both under **Settings > Workspace**: **Sign out after no use for** (1 hour to 7 days) and **Sign in again at least every** (1 day to 30 days). A change applies to sessions that are already open, and Activity records it.
+A session ends after a time without use, and at the latest a fixed time after sign-in, however it was started (a sign-in link, the identity provider, SAML or an embedded sign-in). Out of the box that is 24 hours without use and 7 days in all. A workspace administrator changes both under **Settings > Workspace**: **Sign out after no use for** (1 hour to 7 days) and **Sign in again at least every** (1 day to 30 days). Through the API (`PUT /api/workspace/session-settings`) the time without use can be anything from 15 minutes and the longest session anything from 1 hour, both up to 30 days. A shorter limit applies to open sessions at once; a longer one applies to an open session from its next use. Activity records the change.
 
-Only a press, a key or a scroll counts as use. A tab left open does not keep its session alive. Five minutes before a session ends the app says when; before the idle limit, **Stay signed in** or any use of the page keeps it.
+Only a press, a key or a scroll counts as use. Opening the app, or a tab left open, does not keep a session alive. Five minutes before a session ends the app says when; before the idle limit, **Stay signed in** or any use of the page keeps it.
 
 ## Shared sign-in with OIDC
 

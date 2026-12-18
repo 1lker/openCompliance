@@ -77734,6 +77734,56 @@
       }
     },
     "/api/session/activity": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "When the browser's session ends. Reading it is not use: it never moves the end, so a tab\ncan ask before it warns its reader, also when another tab kept the session alive.",
+        "operationId": "readSessionLifetime",
+        "responses": {
+          "200": {
+            "description": "When the session ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionLifetime"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The session could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
       "post": {
         "tags": [
           "access"

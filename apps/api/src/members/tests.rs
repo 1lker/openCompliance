@@ -1030,6 +1030,54 @@ async fn signing_in_over_an_expired_session_records_that_it_ended() {
     assert!((20..=30).contains(&minutes_left(&lifetime, "expiresAt")));
     assert_eq!(lifetime["expiresAt"], lifetime["signInAgainAt"]);
 
+    // Reading the end is not use: it answers the same end and leaves the last use where it was.
+    let last_use = || async {
+        sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+            "SELECT last_active_at FROM sessions WHERE workspace_id = $1 AND member_id = 'diego'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before_read = last_use().await;
+    let (status, read) = call(&app, "GET", "/api/session/activity", &expired, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(read, lifetime);
+    assert_eq!(last_use().await, before_read);
+
+    // An administrator's shorter limits end an open session sooner at once. Longer limits never
+    // lengthen one by themselves: only its reader's next use does.
+    sqlx::query(
+        "UPDATE sessions SET started_at = statement_timestamp(), last_active_at = statement_timestamp(),
+             expires_at = statement_timestamp() + interval '1 day'
+         WHERE workspace_id = $1 AND member_id = 'diego'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    for limits in [
+        json!({"idleMinutes": 60, "maxMinutes": 1440}),
+        json!({"idleMinutes": 10080, "maxMinutes": 43200}),
+    ] {
+        let (status, saved) = call(
+            &app,
+            "PUT",
+            "/api/workspace/session-settings",
+            &owner,
+            Some(limits.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let (_, read) = call(&app, "GET", "/api/session/activity", &expired, None).await;
+        assert!(
+            (50..=60).contains(&minutes_left(&read, "expiresAt")),
+            "{limits}: {read}"
+        );
+    }
+
     sqlx::query(
         "UPDATE sessions SET expires_at = statement_timestamp() - interval '1 minute'
          WHERE workspace_id = $1 AND member_id = 'diego'",
@@ -1038,6 +1086,18 @@ async fn signing_in_over_an_expired_session_records_that_it_ended() {
     .execute(&pool)
     .await
     .unwrap();
+    // A session that has ended is not brought back by a report of use.
+    let (status, _) = call(&app, "POST", "/api/session/activity", &expired, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sessions WHERE workspace_id = $1 AND member_id = 'diego'
+             AND expires_at > statement_timestamp())",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!open);
     let code = crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
         .await
         .unwrap();

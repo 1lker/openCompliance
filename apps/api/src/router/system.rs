@@ -92,7 +92,8 @@ pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/session/activity",
-            route_guard::post(Members(ANY_MEMBER), access::record_activity),
+            route_guard::get(Members(ANY_MEMBER), access::session_lifetime)
+                .post(Members(ANY_MEMBER), access::record_activity),
         )
         .merge(approval_example::switch::routes(access))
 }
