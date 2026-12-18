@@ -3,7 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useIsNarrow, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -14,6 +14,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import "./record-page.css";
+import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
@@ -565,6 +566,7 @@ export function Page({
     isScrolled ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
+  const headerRef = useRef<HTMLDivElement>(null);
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
@@ -573,7 +575,7 @@ export function Page({
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack gap={4}>
+      <VStack ref={headerRef} gap={4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           title={resolvedTitle}
@@ -601,6 +603,7 @@ export function Page({
         ) : null}
         {toolbar}
       </VStack>
+      {!embedded && <HeaderShortcuts header={headerRef} />}
     </LayoutHeader>
     </TrailTargetProvider>
   ) : undefined;
