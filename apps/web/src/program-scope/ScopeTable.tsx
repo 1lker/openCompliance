@@ -8,14 +8,15 @@ import { ScopeDates, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeFilter, type ScopeRegisterEntry } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
-function EntryLink({ entry, filter, selected }: {
+function EntryLink({ entry, filter, query, selected }: {
   entry: ScopeRegisterEntry;
   filter: ScopeFilter;
+  query: string;
   selected: boolean;
 }) {
   return (
     <TextLink
-      href={scopeHref({ filter, entryId: entry.id })}
+      href={scopeHref({ filter, query, entryId: entry.id })}
       aria-current={selected ? "true" : undefined}
     >
       {entry.name}
@@ -23,14 +24,15 @@ function EntryLink({ entry, filter, selected }: {
   );
 }
 
-function NarrowRow({ entry, filter, selected }: {
+function NarrowRow({ entry, filter, query, selected }: {
   entry: ScopeRegisterEntry;
   filter: ScopeFilter;
+  query: string;
   selected: boolean;
 }) {
   return (
     <ItemLines
-      lead={<EntryLink entry={entry} filter={filter} selected={selected} />}
+      lead={<EntryLink entry={entry} filter={filter} query={query} selected={selected} />}
       supporting={(
         <InlineFacts>
           <InlineFact>{scopeKinds[entry.kind]}</InlineFact>
@@ -44,9 +46,10 @@ function NarrowRow({ entry, filter, selected }: {
 }
 
 /** Full-width register table of scope entries; each row title links to its peek URL. */
-export default function ScopeTable({ entries, filter, selectedId, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
+export default function ScopeTable({ entries, filter, query, selectedId, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
   entries: ScopeRegisterEntry[];
   filter: ScopeFilter;
+  query: string;
   selectedId: string | null;
   pagination?: ReactNode;
   recentlySavedRowId?: string | number | null;
@@ -58,7 +61,7 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
       key: "name",
       header: t("scope.name"),
       renderCell: (entry) => (
-        <NarrowRow entry={entry} filter={filter} selected={entry.id === selectedId} />
+        <NarrowRow entry={entry} filter={filter} query={query} selected={entry.id === selectedId} />
       ),
     },
   ];
@@ -69,7 +72,7 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
       header: t("scope.name"),
       width: proportional(3),
       renderCell: (entry) => (
-        <EntryLink entry={entry} filter={filter} selected={entry.id === selectedId} />
+        <EntryLink entry={entry} filter={filter} query={query} selected={entry.id === selectedId} />
       ),
     },
     {

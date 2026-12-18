@@ -319,7 +319,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const programScopeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["program-scope"],
-    validateSearch: searchParams("show", "entry"),
+    validateSearch: searchParams("show", "entry", "q"),
     ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
   });
   const responsibilitiesRoute = createRoute({
