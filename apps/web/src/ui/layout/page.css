@@ -1509,10 +1509,10 @@ button.oc-list-row-trigger {
 }
 
 /*
- * RowSection (tables spec; Linear's group headers; design-system fix round): the trigger is a plain group header, no
- * fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary, tabular), with no line
- * under it (product owner, 18 Dec 2026). Hover takes a subtle rounded fill, drawn behind it in the place a row's fill has (`--oc-row-reach`,
- * `--oc-row-inset`): on the page the header is as wide as the content column and its chevron sits `--spacing-3`
+ * RowSection (Linear's group headers, product owner 18 Dec 2026: Linear is the design reference): the trigger is a
+ * filled bar with no line under it: the chevron, the group's label (medium) and its count (secondary, tabular) on a
+ * rounded muted fill, drawn behind it in the place a row's fill has (`--oc-row-reach`, `--oc-row-inset`); hover lays
+ * the hover overlay over it. On the page the bar is as wide as the content column and its chevron sits `--spacing-3`
  * inside, where the rows' text starts.
  */
 .oc-row-section > button[aria-expanded] {
@@ -1535,7 +1535,7 @@ button.oc-list-row-trigger {
   inset-inline: calc(-1 * var(--oc-row-reach, 0px));
   z-index: -1;
   border-radius: var(--radius-element);
-  background-color: transparent;
+  background-color: var(--color-background-muted);
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
@@ -1545,11 +1545,11 @@ button.oc-list-row-trigger {
 }
 
 .oc-row-section > button[aria-expanded]:hover::before {
-  background-color: var(--color-overlay-hover);
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 /*
- * The header's own box is square, for its hairline, so the keyboard ring is drawn on the fill's rounded box instead:
+ * The header's own box is square, so the keyboard ring is drawn on the fill's rounded box instead:
  * a ring and a hover fill of one shape, as on a row.
  */
 .oc-row-section > button[aria-expanded]:focus-visible {

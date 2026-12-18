@@ -46,7 +46,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Groups
 
-- `RowSections` > `RowSection`: a plain header with no line under it (transparent, no border, medium label, count as
+- `RowSections` > `RowSection`: a filled bar with no line under it, as Linear's (rounded muted fill, no border, medium label, count as
   tabular secondary text, subtle hover). Needs-action group first and open; groups with nothing to do folded.
 - The group label names the state, so its rows drop that chip. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.
