@@ -801,7 +801,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels, 
               className="oc-filter-bar-item"
               data-oc-filter-slot="leading"
             >
-              {foldFacets && filterItems.length > 0 && isValidElement<React.ComponentProps<typeof TextInput>>(item) && item.type === TextInput
+              {foldFacets && isValidElement<React.ComponentProps<typeof TextInput>>(item) && item.type === TextInput
                 ? cloneElement(item, { type: "search", placeholder: translate("filterSearch") })
                 : enhanceToolbarControl(item)}
             </div>

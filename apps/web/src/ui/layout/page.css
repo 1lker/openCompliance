@@ -1632,7 +1632,11 @@ button.oc-list-row-trigger {
   }
 
   /* Keep the selected scope and applied facets distinct from resting controls when filters fold. */
-  .oc-view-tabs:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav-link[aria-current="page"],
+  .oc-page-layout:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav {
+    --oc-current-bg: var(--color-accent-muted);
+    --oc-current-ink: var(--color-text-accent);
+  }
+
   .oc-filter-bar[data-fold-facets="true"] .oc-filter-overflow-trigger:is([data-active="true"], [aria-expanded="true"]),
   .oc-filter-bar[data-fold-facets="true"] .oc-filter-applied > *,
   .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
