@@ -32,7 +32,7 @@ use crate::{
 /// Each Personio scope the connector's API credential needs and why.
 pub const PERMISSION_PURPOSES: [(&str, &str); 1] = [(
     rules::PERSONS_PERMISSION,
-    "List people via GET /v2/persons and keep each person's ID, email and status. Give the API credential read access to Persons only.",
+    "List people via GET /v2/persons and keep each person's ID, email and status, and read each person's latest employment (status, start date, end date and supervisor) via GET /v2/persons/{id}/employments. Give the API credential read access to Persons only.",
 )];
 
 /// The activity event an operator's schedule change records.
@@ -329,13 +329,10 @@ pub async fn run_now(
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&personio, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Personio,
-    )
-    .await
-    .map_err(errors::database_unavailable)?
+    let ConnectedFence::Connected(inventory_fence) =
+        connector_inventory::connected_fence(&mut tx, &member.workspace_id, Provider::Personio)
+            .await
+            .map_err(errors::database_unavailable)?
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };

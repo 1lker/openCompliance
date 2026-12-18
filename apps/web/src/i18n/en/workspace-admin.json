@@ -1294,7 +1294,7 @@
     },
     "personio": {
       "label": "personio:persons:read",
-      "purpose": "List people via GET /v2/persons and keep each person's ID, email and status."
+      "purpose": "List people via GET /v2/persons and keep each person's ID, email and status, and read each person's latest employment (status, start date, end date and supervisor) via GET /v2/persons/{id}/employments."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

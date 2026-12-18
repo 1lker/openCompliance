@@ -1294,7 +1294,7 @@
     },
     "personio": {
       "label": "personio:persons:read",
-      "purpose": "GET /v2/persons üzerinden kişileri listeler ve her kişinin kimliğini, e-postasını ve durumunu saklar."
+      "purpose": "GET /v2/persons üzerinden kişileri listeler ve her kişinin kimliğini, e-postasını ve durumunu saklar. GET /v2/persons/{id}/employments üzerinden her kişinin son istihdam kaydını (durum, başlangıç tarihi, bitiş tarihi ve yönetici) okur."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

@@ -507,6 +507,7 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::Rippling => "Rippling",
         Provider::Bamboohr => "BambooHR",
         Provider::Deel => "Deel",
+        Provider::Personio => "Personio",
         other => other.as_str(),
     }
 }
@@ -1120,7 +1121,7 @@ pub fn compose(rows: Vec<(Provider, bool, Roster)>) -> Latest {
 pub fn is_provider(provider: Provider) -> bool {
     matches!(
         provider,
-        Provider::Rippling | Provider::Bamboohr | Provider::Deel
+        Provider::Rippling | Provider::Bamboohr | Provider::Deel | Provider::Personio
     )
 }
 
@@ -1144,6 +1145,22 @@ pub fn set_configured_providers(entries: impl IntoIterator<Item = (String, Provi
         .write()
         .unwrap_or_else(|err| err.into_inner());
     *guard = next;
+}
+
+/// Adds one configured HR provider to the startup registration, for an HR connector that lives
+/// outside the crate that calls [`set_configured_providers`]. Call it after that function, which
+/// replaces the whole registration.
+pub fn add_configured_provider(workspace: String, provider: Provider) {
+    if !is_provider(provider) {
+        return;
+    }
+    let mut guard = CONFIGURED_PROVIDERS
+        .write()
+        .unwrap_or_else(|err| err.into_inner());
+    guard
+        .entry(workspace)
+        .or_default()
+        .insert(provider.as_str(), provider);
 }
 
 /// Configured HR providers registered for `workspace`, in canonical `provider.as_str()` order.
@@ -1317,7 +1334,7 @@ async fn read_active(
                ON ci.workspace_id = r.workspace_id
               AND ci.provider = r.provider
              WHERE r.workspace_id = $1
-               AND r.provider IN ('rippling', 'bamboohr', 'deel')
+               AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
                AND ci.disconnected_at IS NULL
                AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          ),
@@ -1325,13 +1342,13 @@ async fn read_active(
              SELECT ci.provider, ci.updated_at AS as_of
              FROM connector_inventory ci
              WHERE ci.workspace_id = $1
-               AND ci.provider IN ('rippling', 'bamboohr', 'deel')
+               AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
                AND ci.disconnected_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = ci.provider)
              UNION
              SELECT cfg.provider, statement_timestamp() AS as_of
              FROM unnest($2::text[]) AS cfg(provider)
-             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel')
+             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = cfg.provider)
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci

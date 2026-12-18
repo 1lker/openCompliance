@@ -1,14 +1,15 @@
 //! Personio people roster check (`personio.roster-complete@1`), implemented as pure functions of
 //! what one run observed.
 //!
-//! A stored receipt holds every observed person's ID, work email and status (never a name, the
+//! A stored receipt holds every observed person's ID, work email, status, employment dates and
+//! supervisor ID (never a name, the
 //! client secret or an access token) and replays offline to the exact same outcome. Recorded
 //! checks carry compact judged inputs so portable connector-check exports replay offline and
 //! reject tampering.
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -20,6 +21,7 @@ use crate::{
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
+    hr_roster,
     test_settings::{RuleParameters, Settings},
 };
 
@@ -39,7 +41,7 @@ pub const ROSTER_RULE: RuleIdentity = RuleIdentity {
     check_prefix: "personio-roster-complete",
     record_addressed: true,
     title: "Personio people roster is complete",
-    statement: "Every active person in Personio has a work email recorded, every person has a status Personio recognizes, and the people listing was read in full.",
+    statement: "Every active person in Personio has a work email recorded, every person has a status Personio recognizes, and the people listing and each person's latest employment were read in full.",
 };
 
 pub const RULES: [RuleIdentity; 1] = [ROSTER_RULE];
@@ -50,10 +52,10 @@ pub const ROSTER_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "For every person the check lists: open the person in Personio and record their work email, or correct their employment so Personio reports a status. When evidence is insufficient, give the API credential read access to Persons (personio:persons:read) and run the check again.",
     versions: &[RuleVersion {
         version: ROSTER_RULE_VERSION,
-        checks: "Requests a short-lived access token for the API credential and reads every person from GET /v2/persons, page by page, keeping only each person's ID, email and status. Never reads names, salaries, absences, documents, custom attributes, or any other endpoint.",
-        passes_when: "The people listing was read in full, at least one person is active, every active person has an email recorded, and no person has an unspecified or unrecognized status.",
+        checks: "Requests a short-lived access token for the API credential, reads every person from GET /v2/persons, page by page, keeping only each person's ID, email and status, then reads each person's latest employment from GET /v2/persons/{id}/employments for its status, start date, end date and supervisor, and publishes the people roster for the leaver and account-linking tests of other connectors. Never reads names, salaries, absences, documents, custom attributes, or any other endpoint.",
+        passes_when: "The people listing and every person's latest employment were read in full, at least one person is active, every active person has an email recorded, and no person has an unspecified or unrecognized status.",
         fails_when: "Any active person has no email recorded.",
-        insufficient_when: "The client secret file is unreadable, the API credential was refused (401), the credential lacks the personio:persons:read scope (403), requests were rate limited or failed, the listing stopped before its last page, no person is active, or a person has an unspecified or unrecognized status.",
+        insufficient_when: "The client secret file is unreadable, the API credential was refused (401), the credential lacks the personio:persons:read scope (403), requests were rate limited or failed, the listing stopped before its last page, an employment could not be read, no person is active, or a person has an unspecified or unrecognized status.",
     }],
 };
 
@@ -141,7 +143,8 @@ impl RosterParameters {
     }
 }
 
-/// One person captured from `GET /v2/persons`: the ID, email and status only.
+/// One person captured from `GET /v2/persons` (the ID, email and status only) with the status,
+/// dates and supervisor of their latest employment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = PersonioPerson)]
@@ -154,6 +157,19 @@ pub struct Person {
     /// check does not know), upper case. Null when Personio sent none.
     #[schema(required = true)]
     pub status: Option<String>,
+    /// The status of the person's latest employment (`ACTIVE`, `INACTIVE`, `ONBOARDING`, `LEAVE`),
+    /// upper case. Absent when the person has no employment or it was not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employment_status: Option<String>,
+    /// The start of the person's latest employment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<NaiveDate>,
+    /// The end of the person's latest employment, when one is recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<NaiveDate>,
+    /// Personio's ID of the person's supervisor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manager_id: Option<String>,
 }
 
 /// Everything one Personio run observed, plus the operator parameters it ran with.
@@ -167,6 +183,9 @@ pub struct Inputs {
     pub people: Vec<Person>,
     #[schema(required = true)]
     pub people_error: Option<SourceError>,
+    /// Why the employments of the listed people were not all read. Absent when they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employments_error: Option<SourceError>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -320,6 +339,9 @@ fn coverage(inputs: &Inputs) -> Coverage {
     if let Some(error) = inputs.people_error {
         coverage = coverage.and(!inputs.people.is_empty(), coverage_reason(error));
     }
+    if let Some(error) = inputs.employments_error {
+        coverage = coverage.and(true, coverage_reason(error));
+    }
     coverage
 }
 
@@ -363,7 +385,105 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
 }
 
 pub(crate) fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
-    inputs.people_error
+    inputs.people_error.or(inputs.employments_error)
+}
+
+/// The reason a run gives when the people were listed and their employments were not all read.
+fn employments_error_reason(error: SourceError) -> String {
+    let why = match error {
+        SourceError::PermissionDenied => "the API credential may not read employments",
+        SourceError::RateLimited => "Personio rate limited the requests",
+        SourceError::InvalidResponse => "Personio returned an employment this check cannot read",
+        SourceError::ResponseTooLarge => "an employment listing was too large",
+        _ => "Personio stopped answering before the last person",
+    };
+    format!(
+        "The people were listed, but their employments were not all read ({why}), so start and end dates are not known and no people roster was published."
+    )
+}
+
+/// The status the shared roster records for one person, from the person's own status and the
+/// status of their latest employment. Only the exact values Personio documents are mapped, and
+/// a person Personio calls inactive is always a leaver:
+///
+/// - person `INACTIVE`: leaver, whatever the employment says;
+/// - person `ACTIVE`: active, also on leave or with a next employment still in onboarding; but
+///   "other" when the latest employment is `INACTIVE`, because the two disagree;
+/// - no usable person status: the employment decides (`ACTIVE` and `LEAVE` active, `ONBOARDING`
+///   not started, `INACTIVE` leaver); anything else is "other".
+fn roster_status(person: &Person) -> (hr_roster::Status, String) {
+    let own = person.status.as_deref();
+    let employment = person.employment_status.as_deref();
+    let status = match (own, employment) {
+        (Some("INACTIVE"), _) => hr_roster::Status::Leaver,
+        (Some("ACTIVE"), Some("INACTIVE")) => hr_roster::Status::Other,
+        (Some("ACTIVE"), None | Some("ACTIVE" | "LEAVE" | "ONBOARDING")) => {
+            hr_roster::Status::Active
+        }
+        (Some("ACTIVE"), Some(_)) => hr_roster::Status::Other,
+        (_, Some("ACTIVE" | "LEAVE")) => hr_roster::Status::Active,
+        (_, Some("ONBOARDING")) => hr_roster::Status::NotStarted,
+        (_, Some("INACTIVE")) => hr_roster::Status::Leaver,
+        _ => hr_roster::Status::Other,
+    };
+    let source_status = match (own, employment) {
+        (Some(own), Some(employment)) if own != employment => {
+            format!("{own} (employment {employment})")
+        }
+        (Some(raw), _) | (None, Some(raw)) => raw.to_owned(),
+        (None, None) => String::new(),
+    };
+    (status, source_status)
+}
+
+/// Projects `inputs` into the shared people roster the leaver and account-linking tests of
+/// other connectors read. Complete only when the people listing and every person's employments
+/// were read without error and at least one person came back; otherwise it holds no people.
+pub fn roster(inputs: &Inputs) -> hr_roster::Roster {
+    let complete = inputs.people_error.is_none()
+        && inputs.employments_error.is_none()
+        && !inputs.people.is_empty();
+    let people = if complete {
+        latest_people_by_id(&inputs.people)
+            .values()
+            .map(|person| {
+                let (status, source_status) = roster_status(person);
+                // A rehired person can carry the end of an earlier employment; it is not theirs now.
+                let end_date = match (status, person.start_date, person.end_date) {
+                    (
+                        hr_roster::Status::Active | hr_roster::Status::NotStarted,
+                        Some(start),
+                        Some(end),
+                    ) if end < start => None,
+                    (_, _, end) => end,
+                };
+                hr_roster::Person {
+                    id: person.id.clone(),
+                    status,
+                    source_status,
+                    start_date: person.start_date,
+                    end_date,
+                    work_email: person.email.clone(),
+                    manager_id: person.manager_id.clone(),
+                    department: None,
+                    title: None,
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    hr_roster::Roster {
+        as_of: inputs.observed_at,
+        complete,
+        people,
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    }
 }
 
 pub fn assess(inputs: &Inputs) -> RosterAssessment {
@@ -412,8 +532,13 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
                 "{missing_email} of {in_scope} people in scope are active with no email recorded."
             ),
         )
-    } else if let Some(error) = primary_source_error(inputs) {
+    } else if let Some(error) = inputs.people_error {
         (Outcome::InsufficientEvidence, source_error_reason(error))
+    } else if let Some(error) = inputs.employments_error {
+        (
+            Outcome::InsufficientEvidence,
+            employments_error_reason(error),
+        )
     } else if coverage.state() != CoverageState::Complete {
         (
             Outcome::InsufficientEvidence,
@@ -456,6 +581,7 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
 /// Whether the personio:persons:read scope was granted during the run.
 pub(crate) fn persons_permission_granted(inputs: &Inputs) -> Option<bool> {
     match inputs.people_error {
+        None if inputs.employments_error == Some(SourceError::PermissionDenied) => Some(false),
         None => Some(true),
         Some(SourceError::PermissionDenied) => Some(false),
         Some(_) => (!inputs.people.is_empty()).then_some(true),
@@ -550,6 +676,19 @@ fn error_observations(
                 "The operator parameter {name} is not set on this test's Settings page, so the check cannot decide."
             ),
             source: "Open Compliance test settings".to_owned(),
+            observed_at: finished_at,
+        });
+    }
+    if let Some(error) = inputs.employments_error {
+        facts.push(Observation {
+            key: "employments-error".to_owned(),
+            label: if error == SourceError::PermissionDenied {
+                "Permission not granted".to_owned()
+            } else {
+                "Collection incomplete".to_owned()
+            },
+            detail: employments_error_reason(error),
+            source: format!("{SOURCE} (GET /v2/persons/{{id}}/employments)"),
             observed_at: finished_at,
         });
     }
