@@ -47,7 +47,7 @@ OPEN_COMPLIANCE_ACCESS_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin
 fixture_code=$(docker compose -p "$project" exec -T app open-compliance-api issue-access alpha demo-boundary operator)
 session_headers=$(curl -fsS -o /dev/null -D - -H "Origin: $origin" -H 'Content-Type: application/json' \
     --data "{\"code\":\"$fixture_code\"}" "$origin/api/session")
-fixture_cookie=$(printf '%s\n' "$session_headers" | awk 'tolower($1) == "set-cookie:" { sub(/;.*/, "", $2); print $2 }')
+fixture_cookie=$(printf '%s\n' "$session_headers" | awk 'tolower($1) == "set-cookie:" && $2 ~ /^oc_loopback_session=/ { sub(/;.*/, "", $2); print $2 }')
 case "$fixture_cookie" in oc_loopback_session=?*) ;; *) exit 1 ;; esac
 curl -fsS -H "Cookie: $fixture_cookie" "$origin/api/check-summaries" | jq -e '.access.workspaceId == "alpha"' >/dev/null
 pending_code=$(docker compose -p "$project" exec -T app open-compliance-api issue-access alpha demo-boundary operator)
