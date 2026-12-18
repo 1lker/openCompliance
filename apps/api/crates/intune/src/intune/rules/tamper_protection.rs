@@ -925,7 +925,7 @@ pub fn result(
         _ => 1,
     });
 
-    fit_check_result(workspace, listed.len(), |kept| {
+    let result = fit_check_result(workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(
             listed[..kept]
@@ -974,5 +974,13 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::with_failed_devices(
+        workspace,
+        result,
+        assessment.coverage == CoverageState::Complete,
+        listed
+            .iter()
+            .map(|device| (device.id.as_str(), device.outcome)),
+    )
 }
