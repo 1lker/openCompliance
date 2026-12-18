@@ -123,7 +123,9 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RowSummary
         title={titleLink(risk)}
-        status={<RiskStatusCell risk={risk} isOneLine />}
+        // An active risk in the Open tab and a closed one in the Closed tab are what the tab already says: the row shows
+        // a status only when it is something else (a draft, an acceptance).
+        status={risk.closure || (!risk.draft && risk.treatment?.strategy !== "accept") ? undefined : <RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
         columns={rowColumns(risk)}
         // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.

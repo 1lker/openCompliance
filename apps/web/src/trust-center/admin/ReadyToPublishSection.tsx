@@ -53,7 +53,8 @@ export default function ReadyToPublishSection({
                 lead={(
                   <InlineRow>
                     <Text as="span">{t(step.title)}</Text>
-                    <SetupStageText state={done[step.key] ? "done" : "not_started"} />
+                    {/* A step still to do already shows its button; only a done step needs a mark. */}
+                    {done[step.key] && <SetupStageText state="done" />}
                   </InlineRow>
                 )}
               />
