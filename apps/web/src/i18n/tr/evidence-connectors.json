@@ -5826,6 +5826,8 @@
       "membersWhoSignInThroughSSOThenCount": "Bu durumda SSO ile oturum açan üyeler iki faktörlü kimlik doğrulama kullanıyor sayılır.",
       "mostOwnersAndAdmins": "Azami sahip ve yönetici sayısı",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance yalnızca üye listesini okur ve Slack sistemine veri yazmaz.",
+      "noSSOInThisWorkspace": "Bu Slack çalışma alanında SSO kullanmıyoruz",
+      "noSSOThenTwoFactorOffFails": "Bu durumda iki faktörlü kimlik doğrulaması kapalı olan üye iki faktör testlerinde başarısız olur. Bu onay olmadan Slack üyenin SSO ile oturum açıp açmadığını gösteremez ve testler kararsız kalır.",
       "ourIdentityProviderEnforcesMFA": "Kimlik sağlayıcımız MFA kullanımını zorunlu kılıyor",
       "ownersAndAdminsUseTwoFactorAuthentication": "Sahipler ve yöneticiler iki faktörlü kimlik doğrulama kullanıyor",
       "ownersAndAdminsWithinTheLimit": "Sahip ve yönetici sayısı sınır içinde",

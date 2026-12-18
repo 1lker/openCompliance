@@ -216,6 +216,7 @@ fn reading<'a>(listing: &'a Listing, plan: Option<Plan>) -> Reading<'a> {
         admins_and_owners: None,
         granted_scopes: &[],
         sso_enforces_mfa: false,
+        sso_not_used: false,
         started_at: now,
         finished_at: now,
     }
