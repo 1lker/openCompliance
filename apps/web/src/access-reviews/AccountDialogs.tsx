@@ -14,6 +14,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { Facts } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { Person } from "../ui/Person";
+import { serviceScopeLabel } from "./serviceAccounts";
 import { systemLabel } from "./systems";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
@@ -65,6 +67,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
   const [problem, setProblem] = useState<{ decision?: string; reason?: string }>({});
   const write = useWrite();
   const toast = useActionToast();
+  const service = account.serviceAccount;
 
   function submit() {
     if (write.busy()) return;
@@ -130,6 +133,26 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
           {account.fetchedAt && <MetadataListItem label={t("fetched")}><DateText value={account.fetchedAt} withTime /></MetadataListItem>}
         </Facts>
       )}
+      {service && (
+        <Facts placement="peek">
+          <MetadataListItem label={t("responsible")}>
+            {/* As it stood when the review started: `Left the workspace` if they had already left. */}
+            <Person person={{ ...service.responsible, active: service.responsibleActive }} inline />
+          </MetadataListItem>
+          <MetadataListItem label={t("createdBy")}><Person person={service.createdBy} inline /></MetadataListItem>
+          <MetadataListItem label={t("firstIssued")}><DateText value={service.createdAt} withTime /></MetadataListItem>
+          <MetadataListItem label={t("lastRotated")}>
+            {service.lastRotatedAt ? <DateText value={service.lastRotatedAt} withTime /> : t("neverRotated")}
+          </MetadataListItem>
+          <MetadataListItem label={t("scopes")}>{service.scopes.map(serviceScopeLabel).join(", ")}</MetadataListItem>
+          <MetadataListItem label={t("grants")}>
+            <bdi>{service.grants.map((grant) => grant.title || grant.id).join(", ") || t("noGrants")}</bdi>
+          </MetadataListItem>
+          <MetadataListItem label={t("lastUsed")}>
+            {account.lastActivity ? <DateText value={account.lastActivity} withTime /> : t("neverUsed")}
+          </MetadataListItem>
+        </Facts>
+      )}
       <RadioList
         label={t("decision")}
         value={decision}
@@ -138,11 +161,11 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
         onChange={(value) => setDecision(value === "keep" || value === "change" || value === "revoke" ? value : "")}
       >
         <RadioListItem value="keep" label={t("keep")} />
-        <RadioListItem value="change" label={t("change")} />
+        <RadioListItem value="change" label={service ? t("reassign") : t("change")} />
         <RadioListItem value="revoke" label={t("remove")} />
       </RadioList>
       <TextArea
-        label={decision === "change" ? t("changePrompt") : t("reason")}
+        label={decision === "change" ? (service ? t("reassignPrompt") : t("changePrompt")) : t("reason")}
         isOptional={decision !== "revoke" && decision !== "change"}
         value={reason}
         onChange={setReason}

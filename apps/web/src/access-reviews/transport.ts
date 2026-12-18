@@ -7,6 +7,7 @@ import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimest
 
 export type AccessReview = components["schemas"]["AccessReview"];
 export type AccessReviewAccount = components["schemas"]["AccessReviewAccount"];
+export type AccessReviewServiceAccount = components["schemas"]["AccessReviewServiceAccount"];
 export type AccessReviewStatus = components["schemas"]["AccessReviewStatus"];
 export type AccessReviewSource = components["schemas"]["AccessReviewSource"];
 export type AccessDecision = components["schemas"]["AccessDecision"];
@@ -63,6 +64,21 @@ function isAccessReview(value: unknown): value is AccessReview {
     && value.openRemovalCount <= value.revokedCount && typeof value.overdue === "boolean";
 }
 
+const GRANT_KINDS = ["control", "request", "rule"] as const;
+
+function isServiceGrant(value: unknown): boolean {
+  return isRecord(value) && isOneOf(GRANT_KINDS, value.kind) && isNonBlankString(value.id) && typeof value.title === "string";
+}
+
+/** A service account frozen in a members review: who created it, who answered for it then, and its access. */
+function isServiceAccount(value: unknown): value is AccessReviewServiceAccount {
+  return isRecord(value) && isId(value.id) && isPerson(value.createdBy) && isPerson(value.responsible)
+    && typeof value.responsibleActive === "boolean" && isTimestamp(value.createdAt)
+    && isOptional(value.lastRotatedAt, isTimestamp)
+    && Array.isArray(value.scopes) && value.scopes.every(isNonBlankString)
+    && Array.isArray(value.grants) && value.grants.every(isServiceGrant);
+}
+
 function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.account)
     && isOptional(value.displayName, isNonBlankString) && isOptional(value.role, isNonBlankString)
@@ -79,6 +95,7 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
     && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean"
+    && (value.serviceAccount == null || (isServiceAccount(value.serviceAccount) && !value.isMember && value.provider == null))
     && (value.state === "to_decide") === (value.decision == null)
     && (value.state === "changed") === (value.decision === "change")
     && (value.state === "kept") === (value.decision === "keep")
