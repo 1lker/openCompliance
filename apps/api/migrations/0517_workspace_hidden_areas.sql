@@ -1,10 +1,7 @@
--- The areas a workspace does not use. They only leave the navigation: their pages and records stay.
+-- The optional areas a workspace switched off. They only leave the navigation: their pages and records stay.
 ALTER TABLE workspaces
     ADD COLUMN hidden_areas text[] NOT NULL DEFAULT '{}' CHECK (
-        hidden_areas <@ ARRAY[
-            'vulnerabilities', 'people', 'risk-register', 'governance', 'vendors', 'incidents',
-            'changes', 'access-reviews', 'internal-audits', 'privacy', 'trust-center'
-        ]::text[]
+        hidden_areas <@ ARRAY['vulnerabilities', 'governance', 'privacy', 'trust-center']::text[]
     );
 
 DO $$

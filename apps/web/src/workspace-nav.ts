@@ -325,28 +325,11 @@ export const workflowNavGroups = [
 }[];
 
 /**
- * The areas a workspace may leave out of its navigation (Settings, Workspace, "Areas in the menu"), in the rail's
- * order; the server keeps the same list (`HIDEABLE_AREAS`). An area every program needs is not here. A hidden area
- * only leaves the rail: its pages still open by address, and its records stay.
+ * The optional areas a workspace may switch off (Settings, Workspace, "Optional areas"), in the rail's order; the
+ * server keeps the same list (`HIDEABLE_AREAS`). Every other area is part of every program and always stays. An area
+ * switched off only leaves the rail: its pages still open by address, and its records stay.
  */
-export const HIDEABLE_AREAS = [
-  "vulnerabilities",
-  "people",
-  "risk-register",
-  "governance",
-  "vendors",
-  "incidents",
-  "changes",
-  "access-reviews",
-  "internal-audits",
-  "privacy",
-  "trust-center",
-] as const satisfies readonly ViewKey[];
-
-/** The name an area carries in the rail. */
-export function areaLabel(key: (typeof HIDEABLE_AREAS)[number]): string {
-  return key === "internal-audits" ? t("nav.correctiveActions") : views[key].label;
-}
+export const HIDEABLE_AREAS = ["vulnerabilities", "governance", "privacy", "trust-center"] as const satisfies readonly ViewKey[];
 
 /** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;

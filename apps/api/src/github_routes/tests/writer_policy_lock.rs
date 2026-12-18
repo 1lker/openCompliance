@@ -2762,7 +2762,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         name: "set workspace areas",
         method: Method::PUT,
         path: "/api/workspace/areas",
-        body: |_, _| json!({"hidden":["incidents","privacy"]}),
+        body: |_, _| json!({"hidden":["governance","privacy"]}),
         event: Some("workspace_areas_changed"),
     };
     for writer in writers()

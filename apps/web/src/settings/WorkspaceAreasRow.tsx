@@ -1,59 +1,49 @@
-import { Button } from "@astryxdesign/core/Button";
-import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
-import { SettingRow } from "../ui/layout";
-import { FormDialog } from "../ui/overlay/Dialogs";
-import { areaLabel, HIDEABLE_AREAS } from "../workspace-nav";
+import { SettingsGroup } from "../ui/layout";
+import { ToggleRow, ToggleRows } from "../ui/layout/SettingRow";
+import { HIDEABLE_AREAS, views } from "../workspace-nav";
 import { saveWorkspaceAreas, workspaceBrandKeys, type WorkspaceBrand } from "./workspaceBrand";
 
 type Area = (typeof HIDEABLE_AREAS)[number];
 
 /**
- * The areas this workspace uses. An administrator unticks the ones it does not, and they leave every member's menu;
- * their pages and records stay, and ticking an area brings it back.
+ * The optional areas, one switch each, all on until an administrator turns one off. An area that is off leaves every
+ * member's menu; its pages and records stay, and turning it on brings it back. A switch saves as it changes.
  */
-export function WorkspaceAreasRow({ access, brand }: { access: WorkspaceAccess; brand: WorkspaceBrand }) {
+export function WorkspaceAreas({ access, brand }: { access: WorkspaceAccess; brand: WorkspaceBrand }) {
   const { t } = useTranslation("workspace-admin");
   const client = useQueryClient();
   const toast = useActionToast();
-  const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState<Area[]>([]);
-  const saved = HIDEABLE_AREAS.filter((area) => !brand.hiddenAreas.includes(area));
-  const hidden = HIDEABLE_AREAS.filter((area) => brand.hiddenAreas.includes(area));
   const save = useMutation({
-    mutationFn: () => saveWorkspaceAreas(access, HIDEABLE_AREAS.filter((area) => !shown.includes(area))),
-    onSuccess: (next) => {
+    mutationFn: (change: { area: Area; shown: boolean }) => saveWorkspaceAreas(
+      access,
+      HIDEABLE_AREAS.filter((area) => (area === change.area ? !change.shown : brand.hiddenAreas.includes(area))),
+    ),
+    onSuccess: (next, change) => {
       client.setQueryData(workspaceBrandKeys.read(access), next);
-      setOpen(false);
-      toast.done(t("areas.saved"));
+      toast.done(t(change.shown ? "areas.shown" : "areas.hidden", { area: views[change.area].label }));
     },
+    onError: () => toast.failed(t("areas.failed")),
   });
-  function edit() {
-    save.reset();
-    setShown(saved);
-    setOpen(true);
-  }
-  return <>
-    <SettingRow
-      label={t("areas.title")}
-      description={hidden.length
-        ? t("areas.hidden", { areas: hidden.map(areaLabel).join(", ") })
-        : t("areas.hint")}
-      value={<Button label={t("areas.edit")} variant="secondary" onClick={edit} />}
-    />
-    <FormDialog isOpen={open} title={t("areas.title")} cancelLabel={t("cancel")} submitLabel={t("areas.save")}
-      isSubmitting={save.isPending} isDirty={shown.join() !== saved.join()}
-      onClose={() => setOpen(false)} onSubmit={() => save.mutate()}
-      error={save.isError ? t("areas.failed") : undefined}>
-      <CheckboxList label={t("areas.listLabel")} description={t("areas.listHint")} isDisabled={save.isPending}
-        value={shown}
-        onChange={(values) => { save.reset(); setShown(HIDEABLE_AREAS.filter((area) => values.includes(area))); }}>
-        {HIDEABLE_AREAS.map((area) => <CheckboxListItem key={area} value={area} label={areaLabel(area)} />)}
-      </CheckboxList>
-    </FormDialog>
-  </>;
+  return (
+    <SettingsGroup title={t("areas.title")} description={t("areas.hint")}>
+      <ToggleRows aria-label={t("areas.title")}>
+        {HIDEABLE_AREAS.map((area) => (
+          <ToggleRow
+            key={area}
+            title={views[area].label}
+            description={t(`areas.about.${area}`)}
+            checked={save.isPending && save.variables.area === area
+              ? save.variables.shown
+              : !brand.hiddenAreas.includes(area)}
+            disabled={save.isPending}
+            onChange={(shown) => save.mutate({ area, shown })}
+          />
+        ))}
+      </ToggleRows>
+    </SettingsGroup>
+  );
 }

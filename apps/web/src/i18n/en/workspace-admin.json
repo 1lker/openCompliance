@@ -2528,15 +2528,17 @@
     "checks": "Checks"
   },
   "areas": {
-    "title": "Areas in the menu",
-    "hint": "Every area is in the menu. Hide the ones this workspace does not use.",
-    "hidden": "Hidden: {{areas}}",
-    "edit": "Choose areas",
-    "save": "Save areas",
-    "saved": "Areas in the menu saved",
-    "failed": "Could not save the areas. Try again.",
-    "listLabel": "Areas this workspace uses",
-    "listHint": "An area you untick leaves the menu for every member. Its pages and records stay, and you can bring it back here."
+    "title": "Optional areas",
+    "hint": "Every area is on. Turn off one this workspace does not use and it leaves the menu for every member. Its pages and records stay.",
+    "shown": "{{area}} is back in the menu",
+    "hidden": "{{area}} left the menu",
+    "failed": "Could not save the change. Try again.",
+    "about": {
+      "vulnerabilities": "Findings from scanners and penetration tests, with their remediation deadlines.",
+      "governance": "The registers of legal and contractual obligations and of AI systems.",
+      "privacy": "Data subject requests, processing activities and assessments for GDPR, UK GDPR and KVKK.",
+      "trust-center": "The public page that shares your policies and documents with customers."
+    }
   },
   "branding": {
     "title": "Workspace branding",

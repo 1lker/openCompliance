@@ -2528,15 +2528,17 @@
     "checks": "Doğrulamalar"
   },
   "areas": {
-    "title": "Menüdeki alanlar",
-    "hint": "Tüm alanlar menüde. Bu çalışma alanının kullanmadıklarını gizleyin.",
-    "hidden": "Gizli: {{areas}}",
-    "edit": "Alanları seç",
-    "save": "Alanları kaydet",
-    "saved": "Menüdeki alanlar kaydedildi",
-    "failed": "Alanlar kaydedilemedi. Yeniden deneyin.",
-    "listLabel": "Bu çalışma alanının kullandığı alanlar",
-    "listHint": "İşaretini kaldırdığınız alan tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur, buradan geri getirebilirsiniz."
+    "title": "İsteğe bağlı alanlar",
+    "hint": "Tüm alanlar açık. Bu çalışma alanının kullanmadığını kapatırsanız tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur.",
+    "shown": "{{area}} menüye geri geldi",
+    "hidden": "{{area}} menüden çıktı",
+    "failed": "Değişiklik kaydedilemedi. Yeniden deneyin.",
+    "about": {
+      "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
+      "governance": "Yasal ve sözleşmesel yükümlülüklerin ve yapay zekâ sistemlerinin kayıtları.",
+      "privacy": "GDPR, UK GDPR ve KVKK için veri sahibi talepleri, işleme faaliyetleri ve değerlendirmeler.",
+      "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
+    }
   },
   "branding": {
     "title": "Çalışma alanı markası",

@@ -521,22 +521,11 @@ pub async fn set_brand(
     }))
 }
 
-/// The areas a workspace may leave out of its navigation, in the navigation's order. The areas
-/// every program needs (controls, frameworks, policies, evidence, tests, connectors, audits) are
-/// not here, so they cannot be hidden.
-pub(crate) const HIDEABLE_AREAS: &[&str] = &[
-    "vulnerabilities",
-    "people",
-    "risk-register",
-    "governance",
-    "vendors",
-    "incidents",
-    "changes",
-    "access-reviews",
-    "internal-audits",
-    "privacy",
-    "trust-center",
-];
+/// The optional areas a workspace may switch off, in the navigation's order. Every other area
+/// (controls, frameworks, policies, risks, vendors, incidents, changes, access reviews, evidence,
+/// tests, connectors, audits) is part of every program and always stays in the navigation.
+pub(crate) const HIDEABLE_AREAS: &[&str] =
+    &["vulnerabilities", "governance", "privacy", "trust-center"];
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
