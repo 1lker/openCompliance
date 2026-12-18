@@ -1718,7 +1718,7 @@ impl EvalCtx<'_> {
         blocking_settings: &[&str],
     ) -> CheckResult {
         let mut collection = self.collection(rule, scope, window_from, coverage);
-        let resources = facts.resources.take();
+        let resources = facts.take_resources();
         let items = facts.into_items();
         let full_observations: Vec<Observation> =
             items.iter().map(|(_, obs)| obs.clone()).collect();
@@ -1734,9 +1734,7 @@ impl EvalCtx<'_> {
             {
                 return portable::without_unfit_resources(
                     EXPORT_BOUND_WORKSPACE,
-                    full.with_failing_resources(
-                        resources.map(|entries| entries.into_values().collect()),
-                    ),
+                    full.with_failing_resources(resources),
                 );
             }
             return full;
@@ -2006,7 +2004,7 @@ fn access_entry(kind: &str, owner: &str, cidr: &str) -> Option<FailingResource> 
 pub(crate) struct Facts {
     finished_at: DateTime<Utc>,
     // None is sticky: one unnamed failure or gap rules out a resource exception.
-    resources: Option<BTreeMap<String, FailingResource>>,
+    resources: Option<BTreeMap<String, String>>,
     keys: BTreeSet<String>,
     items: Vec<(FactKind, Observation)>,
 }
@@ -2040,12 +2038,37 @@ impl Facts {
 
     fn record_resource(&mut self, resource: Option<FailingResource>) {
         if let (Some(entries), Some(resource)) = (&mut self.resources, resource) {
-            entries.insert(resource.id.clone(), resource);
-            if entries.len() <= FAILING_RESOURCES_MAX {
+            let previous = entries.insert(resource.id, resource.name.clone());
+            if entries.len() <= FAILING_RESOURCES_MAX
+                && previous.is_none_or(|old| old == resource.name)
+            {
                 return;
             }
         }
         self.resources = None;
+    }
+
+    fn take_resources(&mut self) -> Option<Vec<FailingResource>> {
+        let entries = self.resources.take()?;
+        // The picker shows only the name. Cluster names can repeat across projects.
+        let mut seen = BTreeSet::new();
+        let mut repeated = BTreeSet::new();
+        for name in entries.values() {
+            if !seen.insert(name) {
+                repeated.insert(name.clone());
+            }
+        }
+        Some(
+            entries
+                .into_iter()
+                .map(|(id, mut name)| {
+                    if repeated.contains(&name) {
+                        name = format!("{name} ({id})");
+                    }
+                    FailingResource::new(id, name)
+                })
+                .collect(),
+        )
     }
 
     pub(crate) fn push_failure(

@@ -560,7 +560,6 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
     group.clusters[0].id = "a".into();
     let mut other = group.clusters[0].clone();
     other.id = "b".into();
-    other.name = "other".into();
     group.clusters.push(other);
     group.database_users[0].scopes.clear();
     group.database_users[0].username = "app".into();
@@ -574,6 +573,10 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
             .map(|r| r.id.as_str())
             .collect::<Vec<_>>(),
         ["cluster/a", "cluster/b"]
+    );
+    assert_ne!(
+        result.failing_resources()[0].name,
+        result.failing_resources()[1].name
     );
     portable::export(WORKSPACE, &result)
         .unwrap()
@@ -600,6 +603,13 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
                 .is_empty()
         );
     }
+    named.groups[0].clusters[1].id = "a".into();
+    named.groups[0].clusters[1].name = "conflict".into();
+    assert!(
+        eval_single(&named, termination)
+            .failing_resources()
+            .is_empty()
+    );
     let template = named.groups[0].clusters[0].clone();
     named.groups[0].clusters = (0..101)
         .map(|i| rules::Cluster {
