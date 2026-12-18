@@ -62,7 +62,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 - Elevation: only a layer that floats over the page casts a shadow (Geist "no ornamental shadows"). `--shadow-low`
   popover, menu, combobox list, tooltip, hint, the selection toolbar while held over rows; `--shadow-med` toast;
   `--shadow-high` dialog, drawer, peek, sheet, command menu. The token carries the edge (7% ring light, white inner ring
-  dark), so a floating surface adds no border. In the page (page panel, rail tile, cards, tiles, region cards,
+  dark), so a floating surface adds no border. In the page (page panel, rail tile, cards, tiles, section bands,
   Properties, notices, rows, tab scroll arrows, empty states) no shadow: a hairline or a surface step.
 - No custom `box-shadow` except focus rings and halos, inset hairline rings (chips, outlined buttons) and a control's
   1 px contact shadow (buttons, the chosen segment).

@@ -673,7 +673,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
- * A record page's section card is told apart by its own frame and the gap between cards, and its tinted title bar starts at its top edge: the padding above would show as a white strip over the bar.
+ * A record page's section is told apart by its band and the gap between sections, and its band starts at its top edge.
  */
 .oc-detail-page .oc-page-regions > .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]):not([hidden]) {
   padding-block-start: 0;

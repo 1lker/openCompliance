@@ -192,7 +192,7 @@ function ReportReceipt({ report }: { report: Report }) {
 
 /**
  * Full finding record page built on the shared `Page type="record"` frame (a 1200 px column, its facts in the
- * Properties panel, pill `TabList` tabs, and section cards).
+ * Properties panel, pill `TabList` tabs, and sections on muted bands).
  */
 export function FindingDetailSheet({
   detailState,
