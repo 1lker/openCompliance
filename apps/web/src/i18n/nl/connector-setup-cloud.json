@@ -7,19 +7,22 @@
     "connect": "Kies Connect Google Cloud, vul hetzelfde project-ID in, kies key.json en sla op. Verwijder daarna key.json van uw computer."
   },
   "aws": {
-    "openCloudShell": "Open AWS CloudShell als een gebruiker die IAM-gebruikers en -beleid mag maken.",
+    "access": "U hebt een AWS-gebruiker nodig die IAM-gebruikers en -beleid mag maken.",
+    "openCloudShell": "Meld u met die gebruiker aan bij de AWS-console en open CloudShell.",
     "openCloudShellLink": "CloudShell openen",
-    "runCommands": "Plak dit in CloudShell. Het maakt de IAM-gebruiker open-compliance-reader met het alleen-lezen beleid SecurityAudit van AWS en één leesrecht op hersteltaken, en toont daarna de account-ID en een nieuwe toegangssleutel.",
+    "runCommands": "Plak dit in CloudShell. Het maakt de IAM-gebruiker open-compliance-reader met het alleen-lezen beleid SecurityAudit van AWS en één leesrecht op hersteltaken, en toont de account-ID en een nieuwe toegangssleutel. Het stopt bij de eerste fout.",
     "connect": "Kies Connect AWS. Vul de account-ID, de toegangssleutel-ID, de geheime toegangssleutel en de regio's die u gebruikt in, zoals eu-central-1,us-east-1. Laat de rolvelden leeg en sla op.",
     "role": "Om in plaats daarvan via een rol in een ander account te lezen, maakt u de rol zoals de installatiehandleiding laat zien."
   },
   "azure": {
-    "openCloudShell": "Open Azure Cloud Shell (Bash) als eigenaar van de abonnementen. Toestemming voor Microsoft Graph geeft een globale beheerder of beheerder van bevoorrechte rollen.",
+    "access": "U hebt Owner (of User Access Administrator) op de abonnementen nodig. Toestemming voor Microsoft Graph geeft een globale beheerder of beheerder van bevoorrechte rollen.",
+    "openCloudShell": "Open Azure Cloud Shell en kies Bash.",
     "openCloudShellLink": "Cloud Shell openen",
-    "runCommands": "Vervang SUBSCRIPTION_ID op de eerste regel (meerdere ID's met komma's; az account list -o table toont ze) en plak dan alles. Het maakt de app-registratie open-compliance-read-only met Reader op elk abonnement en de alleen-lezen Graph-machtiging User.Read.All, en toont de tenant-ID, client-ID en een clientgeheim.",
-    "connect": "Kies Connect Azure, kopieer de tenant-ID, client-ID en het clientgeheim uit de uitvoer, vul dezelfde abonnements-ID's in en sla op."
+    "runCommands": "Vervang SUBSCRIPTION_ID op de tweede regel (meerdere ID's met komma's; az account list -o table toont ze) en plak dan alles. Het maakt de app-registratie open-compliance-read-only met Reader op elk abonnement en de alleen-lezen Graph-machtiging User.Read.All, toont de tenant-ID en client-ID en schrijft een nieuw clientgeheim naar het bestand open-compliance-azure-client-secret.",
+    "connect": "Kies Connect Azure. Kopieer de tenant-ID en client-ID uit de uitvoer en het geheim met cat open-compliance-azure-client-secret, vul dezelfde abonnements-ID's in en sla op. Verwijder daarna het bestand."
   },
   "cloudflare": {
+    "access": "Voor een account-API-token hebt u de rol Super Administrator op het Cloudflare-account nodig.",
     "createToken": "Open in het Cloudflare-dashboard Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Cloudflare-dashboard openen",
     "permissions": "Voeg twee beleidsregels toe: Entire Account met Account Settings: Read, en All Domains met Zone: Read, Zone Settings: Read en Zone WAF: Read. Stel een vervaldatum in en maak het token.",
@@ -33,7 +36,8 @@
     "connect": "Kies Connect DigitalOcean, plak het token (dop_v1_…) en sla op. Kies daarna op deze pagina nog een keer Connect DigitalOcean."
   },
   "heroku": {
-    "user": "Gebruik een aparte Heroku-gebruiker met meervoudige aanmelding, geen single sign-on-gebruiker, en installeer de Heroku CLI.",
+    "user": "Gebruik een aparte Heroku-gebruiker met meervoudige aanmelding, geen single sign-on-gebruiker.",
+    "installCli": "Installeer de Heroku CLI op uw computer.",
     "getCli": "Heroku CLI downloaden",
     "createToken": "Maak een alleen-lezen token en kopieer de Token die het toont. Voeg nooit read-protected, global of een schrijfscope toe.",
     "connect": "Kies Connect Heroku, plak het token en sla op. Kies daarna op deze pagina nog een keer Connect Heroku."
@@ -42,6 +46,7 @@
     "createKey": "Open in het Render Dashboard Account Settings > API Keys > Create API Key en kies uw werkruimte.",
     "openApiKeys": "API-sleutels openen",
     "permissions": "Kies Clear all en geef daarna alleen deze rijen Read. Kies nooit de voorinstelling Read only: die kan geheimen lezen.",
+    "plan": "De rij Audit logs vraagt een Admin op een Pro-, Scale- of Enterprise-werkruimte. Laat hem op Hobby weg.",
     "auditLog": "Optioneel, op Scale of Enterprise: een Org Owner maakt een auditlogsleutel onder Organization Settings > Audit Logs > Audit Log API Keys.",
     "connect": "Kies Connect Render, plak de API-sleutel (en met een auditlogsleutel ook de organisatie-ID) en sla op. Kies daarna op deze pagina nog een keer Connect Render en de werkruimte."
   },
@@ -54,12 +59,14 @@
   },
   "netlify": {
     "teamSlug": "Kopieer de teamslug: het deel na /teams/ in het Netlify-adres van uw team.",
-    "createToken": "Maak als aparte team-Owner (een Developer krijgt minder controles) een persoonlijk toegangstoken met een vervaldatum. Netlify heeft geen alleen-lezen token; Open Compliance leest alleen.",
+    "access": "Gebruik een apart Netlify-account met de rol Owner in het team (een Developer krijgt minder controles).",
+    "createToken": "Maak, aangemeld met dat account, een persoonlijk toegangstoken met een vervaldatum. Netlify heeft geen alleen-lezen token; Open Compliance leest alleen.",
     "openTokens": "Toegangstokens openen",
     "saml": "Gebruikt het team SAML single sign-on, vink dan op het tokenformulier ook Allow access to my SAML-based Netlify team aan. Kopieer het token (nfp_…).",
     "connect": "Kies Connect Netlify, vul de teamslug en het token in en sla op."
   },
   "supabase": {
+    "access": "Het token werkt met uw eigen Supabase-rol. Gebruik op Team- en Enterprise-abonnementen een apart lid met de rol Read-Only.",
     "orgSlug": "Open uw organisatie in Supabase en kopieer de slug: het deel na /org/ in het adres.",
     "openDashboard": "Supabase-dashboard openen",
     "createToken": "Genereer onder Account Settings > Access Tokens een nieuw token voor die organisatie, met een vervaldatum.",
@@ -68,7 +75,8 @@
     "connect": "Kies Connect Supabase, vul de slug en het token (sbp_…) in en sla op."
   },
   "mongodbAtlas": {
-    "orgId": "Meld u bij Atlas aan als Organization Owner en kopieer de ID van 24 tekens uit Organization Settings.",
+    "access": "U hebt de rol Organization Owner in MongoDB Atlas nodig.",
+    "orgId": "Open in Atlas Organization Settings en kopieer de organisatie-ID van 24 tekens.",
     "openAtlas": "Atlas openen",
     "serviceAccount": "Maak onder Identity & Access > Applications > Add new > Service Account open-compliance-read-only met alleen Organization Read Only. Kopieer de client-ID en het geheim: Atlas toont het geheim één keer.",
     "accessList": "Vereist uw organisatie een IP-toegangslijst voor de Admin API, voeg dan het uitgaande IP-adres van deze server toe aan het serviceaccount.",
@@ -76,8 +84,9 @@
   },
   "snowflake": {
     "keyPair": "Maak op uw computer een sleutelpaar. De laatste regel toont de openbare sleutel op één regel.",
-    "runSql": "Voer in Snowsight als ACCOUNTADMIN deze SQL uit. Vervang COMPUTE_WH door uw warehouse en PUBLIC_KEY door de getoonde openbare sleutel.",
+    "access": "Meld u bij Snowsight aan met een gebruiker met de rol ACCOUNTADMIN.",
     "openSnowsight": "Snowsight openen",
+    "runSql": "Voer deze SQL uit. Vervang COMPUTE_WH door uw warehouse en PUBLIC_KEY door de getoonde openbare sleutel. Opnieuw uitvoeren zet de nieuwe sleutel.",
     "account": "Kopieer de account identifier, zoals myorg-myaccount, via uw accountmenu > Account > View account details.",
     "connect": "Kies Connect Snowflake. Vul de account identifier, gebruiker OPEN_COMPLIANCE_SVC, rol OPEN_COMPLIANCE_READER en het warehouse in, kies open-compliance-snowflake.p8 als privésleutel en sla op. Verwijder daarna beide sleutelbestanden."
   }

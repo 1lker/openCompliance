@@ -7,19 +7,22 @@
     "connect": "Choose Connect Google Cloud, enter the same project ID, choose key.json and save. Then delete key.json from your computer."
   },
   "aws": {
-    "openCloudShell": "Open AWS CloudShell as a user who may create IAM users and policies.",
+    "access": "You need an AWS user who may create IAM users and policies.",
+    "openCloudShell": "Sign in to the AWS console with that user and open CloudShell.",
     "openCloudShellLink": "Open CloudShell",
-    "runCommands": "Paste these into CloudShell. They create the IAM user open-compliance-reader with AWS's read-only SecurityAudit policy and one restore-job read, then print the account ID and a new access key.",
+    "runCommands": "Paste this into CloudShell. It creates the IAM user open-compliance-reader with AWS's read-only SecurityAudit policy and one restore-job read, then prints the account ID and a new access key. It stops at the first error.",
     "connect": "Choose Connect AWS. Enter the account ID, the access key ID and the secret access key, and the Regions you use, such as eu-central-1,us-east-1. Leave the role fields empty and save.",
     "role": "To read through a role in another account instead, create the role as the setup guide shows."
   },
   "azure": {
-    "openCloudShell": "Open Azure Cloud Shell (Bash) as an Owner of the subscriptions. Granting the Microsoft Graph consent needs a Global Administrator or Privileged Role Administrator.",
+    "access": "You need Owner (or User Access Administrator) on the subscriptions. The Microsoft Graph consent needs a Global Administrator or Privileged Role Administrator.",
+    "openCloudShell": "Open Azure Cloud Shell and choose Bash.",
     "openCloudShellLink": "Open Cloud Shell",
-    "runCommands": "Replace SUBSCRIPTION_ID on the first line (several IDs comma-separated; az account list -o table shows them), then paste it all. It creates the app registration open-compliance-read-only with Reader on each subscription and the read-only Graph permission User.Read.All, then prints the tenant ID, client ID and a client secret.",
-    "connect": "Choose Connect Azure, copy the tenant ID, client ID and client secret from the output, enter the same subscription IDs and save."
+    "runCommands": "Replace SUBSCRIPTION_ID on the second line (several IDs comma-separated; az account list -o table shows them), then paste it all. It creates the app registration open-compliance-read-only with Reader on each subscription and the read-only Graph permission User.Read.All, prints the tenant ID and client ID, and writes a new client secret to the file open-compliance-azure-client-secret.",
+    "connect": "Choose Connect Azure. Copy the tenant ID and client ID from the output and the secret from cat open-compliance-azure-client-secret, enter the same subscription IDs and save. Then delete the file."
   },
   "cloudflare": {
+    "access": "You need the Super Administrator role on the Cloudflare account to create an account API token.",
     "createToken": "In the Cloudflare dashboard, open Manage account > Account API tokens > Create token > Start from scratch.",
     "openDashboard": "Open Cloudflare dashboard",
     "permissions": "Add two policies: Entire Account with Account Settings: Read, and All Domains with Zone: Read, Zone Settings: Read and Zone WAF: Read. Set an expiry and create the token.",
@@ -33,7 +36,8 @@
     "connect": "Choose Connect DigitalOcean, paste the token (dop_v1_…) and save. Then choose Connect DigitalOcean once more on this page."
   },
   "heroku": {
-    "user": "Use a dedicated Heroku user with multi-factor sign-in, not a single sign-on user, and install the Heroku CLI.",
+    "user": "Use a dedicated Heroku user with multi-factor sign-in, not a single sign-on user.",
+    "installCli": "Install the Heroku CLI on your computer.",
     "getCli": "Get the Heroku CLI",
     "createToken": "Create a read-only token and copy the Token it prints. Never add read-protected, global or a write scope.",
     "connect": "Choose Connect Heroku, paste the token and save. Then choose Connect Heroku once more on this page."
@@ -42,6 +46,7 @@
     "createKey": "In the Render Dashboard, open Account Settings > API Keys > Create API Key and pick your workspace.",
     "openApiKeys": "Open API keys",
     "permissions": "Choose Clear all, then grant Read on only these rows. Never pick the Read only preset: it can read secrets.",
+    "plan": "The Audit logs row needs an Admin on a Pro, Scale or Enterprise workspace. On Hobby, leave it out.",
     "auditLog": "Optional, on Scale or Enterprise: an Org Owner creates an audit log key under Organization Settings > Audit Logs > Audit Log API Keys.",
     "connect": "Choose Connect Render, paste the API key (and the organization ID with the audit log key, if you made one) and save. Then choose Connect Render once more on this page and pick the workspace."
   },
@@ -54,12 +59,14 @@
   },
   "netlify": {
     "teamSlug": "Copy the team slug: the part after /teams/ in your team's Netlify address.",
-    "createToken": "As a dedicated team Owner (a Developer gets fewer checks), create a personal access token with an expiry. Netlify has no read-only token; Open Compliance only reads.",
+    "access": "Use a dedicated Netlify account with the Owner role on the team (a Developer gets fewer checks).",
+    "createToken": "Signed in as that account, create a personal access token with an expiry. Netlify has no read-only token; Open Compliance only reads.",
     "openTokens": "Open access tokens",
     "saml": "If the team uses SAML single sign-on, also tick Allow access to my SAML-based Netlify team on that token form. Copy the token (nfp_…).",
     "connect": "Choose Connect Netlify, enter the team slug and the token, and save."
   },
   "supabase": {
+    "access": "The token acts with your own Supabase role. On Team and Enterprise plans, use a dedicated member with the Read-Only role.",
     "orgSlug": "Open your organization in Supabase and copy the slug: the part after /org/ in the address.",
     "openDashboard": "Open Supabase dashboard",
     "createToken": "Under Account Settings > Access Tokens, generate a new token for that organization, with an expiry.",
@@ -68,7 +75,8 @@
     "connect": "Choose Connect Supabase, enter the slug and the token (sbp_…), and save."
   },
   "mongodbAtlas": {
-    "orgId": "Sign in to Atlas as an Organization Owner and copy the 24-character ID from Organization Settings.",
+    "access": "You need the Organization Owner role in MongoDB Atlas.",
+    "orgId": "In Atlas, open Organization Settings and copy the 24-character organization ID.",
     "openAtlas": "Open Atlas",
     "serviceAccount": "Under Identity & Access > Applications > Add new > Service Account, create open-compliance-read-only with only Organization Read Only. Copy the client ID and secret: Atlas shows the secret once.",
     "accessList": "If your organization requires an IP access list for the Admin API, add this server's outgoing IP address to the service account.",
@@ -76,8 +84,9 @@
   },
   "snowflake": {
     "keyPair": "On your computer, create a key pair. The last line prints the public key on one line.",
-    "runSql": "In Snowsight, as ACCOUNTADMIN, run this SQL. Replace COMPUTE_WH with your warehouse and PUBLIC_KEY with the printed public key.",
+    "access": "Sign in to Snowsight as a user with the ACCOUNTADMIN role.",
     "openSnowsight": "Open Snowsight",
+    "runSql": "Run this SQL. Replace COMPUTE_WH with your warehouse and PUBLIC_KEY with the printed public key. Running it again sets the new key.",
     "account": "Copy the account identifier, such as myorg-myaccount, from your account menu > Account > View account details.",
     "connect": "Choose Connect Snowflake. Enter the account identifier, user OPEN_COMPLIANCE_SVC, role OPEN_COMPLIANCE_READER and the warehouse, choose open-compliance-snowflake.p8 as the private key, and save. Then delete both key files."
   }
