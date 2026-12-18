@@ -735,6 +735,10 @@
     "openTenableVM": "Ouvrir Tenable VM",
     "openQualysVMDR": "Ouvrir Qualys VMDR",
     "openFleet": "Ouvrir Fleet",
+    "openSentry": "Ouvrir Sentry",
+    "openNotion": "Ouvrir Notion",
+    "openConfluence": "Ouvrir Confluence",
+    "openZendesk": "Ouvrir Zendesk",
     "openSnyk": "Ouvrir Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Terminaux",
@@ -746,7 +750,15 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hôtes et détections de vulnérabilités",
     "fleet": "Fleet",
+    "sentry": "Sentry",
+    "notion": "Notion",
+    "confluence": "Confluence",
+    "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Hôtes et chiffrement des disques",
+    "membersAndTwoFactor": "Membres et authentification à deux facteurs",
+    "membersAndEmailDomains": "Membres et domaines de messagerie",
+    "spacesAndAnonymousAccess": "Espaces et accès anonyme",
+    "teamMembersAndTwoFactor": "Membres de l'équipe et authentification à deux facteurs",
     "hrRosterScreeningAndTrainingImports": "Imports RH : personnel, vérification des antécédents et formation",
     "openPeopleJoins": "Ouvrir le rapprochement des personnes",
     "needsHRRosterAndImports": "Liste du personnel RH et imports requis",
@@ -1318,6 +1330,50 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "Jeton d’API",
         "hint": "Pour un utilisateur de l’API uniquement, avec le rôle Observer"
+      },
+      "SENTRY_URL": {
+        "label": "Adresse de Sentry",
+        "hint": "Laissez vide pour sentry.io ; un Sentry auto-hébergé tel que https://sentry.example.com"
+      },
+      "SENTRY_ORGANIZATION": {
+        "label": "Slug de l'organisation",
+        "hint": "Le nom figurant dans l'adresse de vos pages Sentry"
+      },
+      "SENTRY_AUTH_TOKEN_FILE": {
+        "label": "Jeton d'authentification",
+        "hint": "D'une intégration interne avec accès en lecture aux membres"
+      },
+      "NOTION_NAME": {
+        "label": "Nom de l'espace de travail Notion",
+        "hint": "Le nom de l'espace de travail auquel appartient l'intégration"
+      },
+      "NOTION_TOKEN_FILE": {
+        "label": "Jeton d'intégration",
+        "hint": "D'une intégration interne autorisée à lire les informations des utilisateurs avec leurs adresses e-mail"
+      },
+      "CONFLUENCE_SITE": {
+        "label": "Site",
+        "hint": "La première partie de votre adresse atlassian.net, par exemple example"
+      },
+      "CONFLUENCE_EMAIL": {
+        "label": "E-mail du compte",
+        "hint": "Du compte Atlassian auquel appartient le jeton d'API"
+      },
+      "CONFLUENCE_API_TOKEN_FILE": {
+        "label": "Jeton d'API",
+        "hint": "D'un compte qui peut voir tous les espaces"
+      },
+      "ZENDESK_SUBDOMAIN": {
+        "label": "Sous-domaine",
+        "hint": "La première partie de votre adresse zendesk.com, par exemple example"
+      },
+      "ZENDESK_EMAIL": {
+        "label": "E-mail de l'administrateur",
+        "hint": "De l'administrateur auquel appartient le jeton d'API"
+      },
+      "ZENDESK_API_TOKEN_FILE": {
+        "label": "Jeton d'API",
+        "hint": "Depuis le Centre d'administration, sous Applications et intégrations"
       },
       "GITHUB_APP_ID": {
         "label": "ID de l’application",

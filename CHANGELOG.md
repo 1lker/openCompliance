@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Connectors: Sentry (member two-factor authentication), Notion (members on allowed email domains),
+  Confluence (no anonymous access to spaces) and Zendesk (team member two-factor authentication), each
+  with one read-only check, connected from Connectors or with the settings in
+  [Connector setup](docs/connector-setup.md). Upgrade applies migration
+  `0524_sentry_notion_confluence_zendesk_connectors`.
+
 ## 0.1.3 (2026-12-18)
 
 - Installed servers: `sudo opencompliance restore DIR --encryption-secret FILE` puts a backup on a new

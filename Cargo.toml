@@ -120,6 +120,10 @@ open-compliance-intune = { path = "apps/api/crates/intune" }
 open-compliance-jamf-pro = { path = "apps/api/crates/jamf-pro" }
 open-compliance-kandji = { path = "apps/api/crates/kandji" }
 open-compliance-fleet = { path = "apps/api/crates/fleet" }
+open-compliance-sentry = { path = "apps/api/crates/sentry" }
+open-compliance-notion = { path = "apps/api/crates/notion" }
+open-compliance-confluence = { path = "apps/api/crates/confluence" }
+open-compliance-zendesk = { path = "apps/api/crates/zendesk" }
 open-compliance-azure-devops = { path = "apps/api/crates/azure-devops" }
 open-compliance-bitbucket = { path = "apps/api/crates/bitbucket" }
 open-compliance-gitlab = { path = "apps/api/crates/gitlab" }

@@ -23,6 +23,7 @@ use crate::{
     bamboohr,
     bitbucket::rules as bitbucket,
     cloudflare::rules as cloudflare,
+    confluence,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     crowdstrike_falcon, datadog, deel, digitalocean_connector,
@@ -35,13 +36,15 @@ use crate::{
     heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
-    okta_connector, onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling,
+    notion, okta_connector, onepassword, pagerduty_connector, qualys_vmdr, render_connector,
+    rippling, sentry,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
     tenable_vm,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
+    zendesk,
 };
 
 /// A requirement code a starter library entry maps to, as startup errors name it.
@@ -600,6 +603,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],
     fleet::rules::CATALOG[0],
+    sentry::rules::CATALOG[0],
+    notion::rules::CATALOG[0],
+    confluence::rules::CATALOG[0],
+    zendesk::rules::CATALOG[0],
     ado::CATALOG[0],
     ado::CATALOG[1],
     ado::CATALOG[2],
@@ -715,6 +722,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(jamf_pro::rules::RULES);
     rules.extend(kandji::rules::RULES);
     rules.extend(fleet::rules::RULES);
+    rules.extend(sentry::rules::RULES);
+    rules.extend(notion::rules::RULES);
+    rules.extend(confluence::rules::RULES);
+    rules.extend(zendesk::rules::RULES);
     rules.extend(crate::crowdstrike_falcon::RULES);
     rules.extend([
         crate::datadog::RULE,
@@ -800,6 +811,10 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
         .chain(fleet::rules::PARAMETERS)
+        .chain(sentry::rules::PARAMETERS)
+        .chain(notion::rules::PARAMETERS)
+        .chain(confluence::rules::PARAMETERS)
+        .chain(zendesk::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
         .chain(aws::IDENTITY_CENTER_PARAMETERS)
@@ -834,6 +849,7 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
+        .chain(sentry::rules::PARAMETER_INPUTS)
         .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
@@ -908,6 +924,10 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
         .chain(fleet::rules::JUDGES)
+        .chain(sentry::rules::JUDGES)
+        .chain(notion::rules::JUDGES)
+        .chain(confluence::rules::JUDGES)
+        .chain(zendesk::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
         .chain(aws::IDENTITY_CENTER_JUDGES)

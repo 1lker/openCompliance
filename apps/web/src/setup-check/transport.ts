@@ -38,6 +38,10 @@ const probeIds = new Set<string>([
   "tenable_vm_connection", "tenable_vm_workspace",
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "fleet_connection", "fleet_workspace",
+  "sentry_connection", "sentry_workspace",
+  "notion_connection", "notion_workspace",
+  "confluence_connection", "confluence_workspace",
+  "zendesk_connection", "zendesk_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

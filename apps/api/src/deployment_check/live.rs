@@ -31,6 +31,7 @@ pub(crate) mod azure_devops;
 pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
 pub(crate) mod cloudflare;
+pub(crate) mod confluence;
 pub(crate) mod crowdstrike_falcon;
 mod database;
 pub(crate) mod datadog;
@@ -54,6 +55,7 @@ pub(crate) mod linear;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
+pub(crate) mod notion;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod onepassword;
@@ -61,6 +63,7 @@ pub(crate) mod pagerduty;
 pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
+pub(crate) mod sentry;
 pub(crate) mod snowflake;
 pub(crate) mod snyk;
 pub(crate) mod sophos_central;
@@ -68,6 +71,7 @@ pub(crate) mod supabase;
 pub(crate) mod tenable_vm;
 mod tls;
 pub(crate) mod vercel;
+pub(crate) mod zendesk;
 
 #[cfg(test)]
 mod tests;
@@ -131,6 +135,14 @@ pub(crate) enum ProbeId {
     KandjiWorkspace,
     FleetConnection,
     FleetWorkspace,
+    SentryConnection,
+    SentryWorkspace,
+    NotionConnection,
+    NotionWorkspace,
+    ConfluenceConnection,
+    ConfluenceWorkspace,
+    ZendeskConnection,
+    ZendeskWorkspace,
     AzureDevopsConnection,
     AzureDevopsWorkspace,
     BitbucketConnection,
@@ -379,6 +391,10 @@ pub(crate) struct Target {
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) kandji: ConnectorSetup<Arc<crate::kandji::Config>, kandji::Issue>,
     pub(crate) fleet: ConnectorSetup<Arc<crate::fleet::Config>, fleet::Issue>,
+    pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
+    pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
+    pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
+    pub(crate) zendesk: ConnectorSetup<Arc<crate::zendesk::Config>, zendesk::Issue>,
     pub(crate) azure_devops: ConnectorSetup<Arc<crate::azure_devops::Config>, azure_devops::Issue>,
     pub(crate) bitbucket: ConnectorSetup<Arc<crate::bitbucket::Config>, bitbucket::Issue>,
     pub(crate) gitlab: ConnectorSetup<Arc<crate::gitlab::Config>, gitlab::Issue>,
@@ -440,6 +456,10 @@ impl Target {
             jamf_pro: jamf_pro::load(policy, shared_oidc),
             kandji: kandji::load(policy, shared_oidc),
             fleet: fleet::load(policy, shared_oidc),
+            sentry: sentry::load(policy, shared_oidc),
+            notion: notion::load(policy, shared_oidc),
+            confluence: confluence::load(policy, shared_oidc),
+            zendesk: zendesk::load(policy, shared_oidc),
             azure_devops: azure_devops::load(policy, shared_oidc),
             bitbucket: bitbucket::load(policy, shared_oidc),
             gitlab: gitlab::load(policy, shared_oidc),
@@ -589,6 +609,10 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         jamf_pro,
         kandji,
         fleet,
+        sentry,
+        notion,
+        confluence,
+        zendesk,
         azure_devops,
         bitbucket,
         gitlab,
@@ -601,6 +625,10 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         jamf_pro::probes(&target.jamf_pro, scope),
         kandji::probes(&target.kandji, scope),
         fleet::probes(&target.fleet, scope),
+        sentry::probes(&target.sentry, scope),
+        notion::probes(&target.notion, scope),
+        confluence::probes(&target.confluence, scope),
+        zendesk::probes(&target.zendesk, scope),
         azure_devops::probes(&target.azure_devops, scope),
         bitbucket::probes(&target.bitbucket, scope),
         gitlab::probes(&target.gitlab, scope),
@@ -614,6 +642,10 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(jamf_pro);
     probes.extend(kandji);
     probes.extend(fleet);
+    probes.extend(sentry);
+    probes.extend(notion);
+    probes.extend(confluence);
+    probes.extend(zendesk);
     probes.extend(azure_devops);
     probes.extend(bitbucket);
     probes.extend(gitlab);

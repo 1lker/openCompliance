@@ -434,6 +434,18 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/fleet"),
         (Method::POST, "/api/connectors/fleet/runs"),
         (Method::POST, "/api/connectors/fleet/schedule"),
+        (Method::GET, "/api/connectors/sentry"),
+        (Method::POST, "/api/connectors/sentry/runs"),
+        (Method::POST, "/api/connectors/sentry/schedule"),
+        (Method::GET, "/api/connectors/notion"),
+        (Method::POST, "/api/connectors/notion/runs"),
+        (Method::POST, "/api/connectors/notion/schedule"),
+        (Method::GET, "/api/connectors/confluence"),
+        (Method::POST, "/api/connectors/confluence/runs"),
+        (Method::POST, "/api/connectors/confluence/schedule"),
+        (Method::GET, "/api/connectors/zendesk"),
+        (Method::POST, "/api/connectors/zendesk/runs"),
+        (Method::POST, "/api/connectors/zendesk/schedule"),
         (Method::GET, "/api/connectors/azure-devops"),
         (Method::POST, "/api/connectors/azure-devops/connect"),
         (Method::POST, "/api/connectors/azure-devops/disconnect"),
@@ -1019,6 +1031,10 @@ const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const KANDJI: &str = "/api/connectors/kandji";
 const FLEET: &str = "/api/connectors/fleet";
+const SENTRY: &str = "/api/connectors/sentry";
+const NOTION: &str = "/api/connectors/notion";
+const CONFLUENCE: &str = "/api/connectors/confluence";
+const ZENDESK: &str = "/api/connectors/zendesk";
 const ASSETS: &str = "/api/assets";
 const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
 const BITBUCKET: &str = "/api/connectors/bitbucket";
@@ -1066,7 +1082,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 186] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 198] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1215,6 +1231,27 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 186] = [
     (Preset::Administrator, "GET", FLEET, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", FLEET, Pinned::Refused),
     (Preset::Contributor, "GET", FLEET, Pinned::Refused),
+    // And Sentry.
+    (Preset::Administrator, "GET", SENTRY, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SENTRY, Pinned::Refused),
+    (Preset::Contributor, "GET", SENTRY, Pinned::Refused),
+    // And Notion.
+    (Preset::Administrator, "GET", NOTION, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", NOTION, Pinned::Refused),
+    (Preset::Contributor, "GET", NOTION, Pinned::Refused),
+    // And Confluence.
+    (Preset::Administrator, "GET", CONFLUENCE, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        CONFLUENCE,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", CONFLUENCE, Pinned::Refused),
+    // And Zendesk.
+    (Preset::Administrator, "GET", ZENDESK, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", ZENDESK, Pinned::Refused),
+    (Preset::Contributor, "GET", ZENDESK, Pinned::Refused),
     (Preset::Administrator, "GET", ASSETS, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", ASSETS, Pinned::Admitted),
     (Preset::Contributor, "GET", ASSETS, Pinned::Refused),

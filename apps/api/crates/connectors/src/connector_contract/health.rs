@@ -96,6 +96,10 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::TenableVm => "Tenable Vulnerability Management",
         Provider::QualysVmdr => "Qualys VMDR",
         Provider::Fleet => "Fleet",
+        Provider::Sentry => "Sentry",
+        Provider::Notion => "Notion",
+        Provider::Confluence => "Confluence",
+        Provider::Zendesk => "Zendesk",
     }
 }
 
@@ -144,6 +148,10 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::TenableVm => "/connectors",
         Provider::QualysVmdr => "/connectors",
         Provider::Fleet => "/connectors",
+        Provider::Sentry => "/connectors",
+        Provider::Notion => "/connectors",
+        Provider::Confluence => "/connectors",
+        Provider::Zendesk => "/connectors",
     }
 }
 

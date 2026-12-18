@@ -3385,3 +3385,70 @@ The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?act
 | `OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE` | Yes (when enabled) | Path to the regular server-side file holding the Qualys `Reader` API password (`<= 64 KiB`, read fresh per run, wiped on drop, never logged or returned to browsers) |
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
+
+## Sentry setup
+
+The Sentry connector reads the members of one Sentry organization (`GET /api/0/organizations/{organization}/members/`, on sentry.io or a self-hosted Sentry) through the Bearer auth token of an internal integration, and evaluates **Sentry member two-factor authentication** (`sentry.members-two-factor@1`): every accepted member must have two-factor authentication turned on, or sign in through the organization's SSO provider where you confirmed that the provider enforces multi-factor authentication. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Sentry, and reads no project, event or issue data. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Sentry** > **Connect** in the app, or with the settings below.
+
+### Sentry settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_SENTRY_URL` | Optional. The `https://` address of a self-hosted Sentry, with no path. Unset reads `https://sentry.io` |
+| `OPEN_COMPLIANCE_SENTRY_ORGANIZATION` | The organization slug, as in the address of its Sentry pages |
+| `OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE` | Path to the regular file holding the auth token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/sentry.yaml` mounts the token file read-only at `/run/secrets/sentry_auth_token`. In Sentry, create an internal integration under **Settings** > **Custom Integrations** with the **Member: Read** permission only (`member:read`) and copy its token. Under **Tests** > **Settings**, **Excluded accounts** (`excluded_members`) leaves named email addresses out of scope, and **SSO provider enforces multi-factor authentication** (`sso_enforces_mfa`) records your confirmation: until it is confirmed, a member who signs in through SSO without Sentry two-factor authentication stays undecided and the check records insufficient evidence. Invitations that are not accepted yet are out of scope. Operators run checks on demand (`POST /api/connectors/sentry/runs`), configure the 1–168 hour schedule (`POST /api/connectors/sentry/schedule`), inspect recorded runs (`GET /api/connectors/sentry`), and disconnect or reconnect via **Connectors**.
+
+## Notion setup
+
+The Notion connector lists the people of one Notion workspace (`GET https://api.notion.com/v1/users`) through the token of an internal integration, and evaluates **Notion members on the company's email domains** (`notion.members-allowed-domains@1`): every member's email address must be on a domain you allow. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Notion, and reads no page or database content. Bots are out of scope, and Notion's API does not list guests, so the check does not cover them. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Notion** > **Connect** in the app, or with the settings below.
+
+### Notion settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_NOTION_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_NOTION_NAME` | The name of the Notion workspace the integration belongs to; checks and runs are recorded under it |
+| `OPEN_COMPLIANCE_NOTION_TOKEN_FILE` | Path to the regular file holding the integration token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/notion.yaml` mounts the token file read-only at `/run/secrets/notion_token`. In Notion, create an internal integration at **Settings** > **Connections** > **Develop or manage integrations**, clear every content capability you can, and under **User capabilities** choose **Read user information including email addresses**. It needs no page shared with it. Under **Tests** > **Settings**, set **Allowed email domains** (`allowed_email_domains`): until it is set the check records insufficient evidence. A member whose email Notion does not report stays undecided. Operators run checks on demand (`POST /api/connectors/notion/runs`), configure the 1–168 hour schedule (`POST /api/connectors/notion/schedule`), inspect recorded runs (`GET /api/connectors/notion`), and disconnect or reconnect via **Connectors**.
+
+## Confluence setup
+
+The Confluence connector reads the current spaces of one Confluence Cloud site (`GET /wiki/api/v2/spaces`) and each space's permissions (`GET /wiki/api/v2/spaces/{id}/permissions`) with an Atlassian account's email address and API token, and evaluates **No Confluence space open to anonymous visitors** (`confluence.no-anonymous-space-access@1`): no space may grant a permission to anonymous users. It connects only to `https://<site>.atlassian.net`, issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Confluence, and reads no page content. Confluence Data Center is not supported. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Confluence** > **Connect** in the app, or with the settings below.
+
+### Confluence settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_CONFLUENCE_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_CONFLUENCE_SITE` | The site name: `example` for `https://example.atlassian.net` |
+| `OPEN_COMPLIANCE_CONFLUENCE_EMAIL` | The email address of the Atlassian account the API token belongs to |
+| `OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE` | Path to the regular file holding the API token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/confluence.yaml` mounts the token file read-only at `/run/secrets/confluence_api_token`. Use a dedicated account that can view every space (a space the account cannot see is not listed, so the check cannot cover it), and create its token at **Atlassian account** > **Security** > **API tokens**; a scoped token needs `read:space:confluence`. Under **Tests** > **Settings**, **Excluded spaces** (`excluded_spaces`) leaves named space keys out of scope, for example a public documentation space. A space whose permissions could not be read stays undecided. Operators run checks on demand (`POST /api/connectors/confluence/runs`), configure the 1–168 hour schedule (`POST /api/connectors/confluence/schedule`), inspect recorded runs (`GET /api/connectors/confluence`), and disconnect or reconnect via **Connectors**.
+
+## Zendesk setup
+
+The Zendesk connector lists the admins and agents of one Zendesk account (`GET /api/v2/users` filtered to the `admin` and `agent` roles) with an admin's email address and API token, and evaluates **Zendesk team member two-factor authentication** (`zendesk.team-members-two-factor@1`): every active admin and agent must have two-factor authentication turned on. It connects only to `https://<subdomain>.zendesk.com`, issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Zendesk, and reads no ticket or end-user data. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Zendesk** > **Connect** in the app, or with the settings below.
+
+### Zendesk settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ZENDESK_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN` | The account's subdomain: `example` for `https://example.zendesk.com` |
+| `OPEN_COMPLIANCE_ZENDESK_EMAIL` | The email address of the admin the API token belongs to |
+| `OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE` | Path to the regular file holding the API token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/zendesk.yaml` mounts the token file read-only at `/run/secrets/zendesk_api_token`. Create the token in **Admin Center** > **Apps and integrations** > **Zendesk API**. Zendesk shows the two-factor state of other team members only to an admin, so the token must belong to an admin: with any other account the check records insufficient evidence instead of passing. The state covers Zendesk's own two-factor authentication only, not multi-factor authentication your identity provider enforces at single sign-on. Under **Tests** > **Settings**, **Excluded accounts** (`excluded_members`) leaves named email addresses out of scope. Suspended accounts are out of scope. Operators run checks on demand (`POST /api/connectors/zendesk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/zendesk/schedule`), inspect recorded runs (`GET /api/connectors/zendesk`), and disconnect or reconnect via **Connectors**.

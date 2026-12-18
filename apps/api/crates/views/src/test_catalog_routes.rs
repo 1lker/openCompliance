@@ -31,6 +31,7 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
+use crate::{confluence, notion, sentry, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -61,6 +62,10 @@ pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
+pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
+pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
+pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
+pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -98,6 +103,10 @@ pub struct PlatformConfigs {
     pub jamf_pro: JamfProConfig,
     pub kandji: KandjiConfig,
     pub fleet: FleetConfig,
+    pub sentry: SentryConfig,
+    pub notion: NotionConfig,
+    pub confluence: ConfluenceConfig,
+    pub zendesk: ZendeskConfig,
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
@@ -186,6 +195,26 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             fleet: parts
                 .extensions
                 .get::<Arc<fleet::Config>>()
+                .cloned()
+                .map(Extension),
+            sentry: parts
+                .extensions
+                .get::<Arc<sentry::Config>>()
+                .cloned()
+                .map(Extension),
+            notion: parts
+                .extensions
+                .get::<Arc<notion::Config>>()
+                .cloned()
+                .map(Extension),
+            confluence: parts
+                .extensions
+                .get::<Arc<confluence::Config>>()
+                .cloned()
+                .map(Extension),
+            zendesk: parts
+                .extensions
+                .get::<Arc<zendesk::Config>>()
                 .cloned()
                 .map(Extension),
             azure_devops: parts
@@ -757,6 +786,38 @@ pub(crate) async fn sources(
         Provider::Fleet,
         fleet::routes::configured_for(&platforms.fleet, workspace).is_some(),
         "fleet_check_schedules",
+    )
+    .await?;
+    let (sentry, sentry_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Sentry,
+        sentry::routes::configured_for(&platforms.sentry, workspace).is_some(),
+        "sentry_check_schedules",
+    )
+    .await?;
+    let (notion, notion_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Notion,
+        notion::routes::configured_for(&platforms.notion, workspace).is_some(),
+        "notion_check_schedules",
+    )
+    .await?;
+    let (confluence, confluence_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Confluence,
+        confluence::routes::configured_for(&platforms.confluence, workspace).is_some(),
+        "confluence_check_schedules",
+    )
+    .await?;
+    let (zendesk, zendesk_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Zendesk,
+        zendesk::routes::configured_for(&platforms.zendesk, workspace).is_some(),
+        "zendesk_check_schedules",
     )
     .await?;
     let azure_devops_row =
@@ -1345,6 +1406,10 @@ pub(crate) async fn sources(
             (Provider::TenableVm, tenable_vm),
             (Provider::QualysVmdr, qualys_vmdr),
             (Provider::Fleet, fleet),
+            (Provider::Sentry, sentry),
+            (Provider::Notion, notion),
+            (Provider::Confluence, confluence),
+            (Provider::Zendesk, zendesk),
         ],
         github_installation,
         github_interval_hours,
@@ -1386,6 +1451,10 @@ pub(crate) async fn sources(
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
         fleet_interval_hours,
+        sentry_interval_hours,
+        notion_interval_hours,
+        confluence_interval_hours,
+        zendesk_interval_hours,
     };
     if state.access.approval_example {
         let mut recorded = Vec::new();

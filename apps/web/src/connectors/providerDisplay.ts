@@ -336,6 +336,30 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "devices",
     get setup() { return connectorSetup("fleet", connectorText("connectors.openFleet"), "fleet-setup"); },
   },
+  sentry: {
+    get label() { return connectorText("connectors.sentry"); },
+    get resources() { return connectorText("connectors.membersAndTwoFactor"); },
+    category: "code",
+    get setup() { return connectorSetup("sentry", connectorText("connectors.openSentry"), "sentry-setup"); },
+  },
+  notion: {
+    get label() { return connectorText("connectors.notion"); },
+    get resources() { return connectorText("connectors.membersAndEmailDomains"); },
+    category: "identity",
+    get setup() { return connectorSetup("notion", connectorText("connectors.openNotion"), "notion-setup"); },
+  },
+  confluence: {
+    get label() { return connectorText("connectors.confluence"); },
+    get resources() { return connectorText("connectors.spacesAndAnonymousAccess"); },
+    category: "identity",
+    get setup() { return connectorSetup("confluence", connectorText("connectors.openConfluence"), "confluence-setup"); },
+  },
+  zendesk: {
+    get label() { return connectorText("connectors.zendesk"); },
+    get resources() { return connectorText("connectors.teamMembersAndTwoFactor"); },
+    category: "identity",
+    get setup() { return connectorSetup("zendesk", connectorText("connectors.openZendesk"), "zendesk-setup"); },
+  },
   people_joins: {
     get label() { return connectorText("connectors.peopleJoins"); },
     get resources() { return connectorText("connectors.hrRosterScreeningAndTrainingImports"); },

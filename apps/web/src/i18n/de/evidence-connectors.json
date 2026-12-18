@@ -725,6 +725,10 @@
     "openTenableVM": "Tenable VM öffnen",
     "openQualysVMDR": "Qualys VMDR öffnen",
     "openFleet": "Fleet öffnen",
+    "openSentry": "Sentry öffnen",
+    "openNotion": "Notion öffnen",
+    "openConfluence": "Confluence öffnen",
+    "openZendesk": "Zendesk öffnen",
     "openSnyk": "Snyk öffnen",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpunkte",
@@ -736,7 +740,15 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts und erkannte Schwachstellen",
     "fleet": "Fleet",
+    "sentry": "Sentry",
+    "notion": "Notion",
+    "confluence": "Confluence",
+    "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Hosts und Festplattenverschlüsselung",
+    "membersAndTwoFactor": "Mitglieder und Zwei-Faktor-Authentifizierung",
+    "membersAndEmailDomains": "Mitglieder und E-Mail-Domains",
+    "spacesAndAnonymousAccess": "Bereiche und anonymer Zugriff",
+    "teamMembersAndTwoFactor": "Teammitglieder und Zwei-Faktor-Authentifizierung",
     "hrRosterScreeningAndTrainingImports": "Personalliste, Importe von Hintergrundprüfungen und Schulungen",
     "openPeopleJoins": "Personenzuordnungen öffnen",
     "needsHRRosterAndImports": "Personalliste und Importe erforderlich",
@@ -1289,6 +1301,50 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API-Token",
         "hint": "Für einen reinen API-Benutzer mit der Rolle Observer"
+      },
+      "SENTRY_URL": {
+        "label": "Sentry-Adresse",
+        "hint": "Für sentry.io leer lassen; ein selbst gehostetes Sentry wie https://sentry.example.com"
+      },
+      "SENTRY_ORGANIZATION": {
+        "label": "Organisations-Slug",
+        "hint": "Der Name in der Adresse Ihrer Sentry-Seiten"
+      },
+      "SENTRY_AUTH_TOKEN_FILE": {
+        "label": "Auth-Token",
+        "hint": "Einer internen Integration mit Lesezugriff auf Mitglieder"
+      },
+      "NOTION_NAME": {
+        "label": "Name des Notion-Workspace",
+        "hint": "Der Name des Workspace, zu dem die Integration gehört"
+      },
+      "NOTION_TOKEN_FILE": {
+        "label": "Integrationstoken",
+        "hint": "Einer internen Integration, die Benutzerinformationen mit E-Mail-Adressen lesen darf"
+      },
+      "CONFLUENCE_SITE": {
+        "label": "Site",
+        "hint": "Der erste Teil Ihrer atlassian.net-Adresse, zum Beispiel example"
+      },
+      "CONFLUENCE_EMAIL": {
+        "label": "Konto-E-Mail",
+        "hint": "Des Atlassian-Kontos, zu dem das API-Token gehört"
+      },
+      "CONFLUENCE_API_TOKEN_FILE": {
+        "label": "API-Token",
+        "hint": "Eines Kontos, das jeden Bereich sehen kann"
+      },
+      "ZENDESK_SUBDOMAIN": {
+        "label": "Subdomain",
+        "hint": "Der erste Teil Ihrer zendesk.com-Adresse, zum Beispiel example"
+      },
+      "ZENDESK_EMAIL": {
+        "label": "Administrator-E-Mail",
+        "hint": "Des Administrators, zu dem das API-Token gehört"
+      },
+      "ZENDESK_API_TOKEN_FILE": {
+        "label": "API-Token",
+        "hint": "Aus dem Admin Center, unter Apps und Integrationen"
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",

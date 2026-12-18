@@ -20,7 +20,7 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
  * Connectors whose row and catalogue card on Connectors open the Connect form in place: the ones that were added before
  * they had a page. Each has its page too, where the same form is offered.
  */
-const ROW_CONNECT_PROVIDERS = ["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet"] as const satisfies readonly ConnectorProvider[];
+const ROW_CONNECT_PROVIDERS = ["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet", "sentry", "notion", "confluence", "zendesk"] as const satisfies readonly ConnectorProvider[];
 export type RowConnectProvider = (typeof ROW_CONNECT_PROVIDERS)[number];
 
 /** True for a connector whose row on Connectors carries its Connect. */
@@ -66,6 +66,10 @@ export const PROVIDER_VIEW = {
   linear: "linear",
   snyk: "snyk",
   fleet: "fleet",
+  sentry: "sentry",
+  notion: "notion",
+  confluence: "confluence",
+  zendesk: "zendesk",
   sophos_central: "sophos-central",
   snowflake: "snowflake",
   tenable_vm: "tenable-vm",

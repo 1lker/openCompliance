@@ -208,6 +208,22 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let sentry = match &target.sentry {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let notion = match &target.notion {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let confluence = match &target.confluence {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let zendesk = match &target.zendesk {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let azure_devops = match &target.azure_devops {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -302,6 +318,10 @@ pub(super) async fn connector_workspaces(
         (ProbeId::JamfProWorkspace, jamf_pro),
         (ProbeId::KandjiWorkspace, kandji),
         (ProbeId::FleetWorkspace, fleet),
+        (ProbeId::SentryWorkspace, sentry),
+        (ProbeId::NotionWorkspace, notion),
+        (ProbeId::ConfluenceWorkspace, confluence),
+        (ProbeId::ZendeskWorkspace, zendesk),
         (ProbeId::AzureDevopsWorkspace, azure_devops),
         (ProbeId::BitbucketWorkspace, bitbucket),
         (ProbeId::GitlabWorkspace, gitlab),

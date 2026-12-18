@@ -37,6 +37,7 @@ use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
 use open_compliance_bitbucket::bitbucket;
 use open_compliance_cloudflare::cloudflare;
+use open_compliance_confluence::confluence;
 use open_compliance_connectors::{
     checks, connector_contract, connector_inventory, device_roster, test_settings,
 };
@@ -74,18 +75,21 @@ use open_compliance_linear::linear;
 use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
+use open_compliance_notion::notion;
 use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_qualys_vmdr::qualys_vmdr;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;
+use open_compliance_sentry::sentry;
 use open_compliance_snowflake::snowflake;
 use open_compliance_snyk::snyk;
 use open_compliance_sophos_central::sophos_central;
 use open_compliance_supabase::supabase;
 use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_vercel::vercel;
+use open_compliance_zendesk::zendesk;
 
 pub use routes::routes;
 

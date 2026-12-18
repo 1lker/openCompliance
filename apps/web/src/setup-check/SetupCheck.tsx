@@ -48,6 +48,10 @@ const connectorIds: readonly ProbeId[] = [
   "tenable_vm_connection", "tenable_vm_workspace",
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "fleet_connection", "fleet_workspace",
+  "sentry_connection", "sentry_workspace",
+  "notion_connection", "notion_workspace",
+  "confluence_connection", "confluence_workspace",
+  "zendesk_connection", "zendesk_workspace",
   "prowler_workspace",
 ];
 
@@ -128,7 +132,15 @@ const connectorMarkIds: Partial<Record<ProbeId, ConnectorProvider | "prowler">> 
   qualys_vmdr_connection: "qualys_vmdr",
   qualys_vmdr_workspace: "qualys_vmdr",
   fleet_connection: "fleet",
+  sentry_connection: "sentry",
+  notion_connection: "notion",
+  confluence_connection: "confluence",
+  zendesk_connection: "zendesk",
   fleet_workspace: "fleet",
+  sentry_workspace: "sentry",
+  notion_workspace: "notion",
+  confluence_workspace: "confluence",
+  zendesk_workspace: "zendesk",
   prowler_workspace: "prowler",
 };
 

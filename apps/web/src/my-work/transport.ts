@@ -204,6 +204,10 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   tenable_vm: "connectors",
   qualys_vmdr: "connectors",
   fleet: "connectors",
+  sentry: "connectors",
+  notion: "connectors",
+  confluence: "connectors",
+  zendesk: "connectors",
   people_joins: "people-joins",
 };
 

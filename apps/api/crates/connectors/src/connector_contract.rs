@@ -70,6 +70,10 @@ pub enum Provider {
     TenableVm,
     QualysVmdr,
     Fleet,
+    Sentry,
+    Notion,
+    Confluence,
+    Zendesk,
 }
 
 impl Provider {
@@ -117,6 +121,10 @@ impl Provider {
             Self::TenableVm => "tenable_vm",
             Self::QualysVmdr => "qualys_vmdr",
             Self::Fleet => "fleet",
+            Self::Sentry => "sentry",
+            Self::Notion => "notion",
+            Self::Confluence => "confluence",
+            Self::Zendesk => "zendesk",
         }
     }
 

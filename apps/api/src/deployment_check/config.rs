@@ -178,6 +178,52 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn sentry(result: io::Result<Option<Arc<crate::sentry::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::sentry::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn notion(result: io::Result<Option<Arc<crate::notion::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::notion::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn confluence(
+        result: io::Result<Option<Arc<crate::confluence::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::confluence::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn zendesk(result: io::Result<Option<Arc<crate::zendesk::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::zendesk::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn crowdstrike_falcon(
         result: io::Result<Option<Arc<crate::crowdstrike_falcon::Config>>>,
     ) -> Self {

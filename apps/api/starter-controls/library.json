@@ -1871,6 +1871,7 @@
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-database-users-least-privilege@1",
         "mongodb-atlas-org-users-allowed-domains@1",
+        "notion.members-allowed-domains@1",
         "microsoft-entra-id-m365-sharepoint-external-sharing@1",
         "aws-s3-buckets-not-public@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
@@ -2335,6 +2336,7 @@
         "mongodb-atlas-org-owners-bounded@1",
         "mongodb-atlas-database-users-least-privilege@1",
         "mongodb-atlas-org-users-allowed-domains@1",
+        "notion.members-allowed-domains@1",
         "mongodb-atlas-inactive-users-and-stale-invites@1",
         "mongodb-atlas-service-account-secret-hygiene@1"
       ],
@@ -2828,6 +2830,8 @@
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
         "slack.all-users-2fa-or-sso@1",
+        "sentry.members-two-factor@1",
+        "zendesk.team-members-two-factor@1",
         "github.org-2fa-required@1",
         "github.members-without-2fa@1",
         "github.outside-collaborators-without-2fa@1",
@@ -3118,6 +3122,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.repository-visibility-approved@1",
+        "confluence.no-anonymous-space-access@1",
         "ado-users-linked-to-current-people@1",
         "ado-public-projects-approved@1",
         "bitbucket-production-branch-restricted@1",
@@ -5881,6 +5886,7 @@
         "aws-redshift-port-not-open-to-internet@1",
         "aws-redshiftserverless-not-public@1",
         "github.repository-visibility-approved@1",
+        "confluence.no-anonymous-space-access@1",
         "google-cloud.bq-dataset-not-public@1",
         "supabase-security-advisor-rls-protected@2",
         "supabase-storage-buckets-not-public@1",

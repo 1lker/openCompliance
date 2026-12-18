@@ -9,6 +9,7 @@ use crate::{
     onepassword, pagerduty_connector, people_joins, qualys_vmdr, render_connector, rippling,
     slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm, vercel,
 };
+use crate::{confluence, notion, sentry, zendesk};
 
 define_openapi! {
     pub(super) struct ConnectorsApi("connectors");
@@ -132,6 +133,18 @@ define_openapi! {
         fleet::routes::read,
         fleet::routes::run_now,
         fleet::routes::configure_schedule,
+        sentry::routes::read,
+        sentry::routes::run_now,
+        sentry::routes::configure_schedule,
+        notion::routes::read,
+        notion::routes::run_now,
+        notion::routes::configure_schedule,
+        confluence::routes::read,
+        confluence::routes::run_now,
+        confluence::routes::configure_schedule,
+        zendesk::routes::read,
+        zendesk::routes::run_now,
+        zendesk::routes::configure_schedule,
         azure_devops::routes::read,
         azure_devops::routes::connect,
         azure_devops::routes::disconnect,
