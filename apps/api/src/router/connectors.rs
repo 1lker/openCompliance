@@ -35,6 +35,7 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_auth0::routes())
         .merge(open_compliance_tailscale::routes())
         .merge(open_compliance_sentinelone::routes())
+        .merge(open_compliance_anthropic::routes())
         .merge(open_compliance_sentry::routes())
         .merge(open_compliance_notion::routes())
         .merge(open_compliance_confluence::routes())

@@ -3235,6 +3235,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-anthropic"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-api"
 version = "0.1.0"
 dependencies = [
@@ -3249,6 +3268,7 @@ dependencies = [
  "lopdf",
  "nornir-auth-saml",
  "oauth2",
+ "open-compliance-anthropic",
  "open-compliance-audit",
  "open-compliance-auth0",
  "open-compliance-aws",
@@ -3583,6 +3603,7 @@ dependencies = [
  "csv",
  "flate2",
  "lopdf",
+ "open-compliance-anthropic",
  "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
@@ -4619,6 +4640,7 @@ dependencies = [
  "chrono",
  "hmac 0.13.0",
  "lettre",
+ "open-compliance-anthropic",
  "open-compliance-audit",
  "open-compliance-auth0",
  "open-compliance-aws",

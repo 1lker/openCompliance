@@ -863,6 +863,17 @@
     "unreachable": "{{label}} hizmetine ulaşılamadı",
     "unreachableHint": "Hiçbir şey okunmadı. Bu sunucunun {{label}} hizmetine ulaşabildiğini doğrulayıp yeniden çalıştırın.",
     "notionUnset": "Ayarlanana kadar üyeler kararsız kalır ve test yetersiz kanıt kaydeder.",
+    "anthropic": "Anthropic",
+    "anthropicLeavers": "İşten ayrılanların erişimi",
+    "anthropicKeys": "API anahtarlarının yaşı ve sahipliği",
+    "anthropicSetup": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir.",
+    "anthropicRefused": "Yönetici API anahtarının seçilen kuruluşa ait olduğunu doğrulayın.",
+    "anthropicRequired": "Erişimi ve etkin API anahtarlarını kontrol etmek için Anthropic bağlantısını kurun.",
+    "anthropicGrace": "İşten ayrılma sonrası ek süre (gün)",
+    "anthropicRoster": "Personel listesinin azami yaşı (gün)",
+    "anthropicFailed_one": "{{count}} kaynak kontrolden geçemedi",
+    "anthropicFailed_other": "{{count}} kaynak kontrolden geçemedi",
+    "anthropicAge": "API anahtarının azami yaşı (gün)",
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
     "sentryRefused": "Belirteç member:read kapsamına sahip olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
@@ -1300,6 +1311,10 @@
     "auth0Factors": {
       "label": "read:guardian_factors",
       "purpose": "GET /api/v2/guardian/factors üzerinden hangi çok faktörlü kimlik doğrulama faktörlerinin etkin olduğunu okur."
+    },
+    "anthropic": {
+      "label": "Claude Console yönetici API anahtarı",
+      "purpose": "Kuruluşu, üyeleri, davetleri, çalışma alanlarını ve API anahtarlarının üst verilerini okur. Bu anahtar yazma yetkisi de verir."
     },
     "personio": {
       "label": "personio:persons:read",
