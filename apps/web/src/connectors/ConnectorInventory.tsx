@@ -16,6 +16,7 @@ import { summarizeConnectorCoverage, type ConnectorCoverageSummary } from "../co
 import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector } from "../connector-coverage/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
@@ -236,6 +237,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const { isExampleWorkspace } = useExampleIdentity(access);
   const vm = useConnectorInventory(access, onAccessChange);
   const { rows, fileImportRows, taskSyncRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors);
   // The list draws the connectors and, with them, the file-import sources; the catalogue and the peek take connectors only.
@@ -373,8 +375,21 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     else setTask({ kind: action, connector, error: "" });
   }
 
+  function exampleRestriction(provider: ConnectorProvider) {
+    if (!isExampleWorkspace) return undefined;
+    // The example fills gaps in the inventory. A configured account still has its own reference.
+    const connector = vm.connectors?.find((item) => item.provider === provider);
+    if (provider !== "slack" && connector?.secretReference.reference !== "example data, no credentials") return undefined;
+    return t("connectors.exampleReadOnly", { name: providerDisplay[provider].label });
+  }
+
   async function turnOff(provider: ConnectorProvider) {
     setError("");
+    const restriction = exampleRestriction(provider);
+    if (restriction) {
+      toast.failed(restriction);
+      return;
+    }
     const label = providerDisplay[provider].label;
     try {
       await switchConnector(access, provider, false);
@@ -512,8 +527,16 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             isBusy={vm.busy}
             error={activeTask.error || undefined}
             returnFocusFallbackRef={returnFocus}
-            onConfirm={() => void save(() => vm.setConnected(activeTask.connector.provider, false),
-              t("connectors.isDisconnectedDetail", { name: providerDisplay[activeTask.connector.provider].label }))}
+            onConfirm={() => {
+              const { provider } = activeTask.connector;
+              const restriction = exampleRestriction(provider);
+              if (restriction) {
+                setTask({ ...activeTask, error: restriction });
+                return;
+              }
+              void save(() => vm.setConnected(provider, false),
+                t("connectors.isDisconnectedDetail", { name: providerDisplay[provider].label }));
+            }}
           />
         )}
       </OverlayPresence>
