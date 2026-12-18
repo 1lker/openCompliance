@@ -15,7 +15,7 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 - Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` and
   `RingStatCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
 - Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section with its
-  title on a rounded muted band (no frame, no hairline; Linear, 18 Dec 2026) and the Properties panel as a card. Screens pass `Region`s and `facts`; nothing else.
+  title on a rounded muted band (no frame, no hairline; Linear, 18 Dec 2026) and the Properties panel as a frameless column (no card, no hairlines; Linear, 18 Dec 2026). Screens pass `Region`s and `facts`; nothing else.
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
 - Home: `HomeSummary` / `HomeSummaryTile` (the figure band), `HomeCard` and `HomeGroup` bands in a `HomePanel` (`home-cards.css`): hairline frames with no tinted title bar.
 - One frame level: nothing bordered inside a card. No frames inside a drawer, peek or dialog, except `SecretCard`.
@@ -50,8 +50,8 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 
 ## Facts
 
-- A record's facts are `Facts`: the Properties panel on a record or connection page (label beside value, hairline
-  between facts, 300 px sticky beside the content from a 50rem column), `placement="peek"` in a peek. Blank facts are
+- A record's facts are `Facts`: the Properties panel on a record or connection page (label beside value, frameless,
+  no hairline between facts, 340 px sticky beside the content from a 50rem column), `placement="peek"` in a peek. Blank facts are
   not drawn. Never Astryx `MetadataList` in a screen (lint); `MetadataListItem` children are fine.
 - Meta lines: `InlineFacts` / `InlineFact`, at most three facts (who, when, one more), joined by `·`; a person in a meta
   line is `PersonFact`. No zero counts, no IDs, no fact the column or section already shows.

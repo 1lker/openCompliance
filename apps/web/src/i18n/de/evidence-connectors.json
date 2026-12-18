@@ -4041,7 +4041,8 @@
       "unexpected": "Unerwartet",
       "value2StepVerification": "Bestätigung in zwei Schritten",
       "value2StepVerificationEnforced": "Bestätigung in zwei Schritten erzwungen",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "War bereits Administrator, als diese Installation die Rollen zum ersten Mal auslas, steht aber nicht in der Liste."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "War bereits Administrator, als diese Installation die Rollen zum ersten Mal auslas, steht aber nicht in der Liste.",
+      "signInAndRun": "Bei Google anmelden und ausführen"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Ein Heroku-Lauf ist bereits aktiv.",

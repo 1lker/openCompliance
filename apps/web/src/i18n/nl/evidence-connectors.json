@@ -4041,7 +4041,8 @@
       "unexpected": "Onverwacht",
       "value2StepVerification": "Verificatie in 2 stappen",
       "value2StepVerificationEnforced": "Verificatie in 2 stappen verplicht",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was al beheerder toen deze installatie de rollen voor het eerst uitlas, maar staat niet op de beheerderslijst."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was al beheerder toen deze installatie de rollen voor het eerst uitlas, maar staat niet op de beheerderslijst.",
+      "signInAndRun": "Aanmelden bij Google en uitvoeren"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Er loopt al een Heroku-uitvoering.",

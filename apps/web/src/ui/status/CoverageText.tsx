@@ -46,3 +46,14 @@ export function CoverageText({ coverage, detail, appearance }: { coverage: Cover
   const { label, form }: CoverageForm = formOf(COVERAGE_FORMS, coverage);
   return <StatusMark appearance={appearance} form={form} label={label} detail={detail} />;
 }
+
+/**
+ * Whether a test row shows its coverage beside its result: only when it tells something the result does not, a decided
+ * result (passed or failed) on a partial read. "Insufficient evidence" already says the read was not enough, and full
+ * coverage is the default, so either would be a second chip saying nothing new.
+ */
+export function coverageBesideResult(result: string | null, coverage: Coverage | null): coverage is Coverage {
+  return coverage !== null
+    && (result === "passed" || result === "failed")
+    && COVERAGE_FORMS[coverage].form === "attention";
+}

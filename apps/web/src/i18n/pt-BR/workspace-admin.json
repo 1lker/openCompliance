@@ -1011,7 +1011,10 @@
     "loginDate": "Login em <date/>",
     "scanDate": "Varredura em <date/>",
     "connectorLink": "Conectores",
-    "settingsLink": "configurações do teste"
+    "settingsLink": "configurações do teste",
+    "useDomain": "Usar {{domain}}",
+    "domainSet": "Domínios de e-mail permitidos definidos como {{domain}}. Execute novamente para verificar os membros.",
+    "domainSetFailed": "Não foi possível definir o domínio de e-mail permitido"
   },
   "lifecycle": {
     "scope": {
