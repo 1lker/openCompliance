@@ -39,7 +39,7 @@
   "jira": {
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
     "openTokens": "İlgili her alanda Browse spaces izni olan ve erişimi kısıtlı kayıtları görebilen ayrı bir Atlassian hesabı kullanın. Jira Service Management (JSM) için hesap müşteri taleplerini de görebilmelidir.",
-    "create": "Create API token with scopes seçeneğini seçin. Belirtece ad verin, geçerlilik süresini (1–365 gün) belirleyin ve Jira’yı seçin. read:jira-work kapsamını, yalnızca JSM kullanıyorsanız ayrıca read:servicedesk-request kapsamını işaretleyin. Sırasıyla Create ve Copy to clipboard düğmelerine basın.",
+    "create": "Create API token with scopes seçeneğini seçin. Belirtece ad verin, geçerlilik süresini (1–365 gün) belirleyin ve Jira’yı seçin. read:jira-work ve read:jira-user kapsamlarını işaretleyin. Yalnızca JSM kullanıyorsanız read:servicedesk-request kapsamını da ekleyin. Sırasıyla Create ve Copy to clipboard düğmelerine basın.",
     "plan": "JSM testleri onay kayıtlarını kullanır. Değişiklik yönetimi için Premium veya Enterprise gerekir. Free ve Standard planlarındaki mevcut alanlarda tanımlı talep türleri korunur. Onay kayıtlarına erişilemezse kanıt yetersiz kalabilir. Diğer projelerde tüm planlarda iş akışı durumları kontrol edilir.",
     "connect": "“Jira Cloud bağlantısını kur” seçeneğini seçip bulut kimliğini girin. Kapsamlarını belirlediğiniz API belirtecini ve hesabın e-posta adresini girin veya OAuth 2.0 erişim belirteci kullanıp e-posta alanını boş bırakın. Site adresi isteğe bağlıdır. “Kaydet ve bağlan”ı seçin. Her Jira testinin Ayarlar bölümünde projeleri ve durumları belirtin."
   },
