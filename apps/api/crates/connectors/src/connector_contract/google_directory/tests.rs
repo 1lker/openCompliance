@@ -245,7 +245,7 @@ fn every_outcome_replays_offline_to_itself_and_an_edited_record_does_not() {
             .iter()
             .map(|r| r.id.as_str())
             .collect::<Vec<_>>(),
-        ["user/1", "user/2"]
+        ["google-user/1", "google-user/2"]
     );
     assert!(insufficient.failing_resources().is_empty());
     for result in [&passed, &failed, &insufficient, &mixed] {
@@ -511,6 +511,16 @@ fn a_policy_read_that_failed_or_was_not_granted_is_insufficient_evidence_naming_
         missing.collection().coverage.state(),
         CoverageState::Partial
     );
+    let partial = enforcement_result(
+        &run(&without_policy_scope),
+        &Reading {
+            users: Ok(vec![user("1", "/Sales", false, false, false)]),
+            policies: Err(SourceError::ScopeDenied),
+        },
+        &Parameters::default(),
+    );
+    assert_eq!(partial.outcome(), Outcome::Failed);
+    assert!(partial.failing_resources().is_empty());
     let gap = missing
         .observations()
         .iter()

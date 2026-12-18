@@ -605,7 +605,7 @@ pub fn leavers_result<'a>(
     for leaver in &evaluation.leavers {
         if leaver.standing == shared::Standing::ActiveAfterGrace {
             match leaver.account {
-                Some(account) => failures.add("user", &account.0.user_id),
+                Some(account) => failures.add("google-user", &account.0.user_id),
                 None => failures.invalidate(),
             }
         }

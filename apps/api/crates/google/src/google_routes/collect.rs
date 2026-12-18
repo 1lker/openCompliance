@@ -163,6 +163,7 @@ pub(crate) async fn record_with_consent_event(
     let differences = snapshot.differences(collection.administrators.as_deref().ok());
     let finished_at = Utc::now();
     let assessment = google::admin_result(
+        workspace,
         customer,
         &expected,
         collection,

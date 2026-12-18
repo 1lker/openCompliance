@@ -185,6 +185,17 @@ fn unset_slas_missing_sa_scope_rate_limit_and_pagination_gap_never_pass() {
 
 #[test]
 fn large_overdue_alert_set_trims_within_export_limit_and_replay_rejects_tampering() {
+    let overdue = |id| make_alert(id, 48, 0, "NOT_STARTED", "HIGH", false);
+    let pair = |id| {
+        alert_center_result(
+            &run(),
+            &AlertCenterReading::Attempted(Ok(vec![overdue("first"), overdue(id)])),
+            &configured_medium_settings(),
+        )
+    };
+    assert_eq!(pair("second").failing_resources().len(), 2);
+    assert!(pair("invalid/id").failing_resources().is_empty());
+
     let alerts: Vec<Alert> = (0..500)
         .map(|i| {
             make_alert(

@@ -235,7 +235,7 @@ fn a_leaver_with_no_account_or_one_that_cannot_sign_in_passes_and_one_still_acti
     people[3] = leaver("w-ana", Some("ana@northwind.example"), Some(ago(30)));
     let failed = check(users, people, Some(14));
     assert_eq!(failed.outcome(), Outcome::Failed);
-    assert_eq!(failed.failing_resources()[0].id, "user/3");
+    assert_eq!(failed.failing_resources()[0].id, "google-user/3");
     let (label, detail) = person(&failed, "w-ana").unwrap();
     assert_eq!(label, "Account still active");
     assert!(
