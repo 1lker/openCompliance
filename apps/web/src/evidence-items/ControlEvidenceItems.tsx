@@ -162,6 +162,10 @@ function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
  * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
  * "Pinned documents" and the item's history.
  */
+function sameName(left: string, right: string): boolean {
+  return left.trim().localeCompare(right.trim(), undefined, { sensitivity: "accent" }) === 0;
+}
+
 function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[]) {
   if (item.status === "not_applicable") {
     return [
@@ -174,10 +178,15 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
   }
   return [
     item.checkCount > 0 && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
+    // A document named like its item is said once: the row's title names it, the meta line gives its version.
     item.latestDocument && (
-      <Text as="span" type="inherit" color="inherit" dir="auto">
-        {item.latestDocument.title}{translate("versionText")} {item.latestDocument.version}
-      </Text>
+      sameName(item.latestDocument.title, item.name)
+        ? translate("versionNumber", { value: item.latestDocument.version })
+        : (
+          <Text as="span" type="inherit" color="inherit" dir="auto">
+            {item.latestDocument.title}{translate("versionText")} {item.latestDocument.version}
+          </Text>
+        )
     ),
     item.latestDocument?.uploadedThrough && <>{translate("uploaded")}<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
     linkedPolicies.length === 1 && (
