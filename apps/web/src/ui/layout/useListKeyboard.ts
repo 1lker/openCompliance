@@ -5,12 +5,12 @@ import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "./rowClick";
 const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
 const DIALOG = 'dialog[open], dialog.oc-panel, [role="dialog"], [role="alertdialog"]';
 const KEY_OWNER = [
-  INTERACTIVE_ROW_TARGET, "[contenteditable]", "[aria-haspopup]", "[aria-pressed]",
+  "[contenteditable]", "[aria-haspopup]", "[aria-pressed]",
   ".oc-severity-grid", ".org-canvas", ".oc-outline",
   ...[
     "textbox", "searchbox", "slider", "spinbutton", "scrollbar", "tablist", "radiogroup",
     "toolbar", "menubar", "tree", "treeitem", "treegrid", "grid", "gridcell", "columnheader",
-    "rowheader", "alertdialog",
+    "rowheader", "alertdialog", "menu", "listbox", "option", "combobox",
   ].map((role) => `[role="${role}"]`),
 ].join(", ");
 
@@ -47,10 +47,15 @@ function handleListKey(event: KeyboardEvent) {
   if (hasOpenMenuOrListbox() || Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).some(visible)) return;
 
   const current = target.closest<HTMLElement>(ROW);
+  // A dismissed peek restores focus to the row title. Let navigation resume there,
+  // while Enter still follows the link natively.
+  const title = current && target.matches(".oc-list-row-title a[href], .oc-list-row-trigger");
+  if (!title && target.closest(INTERACTIVE_ROW_TARGET)) return;
   const down = action === "next";
   if (down || action === "previous") {
     // Even an unrecognised focusable widget owns its arrow keys.
-    if (event.key.startsWith("Arrow") && target !== document.body && target !== current && !target.matches('main, [role="main"]')) return;
+    const page = target === document.body || target.matches('main, [role="main"]');
+    if (event.key.startsWith("Arrow") && !page && !title && target !== current) return;
     // Groups render separate lists. Walk their visible rows in document order.
     const rows = Array.from(document.querySelectorAll<HTMLElement>(ROW)).filter(visible);
     if (!rows.length) return;
