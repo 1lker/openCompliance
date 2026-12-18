@@ -22,6 +22,12 @@ export const listShortcuts = [
   { action: "clear", keys: ["Escape"], label: "listClear" },
 ] as const;
 
+export function listKeyLabel(key: string) {
+  if (key === "ArrowDown") return "↓";
+  if (key === "ArrowUp") return "↑";
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
 function visible(element: HTMLElement) {
   return !element.closest('[hidden], [inert], [aria-hidden="true"]') && element.checkVisibility({ visibilityProperty: true });
 }

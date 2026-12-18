@@ -3,12 +3,14 @@ import { CommandPalette, CommandPaletteFooter, CommandPaletteInput } from "@astr
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
 import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
+import { listKeyLabel, listShortcuts } from "./layout/useListKeyboard";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
-import { commandShortcut, matchesSearch, shortcuts } from "./shortcuts";
+import { commandShortcut, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
@@ -108,16 +110,37 @@ export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void, onH
   }, [enabled, onOpen, onHelp]);
 }
 
-export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { t } = useTranslation("shell-home");
+function ShortcutGroup({ title, rows }: {
+  title: string;
+  rows: readonly { label: string; text: string }[];
+}) {
   return (
-    <InfoDialog title={t("shell.keyboardShortcuts")} isOpen={isOpen} onClose={onClose}>
-      {Object.entries(shortcuts).map(([id, shortcut]) => (
-        <HStack key={id} gap={3} justify="between" vAlign="center">
-          <Text as="span" type="label">{t(shortcut.label)}</Text>
-          <kbd className="oc-sb-kbd">{shortcut.text}</kbd>
+    <VStack as="section" gap={1}>
+      <Text as="h3" type="label" weight="semibold">{title}</Text>
+      {rows.map(({ label, text }) => (
+        <HStack key={label} gap={3} justify="between" vAlign="center">
+          <Text as="span" type="label">{label}</Text>
+          <kbd className="oc-sb-kbd">{text}</kbd>
         </HStack>
       ))}
+    </VStack>
+  );
+}
+
+export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { t } = useTranslation("shell-home");
+  const { t: listLabel } = useTranslation("controls-frameworks");
+  const shellRow = ({ label, text }: { label: string; text: string }) => ({ label: t(label), text });
+  return (
+    <InfoDialog title={t("shell.keyboardShortcuts")} isOpen={isOpen} onClose={onClose}>
+      <VStack gap={2}>
+        <ShortcutGroup title={t("shell.shortcutSearch")} rows={Object.values(searchShortcuts).map(shellRow)} />
+        <ShortcutGroup title={t("shell.shortcutLists")} rows={listShortcuts.map(({ label, keys }) => ({
+          label: listLabel(label),
+          text: keys.map(listKeyLabel).join(" / "),
+        }))} />
+        <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
+      </VStack>
     </InfoDialog>
   );
 }
