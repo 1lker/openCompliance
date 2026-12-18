@@ -349,8 +349,7 @@ async fn service_account(fixture: &Fixture, request: &str, name: &str) -> String
         .to_owned()
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+/// Part of `nobody_decides_on_their_own_account`: a service account is its creator's own.
 async fn a_members_review_lists_working_service_accounts_and_their_owners_never_decide_them() {
     let fixture = fixture().await;
     let nightly = service_account(&fixture, "nightly", "Nightly export").await;
@@ -554,6 +553,7 @@ async fn nobody_decides_on_their_own_account() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
     failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review().await;
+    a_members_review_lists_working_service_accounts_and_their_owners_never_decide_them().await;
 }
 
 #[tokio::test]
