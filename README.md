@@ -20,7 +20,7 @@
   <a href="#quick-start">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 29 frameworks, 43 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
+      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 30 frameworks, 43 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
     </picture>
   </a>
 </p>

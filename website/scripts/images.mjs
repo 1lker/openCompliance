@@ -61,7 +61,7 @@ function card(width, height, product = false) {
   <div class="text">
     <div class="brand">${mark(product ? 44 : 48)}Open Compliance</div>
     <h1>Open-source compliance automation</h1>
-    <p>${product ? "SOC 2, ISO 27001, GDPR and 26 more frameworks. Self-hosted and free." : "SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act. Self-hosted and free."}</p>
+    <p>${product ? "SOC 2, ISO 27001, GDPR and 27 more frameworks. Self-hosted and free." : "SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act. Self-hosted and free."}</p>
   </div>
   <div class="foot"><span class="tag">Apache 2.0</span>github.com/1lker/openCompliance</div>
   </body></html>`;

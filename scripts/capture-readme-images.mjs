@@ -27,7 +27,7 @@ if (!base) {
 }
 
 // The numbers the banner states. README.md, scripts/record-demo.mjs and the website state them too.
-const FRAMEWORKS = 29;
+const FRAMEWORKS = 30;
 const CONNECTORS = 43;
 const CONTROL = "Independent approval of production changes";
 // The same browser identity on every machine, so the search field's shortcut hint does not change.
