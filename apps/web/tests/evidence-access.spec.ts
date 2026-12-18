@@ -340,6 +340,11 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   });
   const originalSidebar = await sidebar.elementHandle();
 
+  // A row opens the check's peek; its full record is opened from there after access narrows.
+  await revokedLink.click();
+  const openFullRecord = page.getByText("Open full record", { exact: true });
+  await expect(openFullRecord).toBeVisible();
+
   // Revoke and re-issue access for the EXACT SAME { workspaceId, memberId, role } with only "shared".
   compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
   const narrowCode = compose("app", ["open-compliance-api", "issue-access", "alpha", reviewer, "reviewer", "shared"]);
@@ -356,7 +361,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
     "Download evidence",
     "Download verification bundle",
   ]);
-  await revokedLink.click();
+  await openFullRecord.click();
   await expect(page).toHaveURL("/evidence?check=private");
   await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByText("Alpha internal check")).toHaveCount(0);
