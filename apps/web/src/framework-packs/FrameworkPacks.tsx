@@ -516,6 +516,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             search={filters}
             onClear={clearFilters}
             isSearching={filtered}
+            foldCategories={activeEntries.length > 0}
             onPreview={openPreview}
             onAdd={addEntry}
           />

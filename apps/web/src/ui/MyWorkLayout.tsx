@@ -69,17 +69,19 @@ export type WorkGroupTone = "danger" | "attention" | "neutral";
  * the group's tone, the title, its count, and the chevron that folds the rows away. The band holds the group's
  * select-all box in the same slot as the row checkboxes.
  */
-export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, children }: {
+export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, startsFolded = false, children }: {
   title: string;
   headingId: string;
   tone?: WorkGroupTone;
   count?: ReactNode;
   meta?: ReactNode;
   selection?: ReactNode;
+  /** Whether the rows start folded away; the band, its title and count stay. */
+  startsFolded?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(!startsFolded);
   const bodyId = useId();
   return (
     <section className="work-group" aria-labelledby={headingId}>

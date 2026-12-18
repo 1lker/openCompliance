@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { CatalogueCard, ContentStack, EmptyState, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -101,6 +103,8 @@ type Props = {
   onClear: () => void;
   /** A search term is set. */
   isSearching: boolean;
+  /** Frameworks are already active: the categories start folded to their names and counts. */
+  foldCategories?: boolean;
   onPreview: (pack: PackSummary) => void;
   onAdd: (entry: FrameworkEntry) => void;
 };
@@ -122,7 +126,7 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
 }
 
 /** The frameworks to add: a grid of cards under each category, each framework once, under its first category. */
-export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPreview, onAdd }: Props) {
+export function FrameworkCatalogue({ entries, search, onClear, isSearching, foldCategories = false, onPreview, onAdd }: Props) {
   const { t } = useTranslation("controls-frameworks");
   const labels = { Security: "categorySecurity", Privacy: "categoryPrivacy", AI: "categoryAI", Sector: "categorySector", Regional: "categoryRegional", Other: "categoryOther" } as const;
   const present = ([...categories, OTHER] as (Category | typeof OTHER)[])
@@ -134,12 +138,20 @@ export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPr
           {present.map((name) => {
             const label = t(labels[name]);
             const list = entries.filter((entry) => primaryCategory(entry) === name);
-            return (
-              <Region key={name} level={3} title={t("categoryCount", { category: label, total: formatInlineCount(list.length) })}>
-                <TileGrid maxColumns={2} aria-label={t("frameworksInCategory", { value: label })}>
-                  {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
-                </TileGrid>
-              </Region>
+            const title = t("categoryCount", { category: label, total: formatInlineCount(list.length) });
+            const grid = (
+              <TileGrid maxColumns={2} aria-label={t("frameworksInCategory", { value: label })}>
+                {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
+              </TileGrid>
+            );
+            // With frameworks already active, the catalogue is a place to come back to: names and counts until one is opened.
+            return foldCategories && !isSearching ? (
+              <Collapsible key={name} defaultIsOpen={false}
+                trigger={<Text as="span" type="label" weight="semibold">{title}</Text>}>
+                {grid}
+              </Collapsible>
+            ) : (
+              <Region key={name} level={3} title={title}>{grid}</Region>
             );
           })}
         </ContentStack>
