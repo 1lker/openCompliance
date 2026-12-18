@@ -735,27 +735,29 @@ pub async fn complete(
             };
         }
     }
-    // Its own task: the run is stored also when the browser drops this request.
-    let task = tokio::spawn(async move {
+    let outcome = Outcome {
+        key,
+        finished,
+        told: false,
+    };
+    let run = async move {
         let result = complete_run(&state, config, &headers, input).await;
-        // A waiting repeat hears the outcome. A stored run answers repeats a little longer; a
-        // failed one is forgotten at once, so a later repeat is refused as a used consent.
-        finished.send_replace(Some(result.is_ok()));
-        if let Some(key) = key {
-            if result.is_ok() {
-                tokio::spawn(async move {
-                    tokio::time::sleep(REPEAT_WAIT).await;
-                    forget_completion(&key);
-                });
-            } else {
-                forget_completion(&key);
-            }
-        }
+        outcome.tell(result.is_ok());
         result
-    });
-    let result = task
-        .await
-        .unwrap_or_else(|_| Err(AppError::internal(ErrorCode::GoogleCheckUnavailable)));
+    };
+    // A browser's completion runs in its own task, so the run is stored also when the browser
+    // drops this request for its repeat. The task keeps the route's admission, which
+    // `access::guard` reads. Any other caller is served in place, with everything its request
+    // carries.
+    let result = match open_compliance_core::route_guard::ADMISSION.try_with(|admission| *admission)
+    {
+        Ok(admission) if is_browser => {
+            tokio::spawn(open_compliance_core::route_guard::ADMISSION.scope(admission, run))
+                .await
+                .unwrap_or_else(|_| Err(AppError::internal(ErrorCode::GoogleCheckUnavailable)))
+        }
+        _ => run.await,
+    };
     match result {
         Ok(_) if is_browser => Ok(Redirect::to(SCREEN).into_response()),
         Ok(run) => Ok(Json(run).into_response()),
@@ -781,6 +783,44 @@ fn forget_completion(key: &(Vec<u8>, Vec<u8>)) {
         .lock()
         .unwrap_or_else(|held| held.into_inner())
         .remove(key);
+}
+
+/// Tells waiting repeats how a completion ended. One that ends without telling (it was dropped
+/// or it panicked) counts as not stored, so no entry outlives its completion.
+struct Outcome {
+    key: Option<(Vec<u8>, Vec<u8>)>,
+    finished: tokio::sync::watch::Sender<Option<bool>>,
+    told: bool,
+}
+
+impl Outcome {
+    /// A stored run answers repeats a little longer; a failed one is forgotten at once, so a
+    /// later repeat is refused as a used consent.
+    fn tell(mut self, stored: bool) {
+        self.told = true;
+        self.finished.send_replace(Some(stored));
+        match self.key.take() {
+            Some(key) if stored => {
+                tokio::spawn(async move {
+                    tokio::time::sleep(REPEAT_WAIT).await;
+                    forget_completion(&key);
+                });
+            }
+            Some(key) => forget_completion(&key),
+            None => {}
+        }
+    }
+}
+
+impl Drop for Outcome {
+    fn drop(&mut self) {
+        if !self.told {
+            self.finished.send_replace(Some(false));
+            if let Some(key) = &self.key {
+                forget_completion(key);
+            }
+        }
+    }
 }
 
 async fn complete_run(
