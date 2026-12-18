@@ -19651,6 +19651,8 @@ export interface components {
         };
         ConnectorSettingsSave: {
             changes: components["schemas"]["ConnectorSettingChange"][];
+            /** @description Require an existing connection. Never fall back to initial setup after a disconnect. */
+            replace?: boolean;
         };
         ConnectorSwitch: {
             on: boolean;
@@ -72361,7 +72363,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off) */
+            /** @description Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -72406,7 +72408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The server's environment sets this setting, the server has no encryption secret for a secret, or this server cannot change connectors */
+            /** @description The setting is managed by the environment, encryption or changes are unavailable, the connection changed, or the replacement could not be verified for this account */
             409: {
                 headers: {
                     [name: string]: unknown;
