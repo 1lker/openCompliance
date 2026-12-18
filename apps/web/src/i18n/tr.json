@@ -224,7 +224,8 @@
     "privacy": "Gizlilik sayfasını açmak için giriş yapın",
     "audits": "Denetimleri görmek için giriş yapın",
     "governance": "Yönetişim kayıtlarını yönetmek için oturum açın",
-    "cookie-banner": "Çerezleri yönetmek için giriş yapın"
+    "cookie-banner": "Çerezleri yönetmek için giriş yapın",
+    "task-sync": "Görev eşitlemeyi görmek için giriş yapın"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

@@ -107,6 +107,7 @@ export type WorkspaceView =
   | "notifications"
   | "tests"
   | "prowler-scans"
+  | "task-sync"
   | "connector-coverage"
   | "assets"
   | "cookie-banner"

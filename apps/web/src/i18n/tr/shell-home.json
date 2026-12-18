@@ -109,7 +109,8 @@
     "sophosCentral": "Sophos Central",
     "snowflake": "Snowflake",
     "tenableVm": "Tenable VM",
-    "qualysVmdr": "Qualys VMDR"
+    "qualysVmdr": "Qualys VMDR",
+    "taskSync": "Görev eşitleme"
   },
   "loading": {
     "pageNotFound": "Sayfa bulunamadı",
@@ -209,7 +210,8 @@
     "sophosCentral": "Sophos Central yükleniyor",
     "snowflake": "Snowflake yükleniyor",
     "tenableVm": "Tenable VM yükleniyor",
-    "qualysVmdr": "Qualys VMDR yükleniyor"
+    "qualysVmdr": "Qualys VMDR yükleniyor",
+    "loadingTaskSync": "Görev eşitleme yükleniyor"
   },
   "shell": {
     "failed": "Başarısız",

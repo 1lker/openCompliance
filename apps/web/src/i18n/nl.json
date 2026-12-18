@@ -222,7 +222,8 @@
     "privacy": "Log in om privacygegevens te bekijken",
     "audits": "Log in om audits te bekijken",
     "governance": "Log in om governancerecords te beheren",
-    "cookie-banner": "Log in om cookies te beheren"
+    "cookie-banner": "Log in om cookies te beheren",
+    "task-sync": "Log in om taaksynchronisatie te bekijken"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

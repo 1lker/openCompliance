@@ -6073,5 +6073,117 @@
       "vercelTests": "Testes do Vercel",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall ativado em todos os projetos"
     }
+  },
+  "taskSync": {
+    "title": "Sincronização de tarefas",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Comandos do Slack"
+    },
+    "connection": "Conexão",
+    "connect": "Conectar {{name}}",
+    "editConnection": "Editar conexão do {{name}}",
+    "editConnectionAction": "Editar conexão",
+    "saveConnection": "Salvar conexão",
+    "notConnected": "{{name}} não está conectado",
+    "what": {
+      "linear": "Tarefas e ações corretivas vinculadas mantêm o mesmo responsável e a mesma conclusão no Linear e aqui.",
+      "asana": "Tarefas e ações corretivas vinculadas mantêm o mesmo responsável e a mesma conclusão no Asana e aqui.",
+      "slack": "As pessoas veem o que está pendente e concluem suas tarefas com o comando /compliance."
+    },
+    "token": {
+      "linear": "Chave de API do Linear",
+      "asana": "Token de acesso do Asana"
+    },
+    "tokenHint": {
+      "linear": "Ela precisa ler e atualizar as issues vinculadas.",
+      "asana": "Ele precisa ler e atualizar as tarefas vinculadas."
+    },
+    "signingSecret": "Segredo de assinatura",
+    "secretHint": {
+      "linear": "O segredo de assinatura do webhook do Linear, com pelo menos 16 caracteres.",
+      "asana": "Salve um valor aleatório de pelo menos 32 caracteres, registre o webhook e depois salve o X-Hook-Secret que o Asana retornou.",
+      "slack": "O segredo de assinatura do app do Slack."
+    },
+    "savedLeaveEmptyToKeep": "Salvo. Deixe em branco para manter.",
+    "secretTooShort": "Digite pelo menos 16 caracteres.",
+    "enter": "{{name}} é obrigatório.",
+    "workflowStates": "Estados do fluxo de trabalho",
+    "workflowStatesHint": "Os IDs dos estados da equipe para trabalho aberto e concluído. Uma issue em outro estado não é sincronizada.",
+    "openState": "ID do estado aberto",
+    "doneState": "ID do estado concluído",
+    "statesMustDiffer": "Use um estado diferente para trabalho concluído.",
+    "slackTeam": "Workspace do Slack",
+    "teamId": "ID da equipe",
+    "teamIdHint": "O ID do workspace do Slack em que o comando está instalado, como T0123ABCD.",
+    "addPerson": "Adicionar pessoa",
+    "member": "Membro",
+    "chooseMember": "Escolha um membro.",
+    "userId": "ID de usuário do {{name}}",
+    "userIdHint": "O ID permanente desta pessoa no provedor, não o nome nem o e-mail.",
+    "userAlreadyMapped": "Este ID de usuário já está mapeado.",
+    "memberAlreadyMapped": "Já mapeado",
+    "linkRecord": "Vincular registro",
+    "record": "Tarefa ou ação corretiva",
+    "recordHint": "Dê a ambos o mesmo responsável e status antes de vinculá-los.",
+    "chooseRecord": "Escolha um registro",
+    "recordOption": {
+      "task": "Tarefa · {{title}}",
+      "action": "Ação corretiva · {{title}}"
+    },
+    "remoteId": "ID do registro do {{name}}",
+    "remoteIdHint": "O ID da issue ou tarefa no provedor: letras, dígitos e hifens.",
+    "remoteIdShape": "Use apenas letras, dígitos e hifens.",
+    "remoteAlreadyLinked": "Este registro já está vinculado.",
+    "nothingToLink": "Não há mais tarefas ou ações corretivas abertas para vincular.",
+    "setByTheServerFile": "O arquivo do servidor define a sincronização de tarefas",
+    "setByTheServerFileDetail": "Altere no arquivo indicado por OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE ou remova essa configuração para gerenciá-la aqui.",
+    "aValueIsMissingOrAlreadyUsed": "Um valor está faltando, é longo demais ou já está em uso.",
+    "theChangeWasNotSaved": "A alteração não foi salva. Tente novamente.",
+    "couldNotBeLoaded": "Não foi possível carregar a sincronização de tarefas",
+    "enterTheSecretsAgain": "O segredo de criptografia do servidor mudou. Edite a conexão e informe os segredos do {{name}} novamente.",
+    "webhookUrl": "URL do webhook",
+    "requestUrl": "URL de solicitação",
+    "secrets": "Credenciais",
+    "secretsSaved": "Salvas, criptografadas",
+    "actions": "Ações do {{name}}",
+    "disconnect": "Desconectar {{name}}",
+    "disconnectAction": "Desconectar",
+    "disconnectConsequence": "Os registros vinculados param de sincronizar e as entregas do {{name}} são recusadas. O mapeamento de pessoas e os vínculos são removidos. A Atividade mantém o histórico.",
+    "disconnectSlackConsequence": "O comando /compliance para de funcionar. O mapeamento de pessoas é removido. A Atividade mantém o histórico.",
+    "people": "Pessoas",
+    "peopleCount_one": "{{amount}} pessoa",
+    "peopleCount_other": "{{amount}} pessoas",
+    "noPeople": "Ninguém foi mapeado ainda",
+    "noPeopleHint": "A sincronização começa quando um usuário do {{name}} é mapeado para um membro.",
+    "noPeopleHintSlack": "Uma pessoa pode usar o comando quando seu usuário do Slack é mapeado para um membro.",
+    "removePerson": "Remover mapeamento",
+    "personAdded": "Pessoa adicionada",
+    "personRemoved": "Mapeamento removido",
+    "linkedRecords": "Registros vinculados",
+    "linkCount_one": "{{amount}} registro",
+    "linkCount_other": "{{amount}} registros",
+    "noLinks": "Nenhum registro vinculado ainda",
+    "noLinksHint": "Vincule uma tarefa ou ação corretiva a um registro do {{name}} para manter os dois alinhados.",
+    "removeLink": "Remover vínculo",
+    "recordLinked": "Registro vinculado",
+    "linkRemoved": "Vínculo removido",
+    "recordGone": "O registro não existe mais",
+    "kind": {
+      "task": "Tarefa",
+      "action": "Ação corretiva"
+    },
+    "connected": "{{name}} conectado",
+    "connectionSaved": "Conexão do {{name}} salva",
+    "disconnected": "{{name}} desconectado",
+    "rowKind": "Sincronização bidirecional",
+    "rowResources": "Linear, Asana e comandos do Slack",
+    "rowWritesOnly": "Grava apenas responsável e conclusão"
   }
 }

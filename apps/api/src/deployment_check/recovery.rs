@@ -236,6 +236,15 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                FROM ai_drafting_settings WHERE sealed_key IS NOT NULL
              UNION ALL
              SELECT 'connector_setting',
+                    convert_to('task-sync/v1', 'UTF8') || E'\\\\x00'::bytea || convert_to(workspace_id, 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to(provider, 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to(field, 'UTF8'),
+                    sealed
+               FROM task_sync_settings
+              CROSS JOIN LATERAL (VALUES ('token', sealed_token), ('secret', sealed_secret)) AS each(field, sealed)
+              WHERE sealed IS NOT NULL
+             UNION ALL
+             SELECT 'connector_setting',
                     convert_to(provider, 'UTF8') || E'\\\\x00'::bytea || convert_to(setting, 'UTF8'),
                     sealed_value
                FROM connector_settings

@@ -90,6 +90,7 @@ export const viewPaths = {
   notifications: "/settings/notifications",
   tests: "/tests",
   "prowler-scans": "/connectors/prowler-scans",
+  "task-sync": "/connectors/task-sync",
   "connector-coverage": "/connectors/coverage",
   assets: "/connectors/assets",
   "cookie-banner": "/privacy/cookies",

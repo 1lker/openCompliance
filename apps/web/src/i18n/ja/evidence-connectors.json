@@ -5962,5 +5962,117 @@
       "vercelTests": "Vercelのテスト",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "全プロジェクトでVercel Web Application Firewallが有効である"
     }
+  },
+  "taskSync": {
+    "title": "タスク同期",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slackコマンド"
+    },
+    "connection": "接続",
+    "connect": "{{name}}を接続",
+    "editConnection": "{{name}}の接続を編集",
+    "editConnectionAction": "接続を編集",
+    "saveConnection": "接続を保存",
+    "notConnected": "{{name}}は接続されていません",
+    "what": {
+      "linear": "リンクしたタスクと是正処置の担当者と完了状態を、Linearとここで同じに保ちます。",
+      "asana": "リンクしたタスクと是正処置の担当者と完了状態を、Asanaとここで同じに保ちます。",
+      "slack": "/complianceコマンドで、期限のある作業の確認とタスクの完了ができます。"
+    },
+    "token": {
+      "linear": "Linear APIキー",
+      "asana": "Asanaアクセストークン"
+    },
+    "tokenHint": {
+      "linear": "リンクしたIssueの読み取りと更新ができる必要があります。",
+      "asana": "リンクしたタスクの読み取りと更新ができる必要があります。"
+    },
+    "signingSecret": "署名シークレット",
+    "secretHint": {
+      "linear": "Linear Webhookの署名シークレット(16文字以上)。",
+      "asana": "32文字以上のランダムな値を保存してWebhookを登録し、その後Asanaが返したX-Hook-Secretを保存します。",
+      "slack": "Slackアプリの署名シークレット。"
+    },
+    "savedLeaveEmptyToKeep": "保存済み。変更しない場合は空のままにします。",
+    "secretTooShort": "16文字以上で入力してください。",
+    "enter": "{{name}}は必須です。",
+    "workflowStates": "ワークフローの状態",
+    "workflowStatesHint": "チームの未完了と完了の状態ID。それ以外の状態のIssueは同期されません。",
+    "openState": "未完了の状態ID",
+    "doneState": "完了の状態ID",
+    "statesMustDiffer": "完了には別の状態を指定してください。",
+    "slackTeam": "Slackワークスペース",
+    "teamId": "チームID",
+    "teamIdHint": "コマンドをインストールしたSlackワークスペースのID(例: T0123ABCD)。",
+    "addPerson": "ユーザーを追加",
+    "member": "メンバー",
+    "chooseMember": "メンバーを選択してください。",
+    "userId": "{{name}}ユーザーID",
+    "userIdHint": "名前やメールではなく、プロバイダー側の固定IDです。",
+    "userAlreadyMapped": "このユーザーIDは既に割り当て済みです。",
+    "memberAlreadyMapped": "割り当て済み",
+    "linkRecord": "レコードをリンク",
+    "record": "タスクまたは是正処置",
+    "recordHint": "リンクする前に、両方の担当者と状態を同じにしてください。",
+    "chooseRecord": "レコードを選択",
+    "recordOption": {
+      "task": "タスク · {{title}}",
+      "action": "是正処置 · {{title}}"
+    },
+    "remoteId": "{{name}}のレコードID",
+    "remoteIdHint": "プロバイダー側のIssueまたはタスクのID(英数字とハイフン)。",
+    "remoteIdShape": "英数字とハイフンのみ使用できます。",
+    "remoteAlreadyLinked": "このレコードは既にリンクされています。",
+    "nothingToLink": "リンクできる未完了のタスクや是正処置はありません。",
+    "setByTheServerFile": "タスク同期はサーバーのファイルで設定されています",
+    "setByTheServerFileDetail": "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILEが指すファイルで変更するか、その設定を外してここで管理します。",
+    "aValueIsMissingOrAlreadyUsed": "値が未入力、長すぎる、または既に使われています。",
+    "theChangeWasNotSaved": "変更を保存できませんでした。もう一度お試しください。",
+    "couldNotBeLoaded": "タスク同期を読み込めませんでした",
+    "enterTheSecretsAgain": "サーバーの暗号化シークレットが変更されました。接続を編集して{{name}}のシークレットを再入力してください。",
+    "webhookUrl": "Webhook URL",
+    "requestUrl": "リクエストURL",
+    "secrets": "認証情報",
+    "secretsSaved": "保存済み(暗号化)",
+    "actions": "{{name}}の操作",
+    "disconnect": "{{name}}の接続を解除",
+    "disconnectAction": "接続を解除",
+    "disconnectConsequence": "リンクしたレコードの同期が止まり、{{name}}からの配信は拒否されます。ユーザーの割り当てとリンクは削除されます。履歴はアクティビティに残ります。",
+    "disconnectSlackConsequence": "/complianceコマンドが使えなくなります。ユーザーの割り当ては削除されます。履歴はアクティビティに残ります。",
+    "people": "ユーザー",
+    "peopleCount_one": "{{amount}}人",
+    "peopleCount_other": "{{amount}}人",
+    "noPeople": "まだ誰も割り当てられていません",
+    "noPeopleHint": "{{name}}のユーザーをメンバーに割り当てると同期が始まります。",
+    "noPeopleHintSlack": "Slackユーザーをメンバーに割り当てると、その人がコマンドを使えます。",
+    "removePerson": "割り当てを削除",
+    "personAdded": "ユーザーを追加しました",
+    "personRemoved": "割り当てを削除しました",
+    "linkedRecords": "リンクしたレコード",
+    "linkCount_one": "{{amount}}件",
+    "linkCount_other": "{{amount}}件",
+    "noLinks": "リンクしたレコードはまだありません",
+    "noLinksHint": "タスクまたは是正処置を{{name}}のレコードにリンクして、両方を揃えます。",
+    "removeLink": "リンクを削除",
+    "recordLinked": "レコードをリンクしました",
+    "linkRemoved": "リンクを削除しました",
+    "recordGone": "レコードは存在しません",
+    "kind": {
+      "task": "タスク",
+      "action": "是正処置"
+    },
+    "connected": "{{name}}を接続しました",
+    "connectionSaved": "{{name}}の接続を保存しました",
+    "disconnected": "{{name}}の接続を解除しました",
+    "rowKind": "双方向同期",
+    "rowResources": "Linear、Asana、Slackコマンド",
+    "rowWritesOnly": "担当者と完了のみ書き込み"
   }
 }

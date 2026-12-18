@@ -1,11 +1,15 @@
 //! Deployment-owned links. A provider identity is never a grant.
+//!
+//! The configuration comes from the server's JSON file when
+//! `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE` names one, and otherwise from what an administrator
+//! saved in the app ([`settings`]), which the worker reads again every minute and after a save.
 use crate::{
     AppState,
     access::{self, Member},
     route_guard,
 };
 use axum::{
-    Extension, Router,
+    Extension,
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
@@ -13,15 +17,16 @@ use axum::{
 };
 use chrono::Utc;
 use ring::hmac;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 use std::{
     collections::{HashMap, HashSet},
-    sync::Arc,
+    sync::{Arc, PoisonError, RwLock},
     time::Duration,
 };
 
+pub(crate) mod settings;
 mod slack;
 mod tracker;
 #[cfg(test)]
@@ -54,7 +59,7 @@ struct Tracker {
     open: Option<String>,
     done: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Link {
     remote: String,
@@ -71,6 +76,13 @@ fn valid_users(users: &HashMap<String, String>) -> bool {
 }
 impl Config {
     fn valid(&self) -> bool {
+        self.holds(false)
+    }
+    /// `unmapped` also admits a provider nobody is mapped to yet: the app saves the connection
+    /// before its first person, and the integration starts once someone is mapped.
+    fn holds(&self, unmapped: bool) -> bool {
+        let valid_users =
+            |users: &HashMap<String, String>| (unmapped && users.is_empty()) || valid_users(users);
         crate::valid_id(&self.workspace)
             && self.workspace != access::DEMO_WORKSPACE
             && self.workspace != access::WORKSPACE
@@ -103,34 +115,80 @@ impl Config {
     }
 }
 
-pub(super) fn start(state: &AppState, router: &mut Router) -> Option<tokio::task::JoinHandle<()>> {
+/// The configuration deliveries and the worker use now, and whether the server's file set it.
+struct Live {
+    config: Option<Arc<Config>>,
+    file: bool,
+}
+static LIVE: RwLock<Live> = RwLock::new(Live {
+    config: None,
+    file: false,
+});
+
+fn live() -> Option<Arc<Config>> {
+    LIVE.read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .config
+        .clone()
+}
+/// True when the server's file is the only source and the app cannot change the set-up.
+fn from_file() -> bool {
+    LIVE.read().unwrap_or_else(PoisonError::into_inner).file
+}
+fn install(config: Option<Config>, file: bool) {
+    *LIVE.write().unwrap_or_else(PoisonError::into_inner) = Live {
+        config: config.map(Arc::new),
+        file,
+    };
+}
+
+/// Reads what an administrator saved in the app again. A failed read keeps the last one.
+async fn refresh(state: &AppState) {
+    // One read and install at a time, so an older read can never replace a newer one.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    if from_file() {
+        return;
+    }
+    let _turn = TURN.lock().await;
+    match settings::load(state).await {
+        Ok(config) => install(config, false),
+        Err(_) => tracing::warn!("Task sync configuration could not be read"),
+    }
+}
+
+pub(super) fn start(state: &AppState) -> Option<tokio::task::JoinHandle<()>> {
     if state.access.public_demo || state.access.read_only || state.access.approval_example {
         return None;
     }
-    let path = std::env::var_os("OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE")?;
-    let Some(config) = std::fs::read(path)
-        .ok()
-        .and_then(|v| serde_json::from_slice::<Config>(&v).ok())
-        .filter(Config::valid)
-    else {
-        tracing::warn!("Task sync disabled: invalid configuration");
-        return None;
-    };
-    let config = Arc::new(config);
-    *router = router.clone().layer(Extension(config.clone()));
+    let file = std::env::var_os("OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE");
+    if let Some(path) = &file {
+        let config = std::fs::read(path)
+            .ok()
+            .and_then(|v| serde_json::from_slice::<Config>(&v).ok())
+            .filter(Config::valid);
+        let usable = config.is_some();
+        install(config, true);
+        if !usable {
+            tracing::warn!("Task sync disabled: invalid configuration");
+            return None;
+        }
+    }
     let state = state.clone();
     Some(tokio::spawn(async move {
         loop {
-            tracker::publish(&state, &config).await;
-            if sqlx::query(
-                "DELETE FROM task_sync_receipts WHERE workspace_id=$1 AND received_at < now()-interval '2 days'",
-            )
-            .bind(&config.workspace)
-            .execute(&state.pool)
-            .await
-            .is_err()
-            {
-                tracing::warn!("Task sync receipt cleanup failed");
+            refresh(&state).await;
+            if let Some(config) = live() {
+                tracker::publish(&state, &config).await;
+                if sqlx::query(
+                    "DELETE FROM task_sync_receipts WHERE workspace_id=$1 AND received_at < now()-interval '2 days'",
+                )
+                .bind(&config.workspace)
+                .execute(&state.pool)
+                .await
+                .is_err()
+                {
+                    tracing::warn!("Task sync receipt cleanup failed");
+                }
             }
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
@@ -236,7 +294,7 @@ pub(crate) async fn receive(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some(Extension(c)) = config else {
+    let Some(c) = config.map(|Extension(c)| c).or_else(live) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let deny = StatusCode::UNAUTHORIZED.into_response();

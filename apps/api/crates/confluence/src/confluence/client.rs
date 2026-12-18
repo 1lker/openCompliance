@@ -140,8 +140,10 @@ fn anonymous(permission: &RawPermission) -> Option<bool> {
         .collect::<String>()
         .to_ascii_lowercase();
     match kind.as_str() {
-        "user" | "group" | "role" => Some(false),
-        ACCESS_CLASS => Some(
+        "user" | "group" => Some(false),
+        // A role is a named role, never a visitor class; an ID that names anonymous users is
+        // still read as anonymous, so a differently shaped answer cannot pass the space.
+        "role" | ACCESS_CLASS => Some(
             principal
                 .id
                 .as_deref()?

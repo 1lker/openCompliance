@@ -5962,5 +5962,117 @@
       "vercelTests": "Tests voor Vercel",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall is voor elk project ingeschakeld"
     }
+  },
+  "taskSync": {
+    "title": "Taaksynchronisatie",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack-opdrachten"
+    },
+    "connection": "Verbinding",
+    "connect": "{{name}} verbinden",
+    "editConnection": "{{name}}-verbinding bewerken",
+    "editConnectionAction": "Verbinding bewerken",
+    "saveConnection": "Verbinding opslaan",
+    "notConnected": "{{name}} is niet verbonden",
+    "what": {
+      "linear": "Gekoppelde taken en corrigerende acties houden in Linear en hier dezelfde eigenaar en afrondingsstatus.",
+      "asana": "Gekoppelde taken en corrigerende acties houden in Asana en hier dezelfde eigenaar en afrondingsstatus.",
+      "slack": "Mensen zien wat er openstaat en ronden hun taken af met de opdracht /compliance."
+    },
+    "token": {
+      "linear": "Linear-API-sleutel",
+      "asana": "Asana-toegangstoken"
+    },
+    "tokenHint": {
+      "linear": "Deze moet de gekoppelde issues kunnen lezen en bijwerken.",
+      "asana": "Dit moet de gekoppelde taken kunnen lezen en bijwerken."
+    },
+    "signingSecret": "Ondertekeningsgeheim",
+    "secretHint": {
+      "linear": "Het ondertekeningsgeheim van de Linear-webhook, minstens 16 tekens.",
+      "asana": "Sla een willekeurige waarde van minstens 32 tekens op, registreer de webhook en sla daarna het X-Hook-Secret op dat Asana teruggaf.",
+      "slack": "Het ondertekeningsgeheim van de Slack-app."
+    },
+    "savedLeaveEmptyToKeep": "Opgeslagen. Laat leeg om het te behouden.",
+    "secretTooShort": "Voer minstens 16 tekens in.",
+    "enter": "{{name}} is verplicht.",
+    "workflowStates": "Workflowstatussen",
+    "workflowStatesHint": "De ID's van de teamstatussen voor open en afgerond werk. Een issue in een andere status wordt niet gesynchroniseerd.",
+    "openState": "ID van open status",
+    "doneState": "ID van afgeronde status",
+    "statesMustDiffer": "Gebruik een andere status voor afgerond werk.",
+    "slackTeam": "Slack-workspace",
+    "teamId": "Team-ID",
+    "teamIdHint": "De ID van de Slack-workspace waarin de opdracht is geïnstalleerd, zoals T0123ABCD.",
+    "addPerson": "Persoon toevoegen",
+    "member": "Lid",
+    "chooseMember": "Kies een lid.",
+    "userId": "{{name}}-gebruikers-ID",
+    "userIdHint": "De permanente ID van deze persoon bij de provider, niet de naam of het e-mailadres.",
+    "userAlreadyMapped": "Deze gebruikers-ID is al gekoppeld.",
+    "memberAlreadyMapped": "Al gekoppeld",
+    "linkRecord": "Record koppelen",
+    "record": "Taak of corrigerende actie",
+    "recordHint": "Geef beide dezelfde eigenaar en status voordat u ze koppelt.",
+    "chooseRecord": "Kies een record",
+    "recordOption": {
+      "task": "Taak · {{title}}",
+      "action": "Corrigerende actie · {{title}}"
+    },
+    "remoteId": "{{name}}-record-ID",
+    "remoteIdHint": "De issue- of taak-ID van de provider: letters, cijfers en koppeltekens.",
+    "remoteIdShape": "Gebruik alleen letters, cijfers en koppeltekens.",
+    "remoteAlreadyLinked": "Dit record is al gekoppeld.",
+    "nothingToLink": "Er is geen open taak of corrigerende actie meer om te koppelen.",
+    "setByTheServerFile": "Het serverbestand bepaalt de taaksynchronisatie",
+    "setByTheServerFileDetail": "Wijzig dit in het bestand dat OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE aanwijst, of verwijder die instelling om het hier te beheren.",
+    "aValueIsMissingOrAlreadyUsed": "Een waarde ontbreekt, is te lang of is al in gebruik.",
+    "theChangeWasNotSaved": "De wijziging is niet opgeslagen. Probeer het opnieuw.",
+    "couldNotBeLoaded": "Taaksynchronisatie kon niet worden geladen",
+    "enterTheSecretsAgain": "Het versleutelingsgeheim van de server is gewijzigd. Bewerk de verbinding en voer de {{name}}-geheimen opnieuw in.",
+    "webhookUrl": "Webhook-URL",
+    "requestUrl": "Request-URL",
+    "secrets": "Inloggegevens",
+    "secretsSaved": "Opgeslagen, versleuteld",
+    "actions": "{{name}}-acties",
+    "disconnect": "{{name}} loskoppelen",
+    "disconnectAction": "Loskoppelen",
+    "disconnectConsequence": "Gekoppelde records worden niet meer gesynchroniseerd en {{name}}-leveringen worden geweigerd. De personenkoppeling en de koppelingen worden verwijderd. Activiteit bewaart de geschiedenis.",
+    "disconnectSlackConsequence": "De opdracht /compliance werkt niet meer. De personenkoppeling wordt verwijderd. Activiteit bewaart de geschiedenis.",
+    "people": "Personen",
+    "peopleCount_one": "{{amount}} persoon",
+    "peopleCount_other": "{{amount}} personen",
+    "noPeople": "Nog niemand gekoppeld",
+    "noPeopleHint": "Synchronisatie start zodra een {{name}}-gebruiker aan een lid is gekoppeld.",
+    "noPeopleHintSlack": "Iemand kan de opdracht gebruiken zodra de Slack-gebruiker aan een lid is gekoppeld.",
+    "removePerson": "Koppeling verwijderen",
+    "personAdded": "Persoon toegevoegd",
+    "personRemoved": "Koppeling verwijderd",
+    "linkedRecords": "Gekoppelde records",
+    "linkCount_one": "{{amount}} record",
+    "linkCount_other": "{{amount}} records",
+    "noLinks": "Nog geen records gekoppeld",
+    "noLinksHint": "Koppel een taak of corrigerende actie aan een {{name}}-record om beide gelijk te houden.",
+    "removeLink": "Koppeling verwijderen",
+    "recordLinked": "Record gekoppeld",
+    "linkRemoved": "Koppeling verwijderd",
+    "recordGone": "Record bestaat niet meer",
+    "kind": {
+      "task": "Taak",
+      "action": "Corrigerende actie"
+    },
+    "connected": "{{name}} verbonden",
+    "connectionSaved": "{{name}}-verbinding opgeslagen",
+    "disconnected": "{{name}} losgekoppeld",
+    "rowKind": "Tweerichtingssynchronisatie",
+    "rowResources": "Linear, Asana en Slack-opdrachten",
+    "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
   }
 }
