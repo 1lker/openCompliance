@@ -7,7 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId, useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -147,6 +148,8 @@ export default function DigitalOceanConnection({ access }: {
   const headingId = useId();
   const state = useDigitalOceanConnection(access);
   const { query, refresh } = state;
+  const current = query.data;
+  const credentials = useCredentialChange(access, "digitalocean", Boolean(current?.connection && !current.disconnected));
 
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
@@ -256,7 +259,7 @@ export default function DigitalOceanConnection({ access }: {
             onClick: () => state.openConnect("plan"),
           },
           { type: "divider" as const },
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           {
             label: t("providers.common.disconnect"),
@@ -326,6 +329,7 @@ export default function DigitalOceanConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="digitalocean" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={state.connectMode}>
         {(activeMode) => (
           <ConnectDialog

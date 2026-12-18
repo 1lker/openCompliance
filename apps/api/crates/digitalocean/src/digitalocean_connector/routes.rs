@@ -44,6 +44,20 @@ pub fn configured_for(ext: &Digitalocean, workspace: &str) -> Option<Arc<Config>
         .filter(|config| config.workspace() == workspace)
 }
 
+/// Check a candidate without changing the connection or recording a health observation.
+pub async fn replacement(config: &Config, target: &str, value: &str) -> Option<Vec<u8>> {
+    let token = client::AccessToken::parse(value)?;
+    let identity = config
+        .client()
+        .verify_account(&token, client::request_deadline())
+        .await
+        .ok()?;
+    if identity.target_id != target {
+        return None;
+    }
+    config.seal().seal(config.workspace(), target, &token)
+}
+
 /// Request body to connect or update the DigitalOcean connector parameters.
 /// Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
 /// `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
