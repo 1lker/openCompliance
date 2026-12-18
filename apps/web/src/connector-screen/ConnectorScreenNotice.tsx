@@ -153,5 +153,8 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     }
   }
 
+  const advisory = definition.advisory?.(connection);
+  if (advisory) return <Banner status="warning" role="status" title={advisory.title} description={advisory.description} />;
+
   return null;
 }
