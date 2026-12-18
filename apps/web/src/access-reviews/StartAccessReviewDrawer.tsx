@@ -25,7 +25,7 @@ import { DueText } from "../ui/status/DueText";
 import { DateText } from "../ui/DateText";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
-import { ContentStack, FilterBar, InlineRow, TightStack, Tile } from "../ui/layout";
+import { ContentStack, FilterBar, FilterFooter, InlineRow, TightStack, Tile } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
@@ -331,6 +331,9 @@ export default function StartAccessReviewDrawer({
             );
           })}
         </CheckboxList>
+      )}
+      {source === "connected" && !retryInventory && visible && inventory.data && (
+        <FilterFooter total={inventory.data.length} matching={visible.length} onClear={() => setSystemQuery("")} />
       )}
       {(source === "csv" || source === "pasted_list") && (
         <SegmentedControl label={t("importMethod")} size="sm" value={source} onChange={selectSource} isDisabled={busy}>
