@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { connections } from "./support/headerViews";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -228,19 +227,29 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page.getByRole("table", { name: "Google Cloud tests for Northwind production" })).toBeVisible();
 
   // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
-  const ocean = connections.digitalocean;
-  await page.route(ocean.path, (route) => route.fulfill({ json: ocean.connected }));
+  const ocean = "**/api/connectors/digitalocean";
+  await page.route(ocean, (route) => route.fulfill({ json: {
+    access: operator, configured: true, hasTokenFile: true, secretReference: null,
+    health: "verified", disconnected: false, running: false, latestRun: null, nextRunAt: null,
+    schedule: { enabled: true, intervalHours: 24 }, scopes: [],
+    connection: {
+      targetId: "team", targetName: "Northwind", plan: "standard", parameters: {},
+      connectedAt: "2026-12-05T09:00:00Z", connectedBy: { id: operator.memberId, displayName: "Priya Shah" },
+    },
+  } }));
   const key = "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE";
   const settings = {
     access: operator, turnedOff: false, canSaveSecrets: true, unreadable: [], loadedAt: null,
     fields: [{ key, label: "Read-only token", hint: "", secret: true, optional: false, source: "app" }],
   };
-  await page.route(ocean.path + "/settings", (route) => {
+  await page.route(ocean + "/settings", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: settings });
     expect(route.request().postDataJSON()).toEqual({ replace: true, changes: [{ key, value: "invalid" }] });
     return route.fulfill({ status: 409, json: { error: "secret_reference_unverified" } });
   });
+  const form = page.waitForResponse(ocean + "/settings");
   await page.goto("/digitalocean");
+  await form;
   await page.getByRole("button", { name: "DigitalOcean connection actions" }).click();
   await page.getByRole("menuitem", { name: "Change credentials" }).click();
   const drawer = page.getByRole("dialog", { name: "Change credentials" });

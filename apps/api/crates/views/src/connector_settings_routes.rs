@@ -281,12 +281,12 @@ async fn prepare_replacement(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SaveRequest,
     responses(
-        (status = 200, description = "Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off)", body = Settings),
+        (status = 200, description = "Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
         (status = 400, description = "A value is empty, too long or not one line, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector, a setting outside its form, or unavailable in public demo mode", body = ApiError),
-        (status = 409, description = "The server's environment sets this setting, the server has no encryption secret for a secret, or this server cannot change connectors", body = ApiError)
+        (status = 409, description = "The setting is managed by the environment, encryption or changes are unavailable, the connection changed, or the replacement could not be verified for this account", body = ApiError)
     )
 )]
 pub async fn save(
