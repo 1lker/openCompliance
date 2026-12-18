@@ -1006,6 +1006,11 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
         ],
         "Evaluated HR leaver removal across Heroku surfaces (1 still active).".to_owned(),
     );
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_fail = expected_fail.with_failing_resources(Some(vec![
+        FailingResource::new("enterprise-member/em-1", "em-1"),
+        FailingResource::new("team-member/tm-ana", "tm-ana"),
+    ]));
     assert_persisted_origin_main_parity(
         "heroku single-HR complete failing",
         &ws_fail,
