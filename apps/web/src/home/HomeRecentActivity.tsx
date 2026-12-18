@@ -26,7 +26,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DateText } from "../ui/DateText";
+import { RelativeTime } from "../ui/DateText";
 import { EmptyState, HomeCard, ListRow, MachineText, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { formatCount, formatDate, viewerDay } from "../ui/format";
 import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
@@ -269,15 +269,6 @@ function dayLabel(day: string, now: number): string {
   return formatDate(day);
 }
 
-function elapsed(value: string, now: number): string {
-  const relative = new Intl.RelativeTimeFormat(i18n.language);
-  const minutes = Math.floor((now - Date.parse(value)) / 60_000);
-  if (minutes < 1) return t("shell.justNow");
-  if (minutes < 60) return relative.format(-minutes, "minute");
-  if (minutes < 1440) return relative.format(-Math.floor(minutes / 60), "hour");
-  return relative.format(-Math.floor(minutes / 1440), "day");
-}
-
 /**
  * Five recent workspace activity sentences on Operator Home (DESIGN.md pattern 4), each starting
  * with the actor's display name, with `View all` linking to Activity. Reads the Activity list without
@@ -365,11 +356,7 @@ export default function HomeRecentActivity({
                   <ListRow
                     key={group.event.id}
                     title={<ActivitySentence group={group} access={access} roster={roster} />}
-                    meta={(
-                      <Text type="supporting" color="secondary" hasTabularNumbers>
-                        <DateText value={group.event.recordedAt} timeOnly /> · {elapsed(group.event.recordedAt, now)}
-                      </Text>
-                    )}
+                    date={<RelativeTime value={group.event.recordedAt} now={now} isCompact />}
                   />
                 ))}
               </Rows>

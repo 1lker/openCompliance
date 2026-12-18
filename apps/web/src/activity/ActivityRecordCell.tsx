@@ -19,7 +19,7 @@ import {
   exceptionDecisionRule,
   formatThrottleWindow,
   idTargets,
-  namedTargets,
+  namedTargetsOnce,
   numberedTargets,
   oidcPolicySummary,
   restoreDrillSummary,
@@ -248,7 +248,7 @@ function renderNamedTargetValue(target: NamedTarget, omitLinkHref?: string | nul
 function ActivityNamedTarget({ target, omitLinkHref }: { target: NamedTarget; omitLinkHref?: string | null }) {
   const { label, value, supporting = false, link } = target;
   const content = renderNamedTargetValue(target, omitLinkHref);
-  if (label === value && link) {
+  if ((label === value && link) || target.isKindSaid) {
     return (
       <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
         {content}
@@ -296,7 +296,7 @@ function LifecycleNamedTargets({
           tone="body"
           items={primaryTargets.map((target, index) => (
             <Fragment key={`pri-${index}`}>
-              {target.label === target.value && target.link
+              {(target.label === target.value && target.link) || target.isKindSaid
                 ? renderNamedTargetValue(target, omitLinkHref)
                 : <>{target.label}: {renderNamedTargetValue(target, omitLinkHref)}</>}
             </Fragment>
@@ -622,7 +622,7 @@ export function ActivityRecordDetails({
   }
 
   const phase = event.auditPhaseChange;
-  const named = namedTargets(event);
+  const named = namedTargetsOnce(event);
   const feedbackItemTitle = event.auditFeedbackItemTitle;
   const rawIds = idTargets(event);
   const ids = feedbackItemTitle !== null
@@ -733,7 +733,7 @@ export function ActivityRecordDetails({
       const valueNode = renderNamedTargetValue(target, omitLinkHref);
       primaryFacts.push({
         key: `named-${index}`,
-        content: target.label === target.value && target.link ? valueNode : <>{target.label}: {valueNode}</>,
+        content: (target.label === target.value && target.link) || target.isKindSaid ? valueNode : <>{target.label}: {valueNode}</>,
         supporting: target.supporting,
       });
     }
