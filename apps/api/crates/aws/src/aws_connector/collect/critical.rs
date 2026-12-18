@@ -18,7 +18,7 @@ use std::{collections::BTreeSet, future::Future};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, account_findings, all_pages, by, cached_s3_buckets,
+    Evaluation, Failure, Gap, RegionVerdict, account_findings, all_pages, by, cached_s3_buckets,
     rds::counted, regional, storage,
 };
 use crate::aws_connector::source::{
@@ -162,7 +162,7 @@ fn sg_suffix(groups: &[String]) -> String {
 }
 
 fn findings_verdict(
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,
     read: bool,
@@ -356,7 +356,11 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
                 }
                 None => {}
             }
-            failures.push(format!("The {label} is public: {}.", reasons.join("; ")));
+            failures.push(Failure::of(
+                format!("s3-bucket/{}", bucket.name),
+                label.clone(),
+                format!("The {label} is public: {}.", reasons.join("; ")),
+            ));
         }
     }
 
@@ -403,10 +407,10 @@ pub(crate) async fn autoscaling_launchconfig_no_public_ip<S: Source>(
                     let sgs = sg_suffix(&cfg.security_groups);
                     match cfg.associate_public_ip_address {
                         Some(false) => {}
-                        Some(true) => failures.push(format!(
+                        Some(true) => failures.push(Failure::of(format!("autoscaling-launch-configuration/{region}/{}", cfg.name), format!("Launch configuration {} ({region})", cfg.name), format!(
                             "Launch configuration {} assigns public IP addresses (AssociatePublicIpAddress=true{sgs}).",
                             cfg.name
-                        )),
+                        ))),
                         None => unproven.push(format!(
                             "Launch configuration {} omits AssociatePublicIpAddress, so the subnet default applies and public IP assignment cannot be ruled out{sgs}.",
                             cfg.name
@@ -474,10 +478,10 @@ pub(crate) async fn bedrock_agentcore_runtime_vpc<S: Source>(
                             };
                             match details.network_mode.as_deref() {
                                 Some("VPC") => {}
-                                Some("PUBLIC") => failures.push(format!(
+                                Some("PUBLIC") => failures.push(Failure::of(format!("agentcore-runtime/{region}/{}", details.id), format!("AgentCore runtime {} ({region})", details.name), format!(
                                     "AgentCore runtime {} ({}{version_part}) uses PUBLIC network mode instead of VPC.",
                                     details.name, details.id
-                                )),
+                                ))),
                                 Some(other) => gaps.push(Gap::unreadable_for(
                                     AGENT_RUNTIME_CALL,
                                     format!(
@@ -558,10 +562,10 @@ pub(crate) async fn bedrock_agentcore_gateway_authorizer<S: Source>(
                             };
                             match gw.authorizer_type.as_str() {
                                 "CUSTOM_JWT" | "AWS_IAM" => {}
-                                "NONE" => failures.push(format!(
+                                "NONE" => failures.push(Failure::of(format!("agentcore-gateway/{region}/{}", gw.id), format!("AgentCore gateway {} ({region})", gw.name), format!(
                                     "AgentCore gateway {} ({}, protocol {}{url_part}) has authorizerType NONE.",
                                     gw.name, gw.id, gw.protocol_type
-                                )),
+                                ))),
                                 "AUTHENTICATE_ONLY" => unproven.push(format!(
                                     "AgentCore gateway {} ({}, protocol {}{url_part}) uses authorizerType AUTHENTICATE_ONLY, which requires review because AWS does not document authorization enforcement for it.",
                                     gw.name, gw.id, gw.protocol_type
@@ -628,10 +632,10 @@ pub(crate) async fn bedrock_agentcore_browser_vpc<S: Source>(
                         Err(error) => gaps.push(Gap::call_for(AGENT_BROWSER_CALL, &subject, error)),
                         Ok(browser) => match browser.network_mode.as_deref() {
                             Some("VPC") => {}
-                            Some("PUBLIC") => failures.push(format!(
+                            Some("PUBLIC") => failures.push(Failure::of(format!("agentcore-browser/{region}/{}", browser.id), format!("AgentCore browser {} ({region})", browser.name), format!(
                                 "AgentCore custom browser {} ({}) uses PUBLIC network mode instead of VPC.",
                                 browser.name, browser.id
-                            )),
+                            ))),
                             Some(other) => gaps.push(Gap::unreadable_for(
                                 AGENT_BROWSER_CALL,
                                 format!(
@@ -703,10 +707,10 @@ pub(crate) async fn bedrock_agentcore_code_interpreter_private<S: Source>(
                         }
                         Ok(ci) => match ci.network_mode.as_deref() {
                             Some("VPC") => {}
-                            Some(mode @ ("PUBLIC" | "SANDBOX")) => failures.push(format!(
+                            Some(mode @ ("PUBLIC" | "SANDBOX")) => failures.push(Failure::of(format!("agentcore-code-interpreter/{region}/{}", ci.id), format!("AgentCore code interpreter {} ({region})", ci.name), format!(
                                 "AgentCore custom code interpreter {} ({}) uses {mode} network mode instead of VPC.",
                                 ci.name, ci.id
-                            )),
+                            ))),
                             Some(other) => gaps.push(Gap::unreadable_for(
                                 AGENT_CODE_INTERPRETER_CALL,
                                 format!(
@@ -799,15 +803,15 @@ pub(crate) async fn codebuild_no_plaintext_aws_credentials<S: Source>(
                                         continue;
                                     }
                                     match var.var_type.as_deref().map(str::trim) {
-                                        None => failures.push(format!(
+                                        None => failures.push(Failure::of(format!("codebuild-project/{region}/{}", project.name), format!("CodeBuild project {} ({region})", project.name), format!(
                                             "CodeBuild project {} defines {trimmed} with omitted environment variable type (defaults to PLAINTEXT).",
                                             project.name
-                                        )),
+                                        ))),
                                         Some(kind) if kind.eq_ignore_ascii_case("PLAINTEXT") => {
-                                            failures.push(format!(
+                                            failures.push(Failure::of(format!("codebuild-project/{region}/{}", project.name), format!("CodeBuild project {} ({region})", project.name), format!(
                                                 "CodeBuild project {} defines {trimmed} as a PLAINTEXT environment variable.",
                                                 project.name
-                                            ));
+                                            )));
                                         }
                                         Some(kind)
                                             if kind.eq_ignore_ascii_case("PARAMETER_STORE")
@@ -899,10 +903,10 @@ pub(crate) async fn dms_replication_instance_not_public<S: Source>(
                             } else {
                                 format!(" ({})", details.join(", "))
                             };
-                            failures.push(format!(
+                            failures.push(Failure::of(format!("dms-replication-instance/{region}/{}", inst.id), format!("DMS replication instance {} ({region})", inst.id), format!(
                                 "DMS replication instance {}{suffix} is publicly accessible.",
                                 inst.id
-                            ));
+                            )));
                         }
                         None => gaps.push(Gap::unreadable_for(
                             DMS_INSTANCES_CALL,
@@ -1024,10 +1028,10 @@ pub(crate) async fn emr_primary_node_no_public_ip<S: Source>(
                             .map(str::trim)
                             .filter(|ip| !ip.is_empty())
                         {
-                            failures.push(format!(
+                            failures.push(Failure::of(format!("emr-cluster/{region}/{}", cluster.id), format!("EMR {cluster_label} ({region})"), format!(
                                 "Primary node {} of EMR {cluster_label} has public IP address {ip}.",
                                 inst.id
-                            ));
+                            )));
                         }
                     }
                 }
@@ -1073,10 +1077,10 @@ pub(crate) async fn emr_block_public_access<S: Source>(
                 } else {
                     match cfg.block_public_security_group_rules {
                         Some(true) => {}
-                        Some(false) => failures.push(
+                        Some(false) => failures.push(Failure::from(
                             "EMR block public access is off (BlockPublicSecurityGroupRules=false)."
                                 .to_owned(),
-                        ),
+                        )),
                         None => gaps.push(Gap::unreadable_for(
                             EMR_BPA_CALL,
                             format!("{EMR_BPA_CALL} omitted BlockPublicSecurityGroupRules."),
@@ -1085,15 +1089,15 @@ pub(crate) async fn emr_block_public_access<S: Source>(
                     for range in &cfg.permitted_ranges {
                         match (range.min_range, range.max_range) {
                             (Some(22), None | Some(22)) => {}
-                            (Some(min), Some(max)) if min == max => failures.push(format!(
+                            (Some(min), Some(max)) if min == max => failures.push(Failure::from(format!(
                                 "EMR block public access permits public security group rule port {min} (only port 22 is allowed)."
-                            )),
-                            (Some(min), Some(max)) => failures.push(format!(
+                            ))),
+                            (Some(min), Some(max)) => failures.push(Failure::from(format!(
                                 "EMR block public access permits public security group rule ports {min}-{max} (only port 22 is allowed)."
-                            )),
-                            (Some(min), None) => failures.push(format!(
+                            ))),
+                            (Some(min), None) => failures.push(Failure::from(format!(
                                 "EMR block public access permits public security group rule port {min} (only port 22 is allowed)."
-                            )),
+                            ))),
                             (None, _) => gaps.push(Gap::unreadable_for(
                                 EMR_BPA_CALL,
                                 format!(
@@ -1141,9 +1145,9 @@ pub(crate) fn opensearch_in_vpc(domains: &storage::RegionalDomains) -> Evaluatio
                                     ),
                                 ));
                             } else if !details.has_vpc_options {
-                                failures.push(format!(
+                                failures.push(Failure::of(format!("opensearch-domain/{region}/{}", listed.name), format!("OpenSearch {name} ({region})"), format!(
                                     "The {name} is not inside a VPC (no VPCOptions; public endpoint)."
-                                ));
+                                )));
                             } else if details.vpc_id.is_none() {
                                 gaps.push(Gap::unreadable_for(
                                     storage::DOMAIN_CALL,
@@ -1206,10 +1210,10 @@ pub(crate) async fn msk_not_public<S: Source>(
                             let sgs = sg_suffix(&cluster.security_groups);
                             match cluster.public_access_type.as_deref() {
                                 Some("DISABLED") => {}
-                                Some("SERVICE_PROVIDED_EIPS") => failures.push(format!(
+                                Some("SERVICE_PROVIDED_EIPS") => failures.push(Failure::of(format!("msk-cluster/{region}/{}", cluster.name), format!("MSK cluster {} ({region})", cluster.name), format!(
                                     "MSK provisioned cluster {} has public access enabled (PublicAccess.Type=SERVICE_PROVIDED_EIPS{sgs}).",
                                     cluster.name
-                                )),
+                                ))),
                                 Some(other) => gaps.push(Gap::unreadable_for(
                                     MSK_CLUSTERS_CALL,
                                     format!(
@@ -1297,10 +1301,10 @@ pub(crate) async fn sagemaker_notebook_no_direct_internet<S: Source>(
                         }
                         Ok(details) => match details.direct_internet_access.as_deref() {
                             Some("Disabled") => {}
-                            Some("Enabled") => failures.push(format!(
+                            Some("Enabled") => failures.push(Failure::of(format!("sagemaker-notebook/{region}/{}", details.name), format!("SageMaker notebook instance {} ({region})", details.name), format!(
                                 "SageMaker notebook instance {} has DirectInternetAccess Enabled.",
                                 details.name
-                            )),
+                            ))),
                             Some(other) => gaps.push(Gap::unreadable_for(
                                 SAGEMAKER_DESCRIBE_CALL,
                                 format!(

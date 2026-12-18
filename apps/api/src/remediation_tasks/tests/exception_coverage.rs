@@ -50,6 +50,36 @@ impl Fixture {
         id
     }
 
+    /// A run of `tenant` whose failures name the accounts that do not enforce 2-Step Verification
+    /// when `named`, as a connector that names its failing resources records them.
+    async fn named_run(
+        &self,
+        tenant: &str,
+        finished: DateTime<Utc>,
+        enforced: &[bool],
+        named: bool,
+    ) -> String {
+        let failing = enforced
+            .iter()
+            .enumerate()
+            .filter(|(_, enforced)| !**enforced)
+            .map(|(n, _)| {
+                crate::connector_contract::FailingResource::new(
+                    format!("google-user/{}", n + 1),
+                    format!("user {}", n + 1),
+                )
+            })
+            .collect();
+        let result = google_result(tenant, finished, enforced, None)
+            .with_failing_resources(named.then_some(failing));
+        let mut tx = self.pool.begin().await.unwrap();
+        let id = contract::record(&mut tx, &self.workspace, &result)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
     async fn covered(&self) -> Vec<String> {
         sqlx::query_scalar(COVERAGE_ROWS)
             .bind(&self.workspace)
@@ -108,7 +138,57 @@ async fn runs_outside_an_approved_exception_in_force_are_not_covered() {
         f.google_run("C03approved", now - Duration::minutes(30), &[false], None)
             .await,
     );
-    assert_eq!(f.covered().await, Vec::<String>::new(), "{uncovered:?}");
+    // An exception that accepts one named account covers a later run only while that run fails
+    // on accepted accounts alone and names every one of them.
+    let chosen = f
+        .named_run(
+            "C04chosen",
+            now - Duration::hours(10),
+            &[false, false],
+            true,
+        )
+        .await;
+    let scoped = f
+        .exception(&chosen, &operator, &approver, Some("approved"), 2)
+        .await;
+    sqlx::query(
+        "UPDATE check_exception_proposals SET accepted_resources = ARRAY['google-user/1']
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(scoped.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Fails on an account the exception did not accept.
+    uncovered.push(
+        f.named_run(
+            "C04chosen",
+            now - Duration::minutes(50),
+            &[false, false],
+            true,
+        )
+        .await,
+    );
+    // Names no account, so nothing shows that only the accepted one failed.
+    uncovered.push(
+        f.named_run(
+            "C04chosen",
+            now - Duration::minutes(40),
+            &[false, true],
+            false,
+        )
+        .await,
+    );
+    let accepted = f
+        .named_run(
+            "C04chosen",
+            now - Duration::minutes(20),
+            &[false, true],
+            true,
+        )
+        .await;
+    assert_eq!(f.covered().await, vec![accepted], "{uncovered:?}");
 }
 
 #[tokio::test]

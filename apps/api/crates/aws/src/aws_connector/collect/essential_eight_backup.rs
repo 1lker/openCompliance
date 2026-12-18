@@ -2655,6 +2655,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         settings: None,
         blocking_settings: Vec::new(),
         judged: None,
+        failing_resources: None,
     };
     if min_retention_days.is_none() && outcome == Outcome::InsufficientEvidence {
         eval = eval.setting_not_set(true, [S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key]);

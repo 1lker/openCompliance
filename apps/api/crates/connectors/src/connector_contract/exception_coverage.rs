@@ -12,7 +12,7 @@ use sqlx::PgConnection;
 use crate::checks;
 
 /// Takes the coverage lock of the subject of `check_id` (provider, rule and target) until the
-/// transaction ends; a GitHub capture has no subject and takes none. Recording a run and
+/// transaction ends; a GitHub change approval capture has no subject and takes none. Recording a run and
 /// approving an exception take it before reading what the other writes, so whichever commits
 /// first, the second sees it.
 pub async fn lock_subject(
@@ -47,7 +47,7 @@ pub(crate) async fn record_run(
         "DELETE FROM check_exception_coverage coverage
          USING connector_check_records this_record, checks this_run, connector_check_records later_record,
                checks later
-         WHERE (this_record.workspace_id, this_record.check_id) = ($1, $2) AND this_record.provider <> 'github'
+         WHERE (this_record.workspace_id, this_record.check_id) = ($1, $2) AND this_record.rule_id <> 'github.change-approval'
            AND (this_run.workspace_id, this_run.id) = (this_record.workspace_id, this_record.check_id)
            AND (later_record.workspace_id, later_record.provider, later_record.rule_id, later_record.target_id)
              = (this_record.workspace_id, this_record.provider, this_record.rule_id, this_record.target_id)
@@ -87,7 +87,7 @@ pub async fn record_after_approval(
                excepted_record.target_id)
          JOIN checks later ON (later.workspace_id, later.id) = (later_record.workspace_id, later_record.check_id)
          WHERE (excepted_record.workspace_id, excepted_record.check_id) = ($1, $2)
-           AND excepted_record.provider <> 'github'
+           AND excepted_record.rule_id <> 'github.change-approval'
            AND later.checked_at > excepted.checked_at AND later.status = 'failed'
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_coverage coverage

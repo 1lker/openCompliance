@@ -6,6 +6,7 @@
 //! Region once, for every test that needs it, so the tests of one run judge the same answers.
 //! https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBClusters.html
 
+use super::Failure;
 use std::collections::HashMap;
 
 use tokio::time::Instant;
@@ -166,12 +167,30 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
 /// whether any read answered.
 #[derive(Default)]
 struct Findings {
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     gaps: Vec<Gap>,
     read: bool,
+    region: String,
 }
 
 impl Findings {
+    fn in_region(region: &str) -> Self {
+        Self {
+            region: region.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// A failure of the resource called `name` (its kind, identifier and engine).
+    fn fail(&mut self, name: &str, text: String) {
+        let region = &self.region;
+        self.failures.push(Failure::of(
+            format!("rds/{region}/{name}"),
+            format!("{name}, {region}"),
+            text,
+        ));
+    }
+
     /// The items of a listing read to its last page; a listing that failed is a gap that
     /// names the call.
     fn listed<T: Clone>(&mut self, call: &str, listing: &Read<Vec<T>>) -> Vec<T> {
@@ -189,17 +208,15 @@ impl Findings {
 
     /// The Region's verdict: a failure stands next to any gap, and a gap is never a pass.
     fn verdict(self, passes: String) -> RegionVerdict {
-        let failure = (!self.failures.is_empty()).then(|| self.failures.join(" "));
-        if !self.gaps.is_empty() {
-            RegionVerdict::Gaps {
-                failure,
+        if self.gaps.is_empty() && self.failures.is_empty() {
+            RegionVerdict::Pass(passes)
+        } else {
+            RegionVerdict::Findings {
+                failures: self.failures,
+                unproven: Vec::new(),
                 read: self.read,
                 gaps: self.gaps,
             }
-        } else if let Some(failure) = failure {
-            RegionVerdict::Fail(failure)
-        } else {
-            RegionVerdict::Pass(passes)
         }
     }
 }
@@ -247,10 +264,8 @@ fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, Result<&
             Err(why) => unknown.push(format!("{name}, {why}")),
         }
     }
-    if !plain.is_empty() {
-        findings
-            .failures
-            .push(format!("Not encrypted at rest: {}.", plain.join("; ")));
+    for name in plain {
+        findings.fail(&name, format!("Not encrypted at rest: {name}."));
     }
     if !unknown.is_empty() {
         findings.gaps.push(Gap::unreadable(format!(
@@ -386,11 +401,8 @@ fn exposure(
             },
         }
     }
-    if !public.is_empty() {
-        findings.failures.push(format!(
-            "Restorable by every AWS account: {}.",
-            public.join("; ")
-        ));
+    for name in public {
+        findings.fail(&name, format!("Restorable by every AWS account: {name}."));
     }
     for (error, ids) in failed {
         findings.gaps.push(Gap {
@@ -411,7 +423,7 @@ fn exposure(
 pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
-        let mut findings = Findings::default();
+        let mut findings = Findings::in_region(&region.region);
         let instances = findings.listed(INSTANCES_CALL, &region.instances);
         let describe =
             |instance: &DbInstance| named("DB instance", &instance.id, instance.engine.as_deref());
@@ -425,10 +437,8 @@ pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
             .filter(|instance| instance.publicly_accessible.is_none())
             .map(describe)
             .collect();
-        if !public.is_empty() {
-            findings
-                .failures
-                .push(format!("Publicly accessible: {}.", public.join("; ")));
+        for name in public {
+            findings.fail(&name, format!("Publicly accessible: {name}."));
         }
         if !unknown.is_empty() {
             findings.gaps.push(Gap::unreadable(format!(
@@ -457,7 +467,7 @@ pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
 pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
-        let mut findings = Findings::default();
+        let mut findings = Findings::in_region(&region.region);
         let instances = findings.listed(INSTANCES_CALL, &region.instances);
         let clusters = findings.listed(CLUSTERS_CALL, &region.clusters);
         let mut by_instance = Vec::new();
@@ -497,7 +507,7 @@ pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
 pub(crate) fn snapshots_not_public(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
-        let mut findings = Findings::default();
+        let mut findings = Findings::in_region(&region.region);
         let snapshots = findings.listed(SNAPSHOTS_CALL, &region.manual_snapshots);
         let cluster_snapshots =
             findings.listed(CLUSTER_SNAPSHOTS_CALL, &region.manual_cluster_snapshots);
@@ -527,7 +537,7 @@ pub(crate) fn snapshots_not_public(reads: &Reads) -> Evaluation {
 pub(crate) fn snapshots_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
-        let mut findings = Findings::default();
+        let mut findings = Findings::in_region(&region.region);
         let snapshots = findings.listed(SNAPSHOTS_CALL, &region.snapshots);
         let cluster_snapshots = findings.listed(CLUSTER_SNAPSHOTS_CALL, &region.cluster_snapshots);
         for (call, kind, listed) in [
@@ -572,7 +582,7 @@ pub(crate) fn snapshots_encrypted(reads: &Reads) -> Evaluation {
 pub(crate) fn clusters_encrypted(reads: &Reads, engine: &'static str, product: &str) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
-        let mut findings = Findings::default();
+        let mut findings = Findings::in_region(&region.region);
         let listed = findings.listed(CLUSTERS_CALL, &region.engine_clusters(engine));
         let clusters = of_engine(&mut findings, CLUSTERS_CALL, engine, listed);
         at_rest(
@@ -611,7 +621,7 @@ pub(crate) fn cluster_snapshots_not_public(
 ) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
-        let mut findings = Findings::default();
+        let mut findings = Findings::in_region(&region.region);
         let listed = findings.listed(CLUSTER_SNAPSHOTS_CALL, &region.manual_cluster_snapshots);
         let snapshots = of_engine(&mut findings, CLUSTER_SNAPSHOTS_CALL, engine, listed);
         exposure(region, SnapshotKind::Cluster, &snapshots, &mut findings);

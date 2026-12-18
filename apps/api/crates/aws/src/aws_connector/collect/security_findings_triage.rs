@@ -10,6 +10,7 @@
 //! against `finished_at` so recorded receipts replay offline identically via
 //! [`crate::aws_connector::essential_eight_settings::security_findings_triage_outcome`].
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -724,7 +725,7 @@ pub(crate) fn evaluate_security_findings_triage(
         verdicts.push((
             region_read.region.clone(),
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: region_read.read_any,
                 gaps,

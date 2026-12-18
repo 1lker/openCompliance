@@ -1992,7 +1992,17 @@
     "countWithdrawn_one": "{{value}} withdrawn",
     "countWithdrawn_other": "{{value}} withdrawn",
     "countUndecidable_one": "{{value}} can no longer be decided",
-    "countUndecidable_other": "{{value}} can no longer be decided"
+    "countUndecidable_other": "{{value}} can no longer be decided",
+    "covers": "Covers",
+    "coversChosen": "Only the resources I choose",
+    "coversChosenHint": "Any other resource that fails still fails the test. A chosen resource stays accepted for every finding on it.",
+    "coversWhole": "The whole test",
+    "coversWholeHint": "Also accepts resources that fail later.",
+    "acceptedResources": "Resources to accept",
+    "chooseResources": "Choose at least one resource, or accept the whole test.",
+    "accepts": "Accepts",
+    "stillFailing": "Still failing",
+    "partlyAccepted": "Partly accepted by an exception"
   },
   "status": {
     "ended": "Ended",

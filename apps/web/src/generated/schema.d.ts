@@ -18354,6 +18354,12 @@ export interface components {
         };
         CheckException: {
             /**
+             * @description The resources this exception accepts, named as the run it was proposed on named them;
+             *     absent when it accepts the whole rule and target. Any other resource that fails still
+             *     fails the check.
+             */
+            acceptedResources?: components["schemas"]["FailingResource"][] | null;
+            /**
              * @description The check the exception was recorded on: this check, or for a connector check another
              *     run of the same rule and target.
              */
@@ -24725,6 +24731,11 @@ export interface components {
             evidenceRevisionDigest: string;
             exception: components["schemas"]["CheckException"] | null;
             /**
+             * @description The resources this run failed on, which a proposal may accept one by one; empty when the
+             *     run names none and an exception can only accept its whole rule and target.
+             */
+            failingResources: components["schemas"]["FailingResource"][];
+            /**
              * Format: date-time
              * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
              *     on the read, not on write responses, so a replayed write returns the same body.
@@ -24736,6 +24747,7 @@ export interface components {
              *     with it.
              */
             maximumMonths?: number | null;
+            partlyAccepted: components["schemas"]["PartlyAccepted"] | null;
             /**
              * @description The exception, proposed on another run of the check's rule and target, that a proposal or
              *     renewal on this check waits for while an approver can still decide it. Set on the read, not
@@ -24863,6 +24875,16 @@ export interface components {
             extensionReason?: string | null;
             memberId: string;
             workspaceId: string;
+        };
+        /**
+         * @description One resource a failed run failed on (a bucket, a function, a user), named so an exception can
+         *     accept that resource alone.
+         */
+        FailingResource: {
+            /** @description Stable identifier at the source (an ARN, a bucket name, a user ID); at most 256 characters. */
+            id: string;
+            /** @description What people call it; at most 256 characters. */
+            name: string;
         };
         FalsePositiveDecision: {
             /** Format: date-time */
@@ -33435,6 +33457,17 @@ export interface components {
         };
         /** @enum {string} */
         ParticipantAcknowledgementState: "pending" | "overdue" | "acknowledged";
+        /** @description An approved exception that accepts some, not all, of the resources a failed run failed on. */
+        PartlyAccepted: {
+            /** @description The resources of this run the exception accepts; any other failing resource still fails. */
+            accepted: components["schemas"]["FailingResource"][];
+            /** @description The check the exception was decided on. */
+            checkId: string;
+            /** @description Exception ID. */
+            exceptionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         /** @description One account of a pasted list. */
         PastedAccount: {
             account: string;
@@ -35586,6 +35619,11 @@ export interface components {
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
+            /**
+             * @description IDs of the resources the exception accepts, each one this check failed on; omit to
+             *     accept the whole rule and target.
+             */
+            acceptedResources?: string[] | null;
             compensatingControl?: components["schemas"]["CompensatingControlInput"] | null;
             evidenceRevisionDigest: string;
             /** Format: date-time */

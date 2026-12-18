@@ -5,6 +5,7 @@
 //! with its exact ISM control ID; unset organisation-specific parameters return
 //! `insufficient_evidence` rather than inventing defaults.
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -147,7 +148,7 @@ pub(crate) fn settle_region(
         RegionVerdict::Pass(passes)
     } else {
         RegionVerdict::Findings {
-            failures,
+            failures: failures.into_iter().map(Failure::from).collect(),
             unproven,
             read,
             gaps,
@@ -765,14 +766,14 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             }
             if info.is_empty() {
                 RegionVerdict::Findings {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     read: true,
                     gaps,
                 }
             } else {
                 RegionVerdict::Detailed {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     read: true,
                     gaps,
@@ -1525,7 +1526,7 @@ pub(crate) fn ssm_os_version_and_eol(
                 )
             } else {
                 RegionVerdict::Detailed {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     gaps,
                     read: read_any,
@@ -1534,14 +1535,14 @@ pub(crate) fn ssm_os_version_and_eol(
             }
         } else if info.is_empty() {
             RegionVerdict::Findings {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
@@ -1748,7 +1749,7 @@ pub(crate) fn ssm_os_release_currency(
                 )
             } else {
                 RegionVerdict::Detailed {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     gaps,
                     read: read_any,
@@ -1757,14 +1758,14 @@ pub(crate) fn ssm_os_release_currency(
             }
         } else if info.is_empty() {
             RegionVerdict::Findings {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
