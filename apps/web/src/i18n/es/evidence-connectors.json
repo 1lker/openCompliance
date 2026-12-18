@@ -1827,7 +1827,8 @@
       "unset": "El punto de control sigue sin definirse.",
       "coverageHint": "El estado de recopilación indica la cobertura de la fuente. Los resultados de las comprobaciones se evalúan por separado.",
       "useCheckpoint": "Usar punto de control como inicio"
-    }
+    },
+    "whichTestsCount": "Qué pruebas cuentan"
   },
   "providers": {
     "aws": {

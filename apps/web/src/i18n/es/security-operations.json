@@ -492,7 +492,9 @@
       "range": "intervalo de enteros con mínimo <= máximo",
       "label": "etiqueta no vacía sin caracteres de control"
     },
-    "versionLabel": "Versión"
+    "versionLabel": "Versión",
+    "notNeeded": "No las necesitan tus marcos",
+    "notCounted": "No cuenta"
   },
   "scope": {
     "noChecks": "Sin comprobaciones fijadas",

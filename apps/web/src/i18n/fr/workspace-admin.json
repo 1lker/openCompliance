@@ -2697,5 +2697,19 @@
     "pink": "Rose",
     "orange": "Orange",
     "amber": "Ambre"
+  },
+  "testSelection": {
+    "title": "Tests pris en compte",
+    "workspace": "Tous les connecteurs",
+    "needed": "Seulement ce que mes référentiels exigent",
+    "every": "Tous les tests",
+    "followWorkspace": "Comme tous les connecteurs ({{choice}})",
+    "saved": "Tests pris en compte enregistrés",
+    "failed": "Impossible d’enregistrer la modification. Réessayez.",
+    "loading": "Chargement des tests pris en compte",
+    "unavailable": "Indisponible",
+    "part": "Tests pris en compte",
+    "loadError": "Impossible de charger les tests pris en compte",
+    "refreshError": "Impossible d’actualiser les tests pris en compte"
   }
 }

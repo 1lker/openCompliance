@@ -1827,7 +1827,8 @@
       "unset": "Il punto di ripresa resta da impostare.",
       "coverageHint": "Lo stato della raccolta descrive la copertura dell’origine. Gli esiti delle verifiche vengono valutati separatamente.",
       "useCheckpoint": "Inizia dal punto di ripresa"
-    }
+    },
+    "whichTestsCount": "Quali test contano"
   },
   "providers": {
     "aws": {

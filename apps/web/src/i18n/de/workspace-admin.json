@@ -2632,5 +2632,19 @@
     "pink": "Pink",
     "orange": "Orange",
     "amber": "Bernstein"
+  },
+  "testSelection": {
+    "title": "Welche Tests zählen",
+    "workspace": "Alle Connectors",
+    "needed": "Nur was meine Frameworks brauchen",
+    "every": "Alle Tests",
+    "followWorkspace": "Wie alle Connectors ({{choice}})",
+    "saved": "Gespeichert, welche Tests zählen",
+    "failed": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
+    "loading": "Lädt, welche Tests zählen",
+    "unavailable": "Nicht verfügbar",
+    "part": "Welche Tests zählen",
+    "loadError": "Konnte nicht laden, welche Tests zählen",
+    "refreshError": "Konnte nicht aktualisieren, welche Tests zählen"
   }
 }

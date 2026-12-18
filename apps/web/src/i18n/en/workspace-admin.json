@@ -2817,5 +2817,19 @@
     "pink": "Pink",
     "orange": "Orange",
     "amber": "Amber"
+  },
+  "testSelection": {
+    "title": "Which tests count",
+    "workspace": "All connectors",
+    "needed": "Only what my frameworks need",
+    "every": "Every test",
+    "followWorkspace": "Same as all connectors ({{choice}})",
+    "saved": "Saved which tests count",
+    "failed": "Could not save the change. Try again.",
+    "loading": "Loading which tests count",
+    "unavailable": "Unavailable",
+    "part": "Which tests count",
+    "loadError": "Could not load which tests count",
+    "refreshError": "Could not refresh which tests count"
   }
 }

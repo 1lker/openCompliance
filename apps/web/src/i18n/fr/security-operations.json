@@ -492,7 +492,9 @@
       "range": "plage de nombres entiers avec minimum <= maximum",
       "label": "libellé non vide sans caractères de contrôle"
     },
-    "versionLabel": "Version"
+    "versionLabel": "Version",
+    "notNeeded": "Non exigés par vos référentiels",
+    "notCounted": "Non pris en compte"
   },
   "scope": {
     "noChecks": "Aucune vérification épinglée",

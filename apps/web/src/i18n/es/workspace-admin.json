@@ -2697,5 +2697,19 @@
     "pink": "Rosa",
     "orange": "Naranja",
     "amber": "Ámbar"
+  },
+  "testSelection": {
+    "title": "Qué pruebas cuentan",
+    "workspace": "Todos los conectores",
+    "needed": "Solo lo que necesitan mis marcos",
+    "every": "Todas las pruebas",
+    "followWorkspace": "Igual que todos los conectores ({{choice}})",
+    "saved": "Se guardó qué pruebas cuentan",
+    "failed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+    "loading": "Cargando qué pruebas cuentan",
+    "unavailable": "No disponible",
+    "part": "Qué pruebas cuentan",
+    "loadError": "No se pudo cargar qué pruebas cuentan",
+    "refreshError": "No se pudo actualizar qué pruebas cuentan"
   }
 }

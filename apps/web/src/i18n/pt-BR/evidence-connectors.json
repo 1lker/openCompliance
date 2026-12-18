@@ -1827,7 +1827,8 @@
       "unset": "O ponto de controle continua indefinido.",
       "coverageHint": "O status da coleta descreve a cobertura da fonte. Os resultados das verificações são avaliados separadamente.",
       "useCheckpoint": "Usar ponto de controle como início"
-    }
+    },
+    "whichTestsCount": "Quais testes contam"
   },
   "providers": {
     "aws": {

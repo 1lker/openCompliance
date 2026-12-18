@@ -72,6 +72,7 @@ import {
   ScopeResult,
   TEST_STATUS_OPTIONS,
   testEntryDisabled,
+  testEntryNotNeeded,
   testEntryResult,
   testEntryWaitsForSource,
   undecidedReason,
@@ -135,11 +136,23 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
  * groups that need action start open. */
 const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence"];
 
-function resultSection(entry: TestCatalogEntry, reviewer: boolean): TestStatusFilter {
+/** The last group: connected tests the workspace does not count, because no active framework needs them. */
+const NOT_NEEDED = "not_needed";
+type CatalogSection = TestStatusFilter | typeof NOT_NEEDED;
+const SECTIONS: readonly CatalogSection[] = [...TEST_STATUS_VALUES, NOT_NEEDED];
+
+/** The rows a group lists: a result group its first page (its own filter shows the rest), the last group every row. */
+function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCatalogEntry[] }): TestCatalogEntry[] {
+  return section === NOT_NEEDED ? rows : rows.slice(0, CATALOG_PAGE_SIZE);
+}
+
+function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSection {
+  if (testEntryNotNeeded(entry, reviewer)) return NOT_NEEDED;
   return testEntryResult(entry, reviewer) ?? "disabled";
 }
 
-function sectionLabel(section: TestStatusFilter): ReactNode {
+function sectionLabel(section: CatalogSection): ReactNode {
+  if (section === NOT_NEEDED) return <Text color="secondary">{translate("tests.notNeeded")}</Text>;
   return section === "disabled" ? <LifecycleText kind="test" state="disabled" /> : <CheckResultBadge result={section} />;
 }
 
@@ -376,12 +389,13 @@ function CatalogList({
   // that need action open; when there is none, the first group opens, so the list never starts with every group folded.
   const sections = useMemo(() => {
     if (filters.status.length > 0 || filters.page > 1 || filtered.length === 0) return null;
-    const groups = TEST_STATUS_VALUES
+    const groups = SECTIONS
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
-    const needsAction = groups.some(({ section }) => OPEN_SECTIONS.includes(section));
+    const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
+    const needsAction = groups.some(({ section }) => opensForAction(section));
     return groups.map((group, index) => {
-      const startsOpen = needsAction ? OPEN_SECTIONS.includes(group.section) : index === 0;
+      const startsOpen = needsAction ? opensForAction(group.section) : index === 0;
       // A fold choice holds while whether the group starts open stays the same, so a filter that leaves a group the
       // only one opens it again.
       return { ...group, startsOpen, foldKey: `${group.section}:${startsOpen}` };
@@ -397,7 +411,7 @@ function CatalogList({
   );
   // A peek opened on a row of a folded group (a link, Back) opens that group, so the row it shows is in view.
   const peekFoldKey = sections && peekRuleId
-    ? sections.find(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE).some((entry) => entry.ruleId === peekRuleId))?.foldKey
+    ? sections.find((group) => sectionRows(group).some((entry) => entry.ruleId === peekRuleId))?.foldKey
     : undefined;
   const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ foldKey }) => foldKey === peekFoldKey);
   // Once for each test the peek opens on, so folding the group while the peek stays open holds.
@@ -412,7 +426,7 @@ function CatalogList({
   }, [peekFoldKey, peekGroupFolded, peekRuleId, setGroupOpen]);
   // The rows the peek steps through: the page shown, or the shown rows of the open groups in order.
   const shownRows = useMemo(
-    () => (sections ? openGroups.flatMap(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE)) : pageRows),
+    () => (sections ? openGroups.flatMap(sectionRows) : pageRows),
     [openGroups, pageRows, sections],
   );
 
@@ -643,13 +657,15 @@ function CatalogList({
             >
               <RegisterTable
                 kind="records"
-                aria-label={section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
-                data={rows.slice(0, CATALOG_PAGE_SIZE)}
+                aria-label={section === NOT_NEEDED
+                  ? t("tests.notNeeded")
+                  : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
+                data={sectionRows({ section, rows })}
                 idKey="ruleId"
                 columns={columns}
                 isOneColumnList
               />
-              {rows.length > CATALOG_PAGE_SIZE ? (
+              {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
                 <Actions isFlush>
                   <ActionLink
                     href={catalogHref({ ...filters, status: [section], page: 1 })}
