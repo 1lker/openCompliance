@@ -83,7 +83,6 @@
   background: var(--color-background-surface);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
-  box-shadow: var(--shadow-low);
   overflow-wrap: anywhere;
   cursor: auto;
 }
@@ -92,7 +91,7 @@
 .org-card .oc-person-text { font-weight: var(--font-weight-semibold); }
 .org-card[data-match=true] {
   outline: 2px solid var(--color-accent);
-  box-shadow: 0 0 0 var(--spacing-1) var(--color-accent-muted);
+  outline-offset: 2px;
 }
 
 .org-role { color: var(--color-text-secondary); font-size: var(--oc-text-meta-size); }
@@ -139,9 +138,9 @@
 }
 
 .org-branch[data-level="1"]:nth-child(3n+1) {
-  --org-tint: color-mix(in srgb, var(--oc-blue-4), var(--oc-red-3));
-  --org-stroke: color-mix(in srgb, var(--oc-blue-8), var(--oc-red-7));
-  --org-ink: color-mix(in srgb, var(--oc-blue-11), var(--oc-red-11));
+  --org-tint: var(--oc-gray-3);
+  --org-stroke: var(--oc-gray-7);
+  --org-ink: var(--oc-gray-11);
 }
 
 .org-branch[data-level="1"]:nth-child(3n) {

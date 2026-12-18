@@ -44,8 +44,11 @@ function useCanvas(visible: boolean) {
     if (!visible || !canvas.current) return;
     let width = 0;
     const observer = new ResizeObserver(([entry]) => {
-      if (!entry || entry.contentRect.width === width) return;
-      width = entry.contentRect.width;
+      // The border box keeps its width when a zoom adds or removes a scrollbar, so only a
+      // real resize fits the tree again and the reader's own zoom stays.
+      const next = entry?.borderBoxSize[0]?.inlineSize;
+      if (next === undefined || next === width) return;
+      width = next;
       // Keep names readable on entry. Only explicit Fit may shrink a large tree further.
       fit(0.75);
     });
@@ -66,11 +69,11 @@ export function ReportingTree<T extends Entry>({
     if (!selected) return;
     setClosed(new Set());
     setZoom(value => Math.max(value, 1));
+    // Bring a new match into view once its branch is open. Folding or zooming afterwards
+    // leaves the view where the reader put it.
+    const frame = requestAnimationFrame(() => active.current?.scrollIntoView({ block: "nearest", inline: "center" }));
+    return () => cancelAnimationFrame(frame);
   }, [selected, search, setZoom]);
-  useEffect(() => {
-    if (!active.current) return;
-    active.current.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [closed, selected, zoom]);
 
   function toggle(id: string) {
     const next = new Set(closed);
@@ -126,7 +129,7 @@ export function ReportingTree<T extends Entry>({
             <IconButton variant="ghost" icon={expand ? <ChevronsUpDown /> : <ChevronsDownUp />} label={toggleLabel} tooltip={toggleLabel}
               onClick={() => setClosed(new Set(expand ? [] : reports.keys()))} />
             <IconButton variant="ghost" icon={<Minus />} label={t("orgChart.zoomOut")} tooltip={t("orgChart.zoomOut")}
-              onClick={() => setZoom(zoom * 0.8)} isDisabled={zoom <= 0.1} />
+              onClick={() => setZoom(Math.max(zoom * 0.8, 0.1))} isDisabled={zoom <= 0.1} />
             <output>{t("orgChart.zoom", { value: formatCount(Math.round(zoom * 100)) })}</output>
             <IconButton variant="ghost" icon={<Plus />} label={t("orgChart.zoomIn")} tooltip={t("orgChart.zoomIn")}
               onClick={() => setZoom(Math.min(zoom * 1.25, 3))} isDisabled={zoom >= 3} />
@@ -150,7 +153,7 @@ export function ReportingTree<T extends Entry>({
         </div>
       ) : <p>{t("orgChart.start")}</p>}
       {unassigned.length > 0 && (
-        <section className="org-unassigned">
+        <section className="org-unassigned" aria-label={t("orgChart.unassigned")}>
           <strong>{t("orgChart.unassigned")} ({formatCount(unassigned.length)})</strong>
           {unassigned.map(person => branch(person, -1))}
         </section>
