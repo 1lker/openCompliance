@@ -8,7 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMemo, useState } from "react";
 import { CONNECTOR_CATEGORY_LABELS, providerDisplay } from "../connectors/providerDisplay";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, FilterBar, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, FilterFooter, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -144,6 +144,8 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
             </EmptyState>
           )}
         />
+        <FilterFooter total={connectors.length} matching={filteredConnectors.length}
+          onClear={filteredConnectors.length ? () => setQuery("") : undefined} />
       </ContentStack>
     </Region>
   );

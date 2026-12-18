@@ -13,6 +13,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import {
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -286,7 +287,12 @@ export function ProwlerExpectedScopeRegion({
           <FilterBar
             label={t("prowler.scope.filter")}
             count={countText}
-            endContent={hasLocalFilter ? (
+            extraFilters={stateFilter !== "all" ? [{
+              key: "state", facet: t("prowler.scope.state"),
+              value: stateFilter === "assessed" ? t("prowler.scope.assessed") : t("prowler.scope.notAssessed"),
+              clear: () => setStateFilter("all"),
+            }] : undefined}
+            endContent={hasLocalFilter && visibleRows.length === assessments.length ? (
               <Button
                 label={t("prowler.clearFilters")}
                 variant="ghost"
@@ -345,6 +351,8 @@ export function ProwlerExpectedScopeRegion({
               idKey={(row) => `${row.itemKind}:${row.itemKey}`}
             />
           )}
+          <FilterFooter total={assessments.length} matching={visibleRows.length}
+            onClear={visibleRows.length ? () => { setStateFilter("all"); setKindFilter(null); } : undefined} />
         </ContentStack>
       )}
     </Region>

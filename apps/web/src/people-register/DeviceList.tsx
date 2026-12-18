@@ -22,6 +22,7 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineFacts,
   PageFailure,
@@ -199,6 +200,7 @@ export default function DeviceList({
         />
       )}
       <FilterBar
+        committedSearch={route.q}
         label={t("deviceList.filterDevices")}
         count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       >
@@ -269,6 +271,10 @@ export default function DeviceList({
         />
       )}
 
+      {hasFilters && data && !query.isPlaceholderData && (
+        <FilterFooter total={data.summary.total} matching={data.total}
+          onClear={devices.length ? () => onNavigate({ q: "", standing: "all", ...FIRST_PAGE }) : undefined} />
+      )}
       <OverlayPresence value={route.peek}>
         {() => (
           <DevicePeek
