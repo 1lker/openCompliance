@@ -1509,7 +1509,7 @@ pub const CATALOG_VOLUMES_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-ec2-ebs-volumes-encrypted@1",
         checks: "The encryption of every EBS volume that is in use in each selected Region.",
-        passes_when: "Every in-use volume is encrypted, or no volume is in use.",
+        passes_when: "Every in-use volume is encrypted. Not applicable when no volume is in use in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "An in-use volume is not encrypted; the result names the volume and its instance.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or did not say whether an in-use volume is encrypted. The result names the call and every Region that could not be read.",
     }],
@@ -1551,7 +1551,7 @@ pub const CATALOG_RDS_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-rds-not-public@1",
         checks: "The PubliclyAccessible setting of every DB instance RDS DescribeDBInstances lists in each selected Region, DocumentDB and Neptune instances included, as Security Hub CSPM RDS.2 does.",
-        passes_when: "No DB instance is publicly accessible, or there is none, in every selected Region.",
+        passes_when: "No DB instance is publicly accessible in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DB instance is publicly accessible; the result names it and its engine.",
         insufficient_when: RDS_READ_FAILURE,
     }],
@@ -1564,7 +1564,7 @@ pub const CATALOG_RDS_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-rds-encrypted@1",
         checks: "The encryption at rest of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included (Security Hub CSPM RDS.3 and RDS.27). StorageEncryptionType is read first, because a resource encrypted with an AWS owned key reports StorageEncrypted false; without it, StorageEncrypted decides. A DB instance of an Aurora, DocumentDB or Neptune cluster is judged by its DB cluster, which AWS makes the owner of that encryption.",
-        passes_when: "Every DB instance and DB cluster is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every DB instance and DB cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DB instance or DB cluster is not encrypted at rest; the result names it and its engine.",
         insufficient_when: RDS_READ_FAILURE,
     }],
@@ -1577,7 +1577,7 @@ pub const CATALOG_RDS_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-rds-snapshots-not-public@1",
         checks: "The restore attribute of every manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.1). Automated snapshots cannot be shared and are not read.",
-        passes_when: "No manual snapshot has the value all in its restore attribute, in every selected Region.",
+        passes_when: "No manual snapshot has the value all in its restore attribute, in every selected Region. Not applicable when there is no manual snapshot in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A manual snapshot has the value all in its restore attribute; the result names it.",
         insufficient_when: "A listing or a snapshot's attribute read was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or an answer had no restore attribute. The result names the call, the snapshots and every Region that could not be read.",
     }],
@@ -1590,7 +1590,7 @@ pub const CATALOG_RDS_SNAPSHOTS_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-rds-snapshots-encrypted@1",
         checks: "The encryption at rest of every automated and manual DB snapshot and DB cluster snapshot of the account in each selected Region, of any engine (Security Hub CSPM RDS.4). StorageEncryptionType is read first; without it, Encrypted or StorageEncrypted decides.",
-        passes_when: "Every snapshot is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every snapshot is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A snapshot is not encrypted at rest; the result names it and its engine.",
         insufficient_when: RDS_READ_FAILURE,
     }],
@@ -1609,7 +1609,7 @@ pub const CATALOG_DOCUMENTDB_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-documentdb-cluster-encrypted-at-rest@1",
         checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter docdb in each selected Region; a cluster of another engine is dropped (Security Hub CSPM DocumentDB.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
-        passes_when: "Every DocumentDB cluster is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every DocumentDB cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DocumentDB cluster is not encrypted at rest; the result names it.",
         insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
     }],
@@ -1622,7 +1622,7 @@ pub const CATALOG_DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-documentdb-manual-snapshot-not-public@1",
         checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is docdb, in each selected Region (Security Hub CSPM DocumentDB.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
-        passes_when: "No manual DocumentDB cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        passes_when: "No manual DocumentDB cluster snapshot has the value all in its restore attribute, in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A manual DocumentDB cluster snapshot has the value all in its restore attribute; the result names it.",
         insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
     }],
@@ -1635,7 +1635,7 @@ pub const CATALOG_NEPTUNE_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-neptune-encrypted-at-rest@1",
         checks: "The encryption at rest of every cluster RDS DescribeDBClusters lists with the engine filter neptune in each selected Region; a cluster of another engine is dropped (Security Hub CSPM Neptune.1). StorageEncryptionType is read first; without it, StorageEncrypted decides.",
-        passes_when: "Every Neptune cluster is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every Neptune cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A Neptune cluster is not encrypted at rest; the result names it.",
         insufficient_when: ENGINE_CLUSTER_READ_FAILURE,
     }],
@@ -1648,7 +1648,7 @@ pub const CATALOG_NEPTUNE_SNAPSHOTS_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-neptune-snapshots-not-public@1",
         checks: "The restore attribute of every manual DB cluster snapshot of the account whose engine is neptune, in each selected Region (Security Hub CSPM Neptune.3). RDS DescribeDBClusterSnapshots lists the snapshots of every engine and the others are dropped. Automated snapshots cannot be shared and are not read.",
-        passes_when: "No manual Neptune cluster snapshot has the value all in its restore attribute, in every selected Region.",
+        passes_when: "No manual Neptune cluster snapshot has the value all in its restore attribute, in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A manual Neptune cluster snapshot has the value all in its restore attribute; the result names it.",
         insufficient_when: ENGINE_SNAPSHOT_READ_FAILURE,
     }],
@@ -1700,7 +1700,7 @@ pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
             "The access policy of every SQS queue in each selected Region (Security Hub CSPM SQS.3).",
             unjudged
         ),
-        passes_when: "No queue policy has such a statement, or a queue has no policy.",
+        passes_when: "No queue policy has such a statement, or a queue has no policy. Not applicable when there is no queue in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
         insufficient_when: POLICY_INSUFFICIENT,
     }],
@@ -1716,7 +1716,7 @@ pub const CATALOG_TOPIC_POLICY: CatalogRule = catalog(
             "The access policy of every SNS topic in each selected Region (Security Hub CSPM SNS.4).",
             unjudged
         ),
-        passes_when: "No topic policy has such a statement. The default topic policy, which limits everyone to the topic owner's account with aws:SourceOwner, passes.",
+        passes_when: "No topic policy has such a statement. The default topic policy, which limits everyone to the topic owner's account with aws:SourceOwner, passes. Not applicable when there is no topic in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A topic policy allows everyone without such a condition; the result names the topic and the statement.",
         insufficient_when: POLICY_INSUFFICIENT,
     }],
@@ -1733,7 +1733,7 @@ pub const CATALOG_KEY_POLICY: CatalogRule = catalog(
             open,
             "kms:CallerAccount with a fixed account also limits a statement to that account's identities, as KMS documents."
         ),
-        passes_when: "No customer managed key policy has such a statement.",
+        passes_when: "No customer managed key policy has such a statement. Not applicable when there is no customer managed key in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A key policy allows everyone without such a condition; the result names the key ID and the statement.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; DescribeKey did not say who manages a key; a key policy could not be read or parsed, for example because the key's state does not allow it; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the key and every Region that could not be read.",
     }],
@@ -1750,7 +1750,7 @@ pub const CATALOG_FUNCTION_POLICY: CatalogRule = catalog(
             open,
             "lambda:FunctionUrlAuthType and lambda:InvokedViaFunctionUrl say how a caller reaches the function, never who it is, so they never limit a statement. A statement that lets Amazon S3 (s3.amazonaws.com) invoke the function fails unless aws:SourceAccount names the bucket owner with a fixed value; when its aws:SourceAccount condition uses a negated, IfExists or set operator, or has an empty value list, the test cannot judge it and the result is insufficient evidence."
         ),
-        passes_when: "No function policy has such a statement, or a function has no policy.",
+        passes_when: "No function policy has such a statement, or a function has no policy. Not applicable when there is no function in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A function policy allows everyone without such a condition, or lets Amazon S3 invoke the function without aws:SourceAccount or with a wildcard or policy variable as its value; the result names the function and the statement.",
         insufficient_when: POLICY_INSUFFICIENT_OPEN_WILDCARDS,
     }],
@@ -1763,7 +1763,7 @@ pub const CATALOG_FUNCTION_URL_AUTH: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-lambda-function-url-auth@1",
         checks: "The auth type of every URL of every Lambda function, an alias's URL included, in each selected Region.",
-        passes_when: "Every function URL has the auth type AWS_IAM, or no function has a URL.",
+        passes_when: "Every function URL has the auth type AWS_IAM. Not applicable when no function has a URL in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A function URL has the auth type NONE, so anyone with the URL may call it; the result names the function and the alias.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or a URL has an auth type Lambda did not document when the test was written. The result names the call, the function and every Region that could not be read.",
     }],
@@ -1779,7 +1779,7 @@ pub const CATALOG_REPOSITORY_POLICY: CatalogRule = catalog(
             "The repository policy of every private ECR repository in each selected Region.",
             unjudged
         ),
-        passes_when: "No repository policy has such a statement, or a repository has no policy.",
+        passes_when: "No repository policy has such a statement, or a repository has no policy. Not applicable when there is no repository in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A repository policy allows everyone without such a condition, so anyone may pull or push images as the statement allows; the result names the repository and the statement.",
         insufficient_when: POLICY_INSUFFICIENT,
     }],
@@ -1808,7 +1808,7 @@ pub const CATALOG_EFS_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-efs-encrypted@1",
         checks: "The Encrypted flag of every file system EFS DescribeFileSystems lists in each selected Region (Security Hub CSPM EFS.1 and EFS.8).",
-        passes_when: "Every file system is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every file system is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A file system is not encrypted at rest; the result names it.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
@@ -1821,7 +1821,7 @@ pub const CATALOG_ELASTICACHE_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-elasticache-replication-group-encrypted-at-rest@1",
         checks: "The encryption at rest of every Valkey and Redis OSS replication group ElastiCache DescribeReplicationGroups lists in each selected Region (Security Hub CSPM ElastiCache.4). StorageEncryptionType is read first, because ElastiCache names it the effective state and encryption at rest can be on while AtRestEncryptionEnabled is false; without it, only AtRestEncryptionEnabled true settles the group.",
-        passes_when: "Every replication group is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every replication group is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A replication group's StorageEncryptionType is none; the result names it and its engine.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
@@ -1834,7 +1834,7 @@ pub const CATALOG_OPENSEARCH_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-opensearch-encrypted-at-rest@1",
         checks: "EncryptionAtRestOptions.Enabled of every OpenSearch and Elasticsearch domain OpenSearch ListDomainNames lists in each selected Region, read with DescribeDomain once for each (Security Hub CSPM Opensearch.1 and ES.1).",
-        passes_when: "Every domain is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every domain is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A domain reports encryption at rest off; the result names it and its engine.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
@@ -1847,7 +1847,7 @@ pub const CATALOG_REDSHIFT_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-redshift-encrypted-at-rest@1",
         checks: "The Encrypted flag of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.10). Redshift Serverless namespaces are not read.",
-        passes_when: "Every cluster is encrypted at rest, or there is none, in every selected Region.",
+        passes_when: "Every cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A cluster is not encrypted at rest; the result names it.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
@@ -1860,7 +1860,7 @@ pub const CATALOG_DAX_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-dax-encryption@1",
         checks: "SSEDescription.Status and ClusterEndpointEncryptionType of every cluster DAX DescribeClusters lists in each selected Region (Security Hub CSPM DynamoDB.3 and DynamoDB.7).",
-        passes_when: "Every cluster has SSEDescription status ENABLED and endpoint encryption TLS, or there is none, in every selected Region.",
+        passes_when: "Every cluster has SSEDescription status ENABLED and endpoint encryption TLS in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A cluster's SSEDescription status is ENABLING, DISABLING or DISABLED, or its endpoint encryption is NONE; the result names the cluster and the setting.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
@@ -1873,7 +1873,7 @@ pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-backup-recovery-points-encrypted@1",
         checks: "IsEncrypted of every recovery point Backup ListRecoveryPointsByBackupVault lists in every vault Backup ListBackupVaults lists, in each selected Region (Security Hub CSPM Backup.1).",
-        passes_when: "Every recovery point is encrypted, or there is none, in every selected Region.",
+        passes_when: "Every recovery point is encrypted in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault. The SDK reads a missing IsEncrypted as false, so a recovery point without it fails too.",
         insufficient_when: "A call that lists the vaults of a Region or the recovery points of one vault was denied, for example because the role lacks a permission or a service control policy blocks it, or AWS limited requests, did not answer, or answered with a vault or recovery point without its name or ARN. The result names the call, the vault and every Region that could not be read.",
     }],
@@ -1888,7 +1888,7 @@ pub const CATALOG_REDSHIFT_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-redshift-not-public@1",
         checks: "The PubliclyAccessible setting of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.1).",
-        passes_when: "No cluster is publicly accessible, or there is none, in every selected Region.",
+        passes_when: "No cluster is publicly accessible in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A cluster is publicly accessible; the result names it.",
         insufficient_when: REDSHIFT_READ_FAILURE,
     }],
@@ -1901,7 +1901,7 @@ pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-redshift-port-not-open-to-internet@1",
         checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
-        passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, or there is no cluster, in every selected Region.",
+        passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, in every selected Region. Not applicable when there is no cluster in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
         insufficient_when: REDSHIFT_READ_FAILURE,
     }],
@@ -1914,7 +1914,7 @@ pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-redshiftserverless-not-public@1",
         checks: "The publiclyAccessible setting of every workgroup Redshift Serverless ListWorkgroups lists in each selected Region (Security Hub CSPM RedshiftServerless.3).",
-        passes_when: "No workgroup is publicly accessible, or there is none, in every selected Region.",
+        passes_when: "No workgroup is publicly accessible in any selected Region. Not applicable when there is no workgroup in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A workgroup is publicly accessible; the result names it.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift Serverless did not report a workgroup's setting. The result names the call, the workgroup and every Region that could not be read.",
     }],
@@ -1941,7 +1941,7 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-access-controls@2",
             checks: "Every AWS Backup vault's access policy and Vault Lock state in each selected Region, cross-checked against IAM GetAccountAuthorizationDetails to verify that no principal outside the approved backup admin principals setting can read, restore, modify, or delete backups (ISM-1705, ISM-1706, ISM-1707, ISM-1812, ISM-1813, ISM-1814).",
-            passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault. Not applicable when no AWS Backup vault exists in any selected Region (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault. Not applicable when no AWS Backup vault exists in any selected Region (earlier releases recorded this as insufficient evidence).",
             fails_when: "A vault access policy allows everyone without narrowing conditions, or any IAM principal outside the approved backup admin principals list holds effective read, restore, modify, or delete access to a vault without an explicit vault-policy Deny (or Compliance Vault Lock for modify/delete).",
             insufficient_when: "Approved backup admin principals is not set on this test's Settings page (while no public vault exposure is found), a vault or IAM policy document cannot be parsed, or an AWS Backup or IAM call could not be read.",
         },
@@ -1984,7 +1984,7 @@ pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-ssm-windows-feature-inventory@1",
         checks: "AWS:WindowsRole and AWS:Application SSM inventory entries from ListInventoryEntries on every online Windows managed instance from DescribeInstanceInformation, cross-checked against running Windows EC2 instances from DescribeInstances (ISM-1621, ISM-1654, ISM-1655).",
-        passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed (or no Windows instances exist).",
+        passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed. Not applicable when no selected Region runs a Windows server (earlier releases recorded this as a pass).",
         fails_when: "Any SSM-managed Windows server reports PowerShell 2.0 (PowerShell-V2), Internet Explorer 11, or .NET Framework 3.5 (NET-Framework-Core) installed.",
         insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, or an SSM or EC2 call could not be read.",
     }],
@@ -1998,7 +1998,7 @@ pub const CATALOG_SSM_APP_CONTROL_COMPLIANCE: CatalogRule = catalog(
         RuleVersion {
             version: "aws-ssm-app-control-compliance@2",
             checks: "SSM ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation, and EC2 DescribeInstances in each selected Region for the application control compliance type or State Manager association configured on this test's Settings page (ISM-1490, ISM-1656).",
-            passes_when: "An application control compliance type or association is set on this test's Settings page, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT.",
+            passes_when: "An application control compliance type or association is set on this test's Settings page, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
             fails_when: "Any managed server reports NON_COMPLIANT or lacks a compliance item for the configured application control compliance type, or the configured association is missing or failed.",
             insufficient_when: "Neither app_control_compliance_type nor app_control_association is set on this test's Settings page, app_control_compliance_type is set to Association without app_control_association, a running EC2 instance is not enrolled or not Online in SSM, a compliance item has an unknown status, or an SSM or EC2 call could not be read.",
         },
@@ -2020,7 +2020,7 @@ pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
         RuleVersion {
             version: "aws-ssm-os-version-and-eol@2",
             checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the shipped versioned OS lifecycle catalog and any per-workspace support_date_overrides set on this test's Settings page (ISM-1501). Each server's observation records whether the versioned lifecycle catalog entry or a workspace override decided its status.",
-            passes_when: "Every running EC2 instance is online in SSM and every managed server's operating system has a published end-of-support date (from the shipped lifecycle catalog or a workspace override) on or after the run's UTC date.",
+            passes_when: "Every running EC2 instance is online in SSM and every managed server's operating system has a published end-of-support date (from the shipped lifecycle catalog or a workspace override) on or after the run's UTC date. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
             fails_when: "Any managed server runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
             insufficient_when: "A running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion, a server's operating system has no published vendor end-of-support date (such as macOS or Bottlerocket without a workspace override) or is unmapped in the shipped lifecycle catalog, or an SSM or EC2 call could not be read.",
         },
@@ -2041,7 +2041,7 @@ pub const CATALOG_SSM_OS_RELEASE_CURRENCY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-ssm-os-release-currency@1",
         checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated for latest or previous (N or N-1) OS release currency against the shipped versioned lifecycle catalog and any per-workspace release_currency_overrides set on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so long-term support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
-        passes_when: "Every running EC2 instance is online in SSM and every managed server runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override.",
+        passes_when: "Every running EC2 instance is online in SSM and every managed server runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
         fails_when: "Any managed server runs an operating system classified as older than the vendor's latest or previous (N or N-1) release by the shipped lifecycle catalog or a workspace override.",
         insufficient_when: "A running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion, a server runs a rolling OS without discrete N / N-1 release tracks (such as Bottlerocket without an override) or an OS unmapped in the shipped lifecycle catalog, or an SSM or EC2 call could not be read.",
     }],
@@ -2099,7 +2099,7 @@ pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@2",
             checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region against backup_min_retention_days set on this test's Settings page (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
-            passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days. Not applicable when no AWS Backup vault exists in any selected Region (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days. Not applicable when no AWS Backup vault exists in any selected Region (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or enforces no minimum retention (no MinRetentionDays) or MinRetentionDays below backup_min_retention_days.",
             insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), a vault is still CREATING or omits required lock state, or an AWS Backup call could not be read.",
         },
@@ -2316,7 +2316,7 @@ pub const CATALOG_S3_BUCKETS_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-s3-buckets-not-public@1",
         checks: "Each general purpose S3 bucket's effective public status from account and bucket Block Public Access settings, S3's own GetBucketPolicyStatus IsPublic evaluation, and bucket ACL grants to AllUsers or AuthenticatedUsers (Security Hub CSPM S3.2 and S3.3).",
-        passes_when: "Every general purpose bucket is neither effectively public by bucket policy (IsPublic true while RestrictPublicBuckets is off at both account and bucket levels) nor effectively public by ACL (AllUsers or AuthenticatedUsers grant while IgnorePublicAcls is off at both levels).",
+        passes_when: "Every general purpose bucket is neither effectively public by bucket policy (IsPublic true while RestrictPublicBuckets is off at both account and bucket levels) nor effectively public by ACL (AllUsers or AuthenticatedUsers grant while IgnorePublicAcls is off at both levels). Not applicable when the account has no S3 bucket (earlier releases recorded this as a pass).",
         fails_when: "Any bucket is effectively public by bucket policy or by bucket ACL while the corresponding Block Public Access setting is off at both account and bucket levels. The result names each public bucket and why it counts as public.",
         insufficient_when: "Account Block Public Access, bucket listing, or any per-bucket Block Public Access, policy status, or ACL call could not be read or returned NoSuchBucket mid-run.",
     }],
@@ -2329,7 +2329,7 @@ pub const CATALOG_AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-autoscaling-launchconfig-no-public-ip@1",
         checks: "AssociatePublicIpAddress of every EC2 Auto Scaling launch configuration in every selected Region (Security Hub CSPM Autoscaling.5).",
-        passes_when: "Every launch configuration has AssociatePublicIpAddress set to false, or no launch configurations exist.",
+        passes_when: "Every launch configuration has AssociatePublicIpAddress set to false. Not applicable when no launch configuration exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any launch configuration has AssociatePublicIpAddress set to true.",
         insufficient_when: "Any launch configuration omits AssociatePublicIpAddress (so the subnet default applies and cannot be proven private from the launch configuration alone), or DescribeLaunchConfigurations could not be read to its last page.",
     }],
@@ -2342,7 +2342,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_RUNTIME_VPC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-bedrockagentcore-runtime-vpc@1",
         checks: "networkConfiguration.networkMode of every in-scope Amazon Bedrock AgentCore runtime in every selected Region; runtimes backed by a capacity provider (capacityProviderConfiguration present) are out of scope (Security Hub CSPM BedrockAgentCore.1).",
-        passes_when: "Every in-scope runtime has networkMode VPC, or no in-scope runtimes exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        passes_when: "Every in-scope runtime has networkMode VPC. Not applicable when no in-scope runtime exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any in-scope runtime has networkMode PUBLIC.",
         insufficient_when: "Any in-scope runtime omits networkConfiguration.networkMode or reports an undocumented network mode, or ListAgentRuntimes or GetAgentRuntime could not be read in full.",
     }],
@@ -2355,7 +2355,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-bedrockagentcore-gateway-authorizer@1",
         checks: "authorizerType of every Amazon Bedrock AgentCore gateway in every selected Region (Security Hub CSPM BedrockAgentCore.2).",
-        passes_when: "Every gateway has authorizerType CUSTOM_JWT or AWS_IAM, or no gateways exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        passes_when: "Every gateway has authorizerType CUSTOM_JWT or AWS_IAM. Not applicable when no gateway exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any gateway has authorizerType NONE.",
         insufficient_when: "Any gateway has authorizerType AUTHENTICATE_ONLY (reported for review) or an undocumented value, or ListGateways or GetGateway could not be read in full.",
     }],
@@ -2368,7 +2368,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_BROWSER_VPC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-bedrockagentcore-browser-vpc@1",
         checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore browser (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.5).",
-        passes_when: "Every custom browser has networkMode VPC, or no custom browsers exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        passes_when: "Every custom browser has networkMode VPC. Not applicable when no custom browser exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any custom browser has networkMode PUBLIC.",
         insufficient_when: "Any custom browser omits networkConfiguration.networkMode or reports an undocumented network mode, or ListBrowsers or GetBrowser could not be read in full.",
     }],
@@ -2381,7 +2381,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE: CatalogRule = cata
     &[RuleVersion {
         version: "aws-bedrockagentcore-code-interpreter-private@1",
         checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore code interpreter (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.7).",
-        passes_when: "Every custom code interpreter has networkMode VPC, or no custom code interpreters exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        passes_when: "Every custom code interpreter has networkMode VPC. Not applicable when no custom code interpreter exists in any selected Region (earlier releases recorded this as a pass). Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any custom code interpreter has networkMode PUBLIC or SANDBOX.",
         insufficient_when: "Any custom code interpreter omits networkConfiguration.networkMode or reports an undocumented network mode, or ListCodeInterpreters or GetCodeInterpreter could not be read in full.",
     }],
@@ -2394,7 +2394,7 @@ pub const CATALOG_CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-codebuild-no-plaintext-aws-credentials@1",
         checks: "Whether any CodeBuild project environment variable named AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY uses type PLAINTEXT (including omitted type, which defaults to PLAINTEXT) in every selected Region (Security Hub CSPM CodeBuild.2). Only variable names and types are read; values are never stored.",
-        passes_when: "No project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY as a PLAINTEXT environment variable, or no projects exist.",
+        passes_when: "No project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY as a PLAINTEXT environment variable. Not applicable when no project exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY with type PLAINTEXT or omitted type.",
         insufficient_when: "BatchGetProjects reports a listed project in projectsNotFound or omits a project or its environment, an AWS credential variable reports an undocumented type, or ListProjects or BatchGetProjects could not be read in full.",
     }],
@@ -2407,7 +2407,7 @@ pub const CATALOG_DMS_REPLICATION_INSTANCE_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-dms-replication-instance-not-public@1",
         checks: "PubliclyAccessible of every AWS DMS replication instance in every selected Region (Security Hub CSPM DMS.1).",
-        passes_when: "Every replication instance has PubliclyAccessible false, or no replication instances exist.",
+        passes_when: "Every replication instance has PubliclyAccessible false. Not applicable when no replication instance exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any replication instance has PubliclyAccessible true.",
         insufficient_when: "Any replication instance omits PubliclyAccessible, or DescribeReplicationInstances could not be read to its last page.",
     }],
@@ -2420,7 +2420,7 @@ pub const CATALOG_EMR_PRIMARY_NODE_NO_PUBLIC_IP: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-emr-primary-node-no-public-ip@1",
         checks: "PublicIpAddress of every non-terminated primary (master) node of every RUNNING or WAITING Amazon EMR cluster in every selected Region (Security Hub CSPM EMR.1).",
-        passes_when: "No non-terminated primary node of any RUNNING or WAITING cluster has a public IP address, or no such clusters exist.",
+        passes_when: "No non-terminated primary node of any RUNNING or WAITING cluster has a public IP address. Not applicable when no such cluster exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any non-terminated primary node of a RUNNING or WAITING cluster has a public IP address.",
         insufficient_when: "DescribeCluster omits or reports an undocumented InstanceCollectionType for a cluster, or ListClusters, DescribeCluster, or ListInstances could not be read in full.",
     }],
@@ -2446,7 +2446,7 @@ pub const CATALOG_OPENSEARCH_IN_VPC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-opensearch-in-vpc@1",
         checks: "VPCOptions of every Amazon OpenSearch Service and Elasticsearch domain in every selected Region (Security Hub CSPM Opensearch.2 and ES.2).",
-        passes_when: "Every domain has VPCOptions with a non-empty VPCId, or no domains exist.",
+        passes_when: "Every domain has VPCOptions with a non-empty VPCId. Not applicable when no domain exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any domain has no VPCOptions (public endpoint).",
         insufficient_when: "DescribeDomain omitted DomainStatus or returned VPCOptions without a VPCId, or ListDomainNames or DescribeDomain could not be read.",
     }],
@@ -2459,7 +2459,7 @@ pub const CATALOG_MSK_NOT_PUBLIC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-msk-not-public@1",
         checks: "Provisioned.BrokerNodeGroupInfo.ConnectivityInfo.PublicAccess.Type of every provisioned Amazon MSK cluster in every selected Region; serverless clusters are out of scope (Security Hub CSPM MSK.4).",
-        passes_when: "Every provisioned cluster has PublicAccess.Type DISABLED, or no provisioned clusters exist.",
+        passes_when: "Every provisioned cluster has PublicAccess.Type DISABLED. Not applicable when no provisioned cluster exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any provisioned cluster has PublicAccess.Type SERVICE_PROVIDED_EIPS.",
         insufficient_when: "Any cluster omits or reports an undocumented ClusterType, any provisioned cluster omits or reports an undocumented PublicAccess.Type, or ListClustersV2 could not be read to its last page.",
     }],
@@ -2472,7 +2472,7 @@ pub const CATALOG_SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-sagemaker-notebook-no-direct-internet@1",
         checks: "DirectInternetAccess of every Amazon SageMaker notebook instance in every selected Region (Security Hub CSPM SageMaker.1).",
-        passes_when: "Every notebook instance has DirectInternetAccess Disabled, or no notebook instances exist.",
+        passes_when: "Every notebook instance has DirectInternetAccess Disabled. Not applicable when no notebook instance exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any notebook instance has DirectInternetAccess Enabled.",
         insufficient_when: "DescribeNotebookInstance omitted or reported an undocumented DirectInternetAccess value, or ListNotebookInstances or DescribeNotebookInstance could not be read in full.",
     }],
