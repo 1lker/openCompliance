@@ -38,8 +38,9 @@ export function hasPressingNotice<C extends BaseConnection>(
 
 /**
  * The one notice a connection page shows, the most pressing first: a refresh or catalogue load failure, a
- * disconnected connection, a run that read nothing, a refused permission, a degraded or revoked credential, then a
- * required test parameter that is not set.
+ * disconnected connection, a run that read nothing, a revoked credential the connector has its own words for, a
+ * refused permission, a degraded or revoked credential the server explained, a required test parameter that is not
+ * set, then the connector's own standing caution.
  */
 export default function ConnectorScreenNotice<C extends BaseConnection>({ definition, connection, dataFailure }: {
   definition: ConnectorScreenDefinition<C>;

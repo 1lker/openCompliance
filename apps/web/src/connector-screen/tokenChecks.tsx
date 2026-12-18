@@ -74,6 +74,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
     path: options.path,
     tests: options.tests.map(([ruleId, titleKey]) => ({ ruleId, titleKey: `evidence-connectors:providers.${titleKey}` })),
     targetId: (connection) => connection.target,
+    exactTarget: true,
     accountFacts: (connection) => [{
       label: text(options.accountLabel),
       value: connection.target ? <MachineText>{connection.target}</MachineText> : text("common.notAvailable"),
