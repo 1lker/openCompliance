@@ -388,6 +388,10 @@ known_migration() {
 # A line of the marker an unfinished restore left, by its name.
 marker_value() { [ ! -e "$RESTORE_MARKER" ] || sed -n "s/^$1: //p" "$RESTORE_MARKER" | tail -n 1; }
 
+# Until the deletion has happened this server may still hold records of its own, and a retry
+# needs --replace to go on past them.
+retry_option() { [ "$RESTORE_DELETING" = 1 ] || printf ' --replace'; }
+
 # Everything a later attempt, `status` and the refusals need: written whole each time, so a retry
 # keeps what the first attempt knew about this server's own records and secret.
 write_restore_marker() {
@@ -399,7 +403,7 @@ write_restore_marker() {
         [ "$RESTORE_DELETING" != 1 ] || printf 'deleted: yes\n'
         [ -z "$RESTORE_OWN_BACKUP" ] || printf 'own-backup: %s\n' "$RESTORE_OWN_BACKUP"
         [ -z "$RESTORE_OWN_SECRET" ] || printf 'own-secret: %s\n' "$RESTORE_OWN_SECRET"
-        printf 'run: sudo opencompliance restore %s --encryption-secret FILE\n' "$RESTORE_DIR"
+        printf 'run: sudo opencompliance restore %s --encryption-secret FILE%s\n' "$RESTORE_DIR" "$(retry_option)"
     } >"$tmp"
     mv "$tmp" "$RESTORE_MARKER"
 }
@@ -413,7 +417,7 @@ restore_stopped() {
     [ -z "$RESTORE_OWN_BACKUP" ] || log "This server's records from before the restore are in $RESTORE_OWN_BACKUP"
     [ -z "$RESTORE_OWN_SECRET" ] || log "This server's encryption secret from before the restore is $RESTORE_OWN_SECRET"
     log "To try this backup again:"
-    log "  sudo opencompliance restore $RESTORE_DIR --encryption-secret FILE"
+    log "  sudo opencompliance restore $RESTORE_DIR --encryption-secret FILE$(retry_option)"
     if [ -n "$RESTORE_OWN_BACKUP" ]; then
         log "To go back to what this server had:"
         log "  sudo opencompliance restore $RESTORE_OWN_BACKUP --encryption-secret ${RESTORE_OWN_SECRET:-$DATA/secrets/encryption-secret}"
@@ -467,6 +471,8 @@ cmd_restore() {
         # in place, and they are backed up below like any others.
         RESTORE_OWN_BACKUP=$(marker_value own-backup)
         RESTORE_OWN_SECRET=$(marker_value own-secret)
+        # Still true, and every rewrite of the marker in this attempt must keep saying so.
+        RESTORE_DELETING=1
         log "an earlier restore did not finish; going on from it"
     else
         list=$(operators) || fail "could not read this server's database"
