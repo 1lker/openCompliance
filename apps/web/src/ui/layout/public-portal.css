@@ -28,7 +28,7 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
   background: var(--color-background-surface);
 }
 
@@ -71,7 +71,7 @@
 
 .oc-portal-brand-tagline {
   padding-inline-start: var(--spacing-3);
-  border-inline-start: 1px solid var(--color-border);
+  border-inline-start: var(--border-width) solid var(--color-border);
   white-space: nowrap;
 }
 
@@ -142,7 +142,7 @@
 /* ── Intro band ── */
 .oc-portal-intro {
   padding-block: var(--spacing-8) var(--spacing-6);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
   background: var(--color-background-surface);
 }
 
@@ -152,7 +152,7 @@
   gap: var(--spacing-2) var(--spacing-6);
   margin: 0;
   padding: var(--spacing-4) 0 0;
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
   list-style: none;
 }
 
@@ -200,7 +200,7 @@
 .oc-portal-panel {
   overflow: hidden;
   padding-inline: var(--spacing-5);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
@@ -224,7 +224,7 @@
   flex-direction: column;
   min-inline-size: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
@@ -234,7 +234,7 @@
   align-items: center;
   justify-content: center;
   block-size: calc(2 * var(--spacing-12));
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
   background-color: var(--color-background-surface);
   background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
   background-size: var(--spacing-2) var(--spacing-2);
@@ -248,7 +248,7 @@
   inline-size: calc(var(--spacing-12) + var(--spacing-2));
   block-size: calc(var(--spacing-12) + var(--spacing-2));
   box-sizing: border-box;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-full);
   background: var(--color-background-surface);
 }
@@ -315,7 +315,7 @@
   gap: var(--spacing-2);
   min-inline-size: 0;
   padding: var(--spacing-4);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
   overflow-wrap: anywhere;
@@ -380,7 +380,7 @@
 }
 
 .oc-portal-row + .oc-portal-row {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-portal-row-icon {
@@ -420,7 +420,7 @@
   justify-content: center;
   gap: var(--spacing-2);
   padding: var(--spacing-6) var(--oc-portal-gutter) var(--spacing-8);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
   color: var(--color-text-secondary);
 }
 

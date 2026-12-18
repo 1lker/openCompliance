@@ -239,7 +239,7 @@ export function CommandMenu({
       onOpenChange={onOpenChange}
       searchSource={source}
       label={t("shell.searchAndGoTo")}
-      width="var(--oc-dialog-width)"
+      width="min(45rem, calc(100vw - 2 * var(--spacing-4)))"
       input={(
         <CommandPaletteInput
           placeholder={searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands")}
