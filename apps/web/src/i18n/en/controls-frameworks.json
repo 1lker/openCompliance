@@ -1726,6 +1726,7 @@
   "tailscaleTailnet": "Tailscale tailnet",
   "auth0Tenant": "Auth0 tenant",
   "personioAccount": "Personio account",
+  "ociTenancy": "OCI tenancy",
   "anthropicOrganization": "Anthropic organization",
   "openaiOrganization": "OpenAI organization",
   "kubernetesCluster": "Kubernetes cluster",

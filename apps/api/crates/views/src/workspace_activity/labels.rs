@@ -699,10 +699,12 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "sentinelone_schedule_configured",
         "SentinelOne schedule updated",
     ),
+    ("oci_collected", "OCI check run"),
     ("anthropic_collected", "Anthropic check run"),
     ("openai_collected", "OpenAI check run"),
     ("kubernetes_collected", "Kubernetes check run"),
     ("sentry_collected", "Sentry check run"),
+    ("oci_schedule_configured", "OCI schedule updated"),
     (
         "anthropic_schedule_configured",
         "Anthropic schedule updated",

@@ -59,6 +59,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Render => Due("render_check_schedules"),
         P::Rippling => Due("rippling_check_schedules"),
         P::Sentinelone => Due("sentinelone_check_schedules"),
+        P::Oci => Due("oci_check_schedules"),
         P::Anthropic => Due("anthropic_check_schedules"),
         P::Openai => Due("openai_check_schedules"),
         P::Kubernetes => Due("kubernetes_check_schedules"),

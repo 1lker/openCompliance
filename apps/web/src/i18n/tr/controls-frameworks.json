@@ -1726,6 +1726,7 @@
   "tailscaleTailnet": "Tailscale tailnet’i",
   "auth0Tenant": "Auth0 kiracısı",
   "personioAccount": "Personio hesabı",
+  "ociTenancy": "OCI kiracılığı",
   "anthropicOrganization": "Anthropic kuruluşu",
   "openaiOrganization": "OpenAI kuruluşu",
   "kubernetesCluster": "Kubernetes kümesi",

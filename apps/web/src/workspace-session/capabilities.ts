@@ -66,6 +66,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   auth0: { route: "GET /api/connectors/auth0", requires: "workspace_administration:workspace" },
   tailscale: { route: "GET /api/connectors/tailscale", requires: "workspace_administration:workspace" },
   sentinelone: { route: "GET /api/connectors/sentinelone", requires: "workspace_administration:workspace" },
+  oci: { route: "GET /api/connectors/oci", requires: "workspace_administration:workspace" },
   anthropic: { route: "GET /api/connectors/anthropic", requires: "workspace_administration:workspace" },
   openai: { route: "GET /api/connectors/openai", requires: "workspace_administration:workspace" },
   kubernetes: { route: "GET /api/connectors/kubernetes", requires: "workspace_administration:workspace" },
