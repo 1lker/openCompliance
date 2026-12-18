@@ -1,5 +1,5 @@
 import { sortHeader } from "../ui/layout/RegisterSort";
-import { visibleProperties } from "../ui/listDisplay";
+import { isSharedByAll, visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
@@ -112,6 +112,8 @@ export function VendorList({
   const page = state.data;
   const shown = visibleProperties(route, route.grouped ? "tier" : undefined);
   const vendors = page?.vendors ?? [];
+  // Every vendor in the same status (all "In use"): the chip would repeat on every row, so the rows leave it out.
+  const statusShared = isSharedByAll(vendors, (vendor) => vendor.status);
   const subprocessors = route.view === "subprocessors";
   const hasFilters = Boolean(route.search.trim())
     || (route.view !== "subprocessors" && route.status.length > 0)
@@ -163,7 +165,7 @@ export function VendorList({
   const rowColumns = (vendor: Vendor): RowColumn[] => [
     { key: "tier", size: "short", content: vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier") },
     { key: "owner", size: "person", content: personInSentence(vendor.owner) },
-    { key: "review", size: "date", content: <ReviewFact vendor={vendor} /> },
+    { key: "review", size: "date", content: <ReviewFact vendor={vendor} inColumn /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.
     { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
     // A row names a certificate only when there is one; "No certificate" on every row says nothing the peek does not.
@@ -183,7 +185,7 @@ export function VendorList({
     renderCell: (vendor) => (
       <RowSummary
         title={rowLead(vendor)}
-        status={<VendorStatusText status={vendor.status} />}
+        status={statusShared ? undefined : <VendorStatusText status={vendor.status} />}
         meta={(
           <InlineFacts
             items={[
