@@ -1,4 +1,3 @@
-import { testForRule } from "../test-catalog/transport";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
@@ -15,7 +14,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 import { versionLabel } from "../test-catalog/display";
-import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
+import { readCatalog, testForRule, type TestCatalogEntry } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import {
   Actions,

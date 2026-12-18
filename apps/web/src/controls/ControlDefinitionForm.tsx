@@ -101,10 +101,13 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   const catalog = useFrameworkResource(read, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const named = value === null ? undefined : testForRule(entries, value);
-  const options = [
-    ...entries.map((entry) => ({ value: entry.version, label: `${entry.title} · ${versionLabel(entry.version)}` })),
-    ...(named && value !== null && named.version !== value ? [{ value, label: `${named.title} · ${versionLabel(value)}` }] : []),
-  ];
+  const options = entries.map((entry) => ({
+    value: entry.version,
+    label: `${entry.title} · ${versionLabel(entry.version)}`,
+  }));
+  if (named && value !== null && named.version !== value) {
+    options.push({ value, label: `${named.title} · ${versionLabel(value)}` });
+  }
   if (catalog.status === "error" && !catalog.data) {
     return (
       <PageFailure

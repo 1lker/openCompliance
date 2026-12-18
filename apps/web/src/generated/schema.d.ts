@@ -42421,6 +42421,8 @@ export interface components {
             cadence: components["schemas"]["TestCadence"];
             /** @description The latest recorded health of the source connection, separate from any result. */
             connectorHealth: components["schemas"]["ConnectorHealth"];
+            /** @description What the version this release runs checks and how its outcomes are decided. */
+            current: components["schemas"]["TestRuleVersion"];
             howToFix: string;
             /**
              * @description Who answers for the test's failures: the member an operator chose, else the owner of the
@@ -42436,8 +42438,6 @@ export interface components {
             state: components["schemas"]["TestRuleState"];
             title: string;
             version: string;
-            /** @description Newest first; the first is the version this release runs. */
-            versions: components["schemas"]["TestRuleVersion"][];
         };
         /**
          * @description A control the workspace adopted from a starter entry that names the rule, whose current
@@ -108839,7 +108839,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules */
+            /** @description Shipped rules with the version each runs, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules */
             200: {
                 headers: {
                     [name: string]: unknown;
