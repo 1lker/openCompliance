@@ -13,6 +13,7 @@ import type { WorkspaceAccess } from "../api";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { ConnectionSetOnServerError, removeConnection } from "../connectors/connectorSettings";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -361,6 +362,8 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectFailed, setDisconnectFailed] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [removeFailure, setRemoveFailure] = useState("");
 
   const queryClient = useQueryClient();
   const keys = useMemo(() => ({
@@ -476,6 +479,25 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
     });
   }, [saveSchedule, toast, refresh, label, t]);
 
+  // The wait for the server to load its connectors again stops when the page goes away.
+  const removing = useRef<AbortController | null>(null);
+  useEffect(() => () => removing.current?.abort(), []);
+  const { mutate: mutateRemove, isPending: removingConnection } = useMutation({
+    mutationFn: () => {
+      removing.current = new AbortController();
+      return removeConnection(access, provider, query.data?.disconnected === true, removing.current.signal);
+    },
+    onSuccess: () => {
+      setConfirmingRemove(false);
+      toast.done(t("connections.removed", { label }));
+      void queryClient.invalidateQueries();
+    },
+    onError: (error) => {
+      if (isAuthError(error)) return;
+      setRemoveFailure(error instanceof ConnectionSetOnServerError ? "connections.removeServerSet" : "connections.removeFailed");
+    },
+  });
+
   const confirmDisconnect = useCallback(() => {
     setDisconnectFailed(false);
     mutateConnection(false, {
@@ -587,6 +609,15 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
                 setConfirmingDisconnect(true);
               },
             }]),
+          {
+            label: t("connections.remove"),
+            variant: "destructive" as const,
+            isDisabled: togglingConnection || removingConnection,
+            onClick: () => {
+              setRemoveFailure("");
+              setConfirmingRemove(true);
+            },
+          },
         ]}
       />
     </>
@@ -649,6 +680,19 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           isBusy={togglingConnection}
           error={disconnectFailed ? t("connections.disconnectFailed", { label }) : undefined}
           onConfirm={confirmDisconnect}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={confirmingRemove}>
+        <ConfirmDialog
+          cancelLabel={t("cancel")}
+          onClose={() => setConfirmingRemove(false)}
+          title={t("connections.confirmRemove", { label })}
+          description={t("connections.removeHint")}
+          actionLabel={t("connections.remove")}
+          actionVariant="destructive"
+          isBusy={removingConnection}
+          error={removeFailure ? t(removeFailure, { label }) : undefined}
+          onConfirm={() => { setRemoveFailure(""); mutateRemove(); }}
         />
       </OverlayPresence>
     </>
