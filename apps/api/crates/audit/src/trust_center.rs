@@ -489,6 +489,8 @@ struct StoredSettings {
     custom_domain_verified_at: Option<DateTime<Utc>>,
     custom_domain_checked_at: Option<DateTime<Utc>>,
     custom_domain_alias: Option<String>,
+    custom_domain_certificate: Option<String>,
+    custom_domain_certificate_at: Option<DateTime<Utc>>,
     updated_at: DateTime<Utc>,
     #[sqlx(json)]
     updated_by: PersonRef,
@@ -662,7 +664,7 @@ async fn limit_intake(
 
 /// The public page's canonical address for `workspace_id`.
 pub(crate) fn public_url(access: &access::AccessPolicy, workspace_id: &str) -> String {
-    match &access.trust_center {
+    match access.trust_center() {
         Some(site) if site.workspace() == workspace_id => site.page_url(),
         _ => format!("{}/trust/{workspace_id}", access.origin()),
     }
@@ -709,7 +711,8 @@ async fn load_settings(
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.hidden_sections, s.brand_accent,
                 s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
-                s.custom_domain_checked_at, s.custom_domain_alias, s.updated_at,
+                s.custom_domain_checked_at, s.custom_domain_alias, s.custom_domain_certificate,
+                s.custom_domain_certificate_at, s.updated_at,
                 {updated_by} AS updated_by
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
@@ -765,6 +768,8 @@ async fn load_settings(
                             verified_at: row.custom_domain_verified_at,
                             checked_at: row.custom_domain_checked_at,
                             alias: row.custom_domain_alias,
+                            certificate: row.custom_domain_certificate,
+                            certificate_at: row.custom_domain_certificate_at,
                         },
                     )
                 }),
@@ -1185,7 +1190,9 @@ pub async fn update_settings(
                  custom_domain_token = $3,
                  custom_domain_verified_at = NULL,
                  custom_domain_checked_at = NULL,
-                 custom_domain_alias = NULL
+                 custom_domain_alias = NULL,
+                 custom_domain_certificate = NULL,
+                 custom_domain_certificate_at = NULL
              WHERE workspace_id = $1 AND custom_domain IS DISTINCT FROM $2",
         )
         .bind(&member.workspace_id)
@@ -1211,6 +1218,8 @@ pub async fn update_settings(
 
     let settings = load_settings(&mut tx, &state.access, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let settings =
+        custom_domain::settings_after_change(&state, &member.workspace_id, settings).await?;
     Ok(Json(TrustCenterSettingsResponse {
         access: member,
         settings,

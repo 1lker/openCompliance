@@ -138,7 +138,11 @@
     "recordName": "Naam van {{kind}}-record",
     "recordValue": "Waarde van {{kind}}-record",
     "check": "DNS controleren",
-    "none": "Geen eigen domein ingesteld."
+    "none": "Geen eigen domein ingesteld.",
+    "pending": "de server haalt het HTTPS-certificaat op, meestal binnen enkele minuten",
+    "wrongAddress": "het domein verwijst nog niet naar deze server; publiceer het {{kind}}-record hieronder",
+    "refused": "de certificaatautoriteit weigerde; de server vraagt het elke 10 minuten opnieuw aan",
+    "suggestions": "Of kies een adres"
   },
   "faq": {
     "missingQuestion": "Voer een vraag in.",
@@ -513,7 +517,11 @@
     },
     "trust_center_domain": {
       "unverified": "Niet geverifieerd",
-      "verified": "Geverifieerd"
+      "verified": "Geverifieerd",
+      "certificate_pending": "Certificaat wordt opgehaald",
+      "not_reachable": "Niet bereikbaar",
+      "certificate_refused": "Certificaat geweigerd",
+      "live": "Live"
     },
     "trust_center_access": {
       "pending": "Wacht op besluit",

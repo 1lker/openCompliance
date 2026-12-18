@@ -17,6 +17,7 @@ install -m 0444 -o 101 -g 101 "$lineage/fullchain.pem" "$dir/fullchain.pem.new"
 install -m 0400 -o 101 -g 101 "$lineage/privkey.pem" "$dir/privkey.pem.new"
 mv "$dir/fullchain.pem.new" "$dir/fullchain.pem"
 mv "$dir/privkey.pem.new" "$dir/privkey.pem"
-if [ -f "$SRC/.env" ]; then
+# `opencompliance site` applies a new Trust Center address itself, once the certificate is here.
+if [ -f "$SRC/.env" ] && [ -z "${OC_KEEP_PROXY:-}" ]; then
     (cd "$SRC" && docker compose up -d --no-deps --force-recreate proxy)
 fi

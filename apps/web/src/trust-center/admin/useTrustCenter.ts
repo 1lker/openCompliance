@@ -156,6 +156,15 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
   return { message: translate("failure.settings") };
 }
 
+/** Whether a verified address still waits for the server: for its certificate, or to be served once it has one. */
+function certificateUnsettled(customDomain: TrustCenterSettings["customDomain"] | undefined): boolean {
+  if (!customDomain?.verifiedAt) return false;
+  return customDomain.certificate === "waiting"
+    || customDomain.certificate === "wrong_address"
+    || customDomain.certificate === "refused"
+    || (customDomain.certificate === "ready" && !customDomain.serving);
+}
+
 /**
  * Loads the operator Trust Center overview and executes publish, withdraw, and settings mutations.
  * Keeps the last good data under a refresh failure banner, withdraws data on a scope failure, and
@@ -195,6 +204,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
     queryKey: overviewKey,
     queryFn: ({ signal }) => loadTrustCenter(access, signal),
     enabled: !unavailable,
+    // The server gets the address's certificate on its own; read again until it says how that went.
+    refetchInterval: (current) => (certificateUnsettled(current.state.data?.settings.customDomain) ? 15_000 : false),
   });
 
   const queryError = query.error;

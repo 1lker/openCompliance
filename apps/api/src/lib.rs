@@ -23,6 +23,7 @@ mod setup_check;
 mod single_hr_parity_tests;
 #[cfg(test)]
 mod test_support;
+mod trust_site_cli;
 
 mod access_reviews;
 mod ai_assistant;

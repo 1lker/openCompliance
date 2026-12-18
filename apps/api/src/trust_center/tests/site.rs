@@ -31,7 +31,7 @@ async fn site_fixture() -> SiteFixture {
     std::fs::write(dist.path().join("assets/app.js"), "export {};").unwrap();
     let workspace = access::random_token().unwrap();
     let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
-    policy.trust_center = Some(TrustCenterSite::new(SITE, &workspace, ORIGIN).unwrap());
+    policy.fix_trust_center(TrustCenterSite::new(SITE, &workspace, ORIGIN).unwrap());
     let state = AppState {
         pool: pool.clone(),
         evidence_store: Some(EvidenceStore::open(store_dir.path().to_path_buf()).unwrap()),
@@ -40,7 +40,7 @@ async fn site_fixture() -> SiteFixture {
         github: None,
     };
     let app = crate::app(state.clone(), dist.path());
-    let site = crate::route_guard_app::trust_center_site(state, dist.path()).unwrap();
+    let site = crate::route_guard_app::trust_center_site(state, dist.path());
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
     SiteFixture {
         pool,
@@ -206,7 +206,7 @@ async fn before_anyone_signs_in_the_site_shows_its_own_not_found_page_not_the_wo
     std::fs::write(dist.path().join("index.html"), TEMPLATE).unwrap();
     let workspace = access::random_token().unwrap();
     let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
-    policy.trust_center = Some(TrustCenterSite::new(SITE, &workspace, ORIGIN).unwrap());
+    policy.fix_trust_center(TrustCenterSite::new(SITE, &workspace, ORIGIN).unwrap());
     let state = AppState {
         pool,
         evidence_store: None,
@@ -214,7 +214,7 @@ async fn before_anyone_signs_in_the_site_shows_its_own_not_found_page_not_the_wo
         oidc: None,
         github: None,
     };
-    let site = crate::route_guard_app::trust_center_site(state, dist.path()).unwrap();
+    let site = crate::route_guard_app::trust_center_site(state, dist.path());
 
     let (status, headers, body) = send_raw(&site, Method::GET, "/", None, None).await;
     let page = text(&body);

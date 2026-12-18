@@ -121,10 +121,10 @@
     "invalid": "Enter a host name, such as trust.example.com.",
     "edit": "Edit custom domain",
     "add": "Add custom domain",
-    "hint": "After saving, publish the DNS records shown, then check them.",
+    "hint": "After saving, publish the DNS records shown, then check them. The server then gets the HTTPS certificate and serves the page there on its own.",
     "save": "Save domain",
     "name": "Domain",
-    "example": "A subdomain you control, such as trust.example.com. Leave it blank to remove it.",
+    "example": "Any address on a domain you control, such as trust.example.com or security.example.com. Leave it blank to remove it.",
     "title": "Custom domain",
     "create": "Add domain",
     "served": "served here",
@@ -138,7 +138,11 @@
     "recordName": "{{kind}} record name",
     "recordValue": "{{kind}} record value",
     "check": "Check DNS",
-    "none": "No custom domain configured."
+    "none": "No custom domain configured.",
+    "pending": "the server is getting its HTTPS certificate, usually within a few minutes",
+    "wrongAddress": "the domain does not point at this server yet; publish the {{kind}} record below",
+    "refused": "the certificate authority refused; the server asks again every 10 minutes",
+    "suggestions": "Or pick an address"
   },
   "faq": {
     "missingQuestion": "Enter a question.",
@@ -513,7 +517,11 @@
     },
     "trust_center_domain": {
       "unverified": "Not verified",
-      "verified": "Verified"
+      "verified": "Verified",
+      "certificate_pending": "Getting certificate",
+      "not_reachable": "Not reachable",
+      "certificate_refused": "Certificate refused",
+      "live": "Live"
     },
     "trust_center_access": {
       "pending": "Waiting for decision",

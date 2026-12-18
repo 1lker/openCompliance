@@ -32,6 +32,8 @@ Usage: sudo opencompliance COMMAND
                       --verify first checks that the image was built by the project's own workflow
   check               Run the deployment check, including live probes
   certs               Get Let's Encrypt certificates now if they are missing
+  site                Apply the Trust Center address chosen in the app now (the server checks
+                      every minute): get its certificate and publish it
   up                  Start everything (the server does this on boot)
   compose ARGS...     Run docker compose with this server's settings
 TEXT
@@ -122,8 +124,15 @@ $output"
 
 fingerprint() { openssl x509 -noout -fingerprint -sha256 -in "$1" 2>/dev/null; }
 
+# Whether HOST resolves to this server's public address, as far as the address is known.
+points_here() {
+    local host=$1 ip
+    ip=$(public_ip || true)
+    [ -z "$ip" ] || getent ahostsv4 "$host" | awk '{print $1}' | grep -qxF "$ip"
+}
+
 obtain_certificate() {
-    local name=$1 host=$2 lineage="/etc/letsencrypt/live/opencompliance-$1" ip
+    local name=$1 host=$2 lineage="/etc/letsencrypt/live/opencompliance-$1"
     if [ -f "$lineage/fullchain.pem" ] \
         && openssl x509 -noout -ext subjectAltName -in "$lineage/fullchain.pem" 2>/dev/null | grep -qF "DNS:$host"; then
         # Issued already; make sure the proxy has it, in case the deploy hook did not finish.
@@ -132,9 +141,8 @@ obtain_certificate() {
         fi
         return 0
     fi
-    ip=$(public_ip || true)
-    if [ -n "$ip" ] && ! getent ahostsv4 "$host" | awk '{print $1}' | grep -qxF "$ip"; then
-        log "$host does not resolve to $ip yet; create an A record for it"
+    if ! points_here "$host"; then
+        log "$host does not resolve to this server yet; create an A record for it"
         return 1
     fi
     local staging=()
@@ -152,6 +160,94 @@ cmd_certs() {
     obtain_certificate app "$OC_DOMAIN" || status=1
     if trust_site; then obtain_certificate trust "$OC_TRUST_DOMAIN" || status=1; fi
     return "$status"
+}
+
+# Tells the app how the request for the chosen address's certificate went; its Trust Center
+# settings show it.
+report_site() { compose exec -T app open-compliance-api trust-center-site certificate "$1" "$2" >/dev/null 2>&1 || true; }
+
+# Writes the Compose settings again and recreates the proxy with them. The app serves the chosen
+# address without a restart, and anything else waiting in settings.env stays for the next update.
+apply_site() {
+    load_config
+    write_compose_env
+    compose up -d --no-deps --wait --wait-timeout 120 proxy
+}
+
+# The address of the last certificate request, and when it was made.
+SITE_TRIED=/run/opencompliance-site.tried
+
+# Publishes the Trust Center at the address an administrator verified in the app, and stops when
+# they remove it. Changes nothing when the address came with the install, or is as it was.
+cmd_site() {
+    local answer wanted current="" reported
+    [ "$SITE_FROM_APP" = true ] || [ -z "$OC_TRUST_DOMAIN" ] || return 0
+    site_from_app_allowed || return 0
+    [ ! -e "$RESTORE_MARKER" ] || return 0
+    [ -f "$SRC/deploy/cloud/host/compose.trust-site.yaml" ] || return 0
+    # Never while an install, an update or a restore changes the stack.
+    exec 9>/run/opencompliance.lock
+    flock -n 9 || return 0
+    answer=$(app_json trust-center-site)
+    # The app is not running, or is a version without the command: leave everything as it is.
+    [ -n "$answer" ] || return 0
+    wanted=$(json_field "$answer" domain)
+    reported=$(json_field "$answer" certificate)
+    [ "$SITE_FROM_APP" != true ] || current=$OC_TRUST_DOMAIN
+
+    if [ "$wanted" = "$current" ]; then
+        # A report the app lost (a restore, a domain verified again) is made again.
+        [ -n "$wanted" ] || return 0
+        # An earlier run got the certificate but could not add the address to the proxy.
+        grep -qxF "OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=$wanted" "$SRC/.env" || apply_site
+        [ "$reported" = ready ] || report_site "$wanted" ready
+        return 0
+    fi
+    if [ -n "$current" ]; then
+        # Removed or replaced in the app, which already stopped serving it.
+        log "the Trust Center address $current was removed in the app; no longer publishing it"
+        # Put back if the proxy could not be changed, so the next run tries again.
+        mv "$SITE_STATE" "$SITE_STATE.removed"
+        # In a subshell: a refused setting ends write_compose_env with `exit`.
+        (apply_site) || { mv "$SITE_STATE.removed" "$SITE_STATE"; return 1; }
+        rm -f "$SITE_STATE.removed"
+        load_config
+        certbot delete --non-interactive --cert-name opencompliance-trust >/dev/null 2>&1 || true
+        rm -rf "$DATA/tls/trust"
+    fi
+    [ -n "$wanted" ] || return 0
+    if ! valid_hostname "$wanted" || [ "$wanted" = "${OC_DOMAIN,,}" ]; then
+        [ "$reported" = issuer ] || report_site "$wanted" issuer
+        return 0
+    fi
+    if ! points_here "$wanted"; then
+        if [ "$reported" != address ]; then
+            log "the Trust Center address $wanted does not resolve to this server yet"
+            report_site "$wanted" address
+        fi
+        return 0
+    fi
+    # A refused request is not repeated for ten minutes: Let's Encrypt allows five failures an
+    # hour for one name.
+    if [ "$(cat "$SITE_TRIED" 2>/dev/null)" = "$wanted" ] \
+        && [ -n "$(find "$SITE_TRIED" -mmin -10 2>/dev/null)" ]; then
+        return 0
+    fi
+    exec 8>/run/opencompliance-certs.lock
+    flock -n 8 || return 0
+    printf '%s\n' "$wanted" >"$SITE_TRIED"
+    log "getting a certificate for the Trust Center address $wanted"
+    # The proxy is recreated once, below, when the address is added to it.
+    if ! OC_KEEP_PROXY=1 obtain_certificate trust "$wanted"; then
+        report_site "$wanted" issuer
+        return 0
+    fi
+    rm -f "$SITE_TRIED"
+    printf '%s\n' "$wanted" >"$SITE_STATE.new"
+    mv "$SITE_STATE.new" "$SITE_STATE"
+    apply_site
+    report_site "$wanted" ready
+    log "the Trust Center is published at https://$wanted"
 }
 
 upload_backup() {
@@ -606,6 +702,7 @@ run() {
         update) cmd_update "$@" ;;
         check) compose run --rm --no-deps app check-deployment --live ;;
         certs) cmd_certs ;;
+        site) cmd_site ;;
         up) refuse_unfinished_restore; block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout 600 ;;
         compose) compose "$@" ;;
         *) usage >&2; return 2 ;;

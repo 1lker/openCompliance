@@ -45,7 +45,7 @@ pub fn renderer() -> PageRenderer {
 }
 
 async fn render(state: AppState, request: PageRequest) -> Option<Response> {
-    let site = state.access.trust_center.clone();
+    let site = state.access.trust_center();
     match (request.surface, request.path.as_str()) {
         (_, "/robots.txt") => Some(robots(&state, request.surface)),
         (_, "/sitemap.xml") => Some(sitemap(&state, request.surface).await),
@@ -625,7 +625,7 @@ fn status_head(site_slug: Option<&str>) -> String {
 
 fn robots(state: &AppState, surface: Surface) -> Response {
     let body = match surface {
-        Surface::TrustCenter => match &state.access.trust_center {
+        Surface::TrustCenter => match state.access.trust_center() {
             Some(site) => format!(
                 "User-agent: *\nAllow: /\n\nSitemap: {}/sitemap.xml\n",
                 site.origin()
@@ -681,8 +681,7 @@ async fn sitemap_entries(
     }
     let site_workspace = state
         .access
-        .trust_center
-        .as_ref()
+        .trust_center()
         .map(|site| site.workspace().to_owned());
     if surface == Surface::TrustCenter && site_workspace.is_none() {
         return Ok(Vec::new());
