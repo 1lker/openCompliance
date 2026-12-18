@@ -561,6 +561,12 @@ pub(crate) enum Weight {
     Info,
 }
 
+/// Keep full provider identifiers out of receipts when observations use only the suffix.
+pub(super) fn resource_digest(id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    open_compliance_core::canonical_json::hex_lower(Sha256::digest(id.as_bytes()))
+}
+
 /// One failure a test found: what fails and, when it is one resource, which one, so an
 /// exception can accept that resource alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -570,6 +576,18 @@ pub(crate) struct Failure {
 }
 
 impl Failure {
+    // Names and many AWS IDs are unique only within a Region.
+    fn regional(kind: &str, region: &str, id: &str, text: String) -> Self {
+        if id.trim().is_empty() {
+            return Self::from(text);
+        }
+        Self::of(
+            format!("{kind}/{region}/{id}"),
+            format!("{id} ({region})"),
+            text,
+        )
+    }
+
     /// A failure of the resource `id` (an ARN, or a name unique in the account), called `name`.
     pub(crate) fn of(
         id: impl Into<String>,
@@ -652,6 +670,22 @@ pub(crate) struct Evaluation {
 }
 
 impl Evaluation {
+    /// These checks judge account facts after the regional reads. Include both sets of
+    /// failures, or neither if a gap or an unnamed failure prevents a complete list.
+    fn resources_from_facts(&mut self, complete: bool) {
+        if self.outcome != Outcome::Failed || !complete || self.coverage != Coverage::complete() {
+            self.failing_resources = None;
+            return;
+        }
+        self.failing_resources = self
+            .facts
+            .iter()
+            .flat_map(|fact| &fact.sentences)
+            .filter(|s| matches!(s.weight, Weight::Failure | Weight::Unproven))
+            .map(|s| s.resource.clone())
+            .collect();
+    }
+
     pub(crate) fn account(outcome: Outcome, facts: Vec<Fact>) -> Self {
         Self {
             outcome,
@@ -786,14 +820,6 @@ pub(crate) enum RegionVerdict {
     Fail(String),
     Insufficient(String),
     Unread(CallError, String),
-    /// Reads of the Region that left gaps. A failure the other reads found stands; `read`
-    /// says whether any read of the Region answered. It is [`RegionVerdict::Findings`] with
-    /// nothing unproven, and `gaps` is never empty.
-    Gaps {
-        failure: Option<Failure>,
-        read: bool,
-        gaps: Vec<Gap>,
-    },
     /// What the reads of a Region found: the resources that fail, the ones the test cannot
     /// judge and the reads that left gaps, any of which can stand next to the others, each
     /// as one sentence. `read` says whether any read of the Region answered.
@@ -902,9 +928,7 @@ fn empty_as(verdict: RegionVerdict, none_listed: bool, detail: String) -> Region
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
     let read_any = verdicts.iter().any(|(_, verdict)| match verdict {
         RegionVerdict::Unread(..) => false,
-        RegionVerdict::Gaps { read, .. }
-        | RegionVerdict::Findings { read, .. }
-        | RegionVerdict::Detailed { read, .. } => *read,
+        RegionVerdict::Findings { read, .. } | RegionVerdict::Detailed { read, .. } => *read,
         _ => true,
     });
     let all_empty = !verdicts.is_empty()
@@ -944,10 +968,6 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 unread.push(region.clone());
                 (format!("{call} {}.", error.describe()), None)
             }
-            RegionVerdict::Gaps { failure, gaps, .. } => (
-                String::new(),
-                Some(Listed::new(failure.into_iter().collect(), Vec::new(), gaps)),
-            ),
             RegionVerdict::Findings {
                 failures,
                 unproven,
@@ -1006,7 +1026,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         });
     }
     Evaluation {
-        failing_resources: resources.filter(|_| outcome == Outcome::Failed),
+        failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
         outcome,
         coverage,
         facts,
@@ -1141,6 +1161,13 @@ struct TrailFacts {
 }
 
 impl TrailFacts {
+    fn resource(&self) -> FailingResource {
+        FailingResource::new(
+            format!("trail/{}", self.trail.arn),
+            format!("{} ({})", self.trail.name, self.trail.home_region),
+        )
+    }
+
     fn covering(&self) -> bool {
         matches!(&self.read, Ok((status, all)) if status.logging && status.delivery_error.is_none() && *all)
     }
@@ -1215,6 +1242,8 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
             }
         }
     }
+    let mut failing_trails = Vec::new();
+    let mut named = trails.values().all(|trail| trail.read.is_ok());
     let verdicts = listed
         .into_iter()
         .map(|(region, arns)| {
@@ -1235,8 +1264,10 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
                     } else if let Some((error, call)) = unread {
                         RegionVerdict::Unread(*error, (*call).to_owned())
                     } else if facts.is_empty() {
+                        named = false;
                         RegionVerdict::Fail("No trail covers this Region.".to_owned())
                     } else {
+                        failing_trails.extend(facts.iter().map(|trail| trail.resource()));
                         RegionVerdict::Fail(format!(
                             "No covering trail is logging without a delivery error. {}.",
                             facts
@@ -1284,7 +1315,12 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
             }
         } else {
             evaluation.outcome = Outcome::Failed;
+            named &= !multi_region.is_empty();
+            failing_trails.extend(multi_region.iter().map(|trail| trail.resource()));
         }
+    }
+    if named && evaluation.outcome == Outcome::Failed && evaluation.unread.is_empty() {
+        evaluation.failing_resources = Some(failing_trails);
     }
     evaluation
 }
@@ -1610,9 +1646,25 @@ pub(crate) async fn access_analyzer<S: Source>(source: &S, regions: &[String]) -
                             .to_owned(),
                     )
                 } else {
-                    RegionVerdict::Fail(
-                        "Every external access analyzer is disabled or failed.".to_owned(),
-                    )
+                    RegionVerdict::Findings {
+                        failures: external
+                            .into_iter()
+                            .map(|a| {
+                                Failure::regional(
+                                    "access-analyzer",
+                                    region,
+                                    &a.name,
+                                    format!(
+                                        "External access analyzer {} is disabled or failed.",
+                                        a.name
+                                    ),
+                                )
+                            })
+                            .collect(),
+                        unproven: Vec::new(),
+                        read: true,
+                        gaps: Vec::new(),
+                    }
                 }
             }
         };
@@ -1625,25 +1677,31 @@ pub(crate) async fn access_analyzer<S: Source>(source: &S, regions: &[String]) -
     )
 }
 
-fn config_verdict(state: &ConfigState) -> RegionVerdict {
+fn config_verdict(region: &str, state: &ConfigState) -> RegionVerdict {
     let Some(recorder) = &state.recorder else {
         return RegionVerdict::Fail("No AWS Config recorder exists.".to_owned());
     };
     let name = &recorder.name;
+    let failed = |text| RegionVerdict::Findings {
+        failures: vec![Failure::regional("config-recorder", region, name, text)],
+        unproven: Vec::new(),
+        read: true,
+        gaps: Vec::new(),
+    };
     if !recorder.recording {
-        RegionVerdict::Fail(format!("Recorder {name} is not recording."))
+        failed(format!("Recorder {name} is not recording."))
     } else if recorder.last_status == RecorderLastStatus::Failure {
-        RegionVerdict::Fail(format!("Recorder {name} reported a failed last status."))
+        failed(format!("Recorder {name} reported a failed last status."))
     } else if recorder.last_status == RecorderLastStatus::NoResult {
         RegionVerdict::Insufficient(format!(
             "Recorder {name} has not reported a recording result yet."
         ))
     } else if !state.delivery_channel {
-        RegionVerdict::Fail(format!("Recorder {name} has no delivery channel."))
+        failed(format!("Recorder {name} has no delivery channel."))
     } else if INCLUDE_CONFIG_SERVICE_LINKED_ROLE_CHECK
         && !recorder.role_arn.ends_with(CONFIG_SERVICE_LINKED_ROLE)
     {
-        RegionVerdict::Fail(format!(
+        failed(format!(
             "Recorder {name} does not use the AWS Config service-linked role."
         ))
     } else if !recorder.all_supported {
@@ -1663,7 +1721,7 @@ pub(crate) async fn config_recorder<S: Source>(source: &S, regions: &[String]) -
                 error,
                 "AWS Config DescribeConfigurationRecorders".to_owned(),
             ),
-            Ok(state) => config_verdict(&state),
+            Ok(state) => config_verdict(region, &state),
         };
         verdicts.push((region.clone(), verdict));
     }
@@ -2750,5 +2808,15 @@ fn build(
     if let Some(judged) = &evaluation.judged {
         result = result.with_judged(judged.clone());
     }
-    result.with_failing_resources(evaluation.failing_resources.clone())
+    // A redaction placeholder cannot distinguish two different source resources.
+    let resources = evaluation.failing_resources.as_ref().filter(|items| {
+        evaluation.coverage == Coverage::complete()
+            && items.iter().all(|item| {
+                !item.id.chars().any(char::is_control)
+                    && !item.name.chars().any(char::is_control)
+                    && !item.name.contains("redacted-access-key")
+                    && !item.name.starts_with("iam-access-key (")
+            })
+    });
+    result.with_failing_resources(resources.cloned())
 }

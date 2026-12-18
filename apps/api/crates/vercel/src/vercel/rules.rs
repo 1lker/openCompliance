@@ -14,7 +14,8 @@ use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
@@ -1279,6 +1280,55 @@ impl EvalContext<'_> {
     }
 }
 
+/// Collect before trimming observations. One unnamed failure invalidates the entire list.
+#[derive(Default)]
+struct Failures {
+    resources: BTreeSet<FailingResource>,
+    unnamed: bool,
+}
+
+impl Failures {
+    fn add(&mut self, kind: &str, id: &str) {
+        if self.unnamed {
+            return;
+        }
+        if !valid_resource_id(id) {
+            self.unnamed = true;
+            return;
+        }
+        self.resources
+            .insert(FailingResource::new(format!("{kind}/{id}"), id));
+        self.unnamed = self.resources.len() > FAILING_RESOURCES_MAX;
+    }
+
+    fn project_env(&mut self, project: &str, env: &EnvVarMetadata) {
+        if !valid_resource_id(project) {
+            self.unnamed = true;
+            return;
+        }
+        self.add(
+            &format!("project-env/{project}"),
+            env.id.as_deref().unwrap_or_default(),
+        );
+    }
+
+    fn attach(self, ctx: &EvalContext<'_>, result: CheckResult) -> CheckResult {
+        if self.unnamed || result.collection().coverage.state() != CoverageState::Complete {
+            return result;
+        }
+        let result = result.with_failing_resources(Some(self.resources.into_iter().collect()));
+        portable::without_unfit_resources(ctx.workspace, result)
+    }
+}
+
+fn valid_resource_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 256
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
 /// Builds a `CheckResult` trimmed via binary search so it always fits inside the portable export
 /// byte limit.
 fn build_bounded<F>(
@@ -1634,6 +1684,7 @@ impl LeaverStanding {
 
 #[derive(Clone, Debug)]
 struct MatchedIdentity {
+    resource_kind: &'static str,
     id: String,
     kind: &'static str,
     role: String,
@@ -1872,7 +1923,8 @@ fn eval_leavers_removed(
             .filter(|email| !email.is_empty())
         {
             by_email.entry(email).or_default().push(MatchedIdentity {
-                id: format!("member:{}", member.uid),
+                resource_kind: "member",
+                id: member.uid.clone(),
                 kind: "member",
                 role: member.role.clone(),
             });
@@ -1895,7 +1947,8 @@ fn eval_leavers_removed(
             .filter(|email| !email.is_empty())
         {
             by_email.entry(email).or_default().push(MatchedIdentity {
-                id: format!("invite:{}", invite.id),
+                resource_kind: "invite",
+                id: invite.id.clone(),
                 kind: "pending invitation",
                 role: invite.role.clone().unwrap_or_else(|| "unknown".to_owned()),
             });
@@ -2115,8 +2168,8 @@ fn eval_leavers_removed(
                 .iter()
                 .map(|identity| {
                     format!(
-                        "Vercel {} {} (role {})",
-                        identity.kind, identity.id, identity.role
+                        "Vercel {} {}:{} (role {})",
+                        identity.kind, identity.resource_kind, identity.id, identity.role
                     )
                 })
                 .collect::<Vec<_>>()
@@ -2184,6 +2237,15 @@ fn eval_leavers_removed(
         .iter()
         .take_while(|leaver| leaver.standing.order() == 0)
         .count();
+    let mut failures = Failures::default();
+    if judged.undecided > 0 || waiting > 0 {
+        failures.unnamed = true;
+    }
+    for leaver in &evaluated[..failing_count] {
+        for identity in &leaver.matched {
+            failures.add(identity.resource_kind, &identity.id);
+        }
+    }
     let leaver_facts: Vec<Observation> = evaluated.iter().map(build_leaver_obs).collect();
     let conflict_facts =
         crate::hr_roster::conflict_observations(&snapshot.roster.conflicts, ctx.finished_at);
@@ -2191,7 +2253,8 @@ fn eval_leavers_removed(
     let total_conflicts = conflict_facts.len();
     let listable_total = total_leavers.saturating_add(total_conflicts);
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
-    crate::connector_contract::leavers::fit_within_export(ctx.workspace, listable_total, |kept| {
+    use crate::connector_contract::leavers::fit_within_export;
+    let result = fit_within_export(ctx.workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
         let kept_conflicts = kept.saturating_sub(kept_failing).min(total_conflicts);
         let kept_rest = kept
@@ -2229,7 +2292,8 @@ fn eval_leavers_removed(
         .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
-    })
+    });
+    failures.attach(ctx, result)
 }
 
 // ---------------------------------------------------------------------------
@@ -2556,6 +2620,12 @@ fn eval_audit_log_drain(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
         ),
         SOURCE,
     )];
+    let mut failures = Failures::default();
+    if healthy_count == 0 {
+        for drain in &audit_drains {
+            failures.add("drain", &drain.id);
+        }
+    }
     let items: Vec<Observation> = audit_drains
         .iter()
         .map(|drain| {
@@ -2583,14 +2653,15 @@ fn eval_audit_log_drain(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
             )
         })
         .collect();
-    build_bounded(ctx, base, items, "drains", |observations| {
+    let result = build_bounded(ctx, base, items, "drains", |observations| {
         CheckResult::new(
             ctx.collection(AUDIT_LOG_DRAIN, scope.clone(), Coverage::complete()),
             outcome,
             observations,
             description.clone(),
         )
-    })
+    });
+    failures.attach(ctx, result)
 }
 
 // ---------------------------------------------------------------------------
@@ -2684,6 +2755,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
     let team_plan = inputs.team.as_ref().and_then(TeamInfo::plan_name);
     let mut gap_reasons: Vec<CoverageReason> = Vec::new();
     let mut enforcing_count: usize = 0;
+    let mut failures = Failures::default();
     let mut failing_count: usize = 0;
     let mut gapped_count: usize = 0;
     let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
@@ -2738,6 +2810,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                                 || (team_plan.as_deref() == Some("pro")
                                     && !is_priority_project(project));
                             if owasp_entitled {
+                                failures.add("project", &project.id);
                                 failing_count = failing_count.saturating_add(1);
                                 prioritized_items.push((
                                     0,
@@ -2796,6 +2869,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                             }
                         }
                         Some(false) => {
+                            failures.add("project", &project.id);
                             failing_count = failing_count.saturating_add(1);
                             prioritized_items.push((
                                 0,
@@ -2887,14 +2961,15 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
     if needed_team_error && let Some(error) = inputs.team_error {
         base.push(ctx.error_observation("evidence-gap-team", TEAM_READ, "team metadata", error));
     }
-    build_bounded(ctx, base, items, "projects", |observations| {
+    let result = build_bounded(ctx, base, items, "projects", |observations| {
         CheckResult::new(
             ctx.collection(WAF_ENABLED, scope.clone(), coverage.clone()),
             outcome,
             observations,
             description.clone(),
         )
-    })
+    });
+    failures.attach(ctx, result)
 }
 
 fn eval_waf_enabled_v1(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
@@ -3237,6 +3312,7 @@ fn eval_preview_deployment_protection(
     };
     let outcome = judged.outcome(settings);
     let exempt = settings.names(PUBLIC_PREVIEW_PROJECTS.key);
+    let mut failures = Failures::default();
     let protected_count = projects.len().saturating_sub(judged.unprotected.len());
     let mut base = vec![ctx.observation(
         "summary",
@@ -3293,6 +3369,7 @@ fn eval_preview_deployment_protection(
                         .to_owned(),
                 )
             } else {
+                failures.add("project", &project.id);
                 (
                     0,
                     format!("Unprotected preview: {}", project.name),
@@ -3314,7 +3391,7 @@ fn eval_preview_deployment_protection(
     prioritized_items.sort_by_key(|(priority, _)| *priority);
     let items: Vec<Observation> = prioritized_items.into_iter().map(|(_, obs)| obs).collect();
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
-    build_bounded(ctx, base, items, "projects", |observations| {
+    let result = build_bounded(ctx, base, items, "projects", |observations| {
         CheckResult::new(
             ctx.collection(
                 PREVIEW_DEPLOYMENT_PROTECTION,
@@ -3328,7 +3405,8 @@ fn eval_preview_deployment_protection(
         .with_blocking_settings([PUBLIC_PREVIEW_PROJECTS.key])
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
-    })
+    });
+    failures.attach(ctx, result)
 }
 
 // ---------------------------------------------------------------------------
@@ -3380,6 +3458,7 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
         );
     }
     let mut protected_count: usize = 0;
+    let mut failures = Failures::default();
     let mut disabled_count: usize = 0;
     let mut omitted_count: usize = 0;
     let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
@@ -3399,6 +3478,7 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
                 ));
             }
             Some(false) => {
+                failures.add("project", &project.id);
                 disabled_count = disabled_count.saturating_add(1);
                 prioritized_items.push((
                     0,
@@ -3455,14 +3535,15 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
         ),
         SOURCE,
     )];
-    build_bounded(ctx, base, items, "projects", |observations| {
+    let result = build_bounded(ctx, base, items, "projects", |observations| {
         CheckResult::new(
             ctx.collection(GIT_FORK_PROTECTION, scope.clone(), coverage.clone()),
             outcome,
             observations,
             description.clone(),
         )
-    })
+    });
+    failures.attach(ctx, result)
 }
 
 // ---------------------------------------------------------------------------
@@ -3694,6 +3775,7 @@ fn eval_tls_certificates_valid(
     let mut missing_domains: usize = 0;
     let mut earliest_expiry: Option<DateTime<Utc>> = None;
     let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
+    let mut failures = Failures::default();
     let mut expiring_or_expired: usize = 0;
 
     for domain in &custom_domains {
@@ -3705,6 +3787,7 @@ fn eval_tls_certificates_valid(
             .max_by_key(|cert| cert.expires_at);
         match covering {
             None => {
+                failures.add("domain", domain);
                 missing_domains = missing_domains.saturating_add(1);
                 prioritized_items.push((
                     0,
@@ -3722,6 +3805,7 @@ fn eval_tls_certificates_valid(
                 let days_left = (cert.expires_at - now).num_days();
                 let ok = cert.expires_at > threshold;
                 if !ok {
+                    failures.add("certificate", &cert.id);
                     expiring_or_expired = expiring_or_expired.saturating_add(1);
                 }
                 let (priority, label) = if cert.expires_at <= now {
@@ -3763,6 +3847,7 @@ fn eval_tls_certificates_valid(
         let days_left = (cert.expires_at - now).num_days();
         let ok = cert.expires_at > threshold;
         if !ok {
+            failures.add("certificate", &cert.id);
             expiring_or_expired = expiring_or_expired.saturating_add(1);
         }
         let (priority, label) = if cert.expires_at <= now {
@@ -3813,7 +3898,7 @@ fn eval_tls_certificates_valid(
         SOURCE,
     )];
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
-    build_bounded(
+    let result = build_bounded(
         ctx,
         base,
         items,
@@ -3828,7 +3913,8 @@ fn eval_tls_certificates_valid(
             .with_judged(judged_json.clone())
             .with_settings(settings.clone())
         },
-    )
+    );
+    failures.attach(ctx, result)
 }
 
 // ---------------------------------------------------------------------------
@@ -4351,6 +4437,7 @@ fn eval_env_no_readable_secrets_with(
     );
     let (coverage, base_gaps, item_gaps) = collect_env_gaps(ctx, inputs, false);
     let exempt = settings.names(EXEMPT_ENV_KEYS.key).unwrap_or_default();
+    let mut failures = Failures::default();
     let mut inspected: usize = 0;
     let mut exempt_count: usize = 0;
     let mut candidates: BTreeSet<EnvKeyRef> = BTreeSet::new();
@@ -4374,6 +4461,7 @@ fn eval_env_no_readable_secrets_with(
                     exempt_count = exempt_count.saturating_add(1);
                     continue;
                 }
+                failures.project_env(&project_read.project_id, env);
                 let obs_key = unique_env_obs_key(&prefix, env, &mut used_keys);
                 flagged_items.push(ctx.observation(
                     obs_key,
@@ -4401,6 +4489,7 @@ fn eval_env_no_readable_secrets_with(
                 exempt_count = exempt_count.saturating_add(1);
                 continue;
             }
+            failures.add("shared-env", env.id.as_deref().unwrap_or_default());
             let obs_key = unique_env_obs_key("env-shared", env, &mut used_keys);
             flagged_items.push(ctx.observation(
                 obs_key,
@@ -4433,7 +4522,7 @@ fn eval_env_no_readable_secrets_with(
     base.extend(base_gaps);
     flagged_items.extend(item_gaps);
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
-    build_bounded(
+    let result = build_bounded(
         ctx,
         base,
         flagged_items,
@@ -4448,7 +4537,8 @@ fn eval_env_no_readable_secrets_with(
             .with_judged(judged_json.clone())
             .with_settings(settings.clone())
         },
-    )
+    );
+    failures.attach(ctx, result)
 }
 
 // ---------------------------------------------------------------------------
@@ -4644,7 +4734,11 @@ fn eval_production_secrets_separated(
         TeamSecretPolicyStatus::Unavailable
     };
 
+    let mut failures = Failures::default();
     let mut inspected: usize = 0;
+    if team_policy != TeamSecretPolicyStatus::On {
+        failures.unnamed = true;
+    }
     let mut exempt_count: usize = 0;
     let mut candidates: BTreeSet<EnvKeyRef> = BTreeSet::new();
     let mut shared_secret_items = Vec::new();
@@ -4667,6 +4761,7 @@ fn eval_production_secrets_separated(
                     exempt_count = exempt_count.saturating_add(1);
                     continue;
                 }
+                failures.project_env(&project_read.project_id, env);
                 let obs_key = unique_env_obs_key(&prefix, env, &mut used_keys);
                 shared_secret_items.push(ctx.observation(
                     obs_key,
@@ -4695,6 +4790,7 @@ fn eval_production_secrets_separated(
                 exempt_count = exempt_count.saturating_add(1);
                 continue;
             }
+            failures.add("shared-env", env.id.as_deref().unwrap_or_default());
             let obs_key = unique_env_obs_key("split-shared", env, &mut used_keys);
             shared_secret_items.push(ctx.observation(
                 obs_key,
@@ -4745,7 +4841,7 @@ fn eval_production_secrets_separated(
     base.extend(base_gaps);
     shared_secret_items.extend(item_gaps);
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
-    build_bounded(
+    let result = build_bounded(
         ctx,
         base,
         shared_secret_items,
@@ -4764,5 +4860,6 @@ fn eval_production_secrets_separated(
             .with_judged(judged_json.clone())
             .with_settings(settings.clone())
         },
-    )
+    );
+    failures.attach(ctx, result)
 }

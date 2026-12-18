@@ -1511,7 +1511,7 @@ pub fn result(
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
     let coverage = rebuilt_coverage_parts(assessment.coverage, &assessment.coverage_reasons);
 
-    fit_check_result(workspace, listed.len(), |kept| {
+    let result = fit_check_result(workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(
             listed[..kept]
@@ -1556,7 +1556,22 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(test_settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::rules::name_failures(
+        workspace,
+        result,
+        assessment.missing_parameters.is_empty()
+            && assessment.database_freshness == DatabaseFreshness::Fresh
+            && assessment.unknown_onboarding_machines == 0
+            && assessment.undecided_machines == 0
+            && assessment.invalid_updated_on == 0
+            && inputs.machines.iter().all(|m| m.id == sanitize_text(&m.id)),
+        assessment
+            .machines
+            .iter()
+            .filter(|m| m.standing.is_failing())
+            .map(|m| ("machine", m.machine_id.as_str())),
+    )
 }
 
 #[cfg(test)]

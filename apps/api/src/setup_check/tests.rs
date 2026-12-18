@@ -373,6 +373,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -630,6 +631,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -686,6 +688,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1037,6 +1040,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1093,6 +1097,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1296,6 +1301,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1355,6 +1361,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1520,6 +1527,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1576,6 +1584,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1739,6 +1748,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1795,6 +1805,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1954,6 +1965,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2010,6 +2022,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -2184,6 +2197,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2240,6 +2254,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -2327,8 +2342,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
     assert!(!serialized.contains(jira_secret));
     assert!(!serialized.contains(linear_secret));
 
-    // 3. Linear lin_api_ Personal API Key is rejected with personal_api_key_rejected without
-    // claiming read/write access and without leaking the key.
+    // 3. A Linear lin_api_ personal API key is a usable credential, reported without leaking
+    // the key.
     std::fs::write(&linear_file, format!("{personal_key_secret}\n")).unwrap();
     let Ok(with_pak) = serve(&own_target).await else {
         panic!("the operator reads the setup check");
@@ -2336,18 +2351,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
     let pak_json = serde_json::to_value(&with_pak).unwrap();
     assert_eq!(
         status_of(&pak_json, "linear_connection"),
-        ("failed", "personal_api_key_rejected")
-    );
-    let linear_probe = pak_json["probes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|probe| probe["id"] == "linear_connection")
-        .unwrap();
-    let hint = linear_probe["hint"].as_str().unwrap().to_ascii_lowercase();
-    assert!(
-        !hint.contains("read/write") && !hint.contains("read-write"),
-        "personal_api_key_rejected hint must not claim read/write access: {hint}"
+        ("ok", "configured")
     );
     assert!(!pak_json.to_string().contains(personal_key_secret));
 
@@ -2403,6 +2407,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2588,6 +2593,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2752,6 +2758,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2959,6 +2966,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            anthropic: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,

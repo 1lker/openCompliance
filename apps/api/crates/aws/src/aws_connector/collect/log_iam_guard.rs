@@ -961,10 +961,13 @@ pub(super) fn build_iam_log_admin_guard_fact(
                         }
                     }
 
-                    for (_, label) in &unapproved_holders {
+                    for (holder, label) in &unapproved_holders {
                         sentences.push(Sentence {
                             weight: Weight::Failure,
-                            resource: None,
+                            resource: Some(super::FailingResource::new(
+                                format!("iam-{}/{}", holder.kind, holder.name),
+                                label,
+                            )),
                             call: None,
                             text: format!(
                                 "Unapproved IAM principal {label} holds {permission_phrase}."

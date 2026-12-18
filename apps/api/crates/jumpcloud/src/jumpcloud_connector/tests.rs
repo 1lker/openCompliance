@@ -662,6 +662,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
         res_provider_off.collection().coverage.state(),
         CoverageState::Complete
     );
+    assert!(res_provider_off.failing_resources().is_empty());
     assert_offline_replay_matches(&provider_off);
 
     // Provider tenant with requireAdminMFA: true + all active admins MFA on -> Passed.
@@ -689,7 +690,44 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
         });
     let res_admin_off = &rules::evaluate_all(WORKSPACE, &admin_off)[0];
     assert_eq!(res_admin_off.outcome(), ContractOutcome::Failed);
+    assert_eq!(res_admin_off.failing_resources().len(), 1);
+    assert_eq!(
+        res_admin_off.failing_resources()[0].id,
+        "administrator/adm-no-mfa"
+    );
     assert_offline_replay_matches(&admin_off);
+
+    // Only provider IDs identify failing accounts and systems, including HR matches.
+    let mut failed = admin_off.clone();
+    failed.users[0].mfa = mfa_off();
+    failed.users[1].enable_user_portal_multifactor = Some(false);
+    failed.users[2].suspended = false;
+    failed.users[2].activated = false;
+    failed.systems[0].fde.as_mut().unwrap().key_present = Some(false);
+    let results = rules::evaluate_all(WORKSPACE, &failed);
+    let users = results[1].failing_resources();
+    assert_eq!(users.len(), 2);
+    assert_eq!(users[0].id, "user/usr-marcus");
+    assert_eq!(users[0].name, "usr-marcus");
+    assert_eq!(users[1].id, "user/usr-priya");
+    assert_eq!(
+        results[2].failing_resources()[0].id,
+        "user/usr-leaver-suspended"
+    );
+    assert_eq!(
+        results[4].failing_resources()[0].id,
+        format!("system/{SYS_MAC_ID}")
+    );
+    assert_offline_replay_matches(&failed);
+
+    failed.organization.as_mut().unwrap().require_admin_mfa = Some(false);
+    failed.users[0].enable_user_portal_multifactor = None;
+    failed.systems[1].serial_number = None;
+    let mixed = rules::evaluate_all(WORKSPACE, &failed);
+    for index in [0, 1, 4] {
+        assert_eq!(mixed[index].outcome(), ContractOutcome::Failed);
+        assert!(mixed[index].failing_resources().is_empty());
+    }
 
     // Pagination gap after seeing an admin missing MFA still fails!
     admin_off.administrators_error = Some(SourceError::PaginationGap);
@@ -699,6 +737,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
         res_partial_fail.collection().coverage.reasons(),
         &[CoverageReason::PaginationGap]
     );
+    assert!(res_partial_fail.failing_resources().is_empty());
     assert_offline_replay_matches(&admin_off);
 
     // Flag absent -> InsufficientEvidence.

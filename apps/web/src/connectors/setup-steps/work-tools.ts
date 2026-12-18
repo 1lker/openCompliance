@@ -76,9 +76,11 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("jira.connect") },
   ],
   linear: () => [
-    { text: text("linear.create"), link: { href: "https://linear.app/settings/api", label: text("links.linearApi") } },
+    { text: text("linear.create"), link: { href: "https://linear.app/settings/account/security", label: text("links.linearApi") } },
     { text: text("linear.scope") },
+    { text: text("linear.oauth"), link: { href: "https://linear.app/settings/api/applications/new", label: text("links.linearOAuth") } },
     { text: text("linear.connect") },
+    { text: text("linear.teams") },
   ],
   slack: () => [
     { text: text("slack.role") },
@@ -109,6 +111,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
   ],
+  anthropic: () => [
+    { text: text("anthropic.role") },
+    { text: text("anthropic.create") },
+    { text: text("anthropic.permissions") },
+    { text: text("anthropic.organization") },
+    { text: text("anthropic.connect") },
+  ],
   sentry: () => [
     { text: text("sentry.role") },
     { text: text("sentry.create") },
@@ -126,7 +135,8 @@ export const workToolsSetupSteps: SetupSteps = {
   datadog: () => [
     { text: text("datadog.admin") },
     { text: text("datadog.plan") },
-    { text: text("datadog.serviceAccount"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.role"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.serviceAccount") },
     { text: text("datadog.appKey") },
     { text: text("datadog.apiKey") },
     { text: text("datadog.connect") },

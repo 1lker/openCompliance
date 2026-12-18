@@ -1461,7 +1461,27 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    rule_support::fitting_result(workspace, listed.len(), keeping)
+    let result = rule_support::fitting_result(workspace, listed.len(), keeping);
+    rule_support::name_failures(
+        workspace,
+        result,
+        judged_inputs.rfm_unknown_hosts == 0
+            && judged_inputs.hosts_missing_last_seen == 0
+            && judged_inputs.hosts_future_last_seen == 0
+            && judged_inputs.unknown_product_type_hosts == 0
+            && judged_inputs.mdm_undecided_computers == 0,
+        assessment
+            .hosts
+            .iter()
+            .filter(|h| h.standing.is_failing())
+            .map(|h| ("host", h.device_id.as_str()))
+            .chain(
+                assessment
+                    .unmatched_mdm_devices
+                    .iter()
+                    .map(|device| rule_support::roster_device(inputs, &device.device_id)),
+            ),
+    )
 }
 
 #[cfg(test)]

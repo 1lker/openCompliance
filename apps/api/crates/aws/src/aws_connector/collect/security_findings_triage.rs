@@ -509,12 +509,12 @@ pub(crate) fn evaluate_security_findings_triage(
                     let updated_str = format_optional_ts(finding.updated_at);
                     let age = format_age_hours(elapsed_secs);
                     let archived_flag = finding.archived.unwrap_or(false);
-                    failures.push(format!(
+                    failures.push(Failure::regional("guardduty-finding", &region_read.region, &finding.id, format!(
                         "GuardDuty finding {} ({summary}; severity {score:.1} / {}; archived={archived_flag}; resource {resource}; createdAt {created_str}; updatedAt {updated_str}; age {age}) exceeds the {sla_hours}h {} triage SLA.",
                         finding.id,
                         sev.as_str(),
                         sev.as_str()
-                    ));
+                    )));
                 }
                 Some(false) => {
                     within_sla_gd = within_sla_gd.saturating_add(1);
@@ -688,11 +688,14 @@ pub(crate) fn evaluate_security_findings_triage(
                         .as_deref()
                         .map(str::trim)
                         .unwrap_or(sev.as_str());
-                    failures.push(format!(
+                    failures.push(Failure::of(
+                        format!("security-hub-finding/{}/{}", region_read.region, finding.source_digest),
+                        format!("{} ({})", finding.id, region_read.region),
+                        format!(
                         "Security Hub ({product}) finding {} ({summary}; severity {label}; workflow=NEW; resource {resource}; createdAt {created_str}; updatedAt {updated_str}; age {age}) exceeds the {sla_hours}h {} triage SLA.",
                         finding.id,
                         sev.as_str()
-                    ));
+                    )));
                 }
                 Some(false) => {
                     within_sla_sh = within_sla_sh.saturating_add(1);
@@ -725,7 +728,7 @@ pub(crate) fn evaluate_security_findings_triage(
         verdicts.push((
             region_read.region.clone(),
             RegionVerdict::Detailed {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: region_read.read_any,
                 gaps,
@@ -750,6 +753,9 @@ pub(crate) fn evaluate_security_findings_triage(
         "GuardDuty ListFindings/GetFindings and Security Hub GetFindings",
         verdicts,
     );
+    if inputs.regions_without_detector_or_hub > 0 || !missing_sla_params.is_empty() {
+        eval.failing_resources = None;
+    }
     eval.outcome = security_findings_triage_outcome(&inputs, settings, finished_at);
 
     if !missing_sla_params.is_empty() {

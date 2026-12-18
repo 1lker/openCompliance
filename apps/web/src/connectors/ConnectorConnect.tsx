@@ -98,22 +98,32 @@ function draftOf(fields: readonly ConnectorSettingField[]): Draft {
 }
 
 /** What a field says under it: its hint, and where its value comes from when the app cannot change it or keeps it hidden. */
-function fieldDescription(field: ConnectorSettingField, name: string): string {
+function fieldDescription(field: ConnectorSettingField, name: string, isRemoved: boolean): string {
   const notes = [field.hint ? connectorText(`connectors.fields.${name}.hint`, { defaultValue: field.hint }) : ""];
   if (field.source === "environment") notes.push(connectorText("connectors.setOnTheServerSoItIs"));
+  else if (isRemoved) notes.push(connectorText("connectors.savedValueRemovedWhenYouSave"));
   else if (field.secret && field.source === "app") notes.push(connectorText("connectors.savedLeaveEmptyToKeepItOr"));
   // A hint has no closing period of its own, so one is added before the note that follows it.
   return notes.filter((note) => note.length > 0).map((note, index, all) => index < all.length - 1 && !/[.!?。]$/.test(note) ? `${note}.` : note).join(" ");
 }
 
-/** The changes a submit sends: each field whose entry differs from what the server holds. A secret left empty keeps its saved value. */
-function changesOf(fields: readonly ConnectorSettingField[], draft: Draft): ConnectorSettingChange[] {
+/** A saved secret the connector works without: the only kind the form offers to remove. */
+function isRemovable(field: ConnectorSettingField): boolean {
+  return field.secret && field.optional && field.source === "app";
+}
+
+/**
+ * The changes a submit sends: each field whose entry differs from what the server holds. A secret left empty keeps its
+ * saved value, unless the administrator chose to remove it.
+ */
+function changesOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingChange[] {
   const changes: ConnectorSettingChange[] = [];
   for (const field of fields) {
     if (field.source === "environment") continue;
     const entered = (draft[field.key] ?? "").trim();
     if (field.secret) {
-      if (entered !== "") changes.push({ key: field.key, value: entered });
+      if (removed.has(field.key) && isRemovable(field)) changes.push({ key: field.key, value: null });
+      else if (entered !== "") changes.push({ key: field.key, value: entered });
       continue;
     }
     const saved = field.value ?? "";
@@ -151,6 +161,8 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
   const [draft, setDraft] = useState<Draft>({});
+  // Saved secrets the administrator chose to remove with this save.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
 
@@ -175,6 +187,8 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
       return { next: reloaded ?? saved, reloaded: reloaded !== undefined };
     },
     onSuccess: ({ next, reloaded }) => {
+      // The removals were saved: a field the server then refuses must be free to fill in again.
+      setRemoved(new Set());
       readAgainAfterReload(next);
       // Only a read after the server loaded its connectors again says whether it took these settings.
       if (reloaded && next.refusal) {
@@ -203,6 +217,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
 
   function open() {
     setDraft(draftOf(current.fields));
+    setRemoved(new Set());
     setSubmitted(false);
     setError("");
     setIsOpen(true);
@@ -211,12 +226,12 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   function submit() {
     setSubmitted(true);
     if (save.isPending || missingOf(current.fields, draft).length > 0) return;
-    const changes = changesOf(current.fields, draft);
+    const changes = changesOf(current.fields, draft, removed);
     if (changes.length === 0) {
       setIsOpen(false);
       return;
     }
-    if (!current.canSaveSecrets && changes.some((change) => current.fields.find((field) => field.key === change.key)?.secret)) {
+    if (!current.canSaveSecrets && changes.some((change) => change.value !== null && current.fields.find((field) => field.key === change.key)?.secret)) {
       setError(t("connectors.theServerHasNoEncryptionSecretSo"));
       return;
     }
@@ -240,7 +255,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
     );
   }
 
-  const isDirty = isOpen && changesOf(current.fields, draft).length > 0;
+  const isDirty = isOpen && changesOf(current.fields, draft, removed).length > 0;
   const missing = new Set(submitted ? missingOf(current.fields, draft).map((field) => field.key) : []);
 
   const problems = (
@@ -287,21 +302,40 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
+          const isRemoved = removed.has(field.key);
           const shared = {
             label,
-            description: fieldDescription(field, name),
-            value: draft[field.key] ?? "",
+            description: fieldDescription(field, name, isRemoved),
+            value: isRemoved ? "" : draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
             isOptional: field.optional || (field.secret && field.source === "app"),
-            isDisabled: save.isPending || field.source === "environment",
+            isDisabled: save.isPending || field.source === "environment" || isRemoved,
             status: missing.has(field.key) ? { type: "error" as const, message: t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) } : undefined,
           };
+          // A connector that takes one of two credentials refuses both: the saved one must be removable here.
+          const removal = isRemovable(field) && (
+            <Actions>
+              <Button
+                label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
+                aria-label={isRemoved ? t("connectors.keepTheSavedValueOf", { name: label }) : t("connectors.removeTheSavedValueOf", { name: label })}
+                variant="secondary"
+                isDisabled={save.isPending}
+                onClick={() => setRemoved((before) => {
+                  const next = new Set(before);
+                  if (!next.delete(field.key)) next.add(field.key);
+                  return next;
+                })}
+              />
+            </Actions>
+          );
           if (!isMultilineSecret(field)) {
-            return <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+            const input = <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+            return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
           }
           return (
             <TightStack key={field.key}>
               <TextArea {...shared} />
+              {removal}
               <SecretFileButton
                 label={label}
                 isDisabled={shared.isDisabled}

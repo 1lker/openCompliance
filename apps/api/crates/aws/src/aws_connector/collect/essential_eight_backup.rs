@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Gap, RegionVerdict, all_pages, by, cached_s3_buckets,
+    Evaluation, Failure, Gap, RegionVerdict, all_pages, by, cached_s3_buckets,
     essential_eight::{
         downgrade_empty_pass, downgrade_missing_setting, not_applicable_when_none, settle_region,
     },
@@ -124,6 +124,14 @@ pub(crate) async fn read_vault_details<S: Source>(
         }
     }
     out
+}
+
+fn plan_failure(region: &str, plan: &BackupPlan, text: String) -> Failure {
+    Failure::of(
+        format!("backup-plan/{region}/{}", plan.id),
+        format!("{} ({region})", plan.name),
+        text,
+    )
 }
 
 /// Reads backup plans and their `GetBackupPlan` rules once per selected Region.
@@ -874,9 +882,14 @@ pub(crate) fn backup_vault_access_controls(
                         let exp = global_exposure(&parsed);
                         if !exp.public.is_empty() {
                             public_exposure = true;
-                            failures.push(format!(
-                                "Backup vault {vault_name} has a public access policy ({}).",
-                                exp.public.join("; ")
+                            failures.push(Failure::regional(
+                                "backup-vault",
+                                region,
+                                vault_name,
+                                format!(
+                                    "Backup vault {vault_name} has a public access policy ({}).",
+                                    exp.public.join("; ")
+                                ),
                             ));
                         }
                         if !exp.unjudged.is_empty() {
@@ -962,10 +975,10 @@ pub(crate) fn backup_vault_access_controls(
                 && let Some(allow_exp) = vault_policy_unauthorized_allows(doc, account_id, approved)
             {
                 if !allow_exp.unauthorized.is_empty() {
-                    failures.push(format!(
+                    failures.push(Failure::regional("backup-vault", region, vault_name, format!(
                         "Backup vault {vault_name} access policy allows unauthorized principals ({}).",
                         allow_exp.unauthorized.join("; ")
-                    ));
+                    )));
                 }
                 if !allow_exp.unjudged.is_empty() {
                     unproven.push(format!(
@@ -1007,10 +1020,10 @@ pub(crate) fn backup_vault_access_controls(
             if !non_approved_read.is_empty() {
                 match denies_read {
                     Some(true) => {}
-                    Some(false) => failures.push(format!(
+                    Some(false) => failures.push(Failure::regional("backup-vault", region, vault_name, format!(
                         "Non-backup IAM principals ({}) retain effective read/restore access to vault {vault_name}.",
                         non_approved_read.join(", ")
-                    )),
+                    ))),
                     None => unproven.push(format!(
                         "Access policy of vault {vault_name} could not be parsed for read/restore Deny checks."
                     )),
@@ -1021,10 +1034,10 @@ pub(crate) fn backup_vault_access_controls(
                 if !immutable {
                     match denies_modify {
                         Some(true) => {}
-                        Some(false) => failures.push(format!(
+                        Some(false) => failures.push(Failure::regional("backup-vault", region, vault_name, format!(
                             "Non-backup IAM principals ({}) retain effective modify/delete access to vault {vault_name}.",
                             non_approved_modify.join(", ")
-                        )),
+                        ))),
                         None => unproven.push(format!(
                             "Access policy of vault {vault_name} could not be parsed for modify/delete Deny checks."
                         )),
@@ -1032,10 +1045,10 @@ pub(crate) fn backup_vault_access_controls(
                 } else if !non_approved_policy_admin.is_empty() {
                     match denies_policy_admin {
                         Some(true) => {}
-                        Some(false) => failures.push(format!(
+                        Some(false) => failures.push(Failure::regional("backup-vault", region, vault_name, format!(
                             "Non-backup IAM principals ({}) retain effective vault access-policy administration permissions on Compliance-locked vault {vault_name}.",
                             non_approved_policy_admin.join(", ")
-                        )),
+                        ))),
                         None => unproven.push(format!(
                             "Access policy of vault {vault_name} could not be parsed for vault-policy administration Deny checks."
                         )),
@@ -1238,9 +1251,10 @@ pub(crate) fn backup_plan_coverage_and_jobs(
                         Ok(plan) => {
                             if plan.rules.is_empty() {
                                 unconditional_failures = unconditional_failures.saturating_add(1);
-                                failures.push(format!(
-                                    "Backup plan {} has no backup rules.",
-                                    plan.name
+                                failures.push(plan_failure(
+                                    region,
+                                    plan,
+                                    format!("Backup plan {} has no backup rules.", plan.name),
                                 ));
                             }
                             for rule in &plan.rules {
@@ -1255,10 +1269,10 @@ pub(crate) fn backup_plan_coverage_and_jobs(
                                         if let Some(min_days) = min_retention_days
                                             && days < i64::from(min_days)
                                         {
-                                            failures.push(format!(
+                                            failures.push(plan_failure(region, plan, format!(
                                                 "Backup plan {} rule {} retains backups for {days} days, below the configured {min_days}-day minimum.",
                                                 plan.name, rule.name
-                                            ));
+                                            )));
                                         }
                                     }
                                 }
@@ -1346,6 +1360,13 @@ pub(crate) fn backup_plan_coverage_and_jobs(
                 }
                 let key = normalize_token(&res.arn);
                 let short = res.arn.rsplit([':', '/']).next().unwrap_or(&res.arn);
+                let resource_failure = |text: String| {
+                    Failure::of(
+                        format!("protected-resource/{}", super::resource_digest(&res.arn)),
+                        format!("{short} ({region})"),
+                        text,
+                    )
+                };
                 let mut covered = false;
                 let mut conditional = false;
                 let mut excluded = false;
@@ -1364,14 +1385,14 @@ pub(crate) fn backup_plan_coverage_and_jobs(
                         ));
                     } else if excluded {
                         unconditional_failures = unconditional_failures.saturating_add(1);
-                        failures.push(format!(
+                        failures.push(resource_failure(format!(
                             "Protected resource {short} is excluded by a backup selection NotResources rule."
-                        ));
+                        )));
                     } else {
                         unconditional_failures = unconditional_failures.saturating_add(1);
-                        failures.push(format!(
+                        failures.push(resource_failure(format!(
                             "Protected resource {short} is not covered by any active AWS Backup plan selection."
-                        ));
+                        )));
                     }
                 }
                 if jobs.is_some() {
@@ -1383,9 +1404,9 @@ pub(crate) fn backup_plan_coverage_and_jobs(
                             let state_norm = normalize_token(state);
                             if state_norm != "completed" {
                                 unconditional_failures = unconditional_failures.saturating_add(1);
-                                failures.push(format!(
+                                failures.push(resource_failure(format!(
                                     "Protected resource {short}'s latest finished backup job ended with state {state}."
-                                ));
+                                )));
                             } else {
                                 match ts {
                                     None => unproven.push(format!(
@@ -1407,9 +1428,9 @@ pub(crate) fn backup_plan_coverage_and_jobs(
                                                 *job_finished_at,
                                                 i64::from(max_age),
                                             ) {
-                                                Some(true) => failures.push(format!(
+                                                Some(true) => failures.push(resource_failure(format!(
                                                     "Latest completed backup job for {short} is older than the configured {max_age}-day limit."
-                                                )),
+                                                ))),
                                                 Some(false) => {}
                                                 None => unproven.push(format!(
                                                     "Completed backup job for {short} reported a future or invalid timestamp."
@@ -1497,6 +1518,7 @@ enum RestoreJobOutcome {
 }
 
 struct LatestRestoreJob {
+    id: String,
     finish_ts: DateTime<Utc>,
     created_at: DateTime<Utc>,
     verdict: RestoreJobOutcome,
@@ -1738,6 +1760,7 @@ pub(crate) fn backup_restore_testing(
                     latest_finished.insert(
                         rt,
                         LatestRestoreJob {
+                            id: job.id.clone(),
                             finish_ts,
                             created_at: created,
                             verdict,
@@ -1750,7 +1773,12 @@ pub(crate) fn backup_restore_testing(
                 match latest_finished.get(rt) {
                     Some(latest) if latest.verdict == RestoreJobOutcome::Passed => {}
                     Some(latest) if latest.verdict == RestoreJobOutcome::Failed => {
-                        failures.push(latest.detail.clone());
+                        failures.push(Failure::regional(
+                            "restore-job",
+                            region,
+                            &latest.id,
+                            latest.detail.clone(),
+                        ));
                     }
                     Some(latest) => {
                         unproven.push(latest.detail.clone());
@@ -1761,9 +1789,9 @@ pub(crate) fn backup_restore_testing(
                         ));
                     }
                     None => {
-                        failures.push(format!(
+                        failures.push(Failure::from(format!(
                             "Protected resource type {rt} has no completed and validated restore job within the last {interval_days} days."
-                        ));
+                        )));
                     }
                 }
             }
@@ -1864,9 +1892,14 @@ pub(crate) fn backup_vault_lock_immutability(
                     }
                     Some("failed") => {
                         unconditional_failures = unconditional_failures.saturating_add(1);
-                        failures.push(format!(
-                            "Logically air-gapped vault {} is in FAILED state.",
-                            vault.name
+                        failures.push(Failure::regional(
+                            "backup-vault",
+                            region,
+                            &vault.name,
+                            format!(
+                                "Logically air-gapped vault {} is in FAILED state.",
+                                vault.name
+                            ),
                         ));
                         continue;
                     }
@@ -1882,19 +1915,24 @@ pub(crate) fn backup_vault_lock_immutability(
                 match vault.locked {
                     Some(false) => {
                         unconditional_failures = unconditional_failures.saturating_add(1);
-                        failures.push(format!(
-                            "Backup vault {} does not have Vault Lock enabled.",
-                            vault.name
+                        failures.push(Failure::regional(
+                            "backup-vault",
+                            region,
+                            &vault.name,
+                            format!(
+                                "Backup vault {} does not have Vault Lock enabled.",
+                                vault.name
+                            ),
                         ));
                         continue;
                     }
                     Some(true) => match vault.lock_date {
                         None => {
                             unconditional_failures = unconditional_failures.saturating_add(1);
-                            failures.push(format!(
+                            failures.push(Failure::regional("backup-vault", region, &vault.name, format!(
                                 "Backup vault {} is locked in Governance mode (no LockDate), which backup administrators can remove.",
                                 vault.name
-                            ));
+                            )));
                             continue;
                         }
                         Some(lock_date) => {
@@ -1903,11 +1941,11 @@ pub(crate) fn backup_vault_lock_immutability(
                                 Some(prev) => prev.max(lock_date),
                             });
                             if lock_date > finished_at {
-                                failures.push(format!(
+                                failures.push(Failure::regional("backup-vault", region, &vault.name, format!(
                                     "Backup vault {} is still inside its changeable Vault Lock grace period until {}.",
                                     vault.name,
                                     lock_date.to_rfc3339()
-                                ));
+                                )));
                                 continue;
                             }
                         }
@@ -1930,19 +1968,19 @@ pub(crate) fn backup_vault_lock_immutability(
                     if let Some(min_days) = min_retention_days
                         && days < i64::from(min_days)
                     {
-                        failures.push(format!(
+                        failures.push(Failure::regional("backup-vault", region, &vault.name, format!(
                             "Backup vault {} enforces minimum retention of {days} days, below the configured {min_days}-day minimum.",
                             vault.name
-                        ));
+                        )));
                     }
                 }
                 None => {
                     any_missing_min_retention = true;
                     if let Some(min_days) = min_retention_days {
-                        failures.push(format!(
+                        failures.push(Failure::regional("backup-vault", region, &vault.name, format!(
                             "Backup vault {} lock enforces no minimum retention (no MinRetentionDays configured), below the configured {min_days}-day minimum.",
                             vault.name
-                        ));
+                        )));
                     }
                 }
             }
@@ -2108,9 +2146,14 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                         Ok(vault) => {
                             if vault.encryption_key_arn.is_none() {
                                 unencrypted_vaults = unencrypted_vaults.saturating_add(1);
-                                failures.push(format!(
-                                    "Backup vault {} has no encryption key configured.",
-                                    vault.name
+                                failures.push(Failure::regional(
+                                    "backup-vault",
+                                    region,
+                                    &vault.name,
+                                    format!(
+                                        "Backup vault {} has no encryption key configured.",
+                                        vault.name
+                                    ),
                                 ));
                             } else {
                                 match vault
@@ -2123,10 +2166,10 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                                     Some(other) => {
                                         non_cmk_vaults = non_cmk_vaults.saturating_add(1);
                                         if require_cmk == Some(true) {
-                                            failures.push(format!(
+                                            failures.push(Failure::regional("backup-vault", region, &vault.name, format!(
                                                 "Backup vault {} uses {other} instead of a customer-managed KMS key.",
                                                 vault.name
-                                            ));
+                                            )));
                                         }
                                     }
                                     None => {
@@ -2160,9 +2203,14 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                             for point in points.iter().filter(|p| !p.encrypted) {
                                 unencrypted_recovery_points =
                                     unencrypted_recovery_points.saturating_add(1);
-                                failures.push(format!(
-                                    "Recovery point {} in vault {name} is not encrypted.",
-                                    point.id
+                                failures.push(Failure::regional(
+                                    "recovery-point",
+                                    region,
+                                    &point.id,
+                                    format!(
+                                        "Recovery point {} in vault {name} is not encrypted.",
+                                        point.id
+                                    ),
                                 ));
                             }
                         }
@@ -2195,11 +2243,11 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                     if plan.rules.is_empty() {
                         empty_plans = empty_plans.saturating_add(1);
                         if let Some(mode) = resilience_mode {
-                            failures.push(format!(
+                            failures.push(plan_failure(region, plan, format!(
                                 "Backup plan {} has no backup rules to satisfy the configured backup resilience policy ({}).",
                                 plan.name,
                                 mode.as_str()
-                            ));
+                            )));
                         }
                         continue;
                     }
@@ -2285,12 +2333,12 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
                                     plan.name, rule.name
                                 ));
                             } else {
-                                failures.push(format!(
+                                failures.push(plan_failure(region, plan, format!(
                                     "Backup plan {} rule {} does not meet the configured backup resilience policy ({}).",
                                     plan.name,
                                     rule.name,
                                     mode.as_str()
-                                ));
+                                )));
                             }
                         }
                     }
@@ -2432,6 +2480,8 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
 
     for raw_bucket in target_buckets {
         let bucket = normalize_token(raw_bucket);
+        let bucket_resource =
+            || super::FailingResource::new(format!("s3-bucket/{bucket}"), &bucket);
         let Some(bucket_region) = by_name.get(&bucket) else {
             unproven.push(format!(
                 "Configured S3 backup bucket {bucket} was not found in S3 ListBuckets."
@@ -2491,7 +2541,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
             }
             Ok(S3ObjectLockRead::NotConfigured) => {
                 let msg = format!("S3 bucket {bucket} does not have Object Lock configured.");
-                failures.push(msg.clone());
+                failures.push(bucket_resource());
                 facts.push(fact(
                     format!("bucket-{bucket}"),
                     format!("S3 bucket {bucket}"),
@@ -2513,7 +2563,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                         "S3 bucket {bucket} has ObjectLockEnabled {}.",
                         cfg.enabled.as_deref().unwrap_or("missing")
                     );
-                    failures.push(msg.clone());
+                    failures.push(bucket_resource());
                     facts.push(fact(
                         format!("bucket-{bucket}"),
                         format!("S3 bucket {bucket}"),
@@ -2532,7 +2582,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                             let msg = format!(
                                 "S3 bucket {bucket} uses COMPLIANCE mode without a valid positive default retention period."
                             );
-                            failures.push(msg.clone());
+                            failures.push(bucket_resource());
                             facts.push(fact(
                                 format!("bucket-{bucket}"),
                                 format!("S3 bucket {bucket}"),
@@ -2557,7 +2607,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                                 let msg = format!(
                                     "S3 bucket {bucket} COMPLIANCE default retention is {days} days, below the configured {min_days}-day minimum."
                                 );
-                                failures.push(msg.clone());
+                                failures.push(bucket_resource());
                                 facts.push(fact(
                                     format!("bucket-{bucket}"),
                                     format!("S3 bucket {bucket}"),
@@ -2580,7 +2630,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                         let msg = format!(
                             "S3 bucket {bucket} uses GOVERNANCE Object Lock mode instead of COMPLIANCE mode."
                         );
-                        failures.push(msg.clone());
+                        failures.push(bucket_resource());
                         facts.push(fact(
                             format!("bucket-{bucket}"),
                             format!("S3 bucket {bucket}"),
@@ -2596,7 +2646,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                         let msg = format!(
                             "S3 bucket {bucket} has Object Lock enabled without a DefaultRetention mode."
                         );
-                        failures.push(msg.clone());
+                        failures.push(bucket_resource());
                         facts.push(fact(
                             format!("bucket-{bucket}"),
                             format!("S3 bucket {bucket}"),
@@ -2648,6 +2698,10 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         Outcome::Passed
     };
     let mut eval = Evaluation {
+        failing_resources: (outcome == Outcome::Failed
+            && unproven.is_empty()
+            && coverage == Coverage::complete())
+        .then_some(failures),
         outcome,
         coverage,
         facts,
@@ -2655,7 +2709,6 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         settings: None,
         blocking_settings: Vec::new(),
         judged: None,
-        failing_resources: None,
     };
     if min_retention_days.is_none() && outcome == Outcome::InsufficientEvidence {
         eval = eval.setting_not_set(true, [S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key]);

@@ -45,6 +45,7 @@ import {
 } from "./types";
 import { useFollowUpThread } from "./useEngagementFeedback";
 import { useStableRequestId } from "./useStableRequestId";
+import { EmptyState as OcEmptyState } from "../ui/states";
 
 const NO_ATTACHMENT_VALUE = "__none__";
 
@@ -641,7 +642,7 @@ export function FollowUpThreadPanel({
                 ))}
               </Rows>
             ) : (
-              <Text as="p" color="secondary">{auditT("noRepliesRecordedYet")}</Text>
+              <OcEmptyState variant="first-use">{auditT("noRepliesRecordedYet")}</OcEmptyState>
             )}
 
             {replyError && <Banner status="error" role="alert" title={replyError} />}

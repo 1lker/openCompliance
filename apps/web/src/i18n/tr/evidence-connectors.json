@@ -514,7 +514,6 @@
     "requestFallback": "Bir talep",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Sürüm",
     "revisionNumber": "Sürüm {{revision}}",
@@ -590,7 +589,6 @@
     "apiClientSecret": "API istemci gizli anahtarı",
     "administratorAPIKey": "Yönetici API anahtarı",
     "reportingAPIKey": "Raporlama API anahtarı",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth istemci gizli anahtarı (isteğe bağlı), OAuth erişim belirteci (isteğe bağlı)",
     "serviceAccountSecret": "Hizmet hesabı gizli anahtarı",
     "personalAccessToken": "Kişisel erişim belirteci",
     "readOnlyAPIKeyOptionalOAuthClient": "Salt okunur API anahtarı (isteğe bağlı), OAuth istemci gizli anahtarı (isteğe bağlı)",
@@ -731,6 +729,8 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openAnthropic": "Anthropic sayfasını aç",
+    "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -750,6 +750,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "anthropic": "Anthropic",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -819,6 +820,11 @@
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
     "aValueIsEmptyTooLongOr": "Bir değer boş, çok uzun veya birden fazla satır içeriyor.",
     "setOnTheServerSoItIs": "Sunucuda ayarlandığı için oradan değiştirilmelidir.",
+    "savedValueRemovedWhenYouSave": "Kaydedince kaldırılır.",
+    "removeTheSavedValue": "Kayıtlı değeri kaldır",
+    "keepTheSavedValue": "Kayıtlı değeri koru",
+    "removeTheSavedValueOf": "{{name}} için kayıtlı değeri kaldır",
+    "keepTheSavedValueOf": "{{name}} için kayıtlı değeri koru",
     "savedLeaveEmptyToKeepItOr": "Kaydedildi. Korumak için boş bırakın veya değiştirmek için yenisini girin.",
     "settingsRefused": "Ayarlar reddedildi",
     "settingsSavedTheServerIsConnectingIt": "{{name}} ayarları kaydedildi. Sunucu bağlantıyı kuruyor.",
@@ -1302,7 +1308,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Datadog adresinizdeki alan adı, örneğin datadoghq.com veya datadoghq.eu"
+        "hint": "app.datadoghq.com için datadoghq.com, app.datadoghq.eu için datadoghq.eu girin"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API anahtarı",
@@ -1310,7 +1316,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
-        "hint": "Hizmet hesabının Application Keys bölümünden, dört okuma izniyle sınırlı"
+        "hint": "Hizmet hesabının dört okuma izniyle sınırlı uygulama anahtarını kullanın. Hizmet erişim belirteci bu alanda geçerli değildir"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Kuruluş API belirteci",
@@ -1371,6 +1377,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "Claude Console içindeki Settings > Organization bölümünden alın"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Yönetici API anahtarı",
+        "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
@@ -1477,16 +1491,16 @@
         "hint": "Bir UUID; görmek için https://<site>.atlassian.net/_edge/tenant_info adresini açın"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API belirteci",
-        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir API belirteci ya da OAuth erişim belirteci"
+        "label": "API belirteci veya OAuth erişim belirteci",
+        "hint": "Kapsamlarını belirlediğiniz bir Atlassian API belirteci veya OAuth 2.0 (3LO) erişim belirteci kullanın"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
-        "hint": "API belirtecinin ait olduğu Atlassian hesabının"
+        "hint": "API belirteci için belirteç sahibinin e-posta adresi zorunludur. OAuth 2.0 için boş bırakın"
       },
       "JIRA_SITE_URL": {
         "label": "Site adresi",
-        "hint": "Örneğin https://example.atlassian.net"
+        "hint": "Yalnızca gösterim için kullanılır. https://example.atlassian.net gibi bir adres girin. Yol, sorgu veya sayfa içi bağlantı eklemeyin"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Yönetici API anahtarı",
@@ -1518,15 +1532,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Linear'da Settings > API > OAuth Applications'tan, istemci gizli anahtarıyla; veya aşağıya bir belirteç"
+        "hint": "Yalnızca bir Linear OAuth uygulaması için, istemci gizli anahtarıyla; API anahtarı kullanıyorsanız boş bırakın"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
         "hint": "Client credentials açık ve yalnızca read kapsamlı bir Linear OAuth uygulamasının gizli anahtarı"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth erişim belirteci",
-        "hint": "Okuma kapsamıyla"
+        "label": "API anahtarı",
+        "hint": "Linear'da Settings > Account > Security & Access'ten, yalnızca Read izniyle oluşturulmuş; veya read kapsamlı bir OAuth erişim belirteci"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Kiracı kimliği",
@@ -4918,6 +4932,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Linear OAuth belirteci veya GraphQL uç noktasından veri okunamadı. Ağ erişimini kontrol edip tekrar çalıştırın.",
       "nothingWasReadFromLinearTheTokenMay": "Linear verileri okunamadı. Belirteç iptal edilmiş, süresi dolmuş veya başka bir Linear çalışma alanına ait olabilir. Sunucu yöneticisinden güncellemesini isteyip tekrar çalıştırın.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Linear GraphQL uç noktasından veri okunamadı. Ağ erişimini kontrol edip tekrar çalıştırın.",
+      "apiKeyOrOAuthAccessToken": "API anahtarı veya OAuth erişim belirteci",
       "oauth20ClientCredentials": "OAuth 2.0 istemci kimlik bilgileri",
       "planSupport": "Plan desteği",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Çalışma alanı kimliğine, erişilebilir ekiplere, yapılandırılan ekiplerdeki etkin ve arşivlenmiş kayıtlara, iş akışı geçişlerine ve çekme isteği eklerine salt okunur GraphQL erişimi.",

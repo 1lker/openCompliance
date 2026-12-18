@@ -70,7 +70,7 @@ impl AuthMode {
     /// host filesystem path or secret material.
     pub const fn credential_source_hint(self) -> &'static str {
         match self {
-            Self::TokenFile => "OAuth 2.0 bearer token",
+            Self::TokenFile => "API key or OAuth 2.0 access token",
             Self::OauthApp => "OAuth 2.0 client credentials app",
         }
     }

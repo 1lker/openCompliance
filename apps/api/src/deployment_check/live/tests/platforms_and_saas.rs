@@ -921,6 +921,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1321,6 +1322,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        anthropic: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1477,7 +1479,7 @@ async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_
 }
 
 #[tokio::test]
-async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspace_scope() {
+async fn linear_probe_reports_configured_api_key_unreadable_and_workspace_scope() {
     let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
@@ -1531,12 +1533,12 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
         "token_unreadable",
     );
 
-    std::fs::write(&token_path, "lin_api_rejected_rw_key\n").unwrap();
+    std::fs::write(&token_path, "lin_api_read_only_key\n").unwrap();
     assert_probe(
         &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
         ProbeId::LinearConnection,
-        Status::Failed,
-        "personal_api_key_rejected",
+        Status::Ok,
+        "configured",
     );
 
     std::fs::write(&token_path, "valid-linear-oauth-token-123\n").unwrap();

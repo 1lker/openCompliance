@@ -15,7 +15,7 @@ use super::client::{INVENTORY_PATH, MIN_JAMF_PRO_VERSION, TOKEN_PATH};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -1668,7 +1668,14 @@ pub fn filevault_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
+    with_failed_computers(
+        workspace,
+        fit_check(workspace, listed.len(), keeping),
+        assessment.coverage,
+        listed
+            .iter()
+            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `jamf-pro.antimalware-installed`, trimming
@@ -1761,7 +1768,37 @@ pub fn antimalware_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
+    with_failed_computers(
+        workspace,
+        fit_check(workspace, listed.len(), keeping),
+        assessment.coverage,
+        listed
+            .iter()
+            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+    )
+}
+
+/// Use the entire in-scope inventory, including computers omitted from the export's observations.
+fn with_failed_computers<'a>(
+    workspace: &str,
+    result: CheckResult,
+    coverage: CoverageState,
+    computers: impl Iterator<Item = (&'a str, Option<Outcome>)>,
+) -> CheckResult {
+    if coverage != CoverageState::Complete || result.outcome() != ContractOutcome::Failed {
+        return result;
+    }
+    let mut resources = Vec::new();
+    for (id, outcome) in computers {
+        match outcome {
+            Some(Outcome::Passed) => continue,
+            Some(Outcome::Failed) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
+                resources.push(FailingResource::new(format!("computer/{id}"), id));
+            }
+            _ => return result,
+        }
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
 }
 
 fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {

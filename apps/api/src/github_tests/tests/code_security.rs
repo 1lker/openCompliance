@@ -431,6 +431,20 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
         &[repo(101, "northwind/payments-api")],
         &valid_settings,
     );
+    assert_eq!(failing_result.failing_resources().len(), 1);
+    assert_eq!(
+        failing_result.failing_resources()[0].id,
+        "github-repository/101"
+    );
+    let mut missing_default = failing_facts.clone();
+    missing_default.defaults = Ok(Vec::new());
+    let mixed = judged(
+        &missing_default,
+        &[repo(101, "northwind/payments-api")],
+        &valid_settings,
+    );
+    assert_eq!(mixed.outcome(), Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
     let readdress = |bundle: &mut portable::Bundle| {
         let mut canonical = bundle.record.clone();
         canonical.sort_all_objects();

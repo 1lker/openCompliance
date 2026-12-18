@@ -202,14 +202,13 @@ pub(crate) fn high_risk_ports(rules: &GroupRules) -> Evaluation {
                                 .to_owned(),
                         )
                     } else {
-                        RegionVerdict::Fail(
-                            open.into_iter()
-                                .map(|(group, found)| {
-                                    format!("Security group {group}: {}.", found.join("; "))
-                                })
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                        )
+                        RegionVerdict::Findings {
+                            failures: open.into_iter().map(|(group, found)| {
+                                Failure::regional("ec2-security-group", region, &group,
+                                    format!("Security group {group}: {}.", found.join("; ")))
+                            }).collect(),
+                            unproven: Vec::new(), read: true, gaps: Vec::new(),
+                        }
                     }
                 }
             };
@@ -295,19 +294,21 @@ fn exposure(
     list_call: &str,
     state: Result<BlockPublicAccess, CallError>,
     state_call: &str,
-    public: &str,
+    resource: (&str, &str, &str),
     blocked: fn(&BlockPublicAccess) -> Option<&'static str>,
     passes: &str,
 ) -> RegionVerdict {
-    let mut problems = Vec::new();
+    let (kind, region, public) = resource;
+    let mut failures = Vec::new();
     let mut gaps = Vec::new();
     let mut read = false;
     match listed {
         Ok(ids) => {
             read = true;
-            if !ids.is_empty() {
-                problems.push(format!("{public}: {}.", ids.join(", ")));
-            }
+            failures.extend(
+                ids.into_iter()
+                    .map(|id| Failure::regional(kind, region, &id, format!("{public}: {id}."))),
+            );
         }
         Err(error) => gaps.push(Gap::call(list_call, error)),
     }
@@ -321,22 +322,20 @@ fn exposure(
         Ok(state) => {
             read = true;
             if let Some(problem) = blocked(&state) {
-                problems.push(problem.to_owned());
+                failures.push(Failure::from(problem.to_owned()));
             }
         }
         Err(error) => gaps.push(Gap::call(state_call, error)),
     }
-    let failure = (!problems.is_empty()).then(|| problems.join(" "));
-    if !gaps.is_empty() {
-        RegionVerdict::Gaps {
-            failure: failure.map(Failure::from),
+    if failures.is_empty() && gaps.is_empty() {
+        RegionVerdict::Pass(passes.to_owned())
+    } else {
+        RegionVerdict::Findings {
+            failures,
+            unproven: Vec::new(),
             read,
             gaps,
         }
-    } else if let Some(failure) = failure {
-        RegionVerdict::Fail(failure)
-    } else {
-        RegionVerdict::Pass(passes.to_owned())
     }
 }
 
@@ -374,7 +373,7 @@ pub(crate) async fn public_snapshots<S: Source>(source: &S, regions: &[String]) 
                 "EC2 DescribeSnapshots",
                 state,
                 "EC2 GetSnapshotBlockPublicAccessState",
-                "Restorable by every AWS account",
+                ("ebs-snapshot", region, "Restorable by every AWS account"),
                 snapshot_blocked,
                 "No snapshot of the account is public, and block public access blocks all sharing.",
             ),
@@ -399,7 +398,7 @@ pub(crate) async fn public_images<S: Source>(source: &S, regions: &[String]) -> 
                 "EC2 DescribeImages",
                 state,
                 "EC2 GetImageBlockPublicAccessState",
-                "Public AMIs",
+                ("ami", region, "Public AMIs"),
                 image_blocked,
                 "No AMI of the account is public, and AMI block public access is on.",
             ),

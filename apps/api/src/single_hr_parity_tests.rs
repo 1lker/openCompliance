@@ -500,6 +500,12 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
         })
         .unwrap(),
     );
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            "user/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "bob@northwind.example",
+        )]));
     assert_persisted_origin_main_parity(
         "azure-devops single-HR complete",
         &ws_complete,
@@ -761,6 +767,12 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
         "otherStatusCount": 0
     }))
     .with_settings(configured_settings.clone());
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_complete =
+        expected_complete.with_failing_resources(Some(vec![FailingResource::new(
+            format!("member/{BB_BEN_UUID}"),
+            "Ben Park",
+        )]));
     assert_persisted_origin_main_parity(
         "bitbucket single-HR complete",
         &ws_complete,
@@ -1006,6 +1018,11 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
         ],
         "Evaluated HR leaver removal across Heroku surfaces (1 still active).".to_owned(),
     );
+    use open_compliance_connectors::connector_contract::FailingResource;
+    let expected_fail = expected_fail.with_failing_resources(Some(vec![
+        FailingResource::new("enterprise-member/em-1", "em-1"),
+        FailingResource::new("team-member/tm-ana", "tm-ana"),
+    ]));
     assert_persisted_origin_main_parity(
         "heroku single-HR complete failing",
         &ws_fail,

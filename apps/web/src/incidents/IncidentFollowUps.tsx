@@ -211,6 +211,7 @@ export default function IncidentFollowUps({
         label={t("status")}
         isLabelHidden
         defaultValue="open"
+        isViewSwitch
         value={route.followUpStatus}
         options={STATUS_FILTERS.map((value) => ({
           value,

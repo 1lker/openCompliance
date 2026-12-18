@@ -138,7 +138,7 @@ fn non_running_ec2_ids(ec2: Option<&[Ec2Instance]>) -> BTreeSet<String> {
 
 /// Helper to build a Region verdict from failures, unproven items, and read gaps.
 pub(crate) fn settle_region(
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,
     read: bool,
@@ -148,7 +148,7 @@ pub(crate) fn settle_region(
         RegionVerdict::Pass(passes)
     } else {
         RegionVerdict::Findings {
-            failures: failures.into_iter().map(Failure::from).collect(),
+            failures,
             unproven,
             read,
             gaps,
@@ -321,9 +321,9 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
 
             if is_critical_severity || vendor_critical || is_exploited {
                 match exceeds_hours_checked(now, ref_ts, CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS) {
-                    Some(true) => failures.push(format!(
+                    Some(true) => failures.push(Failure::regional("inspector-finding", region, &finding.id, format!(
                         "Critical or exploited {label} exceeds the {CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS}-hour SLA."
-                    )),
+                    ))),
                     Some(false) => {}
                     None => unproven.push(format!(
                         "Critical or exploited {label} has a future or invalid observation timestamp."
@@ -364,8 +364,13 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
             };
             if let Some(limit_days) = sla_days {
                 match exceeds_days_checked(now, ref_ts, limit_days) {
-                    Some(true) => failures.push(format!(
-                        "Non-critical {label} exceeds the {limit_days}-day remediation SLA."
+                    Some(true) => failures.push(Failure::regional(
+                        "inspector-finding",
+                        region,
+                        &finding.id,
+                        format!(
+                            "Non-critical {label} exceeds the {limit_days}-day remediation SLA."
+                        ),
                     )),
                     Some(false) => {}
                     None => unproven.push(format!(
@@ -462,9 +467,9 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                             Some(ref d) if matches!(d.as_str(), "scan_on_push" | "disabled") => {
                                 unconditional_region_failures =
                                     unconditional_region_failures.saturating_add(1);
-                                failures.push(format!(
+                                failures.push(Failure::from(format!(
                                     "ECR scanning uses {d} instead of continuous vulnerability rescanning."
-                                ));
+                                )));
                             }
                             Some(ref d)
                                 if matches!(
@@ -516,10 +521,10 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                                     "EC2 scan mode: EC2_SSM_AGENT_BASED (SUCCESS).".to_owned(),
                                 );
                                 if require_hybrid {
-                                    failures.push(format!(
+                                    failures.push(Failure::from(format!(
                                         "EC2 scan mode is EC2_SSM_AGENT_BASED (SUCCESS), which fails because {} is enabled; switch to EC2_HYBRID for automatic agentless and agent discovery.",
                                         REQUIRE_EC2_HYBRID_DISCOVERY.key
-                                    ));
+                                    )));
                                 }
                             }
                             (Some("ec2_hybrid"), Some("pending")) => unproven.push(
@@ -604,20 +609,25 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                             let reason = row.status_reason.as_deref().unwrap_or("unknown");
                             unconditional_region_failures =
                                 unconditional_region_failures.saturating_add(1);
-                            failures.push(format!(
-                                "Covered resource {} has scan status {} ({reason}).",
-                                row.resource_id,
-                                row.status_code.as_deref().unwrap_or("missing")
+                            failures.push(Failure::regional(
+                                "inspector-resource",
+                                region,
+                                &row.resource_id,
+                                format!(
+                                    "Covered resource {} has scan status {} ({reason}).",
+                                    row.resource_id,
+                                    row.status_code.as_deref().unwrap_or("missing")
+                                ),
                             ));
                         } else if let Some(last_scan) = row.last_scanned_at {
                             match exceeds_hours_checked(now, last_scan, DAILY_SCAN_INTERVAL_HOURS) {
                                 Some(true) => {
                                     unconditional_region_failures =
                                         unconditional_region_failures.saturating_add(1);
-                                    failures.push(format!(
+                                    failures.push(Failure::regional("inspector-resource", region, &row.resource_id, format!(
                                         "Online service resource {} has not been scanned within {DAILY_SCAN_INTERVAL_HOURS} hours.",
                                         row.resource_id
-                                    ));
+                                    )));
                                 }
                                 Some(false) => {}
                                 None => unproven.push(format!(
@@ -653,15 +663,15 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                             unconditional_region_failures =
                                 unconditional_region_failures.saturating_add(1);
                             if ec2_is_ssm_agent_based {
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                     "Running EC2 instance {} is not covered by Inspector PACKAGE scanning (EC2 scan mode is EC2_SSM_AGENT_BASED; enable EC2_HYBRID for automatic discovery of non-SSM instances).",
                                     inst.id
-                                ));
+                                )));
                             } else {
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                     "Running EC2 instance {} is not covered by Inspector PACKAGE scanning.",
                                     inst.id
-                                ));
+                                )));
                             }
                             continue;
                         };
@@ -671,17 +681,17 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                             unconditional_region_failures =
                                 unconditional_region_failures.saturating_add(1);
                             if ec2_is_ssm_agent_based {
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                     "Running EC2 instance {} has Inspector scan status {} ({reason}) under EC2_SSM_AGENT_BASED; enable EC2_HYBRID for automatic non-SSM discovery.",
                                     inst.id,
                                     row.status_code.as_deref().unwrap_or("missing")
-                                ));
+                                )));
                             } else {
-                                failures.push(format!(
+                                failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                     "Running EC2 instance {} has Inspector scan status {} ({reason}).",
                                     inst.id,
                                     row.status_code.as_deref().unwrap_or("missing")
-                                ));
+                                )));
                             }
                             continue;
                         }
@@ -697,10 +707,10 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                                 Some(true) => {
                                     unconditional_region_failures =
                                         unconditional_region_failures.saturating_add(1);
-                                    failures.push(format!(
+                                    failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                         "Internet-facing EC2 instance {} has not been scanned within {DAILY_SCAN_INTERVAL_HOURS} hours.",
                                         inst.id
-                                    ));
+                                    )));
                                 }
                                 Some(false) => {}
                                 None => unproven.push(format!(
@@ -717,10 +727,10 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                                 Some(true) => {
                                     unconditional_region_failures =
                                         unconditional_region_failures.saturating_add(1);
-                                    failures.push(format!(
+                                    failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                         "Internal EC2 instance {} has not been scanned within {FORTNIGHTLY_SCAN_INTERVAL_DAYS} days.",
                                         inst.id
-                                    ));
+                                    )));
                                 }
                                 Some(false) => {}
                                 None => unproven.push(format!(
@@ -766,14 +776,14 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             }
             if info.is_empty() {
                 RegionVerdict::Findings {
-                    failures: failures.into_iter().map(Failure::from).collect(),
+                    failures,
                     unproven,
                     read: true,
                     gaps,
                 }
             } else {
                 RegionVerdict::Detailed {
-                    failures: failures.into_iter().map(Failure::from).collect(),
+                    failures,
                     unproven,
                     read: true,
                     gaps,
@@ -942,10 +952,10 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                         let name_norm = normalize_token(name_raw);
                         if let Some(label) = classify_prohibited_windows_feature(&name_norm) {
                             match entry_field(entry, "Installed").map(normalize_token).as_deref() {
-                                Some("true") => failures.push(format!(
+                                Some("true") => failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                     "Windows server {} has {label} installed ({name_raw}).",
                                     inst.id
-                                )),
+                                ))),
                                 Some("false") => {}
                                 _ => unproven.push(format!(
                                     "Windows server {} reported an unreadable Installed flag for {name_raw}.",
@@ -964,10 +974,10 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                         if WINDOWS_IE11_FEATURES.contains(&name_norm.as_str())
                             || name_norm.contains("internet explorer 11")
                         {
-                            failures.push(format!(
+                            failures.push(Failure::regional("ec2-instance", region, &inst.id, format!(
                                 "Windows server {} lists Internet Explorer 11 in AWS:Application ({name_raw}).",
                                 inst.id
-                            ));
+                            )));
                         }
                     }
                 }
@@ -1187,9 +1197,9 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                     Some(matching_ids.iter().map(|id| normalize_token(id)).collect());
                 if matching_ids.is_empty() {
                     inputs.association_failures = inputs.association_failures.saturating_add(1);
-                    failures.push(format!(
+                    failures.push(Failure::from(format!(
                         "No SSM State Manager association named {expected_assoc} exists in this Region."
-                    ));
+                    )));
                 } else {
                     for id in &matching_ids {
                         match by(deadline, source.describe_ssm_association(region, id)).await {
@@ -1203,10 +1213,10 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                                 Some("failed") => {
                                     inputs.association_failures =
                                         inputs.association_failures.saturating_add(1);
-                                    failures.push(format!(
+                                    failures.push(Failure::regional("ssm-association", region, &detail.id, format!(
                                         "SSM association {} ({}) reports overview status Failed.",
                                         detail.name, detail.id
-                                    ));
+                                    )));
                                 }
                                 Some(other) => {
                                     inputs.association_unproven =
@@ -1286,9 +1296,14 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                                 ));
                             } else {
                                 inputs.server_failures = inputs.server_failures.saturating_add(1);
-                                failures.push(format!(
-                                    "Managed server {} has no SSM compliance item for {label}.",
-                                    server.id
+                                failures.push(Failure::regional(
+                                    "managed-server",
+                                    region,
+                                    &server.id,
+                                    format!(
+                                        "Managed server {} has no SSM compliance item for {label}.",
+                                        server.id
+                                    ),
                                 ));
                             }
                             continue;
@@ -1304,9 +1319,14 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                         }
                         if saw_non_compliant {
                             inputs.server_failures = inputs.server_failures.saturating_add(1);
-                            failures.push(format!(
-                                "Managed server {} reports NON_COMPLIANT for {label}.",
-                                server.id
+                            failures.push(Failure::regional(
+                                "managed-server",
+                                region,
+                                &server.id,
+                                format!(
+                                    "Managed server {} reports NON_COMPLIANT for {label}.",
+                                    server.id
+                                ),
                             ));
                         } else if saw_unknown {
                             inputs.server_unproven = inputs.server_unproven.saturating_add(1);
@@ -1504,10 +1524,10 @@ pub(crate) fn ssm_os_version_and_eol(
                         ));
                     }
                     SupportStatus::Unsupported => {
-                        failures.push(format!(
+                        failures.push(Failure::regional("managed-server", region, &inst.id, format!(
                             "Managed server {} runs unsupported or end-of-life OS {name} {version} ({provenance}).",
                             inst.id
-                        ));
+                        )));
                     }
                     SupportStatus::NoPublishedEndDate => {
                         unproven.push(format!(
@@ -1534,7 +1554,7 @@ pub(crate) fn ssm_os_version_and_eol(
                 )
             } else {
                 RegionVerdict::Detailed {
-                    failures: failures.into_iter().map(Failure::from).collect(),
+                    failures,
                     unproven,
                     gaps,
                     read: read_any,
@@ -1543,14 +1563,14 @@ pub(crate) fn ssm_os_version_and_eol(
             }
         } else if info.is_empty() {
             RegionVerdict::Findings {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: read_any,
                 gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: read_any,
                 gaps,
@@ -1732,10 +1752,10 @@ pub(crate) fn ssm_os_release_currency(
                         ));
                     }
                     CurrencyStatus::Outdated => {
-                        failures.push(format!(
+                        failures.push(Failure::regional("managed-server", region, &inst.id, format!(
                             "Managed server {} runs older OS release {name} {version} outside latest or previous (N / N-1) releases ({provenance}).",
                             inst.id
-                        ));
+                        )));
                     }
                     CurrencyStatus::NoPublishedCurrencyRule => {
                         unproven.push(format!(
@@ -1762,7 +1782,7 @@ pub(crate) fn ssm_os_release_currency(
                 )
             } else {
                 RegionVerdict::Detailed {
-                    failures: failures.into_iter().map(Failure::from).collect(),
+                    failures,
                     unproven,
                     gaps,
                     read: read_any,
@@ -1771,14 +1791,14 @@ pub(crate) fn ssm_os_release_currency(
             }
         } else if info.is_empty() {
             RegionVerdict::Findings {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: read_any,
                 gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures: failures.into_iter().map(Failure::from).collect(),
+                failures,
                 unproven,
                 read: read_any,
                 gaps,
@@ -2047,7 +2067,9 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                 read_any = true;
                 match inspect_cloudwatch_agent_config(&raw) {
                     Ok(parsed) => {
-                        failures.extend(parsed.failures);
+                        failures.extend(parsed.failures.into_iter().map(|text| {
+                            Failure::regional("ssm-parameter", region, param_name, text)
+                        }));
                         Some(parsed.log_groups)
                     }
                     Err(()) => {
@@ -2061,9 +2083,9 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
             }
             Ok(None) => {
                 read_any = true;
-                failures.push(format!(
+                failures.push(Failure::from(format!(
                     "SSM parameter {param_name} does not exist in this Region."
-                ));
+                )));
                 None
             }
             Err(error) => {
@@ -2085,10 +2107,10 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                     .filter(|a| normalize_token(&a.name) == "amazoncloudwatch-manageagent")
                     .collect();
                 if cw_assocs.is_empty() {
-                    failures.push(
+                    failures.push(Failure::from(
                         "No AmazonCloudWatch-ManageAgent SSM State Manager association exists."
                             .to_owned(),
-                    );
+                    ));
                 } else {
                     for assoc in cw_assocs {
                         match assoc
@@ -2098,10 +2120,10 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                             .as_deref()
                         {
                             Some("success") => {}
-                            Some("failed") => failures.push(format!(
+                            Some("failed") => failures.push(Failure::regional("ssm-association", region, &assoc.id, format!(
                                 "AmazonCloudWatch-ManageAgent SSM association ({}) reports overview status Failed.",
                                 assoc.id
-                            )),
+                            ))),
                             Some(other) => unproven.push(format!(
                                 "AmazonCloudWatch-ManageAgent SSM association ({}) reports overview status {other}.",
                                 assoc.id
@@ -2143,17 +2165,17 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                 if let Some(map) = &groups_map {
                     match map.get(group.as_str()) {
                         None => {
-                            failures.push(format!(
+                            failures.push(Failure::from(format!(
                                 "Target CloudWatch log group {group} does not exist."
-                            ));
+                            )));
                             continue;
                         }
-                        Some(None) => failures.push(format!(
+                        Some(None) => failures.push(Failure::regional("log-group", region, group, format!(
                             "CloudWatch log group {group} has no retention period configured."
-                        )),
-                        Some(Some(days)) if *days <= 0 => failures.push(format!(
+                        ))),
+                        Some(Some(days)) if *days <= 0 => failures.push(Failure::regional("log-group", region, group, format!(
                             "CloudWatch log group {group} has non-positive retention ({days} days)."
-                        )),
+                        ))),
                         Some(Some(_)) => {}
                     }
                 }
@@ -2168,9 +2190,9 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                         }
                         Ok(false) => {
                             read_any = true;
-                            failures.push(format!(
+                            failures.push(Failure::regional("log-group", region, group, format!(
                                 "CloudWatch log group {group} received zero application control events within the last {hours} hours."
-                            ));
+                            )));
                         }
                         Err(error) => {
                             gaps.push(Gap::call_for(FILTER_LOG_EVENTS_CALL, group, error));
@@ -2357,10 +2379,10 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
                             passed_count = next;
                         }
                     }
-                    Some("failed") => failures.push(format!(
+                    Some("failed") => failures.push(Failure::regional("online-service", region, finding.resource_id.as_deref().unwrap_or_default(), format!(
                         "Security Hub control {} FAILED for {resource} (unsupported runtime or Kubernetes version).",
                         finding.control_id
-                    )),
+                    ))),
                     Some("warning" | "not_available") => unproven.push(format!(
                         "Security Hub control {} reported {} for {resource}.",
                         finding.control_id,
@@ -2404,6 +2426,7 @@ pub(crate) fn downgrade_empty_pass(
     detail: &str,
     source: &str,
 ) -> Evaluation {
+    evaluation.failing_resources = None;
     evaluation.facts.push(Fact {
         ..fact(key, label, detail, source)
     });
