@@ -156,7 +156,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             .unwrap();
             assert_eq!(run.receipt["check"]["outcome"], "insufficient_evidence");
             assert_eq!(
-                latest(State(state.clone()), owner.clone())
+                latest(State(state.clone()), Some(Extension(config.clone())), owner.clone())
                     .await
                     .map_err(|e| e.status())
                     .unwrap()
@@ -167,7 +167,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                 run.receipt
             );
             assert!(
-                latest(State(state.clone()), foreign.clone())
+                latest(State(state.clone()), Some(Extension(config.clone())), foreign.clone())
                     .await
                     .map_err(|e| e.status())
                     .unwrap()

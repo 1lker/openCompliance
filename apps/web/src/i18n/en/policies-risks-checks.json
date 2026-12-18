@@ -1324,6 +1324,7 @@
     "matrices": "Risk matrices",
     "matrixColours": "Risk matrix colours",
     "levelRisk": "{{level}} risk",
+    "actionsFor": "More actions for {{title}}",
     "moreActions": "More risk actions",
     "risk": "Risk",
     "riskRevision": "Risk · Revision {{revision}}",

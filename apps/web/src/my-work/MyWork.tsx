@@ -6,7 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -945,44 +945,43 @@ export default function MyWork({
   ) : (refreshBanner ?? skippedBanner ?? undefined);
 
   const selectionToolbar = canManageTeam && toolbarSelectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("myWork.bulk.actions")}>
-      <TableSelectionToolbar
-        selection={toolbarSelectionState}
-        label={t("myWork.bulk.selection")}
-        clearLabel={t("myWork.bulk.unselect")}
-        renderSelectionLabel={(count) => t("myWork.bulk.count", { value: formatInlineCount(count) })}
-        startContent={narrow ? (
-          assignableChosen.length > 0 && movableChosen.length > 0 ? (
-            <>
-              <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
-              <MoreMenu
-                label={t("myWork.bulk.more")}
-                items={[{ label: t("myWork.bulk.moveDueDate"), onClick: () => openBulk("due") }]}
-              />
-            </>
-          ) : assignableChosen.length > 0 ? (
-            <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
-          ) : movableChosen.length > 0 ? (
-            <Button label={t("myWork.bulk.moveDueDate")} variant="secondary" onClick={() => openBulk("due")} />
-          ) : undefined
-        ) : (
+    <SelectionToolbarFrame
+      aria-label={t("myWork.bulk.actions")}
+      selection={toolbarSelectionState}
+      label={t("myWork.bulk.selection")}
+      clearLabel={t("myWork.bulk.unselect")}
+      renderSelectionLabel={(count) => t("myWork.bulk.count", { value: formatInlineCount(count) })}
+      startContent={narrow ? (
+        assignableChosen.length > 0 && movableChosen.length > 0 ? (
           <>
-            <Button
-              label={t("myWork.bulk.assignOwner")}
-              variant="secondary"
-              isDisabled={assignableChosen.length === 0}
-              onClick={() => openBulk("assign")}
-            />
-            <Button
-              label={t("myWork.bulk.moveDueDate")}
-              variant="secondary"
-              isDisabled={movableChosen.length === 0}
-              onClick={() => openBulk("due")}
+            <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
+            <MoreMenu
+              label={t("myWork.bulk.more")}
+              items={[{ label: t("myWork.bulk.moveDueDate"), onClick: () => openBulk("due") }]}
             />
           </>
-        )}
-      />
-    </SelectionToolbarFrame>
+        ) : assignableChosen.length > 0 ? (
+          <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
+        ) : movableChosen.length > 0 ? (
+          <Button label={t("myWork.bulk.moveDueDate")} variant="secondary" onClick={() => openBulk("due")} />
+        ) : undefined
+      ) : (
+        <>
+          <Button
+            label={t("myWork.bulk.assignOwner")}
+            variant="secondary"
+            isDisabled={assignableChosen.length === 0}
+            onClick={() => openBulk("assign")}
+          />
+          <Button
+            label={t("myWork.bulk.moveDueDate")}
+            variant="secondary"
+            isDisabled={movableChosen.length === 0}
+            onClick={() => openBulk("due")}
+          />
+        </>
+      )}
+    />
   ) : undefined;
 
   const filterBarNode = showFilterBar ? (

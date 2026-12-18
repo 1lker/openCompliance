@@ -6,12 +6,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MobileNav } from "@astryxdesign/core/MobileNav";
 import { SideNavRenderContext } from "@astryxdesign/core/SideNav";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { ShortcutTooltip } from "../ShortcutTooltip";
 import { use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useIsCompact } from "../breakpoints";
 import {
   CommandMenu,
   followRailHref,
+  shortcutAria,
   shortcutText,
   useCommandMenuShortcut,
   type RecordCommand,
@@ -302,18 +303,22 @@ export function WorkspaceShellFrame({
         sideNav={sideNav}
       >
         <header className="oc-inset-header">
-          <Tooltip content={isCompact ? t("shell.openNavigation") : t("shell.toggleShortcut", { shortcut: shortcutText().replace("K", "B") })} placement="below">
+          <ShortcutTooltip
+            label={isCompact ? t("shell.openNavigation") : t("shell.toggle")}
+            keys={shortcutText().replace("K", "B")}
+          >
             <button
               ref={mobileToggleRef}
               type="button"
               className="oc-sb-trigger"
               aria-label={t("shell.toggle")}
+              aria-keyshortcuts={shortcutAria().replace("K", "B")}
               aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
               onClick={toggleSidebar}
             >
               <SidebarTriggerGlyph />
             </button>
-          </Tooltip>
+          </ShortcutTooltip>
           <span className="oc-inset-sep" aria-hidden="true" />
           {/* The way back to where the user came from (`TopBarBack`), before the workspace's name. */}
           <div ref={setBackSlot} className="oc-inset-back" />

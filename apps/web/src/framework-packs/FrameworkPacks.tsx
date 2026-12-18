@@ -100,7 +100,6 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
     <AreaNav
       label={t("frameworksSections")}
       currentId={activeTab}
-      hasDivider={false}
       items={frameworksSections()}
     />
   );

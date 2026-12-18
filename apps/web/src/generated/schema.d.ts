@@ -3108,6 +3108,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/app-installations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["findGitHubAppInstallations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/app-manifest": {
         parameters: {
             query?: never;
@@ -24934,6 +24950,10 @@ export interface components {
             /** @description The text in the newer library version. */
             library: string;
         };
+        FindGitHubAppInstallationsRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
         Finding: {
             /** Format: date-time */
             createdAt: string;
@@ -25642,6 +25662,23 @@ export interface components {
             rosterId?: string | null;
             workspaceId: string;
         };
+        GitHubAppInstallation: {
+            /** @description The organization or account the App is installed on. */
+            account: string | null;
+            /**
+             * @description The installation's numeric ID, as a decimal string, for
+             *     `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID`.
+             */
+            id: string;
+        };
+        GitHubAppInstallations: {
+            /** @description Whether an App ID and private key are saved, so the App could be asked. */
+            appSaved: boolean;
+            /** @description The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it. */
+            appUrl: string | null;
+            /** @description Where the saved App is installed and not suspended. Empty until it is installed. */
+            installations: components["schemas"]["GitHubAppInstallation"][];
+        };
         GitHubAppManifest: {
             /** @description The manifest to post to GitHub, before the screen sets its name and URLs. */
             manifest: Record<string, never>;
@@ -26246,12 +26283,30 @@ export interface components {
             /** @description Connection health, recorded separately from every check outcome. */
             health: components["schemas"]["ConnectorHealth"];
             latest: components["schemas"]["GoogleRecordedRun"] | null;
+            /**
+             * @description What Google refused in the collection now running or last run since the server started,
+             *     with the cause Google named. Not evidence: it tells the screen what to ask for.
+             */
+            refusals: components["schemas"]["GoogleReadRefusal"][];
         };
         /**
          * @description Why an administrator is a new difference.
          * @enum {string}
          */
         GoogleNewAdministratorCause: "became_administrator" | "roles_changed" | "returned" | "found_at_upgrade";
+        /** @description One refused Google service, once per cause. */
+        GoogleReadRefusal: {
+            kind: components["schemas"]["GoogleReadRefusalKind"];
+            /** @description The number of the Google Cloud project Google named, when it named one. */
+            project: string | null;
+            /** @description The Google service that refused, such as `admin.googleapis.com`. */
+            service: string;
+        };
+        /**
+         * @description Why Google refused a read.
+         * @enum {string}
+         */
+        GoogleReadRefusalKind: "api_disabled" | "scope_missing" | "not_authorized" | "other";
         GoogleRecordedRun: {
             /** @description Evidence check recorded for this run; absent until a stored receipt is replayed. */
             checkId: string | null;
@@ -61148,6 +61203,75 @@ export interface operations {
             };
             /** @description Unavailable in public demo mode */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    findGitHubAppInstallations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindGitHubAppInstallationsRequest"];
+            };
+        };
+        responses: {
+            /** @description Where the saved GitHub App is installed, read from GitHub as the App, so the installation ID is not copied by hand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppInstallations"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub refused the App's key or could not be reached */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

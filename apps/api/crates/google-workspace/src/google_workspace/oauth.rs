@@ -484,6 +484,7 @@ impl DirectoryGrant {
         EssentialEightReading,
         super::system_alerts::SystemAlertsReading,
     ) {
+        super::refusals::begin_collection();
         let collection = directory
             .collect_admins(customer_id, expected, granted, self.0.secret())
             .await;

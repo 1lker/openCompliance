@@ -44,6 +44,7 @@ define_openapi! {
         github_tests::routes::run_now,
         github_tests::manifest::read,
         github_tests::manifest::convert,
+        github_tests::manifest::installations,
         github_schedule::history,
         github_schedule::configure,
         github_remediation::history,
