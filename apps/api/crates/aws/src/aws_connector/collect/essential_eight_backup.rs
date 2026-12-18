@@ -17,7 +17,9 @@ use tokio::time::Instant;
 
 use super::{
     Evaluation, Gap, RegionVerdict, all_pages, by, cached_s3_buckets,
-    essential_eight::{downgrade_empty_pass, downgrade_missing_setting, settle_region},
+    essential_eight::{
+        downgrade_empty_pass, downgrade_missing_setting, not_applicable_when_none, settle_region,
+    },
     fact,
     iam::Authorizations,
     policy::{global_exposure, statements as resource_statements},
@@ -57,7 +59,7 @@ use crate::{
             ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead, Source,
         },
     },
-    connector_contract::{Coverage, Outcome},
+    connector_contract::{Coverage, CoverageState, Outcome},
     test_settings::{self, Settings, State, Value as SettingValue},
 };
 
@@ -649,6 +651,9 @@ fn principal_backup_grants(
     }
 }
 
+const NO_VAULTS_DETAIL: &str =
+    "No AWS Backup vault exists in any selected Region, so this test does not apply.";
+
 /// #2 `aws-backup-vault-access-controls`
 /// (`ISM-1705`, `ISM-1706`, `ISM-1707`, `ISM-1812`, `ISM-1813`, `ISM-1814`).
 pub(crate) fn backup_vault_access_controls(
@@ -1066,7 +1071,21 @@ pub(crate) fn backup_vault_access_controls(
         "AWS Backup ListBackupVaults, DescribeBackupVault, GetBackupVaultAccessPolicy and IAM GetAccountAuthorizationDetails",
         verdicts,
     );
-    if approved_set.is_none() {
+    let none_exist = region_count > 0
+        && total_vaults == 0
+        && !any_list_error
+        && iam_error.is_none()
+        && iam_unread.is_empty()
+        && eval.coverage.state() == CoverageState::Complete;
+    if none_exist {
+        eval = not_applicable_when_none(
+            eval,
+            "no-backup-vaults",
+            "AWS Backup vaults",
+            NO_VAULTS_DETAIL,
+            BACKUP_VAULTS_CALL,
+        );
+    } else if approved_set.is_none() {
         eval = downgrade_missing_setting(
             eval,
             "backup-admin-principals",
@@ -1083,6 +1102,7 @@ pub(crate) fn backup_vault_access_controls(
         );
     }
     let inputs = BackupVaultAccessInputs {
+        none_exist,
         account_id: account_id.to_owned(),
         region_count,
         any_region_list_error: any_list_error,
@@ -1949,7 +1969,20 @@ pub(crate) fn backup_vault_lock_immutability(
         "AWS Backup ListBackupVaults and DescribeBackupVault",
         verdicts,
     );
-    if min_retention_days.is_none() {
+    let none_exist = region_count > 0
+        && total_vaults == 0
+        && !any_list_error
+        && !any_gap_or_unproven
+        && eval.coverage.state() == CoverageState::Complete;
+    if none_exist {
+        eval = not_applicable_when_none(
+            eval,
+            "no-backup-vaults",
+            "AWS Backup vaults",
+            NO_VAULTS_DETAIL,
+            BACKUP_VAULTS_CALL,
+        );
+    } else if min_retention_days.is_none() {
         eval = downgrade_missing_setting(
             eval,
             "vault-lock-min-retention-days",
@@ -1966,6 +1999,7 @@ pub(crate) fn backup_vault_lock_immutability(
         );
     }
     let inputs = BackupVaultLockInputs {
+        none_exist,
         region_count,
         total_vaults,
         any_list_error,
