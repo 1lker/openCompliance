@@ -88,7 +88,8 @@ export type PersonPickerProps = (RoleSource | PageSource | ListSource) & {
   /** The chosen member ID, or an empty string. */
   value: string;
   onChange: (memberId: string) => void;
-  description?: string;
+  /** Help for the field, behind the (i) after its label. */
+  labelTooltip?: string;
   placeholder?: string;
   isRequired?: boolean;
   isOptional?: boolean;
@@ -178,7 +179,7 @@ export function PersonPicker(props: PersonPickerProps) {
     label,
     value,
     onChange,
-    description,
+    labelTooltip,
     placeholder,
     isRequired = false,
     isOptional = false,
@@ -432,7 +433,7 @@ export function PersonPicker(props: PersonPickerProps) {
         ref={input}
         handleRef={menu}
         label={label}
-        description={description}
+        labelTooltip={labelTooltip}
         placeholder={placeholder ?? t("assignment.search")}
         searchSource={source}
         value={selected}

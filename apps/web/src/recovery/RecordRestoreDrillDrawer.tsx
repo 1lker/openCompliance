@@ -343,7 +343,7 @@ export function RecordRestoreDrillDrawer({
         }}
         isOptional
         isDisabled={busy}
-        description={t("recovery.form.notesHint")}
+        labelTooltip={t("recovery.form.notesHint")}
         status={fieldStatus(errors.notes)}
       />
       </FormSection>

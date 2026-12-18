@@ -96,7 +96,7 @@ export function ToggleRow({ title, description, checked, disabled, onChange }: T
     <li className="oc-setting-row">
       <Switch
         label={title}
-        description={description}
+        labelTooltip={description}
         labelPosition="start"
         labelSpacing="spread"
         width="100%"

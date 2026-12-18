@@ -210,7 +210,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
     >
       <TextInput
         label={tVendor("domainName")}
-        description={`${tVendor("domainHint")} ${t("domainHelp")}`}
+        labelTooltip={`${tVendor("domainHint")} ${t("domainHelp")}`}
         value={value}
         placeholder={tVendor("domainPlaceholder")}
         isDisabled={add.isPending}

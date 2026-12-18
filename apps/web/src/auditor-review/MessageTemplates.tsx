@@ -25,7 +25,7 @@ export function MessagePicker({ value, onChange, busy, limit }: {
       <Selector
         label={t("messageTemplate")}
         isOptional
-        description={custom.isLoading ? t("loadingWorkspaceTemplates") : undefined}
+        labelTooltip={custom.isLoading ? t("loadingWorkspaceTemplates") : undefined}
         value=""
         options={choices.map(({ title, message }, index) => ({
           value: String(index),

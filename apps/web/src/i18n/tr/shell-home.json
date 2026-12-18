@@ -1,4 +1,7 @@
 {
+  "descriptionTip": {
+    "about": "{{title}} hakkında"
+  },
   "formErrors_one": "1 alanı kontrol edin",
   "formErrors_other": "{{count}} alanı kontrol edin",
   "refusedSave": {

@@ -150,7 +150,7 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       <TextInput label={t("settings.templateName")} value={title} onChange={(text) => edit(setTitle, text)}
         status={nameTooLong ? { type: "error", message: t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) } : undefined}
         isDisabled={save.isPending} />
-      <TextArea label={t("settings.message")} description={t("settings.reminder")} value={message} onChange={(text) => edit(setMessage, text)}
+      <TextArea label={t("settings.message")} labelTooltip={t("settings.reminder")} value={message} onChange={(text) => edit(setMessage, text)}
         rows={5} maxLength={API_LIMITS.reviewMessageMax} isDisabled={save.isPending} />
     </FormDrawer>
   );

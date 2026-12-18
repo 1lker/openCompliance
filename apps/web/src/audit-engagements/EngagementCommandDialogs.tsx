@@ -188,7 +188,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
           key={openEpoch}
           label={auditT("newLastDayOfAccess")}
           isDisabled={busy}
-          description={!currentEnd ? auditT("utc") : isOpenEnded(currentEnd) ? auditT("utcAccessNowHasNoEndDate") : auditT("utcAccessNowEndsCurrentEnd", { currentEnd: formatDate(currentEnd) })}
+          labelTooltip={!currentEnd ? auditT("utc") : isOpenEnded(currentEnd) ? auditT("utcAccessNowHasNoEndDate") : auditT("utcAccessNowEndsCurrentEnd", { currentEnd: formatDate(currentEnd) })}
           value={isValidIsoDate(endsOn) ? endsOn as ISODateString : undefined}
           onChange={(value) => {
             setEndsOn(value ?? "");
@@ -209,7 +209,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         onBlur={() => setReasonTouched(true)}
         maxLength={TEXT_MAX}
         isDisabled={busy}
-        description={reasonDescription()}
+        labelTooltip={reasonDescription()}
         status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
       />
     </FormDialog>

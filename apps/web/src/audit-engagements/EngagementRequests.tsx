@@ -200,7 +200,7 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
       {controls.length > 0 && (
         <Selector
           label={auditT("control")}
-          description={auditT("optionalTheControlOfThisEngagementTheRequestIs")}
+          labelTooltip={auditT("optionalTheControlOfThisEngagementTheRequestIs")}
           placeholder={auditT("noControl")}
           options={controls.map((control) => ({ value: control.controlId, label: control.title }))}
           value={controlId}
@@ -395,11 +395,11 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       <TextArea label={auditT("answer")} value={note} isRequired isDisabled={write.busy}
         status={submitted && missing ? { type: "error", message: missing } : undefined} onChange={setNote} />
       <TextInput label={auditT("linkOrReference")} value={reference} isOptional isDisabled={write.busy}
-        description={auditT("whereTheAuditTeamFindsItSuchAsAn")}
+        labelTooltip={auditT("whereTheAuditTeamFindsItSuchAsAn")}
         onChange={setReference} />
       <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
         onChange={(value) => setAttachment(value ?? null)} hasClear isOptional isDisabled={write.busy || documents.isPending}
-        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />
+        labelTooltip={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />
     </FormDrawer>
   );
 }

@@ -56,7 +56,7 @@ export function ScopeEntryFields({
       {!editing && onInScopeFromChange && (
         <DateField label={t("scope.from")} isRequired isDisabled={busy}
           value={(inScopeFrom || undefined) as DateInputProps["value"]} onChange={(value) => onInScopeFromChange(value ?? "")}
-          description={t("scope.fromHint")}
+          labelTooltip={t("scope.fromHint")}
           status={submitted && !dayValid ? { type: "error", message: t("scope.chooseFirstDay") } : undefined} />
       )}
     </>

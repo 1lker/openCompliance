@@ -1101,7 +1101,7 @@ function CreateEngagementForm({
                 pointInTime ? (
                   <DateField
                     label={auditT("asOf")}
-                    description={auditT("utcEvidenceDatedUpToAndIncludingThisDay")}
+                    labelTooltip={auditT("utcEvidenceDatedUpToAndIncludingThisDay")}
                     value={asDate(asOfOn)}
                     onChange={(next) => setAsOfOn(next ?? "")}
                     isDisabled={submitting}
@@ -1110,14 +1110,14 @@ function CreateEngagementForm({
                   <FormRow>
                     <DateField
                       label={auditT("auditPeriodStart")}
-                      description={auditT("utcFirstIncludedDay")}
+                      labelTooltip={auditT("utcFirstIncludedDay")}
                       value={asDate(periodDates.from)}
                       onChange={(next) => setPeriodFrom(next ?? "")}
                       isDisabled={submitting}
                     />
                     <DateField
                       label={auditT("auditPeriodEnd")}
-                      description={auditT("utcLastDayIncluded")}
+                      labelTooltip={auditT("utcLastDayIncluded")}
                       value={asDate(periodDates.until)}
                       onChange={(next) => setPeriodUntil(next ?? "")}
                       isDisabled={submitting}
@@ -1137,14 +1137,14 @@ function CreateEngagementForm({
             <FieldPair>
               <DateField
                 label={auditT("accessStarts")}
-                description={auditT("utcFirstDayOfAccess")}
+                labelTooltip={auditT("utcFirstDayOfAccess")}
                 value={asDate(accessStartsOn)}
                 onChange={(next) => setAccessStartsOn(next ?? "")}
                 isDisabled={submitting}
               />
               <DateField
                 label={auditT("accessEnds")}
-                description={auditT("utcLastDayIncludedItCannotBeInThe")}
+                labelTooltip={auditT("utcLastDayIncludedItCannotBeInThe")}
                 value={asDate(accessEndsOn)}
                 onChange={(next) => setAccessEndsOn(next ?? "")}
                 isDisabled={submitting}
@@ -1160,7 +1160,7 @@ function CreateEngagementForm({
 
             <PersonPicker
               label={auditT("leadReviewer")}
-              description={reviewerDirectory.status === "error"
+              labelTooltip={reviewerDirectory.status === "error"
                 ? auditT("reviewersCouldNotBeLoadedInviteTheAuditTeam")
                 : auditT("canCompleteTheEngagement")}
               placeholder={reviewerOptions.length > 0 ? auditT("searchByName") : auditT("noReviewersInThisWorkspaceYet")}

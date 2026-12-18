@@ -260,7 +260,7 @@ export default function PinnedDocumentVersions({
           <TextArea
             label={auditT("reason2")}
             placeholder={auditT("explainWhyAccessToThisDocumentVersionIsBeing")}
-            description={reasonDescription()}
+            labelTooltip={reasonDescription()}
             value={reason}
             onChange={setReason}
             maxLength={TEXT_MAX}

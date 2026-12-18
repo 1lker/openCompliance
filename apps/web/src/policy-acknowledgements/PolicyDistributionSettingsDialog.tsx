@@ -174,7 +174,7 @@ export default function PolicyDistributionSettingsDialog({
       <TextInput
         label={t("ack.dueWindow")}
         isOptional
-        description={t("ack.dueWindowDescription")}
+        labelTooltip={t("ack.dueWindowDescription")}
         inputMode="numeric"
         placeholder={t("ack.perRound")}
         value={dueDaysText}
@@ -185,7 +185,7 @@ export default function PolicyDistributionSettingsDialog({
       <TextInput
         label={t("ack.renewalInterval")}
         isOptional
-        description={t("ack.renewalIntervalDescription")}
+        labelTooltip={t("ack.renewalIntervalDescription")}
         inputMode="numeric"
         placeholder={t("ack.noRenewal")}
         value={renewalText}

@@ -261,6 +261,13 @@
   min-inline-size: 0;
 }
 
+/* The section's title and the (i) that holds its help, on one line. */
+.oc-form-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
 /* The section's action sits at the end of the heading row; it takes its own line under the title when it does not fit. */
 .oc-form-section-actions {
   flex: none;

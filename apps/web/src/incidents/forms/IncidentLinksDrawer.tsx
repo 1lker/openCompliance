@@ -210,7 +210,7 @@ function IncidentLinksDrawerBody({
           access={access}
           role="operator"
           label={t("owner")}
-          description={t("theCurrentOwnerLeftTheWorkspaceChoose")}
+          labelTooltip={t("theCurrentOwnerLeftTheWorkspaceChoose")}
           value={draft.ownerMemberId}
           onChange={(value) => { setDraft((current) => ({ ...current, ownerMemberId: value })); clearField("owner"); }}
           onAuthFailure={onAccessChange}

@@ -108,7 +108,7 @@ export function ConnectWorkspaceDrawer({
       <FormSection title={t("providers.common.connection")} description={t("providers.bitbucket.verifiesYourServerCredentialAndConnectsThisBitbucket")}>
       <TextInput
         label={t("providers.bitbucket.bitbucketWorkspace")}
-        description={t("providers.bitbucket.workspaceSlugLowercaseLettersDigitsHyphensOrUnderscores")}
+        labelTooltip={t("providers.bitbucket.workspaceSlugLowercaseLettersDigitsHyphensOrUnderscores")}
         value={bbWorkspace}
         onChange={setBbWorkspace}
         onBlur={() => setTouchedWorkspace(true)}
@@ -118,7 +118,7 @@ export function ConnectWorkspaceDrawer({
       <TextInput
         label={t("providers.bitbucket.atlassianAccountEmail")}
         isOptional
-        description={t("providers.bitbucket.emailForBasicAuthenticationWithAScopedAtlassian")}
+        labelTooltip={t("providers.bitbucket.emailForBasicAuthenticationWithAScopedAtlassian")}
         value={accountEmail}
         onChange={setAccountEmail}
         onBlur={() => setTouchedEmail(true)}
@@ -139,7 +139,7 @@ export function ConnectWorkspaceDrawer({
           label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
-          description={intervalRuleText()}
+          labelTooltip={intervalRuleText()}
           value={intervalText}
           onChange={setIntervalText}
           onBlur={() => setTouchedInterval(true)}

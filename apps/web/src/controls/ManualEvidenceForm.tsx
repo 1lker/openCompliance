@@ -71,7 +71,7 @@ export default function ManualEvidenceForm({
         status={fieldStatus(problem, "evidenceOn")} />
       <TextInput
         label={t("documentReference")}
-        description={t("urlFolderPathOrIdentifierOfTheFile")}
+        labelTooltip={t("urlFolderPathOrIdentifierOfTheFile")}
         value={documentReference}
         onChange={setDocumentReference}
         isDisabled={busy}
@@ -80,7 +80,7 @@ export default function ManualEvidenceForm({
       <TextInput
         label={t("fileChecksum")}
         isOptional
-        description={t("label64CharacterChecksumFromTheFileTheSha256")}
+        labelTooltip={t("label64CharacterChecksumFromTheFileTheSha256")}
         value={documentDigest}
         onChange={setDocumentDigest}
         autoCapitalize="none"

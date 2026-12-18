@@ -180,7 +180,7 @@ function SelectIsoSoaDrawer({
       )}
       <Selector
         label={auditT("approvedStatementOfApplicability")}
-        description={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
+        labelTooltip={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
         placeholder={versions.status === "loading" ? auditT("loadingApprovedVersions") : options.length > 0 ? auditT("chooseAnApprovedVersion") : auditT("noApprovedVersionsYet")}
         options={options}
         value={selectedId || null}

@@ -310,7 +310,7 @@ export function PlaceLegalHoldDrawer({
       <FormSection title={t("retention.deletions.details")}>
       <TextInput
         label={t("retention.place.title")}
-        description={t("retention.place.titleHint")}
+        labelTooltip={t("retention.place.titleHint")}
         value={title}
         onChange={(value) => {
           setTitle(value);
@@ -323,7 +323,7 @@ export function PlaceLegalHoldDrawer({
 
       <TextArea
         label={t("retention.reason")}
-        description={t("retention.place.reasonHint")}
+        labelTooltip={t("retention.place.reasonHint")}
         value={reason}
         onChange={(value) => {
           setReason(value);

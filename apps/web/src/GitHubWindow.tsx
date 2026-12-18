@@ -252,7 +252,7 @@ export default function GitHubWindow({
         )}
         {backfill ? (
           <TextInput label={t("connectors.githubSchedule.cutoff")} type="text" ref={untilField}
-            description={t("connectors.githubSchedule.format")}
+            labelTooltip={t("connectors.githubSchedule.format")}
             value={cutoff} onChange={setCutoff} isDisabled={busy} isRequired />
         ) : (
           <DateInput label={t("connectors.githubSchedule.untilDate")} presentation="native" value={until}

@@ -47,10 +47,10 @@ export function WorkspaceBrandRow({ access, brand }: { access: WorkspaceAccess; 
       isSubmitting={save.isPending} isDirty={name !== (brand.productName ?? "") || accent !== (brand.brandAccent ?? "")}
       onClose={() => setOpen(false)} onSubmit={() => { if (!invalidName) save.mutate(); }}
       error={save.isError && !invalid ? t("branding.failed") : undefined}>
-      <TextInput label={t("branding.name")} description={t("branding.nameHint")} value={name}
+      <TextInput label={t("branding.name")} labelTooltip={t("branding.nameHint")} value={name}
         isOptional hasAutoFocus isDisabled={save.isPending} onChange={(value) => { save.reset(); setName(value ?? ""); }}
         status={invalidName ? { type: "error", message: t("branding.nameError") } : undefined} />
-      <Selector label={t("branding.accent")} description={t("branding.accentHint")}
+      <Selector label={t("branding.accent")} labelTooltip={t("branding.accentHint")}
         options={[{ value: "personal", label: t("branding.personal") },
           ...workspaceAccents.map((value) => ({ value, label: t(`branding.${value}`) }))]}
         value={accent || "personal"} isDisabled={save.isPending}

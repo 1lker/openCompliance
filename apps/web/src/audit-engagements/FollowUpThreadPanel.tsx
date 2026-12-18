@@ -668,7 +668,7 @@ export function FollowUpThreadPanel({
                   />
                   <TextInput
                     label={auditT("supportingReference")}
-                    description={auditT("httpsLinkOrTicketReference")}
+                    labelTooltip={auditT("httpsLinkOrTicketReference")}
                     placeholder={auditT("httpsOrCHG102")}
                     value={sourceReference}
                     onChange={setSourceReference}

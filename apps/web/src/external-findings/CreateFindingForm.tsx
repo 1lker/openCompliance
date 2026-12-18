@@ -86,7 +86,7 @@ export function CreateFindingForm({
           isDisabled={busy}
           rows={4}
           maxLength={TEXT_MAX}
-          description={t("whatWasTestedAndWhere")}
+          labelTooltip={t("whatWasTestedAndWhere")}
           status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
         />
       </FormSection>

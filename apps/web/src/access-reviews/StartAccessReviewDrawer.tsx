@@ -341,7 +341,7 @@ export default function StartAccessReviewDrawer({
       {source === "csv" && (
         <FileInput
           label={t("accountList")} accept=".csv,text/csv" value={file} isDisabled={busy}
-          description={t("csvHint")}
+          labelTooltip={t("csvHint")}
           status={status("accounts")}
           onChange={(next) => { setFile(Array.isArray(next) ? next[0] ?? null : next); setProblems({}); }}
         />
@@ -350,7 +350,7 @@ export default function StartAccessReviewDrawer({
         <>
           <TextArea
             label={t("pastedList")}
-            description={t("pasteHint")}
+            labelTooltip={t("pasteHint")}
             value={pasted}
             onChange={setPasted}
             status={status("accounts")}
@@ -358,7 +358,7 @@ export default function StartAccessReviewDrawer({
           />
           <TextInput
             label={t("sourceNote")}
-            description={t("sourceHint")}
+            labelTooltip={t("sourceHint")}
             value={sourceNote}
             onChange={setSourceNote}
             status={status("sourceNote")}
@@ -373,7 +373,7 @@ export default function StartAccessReviewDrawer({
         access={access}
         role="operator"
         label={t("reviewer")}
-        description={t("noSelf")}
+        labelTooltip={t("noSelf")}
         value={reviewer}
         onChange={setReviewer}
         onReturnedIdsChange={setReturned}

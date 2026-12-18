@@ -153,7 +153,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
             </SettingsGroup>
           )}
           <SettingsGroup title={t("cookies.site")} description={notice ? t("cookies.republish") : undefined} asForm>
-            <TextInput label={t("cookies.origin")} description={t("cookies.originHelp")} placeholder={t("cookies.originPlaceholder")}
+            <TextInput label={t("cookies.origin")} labelTooltip={t("cookies.originHelp")} placeholder={t("cookies.originPlaceholder")}
               value={settings.origin} isDisabled={busy} onChange={origin => update({ origin: origin.trim().replace(/\/$/, "") })} />
           </SettingsGroup>
           <SettingsGroup title={t("cookies.categories")}>

@@ -84,7 +84,7 @@ export default function PublishUpdateDrawer({ settings, emailEnabled, busy, erro
         />
         <TextArea
           label={t("body")}
-          description={emailEnabled ? t("audience") : t("publicOnly")}
+          labelTooltip={emailEnabled ? t("audience") : t("publicOnly")}
           rows={8}
           value={body}
           isDisabled={busy}

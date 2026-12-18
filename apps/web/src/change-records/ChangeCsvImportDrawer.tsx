@@ -496,7 +496,7 @@ function ChangeCsvImportDrawerContent({
         <FormSection title={t("changes.sourceAndFile")}>
           <TextInput
             label={t("changes.sourceName")}
-            description={t("changes.sourceHelp")}
+            labelTooltip={t("changes.sourceHelp")}
             value={sourceName}
             hasAutoFocus
             isDisabled={busy}
@@ -531,7 +531,7 @@ function ChangeCsvImportDrawerContent({
             <FileInput
               label={t("changes.csvFile")}
               accept=".csv,text/csv"
-              description={t("changes.csvFileHelp")}
+              labelTooltip={t("changes.csvFileHelp")}
               value={file}
               isDisabled={busy}
               onChange={handleFileChange}
@@ -540,7 +540,7 @@ function ChangeCsvImportDrawerContent({
           ) : (
             <TextArea
               label={t("changes.csvContent")}
-              description={t("changes.csvContentHelp")}
+              labelTooltip={t("changes.csvContentHelp")}
               rows={8}
               value={csvText}
               isDisabled={busy}

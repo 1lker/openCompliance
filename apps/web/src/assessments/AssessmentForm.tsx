@@ -193,7 +193,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             <Selector
               hasClear
               label={t("assessment.activity")}
-              description={transfer ? undefined : t("assessment.primaryHelp")}
+              labelTooltip={transfer ? undefined : t("assessment.primaryHelp")}
               status={existingDpia ? { type: "error", message: t("assessment.exists") } : undefined}
               hasSearch
               options={names(data.activities)}
@@ -249,7 +249,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             />
             <Selector
               label={t("assessment.status")}
-              description={t("assessment.statusHelp")}
+              labelTooltip={t("assessment.statusHelp")}
               options={choices(workflows)}
               value={draft.status}
               onChange={(status) => patch({ status: status as Fields["status"] })}
@@ -273,7 +273,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   label={t("assessment.mechanism")}
                   options={choices(mechanisms)}
                   value={draft.mechanism ?? null}
-                  description={previous?.legacy ? (previous.fields.mechanism ?? undefined) : undefined}
+                  labelTooltip={previous?.legacy ? (previous.fields.mechanism ?? undefined) : undefined}
                   onChange={(mechanism) => patch({ mechanism })}
                 />
                 {field("categories")}
@@ -303,7 +303,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 <FormSection key={index} title={t("assessment.riskNumber", { number: index + 1 })}>
                   <TextArea
                     label={t("assessment.harm")}
-                    description={t("assessment.harmHelp")}
+                    labelTooltip={t("assessment.harmHelp")}
                     value={h.harm}
                     onChange={(harm) => update(index, { harm })}
                   />

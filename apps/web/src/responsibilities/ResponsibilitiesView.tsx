@@ -436,7 +436,7 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
     >
       <TextInput
         label={t("responsibilities.name")}
-        description={t("responsibilities.holderUnchanged")}
+        labelTooltip={t("responsibilities.holderUnchanged")}
         value={name}
         onChange={setName}
         isDisabled={busy}

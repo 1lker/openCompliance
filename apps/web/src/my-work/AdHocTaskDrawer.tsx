@@ -197,7 +197,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
           <FormSection title={t("panelSections.completion")}>
           <TextArea
             label={t("myWork.task.completionNote")}
-            description={t("myWork.task.noteHint")}
+            labelTooltip={t("myWork.task.noteHint")}
             value={note}
             onChange={setNote}
             maxLength={TEXT_MAX}

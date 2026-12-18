@@ -72,7 +72,7 @@ export function HerokuConnectDialog({
     >
       <Selector
         label={t("providers.heroku.planTier")}
-        description={t("providers.heroku.leaveEmptyToDetectTheHerokuPlanAutomatically")}
+        labelTooltip={t("providers.heroku.leaveEmptyToDetectTheHerokuPlanAutomatically")}
         value={plan}
         options={SELECTABLE_PLAN_OPTIONS}
         hasClear
@@ -152,7 +152,7 @@ export function HerokuParametersDrawer({
       <FormSection title={t("providers.common.scope")} description={t("providers.heroku.optionalThresholdsAndAllowlistsStoredOnThisConnection")}>
       <TextArea
         label={t("providers.heroku.productionApps")}
-        description={t("providers.heroku.commaOrNewlineSeparatedHerokuAppNamesTreated")}
+        labelTooltip={t("providers.heroku.commaOrNewlineSeparatedHerokuAppNamesTreated")}
         value={draft.productionApps}
         onChange={(value) => setField("productionApps", value)}
         rows={2}
@@ -161,7 +161,7 @@ export function HerokuParametersDrawer({
       />
       <TextArea
         label={t("providers.heroku.allowedEmailDomains")}
-        description={t("providers.heroku.organisationDomainsAllowedForEnterpriseAndTeamMembers")}
+        labelTooltip={t("providers.heroku.organisationDomainsAllowedForEnterpriseAndTeamMembers")}
         value={draft.allowedEmailDomains}
         onChange={(value) => setField("allowedEmailDomains", value)}
         rows={2}
@@ -172,7 +172,7 @@ export function HerokuParametersDrawer({
       <FormSection title={t("providers.common.thresholds")}>
       <TextInput
         label={t("providers.heroku.leaverGraceDays")}
-        description={t("providers.heroku.daysAfterAnHREndDateBeforeRemaining")}
+        labelTooltip={t("providers.heroku.daysAfterAnHREndDateBeforeRemaining")}
         type="text"
         inputMode="numeric"
         value={draft.leaverGraceDays}
@@ -271,7 +271,7 @@ export function HerokuParametersDrawer({
       </FieldPair>
       <TextInput
         label={t("providers.heroku.minIPv4CIDRPrefixLength")}
-        description={t("providers.heroku.prefixLengthFrom0To32ForPrivate")}
+        labelTooltip={t("providers.heroku.prefixLengthFrom0To32ForPrivate")}
         type="text"
         inputMode="numeric"
         value={draft.minIpv4PrefixLength}

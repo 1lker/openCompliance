@@ -312,7 +312,7 @@ function GitlabProjectDecisionDrawerInner({
           label={t("providers.common.productionBranch")}
           isOptional
           placeholder={project.defaultBranch ?? "main"}
-          description={t("providers.gitlab.leaveEmptyToUseGitLabSDefaultBranch")}
+          labelTooltip={t("providers.gitlab.leaveEmptyToUseGitLabSDefaultBranch")}
           value={productionBranch}
           onChange={setProductionBranch}
           isDisabled={busy}
@@ -322,7 +322,7 @@ function GitlabProjectDecisionDrawerInner({
       {decision === "out_of_scope" && (
         <TextArea
           label={t("providers.gitlab.outOfScopeReason")}
-          description={t("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
+          labelTooltip={t("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
           value={reason}
           onChange={setReason}
           rows={3}

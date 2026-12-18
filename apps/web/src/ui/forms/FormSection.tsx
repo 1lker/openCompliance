@@ -1,5 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useId, type ReactNode, type Ref } from "react";
+import { DescriptionTip, isTipDescription, visibleDescription } from "../DescriptionTip";
 import "../overlay/panel.css";
 
 /**
@@ -13,7 +14,7 @@ export function FormSection({ title, description, actions, headingRef, children 
   actions?: ReactNode;
   /** For a stepped drawer that moves focus to the step's heading: the heading takes `tabIndex={-1}`. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** One short line of help under the heading, in secondary ink. */
+  /** Help for the section: plain text shows behind an (i) after the title; an element stays under the heading. */
   description?: ReactNode;
   children?: ReactNode;
 }) {
@@ -23,9 +24,14 @@ export function FormSection({ title, description, actions, headingRef, children 
       {title && (
         <div className="oc-form-section-heading">
           <div className="oc-form-section-heading-text">
-            <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}
-              ref={headingRef as Ref<HTMLElement>} tabIndex={headingRef ? -1 : undefined}>{title}</Text>
-            {description && <Text type="supporting" color="secondary" display="block">{description}</Text>}
+            <span className="oc-form-section-title">
+              <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}
+                ref={headingRef as Ref<HTMLElement>} tabIndex={headingRef ? -1 : undefined}>{title}</Text>
+              {isTipDescription(description) && <DescriptionTip title={title} description={description} />}
+            </span>
+            {visibleDescription(description) && (
+              <Text type="supporting" color="secondary" display="block">{visibleDescription(description)}</Text>
+            )}
           </div>
           {actions && <div className="oc-form-section-actions">{actions}</div>}
         </div>

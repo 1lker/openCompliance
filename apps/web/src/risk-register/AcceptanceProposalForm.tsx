@@ -175,7 +175,7 @@ export default function AcceptanceProposalForm({
         }}
         status={fieldStatus(shownProblem, "rationale")} />
       <DateField label={t("risks.reviewDateUtc")}
-        description={t("risks.reviewDateHint")}
+        labelTooltip={t("risks.reviewDateHint")}
         value={reviewOn} isDisabled={busy}
         onChange={(value) => {
           committedDate.current.value = value;

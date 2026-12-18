@@ -115,7 +115,7 @@ export function RecordReportDrawer({
           value={(assessedOn || undefined) as ISODateString | undefined}
           onChange={(value) => onAssessedOnChange(value ?? "")}
           isDisabled={busy}
-          description={isRetest && latestReport ? t("onOrAfter", { value: formatDate(latestReport.assessedOn) }) : undefined}
+          labelTooltip={isRetest && latestReport ? t("onOrAfter", { value: formatDate(latestReport.assessedOn) }) : undefined}
           status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
         />
 
@@ -126,7 +126,7 @@ export function RecordReportDrawer({
           isDisabled={busy}
           rows={4}
           maxLength={TEXT_MAX}
-          description={isRetest ? t("whatTheRetestShowed") : t("whatTheTestFound")}
+          labelTooltip={isRetest ? t("whatTheRetestShowed") : t("whatTheTestFound")}
           status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
         />
       </FormSection>
@@ -134,7 +134,7 @@ export function RecordReportDrawer({
       <FormSection title={t("reportDocument")}>
         <RadioList
           label={t("reportDocument")}
-          description={fileLimits === null
+          labelTooltip={fileLimits === null
             ? t("fileStorageIsNotSetUpHere")
             : undefined}
           value={documentMode}
@@ -160,7 +160,7 @@ export function RecordReportDrawer({
             value={file}
             onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
             accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-            description={fileLimits ? t("upTo", { value: allowedTypesText(fileLimits), value2: formatBytes(fileLimits.maxBytes) }) : undefined}
+            labelTooltip={fileLimits ? t("upTo", { value: allowedTypesText(fileLimits), value2: formatBytes(fileLimits.maxBytes) }) : undefined}
             status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
             isDisabled={busy}
           />
@@ -174,7 +174,7 @@ export function RecordReportDrawer({
               autoCapitalize="none"
               hasAutoCorrect={false}
               hasSpellCheck={false}
-              description={t("upTo160LettersDigitsDotsDashes")}
+              labelTooltip={t("upTo160LettersDigitsDotsDashes")}
               status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
             />
             <TextInput
@@ -186,7 +186,7 @@ export function RecordReportDrawer({
               hasAutoCorrect={false}
               hasSpellCheck={false}
               placeholder={t("fingerprintPlaceholder")}
-              description={t("theDocumentSFullSHA256Fingerprint")}
+              labelTooltip={t("theDocumentSFullSHA256Fingerprint")}
               status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
             />
           </>

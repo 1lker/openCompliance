@@ -209,7 +209,7 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
       {controls.length > 0 && (
         <Selector
           label={auditT("controlItTests")}
-          description={auditT("optionalNameAControlOfThisEngagementSoThe")}
+          labelTooltip={auditT("optionalNameAControlOfThisEngagementSoThe")}
           placeholder={auditT("noControl")}
           options={controls.map((control) => ({ value: control.controlId, label: control.title }))}
           value={controlId}
@@ -322,12 +322,12 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
           <NumberInput label={auditT("rowsToDraw")} value={size} isIntegerOnly isRequired isDisabled={busy}
             onChange={(value) => setSize(value ?? undefined)} />
           <TextInput label={auditT("seed")} value={seed} isOptional isDisabled={busy}
-            description={auditT("leaveBlankForARandomSeedEachRowIs")}
+            labelTooltip={auditT("leaveBlankForARandomSeedEachRowIs")}
             onChange={setSeed} />
         </>
       ) : (
         <TextInput label={auditT("rowNumbers")} value={rows} isRequired isDisabled={busy}
-          description={auditT("separateWithCommasForExample417230")}
+          labelTooltip={auditT("separateWithCommasForExample417230")}
           onChange={setRows} />
       )}
     </FormDrawer>

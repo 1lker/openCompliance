@@ -137,7 +137,7 @@ export default function EditAccessSettingsDialog({
         />
         <TextArea
           label={t("access.exempt")}
-          description={t("access.exemptHint")}
+          labelTooltip={t("access.exemptHint")}
           value={exempt}
           rows={3}
           isOptional
@@ -151,7 +151,7 @@ export default function EditAccessSettingsDialog({
       </>}
       <TextInput
         label={t("access.duration")}
-        description={t("access.default")}
+        labelTooltip={t("access.default")}
         inputMode="numeric"
         value={days}
         isDisabled={busy}
@@ -163,7 +163,7 @@ export default function EditAccessSettingsDialog({
       />
       <TextArea
         label={t("access.auto")}
-        description={emailAvailable
+        labelTooltip={emailAvailable
           ? t("access.domains")
           : t("access.noMail")}
         value={domains}

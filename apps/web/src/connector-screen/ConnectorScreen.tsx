@@ -319,6 +319,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false }: {
       title={t("connections.access")}
       meta={t(`connections.accessCount.${noun}`, { count: grants.length, number: formatInlineCount(grants.length) })}
       description={allGranted ? undefined : description}
+      isDescriptionShown={pressing}
     >
       {allGranted ? (
         <Collapsible

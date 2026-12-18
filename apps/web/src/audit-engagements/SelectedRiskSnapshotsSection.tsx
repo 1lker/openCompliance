@@ -171,7 +171,7 @@ function SelectRiskSnapshotDrawer({
       )}
       <Selector
         label={auditT("riskAssessmentSnapshot")}
-        description={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
+        labelTooltip={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
         placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : options.length > 0 ? auditT("chooseAFrozenSnapshot") : auditT("noOtherFrozenSnapshots")}
         options={options}
         value={selectedId || null}

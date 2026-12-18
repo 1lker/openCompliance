@@ -266,7 +266,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         isDisabled={busy}
         hasAutoFocus
         placeholder={t("assistants.clients.claude-desktop")}
-        description={t("assistants.tokens.nameHint")}
+        labelTooltip={t("assistants.tokens.nameHint")}
         onChange={(value) => { setName(value); setProblem((current) => ({ ...current, name: undefined })); }}
         status={problem.name ? { type: "error", message: t("assistants.tokens.invalidName", { limit: formatInlineCount(TITLE_MAX) }) } : undefined}
       />
@@ -276,7 +276,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString}
         max={expiry.latestExpiresOn as ISODateString}
-        description={t("assistants.tokens.expiryHint")}
+        labelTooltip={t("assistants.tokens.expiryHint")}
         onChange={(value) => { setExpiresOn(value); setProblem((current) => ({ ...current, expiresOn: undefined })); }}
         status={problem.expiresOn ? { type: "error", message: range } : undefined}
       />

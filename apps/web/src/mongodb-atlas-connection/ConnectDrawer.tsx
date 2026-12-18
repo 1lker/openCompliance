@@ -89,7 +89,7 @@ export function ConnectDrawer({
       <FormSection title={t("providers.common.connection")} description={t("providers.mongodbAtlas.verifiesYourServerCredentialAndConnectsThisMongoDB")}>
       <TextInput
         label={t("providers.common.organizationID")}
-        description={defaultOrgId
+        labelTooltip={defaultOrgId
           ? t("providers.mongodbAtlas.foundUnderOrganizationSettingsInAtlasLeaveEmpty", { v0: defaultOrgId })
           : t("providers.mongodbAtlas.the24CharacterOrganizationIDUnderOrganizationSettings")}
         value={orgId}
@@ -103,7 +103,7 @@ export function ConnectDrawer({
       />
       <TextInput
         label={t("providers.mongodbAtlas.serviceAccountClientID")}
-        description={t("providers.mongodbAtlas.theOAuth20ServiceAccountClientID")}
+        labelTooltip={t("providers.mongodbAtlas.theOAuth20ServiceAccountClientID")}
         value={clientId}
         onChange={setClientId}
         onBlur={() => setTouchedClient(true)}

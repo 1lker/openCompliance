@@ -94,7 +94,7 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
         </Text>
         <FormLayout defaultOptionality="required">
           <TextInput label={t("setup.workspace")} value={workspaceName} onChange={setWorkspaceName} isOptional
-            isDisabled={busy} autoComplete="organization" description={t("setup.company")} />
+            isDisabled={busy} autoComplete="organization" labelTooltip={t("setup.company")} />
           <TextInput label={t("setup.name")} value={displayName} isRequired hasAutoFocus isDisabled={busy} autoComplete="name"
             onChange={(value) => { setDisplayName(value); setNameMissing(false); }}
             status={nameMissing ? { type: "error", message: t("setup.required") } : undefined} />

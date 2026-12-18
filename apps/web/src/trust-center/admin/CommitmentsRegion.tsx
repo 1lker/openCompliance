@@ -83,7 +83,7 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
     >
       <TextInput
         label={t("commitment.name")}
-        description={t("commitment.nameHint")}
+        labelTooltip={t("commitment.nameHint")}
         value={title}
         isDisabled={busy}
         onChange={(value) => {
@@ -106,7 +106,7 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
       />
       <TextInput
         label={t("commitment.group")}
-        description={t("commitment.groupHint")}
+        labelTooltip={t("commitment.groupHint")}
         isOptional
         value={group}
         isDisabled={busy}
@@ -118,7 +118,7 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
       />
       <TextInput
         label={t("commitment.label")}
-        description={t("commitment.labelHint")}
+        labelTooltip={t("commitment.labelHint")}
         isOptional
         value={label}
         isDisabled={busy}

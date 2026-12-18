@@ -231,7 +231,7 @@ export default function EvidenceRequestForm({
       <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
         reach={ASSIGNABLE_OPERATOR_REACH} label={t("assignee")} value={assigneeMemberId}
         onChange={assignee.choose} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
-        description={assignee.reason} knownPeople={assignee.knownPeople} isDisabled={locked} />
+        labelTooltip={assignee.reason} knownPeople={assignee.knownPeople} isDisabled={locked} />
       <TextArea label={t("evidenceRequested")} value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />
       <DateField label={t("dueDateUTC")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={locked} />
     </FormDrawer>

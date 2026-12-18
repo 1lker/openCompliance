@@ -274,7 +274,7 @@ export default function TrainingDrawer({
         isOptional={materialKind !== "text"}
         rows={materialKind === "text" ? 12 : undefined}
         status={materialKind === "text" ? status("lesson") : undefined}
-        description={materialKind === "text" ? t("catalogue.hint") : t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
+        labelTooltip={materialKind === "text" ? t("catalogue.hint") : t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
         value={description}
         maxLength={TEXT_MAX}
         onChange={setDescription}
@@ -307,7 +307,7 @@ export default function TrainingDrawer({
           value={materialFile}
           onChange={(next) => setMaterialFile(Array.isArray(next) ? next[0] ?? null : next)}
           accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-          description={training?.materialFile && !materialFile
+          labelTooltip={training?.materialFile && !materialFile
             ? t("trainingDrawer.currentFile", { name: training.materialFile.fileName })
             : fileLimits ? t("trainingDrawer.fileHint", { types: allowedTypesText(fileLimits), limit: formatBytes(fileLimits.maxBytes) }) : undefined}
           status={status("file")}
@@ -329,7 +329,7 @@ export default function TrainingDrawer({
       <FieldPair>
       <TextInput
         label={t("trainingDrawer.daysToComplete")}
-        description={t("trainingDrawer.countedFromTheDayItIsAssigned")}
+        labelTooltip={t("trainingDrawer.countedFromTheDayItIsAssigned")}
         inputMode="numeric"
         value={dueDays}
         onChange={setDueDays}
@@ -338,7 +338,7 @@ export default function TrainingDrawer({
       />
       <Selector
         label={t("trainingDrawer.repeats")}
-        description={t("trainingDrawer.renewalHint")}
+        labelTooltip={t("trainingDrawer.renewalHint")}
         options={RENEWAL_OPTIONS}
         value={renewal}
         onChange={(value) => setRenewal(value ?? "once")}

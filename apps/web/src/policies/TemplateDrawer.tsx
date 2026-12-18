@@ -423,7 +423,7 @@ function TemplateSummary({
               <TextInput
                 key={field.id}
                 label={field.label}
-                description={field.description}
+                labelTooltip={field.description}
                 isOptional
                 isDisabled={busy}
                 value={placeholderValues[field.tokens[0]!] ?? ""}

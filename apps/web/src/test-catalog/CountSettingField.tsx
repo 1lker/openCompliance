@@ -26,7 +26,7 @@ export default function CountSettingField({ value, onChange, status, isDisabled 
       label={t("tests.count")}
       type="text"
       inputMode="numeric"
-      description={t("tests.countRule")}
+      labelTooltip={t("tests.countRule")}
       value={value}
       onChange={onChange}
       status={invalid ? { type: "error", message: t("tests.invalidCount") } : status}

@@ -449,7 +449,7 @@ export function ChangeImplementationDrawer({
 
       <TextArea
         label={t("changes.implementationNotes")}
-        description={t("changes.implementationNotesHelp")}
+        labelTooltip={t("changes.implementationNotesHelp")}
         isOptional
         value={notes}
         rows={3}
@@ -467,7 +467,7 @@ export function ChangeImplementationDrawer({
       <FormSection title={t("changes.evidence")}>
         <TextInput
           label={t("changes.searchDocuments")}
-          description={t("changes.searchDocumentsHelp")}
+          labelTooltip={t("changes.searchDocumentsHelp")}
           type="search"
           startIcon="search"
           hasClear

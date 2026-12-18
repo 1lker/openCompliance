@@ -200,7 +200,7 @@ export function PeopleRecordField({
                 role="operator"
                 onAuthFailure={(failure) => onAccessChange?.(failure)}
                 label={t("retention.people.member")}
-                description={t("retention.people.otherHint")}
+                labelTooltip={t("retention.people.otherHint")}
                 value={memberDraft}
                 onChange={selectMember}
                 status={status}
@@ -237,7 +237,7 @@ export function PeopleRecordField({
             role="operator"
             onAuthFailure={(failure) => onAccessChange?.(failure)}
             label={t("retention.people.member")}
-            description={t("retention.people.otherHint")}
+            labelTooltip={t("retention.people.otherHint")}
             value={memberDraft}
             onChange={selectMember}
             status={status}

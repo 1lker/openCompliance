@@ -245,7 +245,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
         value={projectIdText}
         isRequired
         isDisabled={busy}
-        description={t("providers.gitlab.projectsDiscoveredOnThisGitLabConnection")}
+        labelTooltip={t("providers.gitlab.projectsDiscoveredOnThisGitLabConnection")}
         options={orderedProjects.map((project) => ({
           value: String(project.projectId),
           label: project.pathWithNamespace,
@@ -263,7 +263,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
         type="text"
         inputMode="numeric"
         placeholder="42"
-        description={t("providers.gitlab.numericMergeRequestIIDShownAs42In")}
+        labelTooltip={t("providers.gitlab.numericMergeRequestIIDShownAs42In")}
         value={mrIidText}
         onChange={setMrIidText}
         isDisabled={busy}
@@ -276,7 +276,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
         label={t("providers.gitlab.gitlabUsername")}
         type="text"
         placeholder={t("providers.gitlab.reviewerHandle")}
-        description={t("providers.gitlab.gitlabUsernameOfTheProjectMemberWhoApproved")}
+        labelTooltip={t("providers.gitlab.gitlabUsernameOfTheProjectMemberWhoApproved")}
         value={approverUsername}
         onChange={(value) => {
           setApproverUsername(value);
@@ -288,7 +288,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
 
       <TextArea
         label={t("providers.common.reason")}
-        description={t("providers.gitlab.explainTheEmergencyChangeReviewUpToCharacters", { v0: formatNumber(TEXT_MAX) })}
+        labelTooltip={t("providers.gitlab.explainTheEmergencyChangeReviewUpToCharacters", { v0: formatNumber(TEXT_MAX) })}
         value={reason}
         onChange={setReason}
         rows={3}

@@ -248,7 +248,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
           label={t("tests.days")}
           type="text"
           inputMode="numeric"
-          description={daysRule(setting.bounds)}
+          labelTooltip={daysRule(setting.bounds)}
           value={form.days}
           onChange={editText("days")}
           isDisabled={busy}
@@ -263,7 +263,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
           label={t("tests.hours")}
           type="text"
           inputMode="numeric"
-          description={hoursRule(setting.bounds)}
+          labelTooltip={hoursRule(setting.bounds)}
           value={form.hours}
           onChange={editText("hours")}
           isDisabled={busy}
@@ -325,7 +325,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
       {setting.control === "names" && (
         <TextArea
           label={setting.label}
-          description={namesRule(setting)}
+          labelTooltip={namesRule(setting)}
           value={form.names}
           onChange={editText("names")}
           isDisabled={busy}
@@ -347,7 +347,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
             label={t("tests.maximum")}
             type="text"
             inputMode="numeric"
-            description={rangeRule(setting.bounds)}
+            labelTooltip={rangeRule(setting.bounds)}
             value={form.max}
             onChange={editText("max")}
             isDisabled={busy}
@@ -359,7 +359,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
         <TextInput
           label={setting.label}
           type="text"
-          description={setting.nameHint.trim() || undefined}
+          labelTooltip={setting.nameHint.trim() || undefined}
           value={form.label}
           onChange={editText("label")}
           isDisabled={busy}

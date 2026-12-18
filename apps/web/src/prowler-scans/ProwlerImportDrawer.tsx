@@ -178,7 +178,7 @@ export function ProwlerImportDrawer({
         value={file}
         accept=".json,application/json"
         placeholder={t("prowler.import.chooseReport")}
-        description={t("prowler.import.deduplication")}
+        labelTooltip={t("prowler.import.deduplication")}
         isRequired
         isDisabled={isSubmitting || accountMissing}
         status={fieldStatus(problem, "file")}

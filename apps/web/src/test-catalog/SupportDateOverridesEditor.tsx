@@ -142,7 +142,7 @@ export function SupportDateOverridesEditor({
             <ContentStack role="group" aria-label={t("tests.override", { number: formatInlineCount(index + 1) })}>
               <TextInput
                 label={t("tests.identifier")}
-                description={index === 0 ? hint : undefined}
+                labelTooltip={index === 0 ? hint : undefined}
                 value={row.identifier}
                 onChange={(identifier) => updateRow(row.id, { identifier })}
                 isDisabled={busy}

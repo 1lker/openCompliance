@@ -136,7 +136,7 @@ export default function PolicyImportDialog({
     >
       <FilesField
         label={t("policies.markdownOrWordFiles")}
-        description={t("policies.eachBecomesADraft")}
+        labelTooltip={t("policies.eachBecomesADraft")}
         accept={EXTENSIONS.join(",")}
         files={files}
         isDisabled={busy}

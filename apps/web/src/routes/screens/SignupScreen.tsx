@@ -138,7 +138,7 @@ export default function SignupScreen() {
                   isRequired isDisabled={busy} status={fieldError("name")} />
                 <TextInput label={t("email")} autoComplete="email" type="email" inputMode="email" value={email}
                   onChange={setEmail} isRequired isDisabled={busy} status={fieldError("email")}
-                  description={t(policy.data ? "approvalHint" : "emailHint")} />
+                  labelTooltip={t(policy.data ? "approvalHint" : "emailHint")} />
               </FormLayout>
             ) : <Text as="p">{t("confirmBody")}</Text>}
             {failure && <Notice status="error" title={t(failure)} description={failure === "limited" ? t(longWait ? "waitHour" : "wait") : undefined} />}

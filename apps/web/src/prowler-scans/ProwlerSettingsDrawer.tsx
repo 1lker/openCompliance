@@ -290,7 +290,7 @@ export function ProwlerSettingsDrawer({
 
           <TextInput
             label={t("prowler.editSettings.accountId")}
-            description={accountDescription}
+            labelTooltip={accountDescription}
             placeholder={t("prowler.editSettings.exampleId")}
             inputMode="numeric"
             value={accountEditable ? awsAccountId : (settings.expectedAccountId ?? settings.configuredAwsConnectorAccountId ?? "")}
@@ -314,7 +314,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label={t("prowler.expectedChecks")}
-            description={t("prowler.editSettings.checksHint")}
+            labelTooltip={t("prowler.editSettings.checksHint")}
             placeholder={t("prowler.editSettings.selectChecks")}
             searchPlaceholder={t("prowler.editSettings.searchChecks")}
             options={checkOptions}
@@ -346,7 +346,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label={t("prowler.expectedRegions")}
-            description={t("prowler.editSettings.regionsHint")}
+            labelTooltip={t("prowler.editSettings.regionsHint")}
             placeholder={t("prowler.editSettings.selectRegions")}
             searchPlaceholder={t("prowler.editSettings.searchRegions")}
             options={regionOptions}
@@ -366,7 +366,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label={t("prowler.expectedServices")}
-            description={t("prowler.editSettings.servicesHint")}
+            labelTooltip={t("prowler.editSettings.servicesHint")}
             placeholder={t("prowler.editSettings.selectServices")}
             searchPlaceholder={t("prowler.editSettings.searchServices")}
             options={serviceOptions}

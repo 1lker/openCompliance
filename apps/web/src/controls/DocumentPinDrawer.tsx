@@ -136,7 +136,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         {showDateField && (
           <DateField
             label={t("evidenceDate")} utcSuffix={false}
-            description={periodRange ? undefined : t("theDateOrPeriodEndThisEvidenceCovers")}
+            labelTooltip={periodRange ? undefined : t("theDateOrPeriodEndThisEvidenceCovers")}
             value={evidenceOn}
             onChange={setEvidenceOn}
             status={submitted && dateProblem ? { type: "error", message: dateProblem } : undefined}

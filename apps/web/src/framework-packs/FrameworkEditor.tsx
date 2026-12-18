@@ -127,7 +127,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
           setParents(selected.document.items.map((item) => item.parent === null ? null : positions.get(item.parent) ?? null));
           setInitial(selected);
         }}>
-        <Selector label={t("framework")} description={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => setSource(value ?? "@new")}
+        <Selector label={t("framework")} labelTooltip={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => setSource(value ?? "@new")}
           options={[{ value: "@new", label: t("createCustomFramework") }, ...(catalogue.data ?? []).map((choice) => ({
             value: choice.framework, label: t(choice.draft ? "resumeDraft" : "newVersion", { name: choice.name }),
           }))]} hasSearch />
@@ -216,9 +216,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
         <TextInput label={t("frameworkName")} value={doc.name} isDisabled={busy}
           {...check("name", fields.name)} onChange={(name) => change({ name })} />
         <FieldPair>
-          <TextInput label={t("frameworkID")} value={doc.framework} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
+          <TextInput label={t("frameworkID")} value={doc.framework} labelTooltip={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
             {...check("framework", fields.framework)} onChange={(framework) => change({ framework })} />
-          <TextInput label={t("edition")} value={doc.edition} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
+          <TextInput label={t("edition")} value={doc.edition} labelTooltip={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
             {...check("edition", fields.edition)} onChange={(edition) => change({ edition })} />
         </FieldPair>
       </FormSection>
@@ -242,7 +242,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
             {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />
           <TextInput label={t("title")} value={item.title} isDisabled={busy}
             {...check("title" + index, problems[index]?.title)} onChange={(title) => update({ title })} />
-          <TextArea label={t("description")} description={t("describeItInYourOwnWords")} value={item.description ?? ""}
+          <TextArea label={t("description")} labelTooltip={t("describeItInYourOwnWords")} value={item.description ?? ""}
             {...check("description" + index, problems[index]?.description)} isOptional isDisabled={busy}
             onChange={(description) => update({ description: description || null })} />
           {!item.section && <>

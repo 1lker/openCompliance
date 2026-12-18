@@ -1316,7 +1316,7 @@ export function EngagementDetailSheet({
         <TextArea
           label={auditT("reason2")}
           placeholder={auditT("explainWhyReviewerAccessIsBeingWithdrawn")}
-          description={reasonDescription()}
+          labelTooltip={reasonDescription()}
           value={withdrawReason}
           onChange={setWithdrawReason}
           maxLength={TEXT_MAX}

@@ -478,7 +478,7 @@ export function ChangeRecordFormDrawer({
       <FieldPair>
       <Selector
         label={t("changes.system")}
-        description={systemDescription}
+        labelTooltip={systemDescription}
         placeholder={systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
         value={values.systemScopeEntryId || null}
         options={systemOptions}
@@ -504,7 +504,7 @@ export function ChangeRecordFormDrawer({
 
       <RadioList
         label={t("changes.changeType")}
-        description={isEmergencyLocked
+        labelTooltip={isEmergencyLocked
           ? t("changes.emergencyPermanent")
           : undefined}
         value={values.changeType}
@@ -580,7 +580,7 @@ export function ChangeRecordFormDrawer({
 
       <TextInput
         label={t("changes.ticketReference")}
-        description={t("changes.ticketHelp")}
+        labelTooltip={t("changes.ticketHelp")}
         isOptional
         value={values.linkedTicketRef}
         isDisabled={busy}
@@ -596,7 +596,7 @@ export function ChangeRecordFormDrawer({
       <FormSection title={t("changes.sectionRiskAndRollback")}>
       <TextArea
         label={t("changes.impactNote")}
-        description={t("changes.impactHelp")}
+        labelTooltip={t("changes.impactHelp")}
         isOptional
         value={values.riskImpactNote}
         rows={3}
@@ -611,7 +611,7 @@ export function ChangeRecordFormDrawer({
 
       <TextArea
         label={t("changes.testingNote")}
-        description={t("changes.testingHelp")}
+        labelTooltip={t("changes.testingHelp")}
         isOptional
         value={values.testingNote}
         rows={3}
@@ -626,7 +626,7 @@ export function ChangeRecordFormDrawer({
 
       <TextArea
         label={t("changes.rollbackPlan")}
-        description={t("changes.rollbackHelp")}
+        labelTooltip={t("changes.rollbackHelp")}
         isOptional
         value={values.rollbackPlan}
         rows={3}

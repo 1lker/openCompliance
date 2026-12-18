@@ -744,7 +744,7 @@ function BreachAssessmentDrawerBody({
       <FormSection title={t("awarenessClockAndRole")}>
       <RadioList
         label={t("processingRole")}
-        description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
+        labelTooltip={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
         value={draft.processingRole}
         onChange={(value) => {
           if ((BREACH_PROCESSING_ROLES as readonly string[]).includes(value)) {
@@ -818,7 +818,7 @@ function BreachAssessmentDrawerBody({
 
       <Selector
         label={t("riskToPeople")}
-        description={t("riskToRightsAndFreedomsGDPRArt")}
+        labelTooltip={t("riskToRightsAndFreedomsGDPRArt")}
         options={riskOptions}
         value={draft.riskToIndividuals}
         onChange={(value) => setDraft((current) => ({ ...current, riskToIndividuals: isRiskLevel(value) ? value : null }))}
@@ -832,7 +832,7 @@ function BreachAssessmentDrawerBody({
       <FormSection title={t("affectedPeopleDataAndMitigation")}>
       <TextInput
         label={t("categoriesOfDataSubjects")}
-        description={t("commaSeparatedCategoriesSuchAsCustomersEmployees")}
+        labelTooltip={t("commaSeparatedCategoriesSuchAsCustomersEmployees")}
         value={draft.dataSubjectCategoriesText}
         onChange={(value) => {
           setDraft((current) => ({ ...current, dataSubjectCategoriesText: value }));
@@ -851,7 +851,7 @@ function BreachAssessmentDrawerBody({
 
       <NumberInput
         label={t("approximateDataSubjects")}
-        description={t("approximateNumberOfAffectedIndividuals")}
+        labelTooltip={t("approximateNumberOfAffectedIndividuals")}
         value={draft.approximateDataSubjects}
         min={0}
         isIntegerOnly
@@ -879,7 +879,7 @@ function BreachAssessmentDrawerBody({
 
       <TextInput
         label={t("categoriesOfPersonalDataRecords")}
-        description={t("commaSeparatedCategoriesSuchAsNamesEmail")}
+        labelTooltip={t("commaSeparatedCategoriesSuchAsNamesEmail")}
         value={draft.personalDataCategoriesText}
         onChange={(value) => {
           setDraft((current) => ({ ...current, personalDataCategoriesText: value }));
@@ -898,7 +898,7 @@ function BreachAssessmentDrawerBody({
 
       <NumberInput
         label={t("approximatePersonalDataRecords")}
-        description={t("approximateNumberOfPersonalDataRecordsConcerned")}
+        labelTooltip={t("approximateNumberOfPersonalDataRecordsConcerned")}
         value={draft.approximateRecords}
         min={0}
         isIntegerOnly
@@ -926,7 +926,7 @@ function BreachAssessmentDrawerBody({
 
       <TextArea
         label={t("likelyConsequences")}
-        description={t("anticipatedEffectsOnAffectedPeopleGDPRArt")}
+        labelTooltip={t("anticipatedEffectsOnAffectedPeopleGDPRArt")}
         value={draft.likelyConsequences}
         onChange={(value) => { setDraft((current) => ({ ...current, likelyConsequences: value })); clearField("likelyConsequences"); }}
         onBlur={() => {
@@ -944,7 +944,7 @@ function BreachAssessmentDrawerBody({
 
       <TextArea
         label={t("measuresTakenOrProposed")}
-        description={t("stepsTakenToAddressTheBreachAnd")}
+        labelTooltip={t("stepsTakenToAddressTheBreachAnd")}
         value={draft.measuresTaken}
         onChange={(value) => { setDraft((current) => ({ ...current, measuresTaken: value })); clearField("measuresTaken"); }}
         onBlur={() => {
@@ -962,7 +962,7 @@ function BreachAssessmentDrawerBody({
 
       <TextInput
         label={t("dpoOrContactPoint")}
-        description={t("contactNameAndDetailsForQuestionsGDPR")}
+        labelTooltip={t("contactNameAndDetailsForQuestionsGDPR")}
         value={draft.dpoContact}
         onChange={(value) => { setDraft((current) => ({ ...current, dpoContact: value })); clearField("dpoContact"); }}
         onBlur={() => {
@@ -984,7 +984,7 @@ function BreachAssessmentDrawerBody({
       <FormSection title={t("decision")}>
       <RadioList
         label={t("authorityNotificationDecision")}
-        description={t("requiredBeforeClosingReasoningIsRecordedEven")}
+        labelTooltip={t("requiredBeforeClosingReasoningIsRecordedEven")}
         value={draft.authorityNotificationDecision}
         onChange={(value) => {
           if ((NOTIFICATION_DECISIONS as readonly string[]).includes(value)) {
@@ -1009,7 +1009,7 @@ function BreachAssessmentDrawerBody({
       {draft.authorityNotificationDecision !== "pending" && (
         <TextArea
           label={t("authorityDecisionReasoning")}
-          description={t("whyNotificationIsRequiredOrWhyRisk")}
+          labelTooltip={t("whyNotificationIsRequiredOrWhyRisk")}
           value={draft.authorityDecisionReasoning}
           onChange={(value) => {
             setDraft((current) => ({ ...current, authorityDecisionReasoning: value }));
@@ -1045,7 +1045,7 @@ function BreachAssessmentDrawerBody({
 
           <TextInput
             label={t("authorityNotificationReference")}
-            description={t("caseOrSubmissionReferenceReturnedByThe")}
+            labelTooltip={t("caseOrSubmissionReferenceReturnedByThe")}
             value={draft.authorityNotificationRef}
             onChange={(value) => {
               setDraft((current) => ({ ...current, authorityNotificationRef: value }));
@@ -1064,7 +1064,7 @@ function BreachAssessmentDrawerBody({
 
           <TextInput
             label={t("phasedUpdateReferences")}
-            description={t("commaSeparatedReferencesForFollowUpFilings")}
+            labelTooltip={t("commaSeparatedReferencesForFollowUpFilings")}
             value={draft.phasedUpdateRefsText}
             onChange={(value) => {
               setDraft((current) => ({ ...current, phasedUpdateRefsText: value }));
@@ -1094,7 +1094,7 @@ function BreachAssessmentDrawerBody({
       {showDelayReason && (
         <TextArea
           label={t("reasonForDelay")}
-          description={t("requiredWhenAuthorityNotificationIsMoreThan")}
+          labelTooltip={t("requiredWhenAuthorityNotificationIsMoreThan")}
           value={draft.delayReason}
           onChange={(value) => { setDraft((current) => ({ ...current, delayReason: value })); clearField("delayReason"); }}
           onBlur={() => {
@@ -1139,7 +1139,7 @@ function BreachAssessmentDrawerBody({
       <FormSection title={t("decision")}>
       <RadioList
         label={t("dataSubjectsNotificationDecision")}
-        description={t("requiredBeforeClosingNotifyWithoutUndueDelay")}
+        labelTooltip={t("requiredBeforeClosingNotifyWithoutUndueDelay")}
         value={draft.dataSubjectsNotificationDecision}
         onChange={(value) => {
           if ((NOTIFICATION_DECISIONS as readonly string[]).includes(value)) {
@@ -1163,7 +1163,7 @@ function BreachAssessmentDrawerBody({
       {draft.dataSubjectsNotificationDecision !== "pending" && (
         <TextArea
           label={t("dataSubjectsDecisionReasoning")}
-          description={t("whyPeopleMustBeNotifiedOrWhy")}
+          labelTooltip={t("whyPeopleMustBeNotifiedOrWhy")}
           value={draft.dataSubjectsDecisionReasoning}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsDecisionReasoning: value }));
@@ -1183,7 +1183,7 @@ function BreachAssessmentDrawerBody({
       {draft.dataSubjectsNotificationDecision === "not_required" && (
         <Selector
           label={t("notificationExemption")}
-          description={t("basisForNotNotifyingAffectedPeopleDespite")}
+          labelTooltip={t("basisForNotNotifyingAffectedPeopleDespite")}
           options={exemptionOptions}
           value={draft.dataSubjectsExemptionBasis}
           onChange={(value) => setDraft((current) => ({

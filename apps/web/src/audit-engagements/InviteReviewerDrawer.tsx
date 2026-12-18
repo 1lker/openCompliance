@@ -140,7 +140,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       )}
       {directory.status === "ready" && (
         <>
-          <RadioList label={auditT("who")} description={auditT("theySeeThisEngagementOnceItIsReleasedUntil")} value={mode} isDisabled={busy}
+          <RadioList label={auditT("who")} labelTooltip={auditT("theySeeThisEngagementOnceItIsReleasedUntil")} value={mode} isDisabled={busy}
             onChange={(value) => { setModeChoice(value === "new" ? "new" : "member"); setErrors({}); }}>
             <RadioListItem value="member" label={auditT("existingReviewer")} isDisabled={!hasEligibleExisting}
               description={hasEligibleExisting
@@ -164,7 +164,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
               {method === "oidc" && (
                 <TextInput label={auditT("identityProviderSubject")} value={oidcSubject} isOptional isDisabled={busy} autoComplete="off"
                   autoCapitalize="none" hasSpellCheck={false}
-                  description={auditT("onlyWhenYouKnowItWithoutItTheirFirst")}
+                  labelTooltip={auditT("onlyWhenYouKnowItWithoutItTheirFirst")}
                   onChange={(value) => { setOidcSubject(value); setErrors((current) => ({ ...current, oidcSubject: undefined })); }}
                   status={fieldStatus(errors.oidcSubject)} />
               )}

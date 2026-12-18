@@ -88,7 +88,7 @@ export function RecordFixDrawer({
           label={t("fixDocument")}
           value={file}
           accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-          description={fileLimits ? t("fileLimit", { types: allowedTypesText(fileLimits), size: formatBytes(fileLimits.maxBytes) }) : undefined}
+          labelTooltip={fileLimits ? t("fileLimit", { types: allowedTypesText(fileLimits), size: formatBytes(fileLimits.maxBytes) }) : undefined}
           isDisabled={busy}
           status={submitted && fileError ? { type: "error", message: fileError } : undefined}
           onChange={(next) => {

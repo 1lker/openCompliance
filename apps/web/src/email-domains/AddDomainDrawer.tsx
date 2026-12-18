@@ -147,7 +147,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
       {!editing && (
         <TextInput
           label={t("providers.emailDomains.domain")}
-          description={domainRuleText()}
+          labelTooltip={domainRuleText()}
           value={name}
           onChange={(value) => { setName(value); setProblem(null); }}
           onBlur={() => { if (name.trim()) setProblem((current) => current ?? domainProblem(name)); }}
@@ -171,7 +171,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
         <TextArea
           label={t("providers.emailDomains.signingKeyNames")}
           isOptional
-          description={selectorRuleText()}
+          labelTooltip={selectorRuleText()}
           value={selectors}
           onChange={(value) => { setSelectors(value); clearField("selectors"); }}
           onBlur={() => { if (selectors.trim()) setProblem((current) => current ?? selectorsProblem(selectors, domain)); }}

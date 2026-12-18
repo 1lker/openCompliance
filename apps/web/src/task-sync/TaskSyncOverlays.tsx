@@ -90,7 +90,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
         {tracker && (
           <TextInput
             label={t(`taskSync.token.${provider}`)}
-            description={[t(`taskSync.tokenHint.${provider}`), kept].filter(Boolean).join(" ")}
+            labelTooltip={[t(`taskSync.tokenHint.${provider}`), kept].filter(Boolean).join(" ")}
             type="password"
             autoComplete="off"
             value={token}
@@ -102,7 +102,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
         )}
         <TextInput
           label={t("taskSync.signingSecret")}
-          description={[t(`taskSync.secretHint.${provider}`), kept].filter(Boolean).join(" ")}
+          labelTooltip={[t(`taskSync.secretHint.${provider}`), kept].filter(Boolean).join(" ")}
           type="password"
           autoComplete="off"
           value={secret}
@@ -136,7 +136,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
         <FormSection title={t("taskSync.slackTeam")}>
           <TextInput
             label={t("taskSync.teamId")}
-            description={t("taskSync.teamIdHint")}
+            labelTooltip={t("taskSync.teamIdHint")}
             autoComplete="off"
             value={team}
             onChange={setTeam}
@@ -200,7 +200,7 @@ export function AddPersonDialog({ access, name, mapped, busy, error, onAdd, onCl
       />
       <TextInput
         label={t("taskSync.userId", { name })}
-        description={t("taskSync.userIdHint")}
+        labelTooltip={t("taskSync.userIdHint")}
         autoComplete="off"
         value={remote}
         onChange={setRemote}
@@ -257,7 +257,7 @@ export function LinkRecordDialog({ name, linkable, linked, busy, error, onLink, 
     >
       <Selector
         label={t("taskSync.record")}
-        description={t("taskSync.recordHint")}
+        labelTooltip={t("taskSync.recordHint")}
         placeholder={t("taskSync.chooseRecord")}
         options={options.map((option) => ({
           value: recordValue(option),
@@ -271,7 +271,7 @@ export function LinkRecordDialog({ name, linkable, linked, busy, error, onLink, 
       />
       <TextInput
         label={t("taskSync.remoteId", { name })}
-        description={t("taskSync.remoteIdHint")}
+        labelTooltip={t("taskSync.remoteIdHint")}
         autoComplete="off"
         value={remote}
         onChange={setRemote}

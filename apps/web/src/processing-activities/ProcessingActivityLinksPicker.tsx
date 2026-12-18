@@ -226,7 +226,7 @@ function MultiRecordLinkField<T>({
       )}
       <MultiSelector
         label={label}
-        description={description}
+        labelTooltip={description}
         placeholder={loading ? t(`processing.links.${resource}.loading`) : nothingToPick ? emptyPlaceholder : placeholder}
         options={options}
         renderOption={(option) => (
@@ -487,7 +487,7 @@ export function ActivityPersonPicker({
       access={access}
       role={role}
       label={label}
-      description={description}
+      labelTooltip={description}
       placeholder={placeholder ?? t("actions.searchByName")}
       value={value}
       onChange={onChange}
@@ -627,7 +627,7 @@ export function DpiaApproverPicker({
       <PersonPicker
         people={approvers.options}
         label={label ?? t("processing.approver")}
-        description={description}
+        labelTooltip={description}
         placeholder={approvers.loading ? t("processing.loadingOperators") : placeholder ?? t("actions.searchByName")}
         value={value}
         onChange={onChange}

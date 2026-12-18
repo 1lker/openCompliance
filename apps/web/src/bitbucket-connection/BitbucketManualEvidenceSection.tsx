@@ -371,7 +371,7 @@ export function ManualEvidenceDrawer({
           <TextInput
             label={t("providers.common.productionBranch")}
             type="text"
-            description={t("providers.bitbucket.productionBranchShownInTheBitbucketCloudBranch")}
+            labelTooltip={t("providers.bitbucket.productionBranchShownInTheBitbucketCloudBranch")}
             value={productionBranch}
             onChange={setProductionBranch}
             isDisabled={busy}
@@ -384,7 +384,7 @@ export function ManualEvidenceDrawer({
       <TextInput
         label={t("providers.bitbucket.title")}
         type="text"
-        description={t("providers.bitbucket.shortDescriptionOfTheScreenshotOrExportUp", { v0: TITLE_MAX })}
+        labelTooltip={t("providers.bitbucket.shortDescriptionOfTheScreenshotOrExportUp", { v0: TITLE_MAX })}
         value={title}
         onChange={setTitle}
         isDisabled={busy}
@@ -414,7 +414,7 @@ export function ManualEvidenceDrawer({
       <TextInput
         label={t("providers.bitbucket.custodianReference")}
         type="text"
-        description={t("providers.bitbucket.whoCapturedOrExportedThisEvidenceOrIts", { v0: TITLE_MAX })}
+        labelTooltip={t("providers.bitbucket.whoCapturedOrExportedThisEvidenceOrIts", { v0: TITLE_MAX })}
         value={custodianRef}
         onChange={setCustodianRef}
         isDisabled={busy}
@@ -423,7 +423,7 @@ export function ManualEvidenceDrawer({
       <TextArea
         label={t("providers.bitbucket.notes")}
         isOptional
-        description={t("providers.bitbucket.optionalContextForReviewersUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
+        labelTooltip={t("providers.bitbucket.optionalContextForReviewersUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
         value={notes}
         onChange={setNotes}
         rows={3}
@@ -456,7 +456,7 @@ export function ManualEvidenceDrawer({
             label={t("providers.bitbucket.evidenceDocumentID")}
             type="text"
             inputMode="numeric"
-            description={t("providers.bitbucket.numericIDOfTheUploadedEvidenceDocumentIn")}
+            labelTooltip={t("providers.bitbucket.numericIDOfTheUploadedEvidenceDocumentIn")}
             value={documentIdText}
             onChange={setDocumentIdText}
             isDisabled={busy}
@@ -467,7 +467,7 @@ export function ManualEvidenceDrawer({
             type="text"
             inputMode="numeric"
             isOptional
-            description={t("providers.bitbucket.optionalVersionNumberToPinDefaultsToThe")}
+            labelTooltip={t("providers.bitbucket.optionalVersionNumberToPinDefaultsToThe")}
             value={documentVersionText}
             onChange={setDocumentVersionText}
             isDisabled={busy}
@@ -477,7 +477,7 @@ export function ManualEvidenceDrawer({
             label={t("providers.bitbucket.expectedSHA256Digest")}
             type="text"
             isOptional
-            description={t("providers.bitbucket.optionalSha25664LowercaseHexDigestVerifiedAgainst")}
+            labelTooltip={t("providers.bitbucket.optionalSha25664LowercaseHexDigestVerifiedAgainst")}
             value={digestText}
             onChange={setDigestText}
             isDisabled={busy}
@@ -488,7 +488,7 @@ export function ManualEvidenceDrawer({
         <TextInput
           label={t("providers.bitbucket.sha256Digest")}
           type="text"
-          description={t("providers.bitbucket.formatSha25664LowercaseHexadecimalCharacters")}
+          labelTooltip={t("providers.bitbucket.formatSha25664LowercaseHexadecimalCharacters")}
           value={digestText}
           onChange={setDigestText}
           isDisabled={busy}

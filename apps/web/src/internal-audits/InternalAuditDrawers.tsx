@@ -389,7 +389,7 @@ export function InternalAuditFormDrawer({
       <FormSection title={t("scope")}>
         <TextArea
           label={t("auditScope")}
-          description={t("systemsTeamsProcessesOrLocationsCovered")}
+          labelTooltip={t("systemsTeamsProcessesOrLocationsCovered")}
           value={scope}
           onChange={setScope}
           rows={3}
@@ -398,7 +398,7 @@ export function InternalAuditFormDrawer({
         />
         <TextArea
           label={t("auditCriteria")}
-          description={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
+          labelTooltip={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
           value={criteria}
           onChange={setCriteria}
           rows={3}
@@ -424,7 +424,7 @@ export function InternalAuditFormDrawer({
         <MultiSelector
           triggerDisplay="labels"
           label={t("auditedControls")}
-          description={t("checkedAgainstTheAuditorForIndependence")}
+          labelTooltip={t("checkedAgainstTheAuditorForIndependence")}
           placeholder={loadingOptions ? t("loadingControls") : t("chooseAuditedControls")}
           formatValue={formatMultiFilterValue}
           options={controlOptions.map(({ value, label }) => ({ value, label }))}
@@ -458,7 +458,7 @@ export function InternalAuditFormDrawer({
           access={access}
           role="operator"
           label={t("workspaceMemberAsAuditor")}
-          description={t("pickAWorkspaceMemberIfTheAuditorIs")}
+          labelTooltip={t("pickAWorkspaceMemberIfTheAuditorIs")}
           value={auditorMemberId}
           onChange={handleSelectAuditorMember}
           knownPeople={knownPeople}
@@ -468,7 +468,7 @@ export function InternalAuditFormDrawer({
         />
         <TextInput
           label={t("auditorName")}
-          description={t("fullNameOfTheInternalOrExternalAuditor")}
+          labelTooltip={t("fullNameOfTheInternalOrExternalAuditor")}
           value={auditorName}
           onChange={setAuditorName}
           status={auditorNameTooLong ? { type: "error", message: t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
@@ -476,7 +476,7 @@ export function InternalAuditFormDrawer({
         />
         <TextInput
           label={t("auditorAffiliation")}
-          description={t("teamOrExternalFirm")}
+          labelTooltip={t("teamOrExternalFirm")}
           value={auditorAffiliation}
           onChange={setAuditorAffiliation}
           status={auditorAffiliationTooLong ? { type: "error", message: t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
@@ -485,7 +485,7 @@ export function InternalAuditFormDrawer({
         />
         <TextArea
           label={t("independenceNote")}
-          description={t("confirmThatTheAuditorDoesNotAuditTheir")}
+          labelTooltip={t("confirmThatTheAuditorDoesNotAuditTheir")}
           value={independenceNote}
           onChange={setIndependenceNote}
           rows={3}
@@ -502,7 +502,7 @@ export function InternalAuditFormDrawer({
             />
             <TextArea
               label={t("reasonForAcknowledgingIndependenceConflict")}
-              description={t("requiredWhenTheAuditorIsTheOwnerOf")}
+              labelTooltip={t("requiredWhenTheAuditorIsTheOwnerOf")}
               value={conflictReason}
               onChange={setConflictReason}
               rows={3}
@@ -513,7 +513,7 @@ export function InternalAuditFormDrawer({
         )}
         <TextArea
           label={t("safeTestingBoundaries")}
-          description={t("readOnlyWindowsSystemProtectionsAndApprovalsFor")}
+          labelTooltip={t("readOnlyWindowsSystemProtectionsAndApprovalsFor")}
           value={testingGuardrails}
           onChange={setTestingGuardrails}
           rows={2}
@@ -708,7 +708,7 @@ export function RecordFindingDrawer({
       )}
       <TextInput
         label={t("clauseOrRequirementReference")}
-        description={t("forExample92OrA535")}
+        labelTooltip={t("forExample92OrA535")}
         value={clauseRef}
         onChange={setClauseRef}
         status={clauseRefTooLong ? { type: "error", message: t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX }) } : undefined}
