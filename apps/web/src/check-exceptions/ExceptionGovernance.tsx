@@ -23,7 +23,7 @@ import { decidedAsLabel, singleOperatorText } from "./approvalMark";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
 import ExceptionDecisionForm from "./ExceptionDecisionForm";
 import ExceptionForm from "./ExceptionForm";
-import { renewalTarget } from "./route";
+import { asksForProposal, renewalTarget } from "./route";
 import { exceptionReasons, type CheckException, type ExceptionResponse, type VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
 import { useEarlierExceptions } from "./useEarlierExceptions";
@@ -331,10 +331,13 @@ export default function ExceptionGovernance({
     },
   ]);
 
-  // A link from Needs attention (`renew=<exception>`) opens the renewal of that exception once it is renewable.
+  // A link from Needs attention (`renew=<exception>`) opens the renewal of that exception once it is renewable, and
+  // one from a test's peek (`propose=exception`) opens a new proposal once the member may propose one.
   useEffect(() => {
-    if (deepLinked.current || historical || !renewing || vm.formOpen) return;
-    if (renewalTarget(window.location.search) !== vm.renewsExceptionId) return;
+    if (deepLinked.current || historical || !vm.canPropose || vm.formOpen) return;
+    const search = window.location.search;
+    const asked = renewing ? renewalTarget(search) === vm.renewsExceptionId || asksForProposal(search) : asksForProposal(search);
+    if (!asked) return;
     deepLinked.current = true;
     open("proposal");
   });

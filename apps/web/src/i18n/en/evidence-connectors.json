@@ -552,7 +552,9 @@
     "documentVersionReference": "{{documentTitle}} · Version {{version}}",
     "theOriginalStaysUnchanged": "The original stays unchanged.",
     "partPassed": "Passed",
-    "partDidNotPass": "Did not pass"
+    "partDidNotPass": "Did not pass",
+    "observationsDidNotPass_one": "{{observations}} did not pass.",
+    "observationsDidNotPass_other": "{{observations}} did not pass."
   },
   "connectors": {
     "checked": "Checked",

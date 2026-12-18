@@ -20,6 +20,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { failingFinding } from "./checkFinding";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
@@ -442,6 +443,17 @@ export function CheckDetail({
   const sourceGap = check.status === "insufficient_evidence" && check.source && check.source.coverageReasons.length > 0
     ? reasonText(check.source.coverageReasons, check.source.unsetSettings, check.source.overlappingSettings)
     : null;
+  // What failed, in one line: a summary that states the finding, or the observations that did not pass, named rather
+  // than quoted so the banner does not repeat the observations below it.
+  const finding = check.status === "failed" ? failingFinding(check) : undefined;
+  const failedHeadline = finding
+    ? finding.observations.length > 0
+      ? t("evidence.observationsDidNotPass", {
+        count: finding.observations.length,
+        observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(finding.observations),
+      })
+      : finding.text
+    : undefined;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
   const fixesSource = Boolean(
@@ -521,7 +533,7 @@ export function CheckDetail({
         {needsAttention && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
-            title={sourceGap ?? check.description}
+            title={sourceGap ?? failedHeadline ?? check.description}
             description={sourceGap ? check.description : undefined}
             action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
             announcement="none"

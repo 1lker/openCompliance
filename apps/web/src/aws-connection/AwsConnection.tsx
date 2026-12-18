@@ -15,6 +15,7 @@ import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { FailingFinding } from "../evidence/FailingFinding";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
@@ -163,10 +164,18 @@ function pageNotice({
   return undefined;
 }
 
+/** A test's line under its name: what its failed check found, otherwise the rule it holds the account to. */
+function TestStatement({ access, test }: { access: WorkspaceAccess; test: AwsTest }) {
+  if (test.latest?.outcome === "failed") return <FailingFinding access={access} checkId={test.latest.checkId} />;
+  return <Text color="secondary">{test.statement}</Text>;
+}
+
 function TestsTable({
+  access,
   tests,
   finishedAt,
 }: {
+  access: WorkspaceAccess;
   tests: readonly AwsTest[];
   finishedAt: string | null;
 }) {
@@ -179,7 +188,7 @@ function TestsTable({
       renderCell: (test) => (
         <ItemLines
           lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<Text color="secondary">{test.statement}</Text>}
+          body={<TestStatement access={access} test={test} />}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
@@ -203,7 +212,7 @@ function TestsTable({
       renderCell: (test) => (
         <ItemLines
           lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<Text color="secondary">{test.statement}</Text>}
+          body={<TestStatement access={access} test={test} />}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
@@ -651,6 +660,7 @@ export default function AwsConnection({ access }: {
         description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
       >
         <TestsTable
+          access={access}
           tests={connection.tests}
           finishedAt={latestRun?.finishedAt ?? null}
         />

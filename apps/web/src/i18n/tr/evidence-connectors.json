@@ -552,7 +552,9 @@
     "documentVersionReference": "{{documentTitle}} · Sürüm {{version}}",
     "theOriginalStaysUnchanged": "Asıl sürüm değişmez.",
     "partPassed": "Geçti",
-    "partDidNotPass": "Geçmedi"
+    "partDidNotPass": "Geçmedi",
+    "observationsDidNotPass_one": "{{observations}} geçmedi.",
+    "observationsDidNotPass_other": "{{observations}} geçmedi."
   },
   "connectors": {
     "checked": "Kontrol edildi",

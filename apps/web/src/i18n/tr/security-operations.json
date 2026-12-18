@@ -475,6 +475,8 @@
     },
     "versionLabel": "Sürüm",
     "openConnector": "Bağlayıcıyı aç",
+    "openCheck": "Kontrolü aç",
+    "proposeException": "İstisna öner",
     "notNeeded": "Framework'lerinizin gerektirmedikleri",
     "notCounted": "Sayılmıyor"
   },

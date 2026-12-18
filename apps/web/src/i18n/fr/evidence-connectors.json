@@ -562,7 +562,10 @@
     "documentVersionReference": "{{documentTitle}} · Version {{version}}",
     "theOriginalStaysUnchanged": "L’original reste inchangé.",
     "partPassed": "Réussi",
-    "partDidNotPass": "Échoué"
+    "partDidNotPass": "Échoué",
+    "observationsDidNotPass_one": "{{observations}} : échec.",
+    "observationsDidNotPass_other": "{{observations}} : échec.",
+    "observationsDidNotPass_many": "{{observations}} : échec."
   },
   "connectors": {
     "checked": "Vérifié le",

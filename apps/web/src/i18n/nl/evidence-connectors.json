@@ -552,7 +552,9 @@
     "documentVersionReference": "{{documentTitle}} · Versie {{version}}",
     "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd.",
     "partPassed": "Geslaagd",
-    "partDidNotPass": "Niet geslaagd"
+    "partDidNotPass": "Niet geslaagd",
+    "observationsDidNotPass_one": "{{observations}}: niet geslaagd.",
+    "observationsDidNotPass_other": "{{observations}}: niet geslaagd."
   },
   "connectors": {
     "checked": "Gecontroleerd",

@@ -552,7 +552,9 @@
     "documentVersionReference": "{{documentTitle}} · 第{{version}}版",
     "theOriginalStaysUnchanged": "原本は変更されません。",
     "partPassed": "合格",
-    "partDidNotPass": "不合格"
+    "partDidNotPass": "不合格",
+    "observationsDidNotPass_one": "{{observations}}：不合格。",
+    "observationsDidNotPass_other": "{{observations}}：不合格。"
   },
   "connectors": {
     "checked": "チェック済み",
