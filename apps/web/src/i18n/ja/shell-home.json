@@ -318,8 +318,6 @@
   "home": {
     "short": "{{percent}}% · {{met}} / {{total}}",
     "summary": "概要",
-    "nothingOverdue": "期限超過なし",
-    "dueTodayCount": "本日期限 {{value}} 件",
     "ofTotal": "/ {{total}}",
     "waitingUnit": "待機中",
     "loadingYourWork": "作業を読み込み中",
@@ -635,8 +633,6 @@
   "inbox": {
     "trustQuestionnaire": "トラストセンターから新しいセキュリティ質問票が届きました",
     "new": "新着",
-    "earlierToday": "本日の通知",
-    "older": "以前の通知",
     "couldNotMarkTheNotificationAs": "通知を既読にできませんでした。再試行してください。",
     "hideChecks": "チェックを隠す",
     "showChecks": "チェックを表示",

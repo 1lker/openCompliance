@@ -229,6 +229,10 @@
     "loadingTaskSync": "Loading task sync"
   },
   "shell": {
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "copyLinkFailed": "Could not copy the link. Copy it from the address bar.",
+    "moreActionsFor": "More actions for {{title}}",
     "failed": "Failed",
     "insufficientEvidence": "Insufficient evidence",
     "passed": "Passed",
@@ -342,8 +346,6 @@
   "home": {
     "short": "{{percent}}% · {{met}} of {{total}}",
     "summary": "Summary",
-    "nothingOverdue": "Nothing is overdue",
-    "dueTodayCount": "{{value}} due today",
     "ofTotal": "of {{total}}",
     "waitingUnit": "waiting",
     "loadingYourWork": "Loading your work",
@@ -659,8 +661,6 @@
   "inbox": {
     "trustQuestionnaire": "New security questionnaire from the Trust Center",
     "new": "New",
-    "earlierToday": "Earlier today",
-    "older": "Older",
     "couldNotMarkTheNotificationAs": "Could not mark the notification as read. Try again.",
     "hideChecks": "Hide checks",
     "showChecks": "Show checks",

@@ -3,7 +3,11 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Children, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { i18n } from "../i18n";
+import { RecordStatusSelect } from "./status/RecordStatusSelect";
 import "./icons";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 /*
  * How a page header sorts the actions a view passes (page-header.md), apart from `PageHeader` so a test can check
@@ -27,14 +31,16 @@ export function isHeaderMenu(node: ReactNode): node is HeaderMenu {
  * hold. A button with a tooltip, a description, its own accessible name or an id stays where the caller put it, so
  * its reason, name and anchor never change with the width.
  */
-function isFoldable(button: ActionButton): boolean {
+function isFoldable(button: ActionButton, isRecord = false): boolean {
   const { label, children, onClick, clickAction, href, as, form, type, endContent, tooltip, id } = button.props;
+  // A disabled export can carry its explanation as the menu item's description.
+  const explained = isRecord && button.props.isDisabled && typeof tooltip === "string";
   return (
-    (onClick !== undefined || clickAction !== undefined || href !== undefined)
+    (explained || onClick !== undefined || clickAction !== undefined || href !== undefined)
     && as === undefined
     && form === undefined
     && endContent === undefined
-    && tooltip === undefined
+    && (explained || tooltip === undefined)
     && id === undefined
     && button.props["aria-describedby"] === undefined
     && button.props["aria-label"] === undefined
@@ -58,6 +64,7 @@ function toMenuItem(button: ActionButton, trigger: RefObject<HTMLButtonElement |
         else void clickAction?.(opener as MouseEvent<HTMLButtonElement>);
       }
       : undefined,
+    description: typeof button.props.tooltip === "string" ? button.props.tooltip : undefined,
     href,
     target: target === "_blank" || target === "_self" ? target : undefined,
     rel,
@@ -93,6 +100,8 @@ function menuItemCount(items: DropdownMenuOption[]): number {
 }
 
 export type ArrangedActions = {
+  /** An editable lifecycle value belongs beside the record title, like a read-only status. */
+  statusSelect?: ReactNode;
   /** Anything the header cannot classify or fold, such as a button with an id: it stays where the caller put it, before the secondaries. */
   lead: ReactNode[];
   /** The visible secondary buttons: one beside a primary, and the caller's own when the page has no primary. */
@@ -116,8 +125,10 @@ export function arrangeActions(
   narrow: boolean,
   title: string,
   trigger: RefObject<HTMLButtonElement | null>,
+  isRecord = false,
 ): ArrangedActions {
   const primaryButton = nodes.find(({ node }) => isButton(node) && node.props.variant === "primary")?.node as ActionButton | undefined;
+  let statusSelect: ReactNode;
   const lead: ReactNode[] = [];
   const tail: ReactNode[] = [];
   const secondaries: ActionButton[] = [];
@@ -125,7 +136,8 @@ export function arrangeActions(
   for (const { node, slot } of nodes) {
     if (node === primaryButton) continue;
     if (isHeaderMenu(node)) menus.push(node);
-    else if (isButton(node) && isFoldable(node)) secondaries.push(node);
+    else if (isRecord && isValidElement(node) && node.type === RecordStatusSelect) statusSelect = node;
+    else if (!(isRecord && slot === "primary") && isButton(node) && isFoldable(node, isRecord)) secondaries.push(node);
     else if (slot === "primary") tail.push(node);
     else lead.push(node);
   }
@@ -137,7 +149,10 @@ export function arrangeActions(
   const forcedIntoMenu = secondaries.filter((button) => button.props.variant === "primary");
   const choosable = secondaries.filter((button) => button.props.variant !== "primary");
   let visible: ActionButton[];
-  if (!hasPrimary) {
+  if (isRecord) {
+    // Copy link owns the visible secondary position at every width.
+    visible = [];
+  } else if (!hasPrimary) {
     // Nothing is filled, so nothing competes: the caller's buttons stay, and the area can promote one to primary.
     visible = choosable;
   } else if (narrow) {
@@ -167,13 +182,14 @@ export function arrangeActions(
     ? undefined
     : baseMenu
       ? cloneElement(baseMenu, { items: merged, ref: triggerRef, variant: baseMenu.props.variant ?? "secondary" })
-      : <PageHeaderMenu key="header-menu" ref={triggerRef} label={`More actions for ${title}`} items={merged} />;
+      : <PageHeaderMenu key="header-menu" ref={triggerRef} label={t("shell.moreActionsFor", { title })} items={merged} />;
 
   const filled = (button: ActionButton) => (narrow ? cloneElement(button, { width: "100%" }) : button);
   const shownPrimary = primaryButton === undefined ? undefined : withCreateIcon(primaryButton);
   // Under 640 px a lone primary joins the title line; with anything else left for the line below, it stays there.
   const besideTitle = narrow && shownPrimary !== undefined && lead.length === 0 && visible.length === 0 && tail.length === 0;
   return {
+    statusSelect,
     lead: lead.map((node) => (isButton(node) ? filled(node) : node)),
     secondaries: visible.map(filled),
     menu,

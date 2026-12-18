@@ -167,6 +167,7 @@
   "chooseHowOftenEvidenceIsCollected": "Kanıt toplama sıklığını seçin.",
   "couldNotLoadTheLatestRevisionTryAgain": "En son revizyon yüklenemedi. Tekrar deneyin.",
   "editControl": "Kontrolü düzenle",
+  "newExcludedControl": "Kapsam dışı kontrol ekle",
   "newControl": "Yeni kontrol",
   "loadLatestRevision": "En son revizyonu yükle",
   "saveChanges": "Değişiklikleri kaydet",

@@ -1420,6 +1420,7 @@
     "nothingWaiting": "Sizi bekleyen risk yok",
     "noAssigned": "Size atanmış risk yok",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "{{rating}} düzeyinde risk ekle",
     "riskWithInputs": "{{rating}} risk ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, strateji belirlenmedi",
     "noTreatment": "Risk işleme stratejisi belirlenmedi",

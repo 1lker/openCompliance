@@ -1482,9 +1482,6 @@
     "within_one": "{{value}} gün içinde",
     "within_other": "{{value}} gün içinde",
     "range": {
-      "empty": "Toplam {{total}} öğeden 0 tanesi gösteriliyor",
-      "single": "Toplam {{total}} öğeden {{start}}. öğe gösteriliyor",
-      "multiple": "Toplam {{total}} öğeden {{start}}–{{end}} arası gösteriliyor",
       "pages": "{{title}} sayfaları",
       "selectAll": "{{title}} bölümündeki tüm öğeleri seç",
       "loading": "{{title}} yükleniyor",
@@ -1497,20 +1494,11 @@
     "refreshFailed": "İşleriniz yenilenemedi",
     "filters": {
       "clear": "Filtreleri temizle",
-      "within_one": "Son tarihi bugün veya önümüzdeki {{value}} gün içinde",
-      "within_other": "Son tarihi bugün veya önümüzdeki {{value}} gün içinde",
-      "asOf": "{{date}} itibarıyla",
-      "asOfWithDetail": "{{detail}}. {{date}} itibarıyla",
-      "today": "Yalnızca son günü bugün olanlar",
-      "week": "Bu hafta",
-      "later": "Daha sonra",
-      "laterDetail": "Yaklaşan veya son tarihi olmayan işler",
       "kind": "Tür",
       "urgency": "Aciliyet",
       "scope": "İş listesinin kapsamı",
       "queue": "İş listesini filtrele",
-      "search": "İşlerde ara",
-      "byUrgency": "Aciliyete göre filtrele"
+      "search": "İşlerde ara"
     },
     "title": "İşlerim",
     "toDo": "Yapılacaklar",

@@ -1,6 +1,7 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -193,7 +194,7 @@ export function RowGoEnd({ count }: { count?: number | string }) {
 }
 
 /**
- * The groups of one list, each a `RowSection`. Each group's header sits on a hairline (Linear's grouped lists), so the
+ * The groups of one list, each a `RowSection`. Each group has a filled header, so the
  * groups need only `gap={4}` between them to read apart: a folded group is one header, and headers sit close.
  */
 export function RowSections({ children }: { children?: ReactNode }) {
@@ -201,24 +202,22 @@ export function RowSections({ children }: { children?: ReactNode }) {
 }
 
 /**
- * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
- * with the chevron at the start, drawn on the content edge over a hairline, no fill at rest (`.oc-row-section`). A
- * list puts the group that needs action first and opens it; groups that need nothing start folded, so the first screen
- * shows what to do (Linear's grouped lists).
+ * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, add, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
   /** Muted facts after the label, for a section that is not a group of rows (the risk register's "Risk matrix  3 high"). */
   meta?: ReactNode;
+  add?: GroupAddAction;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
   children?: ReactNode;
 }) {
-  return (
+  const section = (
     <Collapsible
       className="oc-row-section"
       defaultIsOpen={defaultIsOpen}
@@ -242,7 +241,17 @@ export function RowSection({ label, count, meta, defaultIsOpen = true, isOpen, o
       {children}
     </Collapsible>
   );
+  if (!add) return section;
+  return (
+    <div className="oc-group-with-add">
+      <IconButton id={add.id} variant="ghost" icon={<Icon icon="oc:add" />}
+        label={add.label} tooltip={add.label} onClick={add.onClick} />
+      {section}
+    </div>
+  );
 }
+
+export type GroupAddAction = { id: string; label: string; onClick: () => void };
 
 /**
  * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a

@@ -76,6 +76,7 @@ import {
   reassignRiskOwners,
   type BulkRiskOwnerOutcome,
   type Risk,
+  type RiskLevel,
   type RiskListFilters,
   type RiskListPage,
   type RiskRatingFilter,
@@ -405,7 +406,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     }
   }, [formOpen, receiving]);
 
-  function edit(risk: "new" | Risk, id: string) {
+  function edit(risk: "new" | RiskLevel | Risk, id: string) {
     openerId.current = id;
     vm.openForm(risk);
   }
@@ -530,12 +531,13 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   }
 
   const formDrawer = (
-    <OverlayPresence value={formOpen ? { initial: vm.initial } : null}>
+    <OverlayPresence value={formOpen ? { initial: vm.initial, rating: vm.initialRating } : null}>
       {(active) => (
         <RiskForm
           key={active.initial ? `${active.initial.id}:${active.initial.revision}` : "new"}
           access={access}
           initial={active.initial}
+          initialRating={active.rating}
           busy={vm.busy}
           conflict={vm.conflict}
           error={vm.error}
@@ -964,6 +966,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             matrix={matrix}
             risks={items}
             groups={groups}
+            onAddRating={canManage && list === "open" && !loading && !formOpen ? edit : undefined}
             selectAll={tablePlugins ? {
               value: selectionConfig.getIsIndeterminate?.() ? "indeterminate" : selectionConfig.getIsAllSelected(),
               isDisabled: false,
