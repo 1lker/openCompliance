@@ -1584,7 +1584,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
-        "hint": "La clé PEM qu'Okta affiche une fois en la générant (RSA ou P-256)"
+        "hint": "Clé privée PEM : celle qu'Okta génère (affichée une fois) ou votre propre clé RSA ou P-256"
       },
       "OKTA_KEY_ID": {
         "label": "ID de la clé",

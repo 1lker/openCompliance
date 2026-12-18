@@ -1,14 +1,14 @@
 {
   "googleWorkspace": {
-    "customerId": "En tant que super-administrateur, ouvrez la console d'administration Google, allez dans Paramètres du compte > Profil et copiez l'ID client, par exemple C01234567.",
-    "openAdminConsole": "Ouvrir la console d'administration Google",
-    "apis": "Dans un projet Google Cloud de votre organisation, activez les quatre API de lecture. Remplacez PROJECT_ID et collez ceci dans Cloud Shell.",
-    "openCloudShell": "Ouvrir Cloud Shell",
+    "apis": "Activez cinq API dans le projet Google Cloud où vous créez le client OAuth : Admin SDK, Cloud Identity, Chrome Policy, Chrome Management et Alert Center. Le lien les active toutes ; ou remplacez PROJECT_ID et collez ceci dans Cloud Shell.",
+    "enableApis": "Activer les cinq API",
     "consentScreen": "Dans Google Auth Platform, créez l'écran de consentement avec l'audience Internal. Sous Data Access, ajoutez ces neuf champs d'application en lecture seule.",
     "openAuthPlatform": "Ouvrir Google Auth Platform",
     "client": "Sous Clients, créez un client de type Web application. Ajoutez l'adresse de redirection affichée par le formulaire de connexion comme URI de redirection autorisé, puis copiez l'ID et le secret du client.",
     "openClients": "Ouvrir Clients",
-    "connect": "Choisissez {{button}}, collez l'ID client Google, l'ID et le secret du client OAuth, puis enregistrez. Choisissez ensuite de nouveau {{button}} et autorisez l'accès en tant que super-administrateur."
+    "customerId": "En tant que super-administrateur, ouvrez la console d'administration Google, allez dans Paramètres du compte > Profil et copiez l'ID client, par exemple C01234567.",
+    "openAdminConsole": "Ouvrir la console d'administration Google",
+    "connect": "Choisissez {{button}}, collez l'ID client Google, l'ID et le secret du client OAuth, puis enregistrez. Choisissez ensuite de nouveau {{pageButton}} et autorisez l'accès en tant que super-administrateur."
   },
   "microsoft": {
     "openAdminCenter": "Ouvrir le centre d'administration Microsoft Entra",
@@ -35,7 +35,7 @@
     "key": "Réglez Client authentication sur Public key / Private key, ajoutez une clé avec Generate new key et copiez-la en PEM : Okta ne l'affiche qu'une fois. Décochez l'exigence DPoP.",
     "scopes": "Dans Okta API Scopes, accordez ces quatre. Ajoutez okta.logStreams.read pour le contrôle de diffusion des journaux.",
     "roles": "Dans Admin roles, attribuez Read-only Administrator et un rôle personnalisé avec View roles, resources, and admin assignments.",
-    "connect": "Choisissez {{button}}, saisissez votre adresse Okta sans -admin, l'ID client et la clé PEM, puis enregistrez. Lancez-le ensuite et confirmez chaque administrateur."
+    "connect": "Choisissez {{button}}, saisissez votre adresse Okta sans -admin, l'ID client et la clé PEM, puis enregistrez. Lancez-le ensuite et confirmez ou excluez chaque administrateur."
   },
   "auth0": {
     "app": "Dans le tableau de bord Auth0, allez dans Applications > Create Application et choisissez Machine to Machine Applications.",
@@ -48,8 +48,8 @@
     "admin": "Dans le JumpCloud Admin Portal, allez dans Settings > Administrators et ajoutez un administrateur avec le rôle Read Only et Enable API access activé.",
     "openAdminPortal": "Ouvrir JumpCloud Admin Portal",
     "key": "Connectez-vous avec cet administrateur, ouvrez le menu du compte en bas à gauche > My API Key et générez une clé. Elle commence par jca_ et expire après 90 jours par défaut.",
-    "connect": "Choisissez {{button}}, collez la clé, réglez Region sur eu pour une organisation de l'UE, puis enregistrez.",
-    "finish": "Choisissez encore une fois {{button}} sur cette page. Un administrateur multi-locataire y choisit l'organisation."
+    "connect": "Choisissez {{button}}, collez la clé, réglez Region sur eu ou in si votre organisation est dans l'UE ou en Inde, puis enregistrez.",
+    "finish": "Choisissez encore une fois {{pageButton}} sur cette page. Un administrateur multi-locataire y choisit l'organisation."
   },
   "onepassword": {
     "app": "Dans 1Password Business ou Enterprise, allez dans Integrations > Directory > OAuth Application, choisissez Client credentials et donnez seulement View users et View audit events.",

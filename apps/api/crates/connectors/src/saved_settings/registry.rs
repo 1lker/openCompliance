@@ -797,7 +797,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
                 "Private key",
-                "The PEM key Okta shows once when it generates the key (RSA or P-256)"
+                "PEM private key: the one Okta generates (shown once) or your own RSA or P-256 key"
             ),
             optional(
                 "OPEN_COMPLIANCE_OKTA_KEY_ID",

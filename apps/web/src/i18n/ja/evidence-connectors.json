@@ -1555,7 +1555,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
-        "hint": "Oktaが鍵の生成時に一度だけ表示するPEM鍵（RSAまたはP-256）"
+        "hint": "PEM秘密鍵: Oktaが生成した鍵（表示は一度だけ）、または独自のRSAかP-256の鍵"
       },
       "OKTA_KEY_ID": {
         "label": "キーID",

@@ -1,14 +1,14 @@
 {
   "googleWorkspace": {
-    "customerId": "Süper yönetici olarak Google Yönetici konsolunu açın, Hesap ayarları > Profil'e gidin ve Müşteri kimliğini (örneğin C01234567) kopyalayın.",
-    "openAdminConsole": "Google Yönetici konsolunu aç",
-    "apis": "Kuruluşunuza ait bir Google Cloud projesinde dört okuma API'sini açın. PROJECT_ID'yi değiştirip bunu Cloud Shell'e yapıştırın.",
-    "openCloudShell": "Cloud Shell'i aç",
+    "apis": "OAuth istemcisini oluşturacağınız Google Cloud projesinde beş API'yi açın: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management ve Alert Center. Bağlantı hepsini birden açar; ya da PROJECT_ID'yi değiştirip bunu Cloud Shell'e yapıştırın.",
+    "enableApis": "Beş API'yi aç",
     "consentScreen": "Google Auth Platform'da hedef kitlesi Internal (Dahili) olan izin ekranını oluşturun. Data Access altında bu dokuz salt okunur kapsamı ekleyin.",
     "openAuthPlatform": "Google Auth Platform'u aç",
     "client": "Clients altında Web application türünde bir istemci oluşturun. Connect formunun gösterdiği yönlendirme adresini yetkili yönlendirme URI'si olarak ekleyin, sonra istemci kimliğini ve gizli anahtarını kopyalayın.",
     "openClients": "Clients sayfasını aç",
-    "connect": "{{button}} düğmesini seçin, Müşteri kimliğini, istemci kimliğini ve gizli anahtarı yapıştırıp kaydedin. Sonra {{button}} düğmesini yeniden seçin ve süper yönetici olarak erişime izin verin."
+    "customerId": "Süper yönetici olarak Google Yönetici konsolunu açın, Hesap ayarları > Profil'e gidin ve Müşteri kimliğini (örneğin C01234567) kopyalayın.",
+    "openAdminConsole": "Google Yönetici konsolunu aç",
+    "connect": "{{button}} düğmesini seçin, Müşteri kimliğini, istemci kimliğini ve gizli anahtarı yapıştırıp kaydedin. Sonra {{pageButton}} düğmesini yeniden seçin ve süper yönetici olarak erişime izin verin."
   },
   "microsoft": {
     "openAdminCenter": "Microsoft Entra yönetim merkezini aç",
@@ -35,7 +35,7 @@
     "key": "Client authentication'ı Public key / Private key yapın, Generate new key ile bir anahtar ekleyip PEM olarak kopyalayın: Okta onu bir kez gösterir. DPoP gereksinimini kaldırın.",
     "scopes": "Okta API Scopes'ta bu dördüne izin verin. Günlük akışı denetimi için okta.logStreams.read'i de ekleyin.",
     "roles": "Admin roles'te Read-only Administrator rolünü ve View roles, resources, and admin assignments iznine sahip özel bir rol atayın.",
-    "connect": "{{button}} düğmesini seçin; -admin olmadan Okta adresinizi, istemci kimliğini ve PEM anahtarı girip kaydedin. Sonra çalıştırın ve her yöneticiyi onaylayın."
+    "connect": "{{button}} düğmesini seçin; -admin olmadan Okta adresinizi, istemci kimliğini ve PEM anahtarını girip kaydedin. Sonra çalıştırın ve her yöneticiyi onaylayın veya hariç tutun."
   },
   "auth0": {
     "app": "Auth0 panosunda Applications > Create Application'a gidin ve Machine to Machine Applications'ı seçin.",
@@ -48,8 +48,8 @@
     "admin": "JumpCloud Admin Portal'da Settings > Administrators'a gidin ve Read Only rolüne sahip, Enable API access açık bir yönetici ekleyin.",
     "openAdminPortal": "JumpCloud Admin Portal'ı aç",
     "key": "O yöneticiyle oturum açın, sol alttaki hesap menüsü > My API Key'den bir anahtar oluşturun. Anahtar jca_ ile başlar ve varsayılan olarak 90 gün sonra sona erer.",
-    "connect": "{{button}} düğmesini seçin, anahtarı yapıştırın, AB'deki bir kuruluş için Region'ı eu yapın ve kaydedin.",
-    "finish": "Bu sayfada {{button}} düğmesini bir kez daha seçin. Çok kiracılı bir yönetici kuruluşu orada seçer."
+    "connect": "{{button}} düğmesini seçin, anahtarı yapıştırın, kuruluşunuz AB'de veya Hindistan'daysa Region'ı eu veya in yapın ve kaydedin.",
+    "finish": "Bu sayfada {{pageButton}} düğmesini bir kez daha seçin. Çok kiracılı bir yönetici kuruluşu orada seçer."
   },
   "onepassword": {
     "app": "1Password Business veya Enterprise'da Integrations > Directory > OAuth Application'a gidin, Client credentials'ı seçin ve yalnızca View users ile View audit events izinlerini verin.",

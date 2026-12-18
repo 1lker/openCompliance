@@ -1555,7 +1555,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privater Schlüssel",
-        "hint": "Der PEM-Schlüssel, den Okta beim Erzeugen einmal anzeigt (RSA oder P-256)"
+        "hint": "PEM-Privatschlüssel: der von Okta erzeugte (einmal angezeigt) oder Ihr eigener RSA- oder P-256-Schlüssel"
       },
       "OKTA_KEY_ID": {
         "label": "Schlüssel-ID",

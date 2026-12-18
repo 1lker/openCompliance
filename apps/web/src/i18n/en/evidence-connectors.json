@@ -1609,7 +1609,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Private key",
-        "hint": "The PEM key Okta shows once when it generates the key (RSA or P-256)"
+        "hint": "PEM private key: the one Okta generates (shown once) or your own RSA or P-256 key"
       },
       "OKTA_KEY_ID": {
         "label": "Key ID",

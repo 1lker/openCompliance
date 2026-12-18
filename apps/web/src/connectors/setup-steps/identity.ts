@@ -6,9 +6,17 @@ import type { SetupStep, SetupSteps } from "./types";
 
 const text = i18n.getFixedT(null, "connector-setup-identity");
 
-/** The last step: the page's own Connect button, named as it reads in the current language. */
-function connectStep(provider: ConnectorProvider, key: string): SetupStep {
-  return { text: text(key, { button: i18n.t("evidence-connectors:connectors.connect", { name: providerDisplay[provider].label }) }) };
+/**
+ * The last steps: the Connect button above the form, named as it reads in the current language, and, for a connector
+ * whose page asks for one more step after saving, that page's own button (`pageButton`, an evidence-connectors key).
+ */
+function connectStep(provider: ConnectorProvider, key: string, pageButton?: string): SetupStep {
+  return {
+    text: text(key, {
+      button: i18n.t("evidence-connectors:connectors.connect", { name: providerDisplay[provider].label }),
+      ...(pageButton ? { pageButton: i18n.t(`evidence-connectors:${pageButton}`) } : {}),
+    }),
+  };
 }
 
 /** The setup guide section a step points to, under the shared "Open setup guide" label. */
@@ -16,9 +24,12 @@ function guideLink(anchor: string): SetupStep["link"] {
   return { href: connectorSetupGuide(anchor).site, label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
 }
 
-/** The four read APIs the Google Workspace connector calls (docs/connector-setup.md, Connect Google Workspace step by step). */
-const GOOGLE_WORKSPACE_APIS =
-  "gcloud services enable admin.googleapis.com cloudidentity.googleapis.com chromepolicy.googleapis.com chromemanagement.googleapis.com --project PROJECT_ID";
+/**
+ * The APIs the Google Workspace connector calls: Admin SDK, Cloud Identity, Chrome Policy and Chrome Management for
+ * the OAuth reads, and Alert Center for the optional alert triage test (google-workspace crate, alert_center.rs).
+ */
+const GOOGLE_WORKSPACE_API_IDS = "admin.googleapis.com,cloudidentity.googleapis.com,chromepolicy.googleapis.com,chromemanagement.googleapis.com,alertcenter.googleapis.com";
+const GOOGLE_WORKSPACE_APIS = `gcloud services enable ${GOOGLE_WORKSPACE_API_IDS.split(",").join(" ")} --project PROJECT_ID`;
 
 /** The nine read-only scopes the consent asks for (SCOPES in the google-workspace crate). */
 const GOOGLE_WORKSPACE_SCOPES = [
@@ -60,13 +71,9 @@ function microsoftSteps(provider: ConnectorProvider, key: "entra" | "intune" | "
 export const identitySetupSteps: SetupSteps = {
   google_workspace: () => [
     {
-      text: text("googleWorkspace.customerId"),
-      link: { href: "https://admin.google.com", label: text("googleWorkspace.openAdminConsole") },
-    },
-    {
       text: text("googleWorkspace.apis"),
       code: GOOGLE_WORKSPACE_APIS,
-      link: { href: "https://shell.cloud.google.com/?show=terminal", label: text("googleWorkspace.openCloudShell") },
+      link: { href: `https://console.cloud.google.com/flows/enableapi?apiid=${GOOGLE_WORKSPACE_API_IDS}`, label: text("googleWorkspace.enableApis") },
     },
     {
       text: text("googleWorkspace.consentScreen"),
@@ -77,7 +84,11 @@ export const identitySetupSteps: SetupSteps = {
       text: text("googleWorkspace.client"),
       link: { href: "https://console.cloud.google.com/auth/clients", label: text("googleWorkspace.openClients") },
     },
-    connectStep("google_workspace", "googleWorkspace.connect"),
+    {
+      text: text("googleWorkspace.customerId"),
+      link: { href: "https://admin.google.com", label: text("googleWorkspace.openAdminConsole") },
+    },
+    connectStep("google_workspace", "googleWorkspace.connect", "providers.googleWorkspace.connectGoogleWorkspace"),
   ],
   entra: () => microsoftSteps("entra", "entra", ENTRA_PERMISSIONS, "microsoft-entra-id-permissions"),
   intune: () => microsoftSteps("intune", "intune", INTUNE_PERMISSIONS, "microsoft-intune-permissions"),
@@ -105,7 +116,7 @@ export const identitySetupSteps: SetupSteps = {
     },
     { text: text("jumpcloud.key") },
     connectStep("jumpcloud", "jumpcloud.connect"),
-    connectStep("jumpcloud", "jumpcloud.finish"),
+    connectStep("jumpcloud", "jumpcloud.finish", "providers.jumpcloud.connectJumpCloud"),
   ],
   onepassword: () => [
     {

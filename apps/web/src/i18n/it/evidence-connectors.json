@@ -1584,7 +1584,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Chiave privata",
-        "hint": "La chiave PEM che Okta mostra una volta quando la genera (RSA o P-256)"
+        "hint": "Chiave privata PEM: quella generata da Okta (mostrata una volta) o la propria chiave RSA o P-256"
       },
       "OKTA_KEY_ID": {
         "label": "ID chiave",

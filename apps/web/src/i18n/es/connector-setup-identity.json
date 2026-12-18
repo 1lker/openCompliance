@@ -1,14 +1,14 @@
 {
   "googleWorkspace": {
-    "customerId": "Como superadministrador, abra la Consola de administración de Google, vaya a Configuración de la cuenta > Perfil y copie el ID de cliente, como C01234567.",
-    "openAdminConsole": "Abrir Consola de administración de Google",
-    "apis": "En un proyecto de Google Cloud de su organización, active las cuatro API de lectura. Sustituya PROJECT_ID y pegue esto en Cloud Shell.",
-    "openCloudShell": "Abrir Cloud Shell",
+    "apis": "Active cinco API en el proyecto de Google Cloud donde creará el cliente OAuth: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management y Alert Center. El enlace las activa todas; o sustituya PROJECT_ID y pegue esto en Cloud Shell.",
+    "enableApis": "Activar las cinco API",
     "consentScreen": "En Google Auth Platform, cree la pantalla de consentimiento con el público Internal. En Data Access, añada estos nueve ámbitos de solo lectura.",
     "openAuthPlatform": "Abrir Google Auth Platform",
     "client": "En Clients, cree un cliente de tipo Web application. Añada como URI de redirección autorizado la dirección que muestra el formulario de conexión y copie el ID y el secreto del cliente.",
     "openClients": "Abrir Clients",
-    "connect": "Elija {{button}}, pegue el ID de cliente de Google, el ID y el secreto del cliente OAuth, y guarde. Después elija {{button}} otra vez y permita el acceso como superadministrador."
+    "customerId": "Como superadministrador, abra la Consola de administración de Google, vaya a Configuración de la cuenta > Perfil y copie el ID de cliente, como C01234567.",
+    "openAdminConsole": "Abrir Consola de administración de Google",
+    "connect": "Elija {{button}}, pegue el ID de cliente de Google, el ID y el secreto del cliente OAuth, y guarde. Después elija {{pageButton}} otra vez y permita el acceso como superadministrador."
   },
   "microsoft": {
     "openAdminCenter": "Abrir el centro de administración de Microsoft Entra",
@@ -35,7 +35,7 @@
     "key": "Ponga Client authentication en Public key / Private key, añada una clave con Generate new key y cópiela como PEM: Okta la muestra una sola vez. Desmarque el requisito de DPoP.",
     "scopes": "En Okta API Scopes, conceda estos cuatro. Añada okta.logStreams.read para la comprobación de envío de registros.",
     "roles": "En Admin roles, asigne Read-only Administrator y un rol personalizado con View roles, resources, and admin assignments.",
-    "connect": "Elija {{button}}, escriba su dirección de Okta sin -admin, el ID de cliente y la clave PEM, y guarde. Después ejecútelo y confirme a cada administrador."
+    "connect": "Elija {{button}}, escriba su dirección de Okta sin -admin, el ID de cliente y la clave PEM, y guarde. Después ejecútelo y confirme o excluya a cada administrador."
   },
   "auth0": {
     "app": "En el panel de Auth0, vaya a Applications > Create Application y elija Machine to Machine Applications.",
@@ -48,8 +48,8 @@
     "admin": "En el JumpCloud Admin Portal, vaya a Settings > Administrators y añada un administrador con el rol Read Only y Enable API access activado.",
     "openAdminPortal": "Abrir JumpCloud Admin Portal",
     "key": "Inicie sesión como ese administrador, abra el menú de la cuenta abajo a la izquierda > My API Key y genere una clave. Empieza por jca_ y caduca a los 90 días por defecto.",
-    "connect": "Elija {{button}}, pegue la clave, ponga Region en eu para una organización de la UE y guarde.",
-    "finish": "Elija {{button}} en esta página una vez más. Un administrador multiinquilino elige allí la organización."
+    "connect": "Elija {{button}}, pegue la clave, ponga Region en eu o in si su organización está en la UE o en la India, y guarde.",
+    "finish": "Elija {{pageButton}} en esta página una vez más. Un administrador multiinquilino elige allí la organización."
   },
   "onepassword": {
     "app": "En 1Password Business o Enterprise, vaya a Integrations > Directory > OAuth Application, elija Client credentials y dele solo View users y View audit events.",

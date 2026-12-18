@@ -1,14 +1,14 @@
 {
   "googleWorkspace": {
-    "customerId": "Open als superbeheerder de Google Beheerconsole, ga naar Accountinstellingen > Profiel en kopieer de klant-ID, zoals C01234567.",
-    "openAdminConsole": "Google Beheerconsole openen",
-    "apis": "Zet in een Google Cloud-project van uw organisatie de vier lees-API's aan. Vervang PROJECT_ID en plak dit in Cloud Shell.",
-    "openCloudShell": "Cloud Shell openen",
+    "apis": "Zet in het Google Cloud-project waarin u de OAuth-client maakt vijf API's aan: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management en Alert Center. De link zet ze allemaal aan; of vervang PROJECT_ID en plak dit in Cloud Shell.",
+    "enableApis": "De vijf API's aanzetten",
     "consentScreen": "Maak in Google Auth Platform het toestemmingsscherm met doelgroep Internal. Voeg onder Data Access deze negen alleen-lezen scopes toe.",
     "openAuthPlatform": "Google Auth Platform openen",
     "client": "Maak onder Clients een client van het type Web application. Voeg het omleidingsadres uit het verbindingsformulier toe als geautoriseerde omleidings-URI en kopieer de client-ID en het geheim.",
     "openClients": "Clients openen",
-    "connect": "Kies {{button}}, plak de klant-ID, client-ID en het geheim en sla op. Kies daarna opnieuw {{button}} en sta toegang toe als superbeheerder."
+    "customerId": "Open als superbeheerder de Google Beheerconsole, ga naar Accountinstellingen > Profiel en kopieer de klant-ID, zoals C01234567.",
+    "openAdminConsole": "Google Beheerconsole openen",
+    "connect": "Kies {{button}}, plak de klant-ID, client-ID en het geheim en sla op. Kies daarna opnieuw {{pageButton}} en sta toegang toe als superbeheerder."
   },
   "microsoft": {
     "openAdminCenter": "Microsoft Entra-beheercentrum openen",
@@ -35,7 +35,7 @@
     "key": "Zet Client authentication op Public key / Private key, voeg met Generate new key een sleutel toe en kopieer die als PEM: Okta toont hem maar één keer. Zet de DPoP-vereiste uit.",
     "scopes": "Verleen op Okta API Scopes deze vier. Voeg okta.logStreams.read toe voor de controle op logstreaming.",
     "roles": "Wijs op Admin roles Read-only Administrator toe en een eigen rol met View roles, resources, and admin assignments.",
-    "connect": "Kies {{button}}, vul uw Okta-adres zonder -admin, de client-ID en de PEM-sleutel in en sla op. Voer het daarna uit en bevestig elke beheerder."
+    "connect": "Kies {{button}}, vul uw Okta-adres zonder -admin, de client-ID en de PEM-sleutel in en sla op. Voer het daarna uit en bevestig of sluit elke beheerder uit."
   },
   "auth0": {
     "app": "Ga in het Auth0-dashboard naar Applications > Create Application en kies Machine to Machine Applications.",
@@ -48,8 +48,8 @@
     "admin": "Ga in de JumpCloud Admin Portal naar Settings > Administrators en voeg een beheerder toe met de rol Read Only en Enable API access aan.",
     "openAdminPortal": "JumpCloud Admin Portal openen",
     "key": "Meld u aan als die beheerder, open het accountmenu linksonder > My API Key en maak een sleutel. Die begint met jca_ en verloopt standaard na 90 dagen.",
-    "connect": "Kies {{button}}, plak de sleutel, zet Region op eu voor een EU-organisatie en sla op.",
-    "finish": "Kies op deze pagina nog één keer {{button}}. Een beheerder van meerdere tenants kiest daar de organisatie."
+    "connect": "Kies {{button}}, plak de sleutel, zet Region op eu of in als uw organisatie in de EU of India zit, en sla op.",
+    "finish": "Kies op deze pagina nog één keer {{pageButton}}. Een beheerder van meerdere tenants kiest daar de organisatie."
   },
   "onepassword": {
     "app": "Ga in 1Password Business of Enterprise naar Integrations > Directory > OAuth Application, kies Client credentials en geef alleen View users en View audit events.",

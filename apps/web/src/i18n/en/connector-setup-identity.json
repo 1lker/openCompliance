@@ -1,14 +1,14 @@
 {
   "googleWorkspace": {
-    "customerId": "As a super admin, open the Google Admin console, go to Account settings > Profile and copy the Customer ID, such as C01234567.",
-    "openAdminConsole": "Open Google Admin console",
-    "apis": "In a Google Cloud project of your organization, turn on the four read APIs. Replace PROJECT_ID and paste this into Cloud Shell.",
-    "openCloudShell": "Open Cloud Shell",
+    "apis": "Turn on five APIs in the Google Cloud project where you create the OAuth client: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management and Alert Center. The link turns them all on; or replace PROJECT_ID and paste this into Cloud Shell.",
+    "enableApis": "Turn on the five APIs",
     "consentScreen": "In Google Auth Platform, create the consent screen with Audience Internal. Under Data Access, add these nine read-only scopes.",
     "openAuthPlatform": "Open Google Auth Platform",
     "client": "Under Clients, create a client of type Web application. Add the redirect address the Connect form shows as an authorized redirect URI, then copy the client ID and secret.",
     "openClients": "Open Clients",
-    "connect": "Choose {{button}}, paste the Customer ID, client ID and secret, and save. Then choose {{button}} again and allow access as a super admin."
+    "customerId": "As a super admin, open the Google Admin console, go to Account settings > Profile and copy the Customer ID, such as C01234567.",
+    "openAdminConsole": "Open Google Admin console",
+    "connect": "Choose {{button}}, paste the Customer ID, client ID and secret, and save. Then choose {{pageButton}} again and allow access as a super admin."
   },
   "microsoft": {
     "openAdminCenter": "Open Microsoft Entra admin center",
@@ -35,7 +35,7 @@
     "key": "Set Client authentication to Public key / Private key, add a key with Generate new key and copy it as PEM: Okta shows it once. Clear the DPoP requirement.",
     "scopes": "On Okta API Scopes, grant these four. Add okta.logStreams.read for the log streaming check.",
     "roles": "On Admin roles, assign Read-only Administrator and a custom role with View roles, resources, and admin assignments.",
-    "connect": "Choose {{button}}, enter your Okta address without -admin, the client ID and the PEM key, and save. Then run it and confirm each administrator."
+    "connect": "Choose {{button}}, enter your Okta address without -admin, the client ID and the PEM key, and save. Then run it and confirm or exclude each administrator."
   },
   "auth0": {
     "app": "In the Auth0 dashboard, go to Applications > Create Application and choose Machine to Machine Applications.",
@@ -48,8 +48,8 @@
     "admin": "In the JumpCloud Admin Portal, go to Settings > Administrators and add an administrator with the Read Only role and Enable API access on.",
     "openAdminPortal": "Open JumpCloud Admin Portal",
     "key": "Sign in as that administrator, open the account menu at the bottom left > My API Key and generate a key. It starts with jca_ and expires after 90 days by default.",
-    "connect": "Choose {{button}}, paste the key, set Region to eu for an EU organization, and save.",
-    "finish": "Choose {{button}} on this page once more. A multi-tenant administrator picks the organization there."
+    "connect": "Choose {{button}}, paste the key, set Region to eu or in if your organization is in the EU or India, and save.",
+    "finish": "Choose {{pageButton}} on this page once more. A multi-tenant administrator picks the organization there."
   },
   "onepassword": {
     "app": "In 1Password Business or Enterprise, go to Integrations > Directory > OAuth Application, choose Client credentials and give it only View users and View audit events.",

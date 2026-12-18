@@ -1,14 +1,14 @@
 {
   "googleWorkspace": {
-    "customerId": "Come super amministratore, aprire la Console di amministrazione Google, andare in Impostazioni account > Profilo e copiare l'ID cliente, ad esempio C01234567.",
-    "openAdminConsole": "Apri Console di amministrazione Google",
-    "apis": "In un progetto Google Cloud della propria organizzazione, attivare le quattro API di lettura. Sostituire PROJECT_ID e incollare questo in Cloud Shell.",
-    "openCloudShell": "Apri Cloud Shell",
+    "apis": "Attivare cinque API nel progetto Google Cloud in cui si crea il client OAuth: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management e Alert Center. Il link le attiva tutte; oppure sostituire PROJECT_ID e incollare questo in Cloud Shell.",
+    "enableApis": "Attiva le cinque API",
     "consentScreen": "In Google Auth Platform, creare la schermata di consenso con pubblico Internal. In Data Access, aggiungere questi nove ambiti di sola lettura.",
     "openAuthPlatform": "Apri Google Auth Platform",
     "client": "In Clients, creare un client di tipo Web application. Aggiungere come URI di reindirizzamento autorizzato l'indirizzo mostrato dal modulo di connessione, poi copiare ID e segreto del client.",
     "openClients": "Apri Clients",
-    "connect": "Scegliere {{button}}, incollare l'ID cliente Google, l'ID e il segreto del client OAuth e salvare. Poi scegliere di nuovo {{button}} e consentire l'accesso come super amministratore."
+    "customerId": "Come super amministratore, aprire la Console di amministrazione Google, andare in Impostazioni account > Profilo e copiare l'ID cliente, ad esempio C01234567.",
+    "openAdminConsole": "Apri Console di amministrazione Google",
+    "connect": "Scegliere {{button}}, incollare l'ID cliente Google, l'ID e il segreto del client OAuth e salvare. Poi scegliere di nuovo {{pageButton}} e consentire l'accesso come super amministratore."
   },
   "microsoft": {
     "openAdminCenter": "Apri l'interfaccia di amministrazione di Microsoft Entra",
@@ -35,7 +35,7 @@
     "key": "Impostare Client authentication su Public key / Private key, aggiungere una chiave con Generate new key e copiarla come PEM: Okta la mostra una sola volta. Deselezionare il requisito DPoP.",
     "scopes": "In Okta API Scopes, concedere questi quattro. Aggiungere okta.logStreams.read per il controllo dello streaming dei log.",
     "roles": "In Admin roles, assegnare Read-only Administrator e un ruolo personalizzato con View roles, resources, and admin assignments.",
-    "connect": "Scegliere {{button}}, inserire l'indirizzo Okta senza -admin, l'ID client e la chiave PEM e salvare. Poi eseguirlo e confermare ogni amministratore."
+    "connect": "Scegliere {{button}}, inserire l'indirizzo Okta senza -admin, l'ID client e la chiave PEM e salvare. Poi eseguirlo e confermare o escludere ogni amministratore."
   },
   "auth0": {
     "app": "Nella dashboard di Auth0, andare in Applications > Create Application e scegliere Machine to Machine Applications.",
@@ -48,8 +48,8 @@
     "admin": "Nel JumpCloud Admin Portal, andare in Settings > Administrators e aggiungere un amministratore con ruolo Read Only ed Enable API access attivo.",
     "openAdminPortal": "Apri JumpCloud Admin Portal",
     "key": "Accedere come quell'amministratore, aprire il menu account in basso a sinistra > My API Key e generare una chiave. Inizia con jca_ e scade dopo 90 giorni per impostazione predefinita.",
-    "connect": "Scegliere {{button}}, incollare la chiave, impostare Region su eu per un'organizzazione UE e salvare.",
-    "finish": "Scegliere ancora una volta {{button}} in questa pagina. Un amministratore multi-tenant sceglie lì l'organizzazione."
+    "connect": "Scegliere {{button}}, incollare la chiave, impostare Region su eu o in se l'organizzazione è nell'UE o in India e salvare.",
+    "finish": "Scegliere ancora una volta {{pageButton}} in questa pagina. Un amministratore multi-tenant sceglie lì l'organizzazione."
   },
   "onepassword": {
     "app": "In 1Password Business o Enterprise, andare in Integrations > Directory > OAuth Application, scegliere Client credentials e concedere solo View users e View audit events.",

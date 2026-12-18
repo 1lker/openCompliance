@@ -1555,7 +1555,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "De PEM-sleutel die Okta één keer toont bij het maken (RSA of P-256)"
+        "hint": "PEM-privésleutel: de sleutel die Okta maakt (één keer getoond) of uw eigen RSA- of P-256-sleutel"
       },
       "OKTA_KEY_ID": {
         "label": "Sleutel-ID",

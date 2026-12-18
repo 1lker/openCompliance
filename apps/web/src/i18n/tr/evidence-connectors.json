@@ -1609,7 +1609,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
-        "hint": "Okta'nın anahtarı oluştururken bir kez gösterdiği PEM anahtar (RSA veya P-256)"
+        "hint": "PEM özel anahtar: Okta'nın oluşturduğu (bir kez gösterilir) ya da kendi RSA veya P-256 anahtarınız"
       },
       "OKTA_KEY_ID": {
         "label": "Anahtar kimliği",
