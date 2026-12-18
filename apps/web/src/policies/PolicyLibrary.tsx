@@ -5,7 +5,6 @@ import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { TableSelectionToolbar } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -692,21 +691,20 @@ export default function PolicyLibrary({
   const offersApprove = canApprove && selectedPolicies.some((policy) => inBatchScope("approve", policy));
   const offersPutInForce = canPutInForce && selectedPolicies.some((policy) => inBatchScope("publish", policy));
   const selectionToolbar = canSelect && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("policies.bulkPolicyActions")}>
-      <TableSelectionToolbar
-        selection={bulkSelection.state}
-        label={t("policies.selectedPolicies")}
-        clearLabel={t("policies.unselectAll")}
-        renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
-        startContent={(
-          <>
-            {offersApprove && <Button label={t("policies.approve")} variant="secondary" isLoading={readingOwn} onClick={() => void openBatch("approve")} />}
-            {offersPutInForce && <Button label={t("policies.putInForce")} variant="secondary" onClick={() => void openBatch("publish")} />}
-            {canBulkReassign && <Button label={t("policies.reassignOwner")} variant="secondary" onClick={openBulkReassign} />}
-          </>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("policies.bulkPolicyActions")}
+      selection={bulkSelection.state}
+      label={t("policies.selectedPolicies")}
+      clearLabel={t("policies.unselectAll")}
+      renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
+      startContent={(
+        <>
+          {offersApprove && <Button label={t("policies.approve")} variant="secondary" isLoading={readingOwn} onClick={() => void openBatch("approve")} />}
+          {offersPutInForce && <Button label={t("policies.putInForce")} variant="secondary" onClick={() => void openBatch("publish")} />}
+          {canBulkReassign && <Button label={t("policies.reassignOwner")} variant="secondary" onClick={openBulkReassign} />}
+        </>
+      )}
+    />
   ) : undefined;
 
   const showFilters = records.page !== undefined
