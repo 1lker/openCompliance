@@ -14,9 +14,9 @@ type EmptyStateBase = {
    */
   placement?: "page" | "region";
   /**
-   * The one action, when the reader can change this and the page's primary does not already do it: `Clear filters`
-   * for a search that matched nothing. Never a button that repeats the page's primary. Pass a secondary `Button` or
-   * an `ActionLink`.
+   * The one action. A first-run empty register shows the page's create action as a secondary `Button` for members
+   * who may create (product owner, 18 Dec 2026); a filtered or paged-out empty state shows its own way out
+   * (`Clear filters`, the first page). Pass a secondary `Button` or an `ActionLink`.
    */
   action?: ReactNode;
   /**
@@ -30,7 +30,7 @@ export type EmptyStateProps = EmptyStateBase & (
   | {
     /** A whole page, or a list place, with nothing recorded yet. */
     variant: "first-use";
-    /** One line that names what will appear here. The action is the page's primary, so the line does not repeat it. */
+    /** One line that names what will appear here. The action names what to do, so the line does not repeat it. */
     children: ReactNode;
     /** An optional second, muted line. Two lines are the most a first-use state shows. */
     hint?: ReactNode;
