@@ -1,19 +1,28 @@
 # Filter bar: before and after pairs
 
-Before (left): main 3e47b79. After (right): claude/project-thread-4pn9p1 at 1100d7edbfb2.
-Sizes: 1440x1000, 1100x1000, 360x780 (touch, mobile). Example data. `checks.json` holds the measurements per shot.
+Before (left): main 3e47b79. After (right): claude/project-thread-4pn9p1 at b40577f5322f.
+Sizes: 1440x1000, 1100x1000, 360x780 (touch, mobile). Example data. `checks.json` holds the measurements per shot
+(`appliedTokens`, `appliedLines`, `rowLines`, `endLines`, bar height, control heights, date panel bounds, console errors).
 
-## What works
-- Vulnerabilities, Changes and Activity show one date chip; the panel has four presets above one month and stays inside the viewport at 1440 and 360 (bottom sheet at 360).
-- Vulnerabilities at 1440 with Severity and Found applied: both chips are in the row, the rest fold into Filters.
-- Changes at 1440: every facet and the Period chip fit in the row, no Filters button.
-- At 360 with two or more filters applied, each shows as a removable token under the search; the date range counts once in Filters (N).
-- No console error, no sideways page scroll, no control outside the viewport in any of the 50 shots.
+## Expected changes
+
+| Case | Result |
+|---|---|
+| Controls at 1440, Framework + Owner + Evidence type | Confirmed. Framework and Owner stay in the row, "Evidence type: Automated test" is a removable chip on a line under it. Row stays one line; count and sort not wrapped. Bar 32 -> 64 px. |
+| Activity at 1440, Actor + date | Confirmed. "Actor: ilker" and "Date: Last 90 days" are chips under the row, on one line. Row stays one line; the count is not wrapped. Bar 64 px. |
+| Vulnerabilities at 1100, Status + Severity | Confirmed. "Status: Open" and "Severity: High" under the row, one line. Row stays one line; count and sort not wrapped. Bar 64 px. |
+| Controls at 1100, Framework + Owner | Confirmed. "Framework: GDPR" and "Owner: ilker" under the row, one line. Row stays one line; count and sort not wrapped. Bar 64 px. |
+| Changes at 360, Period + State | Confirmed. "Period: This year" and "State: Draft" share one line. Bar 128 px (was 160). |
+
+Also at 360: Activity and Risks put their two chips on one line (128 px). Controls puts three chips on two lines (160 px, was 192).
+Vulnerabilities keeps "Severity: High" and "Found: Last 30 days" on two lines because the two together are wider than the bar (160 px).
+
+## Unchanged and still right
+- One date chip on Vulnerabilities, Changes and Activity; the panel stays inside the viewport at 1440 and 360.
+- Vulnerabilities at 1440 with Severity and Found applied: both chips in the row, no chips line.
+- No console error, no sideways page scroll, no control outside the viewport in any of the 50 shots. Control heights unchanged (32 px desktop, 44 px phone).
 
 ## What looks wrong
-- Controls at 1440 with Framework, Owner and Evidence type applied: Evidence type stays hidden in "Filters (1)", same as before.
-- Activity at 1440 with Actor and date applied: no applied chip in the row, both sit in "Filters (2)".
-- At 1100 with two filters applied (Vulnerabilities, Controls): identical to before, "Filters (2)" only, no applied chip in the row.
-- At 360 the tokens stack one per line, so the bar grows from 96 px to 160 px (192 px on Controls with three).
-- At 360 on Changes, the sort button sits alone on its own line between the search and the tokens.
-- Changes with any date preset shows an empty list: the example changes are planned after today.
+- Controls at 1440 and 1100 with the chips line present: the "All / Yours" tabs left of the bar centre against the two-line bar, so they sit about 8 px below the search row instead of on it.
+- Changes at 360: the sort button still sits alone on its own line between the search and the chips.
+- Changes with any date preset shows an empty list: the example changes are planned after today (example data, not the bar).
