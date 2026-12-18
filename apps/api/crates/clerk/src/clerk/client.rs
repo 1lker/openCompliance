@@ -71,7 +71,8 @@ struct Memberships {
 #[derive(Deserialize)]
 struct Membership {
     id: String,
-    role: String,
+    #[serde(rename = "role")]
+    organization_role: String,
     public_user_data: Option<UserRef>,
 }
 
@@ -252,15 +253,19 @@ impl Clerk {
                 {
                     return Err(SourceError::PaginationGap);
                 }
-                if !membership.role.strip_prefix("org:").is_some_and(|role| {
-                    !role.is_empty()
-                        && role
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-                }) {
+                if !membership
+                    .organization_role
+                    .strip_prefix("org:")
+                    .is_some_and(|role| {
+                        !role.is_empty()
+                            && role
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                    })
+                {
                     return Err(SourceError::InvalidResponse);
                 }
-                if membership.role != "org:admin" {
+                if membership.organization_role != "org:admin" {
                     continue;
                 }
                 let id = membership
