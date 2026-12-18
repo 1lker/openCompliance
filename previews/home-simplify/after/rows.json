@@ -50,7 +50,7 @@
         },
         {
           "title": "Organization requires IP access lists for the Atlas Administration API and no credential allows unrestricted CIDRs",
-          "status": "9 h ago , 18 Dec 2026",
+          "status": "Today , 18 Dec 2026",
           "meta": "MongoDB Atlas Open Compliance",
           "date": "",
           "titleLines": 3,
@@ -65,7 +65,7 @@
       "rows": [
         {
           "title": "Kandji (Iru)",
-          "status": "9 h ago , 18 Dec 2026",
+          "status": "Today , 18 Dec 2026",
           "meta": "",
           "date": "",
           "titleLines": 1,
@@ -74,7 +74,7 @@
         },
         {
           "title": "Snowflake",
-          "status": "9 h ago , 18 Dec 2026",
+          "status": "Today , 18 Dec 2026",
           "meta": "",
           "date": "",
           "titleLines": 1,
@@ -152,7 +152,7 @@
       {
         "title": "1Password",
         "status": "Connected",
-        "meta": "2 tests 1 account 4 h ago , 18 Dec 2026, 08:15 GMT+3",
+        "meta": "2 tests 1 account Last complete run 4 h ago , 18 Dec 2026, 08:21 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -161,7 +161,7 @@
       {
         "title": "AWS",
         "status": "Connected",
-        "meta": "78 tests 1 Region 22 min ago , 18 Dec 2026, 11:28 GMT+3",
+        "meta": "78 tests 1 Region Last complete run 21 min ago , 18 Dec 2026, 11:34 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -170,7 +170,7 @@
       {
         "title": "Azure",
         "status": "Connected",
-        "meta": "32 tests 1 subscription 29 min ago , 18 Dec 2026, 11:21 GMT+3",
+        "meta": "32 tests 1 subscription Last complete run 28 min ago , 18 Dec 2026, 11:27 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -179,7 +179,7 @@
       {
         "title": "Azure DevOps",
         "status": "Connected",
-        "meta": "12 tests open-compliance · 1 repository 37 min ago , 18 Dec 2026, 11:13 GMT+3",
+        "meta": "12 tests open-compliance · 1 repository Last complete run 36 min ago , 18 Dec 2026, 11:19 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -238,7 +238,7 @@
         },
         {
           "title": "Organization requires IP access lists for the Atlas Administration API and no credential allows unrestricted CIDRs",
-          "status": "9 h ago , 18 Dec 2026",
+          "status": "Today , 18 Dec 2026",
           "meta": "MongoDB Atlas Open Compliance",
           "date": "",
           "titleLines": 2,
@@ -253,7 +253,7 @@
       "rows": [
         {
           "title": "Kandji (Iru)",
-          "status": "9 h ago , 18 Dec 2026",
+          "status": "Today , 18 Dec 2026",
           "meta": "",
           "date": "",
           "titleLines": 1,
@@ -262,7 +262,7 @@
         },
         {
           "title": "Snowflake",
-          "status": "9 h ago , 18 Dec 2026",
+          "status": "Today , 18 Dec 2026",
           "meta": "",
           "date": "",
           "titleLines": 1,
@@ -340,7 +340,7 @@
       {
         "title": "1Password",
         "status": "Connected",
-        "meta": "2 tests 1 account 4 h ago , 18 Dec 2026, 08:15 GMT+3",
+        "meta": "2 tests 1 account Last complete run 4 h ago , 18 Dec 2026, 08:21 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -349,7 +349,7 @@
       {
         "title": "AWS",
         "status": "Connected",
-        "meta": "78 tests 1 Region 22 min ago , 18 Dec 2026, 11:28 GMT+3",
+        "meta": "78 tests 1 Region Last complete run 21 min ago , 18 Dec 2026, 11:34 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -358,7 +358,7 @@
       {
         "title": "Azure",
         "status": "Connected",
-        "meta": "32 tests 1 subscription 29 min ago , 18 Dec 2026, 11:21 GMT+3",
+        "meta": "32 tests 1 subscription Last complete run 28 min ago , 18 Dec 2026, 11:27 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
@@ -367,7 +367,7 @@
       {
         "title": "Azure DevOps",
         "status": "Connected",
-        "meta": "12 tests open-compliance · 1 repository 37 min ago , 18 Dec 2026, 11:13 GMT+3",
+        "meta": "12 tests open-compliance · 1 repository Last complete run 36 min ago , 18 Dec 2026, 11:19 GMT+3",
         "date": "",
         "titleLines": 1,
         "titleTruncated": false,
