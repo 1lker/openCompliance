@@ -995,7 +995,10 @@
     "loginDate": "Angemeldet am <date/>",
     "scanDate": "Gescannt am <date/>",
     "connectorLink": "Konnektoren",
-    "settingsLink": "Testeinstellungen"
+    "settingsLink": "Testeinstellungen",
+    "useDomain": "{{domain}} verwenden",
+    "domainSet": "Zulässige E-Mail-Domains auf {{domain}} gesetzt. Erneut ausführen, um die Mitglieder zu prüfen.",
+    "domainSetFailed": "Die zulässige E-Mail-Domain konnte nicht gesetzt werden"
   },
   "lifecycle": {
     "scope": {
