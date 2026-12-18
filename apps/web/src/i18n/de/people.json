@@ -418,6 +418,21 @@
     "exportCSV": "CSV exportieren",
     "peopleViews": "Personenansichten"
   },
+  "catalogue": {
+    "title": "Integrierte Schulungen",
+    "review": "Schulung überprüfen",
+    "choose": "Wählen Sie ein Thema, um fortzufahren.",
+    "language": "Sprache der Lektion",
+    "en": "Englisch",
+    "tr": "Türkisch",
+    "topic": "Thema",
+    "required": "Geben Sie den Text der Lektion ein.",
+    "lesson": "Lektion",
+    "hint": "Sie können den Text anpassen, bevor Sie ihn zuweisen.",
+    "text": "Text",
+    "textHint": "Personen lesen die Lektion direkt in „Meine Aufgaben“.",
+    "complete": "Lesen Sie die Lektion und denken Sie über das Beispiel nach, bevor Sie die Schulung als abgeschlossen markieren."
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "Diese Datei ist leer.",

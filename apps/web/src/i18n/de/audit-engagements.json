@@ -1,4 +1,9 @@
 {
+  "registerRecords": "Verpflichtungen und KI-Systeme",
+  "pinObligation": "Verpflichtungen auswählen",
+  "pinSystem": "KI-Systeme auswählen",
+  "pinHelp": "Prüfer sehen nur die ausgewählte Version. Verknüpfte Datensätze müssen separat freigegeben werden.",
+  "pinnedRevision": "{{title}} · Version {{number}}",
   "draft": "Entwurf",
   "released": "Freigegeben",
   "accessScheduled": "Zugriff geplant",

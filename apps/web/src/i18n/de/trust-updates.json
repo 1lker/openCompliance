@@ -1,4 +1,9 @@
 {
+  "uploads": "Sicherheitsfragebögen",
+  "uploadsHint": "Erlauben Sie Besuchern, CSV- oder XLSX-Dateien zu senden. Das Team erhält jeden Fragebogen im Posteingang.",
+  "uploadsAdmin": "Nur Administratoren des Arbeitsbereichs können ändern, wer Fragebögen senden darf.",
+  "uploadsEnabled": "Fragebogen-Uploads aktiviert",
+  "uploadsDisabled": "Fragebogen-Uploads deaktiviert",
   "activityPublished": "Mitteilung im Trust Center veröffentlicht",
   "privacyRequests": "Datenschutzanfragen",
   "privacyDescription": "Erlauben Sie Besuchern, Betroffenenanfragen zu stellen. Jede Anfrage setzt eine Antwortfrist in Gang und geht an ein Mitglied mit Datenschutzberechtigungen.",

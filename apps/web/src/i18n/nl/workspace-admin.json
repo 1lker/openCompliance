@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Ingesloten toegang",
+    "off": "Geen enkele site kan deze werkruimte in een frame tonen.",
+    "enabled": "Alleen sites op de toegestane lijst kunnen deze werkruimte tonen.",
+    "edit": "Sites beheren",
+    "loading": "Toegestane sites laden",
+    "save": "Sites opslaan",
+    "saved": "Toegestane sites opgeslagen",
+    "failed": "De toegestane sites konden niet worden geladen.",
+    "saveFailed": "De sites konden niet worden opgeslagen. Probeer het opnieuw.",
+    "origins": "Toegestane HTTPS-origins",
+    "hint": "Voer maximaal 16 origins in, één per regel, zoals https://portal.example.org. Als je een site verwijdert, eindigen de ingesloten sessies ervan. Laat leeg om alle sites te blokkeren.",
+    "invalid": "Gebruik alleen https:// gevolgd door de host en een optionele poort. Verwijder paden, afsluitende schuine strepen en jokertekens."
+  },
   "cancel": "Annuleren",
   "settings": {
     "drafting": "Concepten met AI",
@@ -1445,6 +1459,12 @@
       "limited": "Lezen, reageren en taken aanmaken",
       "limitedHint": "Records bespreken en nieuwe taken toewijzen.",
       "records": "Records lezen en beheren",
+      "extended": "Extra registers beheren",
+      "recordsSummary": "Tien soorten records aanmaken en bewerken.",
+      "extendedSummary": "Omvat persoonsgegevens, openbare publicatie, e-mail en antwoorden aan auditors.",
+      "includedRecords": "Inbegrepen records",
+      "extendedDetails": "Extra machtigingen",
+      "extendedHint": "Persoonsgegevens lezen en wijzigen, waaronder namen, e-mailadressen, adressen en telefoonnummers. Cookiemeldingen en Trust Center-updates openbaar publiceren. Abonnees en medewerkers e-mailen, beleidsbevestigingen en trainingen toewijzen, de antwoordbibliotheek bewerken, auditpopulaties delen en auditors antwoorden.",
       "recordsHint": "Ook maatregelen, beleid, risico’s, leveranciers, taken, corrigerende maatregelen, incidenten, bewijsverzoeken, audits en toegangsbeoordelingen beheren. Goedkeuringen en ondertekeningen blijven in de app.",
       "manage": "Records beheren",
       "comment": "Reacties en nieuwe taken"
@@ -2506,5 +2526,29 @@
     "basics": "Basisgegevens",
     "ownershipAndSchedule": "Eigenaarschap en planning",
     "checks": "Controles"
+  },
+  "branding": {
+    "title": "Huisstijl van de werkruimte",
+    "hint": "Stel de productnaam en accentkleur voor deze werkruimte in.",
+    "edit": "Huisstijl bewerken",
+    "save": "Huisstijl opslaan",
+    "saved": "Huisstijl van de werkruimte opgeslagen",
+    "name": "Productnaam",
+    "nameHint": "Laat leeg om de gebruikelijke naam in de zijbalk en het browsertabblad te gebruiken.",
+    "accent": "Accentkleur",
+    "accentHint": "Elke kleur heeft lichte en donkere tinten die de tekst leesbaar houden.",
+    "personal": "Voorkeur van elk lid gebruiken",
+    "failed": "De huisstijl kon niet worden opgeslagen. Probeer het opnieuw.",
+    "nameError": "Gebruik één regel van maximaal 64 tekens.",
+    "contrast": "Kies een kleur uit de lijst. Accenttekst heeft in de lichte en de donkere modus een contrast van minstens 4,5 op 1 nodig.",
+    "green": "Groen",
+    "indigo": "Indigo",
+    "monochrome": "Monochroom",
+    "blue": "Blauw",
+    "teal": "Groenblauw",
+    "cyan": "Cyaan",
+    "pink": "Roze",
+    "orange": "Oranje",
+    "amber": "Amber"
   }
 }
