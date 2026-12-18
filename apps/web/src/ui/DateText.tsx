@@ -23,10 +23,11 @@ const INSIDE_A_TARGET = [
  * exact UTC time is what an auditor quotes. A value that reads the same in UTC (a calendar day, a viewer in UTC) is
  * plain text. The tooltip is attached to the element itself, so the `<time>` stays valid inside a paragraph.
  */
-function TimeElement({ value, inUtc, className, children }: {
+function TimeElement({ value, inUtc, className, children, focusInRow = false }: {
   value: string;
   inUtc: string | undefined;
   className?: string;
+  focusInRow?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLTimeElement>(null);
@@ -36,7 +37,7 @@ function TimeElement({ value, inUtc, className, children }: {
     if (!hasTooltip) return;
     setStandsAlone(ref.current?.parentElement?.closest(INSIDE_A_TARGET) == null);
   }, [hasTooltip]);
-  if (!hasTooltip || !standsAlone) {
+  if (!hasTooltip || (!standsAlone && !focusInRow)) {
     return <time ref={ref} dateTime={value} title={inUtc} className={className}>{children}</time>;
   }
   return (
@@ -61,12 +62,14 @@ export function DateText({
   value,
   withTime = false,
   timeOnly = false,
+  relative = false,
   showsRecordedValue = false,
 }: {
   value: string;
   /** `"whenSet"`: the time is shown when the value was recorded with one (a deadline entered to the minute), and a value that names a day stays a day. */
   withTime?: boolean | "whenSet";
   timeOnly?: boolean;
+  relative?: boolean;
   /**
    * The tooltip is the value as recorded (`2026-12-17T11:52:47.301976Z`), for every viewer: the activity log, where
    * the recorded instant is quoted to the fraction of a second.
@@ -76,6 +79,7 @@ export function DateText({
   const { t } = useTranslation();
   const instant = parseInstant(value);
   if (!instant) return <>{t("date.unavailable")}</>;
+  if (relative) return <RelativeTime value={value} isCompact showsRecordedValue={showsRecordedValue} />;
   const showsTime = withTime === "whenSet" ? hasTimeOfDay(value) : withTime;
   const clock = (timeOnly || showsTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
   const date = formatDate(value, clock !== undefined);
@@ -96,7 +100,7 @@ export function DateText({
  * Each of the three parts stays whole, and the text may break between them, so a narrow box or large text wraps it
  * without cutting a part (`ui.css`).
  */
-export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
+export function RelativeTime({ value, now = Date.now(), isCompact = false, showsRecordedValue = false }: {
   value: string;
   now?: number;
   /**
@@ -104,6 +108,7 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
    * also hears the date and time, which stay on the element as its machine-readable value.
    */
   isCompact?: boolean;
+  showsRecordedValue?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
   const at = parseInstant(value);
@@ -113,7 +118,11 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
   const text = formatDateTime(value);
   const inUtc = utcTooltip(value) ?? undefined;
   if (isCompact) {
-    return <TimeElement value={value} inUtc={inUtc} className="oc-relative-time">{ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden></TimeElement>;
+    return (
+      <TimeElement value={value} inUtc={showsRecordedValue ? value : inUtc} focusInRow={showsRecordedValue} className="oc-relative-time">
+        {ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden>
+      </TimeElement>
+    );
   }
   const day = text.indexOf(", ");
   return (

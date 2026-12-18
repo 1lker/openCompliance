@@ -1,60 +1,106 @@
-import { translate } from "../i18n/controlsFrameworks";
-import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
+import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Popover } from "@astryxdesign/core/Popover";
+import { Selector } from "@astryxdesign/core/Selector";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
+import { useTranslation } from "react-i18next";
 import { useIsNarrow } from "./breakpoints";
+import type { ListDisplay } from "./listDisplay";
+import "./displayOptions.css";
 
 export type SortMenuOption<V extends string> = { value: V; label: string };
 
-/**
- * A list's order (toolbar spec, "Sort"; actions spec): the outlined secondary button with the sort icon and the
- * current order's short name, so the order reads without hovering, opening a menu of radio items, as shadcn's data
- * table draws its `View` button and Linear its `Display` button. A quiet (ghost) button here read as a line of text at
- * the end of the toolbar. No chevron: the icon says it opens. Its accessible name says that it sorts ("Sort: Due
- * first"). Placed in `FilterBar`'s `endContent`.
- */
+type DisplayOptions = {
+  display: ListDisplay;
+  groupLabel: string;
+  pageOnly?: boolean;
+  groupingUnavailable?: boolean;
+  properties: Record<string, string>;
+  onDisplayChange: (display: ListDisplay) => void;
+};
+
+/** One display trigger at the end of the filter bar. The register owns its search and paging. */
 export function SortMenu<V extends string>({
-  options,
-  label = translate("sort"),
-  currentOrderLabel,
-  value,
-  onChange,
+  options, value, onChange, settings,
 }: {
-  label?: string;
-  currentOrderLabel?: (current: string) => string;
   options: readonly SortMenuOption<V>[];
   value: V;
   onChange: (value: V) => void;
+  settings?: DisplayOptions;
 }) {
-  const current = options.find((option) => option.value === value) ?? options[0];
-  const currentLabel = current?.label ?? "";
-  const accessibleLabel = currentOrderLabel?.(currentLabel) ?? translate("sortBy", { order: currentLabel });
-  // Below 40rem the order sits beside the search as the sort icon alone; its name says the order.
+  const { t } = useTranslation("controls-frameworks");
   const narrow = useIsNarrow();
+  const current = options.find((option) => option.value === value)?.label ?? "";
+  const label = t("displayOptions");
+  const hidden = new Set(settings?.display.hidden?.split(","));
+  const grouping = settings?.pageOnly ? t("groupPage") : t("grouping");
   return (
-    <DropdownMenu
-      button={{
-        label: currentLabel,
-        "aria-label": accessibleLabel,
-        variant: "secondary",
-        icon: <Icon icon="arrowsUpDown" size="sm" />,
-        isIconOnly: narrow,
-        tooltip: narrow ? accessibleLabel : undefined,
-      }}
+    <Popover
+      label={label}
       alignment="end"
-      hasChevron={false}
+      placement="below"
+      width={301}
+      className="oc-display-panel"
+      content={(
+        <div className="oc-display-options">
+          {settings && (
+            <div>
+              <span aria-hidden="true">{grouping}</span>
+              <Selector
+                label={grouping}
+                isDisabled={settings.groupingUnavailable}
+                isLabelHidden
+                variant="ghost"
+                options={[{ value: "none", label: t("noGrouping") }, { value: "group", label: settings.groupLabel }]}
+                value={!settings.groupingUnavailable && settings.display.grouped ? "group" : "none"}
+                onChange={(next) => settings.onDisplayChange({ hidden: settings.display.hidden, grouped: next === "group" })}
+              />
+            </div>
+          )}
+          <div>
+            <span aria-hidden="true">{t("ordering")}</span>
+            <Selector
+              label={t("ordering")}
+              isLabelHidden
+              variant="ghost"
+              options={[...options]}
+              value={value}
+              onChange={(next) => {
+                const chosen = options.find((option) => option.value === next);
+                if (chosen) onChange(chosen.value);
+              }}
+            />
+          </div>
+          {settings && (
+            <div role="group" aria-label={t("displayProperties")}>
+              <span aria-hidden="true">{t("displayProperties")}</span>
+              {Object.entries(settings.properties).map(([key, name]) => (
+                <ToggleButton
+                  key={key}
+                  label={name}
+                  size="sm"
+                  isPressed={!hidden.has(key)}
+                  onPressedChange={(pressed) => {
+                    const next = new Set(hidden);
+                    if (pressed) next.delete(key);
+                    else next.add(key);
+                    settings.onDisplayChange({ grouped: settings.display.grouped, hidden: [...next].join(",") || undefined });
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     >
-      <DropdownMenuRadioGroup
+      <Button
         label={label}
-        value={value}
-        onChange={(next) => {
-          const chosen = options.find((option) => option.value === next);
-          if (chosen) onChange(chosen.value);
-        }}
-      >
-        {options.map((option) => (
-          <DropdownMenuRadioItem key={option.value} value={option.value} label={option.label} />
-        ))}
-      </DropdownMenuRadioGroup>
-    </DropdownMenu>
+        aria-label={t("displayOrder", { order: current })}
+        variant="secondary"
+        icon={<Icon icon="viewColumns" size="sm" />}
+        isIconOnly={narrow}
+        tooltip={narrow ? label : undefined}
+      />
+    </Popover>
   );
 }

@@ -1310,9 +1310,6 @@
     "within_one": "Innerhalb von {{value}} Tag",
     "within_other": "Innerhalb von {{value}} Tagen",
     "range": {
-      "empty": "0 von {{total}}",
-      "single": "{{start}} von {{total}} angezeigt",
-      "multiple": "{{start}}–{{end}} von {{total}} angezeigt",
       "pages": "{{title}} Seiten",
       "selectAll": "Alle Einträge in {{title}} auswählen",
       "loading": "{{title}} wird geladen",
@@ -1325,20 +1322,11 @@
     "refreshFailed": "Ihre Aufgaben konnten nicht aktualisiert werden",
     "filters": {
       "clear": "Filter zurücksetzen",
-      "within_one": "Heute oder innerhalb von {{value}} Tag fällig",
-      "within_other": "Heute oder innerhalb von {{value}} Tagen fällig",
-      "asOf": "Stand: {{date}}",
-      "asOfWithDetail": "{{detail}}. Stand: {{date}}",
-      "today": "Nur heute fällig",
-      "week": "Diese Woche",
-      "later": "Später",
-      "laterDetail": "Anstehend oder ohne Fälligkeitsdatum",
       "kind": "Art",
       "urgency": "Dringlichkeit",
       "scope": "Umfang der Warteschlange",
       "queue": "Arbeitsliste filtern",
-      "search": "Arbeit durchsuchen",
-      "byUrgency": "Nach Dringlichkeit filtern"
+      "search": "Arbeit durchsuchen"
     },
     "title": "Meine Aufgaben",
     "toDo": "Zu erledigen",

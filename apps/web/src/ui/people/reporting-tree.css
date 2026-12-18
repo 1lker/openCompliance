@@ -90,7 +90,7 @@
 .org-card a { max-inline-size: 100%; }
 .org-card .oc-person-text { font-weight: var(--font-weight-semibold); }
 .org-card[data-match=true] {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -120,7 +120,7 @@
   font-size: var(--text-supporting-size);
 }
 .org-fold:hover { background: var(--org-tint); }
-.org-fold:focus-visible, .org-canvas:focus-visible { outline: 2px solid var(--focus-outline-color); }
+.org-fold:focus-visible, .org-canvas:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); }
 
 .org-branch[data-level="0"] > .org-card {
   width: 17rem;

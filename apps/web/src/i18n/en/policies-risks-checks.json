@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Open threads",
   "seals": {
     "pages": "Signature request pages",
     "blocked": "Allow pop-ups for this site, then open the PDF again.",
@@ -1313,6 +1314,8 @@
     "residual": "Residual",
     "matrixCell_one": "{{name}}: {{likelihood}} likelihood, {{impact}} impact, {{band}} risk, {{value}} risk",
     "matrixCell_other": "{{name}}: {{likelihood}} likelihood, {{impact}} impact, {{band}} risk, {{value}} risks",
+    "matrixUnassessed": "Unassessed",
+    "matrixFilter": "{{name}} risk, likelihood {{likelihood}}, impact {{impact}}",
     "matrixLabel": "{{name}} risk matrix, likelihood by impact",
     "matrixHint": "Rows are likelihood, columns impact, from 1 to 5.",
     "unassessedButton": "Unassessed {{value}}",
@@ -1417,6 +1420,7 @@
     "nothingWaiting": "No risks waiting for you",
     "noAssigned": "No risks assigned to you",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "Add risk with a {{rating}} rating",
     "riskWithInputs": "{{rating}} risk ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, strategy not set",
     "noTreatment": "Treatment not set",

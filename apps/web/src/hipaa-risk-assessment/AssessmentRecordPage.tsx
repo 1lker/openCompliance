@@ -17,6 +17,7 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   Page,
   PageFailure,
@@ -471,6 +472,14 @@ function LoadedAssessment({
             version: version === newest.version ? null : version,
           })}
         />
+      )}
+      {route.tab === "safeguards" && (
+        <FilterFooter total={catalogue.safeguards.length} matching={safeguardMatches}
+          onClear={safeguardMatches ? () => go({ answer: "all" }, { replace: true }) : undefined} />
+      )}
+      {route.tab === "threats" && (
+        <FilterFooter total={catalogue.threats.length} matching={threatMatches}
+          onClear={threatMatches ? () => go({ rating: "all" }, { replace: true }) : undefined} />
       )}
     </Page>
   );

@@ -14,6 +14,7 @@ import { policyRecordHref } from "../policies/policyRoute";
 import { formatLevelPair } from "./labels";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
@@ -22,6 +23,8 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  FilterFooter,
+  NarrowFilters,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -119,6 +122,11 @@ export default function TraceabilitySection({
   }, [onNavigate]);
   const searchField = useDebouncedSearch(route.q ?? "", commitQuery);
   const breaksOnly = route.state === "breaks";
+  function clearFilters() {
+    searchField.reset("");
+    onNavigate({ section: "traceability", q: null, state: null }, true);
+  }
+
   const filteredRows = useMemo(() => {
     const needle = searchField.draft.trim().toLowerCase();
     return rows.filter((row) => {
@@ -129,6 +137,20 @@ export default function TraceabilitySection({
       return `${row.riskTitle} ${controlsText} ${gapsText}`.toLowerCase().includes(needle);
     });
   }, [breaksOnly, rows, searchField.draft]);
+  const narrow = useIsNarrow();
+  const mode = (
+    <SegmentedControl
+      label={t("traceabilityFilter")}
+      value={breaksOnly ? "breaks" : "all"}
+      onChange={(value) => {
+        const q = searchField.takeCommittedDraft();
+        onNavigate({ section: "traceability", state: value === "breaks" ? "breaks" : null, q: q || null }, true);
+      }}
+    >
+      <SegmentedControlItem value="all" label={t("all")} />
+      <SegmentedControlItem value="breaks" label={t("withBreaks")} />
+    </SegmentedControl>
+  );
   const hasFilters = Boolean(breaksOnly || searchField.draft.trim());
 
   const openRiskPeek = (row: TraceabilityRow, target: HTMLElement) => {
@@ -304,8 +326,12 @@ export default function TraceabilitySection({
         )}
       >
         {rows.length > 0 && (
-          <FilterBar overflowLabels={overflowLabels}
+          <FilterBar foldOnNarrow overflowLabels={overflowLabels}
             label={t("filterTraceabilityChains")}
+            extraFilters={breaksOnly ? [{
+              key: "breaks", facet: t("traceabilityFilter"), value: t("withBreaks"),
+              clear: () => onNavigate({ section: "traceability", state: null, q: searchField.takeCommittedDraft() || null }, true),
+            }] : undefined}
             count={filteredRows.length === rows.length
               ? t("riskCount", { count: rows.length, length: formatCount(rows.length) })
               : t("ofRisk", { count: rows.length, length: formatCount(filteredRows.length), length2: formatCount(rows.length) })}
@@ -321,17 +347,7 @@ export default function TraceabilitySection({
               onChange={searchField.onChange}
               onKeyDown={searchField.onKeyDown}
             />
-            <SegmentedControl
-              label={t("traceabilityFilter")}
-              value={breaksOnly ? "breaks" : "all"}
-              onChange={(value) => {
-                const q = searchField.takeCommittedDraft();
-                onNavigate({ section: "traceability", state: value === "breaks" ? "breaks" : null, q: q || null }, true);
-              }}
-            >
-              <SegmentedControlItem value="all" label={t("all")} />
-              <SegmentedControlItem value="breaks" label={t("withBreaks")} />
-            </SegmentedControl>
+            {narrow ? <NarrowFilters activeCount={breaksOnly ? 1 : 0}>{mode}</NarrowFilters> : mode}
           </FilterBar>
         )}
         <RegisterTable<TraceabilityRow>
@@ -349,10 +365,7 @@ export default function TraceabilitySection({
                 <Button
                   label={t("clearFilters")}
                   variant="secondary"
-                  onClick={() => {
-                    searchField.reset("");
-                    onNavigate({ section: "traceability", q: null, state: null }, true);
-                  }}
+                  onClick={clearFilters}
                 />
               )}
             >
@@ -373,6 +386,7 @@ export default function TraceabilitySection({
               {t("noReduceMitigateRisksRecordedYet")}</EmptyState>
           )}
         />
+        <FilterFooter total={rows.length} matching={filteredRows.length} onClear={filteredRows.length ? clearFilters : undefined} />
       </Region>
 
       <OverlayPresence value={selectedRow}>

@@ -370,7 +370,7 @@ export default function NonconformitiesSection({
         : t("correctiveActionCount", { count: list.totalCount, totalCount: formatCount(list.totalCount) });
 
   const filterBar = (
-    <FilterBar overflowLabels={overflowLabels} count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
+    <FilterBar foldOnNarrow overflowLabels={overflowLabels} count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
         label={t("searchCorrectiveActions")}
         isLabelHidden

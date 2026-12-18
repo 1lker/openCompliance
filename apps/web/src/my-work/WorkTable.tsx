@@ -8,6 +8,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText, DaysAgo } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
+import { HomeFailedCheckRow } from "../ui/layout/HomeCards";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -248,13 +249,14 @@ function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
   if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
   const due = item.dueOn ? <WorkDate message="dueOn" value={item.dueOn} /> : undefined;
+  // How late or near is the one phrase at the end; the due date itself is in the peek, so a row never says it twice.
   switch (item.group) {
     case "overdue": {
       const late = item.dueOn ? formatLateness(item.dueOn, asOf) : null;
-      return { status: <UrgencyText tone="danger">{late ?? translate("myWork.group.overdue")}</UrgencyText>, date: due };
+      return { status: <UrgencyText tone="danger">{late ?? translate("myWork.group.overdue")}</UrgencyText> };
     }
     case "dueToday":
-      return { status: <UrgencyText tone="attention">{translate("myWork.date.today")}</UrgencyText>, date: due };
+      return { status: <UrgencyText tone="attention">{translate("myWork.date.today")}</UrgencyText> };
     case "dueSoon":
     case "upcoming":
       return due ? { status: <UrgencyText>{due}</UrgencyText> } : {};
@@ -444,6 +446,21 @@ export function WorkRows({
         if (step) {
           metaFacts.push(step);
           metaText.push(step);
+        }
+        if (item.kind === "failed_check") {
+          return (
+            <HomeFailedCheckRow
+              key={item.rowKey}
+              titleId={workTitleId(item.rowKey)}
+              title={title}
+              provider={source?.provider}
+              source={metaText.join(" · ")}
+              status={status}
+              href={href}
+              onActivate={onActivate}
+              isCurrent={isCurrent}
+            />
+          );
         }
         return (
           <ListRow

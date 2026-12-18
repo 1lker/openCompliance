@@ -23,6 +23,7 @@ import {
   DividerRows,
   EmptyState,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineRow,
   MachineText,
@@ -557,7 +558,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   );
 
   const filterBar = (
-    <FilterBar label={t("connectors.filterConnectors")} count={countText}>
+    <FilterBar foldOnNarrow label={t("connectors.filterConnectors")} count={countText}>
       <TextInput
         label={t("connectors.searchConnectors")}
         isLabelHidden
@@ -645,6 +646,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               </EmptyState>
             )}
           />
+        )}
+        {!adding && hasFilters && (
+          <FilterFooter total={listRows.length} matching={filteredRows.length}
+            onClear={filteredRows.length ? () => updateFilters("", "all", "all") : undefined} />
         )}
         {!adding && result && <ValidationResult result={result} />}
       </Page>

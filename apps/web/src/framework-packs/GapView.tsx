@@ -56,6 +56,7 @@ import {
   DividerRows,
   Facts,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   Page,
   PageFailure,
@@ -759,7 +760,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const requirementsContent = (
     <>
-      <FilterBar label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatInlineCount(total) }) : t("requirementsShown", { value: formatInlineCount(shown), second: formatInlineCount(total) })}>
+      <FilterBar foldOnNarrow label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatInlineCount(total) }) : t("requirementsShown", { value: formatInlineCount(shown), second: formatInlineCount(total) })}>
         <TextInput
           label={t("searchRequirements")}
           isLabelHidden
@@ -797,6 +798,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         : <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
           description={t("changeOrClearTheSearchAndFiltersToText")}
           actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />}
+      {isFiltering && <FilterFooter total={total} matching={shown} onClear={tree.length ? clearFilters : undefined} />}
     </>
   );
 

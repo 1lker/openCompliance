@@ -1,3 +1,4 @@
+import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { useOpenThreadCounts } from "../comments/queries";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
@@ -29,6 +30,7 @@ import {
   Actions,
   ContentStack,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   Page,
   PageFailure,
@@ -57,7 +59,7 @@ import { SortMenu } from "../ui/SortMenu";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
-import { ADOPT_STARTER_CONTROLS_REQUIRES, changesControl, meets, reachesSection } from "../workspace-session/capabilities";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, CREATE_CONTROL_REQUIRES, changesControl, meets, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
 import BulkRequestEvidenceDrawer from "./BulkRequestEvidenceDrawer";
@@ -175,6 +177,8 @@ function sameRegisterRoute(left: ControlsRegisterRoute | null, right: ControlsRe
     && left.applicability === right.applicability
     && left.evidence === right.evidence
     && left.freshness === right.freshness
+    && left.grouped === right.grouped
+    && left.hidden === right.hidden
     && left.sort === right.sort
     && left.page === right.page
     && samePeek(left.peek, right.peek);
@@ -234,7 +238,7 @@ export default function ControlRegister({
   const queryClient = useQueryClient();
   const canBulkActions = reachesSection(access, "reassignControlOwners");
   const openThreads = useOpenThreadCounts(access, "control").data;
-  const [form, setForm] = useState<"new" | Control>();
+  const [form, setForm] = useState<"new" | "excluded" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const [bulkEvidenceTargets, setBulkEvidenceTargets] = useState<BulkTarget[] | null>(null);
@@ -293,7 +297,7 @@ export default function ControlRegister({
 
   // Without a review or evidence-state filter, the first page is grouped by health over the whole register: the
   // pages after it are read with the same filters and order (the API filters and sorts, it does not group).
-  const groupsByHealth = route.page === 1 && !route.review && !route.freshness;
+  const groupsByHealth = route.grouped && route.page === 1 && !route.review && !route.freshness;
   const remainingPages = useRemainingControlPages(
     access,
     groupsByHealth ? listFilters : null,
@@ -406,7 +410,7 @@ export default function ControlRegister({
 
   function clearFilters() {
     searchBox.reset("");
-    navigateRoute({ q: "", page: 1 }, true);
+    navigateRoute({ q: "", page: 1, grouped: route.grouped, hidden: route.hidden }, true);
   }
 
   function openPeek(controlId: string, replace = peekRoute !== undefined) {
@@ -564,12 +568,13 @@ export default function ControlRegister({
   const formDrawer = (
     <OverlayPresence value={form && state.kind !== "unavailable" ? form : null}>
       {(activeForm) => {
-        const activeEditing = activeForm === "new" ? undefined : activeForm;
+        const activeEditing = typeof activeForm === "string" ? undefined : activeForm;
         return (
           <ControlDefinitionForm
             key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
             access={access}
             initial={activeEditing}
+            initialApplicability={activeForm === "excluded" ? "excluded" : undefined}
             onAccessChange={onAccessChange}
             save={activeEditing
               ? (definition, requestId, signal) => revise(activeEditing, definition, requestId, signal)
@@ -590,7 +595,7 @@ export default function ControlRegister({
               }
             }}
             onCancel={() => {
-              if (!activeEditing) pendingFocus.current = "new";
+              if (activeForm === "new") pendingFocus.current = "new";
               setForm(undefined);
             }}
           />
@@ -696,11 +701,12 @@ export default function ControlRegister({
   const openThreadsText = (count: number | undefined) => (count
     ? t("openThreadCount", { count, value: formatInlineCount(count) })
     : undefined);
+  const shown = visibleProperties(route);
   const rowMeta = (control: Control) => [
-    ownerFact(control),
+    shown("owner") && ownerFact(control),
     // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
-    frameworkFact(control, frameworkNames(frameworks).length),
-    nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
+    shown("references") && frameworkFact(control, frameworkNames(frameworks).length),
+    shown("review") && nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
   ].filter((item) => Boolean(item));
 
   const rowColumns = (control: Control): RowColumn[] => [
@@ -723,10 +729,10 @@ export default function ControlRegister({
           title={titleLink(control)}
           status={<RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control)} />}
-          columns={rowColumns(control)}
+          columns={rowColumns(control).filter(({ key }) => shown(key))}
           statusSize="long"
           // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
-          date={openThreadsText(openThreads?.get(control.id))}
+          date={shown("threads") && openThreadsText(openThreads?.get(control.id))}
           menu={rowActions(control) ?? undefined}
         />
       ),
@@ -760,7 +766,8 @@ export default function ControlRegister({
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
         />
       )}
-      <Selector
+      <FilterSelector
+        isScope={narrow && route.owner === access.memberId}
         label={t("owner")}
         isLabelHidden
         options={ownerOptions}
@@ -810,6 +817,18 @@ export default function ControlRegister({
 
   const sortControl = (
     <SortMenu
+      settings={{
+        display: route,
+        groupLabel: t("controlHealth"),
+        groupingUnavailable: Boolean(route.review || route.freshness),
+        properties: {
+          owner: t("owner"),
+          references: t("framework"),
+          review: t("nextReview"),
+          threads: t("threadProperty"),
+        },
+        onDisplayChange: (display) => navigateRoute({ ...route, ...display, page: display.grouped === route.grouped ? route.page : 1 }, true),
+      }}
       options={SORT_OPTIONS}
       value={effectiveSort}
       onChange={(value) => {
@@ -819,8 +838,11 @@ export default function ControlRegister({
     />
   );
 
+  const clearAction = filtered && controls.length > 0 && (
+    <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+  );
   const filterBar = showToolbar ? (
-    <FilterBar label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar foldOnNarrow committedSearch={route.q} label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden
@@ -835,10 +857,12 @@ export default function ControlRegister({
       />
       {narrow ? (
         <NarrowFilters activeCount={secondaryFilterCount}>
-{secondaryFilterControls}
-</NarrowFilters>
-      ) : secondaryFilterControls}
-      {filtered && controls.length > 0 && <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />}
+          {secondaryFilterControls}
+          {clearAction}
+        </NarrowFilters>
+      ) : (
+        <>{secondaryFilterControls}{clearAction}</>
+      )}
     </FilterBar>
   ) : undefined;
 
@@ -1023,6 +1047,11 @@ export default function ControlRegister({
                   <RowSection
                     key={section.key}
                     label={section.label}
+                    add={section.key === "excluded" && meets(access, CREATE_CONTROL_REQUIRES) && !verifyingNavigation ? {
+                      id: "add-excluded-control",
+                      label: t("newExcludedControl"),
+                      onClick: () => setForm("excluded"),
+                    } : undefined}
                     count={section.rows.length}
                     isOpen={isOpen}
                     onOpenChange={(open) => setSectionOpen(section.foldKey, open)}
