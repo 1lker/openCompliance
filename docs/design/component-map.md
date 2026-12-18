@@ -15,7 +15,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Words inside a sentence or a fact that go somewhere | `TextLink` (`ui/layout/TextLink.tsx`) | `Link hasUnderline`, an accent-coloured link |
 | A step that stands on its own (`View all`, `Show all 27`, `Open check`, an empty state's way out) | `ActionLink` (`ui/layout/ActionLink.tsx`) | A ghost `Button` with `href`, a lone `TextLink` on its own line |
 | A row title | the row's `Link` (through `RegisterTable` / `ListRow`) | A button per row that repeats the row click |
-| The way back after a cross-area link | `ArrivalBackLink` (drawn by `Page` on the wayfinding line) | A `Back` button on a page |
+| The way back after a cross-area link | `ArrivalBackLink` (drawn by `Page` in the shell's top row, before the workspace's name) | A `Back` button on a page |
 | The view's main action | `Button variant="primary"` in `PageHeader` / footer, one per view | Two primaries, a primary in a row |
 | Any other text action, `Cancel` and `Back` included | `Button variant="secondary"` | Ghost text buttons beside other buttons |
 | An icon action, or actions inside a row | `Button variant="ghost"` (icon), `RowHoverActions` `⋯` | A visible destructive button |
@@ -58,7 +58,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `Link` (A) | `@astryxdesign/core/Link` | A row title in primary ink, `href` to the peek or record. Never underlined, at rest or on hover (`ui/ui.css` strips Astryx's hover underline; hover is the faint fill). Never `hasUnderline` (lint everywhere). | 551 · 92 areas | Inside a sentence: `TextLink`. Alone: `ActionLink`. |
 | `TextLink` | `ui/layout/TextLink.tsx` | Semibold, text colour, never underlined; hover fill, focus ring (DESIGN 4.10). Pass no `weight` or `hasUnderline`. | new (replaces underlined `Link`) | Never on its own line; that is an `ActionLink`. |
 | `ActionLink` | `ui/layout/ActionLink.tsx` | Ghost button whose mark names the move: `→` forward, `←` for `Back to …`, `↗` with `isExternal`, `⌄` with `onClick` and no `href`. `isFlush` aligns it with text above. One per row or region end. | 43 · 26 | Never a ghost `Button href` (lint), never underlined. |
-| `ArrivalBackLink` | `ui/layout/ArrivalBackLink.tsx` | Secondary-ink link with a chevron at the start of the wayfinding line, after a cross-area link only; primary ink on hover; never underlined. `Page` draws it. | 2 · internal-audits, ui | Never a `Back` button on a page. |
+| `ArrivalBackLink` | `ui/layout/ArrivalBackLink.tsx` | Secondary-ink link with a chevron in the shell's top row before the workspace's name (`TopBarBack`), after a cross-area link only; primary ink on hover; never underlined. `Page` draws it. | 2 · internal-audits, ui | Never a `Back` button on a page. |
 | `WayfindingBreadcrumbs`, `Breadcrumbs`, `BreadcrumbItem` (A) | `ui/layout/WayfindingBreadcrumbs.tsx` | Ancestors only, joined by `›`, secondary ink, on the line above the title; never `separator` (lint). | 22 / 42 / 85 · registers and records | Pass `breadcrumbs` to `Page`. |
 | `CountLinks` | `ui/layout/CountLinks.tsx` | A line of counts, each linked to its filtered list; zero counts plain. | 4 · home, people-register, test-catalog | Not a tile row. |
 | `NavigationLinkProvider` | `ui/layout/NavigationLink.tsx` | App-level router link adapter; mounted once in `App.tsx`. | 2 · App.tsx | — |

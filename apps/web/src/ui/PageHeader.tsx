@@ -21,7 +21,7 @@ import {
 import { createPortal } from "react-dom";
 import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
-import { TopBarTrail } from "./layout/TopBarTrail";
+import { TopBarBack, TopBarTrail } from "./layout/TopBarTrail";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import { arrangeActions, foldIntoMenu, type ActionNode } from "./pageHeaderActions";
@@ -203,7 +203,7 @@ export function PageHeader({
   // landmark-banner-is-top-level): role "none" keeps the element without a second, nested banner.
   return (
     <VStack as="header" role="none" gap={2} className="oc-page-header">
-      {arrivalBack}
+      <TopBarBack>{arrivalBack}</TopBarBack>
       <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
     </VStack>

@@ -22,7 +22,7 @@ import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./Page
 import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
 import { TopBarTrailSlotContext, TrailTargetProvider } from "./TopBarTrail";
-import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
+import { trailParent, WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -485,12 +485,28 @@ export function Page({
       : (mark !== undefined ? mark : (activeHost?.fallbackMark ?? (isRecord ? undefined : shell?.header?.mark)));
   const hasExplicitActions = primaryAction !== undefined || secondaryActions !== undefined || actions !== undefined;
   const resolvedActions = hasExplicitActions ? actions : (isRecord ? undefined : shell?.header?.actions);
+  // The shell's own page hands its breadcrumb trail to the shell's top row; a page in a dialog, a pane or another page,
+  // and a page outside the shell, keeps it above its title.
+  const embedded = shell?.embedded && !insidePage;
+  const trailTarget = insidePage || embedded || activeHost?.titleSize === "section" ? undefined : topBarTrailSlot;
+  // The way back: to where the user came from after a link from another area; otherwise, in the shell's top row, to the
+  // page's parent (a record's register, a connector's Connectors list), so a page below the top level always has one.
+  const parent = trailTarget !== undefined
+    ? trailParent({
+      areaBreadcrumbs: activeHost?.areaBreadcrumbs,
+      screenBreadcrumbs: breadcrumbs,
+      hasAreaTabs: Boolean(resolvedAreaTabs),
+      title: resolvedTitle,
+    })
+    : undefined;
   const resolvedArrivalBack =
     arrivalBack !== undefined
       ? arrivalBack
       : activeHost?.arrivalBack
         ? <ArrivalBackLink {...activeHost.arrivalBack} />
-        : undefined;
+        : parent
+          ? <ArrivalBackLink label={parent.label} href={parent.href} isLabelHidden />
+          : undefined;
   const resolvedBreadcrumbs = (
     <WayfindingBreadcrumbs
       areaBreadcrumbs={activeHost?.areaBreadcrumbs}
@@ -501,7 +517,6 @@ export function Page({
   );
 
   const pendingHeader = pending && (isRecord || resolvedTitle === undefined) ? pending.header : undefined;
-  const embedded = shell?.embedded && !insidePage;
   const hasTools = Boolean(toolbar || resolvedAreaTabs || resolvedTabs);
   const showHeader = !hideHeader && (resolvedTitle !== undefined || pendingHeader !== undefined || (embedded && hasTools));
   const shellHeader = !isRecord ? shell?.header : undefined;
@@ -554,9 +569,6 @@ export function Page({
     isScrolled ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
-  // The shell's own page hands its breadcrumb trail to the shell's top row; a page in a dialog, a pane or another page,
-  // and a page outside the shell, keeps it above its title.
-  const trailTarget = insidePage || embedded || activeHost?.titleSize === "section" ? undefined : topBarTrailSlot;
   const headerSlot = showHeader && (!embedded || hasTools) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader

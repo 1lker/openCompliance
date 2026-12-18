@@ -477,6 +477,13 @@ export default function WorkspaceShell({
         : undefined;
 
   const areaBreadcrumbs = areaBreadcrumbsForView(view, access);
+  // An area's name in a trail leads to the area's first page in the sidebar (Settings: to Settings).
+  const areaHrefs: Record<string, string> = {};
+  for (const group of navGroups) {
+    const first = group.items[0];
+    if (first && !group.isHeaderHidden) areaHrefs[group.title.trim().toLowerCase()] = first.href;
+  }
+  if (pinnedFooterNav) areaHrefs[t("nav.settings").trim().toLowerCase()] = pinnedFooterNav.href;
   const appearanceCommands = useAppearanceCommands();
   const searchRecords = useRecordSearch(access);
 
@@ -526,7 +533,7 @@ export default function WorkspaceShell({
           banners,
         }}
       >
-        <PageHostProvider areaBreadcrumbs={areaBreadcrumbs} arrivalBack={arrivalBack}>
+        <PageHostProvider areaBreadcrumbs={areaBreadcrumbs} areaHrefs={areaHrefs} arrivalBack={arrivalBack}>
           {children}
         </PageHostProvider>
       </ShellPageContext.Provider>

@@ -127,7 +127,6 @@ export type GoogleWorkspaceViewState =
   | { kind: "error" }
   | {
       kind: "ready";
-      oidc: boolean;
       connector: Connector | undefined;
       latest: NarrowedGoogleRecordedRun | null;
       health: GoogleConnectorHealth;
