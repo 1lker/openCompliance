@@ -1,4 +1,6 @@
 {
+  "exerciseProperty": "Tatbikat türü",
+  "endProperty": "İhlal veya onay",
   "openAtExport": "Dışa aktarıldığında açıktı",
   "completedAtExport": "Dışa aktarıldığında tamamlanmıştı",
   "revokedAtExport": "Dışa aktarıldığında erişim kaldırılmıştı",

@@ -40,7 +40,7 @@ export function withMatrix(href: string, cell: MatrixCell | null) {
 }
 
 // Only a complete assessment has a rating: the higher of its likelihood and impact bands.
-function riskRating({ likelihood, impact }: Risk) {
+export function riskRating({ likelihood, impact }: Risk) {
   if (!likelihood || !impact) return null;
   const levels: RiskLevel[] = ["low", "medium", "high"];
   return levels.indexOf(likelihood) > levels.indexOf(impact) ? likelihood : impact;
