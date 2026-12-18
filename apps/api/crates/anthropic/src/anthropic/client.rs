@@ -9,12 +9,12 @@ use reqwest::{
     header::{self, HeaderMap},
     redirect::Policy,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use url::Url;
 
 use super::rules::SourceError;
-use serde::Serialize;
+
 /// Anthropic auth token held in memory only for one run; never prints and is wiped on drop.
 pub struct AuthToken(String);
 
@@ -31,7 +31,7 @@ impl Drop for AuthToken {
 }
 
 impl AuthToken {
-    /// Trims surrounding whitespace; returns `None` when empty or containing whitespace,
+    /// Reject ordinary API keys and values with internal whitespace,
     /// control characters, or non-ASCII bytes.
     pub fn new(value: &str) -> Option<Self> {
         let trimmed = value.trim();
@@ -231,23 +231,37 @@ impl Anthropic {
         if org["id"] != target || org["type"] != "organization" {
             return Err(SourceError::NotFound);
         }
-        data.users = self.list("users", token, deadline).await?;
-        data.invites = self.list("invites", token, deadline).await?;
-        data.workspaces = self.list("workspaces", token, deadline).await?;
-        data.keys = self.list("api_keys", token, deadline).await?;
-        if data.users.is_empty()
-            || data.users.iter().chain(&data.invites).any(|a| !a.valid())
-            || data.keys.iter().any(|key| !key.valid())
+        let data_read = Data {
+            users: self.list("users", token, deadline).await?,
+            invites: self.list("invites", token, deadline).await?,
+            workspaces: self.list("workspaces", token, deadline).await?,
+            keys: self.list("api_keys", token, deadline).await?,
+        };
+        if data_read.users.is_empty()
+            || data_read
+                .users
+                .iter()
+                .chain(&data_read.invites)
+                .any(|a| !a.valid())
+            || data_read.invites.iter().any(|a| {
+                !matches!(
+                    a.status.as_deref(),
+                    Some("accepted" | "deleted" | "expired" | "pending")
+                ) || a.expires_at.is_none()
+            })
+            || data_read.users.iter().any(|a| a.status.is_some())
+            || data_read.keys.iter().any(|key| !key.valid())
         {
             return Err(SourceError::InvalidResponse);
         }
+        *data = data_read;
         Ok(())
     }
 }
 
 pub(super) fn valid_id(id: &str) -> bool {
     (1..=128).contains(&id.len())
-        && !id.starts_with("sk-")
+        && !id.contains("sk-ant-")
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))

@@ -339,15 +339,7 @@ fn evaluate_access(inputs: &Inputs) -> Evaluation {
     else {
         return gap(None);
     };
-    if inputs.source_error.is_some()
-        || inputs.data.users.is_empty()
-        || inputs.data.invites.iter().any(|a| {
-            !matches!(
-                a.status.as_deref(),
-                Some("accepted" | "expired" | "deleted" | "pending")
-            ) || a.expires_at.is_none()
-        })
-    {
+    if inputs.source_error.is_some() || inputs.data.users.is_empty() {
         return gap(None);
     }
     if inputs

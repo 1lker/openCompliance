@@ -8,4 +8,4 @@ services:
 
 secrets:
   anthropic_admin_key:
-    file: "${OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE:?Set the host path to the Anthropic auth token}"
+    file: "${OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE:?Set the host path to the Anthropic Admin API key}"

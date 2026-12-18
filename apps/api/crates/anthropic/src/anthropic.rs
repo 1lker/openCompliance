@@ -62,6 +62,17 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    #[cfg(feature = "test-support")]
+    pub fn fixture(workspace: &str, address: std::net::SocketAddr, token_file: PathBuf) -> Self {
+        assert!(address.ip().is_loopback());
+        Self {
+            workspace: workspace.into(),
+            target: "org_example".into(),
+            token_file,
+            anthropic: Anthropic::new(Url::parse(&format!("http://{address}")).unwrap()).unwrap(),
+        }
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }

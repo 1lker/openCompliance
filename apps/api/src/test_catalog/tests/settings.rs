@@ -943,4 +943,127 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         review_after["evidenceRevisionDigest"].as_str().unwrap(),
         initial_digest
     );
+
+    // The same settings contract on an Anthropic receipt. Exercise real pagination against
+    // loopback, then replay without a server and verify neither export carries the secret.
+    {
+        use crate::{anthropic, connector_contract::portable};
+        use anthropic::rules::{JUDGES, Outcome, PARAMETERS, RULES};
+        use open_compliance_connectors::hr_roster::Latest;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("key");
+        let synthetic = format!("sk-ant-admin-{}", access::random_token().unwrap());
+        std::fs::write(&path, &synthetic).unwrap();
+        let config = anthropic::Config::fixture(&fresh_workspace, address, path);
+        let server = tokio::spawn(async move {
+            let page = |data: Value| json!({"data":data,"has_more":false});
+            for (endpoint, body) in [
+                ("me", json!({"id":"org_example","type":"organization"})),
+                (
+                    "users?",
+                    json!({"data":[{"id":"usr_1","email":"admin@example.org","role":"admin"}],"last_id":"usr_1","has_more":true}),
+                ),
+                (
+                    "users?limit=100&after_id=usr_1",
+                    page(json!([{"id":"usr_2","email":"dev@example.org","role":"developer"}])),
+                ),
+                (
+                    "invites?",
+                    page(
+                        json!([{"id":"inv_1","email":"ANA@northwind.example","role":"user","status":"pending","expires_at":"2099-01-01T00:00:00Z"}]),
+                    ),
+                ),
+                ("workspaces?", page(json!([{"id":"wrkspc_1"}]))),
+                (
+                    "api_keys?",
+                    page(
+                        json!([{"id":"key_1","created_at":"2020-01-01T00:00:00Z","created_by":null,"status":"active","principal":{"type":"user_actor","user_id":"usr_1"},"partial_key_hint":"excluded-hint"}]),
+                    ),
+                ),
+            ] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut lines = BufReader::new(&mut socket).lines();
+                let line = lines.next_line().await.unwrap().unwrap();
+                assert!(line.starts_with(&format!("GET /v1/organizations/{endpoint}")));
+                while !lines.next_line().await.unwrap().unwrap().is_empty() {}
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.to_string().len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let mut snapshot = roster.clone();
+        snapshot.roster.as_of = chrono::Utc::now();
+        snapshot.roster.people[0].end_date = Some(NaiveDate::from_ymd_opt(2020, 1, 1).unwrap());
+        let settings = [
+            Settings::defaults(PARAMETERS[0].parameters)
+                .with("leaver_grace_days", SettingValue::Days { days: 1 })
+                .with("max_roster_age_days", SettingValue::Days { days: 7 }),
+            Settings::defaults(PARAMETERS[1].parameters),
+        ];
+        let start = chrono::Utc::now();
+        let collected = anthropic::observe(
+            &config,
+            settings,
+            Latest::One(snapshot),
+            anthropic::deadline(),
+        )
+        .await;
+        assert!(collected.receipt.inputs.source_error.is_none());
+        server.await.unwrap();
+        let encoded = serde_json::to_string(&collected.receipt).unwrap();
+        assert!(!encoded.contains(&synthetic) && !encoded.contains("excluded-hint"));
+        let mut replay: anthropic::rules::Receipt = serde_json::from_str(&encoded).unwrap();
+        let [access, keys] = replay.replay().unwrap();
+        assert_eq!(access.outcome, Outcome::Failed);
+        assert_eq!(access.failing_resources[0].id, "inv_1");
+        assert_eq!(keys.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(keys.missing_parameters, ["max_key_age_days"]);
+        for (i, settings) in collected.settings.iter().enumerate() {
+            let check = replay.inputs.result(i, settings.clone(), start);
+            let bytes =
+                serde_json::to_vec(&portable::export(&fresh_workspace, &check).unwrap()).unwrap();
+            assert!(!String::from_utf8_lossy(&bytes).contains(&synthetic));
+            portable::verify_judged(
+                bytes.as_slice(),
+                &open_compliance_google_workspace::portable::digest(&bytes),
+                RULES,
+                &JUDGES,
+            )
+            .unwrap();
+        }
+        replay.inputs.parameters.max_key_age_days = Some(30);
+        assert_eq!(replay.inputs.assessment(1).failing_resources[0].id, "key_1");
+        replay.inputs.data.keys[0].created_at = start;
+        assert_eq!(replay.inputs.assessment(1).outcome, Outcome::Passed);
+        replay.inputs.data.keys[0].principal = None;
+        assert_eq!(replay.inputs.assessment(1).outcome, Outcome::Failed);
+        replay.inputs.data.keys.clear();
+        assert_eq!(
+            replay.inputs.assessment(1).outcome,
+            Outcome::InsufficientEvidence
+        );
+        let mut tx = pool.begin().await.unwrap();
+        anthropic::store_run(
+            &mut tx,
+            &config,
+            anthropic::Trigger::Scheduled,
+            None,
+            collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert_unset_across_endpoints(
+            &app,
+            &fresh_operator,
+            RULES[1].id,
+            &[PARAMETERS[1].parameters[0].label],
+        )
+        .await;
+    }
 }
