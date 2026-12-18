@@ -59,13 +59,12 @@ export function Rows({
   "aria-labelledby": ariaLabelledBy,
   children,
 }: RowsProps) {
-  const keyboard = useListKeyboard();
+  useListKeyboard();
   return (
     <RowsKindContext.Provider value={kind}>
       <SizeProvider value={kind === "log" ? "sm" : null}>
         <List
           className="oc-rows"
-          {...keyboard}
           density={densityByKind[kind]}
           hasDividers
           edge="flush"

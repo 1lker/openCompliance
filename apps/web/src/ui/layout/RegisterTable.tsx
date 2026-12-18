@@ -505,7 +505,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
-  const keyboard = useListKeyboard();
+  useListKeyboard();
   const canStack = Boolean(narrowColumns);
   const viewportNarrow = useIsNarrow();
   const narrowPane = Boolean(usePageHostContext()?.isNarrowPane);
@@ -939,7 +939,6 @@ export function RegisterTable<T extends Record<string, unknown>>({
     <SizeProvider value={controlSize}>
       <div
         ref={observeContainer}
-        {...keyboard}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
         data-oc-column-headers={hidesHeaderRow || hidesHeaderLabel ? undefined : "true"}

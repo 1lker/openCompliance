@@ -1,11 +1,26 @@
-import { useEffect } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect, useSyncExternalStore } from "react";
 import { hasOpenMenuOrListbox } from "../overlay/OverlayPresence";
-import { hasActiveTextSelection } from "./rowClick";
+import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "./rowClick";
 
 const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
 const DIALOG = 'dialog[open], dialog.oc-panel, [role="dialog"], [role="alertdialog"]';
-const FIELD = 'input, textarea, select, [contenteditable], [role="textbox"], [role="searchbox"], [role="combobox"], [role="slider"], [role="spinbutton"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="menu"], [role="listbox"]';
+const KEY_OWNER = [
+  INTERACTIVE_ROW_TARGET, "[contenteditable]", "[aria-haspopup]", "[aria-pressed]",
+  ".oc-severity-grid", ".org-canvas", ".oc-outline",
+  ...[
+    "textbox", "searchbox", "slider", "spinbutton", "scrollbar", "tablist", "radiogroup",
+    "toolbar", "menubar", "tree", "treeitem", "treegrid", "grid", "gridcell", "columnheader",
+    "rowheader", "alertdialog",
+  ].map((role) => `[role="${role}"]`),
+].join(", ");
+
+export const listShortcuts = [
+  { action: "next", keys: ["j", "ArrowDown"], label: "listNextRow" },
+  { action: "previous", keys: ["k", "ArrowUp"], label: "listPreviousRow" },
+  { action: "open", keys: ["Enter"], label: "listOpenRow" },
+  { action: "select", keys: ["x"], label: "listToggleRow" },
+  { action: "clear", keys: ["Escape"], label: "listClear" },
+] as const;
 
 function visible(element: HTMLElement) {
   return !element.closest('[hidden], [inert], [aria-hidden="true"]') && element.checkVisibility({ visibilityProperty: true });
@@ -23,17 +38,19 @@ function moveTo(row: HTMLElement) {
 
 function handleListKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const key = event.key.toLowerCase();
-  const down = key === "j" || key === "arrowdown";
-  const up = key === "k" || key === "arrowup";
-  if (!down && !up && key !== "enter" && key !== "x" && key !== "escape") return;
+  const shortcut = listShortcuts.find(({ keys }) => keys.some((key) => key.toLowerCase() === event.key.toLowerCase()));
+  if (!shortcut) return;
+  const { action } = shortcut;
   const target = event.target;
-  if (!(target instanceof HTMLElement) || target.closest(FIELD) || hasActiveTextSelection()) return;
-  if (target.closest("dialog, [role=dialog], [role=alertdialog]")) return;
+  if (!(target instanceof HTMLElement) || target.closest(KEY_OWNER) || hasActiveTextSelection()) return;
+  if (target.closest("dialog") || document.documentElement.hasAttribute("data-oc-peek-open")) return;
   if (hasOpenMenuOrListbox() || Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).some(visible)) return;
 
   const current = target.closest<HTMLElement>(ROW);
-  if (down || up) {
+  const down = action === "next";
+  if (down || action === "previous") {
+    // Even an unrecognised focusable widget owns its arrow keys.
+    if (event.key.startsWith("Arrow") && target !== document.body && target !== current && !target.matches('main, [role="main"]')) return;
     // Groups render separate lists. Walk their visible rows in document order.
     const rows = Array.from(document.querySelectorAll<HTMLElement>(ROW)).filter(visible);
     if (!rows.length) return;
@@ -45,13 +62,13 @@ function handleListKey(event: KeyboardEvent) {
   }
 
   if (!current || event.repeat) return;
-  if (key === "escape") {
+  if (action === "clear") {
     event.preventDefault();
     const scope = current.closest('main, [role="main"]') ?? document;
     const clear = scope.querySelectorAll<HTMLElement>("[data-oc-clear-selection]");
     if (clear.length === 1) clear[0]?.click();
     target.blur();
-  } else if (key === "x") {
+  } else if (action === "select") {
     const checkbox = current.querySelector<HTMLInputElement>(
       ':scope > :is(.oc-selection-cell, .oc-list-row-select) input[type="checkbox"]:enabled',
     );
@@ -68,14 +85,28 @@ function handleListKey(event: KeyboardEvent) {
 
 // Multiple groups share a single listener, including during mount and unmount.
 let lists = 0;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useHasKeyboardList() {
+  return useSyncExternalStore(subscribe, () => lists > 0, () => false);
+}
+
 export function useListKeyboard() {
-  const { t } = useTranslation("controls-frameworks");
   useEffect(() => {
-    if (++lists === 1) window.addEventListener("keydown", handleListKey);
+    if (++lists === 1) {
+      window.addEventListener("keydown", handleListKey);
+      listeners.forEach((notify) => notify());
+    }
     return () => {
-      if (--lists === 0) window.removeEventListener("keydown", handleListKey);
+      if (--lists === 0) {
+        window.removeEventListener("keydown", handleListKey);
+        listeners.forEach((notify) => notify());
+      }
     };
   }, []);
-  const hint = t("listKeyboardHint");
-  return { title: hint, "aria-description": hint };
 }

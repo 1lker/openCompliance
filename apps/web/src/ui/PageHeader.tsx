@@ -1,3 +1,6 @@
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { useTranslation } from "react-i18next";
+import { listShortcuts, useHasKeyboardList } from "./layout/useListKeyboard";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
@@ -112,6 +115,8 @@ export function PageHeader({
   areaRefs?: HeaderAreaRefs;
 }) {
   const narrow = useIsNarrow();
+  const { t } = useTranslation("controls-frameworks");
+  const hasList = useHasKeyboardList();
   const heading = titleSize === "section" ? (
     <Text
       as="h1"
@@ -137,7 +142,21 @@ export function PageHeader({
     </Heading>
   );
   const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
-  const markedTitle = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
+  const titleWithHint = (
+    <Tooltip placement="below" isEnabled={hasList && titleSize === "page"} content={
+      <VStack gap={1}>
+        {listShortcuts.map(({ action, keys, label }) => (
+          <span key={action} className="oc-shortcut-label">
+            {t(label)}
+            {keys.map((key) => <kbd key={key}>{key === "ArrowDown" ? "↓" : key === "ArrowUp" ? "↑" : key.length === 1 ? key.toUpperCase() : key}</kbd>)}
+          </span>
+        ))}
+      </VStack>
+    }>
+      {heading}
+    </Tooltip>
+  );
+  const markedTitle = mark ? <Mark {...mark} size="lg">{titleWithHint}</Mark> : titleWithHint;
 
   const nodes: ActionNode[] = [];
   collectActionNodes(primaryAction, "primary", "p", nodes);
