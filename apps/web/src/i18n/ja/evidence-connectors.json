@@ -514,7 +514,6 @@
     "requestFallback": "依頼",
     "skippedPrompt": "{{prompt}}：{{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}、{{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "・バージョン",
     "revisionNumber": "第{{revision}}版",

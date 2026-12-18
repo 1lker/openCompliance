@@ -140,7 +140,7 @@ function frameworkFact(control: Control, activeFrameworks: number): string | und
 }
 
 /** The next review as words; a late or near review is ranked by ink, not by an icon. */
-function ReviewFact({ control, inOverdueGroup = false }: { control: Control; inOverdueGroup?: boolean }) {
+function ReviewFact({ control, inOverdueGroup = false, inColumn = false }: { control: Control; inOverdueGroup?: boolean; inColumn?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
   const date = nextReviewDate(control);
   if (!date) return null;
@@ -152,7 +152,7 @@ function ReviewFact({ control, inOverdueGroup = false }: { control: Control; inO
   if (control.reviewState === "due_soon") {
     return <Text type="supporting" color="primary">{t("reviewDue")} <DateText value={date} /></Text>;
   }
-  return <>{t("review")} <DateText value={date} /></>;
+  return inColumn ? <DateText value={date} /> : <>{t("review")} <DateText value={date} /></>;
 }
 
 /** The row's one status: the server's health, or "Excluded" when the statement of applicability excludes it. */
@@ -731,7 +731,7 @@ export default function ControlRegister({
       key: "review",
       size: "date",
       content: nextReviewDate(control)
-        ? <ReviewFact control={control} inOverdueGroup={group === "review_overdue"} />
+        ? <ReviewFact control={control} inOverdueGroup={group === "review_overdue"} inColumn />
         : undefined,
     },
     // A place for open threads only while a row of the list has one, so no register carries an empty column.
@@ -1096,7 +1096,7 @@ export default function ControlRegister({
                       data={rows}
                       idKey="id"
                       columns={columnsFor(section.key)}
-                      sortHeaders={sortHeaders}
+                      sortHeaders={section.foldKey === firstOpenFoldKey ? sortHeaders : undefined}
                       isOneColumnList
                       plugins={tablePlugins}
                       hasSelectAll={false}
