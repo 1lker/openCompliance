@@ -113,9 +113,9 @@ function toneOf(props: StatusMarkProps): BadgeTone {
 }
 
 /**
- * A quiet chip (`success`, `info`, `neutral`) is uncoloured and its icon carries the hue: a green check, a blue dot, a
- * grey dashed circle. A loud chip (`warning`, `error`) is tinted and its icon takes the text's ink, so it reads as one
- * shape (`badgeComponents` in `appearance.tsx`).
+ * A quiet chip (`info`, `neutral`) is uncoloured and its icon carries the hue: a blue dot, a grey dashed circle. A good
+ * chip (`success`, a green check) and a loud chip (`warning`, `error`) are tinted and the icon takes the text's ink, so
+ * each reads as one shape (`badgeComponents` in `appearance.tsx`).
  */
 function badgeIconOf(props: StatusMarkProps): ReactNode {
   if (props.form === "badge") {
