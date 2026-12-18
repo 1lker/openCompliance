@@ -36,6 +36,7 @@ const listings = new Map<string, Listing>([
   ["fr-hds", { get description() { return translate("frenchHealthDataHosting"); }, categories: ["Security", "Sector", "Regional"] }],
   ["ftc-safeguards", { get description() { return translate("financialCustomerDataSecurity"); }, categories: ["Privacy", "Sector", "Regional"] }],
   ["hipaa-security-rule", { get description() { return translate("electronicHealthDataSecurity"); }, categories: ["Security", "Privacy", "Sector", "Regional"] }],
+  ["iso-22301", { get description() { return translate("businessContinuityManagement"); }, categories: ["Security"] }],
   ["iso-iec-27001", { get description() { return translate("informationSecurityManagement"); }, categories: ["Security"] }],
   ["iso-iec-27701", { get description() { return translate("privacyInformationManagement"); }, categories: ["Privacy", "Security"] }],
   ["iso-iec-42001", { get description() { return translate("aiManagementSystem"); }, categories: ["AI"] }],

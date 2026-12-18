@@ -1,0 +1,308 @@
+{
+  "formatVersion": 2,
+  "framework": "iso-22301",
+  "name": "ISO 22301",
+  "edition": "2019",
+  "sourceEdition": "ISO 22301:2019 with Amendment 1:2024",
+  "sourceNote": "Identifiers follow clauses 4 to 10 of ISO 22301:2019 (Security and resilience — Business continuity management systems — Requirements), with the climate action change of Amendment 1:2024 noted at 4.1. Clauses and the groups 8.2, 8.3 and 8.4 are headings; their sub-clauses are the requirements. Several sub-clause titles are shortened or reworded by this project. Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. See https://www.iso.org/standard/75106.html",
+  "licenceNote": "The standard is copyrighted by ISO. This pack reproduces none of its text: the descriptions are summaries in this project's own words. Consult the licensed edition for authoritative wording.",
+  "requiredPolicies": [
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "required",
+      "requirements": [
+        "5.2"
+      ],
+      "starterControl": "business-continuity-policy"
+    },
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "8.3.5"
+      ],
+      "starterControl": "backup-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "8.4.2"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "8.1"
+      ],
+      "starterControl": "supplier-security-policy"
+    }
+  ],
+  "requirements": [
+    {
+      "identifier": "4",
+      "title": "Context of the organization"
+    },
+    {
+      "identifier": "4.1",
+      "title": "Understanding the organization and its context",
+      "parent": "4",
+      "description": "Work out which internal and external issues affect your ability to keep delivering during a disruption, including whether climate change is one of them (added by Amendment 1:2024)."
+    },
+    {
+      "identifier": "4.2",
+      "title": "Needs and expectations of interested parties",
+      "parent": "4",
+      "description": "List the customers, regulators, suppliers, staff and others who depend on your continuity, and what each expects. Keep an up-to-date record of the legal and regulatory requirements that apply and take them into account."
+    },
+    {
+      "identifier": "4.3",
+      "title": "Scope of the business continuity management system",
+      "parent": "4",
+      "description": "Decide and write down which parts of the organization, products, services and locations the programme covers. Explain any exclusions; an exclusion must not weaken your ability to keep delivering."
+    },
+    {
+      "identifier": "4.4",
+      "title": "Business continuity management system",
+      "parent": "4",
+      "description": "Set up the processes the programme needs, run them, keep them maintained and improve them over time."
+    },
+    {
+      "identifier": "5",
+      "title": "Leadership"
+    },
+    {
+      "identifier": "5.1",
+      "title": "Leadership and commitment",
+      "parent": "5",
+      "description": "Top management shows that it backs the programme: it aligns continuity goals with business strategy, provides resources, builds continuity into everyday processes and supports the people who run it."
+    },
+    {
+      "identifier": "5.2",
+      "title": "Business continuity policy",
+      "parent": "5",
+      "description": "Top management approves a continuity policy that fits the organization's purpose, commits to meeting requirements and to improvement, and gives a frame for objectives. Publish it to staff and make it available to interested parties where appropriate."
+    },
+    {
+      "identifier": "5.3",
+      "title": "Roles, responsibilities and authorities",
+      "parent": "5",
+      "description": "Assign who is responsible for the programme and who reports on its performance to top management, and make sure those people have the authority to act."
+    },
+    {
+      "identifier": "6",
+      "title": "Planning"
+    },
+    {
+      "identifier": "6.1",
+      "title": "Actions to address risks and opportunities",
+      "parent": "6",
+      "description": "Identify what could stop the programme itself from achieving its results and what could improve it. Plan actions for these, build them into the programme and check whether they worked."
+    },
+    {
+      "identifier": "6.2",
+      "title": "Business continuity objectives and plans to achieve them",
+      "parent": "6",
+      "description": "Set measurable continuity objectives for the relevant functions and levels. For each, record what will be done, with which resources, by whom, by when and how the result will be judged."
+    },
+    {
+      "identifier": "6.3",
+      "title": "Planning changes to the management system",
+      "parent": "6",
+      "description": "Make changes to the programme in a planned way: consider why the change is needed, what could go wrong, whether resources are available and who is responsible."
+    },
+    {
+      "identifier": "7",
+      "title": "Support"
+    },
+    {
+      "identifier": "7.1",
+      "title": "Resources",
+      "parent": "7",
+      "description": "Provide the people, budget, tools and facilities needed to set up, run and improve the programme."
+    },
+    {
+      "identifier": "7.2",
+      "title": "Competence",
+      "parent": "7",
+      "description": "Decide what skills the people who affect continuity performance need, make sure they have them through training or experience, and keep records as proof."
+    },
+    {
+      "identifier": "7.3",
+      "title": "Awareness",
+      "parent": "7",
+      "description": "Make sure people know the continuity policy, how their work contributes, what happens if they do not follow the arrangements, and what they personally do before, during and after a disruption."
+    },
+    {
+      "identifier": "7.4",
+      "title": "Communication",
+      "parent": "7",
+      "description": "Decide what the programme communicates internally and externally, when, to whom, how and who does it."
+    },
+    {
+      "identifier": "7.5",
+      "title": "Documented information",
+      "parent": "7",
+      "description": "Keep the documents and records the standard and your own programme require. Identify, review and approve them, and control access, distribution, storage, changes, retention and disposal so they are available and protected when needed."
+    },
+    {
+      "identifier": "8",
+      "title": "Operation"
+    },
+    {
+      "identifier": "8.1",
+      "title": "Operational planning and control",
+      "parent": "8",
+      "description": "Plan and control the processes that deliver the programme, keep evidence that they ran as planned, control planned changes, review unplanned ones and keep outsourced processes and the supply chain under control."
+    },
+    {
+      "identifier": "8.2",
+      "title": "Business impact analysis and risk assessment",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.2.1",
+      "title": "Approach to impact analysis and risk assessment",
+      "parent": "8.2",
+      "description": "Run a defined, repeatable process for analysing business impact and assessing the risk of disruption, and review both at planned intervals and after significant change."
+    },
+    {
+      "identifier": "8.2.2",
+      "title": "Business impact analysis",
+      "parent": "8.2",
+      "description": "Assess how a disruption to each activity would hurt the organization over time. Set the longest tolerable outage, the target time to resume at an agreed minimum level, the resulting priorities, and the resources and dependencies (including suppliers) each prioritized activity needs."
+    },
+    {
+      "identifier": "8.2.3",
+      "title": "Risk assessment",
+      "parent": "8.2",
+      "description": "Identify and analyse the risks of disruption to prioritized activities and the resources they need, and decide which risks require treatment."
+    },
+    {
+      "identifier": "8.3",
+      "title": "Business continuity strategies and solutions",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.3.1",
+      "title": "Basing strategies on the analysis",
+      "parent": "8.3",
+      "description": "Derive continuity strategies from the outputs of the impact analysis and risk assessment, covering what to do before, during and after a disruption."
+    },
+    {
+      "identifier": "8.3.2",
+      "title": "Identifying strategies and solutions",
+      "parent": "8.3",
+      "description": "Identify options that meet the resumption time frames and capacities, protect prioritized activities, reduce the likelihood, duration and impact of a disruption, and provide the resources needed."
+    },
+    {
+      "identifier": "8.3.3",
+      "title": "Selecting strategies and solutions",
+      "parent": "8.3",
+      "description": "Choose among the options based on how well they meet requirements, the residual risk the organization accepts, and their cost and benefit."
+    },
+    {
+      "identifier": "8.3.4",
+      "title": "Resource requirements",
+      "parent": "8.3",
+      "description": "Work out what each selected solution depends on to function, from staff, data and technology to premises, supplies, money and outside parties, and record the amounts and timing needed."
+    },
+    {
+      "identifier": "8.3.5",
+      "title": "Implementing the solutions",
+      "parent": "8.3",
+      "description": "Put the selected solutions in place and keep them maintained so they can be activated when needed."
+    },
+    {
+      "identifier": "8.4",
+      "title": "Business continuity plans and procedures",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.4.1",
+      "title": "Response structure and procedures in general",
+      "parent": "8.4",
+      "description": "Put in place a response structure that gives timely warning and communication, and plans and procedures to manage a disruption. Procedures tell people exactly what to do first, leave room to adapt as the situation develops and aim at keeping the damage small."
+    },
+    {
+      "identifier": "8.4.2",
+      "title": "Response structure",
+      "parent": "8.4",
+      "description": "Name the team or teams that respond to a disruption, with clear roles, authority and competence. They assess the situation, decide whether thresholds for a formal response are met, activate the right plans and communicate with interested parties."
+    },
+    {
+      "identifier": "8.4.3",
+      "title": "Warning and communication",
+      "parent": "8.4",
+      "description": "Maintain procedures for communicating with staff, emergency contacts, authorities, the media and other interested parties during a disruption, for receiving and acting on warnings, and for keeping communication means available. Record the disruption, actions and decisions."
+    },
+    {
+      "identifier": "8.4.4",
+      "title": "Business continuity plans",
+      "parent": "8.4",
+      "description": "Keep documented plans that teams can use during a disruption: purpose and scope, roles, activation criteria, actions and their time frames, resources needed, contact details, dependencies and reporting. Make them available where and when they are needed."
+    },
+    {
+      "identifier": "8.4.5",
+      "title": "Recovery",
+      "parent": "8.4",
+      "description": "Maintain documented processes for restoring and returning business activities from the temporary measures used during and after a disruption."
+    },
+    {
+      "identifier": "8.5",
+      "title": "Exercise programme",
+      "parent": "8",
+      "description": "Run exercises and tests on a schedule and after significant change, based on realistic scenarios with clear aims. Together they validate the whole of the continuity arrangements. Write a report after each one with outcomes and recommendations, and act on them."
+    },
+    {
+      "identifier": "8.6",
+      "title": "Evaluation of documentation and capabilities",
+      "parent": "8",
+      "description": "Regularly evaluate whether the impact analysis, risk assessment, strategies, plans and procedures are still suitable and effective, including those of partners and suppliers. Check compliance with legal requirements and update documents after reviews, exercises, incidents and changes."
+    },
+    {
+      "identifier": "9",
+      "title": "Performance evaluation"
+    },
+    {
+      "identifier": "9.1",
+      "title": "Monitoring, measurement, analysis and evaluation",
+      "parent": "9",
+      "description": "Decide what to measure, how and when, and who analyses the results. Use the results to judge how well the continuity arrangements and the programme perform, and keep the evidence."
+    },
+    {
+      "identifier": "9.2",
+      "title": "Internal audit",
+      "parent": "9",
+      "description": "Audit the programme at planned intervals against your own requirements and the standard. Plan the audit programme, choose objective auditors, report results to management and fix what the audits find without undue delay."
+    },
+    {
+      "identifier": "9.3",
+      "title": "Management review",
+      "parent": "9",
+      "description": "Top management reviews the programme at planned intervals, looking at earlier actions, changes in context, performance, audit and exercise results, incidents and feedback. Record decisions on improvements, changes and resources."
+    },
+    {
+      "identifier": "10",
+      "title": "Improvement"
+    },
+    {
+      "identifier": "10.1",
+      "title": "Nonconformity and corrective action",
+      "parent": "10",
+      "description": "When something does not meet requirements, control and correct it, deal with the consequences, find the cause, check whether it could occur elsewhere, take action to stop it recurring and verify that the action worked. Keep records."
+    },
+    {
+      "identifier": "10.2",
+      "title": "Continual improvement",
+      "parent": "10",
+      "description": "Keep improving the suitability, adequacy and effectiveness of the programme, using the results of analysis, evaluation and management review."
+    }
+  ]
+}

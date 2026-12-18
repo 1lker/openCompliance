@@ -8,7 +8,7 @@
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
-  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 26 more frameworks.<br>
+  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 27 more frameworks.<br>
   <a href="https://compliance.secoa.ai"><strong>Live demo</strong></a> ·
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
@@ -96,7 +96,7 @@ Grouped the way the app's sidebar is.
 
 **Program**
 
-- **29 frameworks.** SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more, or your own pack. Starter controls come mapped to each framework.
+- **30 frameworks.** SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, ISO 22301, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more, or your own pack. Starter controls come mapped to each framework.
 - **Controls and policies.** Controls with owners, review dates and evidence health. Policies with an editor, named approvers, signatures and acknowledgements.
 - **Risks, vendors and governance.** A risk register with a matrix and treatments, vendor reviews with subprocessors and agreements, contractual obligations and an AI systems register.
 - **Incidents, changes and access reviews.** Incident timelines, response and recovery exercises, follow-ups, change records, corrective actions, and access reviews started from connected accounts or an imported list.
@@ -127,7 +127,7 @@ Grouped the way the app's sidebar is.
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trust-center-dark.png"><img src="docs/images/trust-center.png" alt="Trust Center settings: the public page address, what is ready to share and what visitors can see"></picture></td>
   </tr>
   <tr>
-    <td align="center">29 frameworks, ready to add</td>
+    <td align="center">30 frameworks, ready to add</td>
     <td align="center">A Trust Center for your customers</td>
   </tr>
   <tr>
