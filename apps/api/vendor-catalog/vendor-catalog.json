@@ -716,6 +716,60 @@
       "lastChecked": "2026-12-07"
     },
     {
+      "id": "ai21-labs",
+      "name": "AI21 Labs",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Language models and natural language processing APIs through AI21 Studio.",
+      "website": "https://www.ai21.com",
+      "legalEntities": [
+        {
+          "name": "AI21 Labs Ltd.",
+          "country": "IL",
+          "role": null,
+          "sourceUrl": "https://www.ai21.com/privacy-policy/",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "US cloud infrastructure on Google Cloud and AWS.",
+        "euDataResidencyOffered": null,
+        "sourceUrl": "https://trust.ai21.com/subprocessors",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": "https://trust.ai21.com",
+      "securityPageUrl": "https://trust.ai21.com",
+      "privacyPolicyUrl": "https://www.ai21.com/terms-policies/privacy-policy/",
+      "dpaUrl": null,
+      "subprocessorsUrl": "https://trust.ai21.com/subprocessors",
+      "statusPageUrl": "https://status.ai21.com/",
+      "securityContact": "https://www.ai21.com/security/vdp/",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.ai21.com",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "type": "ISO 27001:2022",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.ai21.com",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "airtable",
       "name": "Airtable",
       "parent": null,
@@ -1082,6 +1136,79 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "alibaba-cloud-model-studio",
+      "name": "Alibaba Cloud Model Studio (Qwen)",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Managed inference and deployment of Qwen and other models on Alibaba Cloud.",
+      "website": "https://www.alibabacloud.com/en/product/modelstudio",
+      "legalEntities": [
+        {
+          "name": "Alibaba Cloud (Europe) Limited",
+          "country": "GB",
+          "role": "Europe outside the EEA, including the UK and Switzerland",
+          "sourceUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-membership-agreement",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Alibaba (Netherlands) B.V.",
+          "country": "NL",
+          "role": "EEA",
+          "sourceUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-membership-agreement",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Alibaba Cloud US LLC",
+          "country": "US",
+          "role": "United States",
+          "sourceUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-membership-agreement",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Alibaba Cloud (Malaysia) Sdn. Bhd.",
+          "country": "MY",
+          "role": "Malaysia",
+          "sourceUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-membership-agreement",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Alibaba Cloud (Singapore) Private Limited",
+          "country": "SG",
+          "role": "Other supported jurisdictions",
+          "sourceUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-membership-agreement",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "Deployment scope depends on the region and model. Frankfurt offers an EU scope.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://www.alibabacloud.com/help/en/model-studio/regions",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": "https://www.alibabacloud.com/trust-center",
+      "securityPageUrl": "https://www.alibabacloud.com/trust-center/security-compliance-practice",
+      "privacyPolicyUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy",
+      "dpaUrl": "https://www.alibabacloud.com/help/en/legal/latest/fe2cxg",
+      "subprocessorsUrl": "https://www.alibabacloud.com/help/legal/latest/alibaba-cloud-sub-processors",
+      "statusPageUrl": "https://status.alibabacloud.com/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": null,
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.alibabacloud.com/en/product/modelstudio",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "amazon-bedrock",
@@ -1959,6 +2086,51 @@
       "lastChecked": "2026-12-04"
     },
     {
+      "id": "assemblyai",
+      "name": "AssemblyAI",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Real-time and recorded audio transcription and speech understanding APIs.",
+      "website": "https://www.assemblyai.com",
+      "legalEntities": [
+        {
+          "name": "AssemblyAI Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.assemblyai.com/legal/terms-of-service",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "AssemblyAI offers EU servers for audio processing.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://www.assemblyai.com/security",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": "https://www.assemblyai.com/security",
+      "securityPageUrl": "https://www.assemblyai.com/security",
+      "privacyPolicyUrl": "https://www.assemblyai.com/legal/privacy-policy",
+      "dpaUrl": "https://www.assemblyai.com/legal/data-processing-addendum",
+      "subprocessorsUrl": "https://www.assemblyai.com/legal/subprocessors",
+      "statusPageUrl": "https://status.assemblyai.com/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": "Security and availability",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.assemblyai.com/security",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "atlassian",
       "name": "Atlassian (Jira and Confluence)",
       "parent": null,
@@ -2508,6 +2680,36 @@
       "securityContact": "https://msrc.microsoft.com/report/vulnerability/new",
       "certifications": [],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "baidu-qianfan",
+      "name": "Baidu Qianfan",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Baidu AI Cloud platform for building applications with ERNIE and other foundation models.",
+      "website": "https://cloud.baidu.com/product/qianfan.html",
+      "legalEntities": [
+        {
+          "name": "北京百度网讯科技有限公司",
+          "country": "CN",
+          "role": null,
+          "sourceUrl": "https://cloud.baidu.com/doc/Agreements/s/yjwvy1x03",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": null,
+      "securityPageUrl": "https://cloud.baidu.com/doc/Agreements/s/Kjwvy1xzo",
+      "privacyPolicyUrl": "https://cloud.baidu.com/doc/Agreements/s/Plr0fi68q",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": null,
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "bamboohr",
@@ -3699,6 +3901,36 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "cerebras",
+      "name": "Cerebras",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Cerebras Inference for running language models through a hosted API.",
+      "website": "https://www.cerebras.ai",
+      "legalEntities": [
+        {
+          "name": "Cerebras Systems Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.cerebras.ai/privacy-policy",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.cerebras.ai",
+      "securityPageUrl": "https://trust.cerebras.ai",
+      "privacyPolicyUrl": "https://www.cerebras.ai/privacy-policy",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": "https://status.cerebras.ai/",
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "certn",
@@ -6315,6 +6547,86 @@
       "lastChecked": "2026-12-09"
     },
     {
+      "id": "deepgram",
+      "name": "Deepgram",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Speech recognition, text-to-speech and voice agent APIs.",
+      "website": "https://deepgram.com",
+      "legalEntities": [
+        {
+          "name": "Deepgram, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://deepgram.com/privacy",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "Regional endpoints include the US and EU. The global endpoint has no residency guarantee.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://developers.deepgram.com/trust-security/your-data",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": null,
+      "securityPageUrl": "https://developers.deepgram.com/trust-security/data-privacy-compliance",
+      "privacyPolicyUrl": "https://deepgram.com/privacy",
+      "dpaUrl": null,
+      "subprocessorsUrl": "https://deepgram.com/privacy/subprocessors",
+      "statusPageUrl": "https://status.deepgram.com/",
+      "securityContact": "security@deepgram.com",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": null,
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://developers.deepgram.com/trust-security/your-data",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "DeepSeek chat and reasoning models through an API.",
+      "website": "https://www.deepseek.com",
+      "legalEntities": [
+        {
+          "name": "Hangzhou DeepSeek Artificial Intelligence Co., Ltd.",
+          "country": "CN",
+          "role": null,
+          "sourceUrl": "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "DeepSeek stores personal data in China.",
+        "euDataResidencyOffered": null,
+        "sourceUrl": "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": null,
+      "securityPageUrl": null,
+      "privacyPolicyUrl": "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": "https://status.deepseek.com/",
+      "securityContact": "security@deepseek.com",
+      "certifications": [],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "digitalocean",
       "name": "DigitalOcean",
       "parent": null,
@@ -7703,6 +8015,51 @@
       "lastChecked": "2026-12-07"
     },
     {
+      "id": "elevenlabs",
+      "name": "ElevenLabs",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Speech synthesis, transcription, voice cloning and conversational agents.",
+      "website": "https://elevenlabs.io",
+      "legalEntities": [
+        {
+          "name": "Eleven Labs Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://elevenlabs.io/terms-of-use",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "US storage by default. Isolated storage environments are available in the EU, India and Singapore.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://elevenlabs.io/docs/overview/administration/data-residency",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": "https://compliance.elevenlabs.io/",
+      "securityPageUrl": "https://compliance.elevenlabs.io/",
+      "privacyPolicyUrl": "https://elevenlabs.io/privacy-policy",
+      "dpaUrl": "https://elevenlabs.io/dpa",
+      "subprocessorsUrl": "https://compliance.elevenlabs.io/subprocessors",
+      "statusPageUrl": "https://status.elevenlabs.io/",
+      "securityContact": "security-assurance@elevenlabs.io",
+      "certifications": [
+        {
+          "type": "SOC 2",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://elevenlabs.io/enterprise",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "employment-hero",
       "name": "Employment Hero",
       "parent": null,
@@ -7947,6 +8304,46 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "fal-ai",
+      "name": "fal.ai",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Hosted inference for generative image, video and audio models.",
+      "website": "https://fal.ai",
+      "legalEntities": [
+        {
+          "name": "Features & Labels, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://fal.ai/legal/terms-of-service",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.fal.ai",
+      "securityPageUrl": "https://trust.fal.ai",
+      "privacyPolicyUrl": "https://fal.ai/legal/privacy-policy",
+      "dpaUrl": null,
+      "subprocessorsUrl": "https://trust.fal.ai/subprocessors",
+      "statusPageUrl": "https://status.fal.ai/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.fal.ai",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "fastly",
@@ -9726,6 +10123,67 @@
         }
       ],
       "lastChecked": "2026-12-04"
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "GroqCloud inference for language and speech models.",
+      "website": "https://groq.com",
+      "legalEntities": [
+        {
+          "name": "Groq LLC",
+          "country": "US",
+          "role": "Customers outside the EEA, Switzerland and Saudi Arabia",
+          "sourceUrl": "https://groq.com/privacy-policy",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Groq UK Limited",
+          "country": null,
+          "role": "Customers in the EEA or Switzerland",
+          "sourceUrl": "https://console.groq.com/docs/legal/services-agreement",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Groq Limited",
+          "country": null,
+          "role": "Customers in Saudi Arabia",
+          "sourceUrl": "https://console.groq.com/docs/legal/services-agreement",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Groq Public Sector, LLC",
+          "country": null,
+          "role": "When designated on the order form",
+          "sourceUrl": "https://console.groq.com/docs/legal/services-agreement",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.groq.com",
+      "securityPageUrl": "https://trust.groq.com",
+      "privacyPolicyUrl": "https://groq.com/privacy-policy",
+      "dpaUrl": "https://console.groq.com/docs/legal/customer-data-processing-addendum",
+      "subprocessorsUrl": "https://trust.groq.com/subprocessors",
+      "statusPageUrl": "https://status.groq.com/",
+      "securityContact": "security@groq.com",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.groq.com",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "gusto",
@@ -14480,6 +14938,36 @@
       "lastChecked": "2026-12-07"
     },
     {
+      "id": "minimax",
+      "name": "MiniMax",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "APIs for text, speech, music, image and video generation.",
+      "website": "https://www.minimax.io",
+      "legalEntities": [
+        {
+          "name": "Nanonoble Pte. Ltd.",
+          "country": "SG",
+          "role": "Paid services on the MiniMax Open Platform",
+          "sourceUrl": "https://platform.minimax.io/protocol/paid-agreement",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": null,
+      "securityPageUrl": null,
+      "privacyPolicyUrl": "https://platform.minimax.io/protocol/privacy-policy",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": "https://status.minimax.io/",
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "miro",
       "name": "Miro",
       "parent": null,
@@ -15192,6 +15680,36 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "moonshot-ai",
+      "name": "Moonshot AI (Kimi)",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Kimi OpenPlatform API for language and multimodal models.",
+      "website": "https://platform.kimi.ai",
+      "legalEntities": [
+        {
+          "name": "Moonshot AI PTE. LTD.",
+          "country": null,
+          "role": "Kimi OpenPlatform API",
+          "sourceUrl": "https://platform.kimi.ai/docs/agreement/modeluse",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": null,
+      "securityPageUrl": "https://www.kimi.com/en/help/kimi-api/api-data-security",
+      "privacyPolicyUrl": "https://platform.kimi.ai/docs/agreement/userprivacy",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": null,
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "neon",
@@ -16018,6 +16536,46 @@
         }
       ],
       "lastChecked": "2026-12-09"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Unified API for routing requests across models and inference providers.",
+      "website": "https://openrouter.ai",
+      "legalEntities": [
+        {
+          "name": "OpenRouter, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://openrouter.ai/terms/",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.openrouter.ai",
+      "securityPageUrl": "https://openrouter.ai/docs/guides/privacy/data-collection",
+      "privacyPolicyUrl": "https://openrouter.ai/privacy",
+      "dpaUrl": "https://openrouter.ai/assets/data-processing-agreement.pdf",
+      "subprocessorsUrl": null,
+      "statusPageUrl": "https://status.openrouter.ai/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.openrouter.ai",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "opsgenie",
@@ -17045,6 +17603,55 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Web search and grounded answers through the Search and Sonar APIs.",
+      "website": "https://www.perplexity.ai",
+      "legalEntities": [
+        {
+          "name": "Perplexity AI, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.perplexity.ai/en-GB/hub/legal/korea-billing-consumer-information",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.perplexity.ai",
+      "securityPageUrl": "https://www.perplexity.ai/en-GB/hub/security",
+      "privacyPolicyUrl": "https://www.perplexity.ai/en-GB/hub/legal/privacy-notice",
+      "dpaUrl": "https://www.perplexity.ai/en-GB/hub/legal/dpa",
+      "subprocessorsUrl": "https://trust.perplexity.ai/subprocessors",
+      "statusPageUrl": "https://status.perplexity.ai/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.perplexity.ai/en-GB/hub/security",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "type": "ISO 27001:2022",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.perplexity.ai",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "personio",
@@ -18591,6 +19198,36 @@
       "lastChecked": "2026-12-07"
     },
     {
+      "id": "replicate",
+      "name": "Replicate",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Run and deploy machine learning models through a hosted API.",
+      "website": "https://replicate.com",
+      "legalEntities": [
+        {
+          "name": "Replicate, LLC",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://replicate.com/privacy",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": null,
+      "securityPageUrl": "https://replicate.com/docs/topics/predictions/data-retention",
+      "privacyPolicyUrl": "https://replicate.com/privacy",
+      "dpaUrl": null,
+      "subprocessorsUrl": "https://replicate.com/docs/topics/site-policy/subprocessors",
+      "statusPageUrl": "https://status.replicate.com/",
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "resend",
       "name": "Resend",
       "parent": null,
@@ -18745,6 +19382,46 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "runway",
+      "name": "Runway",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Video and image generation and editing through the Runway API.",
+      "website": "https://runway.com",
+      "legalEntities": [
+        {
+          "name": "Runway AI, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://runway.com/api-hackathon-terms",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.runwayml.com/",
+      "securityPageUrl": "https://runway.com/data-security",
+      "privacyPolicyUrl": "https://runway.com/privacy-policy",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": "https://status.runwayml.com/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": null,
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://runway.com/data-security",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "salesforce",
@@ -20442,6 +21119,53 @@
       "lastChecked": "2026-12-07"
     },
     {
+      "id": "stability-ai",
+      "name": "Stability AI",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Image and audio generation through the Stability AI API.",
+      "website": "https://stability.ai",
+      "legalEntities": [
+        {
+          "name": "Stability AI Ltd",
+          "country": "GB",
+          "role": "UK, EU and Switzerland",
+          "sourceUrl": "https://stability.ai/terms-of-service",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "name": "Stability AI US Services Corporation",
+          "country": "US",
+          "role": "Other jurisdictions",
+          "sourceUrl": "https://stability.ai/terms-of-service",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.stability.ai",
+      "securityPageUrl": "https://trust.stability.ai",
+      "privacyPolicyUrl": "https://stability.ai/privacypolicy",
+      "dpaUrl": null,
+      "subprocessorsUrl": "https://trust.stability.ai/subprocessors",
+      "statusPageUrl": "https://status.stability.ai/",
+      "securityContact": "security@stability.ai",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.stability.ai",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "statsig",
       "name": "Statsig",
       "parent": "amplitude",
@@ -21053,6 +21777,55 @@
       "lastChecked": "2026-12-10"
     },
     {
+      "id": "together-ai",
+      "name": "Together AI",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Hosted inference and fine-tuning for open models.",
+      "website": "https://www.together.ai",
+      "legalEntities": [
+        {
+          "name": "Together Computer, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.together.ai/terms-of-service",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.together.ai",
+      "securityPageUrl": "https://trust.together.ai",
+      "privacyPolicyUrl": "https://www.together.ai/privacy",
+      "dpaUrl": null,
+      "subprocessorsUrl": "https://trust.together.ai/subprocessors",
+      "statusPageUrl": "https://status.together.ai/",
+      "securityContact": "security@together.ai",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.together.ai",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "type": "ISO 27001:2022",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.together.ai",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "trello",
       "name": "Trello",
       "parent": "atlassian",
@@ -21641,6 +22414,46 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "voyage-ai",
+      "name": "Voyage AI",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Embedding and reranking APIs for search and retrieval.",
+      "website": "https://www.voyageai.com",
+      "legalEntities": [
+        {
+          "name": "Voyage AI Innovations, Inc.",
+          "country": null,
+          "role": null,
+          "sourceUrl": "https://www.voyageai.com/tos",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": null,
+      "securityPageUrl": null,
+      "privacyPolicyUrl": "https://www.voyageai.com/privacy",
+      "dpaUrl": "https://www.voyageai.com/dpa",
+      "subprocessorsUrl": "https://www.voyageai.com/dpa",
+      "statusPageUrl": "https://status.voyageai.com/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": null,
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.voyageai.com",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "webflow",
@@ -22342,6 +23155,55 @@
       "lastChecked": "2026-12-04"
     },
     {
+      "id": "xai",
+      "name": "xAI (Grok)",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "Grok models and tools through the xAI API.",
+      "website": "https://x.ai",
+      "legalEntities": [
+        {
+          "name": "SpaceX Super Intelligence LLC",
+          "country": null,
+          "role": null,
+          "sourceUrl": "https://x.ai/legal/privacy-policy",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.x.ai/",
+      "securityPageUrl": "https://x.ai/security",
+      "privacyPolicyUrl": "https://x.ai/legal/privacy-policy",
+      "dpaUrl": "https://x.ai/legal/data-processing-addendum",
+      "subprocessorsUrl": "https://x.ai/legal/subprocessor-list",
+      "statusPageUrl": "https://status.x.ai/",
+      "securityContact": null,
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://x.ai/security",
+          "dateRead": "2026-12-18"
+        },
+        {
+          "type": "ISO 27001",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://x.ai/security",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "lastChecked": "2026-12-18"
+    },
+    {
       "id": "xero",
       "name": "Xero",
       "parent": null,
@@ -22461,6 +23323,41 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "z-ai",
+      "name": "Z.ai (Zhipu)",
+      "parent": null,
+      "category": "ai-providers",
+      "service": "GLM language and vision models through the Z.ai API.",
+      "website": "https://z.ai",
+      "legalEntities": [
+        {
+          "name": "JINGSHENG HENGXING TECHNOLOGY PTE.LTD",
+          "country": "SG",
+          "role": null,
+          "sourceUrl": "https://docs.z.ai/legal-agreement/privacy-policy",
+          "dateRead": "2026-12-18"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content"
+      ],
+      "hosting": {
+        "regions": "Z.ai generally processes personal data in Singapore.",
+        "euDataResidencyOffered": null,
+        "sourceUrl": "https://docs.z.ai/legal-agreement/privacy-policy",
+        "dateRead": "2026-12-18"
+      },
+      "trustPageUrl": null,
+      "securityPageUrl": null,
+      "privacyPolicyUrl": "https://docs.z.ai/legal-agreement/privacy-policy",
+      "dpaUrl": null,
+      "subprocessorsUrl": null,
+      "statusPageUrl": null,
+      "securityContact": null,
+      "certifications": [],
+      "lastChecked": "2026-12-18"
     },
     {
       "id": "zapier",
