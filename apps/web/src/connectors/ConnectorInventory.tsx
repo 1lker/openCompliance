@@ -147,8 +147,7 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
 ];
 
 /**
- * The group a row is listed in. A row still reading its state waits with the connected ones, where its pending status
- * stays in view, rather than in a folded group.
+ * The group a row is listed in. A row still reading its state waits with the connected ones until its state is known.
  */
 function sectionOf(row: ConnectorListRow): SectionId {
   if (needsAttention(row)) return "attention";
@@ -170,8 +169,10 @@ function sectionGroups(rows: readonly ConnectorListRow[], searching: boolean): S
     .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
     .filter((group) => group.rows.length > 0);
   // While some connections need attention, the working ones fold so the exceptions are what the page shows; a search
-  // or a category filter opens them again.
-  const hasProblems = groups.some((group) => group.id === "attention" || group.id === "unfinished");
+  // or a category filter opens them again. Connected also starts folded while a row is still reading its state, so it
+  // never folds on its own once open: when every row has read and none needs attention, it opens.
+  const settled = rows.every((row) => connectorRowHealth(row) !== "loading");
+  const hasProblems = !settled || groups.some((group) => group.id === "attention" || group.id === "unfinished");
   return groups.map((group) => {
     const startsOpen = groups.length === 1
       || (group.id === "connected" ? !hasProblems || searching : group.id !== "not_connected");

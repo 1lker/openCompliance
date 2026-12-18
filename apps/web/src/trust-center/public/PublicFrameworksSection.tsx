@@ -18,6 +18,7 @@ export function PublicFrameworksSection({ frameworks }: { frameworks: readonly P
       headingId={PUBLIC_SECTIONS.frameworks}
       level={2}
       description={t("visitor.standards")}
+      isDescriptionShown
     >
       <PublicTileGrid aria-label={t("framework.title")}>
         {frameworks.map((framework, index) => (

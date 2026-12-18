@@ -315,7 +315,7 @@ function DsrErasureDrawer({
 
       <Selector
         label={t("dsr.evidenceClass")}
-        description={t("dsr.eraseDescription")}
+        labelTooltip={t("dsr.eraseDescription")}
         value={activeEvidenceClass}
         options={allowedOptions}
         onChange={(next) => {
@@ -343,7 +343,7 @@ function DsrErasureDrawer({
       {requiresLegalBasis && (
         <TextArea
           label={t("dsr.retentionBasis")}
-          description={t("dsr.retentionBasisHint")}
+          labelTooltip={t("dsr.retentionBasisHint")}
           placeholder={t("dsr.retentionExample")}
           value={legalBasis}
           onChange={setLegalBasis}

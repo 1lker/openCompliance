@@ -104,7 +104,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
           : t("recordUnavailable")
         : mutation.isError && !conflict && !accepted ? t("couldNotSaveCheckTheOwnerAnd") : undefined}
     >
-      <FormSection title={t("basics")} description={existing || !suggestion ? undefined : suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile")}>
+      <FormSection isDescriptionShown title={t("basics")} description={existing || !suggestion ? undefined : suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile")}>
         <TextInput {...field("title", labels.title)} />
         <TextArea rows={3} {...field("details", labels.details)} />
         <TextArea rows={3} {...field("response", labels.response)} />

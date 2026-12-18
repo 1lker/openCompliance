@@ -66,7 +66,7 @@ export default function ProwlerEvidenceForm({
       </Text>
       <FileInput
         label={t("prowlerJSONOCSFReportFile")}
-        description={t("chooseOneUnmodifiedUTF8JSONOCSFFile")}
+        labelTooltip={t("chooseOneUnmodifiedUTF8JSONOCSFFile")}
         value={file}
         onChange={(selected) => {
           const single = Array.isArray(selected) ? (selected[0] ?? null) : selected;
@@ -87,7 +87,7 @@ export default function ProwlerEvidenceForm({
       )}
       <RadioList
         label={t("operatorReportedCollectionCoverage")}
-        description={t("stateWhetherCollectionCoveredTheFullConfiguredScope")}
+        labelTooltip={t("stateWhetherCollectionCoveredTheFullConfiguredScope")}
         value={coverage}
         onChange={(value) => {
           if (value === "complete" || value === "partial" || value === "unknown") {

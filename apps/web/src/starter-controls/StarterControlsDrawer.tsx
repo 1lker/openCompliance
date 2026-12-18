@@ -466,7 +466,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   const ownerPicker = (
     <PersonPicker access={access} role="operator" label={t("owner")} value={owner}
-      description={t("ownsEveryCreatedControl")}
+      labelTooltip={t("ownsEveryCreatedControl")}
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
   );

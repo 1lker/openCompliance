@@ -380,7 +380,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       {entityOptions.length > 0 && pick.chosen && (
         <Selector
           label={t("contractingEntity")}
-          description={t("entityHint")}
+          labelTooltip={t("entityHint")}
           value={String(entityIndex)}
           options={entityOptions}
           isDisabled={locked}
@@ -399,10 +399,10 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         />
       )}
       <FieldPair>
-      <TextInput label={t("legalEntity")} isOptional description={t("legalEntityHint")} value={fields.legalEntity}
+      <TextInput label={t("legalEntity")} isOptional labelTooltip={t("legalEntityHint")} value={fields.legalEntity}
         onChange={set("legalEntity")} isDisabled={locked}
         status={legalEntityTooLong ? { type: "error", message: t("characterLimit", { number: formatInlineCount(TITLE_MAX) }) } : undefined} />
-      <TextInput label={t("country")} description={t("countryHint")} value={fields.country}
+      <TextInput label={t("country")} labelTooltip={t("countryHint")} value={fields.country}
         onChange={set("country")} isDisabled={locked} />
       </FieldPair>
       <TextArea label={t("serviceProvided")} value={fields.service} onChange={set("service")} rows={3} maxLength={TEXT_MAX} isDisabled={locked} />
@@ -415,7 +415,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       <Selector label={t("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
       <Selector label={t("processingRole")} value={fields.processingRole} options={options(processingRoleLabels)}
-        description={t("subprocessorHint")}
+        labelTooltip={t("subprocessorHint")}
         onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
       </FieldPair>
       </FormSection>
@@ -428,7 +428,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       <TextInput label={t("dataProcessingAgreement")} isOptional value={fields.dpaReference ?? ""}
-        description={personal ? t("agreementHint") : undefined}
+        labelTooltip={personal ? t("agreementHint") : undefined}
         onChange={(value) => set("dpaReference")(value)} isDisabled={locked} />
       {fields.dpaReference?.trim() && (
         <DateField label={t("agreementSigned")} utcSuffix={false} value={dateValue(fields.dpaSignedOn)}
@@ -653,7 +653,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         const description = help && (question.id === "system_access" || question.id === "service_dependency")
           ? t(`${question.id}Help`) : help || undefined;
         return (
-          <RadioList key={question.id} label={tierQuestion(question)} description={description}
+          <RadioList key={question.id} label={tierQuestion(question)} labelTooltip={description}
             value={answers[question.id] ?? ""} isDisabled={write.busy}
             onChange={(value) => setAnswers((previous) => ({ ...previous, [question.id]: value }))}>
             {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={tierAnswer(option.id, option.label)} />)}
@@ -981,7 +981,7 @@ export function ReviewDrawer({
               status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
               onUpload={canUpload ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
               onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
-            <TextInput label={t("certificate")} isOptional={!required.includes("certificate")} description={t("certificateHint")}
+            <TextInput label={t("certificate")} isOptional={!required.includes("certificate")} labelTooltip={t("certificateHint")}
               value={certificateName} isDisabled={write.busy}
               onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
             {certificateName.trim() && (
@@ -1094,7 +1094,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
         <RadioList label={t("yourData")} value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>
-        <TextArea label={t("confirmation")} description={t("confirmationHint")}
+        <TextArea label={t("confirmation")} labelTooltip={t("confirmationHint")}
           value={confirmation} onChange={setConfirmation} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       </Shell>
       <ConfirmDialog

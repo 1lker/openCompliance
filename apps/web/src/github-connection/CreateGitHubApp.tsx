@@ -264,9 +264,9 @@ export function useCreateGitHubApp(
           isSubmitting={busy} isDirty={trimmedOwner !== "" || trimmedName !== DEFAULT_NAME} disabledReason={missing} error={error}>
           <FormSection title={t("providers.common.app")} description={t("providers.github.githubOpensWithThePermissionsFilledInReview")}>
           <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
-            description={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
+            labelTooltip={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
           <TextInput label={t("providers.github.appName")} value={name} onChange={setName} isDisabled={busy}
-            description={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
+            labelTooltip={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
           </FormSection>
           <FormSection title={t("providers.common.readOnlyPermissions")}>
             <Text as="p" color="secondary">{t("providers.github.metadataPullRequestsAdministrationContentsAndCodeScanning")}</Text>

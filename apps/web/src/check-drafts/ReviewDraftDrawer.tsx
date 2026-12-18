@@ -62,7 +62,7 @@ export function ReviewDraftDrawer({
       )}>
       <FormSection title={t("drafts.requestTitle")} description={t("drafts.reviewNote")}>
         <TextArea label={t("drafts.request")} value={text} onChange={setText} rows={6} isDisabled={working}
-          description={t("drafts.requestHint")} />
+          labelTooltip={t("drafts.requestHint")} />
         <CitationWarning draft={draft} />
         <DraftSources draft={draft} />
       </FormSection>

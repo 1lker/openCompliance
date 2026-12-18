@@ -86,7 +86,7 @@ export default function EditCustomDomainDialog({
       <ContentStack>
         <TextInput
           label={t("domain.name")}
-          description={t("domain.example")}
+          labelTooltip={t("domain.example")}
           value={value}
           isOptional
           isDisabled={busy}

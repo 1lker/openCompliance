@@ -1684,7 +1684,7 @@ export function EngagementEvidencePicker({
                   />
                   <TextInput
                     label={auditT("evidenceRevisionFingerprint")}
-                    description={auditT("pasteTheSha256FingerprintFromTheCheckReceipt")}
+                    labelTooltip={auditT("pasteTheSha256FingerprintFromTheCheckReceipt")}
                     value={manualDigest}
                     onChange={setManualDigest}
                     autoCapitalize="none"

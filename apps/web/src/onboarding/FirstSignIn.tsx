@@ -467,7 +467,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     content = (
       <form noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) finish.mutate(); }}>
         <OnboardingStep title={t("team.title")} titleRef={titleRef} lede={t("team.lede")}>
-          <TextArea label={t("team.label")} description={t("team.help")} isOptional rows={4} value={people} isDisabled={busy}
+          <TextArea label={t("team.label")} labelTooltip={t("team.help")} isOptional rows={4} value={people} isDisabled={busy}
             onChange={setPeople} />
           {invitation.skipped.length > 0 && <OnboardingNote>{t("team.skipped", { count: invitation.skipped.length })}</OnboardingNote>}
           <PillQuestion label={t("team.role")}

@@ -137,9 +137,9 @@ function SamlDrawer({ settings, access, close, saved }: {
           </RadioList>
           {source === "url"
             ? <TextInput label={c ? t("saml.replacement") : t("saml.url")} type="url" value={url} onChange={setUrl}
-                placeholder={t("saml.urlPlaceholder")} isOptional={!!c} description={t("saml.importOnce")} />
+                placeholder={t("saml.urlPlaceholder")} isOptional={!!c} labelTooltip={t("saml.importOnce")} />
             : <FileInput label={t("saml.xml")} accept=".xml,application/xml,text/xml" value={file}
-                description={t("saml.xmlHint")} onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
+                labelTooltip={t("saml.xmlHint")} onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
         </SettingsGroup>
       </> : <>
         <SettingsGroup title={t("saml.mapping")} asForm>
@@ -152,7 +152,7 @@ function SamlDrawer({ settings, access, close, saved }: {
         <SettingsGroup title={t("saml.policy")}>
           <FormLayout defaultOptionality="required">
             <TextInput label={t("saml.domains")} placeholder={t("saml.domainsPlaceholder")} value={domains} onChange={setDomains}
-              description={t("saml.domainsHint")} isRequired />
+              labelTooltip={t("saml.domainsHint")} isRequired />
             <Selector label={t("saml.recoveryAdmin")} value={recovery} isRequired
               options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? t("saml.unnamed") }))}
               onChange={(value) => setRecovery(value ?? "")} />

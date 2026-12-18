@@ -84,7 +84,7 @@ export function WorkspaceLanguageRow({ access }: { access: WorkspaceAccess }) {
     <SettingRow
       keepValueWhole
       label={t("workspaceLanguage.label")}
-      description={t("workspaceLanguage.hint")}
+      labelTooltip={t("workspaceLanguage.hint")}
       value={query.data
         ? <LanguagePicker access={access} target="workspace" value={query.data.workspaceDefault} />
         : query.isPending

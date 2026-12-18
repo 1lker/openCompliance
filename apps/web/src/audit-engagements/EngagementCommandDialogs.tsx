@@ -209,7 +209,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         onBlur={() => setReasonTouched(true)}
         maxLength={TEXT_MAX}
         isDisabled={busy}
-        description={reasonDescription()}
+        labelTooltip={reasonDescription()}
         status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
       />
     </FormDialog>

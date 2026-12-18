@@ -152,7 +152,7 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       ) : (
         <>
           <TextArea label={t("members.people")} rows={6} value={listText} isDisabled={busy}
-            description={t("members.onePerLine")}
+            labelTooltip={t("members.onePerLine")}
             onChange={(next) => { setListText(next); setListErrorKey(""); }}
             status={fieldStatus(listErrorKey ? t(listErrorKey) : undefined)} />
           <FileInput label={t("members.csv")} isLabelHidden placeholder={t("members.csv")} accept=".csv,text/csv,text/plain"
@@ -177,7 +177,7 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       {mode === "one" && method === "oidc" && (
         <TextInput label={t("members.oidcSubject")} value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
           isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
-          description={t("members.oidcSubjectHint")}
+          labelTooltip={t("members.oidcSubjectHint")}
           status={fieldStatus(fieldError("oidcSubject"))} />
       )}
       </FormSection>

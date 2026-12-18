@@ -175,7 +175,7 @@ export function BitbucketTestsSection({
   ];
 
   return (
-    <Region title={t("providers.common.tests")} description={description}>
+    <Region isDescriptionShown title={t("providers.common.tests")} description={description}>
       <RegisterTable
         kind="log"
         aria-label={t("providers.bitbucket.bitbucketCloudTests")}

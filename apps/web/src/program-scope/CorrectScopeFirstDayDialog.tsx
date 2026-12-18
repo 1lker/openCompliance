@@ -112,12 +112,12 @@ export default function CorrectScopeFirstDayDialog({
         isDisabled={busy}
         value={(inScopeFrom || undefined) as DateInputProps["value"]}
         onChange={(value) => setInScopeFrom(value ?? "")}
-        description={reenter ? t("translation:scopeReturn.dateHint", { date: retirement }) : dateDescription}
+        labelTooltip={reenter ? t("translation:scopeReturn.dateHint", { date: retirement }) : dateDescription}
         status={submitted && dayError ? { type: "error", message: dayError } : undefined}
       />
       <TextArea
         label={t("translation:scopeReturn.reason")}
-        description={reenter ? t("translation:scopeReturn.reasonHint") : t("scope.reasonHint")}
+        labelTooltip={reenter ? t("translation:scopeReturn.reasonHint") : t("scope.reasonHint")}
         value={reason}
         onChange={setReason}
         isRequired

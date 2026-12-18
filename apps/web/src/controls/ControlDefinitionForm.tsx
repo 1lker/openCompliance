@@ -120,7 +120,7 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   return (
     <Selector
       label={t("automatedTest")}
-      description={t("theTestThatChecksThisControl")}
+      labelTooltip={t("theTestThatChecksThisControl")}
       options={options}
       value={options.some((option) => option.value === value) ? value : null}
       placeholder={catalog.data ? t("chooseATest") : t("loadingTests")}
@@ -467,7 +467,7 @@ export default function ControlDefinitionForm({
           {!initial && (
             <NumberInput
               label={t("reviewInterval")}
-              description={t("leaveEmptyToReviewOnTheDateAbove")}
+              labelTooltip={t("leaveEmptyToReviewOnTheDateAbove")}
               units="months"
               value={reviewIntervalMonths ?? undefined}
               onChange={(months) => {
@@ -510,7 +510,7 @@ export default function ControlDefinitionForm({
             />
             <NumberInput
               label={t("graceWindow")}
-              description={t("daysAfterAPeriodStartsWhileThePrevious")}
+              labelTooltip={t("daysAfterAPeriodStartsWhileThePrevious")}
               units="days"
               value={graceDays ?? undefined}
               onChange={(days) => {
@@ -530,7 +530,7 @@ export default function ControlDefinitionForm({
               access={access}
               role="operator"
               label={t("evidenceAssignee")}
-              description={t("defaultsToTheControlOwnerWhenEmpty")}
+              labelTooltip={t("defaultsToTheControlOwnerWhenEmpty")}
               knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
               value={assigneeMemberId}
               onChange={(value) => { setAssigneeMemberId(value); clearProblem("assignee"); }}

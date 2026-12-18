@@ -308,7 +308,7 @@ export function RecordPicker({
     <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })}>
       <TextInput
         label={searchLabel}
-        description={searchDescription}
+        labelTooltip={searchDescription}
         type="search"
         enterKeyHint="search"
         startIcon="search"

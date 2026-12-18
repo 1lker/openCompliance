@@ -206,7 +206,7 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
           value={name}
           isDisabled={busy}
           hasAutoFocus
-          description={t("destinations.nameHelp")}
+          labelTooltip={t("destinations.nameHelp")}
           status={submitted && nameProblem ? { type: "error", message: nameProblem } : undefined}
           onChange={setName}
         />

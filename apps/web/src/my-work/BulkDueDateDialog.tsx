@@ -117,7 +117,7 @@ export default function BulkDueDateDialog({
       <BulkSkippedList items={skippedEntries} />
       <DateField
         label={t("myWork.bulk.newDate")}
-        description={t("myWork.bulk.dateHint")}
+        labelTooltip={t("myWork.bulk.dateHint")}
         value={dueOn}
         onChange={setDueOn}
         isDisabled={busy}

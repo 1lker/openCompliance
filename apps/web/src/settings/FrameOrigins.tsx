@@ -51,7 +51,7 @@ export function FrameOrigins({ access }: { access: WorkspaceAccess }) {
       submitLabel={t("frames.save")} isSubmitting={save.isPending} isDirty={draft !== initial}
       onClose={() => setDraft(undefined)} error={save.isError && !invalid ? t("frames.saveFailed") : undefined}
       onSubmit={() => save.mutate((draft ?? "").split("\n").map((line) => line.trim()).filter(Boolean))}>
-      <TextArea label={t("frames.origins")} description={t("frames.hint")} isOptional
+      <TextArea label={t("frames.origins")} labelTooltip={t("frames.hint")} isOptional
         value={draft ?? ""} onChange={(value) => { save.reset(); setDraft(value ?? ""); }}
         isDisabled={save.isPending} status={invalid ? { type: "error", message: t("frames.invalid") } : undefined} />
     </FormDialog>

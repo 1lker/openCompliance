@@ -215,7 +215,7 @@ export default function AnswerQuestionDrawer({
         )}>
         <TextArea
           label={t("questionnaires.answer")}
-          description={source}
+          labelTooltip={source}
           value={answer}
           onChange={setAnswer}
           status={problem ? { type: "error", message: problem } : undefined}

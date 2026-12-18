@@ -176,8 +176,8 @@ test("creates a request directly from Evidence › Requests and filters operator
   await expect(page.getByRole("option", { name: /^Jonas Weber/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /^Alex AdminOnly/ })).toHaveCount(0);
   await page.getByRole("option", { name: /^Jonas Weber/ }).click();
-  await drawer.getByLabel("Evidence requested").fill("Provide Q4 production access attestation.");
-  await drawer.getByLabel("Due date (UTC)").fill("2027-01-31");
+  await drawer.getByLabel(/^Evidence requested/i).fill("Provide Q4 production access attestation.");
+  await drawer.getByLabel(/^Due date \(UTC\)/i).fill("2027-01-31");
   await drawer.getByRole("button", { name: "Send request", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);

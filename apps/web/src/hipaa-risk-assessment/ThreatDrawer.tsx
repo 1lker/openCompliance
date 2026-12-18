@@ -240,7 +240,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
             <FieldPair>
               <Selector
                 label={t("hipaa.likelihood")}
-                description={t("hipaa.suggested", { score: t(`hipaa.likelihoodScore.${threat.suggestedLikelihood}`) })}
+                labelTooltip={t("hipaa.suggested", { score: t(`hipaa.likelihoodScore.${threat.suggestedLikelihood}`) })}
                 placeholder={t("hipaa.notSet")}
                 options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.likelihoodScore.${value}`) }))}
                 value={likelihood ?? undefined}
@@ -249,7 +249,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
               />
               <Selector
                 label={t("hipaa.impact")}
-                description={t("hipaa.suggested", { score: t(`hipaa.impactScore.${threat.suggestedImpact}`) })}
+                labelTooltip={t("hipaa.suggested", { score: t(`hipaa.impactScore.${threat.suggestedImpact}`) })}
                 placeholder={t("hipaa.notSet")}
                 options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.impactScore.${value}`) }))}
                 value={impact ?? undefined}

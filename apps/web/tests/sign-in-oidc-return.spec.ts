@@ -33,7 +33,7 @@ test.describe("OIDC return-to deep link (IAN-347)", () => {
     await expect(reason).toBeVisible();
     await expect(reason).toHaveAttribute("role", "status");
 
-    await page.getByLabel("Workspace ID").fill(workspaceId);
+    await page.getByLabel(/^Workspace ID/i).fill(workspaceId);
     await expect(submit).toBeEnabled();
     await expect(reason).toHaveCount(0);
     expect(await submit.getAttribute("aria-describedby")).toBeNull();
@@ -64,7 +64,7 @@ test.describe("identity sign-in invitations", () => {
     await page.goto(`/#code=${code}`);
     const sso = page.getByRole("region", { name: "Single sign-on" });
     await expect(sso.getByRole("button", { name: "Continue with SSO" })).toBeEnabled();
-    await expect(sso.getByLabel("Workspace ID")).toHaveCount(0);
+    await expect(sso.getByLabel(/^Workspace ID/i)).toHaveCount(0);
     await expect.poll(() => new URL(page.url()).hash).toBe("");
     await sso.getByRole("button", { name: "Continue with SSO" }).click();
     await expect.poll(() => started.length).toBe(1);
@@ -77,6 +77,6 @@ test.describe("identity sign-in invitations", () => {
     await signedOut(page, { workspaceId: null });
     await page.goto("/?signIn=not_a_member");
     await expect(page.getByRole("alert")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Single sign-on" }).getByLabel("Workspace ID")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Single sign-on" }).getByLabel(/^Workspace ID/i)).toBeVisible();
   });
 });

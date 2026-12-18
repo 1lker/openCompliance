@@ -183,7 +183,7 @@ export function MarkReviewedDialog({
     >
       <DateField
         label={t("processing.reviewedOn")}
-        description={t("processing.reviewedOnHint")}
+        labelTooltip={t("processing.reviewedOnHint")}
         value={reviewedOn}
         isDisabled={busy}
         onChange={(value) => {
@@ -211,7 +211,7 @@ export function MarkReviewedDialog({
         rows={3}
         value={note}
         isDisabled={busy}
-        description={t("processing.reviewNoteHint")}
+        labelTooltip={t("processing.reviewNoteHint")}
         onChange={(value) => {
           setNote(value);
           setNoteError(undefined);
@@ -481,7 +481,7 @@ export function ChangeReviewIntervalDialog({
         value={days}
         isIntegerOnly
         isDisabled={busy}
-        description={t("processing.reviewIntervalHint")}
+        labelTooltip={t("processing.reviewIntervalHint")}
         onChange={(value) => {
           committed.current.days = value ?? undefined;
           setDays(value ?? undefined);

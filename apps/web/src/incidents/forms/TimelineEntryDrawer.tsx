@@ -266,7 +266,7 @@ export function TimelineEntryDrawer({
       onFormChange={write.clearError}
       formRef={formRef}
     >
-      <FormSection title={t("sectionEntry")} description={t("permanentLogEntryHelp")}>
+      <FormSection isDescriptionShown title={t("sectionEntry")} description={t("permanentLogEntryHelp")}>
       <Selector
         label={t("entryKind")}
         options={kindOptions}
@@ -307,7 +307,7 @@ export function TimelineEntryDrawer({
           ) : (
             <Selector
               label={t("correctsEntry")}
-              description={t("selectTheEarlierTimelineEntryThisCorrection")}
+              labelTooltip={t("selectTheEarlierTimelineEntryThisCorrection")}
               options={correctionOptions}
               value={correctionOfEntryId}
               onChange={(value) => {
@@ -336,7 +336,7 @@ export function TimelineEntryDrawer({
 
       <TextInput
         label={t("summary")}
-        description={t("shortHeadlineShownInTheTimelineList")}
+        labelTooltip={t("shortHeadlineShownInTheTimelineList")}
         value={summary}
         onChange={(value) => { setSummary(value); clearField("summary"); }}
         onBlur={() => { if (summary.trim()) setProblem((current) => current ?? validateSummary()); }}
@@ -347,7 +347,7 @@ export function TimelineEntryDrawer({
 
       <TextArea
         label={entryKind === "correction" ? t("correctionNote") : t("details")}
-        description={
+        labelTooltip={
           entryKind === "correction"
             ? t("explainWhatChangedAndRecordTheCorrected")
             : t("actionsTakenEvidencePreservedOrDecisionsMade")
@@ -365,7 +365,7 @@ export function TimelineEntryDrawer({
       <FormSection title={t("phaseAndTime")}>
       <Selector
         label={t("responsePhase")}
-        description={t("lifecycleStageForReportingAndAuditTimelines")}
+        labelTooltip={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {

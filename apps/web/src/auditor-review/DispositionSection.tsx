@@ -243,7 +243,7 @@ export function DispositionSection({
               <FormLayout defaultOptionality="required">
                 <RadioList
                   label={t("independentDisposition")}
-                  description={DISPOSITION_SCOPE}
+                  labelTooltip={DISPOSITION_SCOPE}
                   value={selectedDisposition ?? ""}
                   onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
                   isRequired

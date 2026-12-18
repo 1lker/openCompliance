@@ -703,6 +703,7 @@ export default function RecordComments({
 
   return (
     <Region
+      isDescriptionShown
       title={t("recordComments.comments")}
       headingId="record-comments-heading"
       meta={openThreads !== undefined && openThreads > 0 ? t("recordComments.open", { value: inlineCount(openThreads) }) : undefined}

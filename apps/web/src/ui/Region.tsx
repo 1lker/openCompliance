@@ -7,6 +7,7 @@ import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
+import { DescriptionTip, isTipDescription, visibleDescription } from "./DescriptionTip";
 
 /**
  * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
@@ -35,6 +36,7 @@ export function Region({
   isTitleHidden = false,
   meta,
   description,
+  isDescriptionShown = false,
   actions,
   menu,
   selection,
@@ -55,7 +57,10 @@ export function Region({
   /** 3 only for a region inside another region. */
   level?: 2 | 3;
   meta?: ReactNode;
+  /** Help for the region: plain text shows behind an (i) after the title, an element stays under the title. */
   description?: ReactNode;
+  /** The description is a caution the reader must see (a refused grant, a read-only warning): it stays drawn. */
+  isDescriptionShown?: boolean;
   /** Region-level secondary buttons or links. */
   actions?: ReactNode;
   /** Overflow MoreMenu that stays at the end of the heading row at every width. */
@@ -92,13 +97,20 @@ export function Region({
     </Text>
   );
   const markedHeading = mark && !isTitleHidden ? <Mark {...mark} size="md">{heading}</Mark> : heading;
-  const descriptionNode = description ? <Text color="secondary">{description}</Text> : null;
+  // Plain help waits behind an (i) after a drawn title; a description with a link or a state, or under a hidden title,
+  // stays in view.
+  const tip = !isTitleHidden && !isDescriptionShown && isTipDescription(description)
+    ? <DescriptionTip title={title} description={description} />
+    : null;
+  const shownDescription = tip ? null : isTitleHidden || isDescriptionShown ? description : visibleDescription(description);
+  const descriptionNode = shownDescription ? <Text color="secondary">{shownDescription}</Text> : null;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
   ) : null;
-  const titleGroup = metaNode ? (
+  const titleGroup = metaNode || tip ? (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
       {markedHeading}
+      {tip}
       {metaNode}
     </HStack>
   ) : markedHeading;

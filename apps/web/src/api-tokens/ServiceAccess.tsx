@@ -43,7 +43,7 @@ export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
 
   return (
     <InfoDrawer isOpen title={token.name} subtitle={t("serviceAccount")} onClose={onClose} isBusy={busy}>
-      <FormSection title={t("access")} description={token.evidenceRequests.length || token.controls.length ? t("persistentGrant") : undefined}>
+      <FormSection isDescriptionShown title={t("access")} description={token.evidenceRequests.length || token.controls.length ? t("persistentGrant") : undefined}>
         <Person person={token.createdBy} secondary={t("serviceCreator")} />
         <InlineFacts items={token.scopes.map((scope) => apiTokenScopes[scope].label)} />
       </FormSection>
@@ -60,7 +60,7 @@ export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
         </FormSection>
       ))}
       {groups.every(({ targets }) => !targets.length) && (
-        <FormSection title={t("objectGrants")} description={t("noGrants")} />
+        <FormSection isDescriptionShown title={t("objectGrants")} description={t("noGrants")} />
       )}
       <OverlayPresence value={target}>
         {(item) => (

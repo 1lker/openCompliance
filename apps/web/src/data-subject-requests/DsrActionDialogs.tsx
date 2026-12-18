@@ -203,7 +203,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <Selector
         label={t("dsr.verificationStatus")}
-        description={t("dsr.verifyDescription")}
+        labelTooltip={t("dsr.verifyDescription")}
         value={status}
         options={DSR_VERIFICATION_STATUSES.map((value) => ({
           value,
@@ -220,7 +220,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
       <TextInput
         label={t("dsr.verificationMethod")}
         isOptional
-        description={t("dsr.verificationHint")}
+        labelTooltip={t("dsr.verificationHint")}
         value={method}
         onChange={(value) => { setMethod(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy}
@@ -320,7 +320,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
         <TextArea
           label={t("dsr.waitNote")}
           isOptional
-          description={t("dsr.waitNoteHint")}
+          labelTooltip={t("dsr.waitNoteHint")}
           value={note}
           onChange={(value) => { setNote(value); mutation.clearErrors(); }}
           rows={3}
@@ -513,7 +513,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <RadioList
         label={t("dsr.additionalMonths")}
-        description={t("dsr.extensionDescription")}
+        labelTooltip={t("dsr.extensionDescription")}
         value={additionalMonths ?? ""}
         onChange={(value) => {
           if (value === "1" || value === "2") {
@@ -530,7 +530,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
       <DateField
         label={t("dsr.notifiedOnUtc")}
         presentation="native"
-        description={pauseAdjusted
+        labelTooltip={pauseAdjusted
           ? t("dsr.mustBeAdjusted", { date: formatDate(noticeDeadline) })
           : t("dsr.mustBeInitial", { date: formatDate(noticeDeadline) })}
         value={asIsoDate(notifiedOn)}
@@ -547,7 +547,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
       />
       <TextArea
         label={t("dsr.extensionReason")}
-        description={t("dsr.extensionHint")}
+        labelTooltip={t("dsr.extensionHint")}
         value={reason}
         onChange={(value) => {
           setReason(value);
@@ -768,7 +768,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         <>
           <TextArea
             label={t("dsr.refusalReason")}
-            description={t("dsr.refusalHint")}
+            labelTooltip={t("dsr.refusalHint")}
             value={refusalReason}
             onChange={(value) => { setRefusalReason(value); mutation.clearErrors(); }}
             onBlur={() => setTouchedRefusal(true)}
@@ -782,7 +782,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           <TextInput
             label={t("dsr.refusalBasis")}
             isOptional
-            description={t("dsr.refusalBasisHint")}
+            labelTooltip={t("dsr.refusalBasisHint")}
             value={refusalLegalBasis}
             onChange={(value) => { setRefusalLegalBasis(value); mutation.clearErrors(); }}
             isDisabled={mutation.busy || closureBlocked}
@@ -838,7 +838,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           <TextArea
             label={t("dsr.recipientNote")}
             isOptional
-            description={t("dsr.recipientNoteHint")}
+            labelTooltip={t("dsr.recipientNoteHint")}
             value={art19RecipientsNote}
             onChange={(value) => { setArt19RecipientsNote(value); mutation.clearErrors(); }}
             rows={2}

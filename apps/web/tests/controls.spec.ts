@@ -60,18 +60,18 @@ test("creates a definition with an active operator owner and retries the exact r
   await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
   await page.getByRole("button", { name: "New control" }).click();
   const form = page.getByRole("dialog", { name: "New control" });
-  await form.getByLabel("Title").fill(first.title);
-  await form.getByLabel("Objective").fill(first.objective);
-  await form.getByLabel("Scope").fill(first.scope);
+  await form.getByLabel(/^Title/i).fill(first.title);
+  await form.getByLabel(/^Objective/i).fill(first.objective);
+  await form.getByLabel(/^Scope/i).fill(first.scope);
   await expect(chosenPerson(form, "Control owner")).toHaveText("Oscar Operator");
   await form.getByRole("radio", { name: "Excluded" }).check();
-  await form.getByLabel("Next review date").fill(first.nextReviewOn);
+  await form.getByLabel(/^Next review date/i).fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();
   await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(submitted).toHaveLength(0);
 
-  await form.getByLabel("Applicability rationale").fill(first.applicabilityRationale!);
+  await form.getByLabel(/^Applicability rationale/i).fill(first.applicabilityRationale!);
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control. Try again." })).toBeVisible();
   await save.click();
@@ -148,7 +148,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control" });
-  const objective = form.getByLabel("Objective");
+  const objective = form.getByLabel(/^Objective/i);
   const save = form.getByRole("button", { name: "Save changes" });
   await expect(objective).toHaveValue(original.objective);
   await objective.fill("My stale draft");

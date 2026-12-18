@@ -144,7 +144,7 @@ function EmergencySettingDialog({
         <TextInput
           label={setting.label}
           type="text"
-          description={setting.nameHint || t("providers.bitbucket.pullRequestTitleMarkerThatIdentifiesAnEmergency")}
+          labelTooltip={setting.nameHint || t("providers.bitbucket.pullRequestTitleMarkerThatIdentifiesAnEmergency")}
           value={labelText}
           onChange={setLabelText}
           isDisabled={busy}
@@ -155,7 +155,7 @@ function EmergencySettingDialog({
           label={t("providers.common.days")}
           type="text"
           inputMode="numeric"
-          description={daysRuleText()}
+          labelTooltip={daysRuleText()}
           value={daysText}
           onChange={setDaysText}
           isDisabled={busy}
@@ -312,6 +312,7 @@ export function BitbucketEmergencySettingsSection({
 
   return (
     <Region
+      isDescriptionShown
       title={t("providers.common.emergencyChangeSettings2")}
       description={
         canEdit
@@ -544,7 +545,7 @@ export function RetrospectiveApprovalDrawer({
         label={t("providers.common.pullRequestNumber")}
         type="text"
         inputMode="numeric"
-        description={t("providers.bitbucket.numericPullRequestIDInBitbucketCloud")}
+        labelTooltip={t("providers.bitbucket.numericPullRequestIDInBitbucketCloud")}
         value={prNumberText}
         onChange={setPrNumberText}
         isDisabled={busy}
@@ -555,7 +556,7 @@ export function RetrospectiveApprovalDrawer({
       <TextInput
         label={t("providers.bitbucket.bitbucketUserUUID")}
         type="text"
-        description={t("providers.bitbucket.bracedBitbucketUserUUIDXxxxxxxxXxxxXxxxXxxx")}
+        labelTooltip={t("providers.bitbucket.bracedBitbucketUserUUIDXxxxxxxxXxxxXxxxXxxx")}
         value={approverUuid}
         onChange={setApproverUuid}
         isDisabled={busy}
@@ -569,7 +570,7 @@ export function RetrospectiveApprovalDrawer({
       />
       <TextArea
         label={t("providers.common.reason")}
-        description={t("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(SHORT_REASON_MAX) })}
+        labelTooltip={t("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(SHORT_REASON_MAX) })}
         value={reason}
         onChange={setReason}
         rows={3}

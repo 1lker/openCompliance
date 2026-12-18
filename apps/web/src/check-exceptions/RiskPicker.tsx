@@ -56,7 +56,7 @@ export default function RiskPicker({ access, value, disabled, onChange, onAccess
   const options = [{ value: NO_RISK, label: t("exceptions.noRisk") }, ...risks.map((risk) => ({ value: risk.id, label: risk.title }))];
   return (
     <TightStack>
-      <Selector label={t("exceptions.acceptedRisk")} description={t("exceptions.riskHint")}
+      <Selector label={t("exceptions.acceptedRisk")} labelTooltip={t("exceptions.riskHint")}
         options={options} value={value?.id ?? NO_RISK} isDisabled={disabled || status === "loading"}
         isOptional onChange={(id) => onChange(risks.find((risk) => risk.id === id))} />
       {status === "error" && (

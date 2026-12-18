@@ -152,7 +152,7 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
   return (
     <SettingRow
       label={text.label}
-      description={text.description}
+      labelTooltip={text.description}
       value={(
         <SettingControlPair
           first={(

@@ -134,6 +134,7 @@ export function AccessGrantPage({
         <Region
           title={t("access.nda")}
           description={t("grant.accept")}
+          isDescriptionShown
         >
           <ProseMeasure>
             <WrittenText>{grant.ndaText}</WrittenText>

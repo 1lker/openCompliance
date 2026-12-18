@@ -135,7 +135,7 @@ export function ExportRestrictionsDialog({
 
       <TextArea
         label={auditT("reason2")}
-        description={reasonDescription()}
+        labelTooltip={reasonDescription()}
         value={reason}
         onChange={(value) => {
           setReason(value);

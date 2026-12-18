@@ -44,7 +44,7 @@ async function signInUi(
 ) {
   const code = issueCode(workspace, member, role);
   await page.goto(path);
-  const input = page.getByLabel("Sign-in link or code");
+  const input = page.getByLabel(/^Sign-in link or code/i);
   await expect(input).toBeVisible();
   await input.fill(code);
   await input.press("Enter");
@@ -100,22 +100,22 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await testerPage.getByRole("button", { name: new RegExp(findingTitle) }).click();
     await expect(testerPage.getByRole("heading", { name: findingTitle, exact: true, level: 2 })).toBeVisible();
 
-    await testerPage.getByLabel("Assessed on").fill("2026-01-14");
-    await testerPage.getByLabel("Document reference").fill(`e2e-orig-${suffix}.pdf`);
-    await testerPage.getByLabel("Document SHA-256 digest").fill(digestR1);
-    await testerPage.getByLabel("Report summary").fill("Original test confirmed legacy cipher still enabled.");
+    await testerPage.getByLabel(/^Assessed on/i).fill("2026-01-14");
+    await testerPage.getByLabel(/^Document reference/i).fill(`e2e-orig-${suffix}.pdf`);
+    await testerPage.getByLabel(/^Document SHA-256 digest/i).fill(digestR1);
+    await testerPage.getByLabel(/^Report summary/i).fill("Original test confirmed legacy cipher still enabled.");
     await testerPage.getByRole("button", { name: "Record original report", exact: true }).click();
 
     await expect(testerPage.getByText("Revision 1", { exact: true })).toBeVisible();
     await expect(
-      testerPage.getByLabel("Report history").getByText("Finding confirmed", { exact: true }),
+      testerPage.getByLabel(/^Report history/i).getByText("Finding confirmed", { exact: true }),
     ).toBeVisible();
 
     await testerPage.getByRole("radio", { name: /Resolved/ }).check();
-    await testerPage.getByLabel("Assessed on").fill("2026-01-18");
-    await testerPage.getByLabel("Document reference").fill(`e2e-retest-${suffix}.pdf`);
-    await testerPage.getByLabel("Document SHA-256 digest").fill(digestR2);
-    await testerPage.getByLabel("Report summary").fill("Retest verified legacy cipher disabled across all edges.");
+    await testerPage.getByLabel(/^Assessed on/i).fill("2026-01-18");
+    await testerPage.getByLabel(/^Document reference/i).fill(`e2e-retest-${suffix}.pdf`);
+    await testerPage.getByLabel(/^Document SHA-256 digest/i).fill(digestR2);
+    await testerPage.getByLabel(/^Report summary/i).fill("Retest verified legacy cipher disabled across all edges.");
     await testerPage.getByRole("button", { name: "Record retest", exact: true }).click();
 
     await expect(testerPage.getByText("Revision 2", { exact: true })).toBeVisible();
@@ -141,12 +141,12 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
     const drawer = opPage.getByRole("dialog", { name: "Create audit engagement" });
-    await drawer.getByLabel("Engagement title").fill(engagementTitle);
+    await drawer.getByLabel(/^Engagement title/i).fill(engagementTitle);
     await chooseAuditType(opPage);
-    await drawer.getByLabel("Audit period start").fill("2026-01-10");
-    await drawer.getByLabel("Audit period end").fill("2026-01-20");
-    await drawer.getByLabel("Access starts").fill("2026-12-01");
-    await drawer.getByLabel("Access ends").fill("2027-12-31");
+    await drawer.getByRole("combobox", { name: "Audit period start" }).fill("2026-01-10");
+    await drawer.getByRole("combobox", { name: "Audit period end" }).fill("2026-01-20");
+    await drawer.getByLabel(/^Access starts/i).fill("2026-12-01");
+    await drawer.getByLabel(/^Access ends/i).fill("2027-12-31");
     await continueToEvidence(drawer);
 
     await drawer.getByRole("checkbox", { name: "Alpha in-window passed check", exact: true }).click();
@@ -201,13 +201,13 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await audPage.getByRole("button", { name: "Record disposition", exact: true }).click();
     const dispDialog = audPage.getByRole("dialog", { name: "Record disposition" });
     await dispDialog.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
-    await dispDialog.getByLabel("Disposition rationale").fill("Need confirmation of fallback endpoint config.");
+    await dispDialog.getByRole("textbox", { name: "Disposition rationale" }).fill("Need confirmation of fallback endpoint config.");
     await dispDialog.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(notifications(audPage).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
     await audPage.getByRole("button", { name: "Open follow-up", exact: true }).click();
     const followUpDialog = audPage.getByRole("dialog", { name: "Open follow-up question" });
-    await followUpDialog.getByLabel("Follow-up prompt").fill("Please confirm fallback ingress port 8443 cipher policy.");
+    await followUpDialog.getByLabel(/^Follow-up prompt/i).fill("Please confirm fallback ingress port 8443 cipher policy.");
     await followUpDialog.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(notifications(audPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();
 
@@ -218,7 +218,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await opPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /View thread/ }).first().click();
     await expect(opPage.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
-    await opPage.getByLabel("Operator response").fill("Fallback port 8443 enforces TLS 1.3 only.");
+    await opPage.getByLabel(/^Operator response/i).fill("Fallback port 8443 enforces TLS 1.3 only.");
     await opPage.getByRole("button", { name: "Send response", exact: true }).click();
     await expect(opPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
 
@@ -226,7 +226,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await audPage.goto(`/audits/engagements?engagement=${encodeURIComponent(engagementId)}&section=feedback`);
     await audPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /View thread/ }).first().click();
     await expect(audPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
-    await audPage.getByLabel("Resolution note").fill("Verified TLS 1.3 restriction in config.");
+    await audPage.getByLabel(/^Resolution note/i).fill("Verified TLS 1.3 restriction in config.");
     await audPage.getByRole("button", { name: "Resolve follow-up", exact: true }).click();
     await expect(audPage.getByText("Resolved", { exact: true }).first()).toBeVisible();
     await expect(audPage.getByRole("button", { name: "Resolve follow-up", exact: true })).toHaveCount(0);

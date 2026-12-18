@@ -14,8 +14,8 @@ const SAYS_UTC = /\bUTC\b/;
  * A date the server compares with the current UTC day says so once (DESIGN.md, Dates): in its label, unless the label
  * or its help already names the zone. A field that opts out with `utcSuffix={false}` keeps its label as given.
  */
-function utcDateLabel(label: string, description: string | undefined, utcSuffix: boolean): string {
-  if (!utcSuffix || SAYS_UTC.test(label) || (description !== undefined && SAYS_UTC.test(description))) return label;
+function utcDateLabel(label: string, help: string | undefined, utcSuffix: boolean): string {
+  if (!utcSuffix || SAYS_UTC.test(label) || (help !== undefined && SAYS_UTC.test(help))) return label;
   return `${label} (UTC)`;
 }
 
@@ -86,7 +86,7 @@ export function DateField({
   return (
     <DateInput
       {...props}
-      label={utcDateLabel(label, props.description, utcSuffix)}
+      label={utcDateLabel(label, typeof props.description === "string" ? props.description : undefined, utcSuffix)}
       ref={input}
       status={showsRejection ? undefined : status}
       onEntryErrorChange={onEntryErrorChange ?? trackRejection}

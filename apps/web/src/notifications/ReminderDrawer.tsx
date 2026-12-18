@@ -53,7 +53,7 @@ export function ReminderDrawer({ settings, busy, error, onClose, onSave }: {
     >
       <Selector
         label={t("notifications.dailyDigest")}
-        description={t("notifications.dailyHelp")}
+        labelTooltip={t("notifications.dailyHelp")}
         options={hourOptions}
         value={hour}
         isDisabled={busy}
@@ -61,7 +61,7 @@ export function ReminderDrawer({ settings, busy, error, onClose, onSave }: {
       />
       <Selector
         label={t("notifications.weeklyDay")}
-        description={t("notifications.weeklyHelp")}
+        labelTooltip={t("notifications.weeklyHelp")}
         options={dayOptions}
         value={day}
         isDisabled={busy}
@@ -72,7 +72,7 @@ export function ReminderDrawer({ settings, busy, error, onClose, onSave }: {
         type="text"
         inputMode="numeric"
         isOptional
-        description={t("notifications.dueHelp")}
+        labelTooltip={t("notifications.dueHelp")}
         value={dueSoon}
         isDisabled={busy}
         status={submitted && dueSoonProblem ? { type: "error", message: dueSoonProblem } : undefined}

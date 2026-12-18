@@ -148,10 +148,10 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
         options={[...draftingProviders.map(({ value, label }) => ({ value, label })),
           { value: "other", label: t("settings.otherProvider") }]}
         onChange={chooseProvider} isRequired isDisabled={busy}
-        description={hosted ? t("settings.sentTo", { address: hosted.baseUrl }) : undefined} />
+        labelTooltip={hosted ? t("settings.sentTo", { address: hosted.baseUrl }) : undefined} />
       {provider === "other" && <TextInput label={t("settings.baseUrl")} value={baseUrl} onChange={setBaseUrl}
-        placeholder={t("settings.exampleUrl")} description={t("settings.baseUrlHelp")} isRequired isDisabled={busy} />}
-      <TextInput label={t("settings.model")} value={model} onChange={setModel} description={t("settings.modelHelp")}
+        placeholder={t("settings.exampleUrl")} labelTooltip={t("settings.baseUrlHelp")} isRequired isDisabled={busy} />}
+      <TextInput label={t("settings.model")} value={model} onChange={setModel} labelTooltip={t("settings.modelHelp")}
         isRequired isDisabled={busy} />
       <TextInput label={t("settings.key")} type="password" autoComplete="new-password" value={apiKey}
         onChange={setApiKey} isDisabled={busy}

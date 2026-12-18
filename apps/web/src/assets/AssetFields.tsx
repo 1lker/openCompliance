@@ -35,7 +35,7 @@ export function ClassificationField({ value, onChange, isDisabled }: {
       triggerDisplay="labels"
       label={t("classification")}
       isOptional
-      description={t("upToTagsTypeANewOne", { limit: formatCount(MAX_TAGS) })}
+      labelTooltip={t("upToTagsTypeANewOne", { limit: formatCount(MAX_TAGS) })}
       hasSearch
       hasCreate
       hasClear

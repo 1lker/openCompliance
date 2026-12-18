@@ -54,7 +54,7 @@ test.describe("every protected route signs in the same way", () => {
     });
 
     await page.goto("/github");
-    await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
+    await expect(page.getByLabel(/^Sign-in link or code/i)).toBeVisible();
     await expect(page.getByRole("region", { name: "Example workspace" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
     const signInHeading = await page.getByRole("heading", { level: 1 }).innerText();
@@ -150,7 +150,7 @@ test("an invitation link fills in its code, leaves the address bar at once and s
 
   await page.goto(`/#code=${code}`);
   const codeSection = page.getByRole("region", { name: "Sign in with a link" });
-  await expect(codeSection.getByLabel("Sign-in link or code")).toHaveValue(code);
+  await expect(codeSection.getByLabel(/^Sign-in link or code/i)).toHaveValue(code);
   await expect.poll(() => new URL(page.url()).hash).toBe("");
   expect(posted).toEqual([]);
 
@@ -171,7 +171,7 @@ test("a pasted sign-in link signs in with the code it carries", async ({ page })
 
   await page.goto("/");
   const codeSection = page.getByRole("region", { name: "Sign in with a link" });
-  await codeSection.getByLabel("Sign-in link or code").fill(`https://compliance.example.test/#code=${code}`);
+  await codeSection.getByLabel(/^Sign-in link or code/i).fill(`https://compliance.example.test/#code=${code}`);
   await codeSection.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect.poll(() => posted).toEqual([{ code }]);
 });
@@ -205,9 +205,9 @@ test.describe("first administrator setup", () => {
     await page.goto(`/#setup=${setupCode}`);
     await expect(page.getByRole("heading", { level: 1, name: "Set up Open Compliance" })).toBeVisible();
     await expect.poll(() => new URL(page.url()).hash).toBe("");
-    await page.getByLabel("Workspace name").fill("Acme");
-    await page.getByLabel("Your name").fill("Ada Admin");
-    await page.getByLabel("Work email").fill("ada@example.com");
+    await page.getByRole("textbox", { name: "Workspace name" }).fill("Acme");
+    await page.getByLabel(/^Your name/i).fill("Ada Admin");
+    await page.getByLabel(/^Work email/i).fill("ada@example.com");
     await page.getByRole("button", { name: "Create administrator" }).click();
 
     await expect.poll(() => created).toEqual([
@@ -223,7 +223,7 @@ test.describe("first administrator setup", () => {
 
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Set up Open Compliance" })).toBeVisible();
-    await expect(page.getByLabel("Your name")).toHaveCount(0);
+    await expect(page.getByLabel(/^Your name/i)).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Sign in with a link" })).toHaveCount(0);
   });
 });

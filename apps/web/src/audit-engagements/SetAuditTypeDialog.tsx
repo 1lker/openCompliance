@@ -142,7 +142,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
           onBlur={() => setReasonTouched(true)}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          description={reasonDescription()}
+          labelTooltip={reasonDescription()}
           status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
         />
       )}

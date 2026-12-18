@@ -466,7 +466,7 @@ export function DpiaScreeningDrawer({
             value={draft.reason}
             rows={3}
             isDisabled={busy}
-            description={
+            labelTooltip={
               overrideNeededNow
                 ? t("processing.reasonRequired")
                 : t("processing.reasonHint")

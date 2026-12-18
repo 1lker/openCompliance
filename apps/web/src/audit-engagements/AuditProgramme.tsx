@@ -210,7 +210,7 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
             onChange={(value) => update({ framework: value ?? "" })} />
           <TextArea rows={2} label={t("programme.scope")} value={plan.scope} maxLength={500}
             onChange={(scope) => update({ scope })} />
-          <TextInput label={t("programme.type")} description={t("programme.example")} value={plan.auditType}
+          <TextInput label={t("programme.type")} labelTooltip={t("programme.example")} value={plan.auditType}
             onChange={(auditType) => update({ auditType })}
             status={plan.auditType.length > 100 ? { type: "error", message: t("programme.typeLimit") } : undefined} />
           <FormRow>

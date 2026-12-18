@@ -260,7 +260,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
         </FormRow>
         <TextArea
           label={t("reasonNotMeasured")}
-          description={t("neededToCloseWhenATargetHasNoResult")}
+          labelTooltip={t("neededToCloseWhenATargetHasNoResult")}
           value={result.reason}
           onChange={(value) => set({ reason: value })}
           rows={2}
@@ -301,7 +301,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
         />
         <TextArea
           label={t("scenario")}
-          description={t("whatFailsAndWhatTheTeamMustRecover")}
+          labelTooltip={t("whatFailsAndWhatTheTeamMustRecover")}
           value={draft.scenario}
           onChange={(value) => patch({ scenario: value }, "scenario")}
           rows={3}
@@ -311,7 +311,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
         />
         <TextArea
           label={t("participants")}
-          description={t("oneNameOrRolePerLine")}
+          labelTooltip={t("oneNameOrRolePerLine")}
           value={draft.participants}
           onChange={(value) => patch({ participants: value }, "participants")}
           rows={3}
@@ -357,7 +357,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
         />
         <TextArea
           label={t("restoreVerificationOutput")}
-          description={t("pasteTheOutputOfVerifyRecovery")}
+          labelTooltip={t("pasteTheOutputOfVerifyRecovery")}
           value={draft.restoreVerificationOutput}
           onChange={(value) => patch({ restoreVerificationOutput: value }, "restoreVerificationOutput")}
           rows={6}

@@ -488,7 +488,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   return (
     <Page type="register" notice={notice} overlays={overlays}>
       <SettingRows aria-label={t("services")}>
-        <SettingRow label={t("services")} description={t("servicesHint")}
+        <SettingRow label={t("services")} labelTooltip={t("servicesHint")}
           value={<Button id="create-service-account" label={t("createService")} variant="secondary" isDisabled={!canCreate} onClick={() => {
             toast.clearFailures();
             setPreset(undefined);

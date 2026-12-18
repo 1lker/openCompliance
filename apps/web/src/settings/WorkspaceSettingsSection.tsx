@@ -174,7 +174,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {showsBrand && (canRename || brand?.logo) && logoRow}
           {showsBrand && canRename && brand && <WorkspaceBrandRow access={access} brand={brand} />}
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
-          <SettingRow label={t("settings.signIn")} description={t("settings.serverNote")} value={signInValue} />
+          <SettingRow label={t("settings.signIn")} labelTooltip={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
           {showsBrand && meets(access, "workspace_administration:workspace") && <FrameOrigins access={access} />}
         </SettingRows>

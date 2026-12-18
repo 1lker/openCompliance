@@ -232,7 +232,7 @@ export default function ReassignRecipientDialog({
         <Selector
           label={t("ack.reassign")}
           isOptional
-          description={t("ack.reassignDescription")}
+          labelTooltip={t("ack.reassignDescription")}
           placeholder={!peoplePicker.hasLoaded && peoplePicker.loading ? t("ack.loadingActive") : t("ack.keepRecipient")}
           options={replacementOptions}
           value={replacementPersonId}
@@ -271,7 +271,7 @@ export default function ReassignRecipientDialog({
       <TextInput
         label={t("ack.reason")}
         isOptional
-        description={t("ack.reasonHint")}
+        labelTooltip={t("ack.reasonHint")}
         placeholder={t("ack.reasonPlaceholder")}
         value={reason}
         isDisabled={submitting}

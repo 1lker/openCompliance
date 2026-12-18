@@ -402,7 +402,7 @@ export default function DigitalOceanConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region
+      <Region isDescriptionShown
         title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests22", { v0: testRows.length })}
         description={testsDescription}

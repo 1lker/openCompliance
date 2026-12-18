@@ -144,7 +144,7 @@ export function UploadTargetChoices<T>({ access, label, description, subject, em
   return (
     <>
       {refreshError}
-      <SearchPicker<T> access={access} label={label} description={description} isMultiple value={value}
+      <SearchPicker<T> access={access} label={label} labelTooltip={description} isMultiple value={value}
         isDisabled={isDisabled} status={status} search={search} toItem={toItem} words={words} onChange={onChange}
         onAccessError={(failure) => {
           // A search out of scope withdraws the list and what was chosen from it, as the list's own read does.

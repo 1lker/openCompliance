@@ -9,14 +9,14 @@ import "./fields.css";
  */
 export function FilesField({
   label,
-  description,
+  labelTooltip,
   accept,
   files,
   isDisabled,
   onChange,
 }: {
   label: string;
-  description?: string;
+  labelTooltip?: string;
   /** Accepted file types, in the HTML `accept` format. */
   accept?: string;
   files: readonly File[];
@@ -30,7 +30,7 @@ export function FilesField({
   return (
     <FileInput
       label={label}
-      description={description}
+      labelTooltip={labelTooltip}
       accept={accept}
       isMultiple
       value={count}

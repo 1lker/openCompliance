@@ -360,7 +360,7 @@ export default function LeaverPeek({
             />
             <TextInput
               label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
-              description={t("leaverPeek.referenceHint")}
+              labelTooltip={t("leaverPeek.referenceHint")}
               placeholder={t("leaverPeek.forExampleIT1042")}
               value={reference}
               onChange={setReference}
@@ -369,7 +369,7 @@ export default function LeaverPeek({
             {limits && (
               <FileInput
                 label={t("leaverPeek.proofOptional")}
-                description={t("leaverPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
+                labelTooltip={t("leaverPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}

@@ -320,7 +320,7 @@ export function IncidentSettingsDrawer({
           <NumberInput
             label={t("dueSoonReminderWindow")}
             units={t("hours")}
-            description={t("wholeNumberFrom1To71Leave")}
+            labelTooltip={t("wholeNumberFrom1To71Leave")}
             value={draft.breachDueSoonHours}
             hasClear
             isIntegerOnly

@@ -318,7 +318,7 @@ export default function ExceptionToNonconformityDrawer({
           access={access}
           role="operator"
           label={auditT("owner")}
-          description={auditT("aDifferentMemberMustReviewEffectivenessBeforeThisCorrective")}
+          labelTooltip={auditT("aDifferentMemberMustReviewEffectivenessBeforeThisCorrective")}
           value={ownerMemberId}
           onChange={(memberId) => {
             setOwnerMemberId(memberId);
@@ -332,7 +332,7 @@ export default function ExceptionToNonconformityDrawer({
         <DateField
           key={dueFieldEpoch}
           label={auditT("dueDate")}
-          description={auditT("utc")}
+          labelTooltip={auditT("utc")}
           value={toDateValue(dueOn)}
           onChange={(value) => {
             setDueCustomized(true);

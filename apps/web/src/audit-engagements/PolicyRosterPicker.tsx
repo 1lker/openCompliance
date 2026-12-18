@@ -653,7 +653,7 @@ export default function PolicyRosterPicker({
                   <ContentStack>
                     <DateField
                       label={auditT("acknowledgementRosterAsOfDateVersionRevision", { revision: inlineCount(activeRosterVersion.revision) })}
-                      description={auditT("utcShowsWhoHadAcknowledgedThisVersionByThe")}
+                      labelTooltip={auditT("utcShowsWhoHadAcknowledgedThisVersionByThe")}
                       value={asDate(rosterAsOf)}
                       onChange={(next) => setRosterAsOf(next ?? "")}
                       isDisabled={disabled}

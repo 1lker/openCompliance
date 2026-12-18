@@ -220,7 +220,7 @@ export default function AudiencePicker({
           <MultiSelector
             triggerDisplay="labels"
             label={groupsLabel ?? t("ack.audienceGroups")}
-            description={groupsDescription ?? t("ack.audienceGroupsHint")}
+            labelTooltip={groupsDescription ?? t("ack.audienceGroupsHint")}
             placeholder={isLoading ? t("ack.loadingGroups") : t("ack.selectGroups")}
             options={groupOptions}
             value={[...selectedGroupIds]}
@@ -288,7 +288,7 @@ export default function AudiencePicker({
         <MultiSelector
           triggerDisplay="labels"
           label={peopleLabel ?? t("ack.people")}
-          description={peopleDescription ?? t("ack.addDirectly")}
+          labelTooltip={peopleDescription ?? t("ack.addDirectly")}
           placeholder={peopleBusy ? t("ack.loadingPeople") : t("ack.selectPeople")}
           options={personOptions}
           value={[...selectedPersonIds]}
