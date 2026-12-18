@@ -104,20 +104,22 @@ const CATEGORY_OPTIONS: { value: CategoryFilter; label: string }[] = [
   })),
 ];
 
-type RowBucket = "attention" | "connected" | "ready" | "not_enabled";
+type RowBucket = "attention" | "unfinished" | "connected" | "ready" | "not_enabled";
 
 const BUCKET_RANK: Record<RowBucket, number> = {
   attention: 0,
-  connected: 1,
-  ready: 2,
-  not_enabled: 3,
+  unfinished: 1,
+  connected: 2,
+  ready: 3,
+  not_enabled: 4,
 };
 
 function rowBucket(row: ConnectorListRow): RowBucket {
   if (row.kind === "not_enabled") return "not_enabled";
   if (needsAttention(row)) return "attention";
   const health = connectorRowHealth(row);
-  if (health === "verified" || health === "configured") return "connected";
+  if (health === "configured") return "unfinished";
+  if (health === "verified") return "connected";
   return "ready";
 }
 
@@ -126,17 +128,18 @@ function matchesStatusFilter(row: ConnectorListRow, filter: StatusFilter): boole
   if (filter === "attention") return needsAttention(row);
   const health = connectorRowHealth(row);
   if (filter === "connected") {
-    return health === "verified" || health === "configured"
-      || health === "failing" || health === "degraded" || health === "revoked";
+    return health === "verified" || health === "failing" || health === "degraded" || health === "revoked";
   }
-  return health === "not_configured" || health === "loading";
+  // Saved settings that never reached the source are not a connection yet.
+  return health === "not_configured" || health === "configured" || health === "loading";
 }
 
-type SectionId = "attention" | "connected" | "not_connected";
+type SectionId = "attention" | "unfinished" | "connected" | "not_connected";
 
 /** Without a Status filter the list is grouped by connection state, in the order a reader acts on it. */
 const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: "attention", get label() { return connectorText("connectors.needsAttention"); } },
+  { id: "unfinished", get label() { return connectorText("connectors.finishConnecting"); } },
   { id: "connected", get label() { return connectorText("connectors.connected"); } },
   { id: "not_connected", get label() { return connectorText("connectors.notConnected"); } },
 ];
@@ -147,13 +150,17 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
  */
 function sectionOf(row: ConnectorListRow): SectionId {
   if (needsAttention(row)) return "attention";
-  return connectorRowHealth(row) === "not_configured" ? "not_connected" : "connected";
+  const health = connectorRowHealth(row);
+  // Settings are saved and the source was never reached: a consent or a first read is still owed, so the row is listed
+  // on its own, open, above the connections that work.
+  if (health === "configured") return "unfinished";
+  return health === "not_configured" ? "not_connected" : "connected";
 }
 
 type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
 
 /**
- * The groups that have rows. Needs attention and Connected start open; Not connected starts folded, unless it is the only
+ * The groups that have rows. Needs attention, Finish connecting and Connected start open; Not connected starts folded, unless it is the only
  * group, so the list never starts with every group folded.
  */
 function sectionGroups(rows: readonly ConnectorListRow[]): SectionGroup[] {
