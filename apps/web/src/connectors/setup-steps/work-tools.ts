@@ -1,4 +1,132 @@
-import type { SetupSteps } from "./types";
+import { connectorSetupGuide } from "../../connector-coverage/display";
+import { i18n } from "../../i18n";
+import type { SetupStep, SetupSteps } from "./types";
 
-/** Code, ticketing, chat, documentation and monitoring tools. */
-export const workToolsSetupSteps: SetupSteps = {};
+const text = i18n.getFixedT(null, "connector-setup-work-tools");
+
+const ATLASSIAN_TOKENS = "https://id.atlassian.com/manage-profile/security/api-tokens";
+
+/** Where Atlassian API tokens are made (Jira, Confluence and Bitbucket all use them). */
+function atlassianTokens(): SetupStep["link"] {
+  return { href: ATLASSIAN_TOKENS, label: text("links.atlassianTokens") };
+}
+
+/** A section of the connector setup guide, for what does not fit on the page (scope tables, a second sign-in mode). */
+function guideLink(anchor: string): SetupStep["link"] {
+  return { href: connectorSetupGuide(anchor).site, label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
+}
+
+/**
+ * deploy/slack/app-manifest.json cut to what Slack needs, with this Open Compliance's own callback as its redirect
+ * address (the address people open it on, as the Connect form shows it), so it can be pasted as it is.
+ */
+function slackManifest(): string {
+  return [
+    "{",
+    "  \"display_information\": { \"name\": \"Open Compliance\" },",
+    "  \"oauth_config\": {",
+    `    "redirect_urls": ["${window.location.origin}/api/connectors/slack/callback"],`,
+    "    \"scopes\": { \"user\": [\"users:read\", \"users:read.email\"] }",
+    "  }",
+    "}",
+  ].join("\n");
+}
+
+/** Code, ticketing, chat, documentation and monitoring tools. Facts follow each crate and docs/connector-setup.md. */
+export const workToolsSetupSteps: SetupSteps = {
+  github: () => [
+    { text: text("github.owner") },
+    { text: text("github.create") },
+    { text: text("github.save") },
+    { text: text("github.install") },
+    { text: text("github.connect") },
+  ],
+  gitlab: () => [
+    { text: text("gitlab.plan") },
+    {
+      text: text("gitlab.openTokens"),
+      link: { href: "https://gitlab.com/-/user_settings/personal_access_tokens", label: text("links.gitlabTokens") },
+    },
+    { text: text("gitlab.create") },
+    { text: text("gitlab.connect") },
+    { text: text("gitlab.address") },
+  ],
+  bitbucket: () => [
+    { text: text("bitbucket.admin") },
+    { text: text("bitbucket.openTokens"), link: atlassianTokens() },
+    { text: text("bitbucket.create") },
+    { text: text("bitbucket.connect") },
+    { text: text("bitbucket.workspace") },
+  ],
+  azure_devops: () => [
+    { text: text("azureDevOps.permissions") },
+    { text: text("azureDevOps.auditing") },
+    { text: text("azureDevOps.openTokens"), link: { href: "https://dev.azure.com", label: text("links.azureDevOps") } },
+    { text: text("azureDevOps.create"), link: guideLink("azure-devops-permissions-and-scopes") },
+    { text: text("azureDevOps.connect") },
+    { text: text("azureDevOps.organization") },
+  ],
+  jira: () => [
+    { text: text("jira.cloudId"), code: "https://YOUR-SITE.atlassian.net/_edge/tenant_info" },
+    { text: text("jira.openTokens"), link: atlassianTokens() },
+    { text: text("jira.create") },
+    { text: text("jira.plan") },
+    { text: text("jira.connect") },
+  ],
+  linear: () => [
+    { text: text("linear.create"), link: { href: "https://linear.app/settings/api", label: text("links.linearApi") } },
+    { text: text("linear.scope") },
+    { text: text("linear.connect") },
+  ],
+  slack: () => [
+    { text: text("slack.role") },
+    { text: text("slack.create"), link: { href: "https://api.slack.com/apps", label: text("links.slackApps") } },
+    { text: text("slack.manifest"), code: slackManifest() },
+    { text: text("slack.credentials") },
+    { text: text("slack.teamId") },
+    { text: text("slack.connect") },
+  ],
+  notion: () => [
+    { text: text("notion.owner") },
+    {
+      text: text("notion.create"),
+      link: { href: "https://www.notion.so/profile/integrations", label: text("links.notionIntegrations") },
+    },
+    { text: text("notion.capabilities") },
+    { text: text("notion.connect") },
+  ],
+  confluence: () => [
+    { text: text("confluence.site") },
+    { text: text("confluence.token"), link: atlassianTokens() },
+    { text: text("confluence.connect") },
+  ],
+  zendesk: () => [
+    { text: text("zendesk.admin") },
+    { text: text("zendesk.subdomain") },
+    { text: text("zendesk.turnOn") },
+    { text: text("zendesk.token") },
+    { text: text("zendesk.connect") },
+  ],
+  sentry: () => [
+    { text: text("sentry.role") },
+    { text: text("sentry.create") },
+    { text: text("sentry.permissions") },
+    { text: text("sentry.slug") },
+    { text: text("sentry.connect") },
+  ],
+  pagerduty: () => [
+    { text: text("pagerduty.role") },
+    { text: text("pagerduty.plan") },
+    { text: text("pagerduty.create") },
+    { text: text("pagerduty.key"), link: guideLink("mode-b--scoped-oauth-20-private-app-client_credentials") },
+    { text: text("pagerduty.connect") },
+  ],
+  datadog: () => [
+    { text: text("datadog.admin") },
+    { text: text("datadog.plan") },
+    { text: text("datadog.serviceAccount"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.appKey") },
+    { text: text("datadog.apiKey") },
+    { text: text("datadog.connect") },
+  ],
+};

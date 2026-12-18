@@ -1,0 +1,99 @@
+{
+  "links": {
+    "atlassianTokens": "Atlassian の API トークンを開く",
+    "azureDevOps": "Azure DevOps を開く",
+    "gitlabTokens": "GitLab.com のアクセストークンを開く",
+    "linearApi": "Linear の API 設定を開く",
+    "notionIntegrations": "Notion のインテグレーションを開く",
+    "slackApps": "Slack のアプリを開く"
+  },
+  "github": {
+    "owner": "GitHub 組織のオーナーであるか、個人アカウントを使う必要があります。",
+    "create": "このページ上部の「GitHub Appを作成」を選びます。組織のログイン名（個人アカウントなら空欄）と、会社名を含む App 名を入力し、「GitHubに進む」を選びます。",
+    "save": "GitHub で読み取り専用の権限を確認し、Create GitHub App を選びます。ここに戻ったら「接続に保存」を選びます。",
+    "install": "「アプリをインストール」を選び、組織を選んでから Only select repositories で対象のリポジトリを選び、Install を選びます。",
+    "connect": "インストール ID（GitHub で表示されたアドレス末尾の数字）をコピーします。「GitHubに接続」を選び、貼り付けて保存します。"
+  },
+  "gitlab": {
+    "plan": "グループとプロジェクトのアクセストークンには GitLab Premium または Ultimate と、グループの Owner ロール（プロジェクトなら Maintainer）が必要です。GitLab.com Free では専用ユーザーの個人用トークンを使います。その場合、承認ルールのチェックは証拠不十分になります。",
+    "openTokens": "グループを開き、Settings > Access tokens > Add new token を選びます。Free では Preferences > Access tokens。",
+    "create": "名前を Open Compliance にし、有効期限を設定し、Reporter ロールを選び、read_api だけにチェックします。ほかのスコープがあるトークンは拒否されます。トークンをコピーします。",
+    "connect": "「GitLabに接続」を選び、トークンを貼り付けて保存します。",
+    "address": "もう一度「GitLabに接続」を選び、GitLab のアドレスが https://gitlab.com でなければ入力し、対象のプロジェクトを決めます。"
+  },
+  "bitbucket": {
+    "admin": "Bitbucket のワークスペース管理者である専用の Atlassian アカウントを使います。このロールがないと、二段階認証と管理者のチェックは証拠不十分になります。",
+    "openTokens": "そのアカウントでサインインし、Create API token with scopes を選びます。",
+    "create": "名前と有効期限を設定し、Bitbucket を選び、read:pullrequest:bitbucket、read:repository:bitbucket、read:workspace:bitbucket だけにチェックします。トークンをコピーします。",
+    "connect": "「Bitbucket Cloudに接続」を選び、トークンを貼り付けて保存します。",
+    "workspace": "「ワークスペースに接続」を選び、ワークスペースのスラッグ（bitbucket.org/ の後ろ）とトークンの Atlassian アカウントのメールを入力します。"
+  },
+  "azureDevOps": {
+    "permissions": "組織の専用ユーザーを使います。Organization settings > Permissions で View audit log を、Advanced Security を使う場合は Advanced Security: View alerts も付与します。",
+    "auditing": "Organization settings > Policies > Log Audit Events で監査をオンにします（組織が Microsoft Entra ID に接続されている必要があります）。GitHub Advanced Security for Azure DevOps は有料アドオンで、ない場合は該当チェックが証拠不十分になります。",
+    "openTokens": "そのユーザーで dev.azure.com/<組織名> にサインインし、User settings > Personal access tokens > New Token を開きます。",
+    "create": "Organization では自分の組織だけを選びます。Scopes では Custom defined を選び、Code: Read、Project and Team: Read、Graph: Read、Member Entitlement Management: Read、Auditing: Read Audit Log、Advanced Security: Read だけにチェックします。作成してトークンをコピーします。",
+    "connect": "「Azure DevOpsに接続」を選び、トークンを個人用アクセストークンとして貼り付けて保存します。",
+    "organization": "もう一度「Azure DevOpsに接続」を選び、組織名（dev.azure.com/ の後ろ）を入力します。"
+  },
+  "jira": {
+    "cloudId": "Cloud ID：サイト名を入れてこのアドレスを開き、cloudId をコピーします。",
+    "openTokens": "変更やアクセスのチケットがあるすべてのプロジェクトを閲覧できる専用の Atlassian アカウントでサインインし、Create API token with scopes を選びます。",
+    "create": "有効期限を設定し、Jira を選び、read:jira-work と read:jira-user だけにチェックします（Jira Service Management では read:servicedesk-request も追加）。トークンをコピーします。",
+    "plan": "Jira Service Management プロジェクトの承認には JSM Premium または Enterprise が必要です。ほかのプロジェクトはどのプランでもワークフローのステータスで確認します。",
+    "connect": "「Jira Cloudに接続」を選び、Cloud ID、トークン、アカウントのメール、サイトのアドレスを入力して保存します。その後、各 Jira テストの設定でプロジェクトとステータスを指定します。"
+  },
+  "slack": {
+    "role": "Slack ワークスペースのオーナーまたは管理者である必要があります。各メンバーの二要素認証の状態は、そのトークンでしか見えません。",
+    "create": "Create New App > From a manifest を選び、ワークスペースを選びます。",
+    "manifest": "このマニフェストを貼り付けて Create を選びます。リダイレクトアドレスはこの Open Compliance のものです。",
+    "credentials": "Slack は HTTPS にしか戻りません。このアドレスが HTTPS なら、Basic Information > App Credentials から Client ID と Client Secret をコピーします。そうでなければ Install App > Install to Workspace を選び、User OAuth Token（xoxp-…）をコピーします。",
+    "teamId": "Team ID：ブラウザで Slack を開きます。アドレス app.slack.com/client/T…/ の T で始まる部分です（Enterprise 組織では E）。",
+    "connect": "「Slackに接続」を選び、Team ID と手順 4 の値を入力して保存します。クライアント ID の場合は、もう一度「Slackに接続」を選んでインストールを承認します。"
+  },
+  "notion": {
+    "owner": "インテグレーションを作成するには Notion の Workspace Owner である必要があります。",
+    "create": "New integration を選びます：自分のワークスペース、名前は Open Compliance、種類は Internal。",
+    "capabilities": "Capabilities で外せるコンテンツ機能をすべて外し、Read user information including email addresses を選びます。保存して Internal Integration Secret をコピーします。ページを共有する必要はありません。",
+    "connect": "「Notionに接続」を選び、Notion のワークスペース名とシークレットを入力して保存します。その後、テストの設定で許可するメールドメインを設定します。"
+  },
+  "zendesk": {
+    "admin": "Zendesk の Admin ロールが必要です。ほかのメンバーの二要素認証の状態は管理者のトークンでしか見えません。",
+    "subdomain": "サブドメイン：Zendesk のアドレスの最初の部分です。https://example.zendesk.com なら example。",
+    "turnOn": "Admin Center > Apps and integrations > APIs > Zendesk API で Token access をオンにします。",
+    "token": "Add API token を選んでコピーします（一度だけ表示）。",
+    "connect": "「Zendeskに接続」を選び、サブドメイン、管理者のメール、トークンを入力して保存します。"
+  },
+  "sentry": {
+    "role": "内部インテグレーションを作成するには、Sentry 組織の Manager または Owner ロールが必要です。",
+    "create": "Sentry で Settings > Custom Integrations > Create New Integration > Internal Integration を開きます。",
+    "permissions": "名前を Open Compliance にし、Member を Read に、ほかの権限はすべて No Access のままにして保存します。Tokens の下のトークンをコピーします。",
+    "slug": "組織のスラッグ：Sentry のアドレスにある名前です。example.sentry.io なら example。",
+    "connect": "「Sentryに接続」を選び、sentry.io なら Sentry のアドレスは空欄のまま、スラッグとトークンを入力して保存します。"
+  },
+  "pagerduty": {
+    "role": "API キーを作成するには、PagerDuty の Admin または Account Owner ロールが必要です。",
+    "plan": "監査証跡のチェックには Business または Enterprise プラン、インシデント後レビューには Professional 以上が必要です。ほかのプランではこれらのチェックは証拠不十分になります。",
+    "create": "PagerDuty で Integrations > API Access Keys > Create New API Key を開きます。",
+    "key": "Read-only API Key にチェックし、名前を Open Compliance にしてキーをコピーします（一度だけ表示）。スコープ付きの OAuth アプリを使う場合はガイドに従います。",
+    "connect": "「PagerDutyに接続」を選びます。リージョンは us、PagerDuty のアドレスが .eu.pagerduty.com で終わる場合は eu です。キーを貼り付けて保存します。"
+  },
+  "datadog": {
+    "admin": "Datadog に管理者としてサインインします。サービスアカウントとロールを作成できるのは管理者だけです。",
+    "plan": "ログのチェックには Log Management が必要です。ない場合は証拠不十分になります。Cloud SIEM は任意です。",
+    "serviceAccount": "Organization Settings > Service Accounts で open-compliance-read-only を作成し、logs_read_config、logs_read_archives、security_monitoring_rules_read、monitors_read だけを持つカスタムロールを付けます。",
+    "appKey": "そのサービスアカウントで Application Keys > New Key を開き、この 4 つの権限に絞ってコピーします。Datadog Read Only Role で絞っていないキーは生のログを読めます。",
+    "apiKey": "Organization Settings > API Keys で New Key を選び、コピーします。",
+    "connect": "「Datadogに接続」を選びます。サイトは Datadog のアドレスのドメインです（datadoghq.com、datadoghq.eu、us5.datadoghq.com など）。2 つのキーを貼り付けて保存します。"
+  },
+  "linear": {
+    "create": "Linear で Settings > API > OAuth Applications > New OAuth application を開きます。名前を Open Compliance にし、Client credentials をオンにします。",
+    "scope": "read スコープだけと、読み取る必要のあるプライベートチームへのアクセスを与えます。Client ID と Client secret をコピーします。個人用 API キー（lin_api_…）は拒否されます。",
+    "connect": "「Linearに接続」を選びます。組織は Linear のアドレスの linear.app/ の後ろの部分です。クライアント ID とシークレットを入力して保存します。"
+  },
+  "confluence": {
+    "site": "サイト：Confluence のアドレスの最初の部分です。https://example.atlassian.net なら example。",
+    "token": "すべてのスペースを閲覧できる専用の Atlassian アカウントでサインインし、Create API token（スコープなしの従来のもの）を選びます。コピーします。",
+    "connect": "「Confluenceに接続」を選び、サイト、アカウントのメール、トークンを入力して保存します。"
+  }
+}

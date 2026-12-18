@@ -1281,7 +1281,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Token di accesso personale",
-        "hint": "In sola lettura per una sola organizzazione, in alternativa a un’app"
+        "hint": "Da User settings > Personal access tokens; sola lettura, una organizzazione; al posto di un’app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Sottodominio aziendale",
@@ -1297,7 +1297,7 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Token API con ambiti definiti",
-        "hint": "In sola lettura"
+        "hint": "Un token Bitbucket con scope da id.atlassian.com > Security > API tokens, solo scope di lettura"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "ID account",
@@ -1321,7 +1321,7 @@
       },
       "DATADOG_SITE": {
         "label": "Sito",
-        "hint": "Ad esempio datadoghq.com o datadoghq.eu"
+        "hint": "Il dominio del tuo indirizzo Datadog, come datadoghq.com o datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Chiave API",
@@ -1329,7 +1329,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Chiave dell’applicazione",
-        "hint": "La chiave di un account di servizio"
+        "hint": "Dalle Application Keys dell’account di servizio, limitata ai quattro permessi di lettura"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Token API dell’organizzazione",
@@ -1357,11 +1357,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug dell'organizzazione",
-        "hint": "Il nome nell'indirizzo delle tue pagine Sentry"
+        "hint": "Il nome nel tuo indirizzo Sentry, come example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Token di autenticazione",
-        "hint": "Di un'integrazione interna con accesso in lettura ai membri"
+        "hint": "Da Settings > Custom Integrations: un’integrazione interna con Member su Read"
       },
       "NOTION_NAME": {
         "label": "Nome del workspace Notion",
@@ -1369,7 +1369,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Token di integrazione",
-        "hint": "Di un'integrazione interna che può leggere le informazioni degli utenti con gli indirizzi email"
+        "hint": "L’Internal Integration Secret di un’integrazione che può leggere le informazioni degli utenti con le email"
       },
       "CONFLUENCE_SITE": {
         "label": "Sito",
@@ -1381,7 +1381,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "Token API",
-        "hint": "Di un account che può vedere tutti gli spazi"
+        "hint": "Un token classico da id.atlassian.com > Security > API tokens, di un account che vede ogni spazio"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Sottodominio",
@@ -1393,15 +1393,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "Token API",
-        "hint": "Dal Centro amministrativo, in App e integrazioni"
+        "hint": "Da Admin Center > Apps and integrations > APIs > Zendesk API"
       },
       "GITHUB_APP_ID": {
         "label": "ID app",
-        "hint": "ID numerico della GitHub App"
+        "hint": "Nella pagina delle impostazioni dell’App su GitHub, sotto About"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "ID installazione",
-        "hint": "ID numerico dell’installazione dell’app"
+        "hint": "Il numero alla fine dell’indirizzo della pagina di installazione dell’App"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Chiave privata",
@@ -1409,7 +1409,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Token di accesso",
-        "hint": "Solo con read_api"
+        "hint": "Da Settings > Access tokens, solo con read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID organizzazione",
@@ -1459,7 +1459,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Email dell’account",
-        "hint": "Con un token API personale"
+        "hint": "Dell’account Atlassian a cui appartiene il token API"
       },
       "JIRA_SITE_URL": {
         "label": "Indirizzo del sito",
@@ -1491,11 +1491,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organizzazione",
-        "hint": "La chiave URL dell’organizzazione Linear"
+        "hint": "La parte dopo linear.app/ nel tuo indirizzo Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
-        "hint": "Con un segreto client o, sotto, un token"
+        "hint": "Da Settings > API > OAuth Applications in Linear, con un segreto client; oppure un token qui sotto"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Segreto client OAuth",
@@ -1591,11 +1591,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Regione",
-        "hint": "us o eu"
+        "hint": "us, oppure eu se il tuo indirizzo PagerDuty finisce con .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Chiave API in sola lettura",
-        "hint": "Una chiave API o, sotto, un’app OAuth"
+        "hint": "Da Integrations > API Access Keys, di sola lettura; oppure un’app OAuth qui sotto"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Sottodominio",
@@ -1639,11 +1639,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "ID team",
-        "hint": "Inizia con T o con E per un’organizzazione Enterprise"
+        "hint": "La parte di app.slack.com/client/… che inizia con T, o E per un’organizzazione Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "ID client dell’app",
-        "hint": "Con un segreto client o, sotto, un token"
+        "hint": "Da Basic Information > App Credentials dell’app, con un segreto client; oppure un token qui sotto"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Segreto client dell’app",
@@ -1651,7 +1651,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Token OAuth utente",
-        "hint": "Inizia con xoxp-"
+        "hint": "Dalla pagina Install App dell’app; inizia con xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Identificativo account",

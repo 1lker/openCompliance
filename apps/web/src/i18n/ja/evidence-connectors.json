@@ -1252,7 +1252,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "個人アクセストークン",
-        "hint": "アプリの代わりに使用します。読み取り専用で1組織に限定します"
+        "hint": "User settings > Personal access tokens から。読み取り専用、1 つの組織。アプリの代わりに使用"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "会社のサブドメイン",
@@ -1268,7 +1268,7 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "スコープ付きAPIトークン",
-        "hint": "読み取り専用"
+        "hint": "id.atlassian.com > Security > API tokens で作るスコープ付き Bitbucket トークン。読み取りスコープのみ"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "アカウントID",
@@ -1292,7 +1292,7 @@
       },
       "DATADOG_SITE": {
         "label": "サイト",
-        "hint": "「datadoghq.com」または「datadoghq.eu」など"
+        "hint": "Datadog のアドレスのドメイン。datadoghq.com や datadoghq.eu など"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "APIキー",
@@ -1300,7 +1300,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "アプリケーションキー",
-        "hint": "サービスアカウントのキー"
+        "hint": "サービスアカウントの Application Keys から。4 つの読み取り権限に限定"
       },
       "DEEL_TOKEN_FILE": {
         "label": "組織APIトークン",
@@ -1328,11 +1328,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "組織スラッグ",
-        "hint": "Sentry のページのアドレスに含まれる名前"
+        "hint": "Sentry のアドレスにある名前。example.sentry.io なら example"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "認証トークン",
-        "hint": "メンバーの読み取り権限を持つ内部インテグレーションのもの"
+        "hint": "Settings > Custom Integrations から。Member を Read にした内部インテグレーション"
       },
       "NOTION_NAME": {
         "label": "Notion ワークスペース名",
@@ -1340,7 +1340,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "インテグレーショントークン",
-        "hint": "メールアドレスを含むユーザー情報を読み取れる内部インテグレーションのもの"
+        "hint": "メールアドレスを含むユーザー情報を読めるインテグレーションの Internal Integration Secret"
       },
       "CONFLUENCE_SITE": {
         "label": "サイト",
@@ -1352,7 +1352,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API トークン",
-        "hint": "すべてのスペースを閲覧できるアカウントのもの"
+        "hint": "id.atlassian.com > Security > API tokens の従来のトークン。すべてのスペースを閲覧できるアカウントのもの"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "サブドメイン",
@@ -1364,15 +1364,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API トークン",
-        "hint": "管理センターの「アプリおよびインテグレーション」から"
+        "hint": "Admin Center > Apps and integrations > APIs > Zendesk API から"
       },
       "GITHUB_APP_ID": {
         "label": "アプリID",
-        "hint": "GitHub Appの数値ID"
+        "hint": "GitHub の App 設定ページの About の下"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "インストールID",
-        "hint": "アプリのインストール時に割り当てられた数値ID"
+        "hint": "App のインストールページのアドレス末尾の数字"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1380,7 +1380,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "アクセストークン",
-        "hint": "「read_api」のみ"
+        "hint": "Settings > Access tokens から。read_api のみ"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "組織ID",
@@ -1430,7 +1430,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "アカウントのメールアドレス",
-        "hint": "個人用APIトークンと併用します"
+        "hint": "API トークンの持ち主である Atlassian アカウントのもの"
       },
       "JIRA_SITE_URL": {
         "label": "サイトアドレス",
@@ -1462,11 +1462,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "組織",
-        "hint": "Linear組織のURLキー"
+        "hint": "Linear のアドレスの linear.app/ の後ろの部分"
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "クライアントシークレットと併用するか、下のトークンを使用します"
+        "hint": "Linear の Settings > API > OAuth Applications から。クライアントシークレットと一緒に。または下にトークン"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
@@ -1562,11 +1562,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "リージョン",
-        "hint": "usまたはeu"
+        "hint": "us。PagerDuty のアドレスが .eu.pagerduty.com で終わる場合は eu"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "読み取り専用APIキー",
-        "hint": "APIキーまたは下のOAuthアプリを使用します"
+        "hint": "Integrations > API Access Keys から。読み取り専用。または下の OAuth アプリ"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "サブドメイン",
@@ -1610,11 +1610,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "チームID",
-        "hint": "先頭がT、Enterprise組織の場合はE"
+        "hint": "app.slack.com/client/… の T で始まる部分。Enterprise 組織では E"
       },
       "SLACK_CLIENT_ID": {
         "label": "アプリのクライアントID",
-        "hint": "クライアントシークレットと併用するか、下のトークンを使用します"
+        "hint": "アプリの Basic Information > App Credentials から。クライアントシークレットと一緒に。または下にトークン"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "アプリのクライアントシークレット",
@@ -1622,7 +1622,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "ユーザーOAuthトークン",
-        "hint": "xoxp- で始まります"
+        "hint": "アプリの Install App ページから。xoxp- で始まる"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "アカウント識別子",

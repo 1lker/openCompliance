@@ -1281,7 +1281,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Jeton d’accès personnel",
-        "hint": "En lecture seule pour une organisation, à la place d’une application"
+        "hint": "Depuis User settings > Personal access tokens ; lecture seule, une organisation ; au lieu d’une app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Sous-domaine de l’entreprise",
@@ -1297,7 +1297,7 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Jeton d’API à portée limitée",
-        "hint": "Lecture seule"
+        "hint": "Un jeton Bitbucket à scopes depuis id.atlassian.com > Security > API tokens, scopes de lecture seulement"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "ID du compte",
@@ -1321,7 +1321,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Par exemple datadoghq.com ou datadoghq.eu"
+        "hint": "Le domaine de votre adresse Datadog, comme datadoghq.com ou datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Clé d’API",
@@ -1329,7 +1329,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Clé d’application",
-        "hint": "Clé d’un compte de service"
+        "hint": "Depuis les Application Keys du compte de service, limitée aux quatre autorisations de lecture"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Jeton d’API de l’organisation",
@@ -1357,11 +1357,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug de l'organisation",
-        "hint": "Le nom figurant dans l'adresse de vos pages Sentry"
+        "hint": "Le nom dans votre adresse Sentry, comme example dans example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Jeton d'authentification",
-        "hint": "D'une intégration interne avec accès en lecture aux membres"
+        "hint": "Depuis Settings > Custom Integrations : une intégration interne avec Member sur Read"
       },
       "NOTION_NAME": {
         "label": "Nom de l'espace de travail Notion",
@@ -1369,7 +1369,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Jeton d'intégration",
-        "hint": "D'une intégration interne autorisée à lire les informations des utilisateurs avec leurs adresses e-mail"
+        "hint": "L’Internal Integration Secret d’une intégration qui peut lire les informations des utilisateurs avec leurs e-mails"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1381,7 +1381,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "Jeton d'API",
-        "hint": "D'un compte qui peut voir tous les espaces"
+        "hint": "Un jeton classique depuis id.atlassian.com > Security > API tokens, d’un compte qui voit chaque espace"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Sous-domaine",
@@ -1393,15 +1393,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "Jeton d'API",
-        "hint": "Depuis le Centre d'administration, sous Applications et intégrations"
+        "hint": "Depuis Admin Center > Apps and integrations > APIs > Zendesk API"
       },
       "GITHUB_APP_ID": {
         "label": "ID de l’application",
-        "hint": "ID numérique de la GitHub App"
+        "hint": "Sur la page des réglages de l’App sur GitHub, sous About"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "ID d’installation",
-        "hint": "ID numérique de l’installation de l’application"
+        "hint": "Le nombre à la fin de l’adresse de la page d’installation de l’App"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
@@ -1409,7 +1409,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Jeton d’accès",
-        "hint": "Avec read_api uniquement"
+        "hint": "Depuis Settings > Access tokens, avec read_api seulement"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID de l’organisation",
@@ -1459,7 +1459,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Adresse e-mail du compte",
-        "hint": "Avec un jeton d’API personnel"
+        "hint": "Du compte Atlassian auquel appartient le jeton d’API"
       },
       "JIRA_SITE_URL": {
         "label": "Adresse du site",
@@ -1491,11 +1491,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisation",
-        "hint": "Clé d’URL de votre organisation Linear"
+        "hint": "La partie après linear.app/ dans votre adresse Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
-        "hint": "Avec un secret client ou un jeton ci-dessous"
+        "hint": "Depuis Settings > API > OAuth Applications dans Linear, avec un secret client ; ou un jeton ci-dessous"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Secret client OAuth",
@@ -1591,11 +1591,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Région",
-        "hint": "us ou eu"
+        "hint": "us, ou eu si votre adresse PagerDuty finit par .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Clé d’API en lecture seule",
-        "hint": "Une clé d’API ou une application OAuth ci-dessous"
+        "hint": "Depuis Integrations > API Access Keys, en lecture seule ; ou une app OAuth ci-dessous"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Sous-domaine",
@@ -1639,11 +1639,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "ID de l’équipe",
-        "hint": "Commence par T, ou par E pour une organisation Enterprise"
+        "hint": "La partie de app.slack.com/client/… qui commence par T, ou E pour une organisation Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "ID client de l’application",
-        "hint": "Avec un secret client ou un jeton ci-dessous"
+        "hint": "Depuis Basic Information > App Credentials de l’app, avec un secret client ; ou un jeton ci-dessous"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Secret client de l’application",
@@ -1651,7 +1651,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Jeton OAuth utilisateur",
-        "hint": "Commence par xoxp-"
+        "hint": "Depuis la page Install App de l’app ; commence par xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Identifiant du compte",

@@ -1281,7 +1281,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Token de acesso pessoal",
-        "hint": "Somente leitura, para uma organização, em vez de um aplicativo"
+        "hint": "Em User settings > Personal access tokens; somente leitura, uma organização; no lugar de um app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Subdomínio da empresa",
@@ -1297,7 +1297,7 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Token de API com escopo definido",
-        "hint": "Somente leitura"
+        "hint": "Um token do Bitbucket com escopos de id.atlassian.com > Security > API tokens, só escopos de leitura"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "ID da conta",
@@ -1321,7 +1321,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Por exemplo, datadoghq.com ou datadoghq.eu"
+        "hint": "O domínio do seu endereço do Datadog, como datadoghq.com ou datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Chave de API",
@@ -1329,7 +1329,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Chave do aplicativo",
-        "hint": "Chave de uma conta de serviço"
+        "hint": "Nas Application Keys da conta de serviço, limitada às quatro permissões de leitura"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Token de API da organização",
@@ -1357,11 +1357,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug da organização",
-        "hint": "O nome no endereço das suas páginas do Sentry"
+        "hint": "O nome no seu endereço do Sentry, como example em example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Token de autenticação",
-        "hint": "De uma integração interna com acesso de leitura aos membros"
+        "hint": "Em Settings > Custom Integrations: uma integração interna com Member em Read"
       },
       "NOTION_NAME": {
         "label": "Nome do workspace do Notion",
@@ -1369,7 +1369,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Token de integração",
-        "hint": "De uma integração interna que possa ler informações de usuários com endereços de e-mail"
+        "hint": "O Internal Integration Secret de uma integração que pode ler informações de usuários com e-mails"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1381,7 +1381,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De uma conta que possa ver todos os espaços"
+        "hint": "Um token clássico de id.atlassian.com > Security > API tokens, de uma conta que vê todos os espaços"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomínio",
@@ -1393,15 +1393,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "Da Central de administração, em Aplicativos e integrações"
+        "hint": "Em Admin Center > Apps and integrations > APIs > Zendesk API"
       },
       "GITHUB_APP_ID": {
         "label": "ID do aplicativo",
-        "hint": "ID numérico do GitHub App"
+        "hint": "Na página de configurações do App no GitHub, em About"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "ID da instalação",
-        "hint": "ID numérico da instalação do aplicativo"
+        "hint": "O número no fim do endereço da página de instalação do App"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Chave privada",
@@ -1409,7 +1409,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Token de acesso",
-        "hint": "Apenas com read_api"
+        "hint": "Em Settings > Access tokens, só com read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID da organização",
@@ -1459,7 +1459,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mail da conta",
-        "hint": "Com um token de API pessoal"
+        "hint": "Da conta Atlassian dona do token de API"
       },
       "JIRA_SITE_URL": {
         "label": "Endereço do site",
@@ -1491,11 +1491,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organização",
-        "hint": "Chave da URL da sua organização no Linear"
+        "hint": "A parte depois de linear.app/ no seu endereço do Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID do cliente OAuth",
-        "hint": "Com um segredo do cliente ou um token abaixo"
+        "hint": "Em Settings > API > OAuth Applications no Linear, com um segredo do cliente; ou um token abaixo"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente OAuth",
@@ -1591,11 +1591,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Região",
-        "hint": "us ou eu"
+        "hint": "us, ou eu se o seu endereço do PagerDuty termina em .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Chave de API somente para leitura",
-        "hint": "Uma chave de API ou um aplicativo OAuth abaixo"
+        "hint": "Em Integrations > API Access Keys, somente leitura; ou um app OAuth abaixo"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomínio",
@@ -1639,11 +1639,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "ID da equipe",
-        "hint": "Começa com T ou, para uma organização Enterprise, com E"
+        "hint": "A parte de app.slack.com/client/… que começa com T, ou E numa organização Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "ID do cliente do aplicativo",
-        "hint": "Com um segredo do cliente ou um token abaixo"
+        "hint": "Em Basic Information > App Credentials do app, com um segredo do cliente; ou um token abaixo"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente do aplicativo",
@@ -1651,7 +1651,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Token OAuth do usuário",
-        "hint": "Começa com xoxp-"
+        "hint": "Na página Install App do app; começa com xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Identificador da conta",
