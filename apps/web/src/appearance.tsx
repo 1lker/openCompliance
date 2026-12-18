@@ -373,10 +373,13 @@ const progressBarComponents = {
 } as const;
 
 /**
- * Status chips (DESIGN.md 2.1, "Two weights"): a 20 px pill with 12 px medium text and a 12 px leading shape icon.
- * - Quiet (`success`, `info`, `neutral`: On, Done, In progress, Plain): no fill, a gray alpha 7 ring (the border of an
- *   interactive component), primary text (secondary for `neutral`); only the icon carries the hue in step 11
- *   (`StatusMark` colours it). A list of normal states reads calm, as in shadcn's dashboard table and Linear's status column.
+ * Status chips (DESIGN.md 2.1, "Three weights"): a 20 px pill with 12 px medium text and a 12 px leading shape icon.
+ * - Good (`success`: Passed, Connected, On, Done): the green scale's soft fill (step 3), its subtle border (step 6) as
+ *   the ring and its low-contrast text (step 11) for text and icon, so a good result reads at a glance beside a failed
+ *   one (product owner, 18 Dec 2026: "Passed ve Connected ... uygun bir yeşil").
+ * - Quiet (`info`, `neutral`: In progress, Plain): no fill, a gray alpha 7 ring (the border of an interactive
+ *   component), primary text (secondary for `neutral`); only the icon carries the hue in step 11 (`StatusMark`
+ *   colours it).
  * - Loud (`warning`, `error`: Attention, Failure, a failed check; Insufficient evidence takes the same treatment in the
  *   blue scale, set in `ui/ui.css` on `.oc-status-badge-gap`): the hue's component background (step 3), its
  *   subtle border (step 6) as the ring and its low-contrast text (step 11, 4.6:1 or more on step 3), Radix Themes'
@@ -395,9 +398,9 @@ const badgeComponents = {
       gap: "var(--spacing-1)",
     },
     "variant:success": {
-      backgroundColor: "transparent",
-      boxShadow: quietChipRing,
-      color: "var(--color-text-primary)",
+      backgroundColor: step("green", 3),
+      boxShadow: chipRing(step("green", 6)),
+      color: step("green", 11),
     },
     "variant:info": {
       backgroundColor: "transparent",
