@@ -31,6 +31,7 @@ import {
   CountLinks,
   EmptyState as EmptyLine,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   NarrowFilters,
   InlineFacts,
@@ -856,7 +857,7 @@ function CatalogList({
   );
 
   const builtInFilterBar = searchable ? (
-    <FilterBar label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
       <TextInput
         label={t("tests.searchTests")}
         isLabelHidden
@@ -880,7 +881,7 @@ function CatalogList({
   const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
     || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
-    <FilterBar label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}
       <TextInput
         label={hasTabs ? t("tests.searchRules") : t("tests.searchTests")}
@@ -980,6 +981,18 @@ function CatalogList({
     </>
   );
 
+  // Tests waiting for a source are hidden by the view itself, independently of the filters.
+  const builtInList = (
+    <>
+      {builtInTable}
+      <FilterFooter
+        total={showAll ? entries.length : entries.filter((entry) => !testEntryWaitsForSource(entry, reviewer)).length}
+        matching={filtered.length}
+        onClear={filtered.length || onlyWaitingTests ? clearFilters : undefined}
+      />
+    </>
+  );
+
   const customRulesSection = (
     <CustomRules
       access={access}
@@ -1005,7 +1018,7 @@ function CatalogList({
         <ContentStack>
           {activeTab === "built-in" ? (
             <>
-              {builtInTable}
+              {builtInList}
               <UnknownRules rules={catalog.data.value.unknown} />
             </>
           ) : customRulesSection}
@@ -1021,7 +1034,7 @@ function CatalogList({
                 : t("tests.connectSource")}
             />
           )}
-          {builtInTable}
+          {builtInList}
           {customRulesSection}
           <UnknownRules rules={catalog.data.value.unknown} />
         </>

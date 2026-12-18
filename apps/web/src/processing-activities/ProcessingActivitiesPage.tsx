@@ -22,6 +22,7 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineFacts,
   NarrowFilters,
@@ -532,11 +533,15 @@ export default function ProcessingActivitiesPage({
     + missingDetailValues.length
     + (route.status !== "active" ? 1 : 0);
   // The list's search, filters and count sit at the right end of the Privacy sections row (tabs.md, toolbar.md).
+  // The summary covers active records only. A cursor on either side leaves the matching total unknown.
+  const showFooter = isFiltered && route.status === "active" && query.status === "ready" && !query.busy
+    && !route.before && !query.nextBefore && query.summary && query.summary.totalActive > activities.length;
   const toolbar = (
     <FilterBar
+      committedSearch={route.q}
       label={t("processing.filter")}
       count={narrow ? <VisuallyHidden role="status">{countStatus}</VisuallyHidden> : (countFacts ?? countStatus)}
-      endContent={isFiltered && !showFilteredEmptyState ? (
+      endContent={isFiltered && !showFooter && !showFilteredEmptyState ? (
         <Button label={t("processing.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       ) : undefined}
     >
@@ -824,6 +829,10 @@ export default function ProcessingActivitiesPage({
             description={t("processing.noActiveHint")}
           />
         ) : null}
+        {showFooter && query.summary && (
+          <FilterFooter total={query.summary.totalActive} matching={activities.length}
+            onClear={activities.length ? clearFilters : undefined} />
+        )}
       </Page>
     </PageHostProvider>
   );
