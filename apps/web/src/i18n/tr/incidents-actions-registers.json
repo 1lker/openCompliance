@@ -1874,7 +1874,7 @@
   "activityRecordRevoked": "İptal edildi",
   "activityRecordDeleted": "Saklama politikası uyarınca silindi",
   "activityRecordUnnamed": "Ad belirtilmedi",
-  "activityDate": "Tarih",
+  "activityDateFilter": "Tarih",
   "searchActors": "İşlem yapanları ara",
   "activityEventType": "Olay türü",
   "searchEventTypes": "Olay türlerini ara",

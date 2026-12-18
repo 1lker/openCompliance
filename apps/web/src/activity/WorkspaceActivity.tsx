@@ -416,7 +416,7 @@ export default function WorkspaceActivity({
 
   const dateRangeControls = (
     <DateRangeFilter
-      label={t("activityDate")}
+      label={t("activityDateFilter")}
       from={parsed.from ?? undefined}
       to={parsed.to ?? undefined}
       onChange={(range) => updateFilters({ from: range.from ?? null, to: range.to ?? null, peekId: null })}

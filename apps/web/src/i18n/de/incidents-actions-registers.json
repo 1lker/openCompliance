@@ -1857,7 +1857,7 @@
   "activityRecordRevoked": "Widerrufen",
   "activityRecordDeleted": "Gemäß Aufbewahrungsregel gelöscht",
   "activityRecordUnnamed": "Kein Name festgelegt",
-  "activityDate": "Datum",
+  "activityDateFilter": "Datum",
   "searchActors": "Akteure suchen",
   "activityEventType": "Ereignistyp",
   "searchEventTypes": "Ereignistypen suchen",

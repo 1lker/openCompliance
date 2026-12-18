@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Calendar, type DateRange } from "@astryxdesign/core/Calendar";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
 import { Popover } from "@astryxdesign/core/Popover";
 import { useState } from "react";
 import { translate } from "../../i18n/controlsFrameworks";
@@ -87,6 +88,11 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
   const text = dateRangeText(first, last);
   const value: DateRange | null = first && last ? { start: first as IsoDate, end: last as IsoDate } : null;
   const fieldLabel = translate("dateRangeUtc", { facet: label });
+  // Early in January "Last 7 days" and "This year" can be the same days: the first that matches is the pressed one.
+  const chosenKey = PRESETS.find((item) => {
+    const range = item.range();
+    return range.from === first && range.to === last;
+  })?.key;
   const choose = (range: DateRangeValue) => {
     onChange(range);
     setOpen(false);
@@ -105,10 +111,11 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
           presentation="adaptive"
           content={(
             <div className="oc-filter-date-panel">
+              <Text type="supporting" color="secondary">{fieldLabel}</Text>
               <div className="oc-filter-date-presets" role="group" aria-label={translate("dateRangeQuick")}>
                 {PRESETS.map((preset) => {
                   const range = preset.range();
-                  const chosen = range.from === first && range.to === last;
+                  const chosen = preset.key === chosenKey;
                   return (
                     <Button
                       key={preset.key}

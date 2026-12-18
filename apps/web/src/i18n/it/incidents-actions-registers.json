@@ -1897,7 +1897,7 @@
   "activityRecordRevoked": "Revocato",
   "activityRecordDeleted": "Eliminato secondo la politica di conservazione",
   "activityRecordUnnamed": "Nome non impostato",
-  "activityDate": "Data",
+  "activityDateFilter": "Data",
   "searchActors": "Cerca attori",
   "activityEventType": "Tipo di evento",
   "searchEventTypes": "Cerca tipi di evento",

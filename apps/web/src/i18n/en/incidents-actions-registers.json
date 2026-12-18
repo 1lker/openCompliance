@@ -1874,7 +1874,7 @@
   "activityRecordRevoked": "Revoked",
   "activityRecordDeleted": "Deleted under retention",
   "activityRecordUnnamed": "Name not set",
-  "activityDate": "Date",
+  "activityDateFilter": "Date",
   "searchActors": "Search actors",
   "activityEventType": "Event type",
   "searchEventTypes": "Search event types",
