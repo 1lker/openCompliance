@@ -682,6 +682,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("personio_collected", "Personio check run"),
+    ("personio_schedule_configured", "Personio schedule updated"),
+    ("auth0_collected", "Auth0 check run"),
+    ("auth0_schedule_configured", "Auth0 schedule updated"),
     ("tailscale_collected", "Tailscale check run"),
     (
         "tailscale_schedule_configured",

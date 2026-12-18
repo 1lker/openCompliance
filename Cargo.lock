@@ -3250,6 +3250,7 @@ dependencies = [
  "nornir-auth-saml",
  "oauth2",
  "open-compliance-audit",
+ "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
@@ -3287,6 +3288,7 @@ dependencies = [
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
+ "open-compliance-personio",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
@@ -3358,6 +3360,25 @@ dependencies = [
  "sqlx",
  "tar",
  "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-auth0"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
  "tokio",
  "tracing",
  "url",
@@ -3538,6 +3559,7 @@ dependencies = [
  "csv",
  "flate2",
  "lopdf",
+ "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
@@ -3573,6 +3595,7 @@ dependencies = [
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
  "open-compliance-parsers",
+ "open-compliance-personio",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
  "open-compliance-sentinelone",
@@ -4264,6 +4287,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-personio"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-qualys-vmdr"
 version = "0.1.0"
 dependencies = [
@@ -4510,6 +4552,7 @@ dependencies = [
  "hmac 0.13.0",
  "lettre",
  "open-compliance-audit",
+ "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
@@ -4543,6 +4586,7 @@ dependencies = [
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
+ "open-compliance-personio",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",

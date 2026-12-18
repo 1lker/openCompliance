@@ -1,0 +1,11 @@
+# connector-overlay: an installed server adds this file when OC_CONNECTORS names it
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE: /run/secrets/auth0_client_secret
+    secrets:
+      - auth0_client_secret
+
+secrets:
+  auth0_client_secret:
+    file: "${OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE:?Set the host path to the Auth0 application client secret}"

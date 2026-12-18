@@ -34,6 +34,7 @@ pub mod test_catalog;
 pub mod training;
 pub mod vulnerabilities;
 
+use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
@@ -70,6 +71,7 @@ use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
+use open_compliance_personio::personio;
 use open_compliance_qualys_vmdr::qualys_vmdr;
 use open_compliance_render::render_connector;
 use open_compliance_sentinelone::sentinelone;

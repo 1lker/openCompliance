@@ -13,7 +13,7 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
+    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -25,8 +25,8 @@ use crate::{
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, people, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
-    snyk, sophos_central, supabase, tailscale, tenable_vm,
+    pagerduty_connector, people, personio, qualys_vmdr, render_connector, rippling, sentinelone,
+    snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
@@ -61,6 +61,8 @@ pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
+pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
+pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
@@ -100,6 +102,8 @@ pub struct PlatformConfigs {
     pub jamf_pro: JamfProConfig,
     pub kandji: KandjiConfig,
     pub fleet: FleetConfig,
+    pub personio: PersonioConfig,
+    pub auth0: Auth0Config,
     pub tailscale: TailscaleConfig,
     pub sentinelone: SentineloneConfig,
     pub azure_devops: AzureDevopsConfig,
@@ -190,6 +194,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             fleet: parts
                 .extensions
                 .get::<Arc<fleet::Config>>()
+                .cloned()
+                .map(Extension),
+            personio: parts
+                .extensions
+                .get::<Arc<personio::Config>>()
+                .cloned()
+                .map(Extension),
+            auth0: parts
+                .extensions
+                .get::<Arc<auth0::Config>>()
                 .cloned()
                 .map(Extension),
             tailscale: parts
@@ -771,6 +785,22 @@ pub(crate) async fn sources(
         Provider::Fleet,
         fleet::routes::configured_for(&platforms.fleet, workspace).is_some(),
         "fleet_check_schedules",
+    )
+    .await?;
+    let (personio, personio_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Personio,
+        personio::routes::configured_for(&platforms.personio, workspace).is_some(),
+        "personio_check_schedules",
+    )
+    .await?;
+    let (auth0, auth0_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Auth0,
+        auth0::routes::configured_for(&platforms.auth0, workspace).is_some(),
+        "auth0_check_schedules",
     )
     .await?;
     let (tailscale, tailscale_interval_hours) = inventory_connector_health_and_schedule(
@@ -1375,6 +1405,8 @@ pub(crate) async fn sources(
             (Provider::TenableVm, tenable_vm),
             (Provider::QualysVmdr, qualys_vmdr),
             (Provider::Fleet, fleet),
+            (Provider::Personio, personio),
+            (Provider::Auth0, auth0),
             (Provider::Tailscale, tailscale),
             (Provider::Sentinelone, sentinelone),
         ],
@@ -1418,6 +1450,8 @@ pub(crate) async fn sources(
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
         fleet_interval_hours,
+        personio_interval_hours,
+        auth0_interval_hours,
         tailscale_interval_hours,
         sentinelone_interval_hours,
     };
