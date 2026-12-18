@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { translate } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -7,11 +7,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import type { DebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { WorkToolbar } from "../ui/MyWorkLayout";
 import { useIsNarrow } from "../ui/breakpoints";
-import { formatDateTime } from "../ui/format";
 import { FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
-  groupRecords,
   workGroupKeys,
   type WorkGroupKey,
   type WorkGroups,
