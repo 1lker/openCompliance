@@ -8,8 +8,8 @@ use super::{
     ADMIN_COUNT_BOUNDED, ADMINS_MFA_OR_SSO, ALL_MEMBERS_MFA_OR_SSO, APP_COLLABORATORS_AUTHORIZED,
     CONNECTOR_NO_STALE_SSH_KEYS, CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED,
     ENTERPRISE_AUDIT_ARCHIVES_RETAINED, ENTERPRISE_AUDIT_TRAIL_ACTIVE,
-    ENTERPRISE_EMAIL_DOMAINS_RESTRICTED, EvalContext, LEAVERS_REMOVED, MEMBERS_SSO_FEDERATED,
-    SOURCE, SSO_CONFIGURED, STALE_TEAM_INVITATIONS, TEAM_APPS_LOCKED,
+    ENTERPRISE_EMAIL_DOMAINS_RESTRICTED, EvalContext, Failures, LEAVERS_REMOVED,
+    MEMBERS_SSO_FEDERATED, SOURCE, SSO_CONFIGURED, STALE_TEAM_INVITATIONS, TEAM_APPS_LOCKED,
     TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, coverage_reason, email_domain, valid_archive_months,
     valid_day_span,
 };
@@ -55,6 +55,7 @@ fn eval_member_mfa_or_sso(
         "members".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
     let mut observed_any = false;
 
@@ -135,6 +136,7 @@ fn eval_member_mfa_or_sso(
             if is_sso || member.two_factor_authentication == Some(true) {
                 compliant = compliant.saturating_add(1);
             } else if member.two_factor_authentication == Some(false) {
+                failures.add("team-member", &member.id, &member.id);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-team-{}-{}", team.id, member.id),
@@ -191,6 +193,7 @@ fn eval_member_mfa_or_sso(
             if is_sso || member.two_factor_authentication == Some(true) {
                 compliant = compliant.saturating_add(1);
             } else if member.two_factor_authentication == Some(false) {
+                failures.add("enterprise-member", &member.id, &member.id);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-ent-{}-{}", ent.id, member.id),
@@ -258,14 +261,16 @@ fn eval_member_mfa_or_sso(
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= missing_mfa_field > 0;
+    let result = ctx.finish(
         rule,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated MFA/SSO for {total} {subject} ({failed} non-compliant)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 1: `heroku-admins-mfa-or-sso`
@@ -310,6 +315,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         "apps".to_owned(),
         "invitations".to_owned(),
     ];
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
     let mut coverage = Coverage::complete();
 
@@ -408,7 +414,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
     };
 
     // Collect Heroku access surfaces keyed by normalized lowercase email.
-    let mut surfaces: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut surfaces: BTreeMap<String, Vec<(&str, &str, String)>> = BTreeMap::new();
     let mut observed_any = false;
 
     if let Some(err) = inputs.teams_error
@@ -453,10 +459,14 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 observed_any = true;
                 let email = member.email.trim().to_ascii_lowercase();
                 if !email.is_empty() {
-                    surfaces.entry(email).or_default().push(format!(
-                        "Team {} member (role {})",
-                        team.name,
-                        member.member_role.as_deref().unwrap_or("unknown")
+                    surfaces.entry(email).or_default().push((
+                        "team-member",
+                        &member.id,
+                        format!(
+                            "Team {} member (role {})",
+                            team.name,
+                            member.member_role.as_deref().unwrap_or("unknown")
+                        ),
                     ));
                 }
             }
@@ -476,10 +486,11 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 observed_any = true;
                 let email = inv.user_email.trim().to_ascii_lowercase();
                 if !email.is_empty() {
-                    surfaces
-                        .entry(email)
-                        .or_default()
-                        .push(format!("Pending invitation on team {}", team.name));
+                    surfaces.entry(email).or_default().push((
+                        "invitation",
+                        &inv.id,
+                        format!("Pending invitation on team {}", team.name),
+                    ));
                 }
             }
         } else {
@@ -512,10 +523,14 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 observed_any = true;
                 let email = member.email.trim().to_ascii_lowercase();
                 if !email.is_empty() {
-                    surfaces.entry(email).or_default().push(format!(
-                        "Enterprise Account {} member ({})",
-                        ent.name,
-                        member.permissions.join(", ")
+                    surfaces.entry(email).or_default().push((
+                        "enterprise-member",
+                        &member.id,
+                        format!(
+                            "Enterprise Account {} member ({})",
+                            ent.name,
+                            member.permissions.join(", ")
+                        ),
                     ));
                 }
             }
@@ -552,10 +567,11 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 observed_any = true;
                 let email = collab.user_email.trim().to_ascii_lowercase();
                 if !email.is_empty() {
-                    surfaces
-                        .entry(email)
-                        .or_default()
-                        .push(format!("Collaborator on app {}", app.name));
+                    surfaces.entry(email).or_default().push((
+                        "collaborator",
+                        &collab.id,
+                        format!("Collaborator on app {}", app.name),
+                    ));
                 }
             }
         } else if !inputs.app_collaborators_errors.contains_key(&app.id) {
@@ -580,10 +596,11 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             observed_any = true;
             let email = collab.user_email.trim().to_ascii_lowercase();
             if !email.is_empty() {
-                surfaces
-                    .entry(email)
-                    .or_default()
-                    .push(format!("Collaborator on app {app_name}"));
+                surfaces.entry(email).or_default().push((
+                    "collaborator",
+                    &collab.id,
+                    format!("Collaborator on app {app_name}"),
+                ));
             }
         }
     }
@@ -686,7 +703,11 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             ));
             continue;
         };
-        let found_list = found.join("; ");
+        let found_list = found
+            .iter()
+            .map(|(_, _, detail)| detail.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
         match person.end_date {
             None => {
                 undecided = undecided.saturating_add(1);
@@ -713,6 +734,9 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 ));
             }
             Some(end) if end < cutoff => {
+                for (kind, id, _) in found {
+                    failures.add(kind, id, id);
+                }
                 failed = failed.saturating_add(1);
                 let (detail, source) = if is_multi_hr {
                     (
@@ -790,14 +814,16 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::NotApplicable
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         LEAVERS_REMOVED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated HR leaver removal across Heroku surfaces ({failed} still active)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 4: `heroku-admin-count-bounded`
@@ -809,6 +835,7 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
         "members".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error
@@ -905,6 +932,7 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
             evaluated = evaluated.saturating_add(1);
             if let Some((min, max)) = team_bounds {
                 if admins < min || admins > max {
+                    failures.add("team", &team.id, &team.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-team-admins-{}", team.id),
@@ -978,6 +1006,7 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
             evaluated = evaluated.saturating_add(1);
             if let Some((min, max)) = ent_bounds {
                 if managers < min || managers > max {
+                    failures.add("enterprise-account", &ent.id, &ent.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-ent-managers-{}", ent.id),
@@ -1030,7 +1059,8 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish_with_blocking_settings(
+    failures.incomplete |= !missing_params.is_empty();
+    let result = ctx.finish_with_blocking_settings(
         ADMIN_COUNT_BOUNDED,
         scope,
         coverage,
@@ -1038,7 +1068,8 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
         facts,
         format!("Evaluated admin bounds across {evaluated} team/enterprise scope(s) ({failed} out of bounds)."),
         &blocking_settings,
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 5: `heroku-team-default-role-least-privilege`
@@ -1054,6 +1085,7 @@ pub(crate) fn eval_team_default_role_least_privilege_for(
     let inputs = ctx.inputs;
     let scope = vec!["teams".to_owned(), "team-preferences".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error {
@@ -1127,6 +1159,7 @@ pub(crate) fn eval_team_default_role_least_privilege_for(
                 None => false,
             };
             if violates {
+                failures.add("team", &team.id, &team.name);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-team-default-role-{}", team.id),
@@ -1157,6 +1190,7 @@ pub(crate) fn eval_team_default_role_least_privilege_for(
         let violates = effective_role == "admin"
             || allowed.is_some_and(|list| !list.iter().any(|item| item == effective_role));
         if violates {
+            failures.add("team", &team.id, &team.name);
             failed = failed.saturating_add(1);
             let detail = if is_implicit {
                 format!(
@@ -1204,14 +1238,15 @@ pub(crate) fn eval_team_default_role_least_privilege_for(
         Outcome::Passed
     };
 
-    ctx.finish(
+    let result = ctx.finish(
         rule,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated default team role across {evaluated} Heroku Team(s) ({failed} failed)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 6: `heroku-app-collaborators-authorized`
@@ -1219,6 +1254,7 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "collaborators".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -1495,6 +1531,7 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
                 email_domain(&email).is_some_and(|dom| domains.iter().any(|entry| entry == &dom))
             });
             if !email_ok && !domain_ok {
+                failures.add("collaborator", &collab.id, &collab.id);
                 unapproved = unapproved.saturating_add(1);
                 let has_manage = collab
                     .permissions
@@ -1542,14 +1579,16 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         APP_COLLABORATORS_AUTHORIZED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated {external_total} external collaborator(s) across {evaluated_apps} app(s) ({unapproved} unapproved)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 7: `heroku-sso-configured`
@@ -1561,6 +1600,7 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
         "identity-providers".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error
@@ -1640,6 +1680,7 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
         let covered =
             team.identity_provider.is_some() || (is_enterprise_team && enterprise_has_idp);
         if !covered {
+            failures.add("team", &team.id, &team.name);
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-team-no-sso-{}", team.id),
@@ -1682,6 +1723,7 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
                         .as_deref()
                         .is_some_and(|val| !val.trim().is_empty());
                 if !meta_ok {
+                    failures.add("identity-provider", &idp.id, &idp.id);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-idp-meta-{}-{}", team.id, idp.id),
@@ -1718,7 +1760,9 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
                     }
                 }
             }
+            failures.incomplete |= has_parse_error || has_missing_cert;
             if !has_valid_cert && (has_expired_cert || has_not_yet_valid_cert) {
+                failures.add("team", &team.id, &team.name);
                 failed = failed.saturating_add(1);
                 let (key, label, detail) = if has_expired_cert && has_not_yet_valid_cert {
                     (
@@ -1785,6 +1829,9 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
     }
 
     if inputs.teams.is_empty() && !enterprise_has_idp {
+        for ent in &inputs.enterprise_accounts {
+            failures.add("enterprise-account", &ent.id, &ent.name);
+        }
         failed = failed.saturating_add(1);
         facts.push(ctx.obs(
             "fail-ent-no-sso",
@@ -1817,14 +1864,16 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= cert_undecided > 0;
+    let result = ctx.finish(
         SSO_CONFIGURED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated SAML SSO configuration ({failed} failure(s))."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 8: `heroku-members-sso-federated`
@@ -1836,6 +1885,7 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
         "members".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error
@@ -1947,6 +1997,7 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
                     federated_count = federated_count.saturating_add(1);
                 }
                 Some(false) | Some(true) => {
+                    failures.add("team-member", &member.id, &member.id);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-non-sso-team-{}-{}", team.id, member.id),
@@ -2007,6 +2058,7 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
             if member.identity_provider.is_some() {
                 federated_count = federated_count.saturating_add(1);
             } else {
+                failures.add("enterprise-member", &member.id, &member.id);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-non-sso-ent-{}-{}", ent.id, member.id),
@@ -2045,14 +2097,16 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         MEMBERS_SSO_FEDERATED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated SSO federation across {total} member(s) ({failed} bypasses)."),
-    )
+    );
+    failures.attach(result)
 }
 
 fn year_month_index(year: i32, month: u32) -> Option<i64> {
@@ -2085,6 +2139,7 @@ pub(crate) fn eval_enterprise_audit_trail_active(ctx: &EvalContext<'_>) -> Check
         "audit-trail-events".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.enterprise_accounts_error {
@@ -2203,6 +2258,7 @@ pub(crate) fn eval_enterprise_audit_trail_active(ctx: &EvalContext<'_>) -> Check
                 format!("{SOURCE}, enterprise account {}", ent.name),
             ));
         } else {
+            failures.add("enterprise-account", &ent.id, &ent.name);
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-audit-trail-{}", ent.id),
@@ -2224,14 +2280,16 @@ pub(crate) fn eval_enterprise_audit_trail_active(ctx: &EvalContext<'_>) -> Check
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         ENTERPRISE_AUDIT_TRAIL_ACTIVE,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated Enterprise Audit Trail activity ({verified} active, {failed} failed)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 10: `heroku-enterprise-audit-archives-retained`
@@ -2242,6 +2300,7 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
         "audit-trail-archives".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.enterprise_accounts_error {
@@ -2414,6 +2473,7 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
                     missing_sample.join(", ")
                 )
             };
+            failures.add("enterprise-account", &ent.id, &ent.name);
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-archives-missing-{}", ent.id),
@@ -2454,7 +2514,8 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= newer_account > 0;
+    let result = ctx.finish(
         ENTERPRISE_AUDIT_ARCHIVES_RETAINED,
         scope,
         coverage,
@@ -2463,7 +2524,8 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
         format!(
             "Evaluated {min_months}-month Audit Trail archive continuity ({failed} failure(s))."
         ),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 11: `heroku-enterprise-email-domains-restricted`
@@ -2475,6 +2537,7 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
         "team-members".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.enterprise_accounts_error {
@@ -2565,6 +2628,7 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
     for ent in &inputs.enterprise_accounts {
         evaluated = evaluated.saturating_add(1);
         if ent.required_email_domains.is_empty() {
+            failures.add("enterprise-account", &ent.id, &ent.name);
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-ent-domains-empty-{}", ent.id),
@@ -2583,6 +2647,7 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
                 .map(String::as_str)
                 .collect();
             if !unapproved.is_empty() {
+                failures.add("enterprise-account", &ent.id, &ent.name);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-ent-domains-unapproved-{}", ent.id),
@@ -2612,6 +2677,7 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
                 }
                 let ok = email_domain(&member.email).is_some_and(|dom| is_allowed_domain(&dom));
                 if !ok {
+                    failures.add("enterprise-member", &member.id, &member.id);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-ent-member-domain-{}-{}", ent.id, member.id),
@@ -2647,6 +2713,7 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
                 }
                 let ok = email_domain(&member.email).is_some_and(|dom| is_allowed_domain(&dom));
                 if !ok {
+                    failures.add("team-member", &member.id, &member.id);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-team-member-domain-{}-{}", team.id, member.id),
@@ -2685,14 +2752,15 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
         Outcome::Passed
     };
 
-    ctx.finish(
+    let result = ctx.finish(
         ENTERPRISE_EMAIL_DOMAINS_RESTRICTED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated Enterprise email domain restrictions ({failed} violation(s))."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 12: `heroku-team-apps-locked`
@@ -2700,6 +2768,7 @@ pub(crate) fn eval_team_apps_locked(ctx: &EvalContext<'_>) -> CheckResult {
     let inputs = ctx.inputs;
     let scope = vec!["teams".to_owned(), "team-apps".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error {
@@ -2769,6 +2838,7 @@ pub(crate) fn eval_team_apps_locked(ctx: &EvalContext<'_>) -> CheckResult {
             match app.locked {
                 Some(true) => locked_count = locked_count.saturating_add(1),
                 Some(false) => {
+                    failures.add("app", &app.id, &app.name);
                     unlocked = unlocked.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-unlocked-{}", app.id),
@@ -2819,14 +2889,16 @@ pub(crate) fn eval_team_apps_locked(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         TEAM_APPS_LOCKED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated team app locking across {total} app(s) ({unlocked} unlocked)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 13: `heroku-stale-team-invitations`
@@ -2834,6 +2906,7 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
     let inputs = ctx.inputs;
     let scope = vec!["teams".to_owned(), "team-invitations".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error {
@@ -2935,6 +3008,7 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
             total = total.saturating_add(1);
             if inv.created_at < cutoff {
                 let age = ctx.finished_at - inv.created_at;
+                failures.add("invitation", &inv.id, &inv.id);
                 stale = stale.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-stale-inv-{}-{}", team.id, inv.id),
@@ -2972,14 +3046,15 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
         Outcome::Passed
     };
 
-    ctx.finish(
+    let result = ctx.finish(
         STALE_TEAM_INVITATIONS,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated {total} pending team invitation(s) ({stale} stale)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 14: `heroku-connector-account-oauth-tokens-scoped-and-rotated`
@@ -2987,6 +3062,7 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
     let inputs = ctx.inputs;
     let scope = vec!["calling-account-oauth-authorizations".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.oauth_authorizations_error {
@@ -3072,7 +3148,9 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
         let too_old = timestamp.is_some_and(|ts| ts < cutoff);
         let missing_expiry = require_expiry && auth.access_token_expires_in.is_none();
 
+        failures.incomplete |= timestamp.is_none();
         if !broad_scopes.is_empty() || too_old || missing_expiry {
+            failures.add("oauth-authorization", &auth.id, &auth.id);
             failed = failed.saturating_add(1);
             let mut reasons = Vec::new();
             if !broad_scopes.is_empty() {
@@ -3130,14 +3208,16 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated {total} calling-account OAuth authorization(s) ({failed} failed)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 15: `heroku-connector-account-no-stale-ssh-keys`
@@ -3145,6 +3225,7 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
     let inputs = ctx.inputs;
     let scope = vec!["calling-account-ssh-keys".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.ssh_keys_error {
@@ -3222,7 +3303,9 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
         let unapproved = approved.is_some_and(|list| !list.iter().any(|entry| entry == &fp));
         let ts = key.updated_at.or(key.created_at);
         let stale = age_cutoff.is_some_and(|cutoff| ts.is_some_and(|at| at < cutoff));
+        failures.incomplete |= ts.is_none();
         if unapproved || stale {
+            failures.add("ssh-key", &key.id, &key.id);
             failed = failed.saturating_add(1);
             let mut reasons = Vec::new();
             if unapproved {
@@ -3302,7 +3385,8 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish_with_blocking_settings(
+    failures.incomplete |= !missing_params.is_empty() || undecided > 0;
+    let result = ctx.finish_with_blocking_settings(
         CONNECTOR_NO_STALE_SSH_KEYS,
         scope,
         coverage,
@@ -3313,5 +3397,6 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
             inputs.ssh_keys.len()
         ),
         &blocking_settings,
-    )
+    );
+    failures.attach(result)
 }
