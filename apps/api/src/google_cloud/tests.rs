@@ -46,8 +46,8 @@ const CONTAINER: &str = "https://container.googleapis.com/v1";
 const ESSENTIAL_CONTACTS: &str = "https://essentialcontacts.googleapis.com/v1";
 const MONITORING: &str = "https://monitoring.googleapis.com/v3";
 const SECURITY_CENTER_MANAGEMENT: &str = "https://securitycentermanagement.googleapis.com/v1";
-const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
-const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22THREAT%22";
+const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20finding_class%3D%22VULNERABILITY%22";
+const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20finding_class%3D%22THREAT%22";
 const ACCOUNT: &str = "deploy@northwind-prod-421.iam.gserviceaccount.com";
 
 #[derive(Default)]
@@ -435,11 +435,11 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         }] })),
     );
     source.set(
-        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/global/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
         Ok(json!({ "listFindingsResults": [] })),
     );
     source.set(
-        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"),
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/global/findings?{SCC_THREAT_FILTER_QUERY}"),
         Ok(json!({ "listFindingsResults": [{
             "finding": {
                 "name": format!("projects/{PROJECT}/sources/2/locations/global/findings/t1"),
@@ -759,10 +759,10 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!("{SERVICE_USAGE}/projects/{id}/services?filter=state:ENABLED"),
         format!("{WEB_SECURITY_SCANNER}/projects/{id}/scanConfigs"),
         format!(
-            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/global/findings?{SCC_VULNERABILITY_FILTER_QUERY}"
         ),
         format!(
-            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/global/findings?{SCC_THREAT_FILTER_QUERY}"
         ),
         format!("{LOGGING}/projects/{id}/sinks"),
         format!("{MONITORING}/projects/{id}/alertPolicies"),
