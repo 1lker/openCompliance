@@ -315,7 +315,7 @@ export function GitlabTestsRegion({
     : t("providers.gitlab.latestResultsAcrossSelectedGitLabProjectsOpenA");
 
   return (
-    <Region
+    <Region isDescriptionShown
       title={t("providers.common.tests")}
       meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       description={description}

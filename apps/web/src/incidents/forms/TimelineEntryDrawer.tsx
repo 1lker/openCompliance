@@ -266,7 +266,7 @@ export function TimelineEntryDrawer({
       onFormChange={write.clearError}
       formRef={formRef}
     >
-      <FormSection title={t("sectionEntry")} description={t("permanentLogEntryHelp")}>
+      <FormSection isDescriptionShown title={t("sectionEntry")} description={t("permanentLogEntryHelp")}>
       <Selector
         label={t("entryKind")}
         options={kindOptions}

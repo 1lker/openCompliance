@@ -348,7 +348,7 @@ function UpdateWorkflowDrawer({
                 <TightStack key={system.scopeEntryId}>
                   <Selector
                     label={system.name}
-                    labelTooltip={system.hasTask
+                    description={system.hasTask
                       ? t("dsr.autoStatus")
                       : undefined}
                     value={system.executionStatus}

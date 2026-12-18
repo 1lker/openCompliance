@@ -743,7 +743,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       )}
 
       {(details || run) && (
-        <Region
+        <Region isDescriptionShown
           title={t("providers.common.tests")}
           meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
           description={testsDescription}

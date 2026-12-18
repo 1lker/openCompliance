@@ -204,7 +204,7 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
     },
   ];
   return (
-    <Region
+    <Region isDescriptionShown
       title={t("tests.unknownTests")}
       headingId="unknown-tests-heading"
       description={t("tests.unknownDescription")}

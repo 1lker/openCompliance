@@ -156,7 +156,7 @@ export default function CreateRegisterRequestDrawer({
         label={t("evidence.assignee")}
         value={assigneeMemberId}
         onChange={assignee.choose}
-        labelTooltip={assignee.reason}
+        description={assignee.reason}
         knownPeople={assignee.knownPeople}
         onReturnedIdsChange={setReturned}
         onAuthFailure={(failure) => handleAccessError(failure ?? new ControlScopeError())}

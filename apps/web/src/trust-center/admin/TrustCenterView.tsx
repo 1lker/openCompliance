@@ -1079,7 +1079,7 @@ export default function TrustCenterView({
 
           <Region title={tc("visibility.title")}>
             <ToggleRows aria-label={tc("visibility.title")}>
-              <ToggleRow
+              <ToggleRow isDescriptionShown
                 title={tc("visibility.public")}
                 description={tc("visibility.hidden")}
                 checked={overview.settings.publicVisible}

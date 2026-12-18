@@ -102,7 +102,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
     : unavailable ? undefined
     : t(listed ? "start" : "list", { domain });
   return (
-    <Region
+    <Region isDescriptionShown
       title={t("title")}
       meta={read?.website ? <DateText value={read.readAt} withTime /> : undefined}
       description={description}

@@ -60,7 +60,7 @@ export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
         </FormSection>
       ))}
       {groups.every(({ targets }) => !targets.length) && (
-        <FormSection title={t("objectGrants")} description={t("noGrants")} />
+        <FormSection isDescriptionShown title={t("objectGrants")} description={t("noGrants")} />
       )}
       <OverlayPresence value={target}>
         {(item) => (
