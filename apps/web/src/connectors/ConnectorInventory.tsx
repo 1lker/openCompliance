@@ -23,6 +23,7 @@ import {
   DividerRows,
   EmptyState,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineRow,
   MachineText,
@@ -645,6 +646,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               </EmptyState>
             )}
           />
+        )}
+        {!adding && hasFilters && (
+          <FilterFooter total={listRows.length} matching={filteredRows.length}
+            onClear={filteredRows.length ? () => updateFilters("", "all", "all") : undefined} />
         )}
         {!adding && result && <ValidationResult result={result} />}
       </Page>
