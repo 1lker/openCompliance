@@ -45,6 +45,7 @@ const secretProblemTexts: Record<SecretProblem, string> = {
  */
 export function connectionState({
   collection,
+  disconnected,
   health,
   healthReason,
   lastRunCoverage,
@@ -52,7 +53,10 @@ export function connectionState({
 }: Connector): ConnectionState {
   switch (collection) {
     case "not_configured":
-      // Listed by the inventory, so its settings are saved: its page still asks for the account it reads.
+      // A disconnect that left no server settings behind (an HR provider whose settings were removed) answers
+      // with the disconnection and this state: nothing is left to finish.
+      if (disconnected) return { state: "not_configured" };
+      // Otherwise the inventory lists it because its settings are saved: its page still asks for the account it reads.
       return { state: "configured", detail: connectorText("connectors.oneStepLeftOnItsPage") };
     case "disconnected":
       return { state: "not_configured", detail: connectorText("connectors.disconnected") };
