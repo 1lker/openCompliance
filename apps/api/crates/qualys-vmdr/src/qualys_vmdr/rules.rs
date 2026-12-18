@@ -32,7 +32,7 @@ use super::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -2048,6 +2048,67 @@ fn error_observations(
     facts
 }
 
+fn host_resource(id: &str) -> Option<FailingResource> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(FailingResource::new(format!("host/{id}"), id))
+}
+
+fn failed_scans(inputs: &Inputs, assessment: &ScannedAssessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.missing_from_scanner != 0
+        || assessment.not_decided != 0
+    {
+        return None;
+    }
+    // A scope entry can match several records. Name only the ones that missed the window.
+    let parameters = &inputs.parameters.scanned;
+    let overrides = normalize_host_overrides(&parameters.in_scope_hosts);
+    let window = parameters
+        .scan_window_days
+        .and_then(|days| Duration::try_days(i64::from(days)));
+    let mut resources = Vec::new();
+    for host in &inputs.hosts {
+        if !overrides.is_empty()
+            && !host
+                .normalized_identifiers()
+                .iter()
+                .any(|id| overrides.contains(id))
+        {
+            continue;
+        }
+        if let Some(scan) = host.last_scan_at
+            && non_negative_age(inputs.observed_at, scan) <= window?
+        {
+            continue;
+        }
+        resources.push(host_resource(&host.id)?);
+    }
+    Some(resources)
+}
+
+fn overdue_hosts(assessment: &SlaAssessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.scanned_recent_hosts != assessment.in_scope_hosts
+    {
+        return None;
+    }
+    let mut resources = Vec::new();
+    for finding in &assessment.open_findings {
+        match finding.status {
+            FindingSlaStatus::PastDeadline => resources.push(host_resource(&finding.asset_id)?),
+            FindingSlaStatus::MissingFirstFound | FindingSlaStatus::DeadlineUnset => return None,
+            FindingSlaStatus::WithinDeadline
+            | FindingSlaStatus::Accepted
+            | FindingSlaStatus::FalsePositive => {}
+        }
+    }
+    Some(resources)
+}
+
 /// Builds the connector-contract [`CheckResult`] for `qualys-vmdr.hosts-scanned@1` using a
 /// pre-evaluated compact judged payload.
 pub(crate) fn scanned_result_with_judged(
@@ -2163,7 +2224,11 @@ pub(crate) fn scanned_result_with_judged(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    portable::fit_check(workspace, ordered.len(), keeping)
+    let result = portable::fit_check(workspace, ordered.len(), keeping);
+    portable::without_unfit_resources(
+        workspace,
+        result.with_failing_resources(failed_scans(inputs, assessment)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `qualys-vmdr.hosts-scanned@1`, fitting
@@ -2336,7 +2401,11 @@ pub(crate) fn sla_result_with_judged(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    portable::fit_check(workspace, item_observations.len(), keeping)
+    let result = portable::fit_check(workspace, item_observations.len(), keeping);
+    portable::without_unfit_resources(
+        workspace,
+        result.with_failing_resources(overdue_hosts(assessment)),
+    )
 }
 
 /// Builds the connector-contract [`CheckResult`] for `qualys-vmdr.critical-high-within-sla@1`,
