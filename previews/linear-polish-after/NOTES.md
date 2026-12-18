@@ -5,3 +5,7 @@
 - **Settings:** the same as the before set: example Operator, light theme, deviceScaleFactor 2, full page, 1440 x 900 and 360 x 780, network idle plus 1.5 s. `capture/capture.cjs` takes each page's URL from the before set's `pages.json`, so every after shot has the same path and query as its before shot.
 - **New shot:** `evidence-peek-1440` opens `/evidence` and clicks the second check row, which opens the right side peek. Its pair uses `evidence-split-1440` as the before.
 - **Pairs:** `pairs/<name>-pair.png` puts before on the left and after on the right, each at 50 %, built by `capture/pair.cjs`.
+
+## Re-shot at 35ea0c0f
+
+`audits-engagements-record-1440`, `evidence-split-1440`, `evidence-peek-1440`, `evidence-second-check-1440` and `evidence-split-360` (shots and pairs) were taken again from `35ea0c0f0cad9ff89599c5affa798635464e3b1f`, the branch's next head (preview `lpca`, same settings). Every other after shot is still from `28ee778e`.
