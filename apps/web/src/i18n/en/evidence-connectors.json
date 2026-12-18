@@ -1488,16 +1488,16 @@
         "hint": "A UUID; open https://<site>.atlassian.net/_edge/tenant_info to see it"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API token",
-        "hint": "A scoped API token from id.atlassian.com > Security > API tokens, or an OAuth access token"
+        "label": "API token or OAuth access token",
+        "hint": "Use a scoped Atlassian API token or an OAuth 2.0 (3LO) access token"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Account email",
-        "hint": "Of the Atlassian account the API token belongs to"
+        "hint": "Required for a scoped API token. Enter the token owner’s email. Leave blank for OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Site address",
-        "hint": "Such as https://example.atlassian.net"
+        "hint": "For display only, e.g. https://example.atlassian.net without a path, query or fragment"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Administrator API key",

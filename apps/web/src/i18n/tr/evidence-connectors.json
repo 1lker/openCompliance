@@ -1488,16 +1488,16 @@
         "hint": "Bir UUID; görmek için https://<site>.atlassian.net/_edge/tenant_info adresini açın"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API belirteci",
-        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir API belirteci ya da OAuth erişim belirteci"
+        "label": "API belirteci veya OAuth erişim belirteci",
+        "hint": "Kapsamlarını belirlediğiniz bir Atlassian API belirteci veya OAuth 2.0 (3LO) erişim belirteci kullanın"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
-        "hint": "API belirtecinin ait olduğu Atlassian hesabının"
+        "hint": "API belirteci için belirteç sahibinin e-posta adresi zorunludur. OAuth 2.0 için boş bırakın"
       },
       "JIRA_SITE_URL": {
         "label": "Site adresi",
-        "hint": "Örneğin https://example.atlassian.net"
+        "hint": "Yalnızca gösterim için kullanılır. https://example.atlassian.net gibi bir adres girin. Yol, sorgu veya sayfa içi bağlantı eklemeyin"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Yönetici API anahtarı",

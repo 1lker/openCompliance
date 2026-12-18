@@ -38,10 +38,10 @@
   },
   "jira": {
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
-    "openTokens": "Değişiklik veya erişim kayıtları olan her projeyi görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token with scopes'u seçin.",
-    "create": "Bitiş tarihi verin, Jira'yı seçin ve yalnızca read:jira-work ile read:jira-user'ı işaretleyin (Jira Service Management için read:servicedesk-request'i de ekleyin). Belirteci kopyalayın.",
-    "plan": "Jira Service Management projeleri onay kayıtlarından kontrol edilir; bunları JSM Premium veya Enterprise'daki Change Management sağlar. Free veya Standard'da bu kayıtlar yetersiz kanıt okuyabilir. Diğer projeler her planda iş akışı durumlarından kontrol edilir.",
-    "connect": "“Jira Cloud bağlantısını kur”u seçin; Cloud ID, belirteç, hesabın e-postası ve site adresinizi girip kaydedin. Sonra her Jira testinin Ayarlar'ında projeleri ve durumları belirtin."
+    "openTokens": "İlgili her alanda Browse spaces izni olan ve erişimi kısıtlı kayıtları görebilen ayrı bir Atlassian hesabı kullanın. Jira Service Management (JSM) için hesap müşteri taleplerini de görebilmelidir.",
+    "create": "Create API token with scopes seçeneğini seçin. Belirtece ad verin, geçerlilik süresini (1–365 gün) belirleyin ve Jira’yı seçin. read:jira-work ve read:jira-user kapsamlarını işaretleyin. Yalnızca JSM kullanıyorsanız read:servicedesk-request kapsamını da ekleyin. Sırasıyla Create ve Copy to clipboard düğmelerine basın.",
+    "plan": "JSM testleri onay kayıtlarını kullanır. Değişiklik yönetimi için Premium veya Enterprise gerekir. Free ve Standard planlarındaki mevcut alanlarda tanımlı talep türleri korunur. Onay kayıtlarına erişilemezse kanıt yetersiz kalabilir. Diğer projelerde tüm planlarda iş akışı durumları kontrol edilir.",
+    "connect": "“Jira Cloud bağlantısını kur” seçeneğini seçip bulut kimliğini girin. Kapsamlarını belirlediğiniz API belirtecini ve hesabın e-posta adresini girin veya OAuth 2.0 erişim belirteci kullanıp e-posta alanını boş bırakın. Site adresi isteğe bağlıdır. “Kaydet ve bağlan”ı seçin. Her Jira testinin Ayarlar bölümünde projeleri ve durumları belirtin."
   },
   "slack": {
     "role": "Slack çalışma alanının sahibi veya yöneticisi olmanız gerekir: her üyenin iki adımlı doğrulama durumunu yalnızca onların belirteci gösterir.",
