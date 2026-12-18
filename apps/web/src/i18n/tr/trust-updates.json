@@ -1,4 +1,5 @@
 {
+  "searchUpdates": "Yüklenen güncellemelerde ara",
   "uploads": "Güvenlik anketleri",
   "uploadsHint": "Ziyaretçiler CSV veya XLSX dosyası gönderebilir. Her anket ekibin gelen kutusuna düşer.",
   "uploadsAdmin": "Anket gönderme ayarını yalnızca çalışma alanı yöneticileri değiştirebilir.",

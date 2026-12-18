@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "../policies/SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
@@ -326,7 +327,8 @@ function WorkGroupSection({
   onOpen,
   activePeekKey,
   isBusy,
-  startsFolded,
+  isOpen,
+  onOpenChange,
 }: {
   leadingPolicies?: Assignment[];
   groupKey: WorkGroupKey;
@@ -345,7 +347,8 @@ function WorkGroupSection({
   onOpen: OpenItem;
   activePeekKey: string | null;
   isBusy?: boolean;
-  startsFolded?: boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
   const headingId = `my-work-${groupKey}`;
@@ -462,7 +465,8 @@ function WorkGroupSection({
       count={countLabel}
       meta={withinDays}
       selection={selectAll}
-      startsFolded={startsFolded}
+      isOpen={isOpen || rows.some((row) => workItemPeekKey(row) === activePeekKey)}
+      onOpenChange={onOpenChange}
     >
       {body}
     </WorkGroup>
@@ -499,6 +503,7 @@ export default function MyWork({
   const q = (new URLSearchParams(activeSearch).get("q") ?? "").trim();
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}|${q}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
+  const { groupOpen, toggle: toggleGroup } = usePageGroups(access, `my-work:${activeScope}`);
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
   const hasProgress = progress.policy !== null || progress.training !== null || progress.devices.length > 0;
@@ -1095,13 +1100,12 @@ export default function MyWork({
     { key, view }: { key: WorkGroupKey; view: GroupPageView },
     loaded: MyWorkData,
   ) => {
-    // Work with no due date waits behind dated work: its rows open on a click unless a filter is narrowing the list. The
-    // key holds the fold too, so setting a filter or emptying the dated groups opens it again.
+    // Work with no due date waits behind dated work unless a filter narrows the list.
     const startsFolded = key === "noDate" && !hasFilters
       && visibleGroupKeys.some((other) => other !== "noDate" && other !== "waiting");
     return (
     <WorkGroupSection
-      key={`${key}:${startsFolded}`}
+      key={key}
       groupKey={key}
       leadingPolicies={showsProgress && !hasFilters && key === visibleGroupKeys[0] ? progress.policy?.pending : undefined}
       scope={activeScope}
@@ -1118,7 +1122,8 @@ export default function MyWork({
       onOpen={open}
       activePeekKey={activePeekKey}
       isBusy={isFetching}
-      startsFolded={startsFolded}
+      isOpen={groupOpen(key, !startsFolded)}
+      onOpenChange={(open) => toggleGroup(key, open)}
     />
     );
   };

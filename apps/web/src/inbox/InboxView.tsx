@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -14,7 +15,7 @@ import { isAuthError } from "../shared/apiError";
 import { RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
-import { Actions, EmptyState, ListRow, Page, PageFailure, Rows } from "../ui/layout";
+import { Actions, EmptyState, FilterBar, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { UnreadTitle } from "../ui/status/UnreadTitle";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
@@ -91,7 +92,14 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const now = Date.now();
-  const entries = groupRuns(items);
+  const search = useListSearch(t("inbox.searchLoaded"));
+  function runTitle(entry: InboxEntry) {
+    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
+    return t("inbox.failed", { count, value: formatCount(count) });
+  }
+  const entries = groupRuns(items).filter((entry) => !search.q
+    || (entry.items.length > 1 && search.matches(runTitle(entry)))
+    || entry.items.some((item) => search.matches(inboxTitle(item), categoryLabel(item.category))));
 
   function open(opened: InboxItem[], linkPath: string) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
@@ -125,8 +133,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
 
   function runRows(entry: InboxEntry) {
     const { newest } = entry;
-    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
-    const title = t("inbox.failed", { count, value: formatCount(count) });
+    const title = runTitle(entry);
     const isUnread = entry.items.some((item) => item.readAt === null);
     const isShown = shownRuns.has(entry.key);
     return [
@@ -183,6 +190,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
     <Page
       type="overview"
       secondaryActions={markAll}
+      toolbar={<FilterBar committedSearch={search.q}>{search.input}</FilterBar>}
       notice={refreshFailed ? (
         <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
       ) : undefined}
@@ -194,6 +202,8 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         >
           {t("states.nothingHereYetEventsYouChose")}
         </EmptyState>
+      ) : !entries.length ? (
+        <EmptyState variant="no-results" headingLevel={2} />
       ) : (
         // One list, newest first, as Linear's inbox: an unread row carries its dot, so no "New" heading repeats it.
         <Rows aria-label={t("nav.inbox")}>
