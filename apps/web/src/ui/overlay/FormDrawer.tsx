@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
@@ -108,7 +109,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  * while the document scrolls. Below 640 px it keeps the footer every drawer has there.
  */
 export function FormDrawer({
-  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
+  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = "Back", isBackDisabled = false, children,
 }: {

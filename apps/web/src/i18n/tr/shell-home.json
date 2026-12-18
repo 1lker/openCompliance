@@ -732,6 +732,14 @@
     "send": "Sayfayı yenileyip test mesajı gönderin.",
     "interval": "{{from}}–{{to}}"
   },
+  "dialog": {
+    "cancel": "İptal",
+    "close": "Kapat",
+    "discardTitle": "Değişiklikler silinsin mi?",
+    "discardBody": "“{{subject}}” formuna girdiğiniz bilgiler silinecek.",
+    "discard": "Değişiklikleri sil",
+    "keep": "Düzenlemeye devam et"
+  },
   "theme": {
     "light": "Açık tema",
     "dark": "Koyu tema",
