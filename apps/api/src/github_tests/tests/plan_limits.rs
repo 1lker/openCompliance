@@ -222,8 +222,12 @@ async fn code_scanning_not_enabled_403_is_insufficient_and_keeps_connection_heal
             enabled["outcome"], "insufficient_evidence",
             "{body}: {enabled}"
         );
-        assert_eq!(enabled["coverage"], "complete", "{body}: {enabled}");
-        assert_eq!(enabled["coverageReasons"], json!([]), "{body}: {enabled}");
+        assert_eq!(enabled["coverage"], "unknown", "{body}: {enabled}");
+        assert_eq!(
+            enabled["coverageReasons"],
+            json!(["out_of_licence"]),
+            "{body}: {enabled}"
+        );
         let observations = observations_of(&test, enabled["checkId"].as_str().unwrap()).await;
         for key in ["code-scanning-default-setup", "code-scanning-analyses"] {
             let detail = observation_detail(&observations, key);
