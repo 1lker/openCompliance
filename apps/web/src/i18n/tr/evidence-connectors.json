@@ -3949,6 +3949,7 @@
       "differenceAccepted": "Fark kabul edildi.",
       "disconnectGoogleWorkspace": "Google Workspace bağlantısı kesilsin mi?",
       "eachCollectionNeedsAnOperatorToApproveRead": "Her veri toplama işleminde bir operatörün Google üzerinden salt okuma erişimini onaylaması gerekir. Open Compliance Google belirteci saklamaz.",
+      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Her veri toplamada yetkilendirilmiş roller ve gruplar üzerinden edinilen roller dâhil tüm rol atamaları okunur ve bir operatörün doğruladığı listeyle karşılaştırılır.",
       "earlierDecisions": "Önceki kararlar",
       "enrolledIn2StepVerification": "İki adımlı doğrulamaya kayıtlı",
       "enterWhyAsActivityWillRecordIt": "Etkinlik kaydına işlenecek gerekçeyi girin.",

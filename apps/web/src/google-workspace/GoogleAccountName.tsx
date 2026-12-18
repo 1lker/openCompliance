@@ -36,9 +36,10 @@ export default function GoogleAccountName({
         )}
       </InlineRow>
       {showsId && primary !== id && (
-        <Text as="span" type="supporting" color="secondary">
+        <InlineRow>
+          <Text as="span" type="supporting" color="secondary">{t("taskSync.userId", { name: "Google" })}</Text>
           <Identifier value={userId} label={t("taskSync.userId", { name: "Google" })} />
-        </Text>
+        </InlineRow>
       )}
       {supporting}
     </TightStack>

@@ -672,6 +672,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   );
 
   const { Details } = definition;
+  const settingsNamedFor = missingSettingsNamedFor(definition, connection, dataFailure);
   const advisory = definition.advisory?.(connection) ?? null;
   const displacedAdvisory = advisory && typeof advisory.description === "string"
     && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
@@ -689,9 +690,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
         title={t("connections.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
       >
-        <TestsTable label={label} rows={testRows} running={running} settingsNamedFor={missingSettingsNamedFor(definition, connection, dataFailure)} />
+        <TestsTable label={label} rows={testRows} running={running} settingsNamedFor={settingsNamedFor} />
       </Region>
-      {Details && <Details connection={connection} run={run && !run.failure ? run : null} />}
+      {Details && <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />}
       {grants.length > 0 && (
         <AccessRegion
           label={label}

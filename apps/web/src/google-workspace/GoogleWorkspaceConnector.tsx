@@ -439,7 +439,7 @@ export default function GoogleWorkspaceConnector({
               : viewState.connector?.lastCompleteRunAt
                 ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
                 : t("providers.common.noRunYet")}
-            {runIncomplete && <StatusMark form="attention" label={connectorText("connectors.lastRunIncomplete")} />}
+            {runIncomplete && viewState.latest && <StatusMark form="attention" label={connectorText("connectors.lastRunIncomplete")} />}
           </InlineRow>
         </MetadataListItem>
         <MetadataListItem label={t("providers.common.nextRun")}>

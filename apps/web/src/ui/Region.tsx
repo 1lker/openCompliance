@@ -109,7 +109,7 @@ export function Region({
   ) : null;
   const titleGroup = metaNode || tip ? (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
-      {tip ? <span className="oc-region-title-line">{markedHeading}{tip}</span> : markedHeading}
+      {tip ? <div className="oc-region-title-line">{markedHeading}{tip}</div> : markedHeading}
       {metaNode}
     </HStack>
   ) : markedHeading;

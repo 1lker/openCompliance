@@ -3983,6 +3983,7 @@
       "differenceAccepted": "Écart accepté.",
       "disconnectGoogleWorkspace": "Déconnecter Google Workspace ?",
       "eachCollectionNeedsAnOperatorToApproveRead": "Pour chaque collecte, un opérateur doit approuver l’accès en lecture seule dans Google. Open Compliance ne conserve aucun jeton Google.",
+      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Chaque collecte lit les attributions de rôles, y compris les rôles délégués et ceux détenus via des groupes, et les compare à la liste confirmée par un opérateur.",
       "earlierDecisions": "Décisions antérieures",
       "enrolledIn2StepVerification": "Inscrit à la validation en deux étapes",
       "enterWhyAsActivityWillRecordIt": "Indiquez le motif. Il sera enregistré dans le journal d’activité.",

@@ -3983,6 +3983,7 @@
       "differenceAccepted": "Diferença aceita.",
       "disconnectGoogleWorkspace": "Desconectar o Google Workspace?",
       "eachCollectionNeedsAnOperatorToApproveRead": "A cada coleta, um operador precisa aprovar o acesso somente leitura no Google. O Open Compliance não armazena tokens do Google.",
+      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Cada coleta lê as atribuições de funções, inclusive as delegadas e as recebidas via grupos, e as compara com a lista confirmada por um operador.",
       "earlierDecisions": "Decisões anteriores",
       "enrolledIn2StepVerification": "Inscrito na verificação em duas etapas",
       "enterWhyAsActivityWillRecordIt": "Informe o motivo para registro em Atividade.",

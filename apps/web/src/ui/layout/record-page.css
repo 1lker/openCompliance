@@ -167,7 +167,7 @@
   gap: var(--spacing-3);
   padding: var(--spacing-2) 0;
 }
-/* Every fact blank: no empty card. */
+/* Every fact blank: no empty column. */
 .oc-record-properties:not(:has(dt)) {
   display: none;
 }

@@ -59,7 +59,7 @@ function commonDomain(members: readonly Member[]): string | null {
 
 function UseDomain({ domain }: { domain: string }) {
   const { t } = useTranslation("workspace-admin");
-  const { access, onAccessChange } = useWorkspaceRoute();
+  const { access } = useWorkspaceRoute();
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const { mutate, isPending } = useMutation({
@@ -76,10 +76,8 @@ function UseDomain({ domain }: { domain: string }) {
       void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
     },
     onError: (failure) => {
-      if (isAuthError(failure)) {
-        onAccessChange(failure);
-        return;
-      }
+      // The query client sends a refused or expired session down its one path.
+      if (isAuthError(failure)) return;
       toast.failed(t("connections.domainSetFailed"));
     },
   });
@@ -87,7 +85,11 @@ function UseDomain({ domain }: { domain: string }) {
   return <Button variant="secondary" label={t("connections.useDomain", { domain })} isDisabled={isPending} onClick={() => mutate()} />;
 }
 
-function Details({ connection, run }: { connection: Connection; run: NonNullable<Connection["latestRun"]> | null }) {
+function Details({ connection, run, settingsNamedFor }: {
+  connection: Connection;
+  run: NonNullable<Connection["latestRun"]> | null;
+  settingsNamedFor: string | null;
+}) {
   const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
   const domain = connection.parameters.allowedEmailDomains.length === 0 ? commonDomain(assessment?.members ?? []) : null;
@@ -104,7 +106,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
           isUnset: connection.parameters.allowedEmailDomains.length === 0,
         },
       ]}
-      unsetNamed={run?.assessment.missingParameters.includes("allowed_email_domains") ?? false}
+      unsetNamed={settingsNamedFor === RULE_ID}
       assessment={assessment}
       rows={(assessment?.members ?? []).map(row)}
       figuresLabel={t("connections.domainsLatest")}

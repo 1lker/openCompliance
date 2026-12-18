@@ -3906,6 +3906,7 @@
       "differenceAccepted": "Verschil geaccepteerd.",
       "disconnectGoogleWorkspace": "Verbinding met Google Workspace verbreken?",
       "eachCollectionNeedsAnOperatorToApproveRead": "Bij elke verzameling moet een operator in Google toegang met alleen leesrechten goedkeuren. Open Compliance bewaart geen Google-token.",
+      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Bij elke verzameling worden de roltoewijzingen uitgelezen, inclusief gedelegeerde rollen en rollen via groepen. Deze worden vergeleken met de beheerderslijst die een operator heeft bevestigd.",
       "earlierDecisions": "Eerdere beslissingen",
       "enrolledIn2StepVerification": "Aangemeld voor verificatie in 2 stappen",
       "enterWhyAsActivityWillRecordIt": "Geef een reden op. Deze komt in het activiteitenlogboek.",
