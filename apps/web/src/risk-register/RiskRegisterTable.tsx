@@ -44,6 +44,7 @@ function riskMetaFacts(risk: Risk) {
  */
 export default function RiskRegisterTable({
   risks,
+  rowMenu,
   currentId,
   onOpenPeek,
   pagination,
@@ -62,6 +63,7 @@ export default function RiskRegisterTable({
   /** Open comment threads by risk ID; a risk not listed has none. */
   openThreads?: ReadonlyMap<string, number>;
   risks: readonly Risk[];
+  rowMenu: (risk: Risk) => ReactNode;
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
   onOpenPeek?: (riskId: string) => void;
@@ -86,11 +88,12 @@ export default function RiskRegisterTable({
     ? t("risks.openThreads", { count, value: formatNumber(count) })
     : null;
   const titleLink = (risk: Risk) => (narrow ? (
-    <Link href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
+    <Link id={`risk-row-${risk.id}`} href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
       {risk.title}
     </Link>
   ) : (
     <Link
+      id={`risk-row-${risk.id}`}
       href={withMatrix(riskPeekHref(risk.id, searchQuery, list, page, facets), matrix ?? null)}
       aria-current={currentId === risk.id ? "true" : undefined}
       onClick={onOpenPeek ? (event) => {
@@ -123,6 +126,7 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RowSummary
         title={titleLink(risk)}
+        menu={rowMenu(risk)}
         status={<RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
         columns={rowColumns(risk)}

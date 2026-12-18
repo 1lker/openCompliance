@@ -1013,3 +1013,17 @@ a.oc-inset-crumb:focus-visible {
 .oc-sb-content {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
+
+.oc-shortcut-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  font-size: var(--text-supporting-size);
+}
+
+.oc-shortcut-label kbd {
+  padding-inline: var(--spacing-1);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-inner);
+  font: inherit;
+}
