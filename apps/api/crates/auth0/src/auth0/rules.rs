@@ -236,10 +236,10 @@ fn classify(policies: Option<&[String]>) -> MfaPolicy {
         return MfaPolicy::NotRead;
     };
     let policies = normalize_policies(policies);
-    if policies.iter().any(|policy| policy == POLICY_ALWAYS) {
-        MfaPolicy::Always
-    } else if policies.is_empty() {
+    if policies.is_empty() {
         MfaPolicy::Never
+    } else if policies.iter().all(|policy| policy == POLICY_ALWAYS) {
+        MfaPolicy::Always
     } else if policies.iter().all(|policy| policy == POLICY_ADAPTIVE) {
         MfaPolicy::Adaptive
     } else {
@@ -388,7 +388,7 @@ pub fn assess(inputs: &Inputs) -> MfaAssessment {
                 .to_owned()
         }
         (MfaPolicy::Always, Outcome::Passed) => format!(
-            "The tenant's MFA policy is Always and {} second factors are enabled.",
+            "The tenant's MFA policy is Always and the number of second factors enabled is {}.",
             counted.unwrap_or_default()
         ),
         (MfaPolicy::Unrecognized, _) if primary_source_error(inputs).is_none() => {

@@ -54,7 +54,8 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
       </Region>
     );
   }
-  const unread = assessment.coverage === "unknown";
+  // Figures only when both reads completed: an unread factor list must not read as "0 second factors".
+  const unread = assessment.coverage !== "complete";
   return (
     <Region title={title}>
       {unread ? (
@@ -101,7 +102,7 @@ export const auth0Screen: ConnectorScreenDefinition<Connection> = {
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
       checkId: run.checkId,
-      summary: assessment.policy !== "not_read"
+      summary: assessment.coverage === "complete" && assessment.policy !== "not_read"
         ? translate("connections.auth0Summary", { policy: policyText(assessment.policy), count: assessment.secondFactors })
         : null,
     };

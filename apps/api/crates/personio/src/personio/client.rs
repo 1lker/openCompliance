@@ -18,7 +18,7 @@ use url::Url;
 use super::rules::{Person, SourceError};
 
 /// The one origin this connector talks to.
-pub(crate) const API_ORIGIN: &str = "https://api.personio.com";
+pub(crate) const API_ORIGIN: &str = "https://api.personio.de";
 
 /// The people listing (`GET`).
 pub(crate) const PEOPLE_PATH: &str = "/v2/persons";
@@ -198,6 +198,7 @@ pub(crate) fn valid_client_id(value: &str) -> bool {
 
 /// People per page; the most `GET /v2/persons` allows.
 const PAGE_SIZE: &str = "50";
+const MAX_PAGE_ENTRIES: usize = 50;
 
 /// The most pages one run reads (100,000 people). A longer listing is a pagination gap.
 const MAX_PAGES: usize = 2_000;
@@ -400,6 +401,13 @@ impl Personio {
                     error: Some(later(SourceError::InvalidResponse)),
                 };
             };
+            // Personio never sends more than the page size asked for; more is not a listing.
+            if parsed.data.len() > MAX_PAGE_ENTRIES {
+                return Listing {
+                    people,
+                    error: Some(later(SourceError::InvalidResponse)),
+                };
+            }
             for raw in parsed.data {
                 let Some(person) = raw.into_person() else {
                     return Listing {
