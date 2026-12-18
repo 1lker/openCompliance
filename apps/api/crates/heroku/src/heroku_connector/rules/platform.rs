@@ -1215,8 +1215,10 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || undecided > 0 || total == 0 {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 {
         Outcome::InsufficientEvidence
+    } else if total == 0 {
+        Outcome::NotApplicable
     } else {
         Outcome::Passed
     };
@@ -1394,8 +1396,10 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || undecided > 0 || total == 0 {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 {
         Outcome::InsufficientEvidence
+    } else if total == 0 {
+        Outcome::NotApplicable
     } else {
         Outcome::Passed
     };
