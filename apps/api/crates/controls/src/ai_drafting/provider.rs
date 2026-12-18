@@ -45,7 +45,7 @@ impl ChatCompletions<'_> {
     pub(super) async fn complete(
         &self,
         instructions: &str,
-        input: Value,
+        input: &str,
     ) -> Result<String, AppError> {
         let mut url = endpoint(&self.settings.base_url, self.secure)?;
         url.path_segments_mut()
@@ -61,7 +61,7 @@ impl ChatCompletions<'_> {
             &self.settings.model,
             self.key.as_ref().map(WipedString::as_str),
             instructions,
-            &input.to_string(),
+            input,
             deployment_limit().unwrap_or(MAX_RESPONSE_BYTES),
         )
         .await
@@ -122,7 +122,7 @@ mod tests {
             secure: false,
             key: None,
         };
-        assert!(provider.complete("Check", json!({})).await.is_err());
+        assert!(provider.complete("Check", "{}").await.is_err());
         server.join().unwrap();
     }
 

@@ -9,7 +9,7 @@ A draft is a suggestion. Nothing is saved until a person reads it and chooses **
 You need the workspace administrator role, and a direct sign-in (not an embedded session).
 
 1. Open **Settings**, then **Workspace**, and find **AI drafting**. Choose **Configure drafting**.
-2. Enter the **OpenAI-compatible base URL** of your provider, for example `https://model.example/v1`. Copy it from the provider's documentation. A full address that ends in `/chat/completions` is accepted and saved without that path.
+2. Choose your **Provider**: OpenAI, Anthropic, Google Gemini, Mistral or OpenRouter. For any other service or a model you host, choose **Other or self-hosted** and enter its **OpenAI-compatible base URL**, for example `https://model.example/v1`. A full address that ends in `/chat/completions` is accepted and saved without that path.
 3. Enter the **Model name** exactly as the provider spells it.
 4. Enter the **API key**. Leave it empty for a model that needs none.
 5. Switch on **Enable AI drafting** and save.
@@ -35,6 +35,7 @@ Members who manage the program see the actions below once drafting is on. Other 
 |---|---|---|
 | **Policies**, new policy from a template | **Draft with AI** | The chosen template and up to 16 in-scope entries of the workspace's scope (entities, products, systems, locations, data) |
 | A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries |
+| A check that reports insufficient evidence | **Draft follow-up request** | That check's title, rule, result and the sources it read |
 
 Each draft lists its **Sources**: the records it was written from. If no record matches a question, no draft is made.
 
@@ -44,7 +45,7 @@ A policy draft keeps the template's headings, requirements and bracketed placeho
 
 - Only the records listed above, and only when a member presses the action. Nothing is sent in the background.
 - The request goes from your server straight to the base URL you configured. Open Compliance operates no AI service and receives none of it.
-- Evidence, findings, people records and draft or retired policies are never sent.
+- Evidence documents, findings, people records and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it.
 - Prompts and drafts are not stored. A draft exists only in the member's browser until they use it.
 
 Your provider's own terms decide what it keeps. Check them, or use a model you host.
@@ -52,3 +53,7 @@ Your provider's own terms decide what it keeps. Check them, or use a model you h
 ## What is recorded
 
 **Activity** records who viewed or saved the drafting settings, who tested the connection and who requested a policy draft or an answer. The entries hold no prompt, draft or key. The API never returns the key after it is saved.
+
+## Check follow-ups and the server setting
+
+A check follow-up uses the workspace's AI drafting settings. An installation that sets `OPEN_COMPLIANCE_DRAFT_MODEL_URL` and `OPEN_COMPLIANCE_DRAFT_MODEL` in the server's environment keeps using that model for check follow-ups in every workspace; see the [connector and check plan](connector-and-check-plan.md). Policy and questionnaire drafts always use the workspace's settings.

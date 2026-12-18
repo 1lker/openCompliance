@@ -12,7 +12,7 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    check_review,
+    ai_drafting, check_review,
     errors::{self, conflict, forbidden, invalid, not_found},
     limits::FOLLOW_UP_TEXT_LIMIT,
     validation::{multiline_text, positive_id},
@@ -67,7 +67,10 @@ pub async fn read(
     headers: HeaderMap,
 ) -> DraftResult<Json<CheckDraftState>> {
     let (mut tx, member) = check_review::authorize(&state, &headers, &id, false).await?;
-    let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
+    let available = model(&mut tx, &state, &member, provider.as_ref())
+        .await?
+        .is_some();
+    let drafts = drafts(&mut tx, &member, &id, available).await?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -112,19 +115,20 @@ pub async fn generate(
     }
     let digest = request_digest(&(&id, &input.evidence_revision_digest));
     let (mut tx, member) = authorize_write(&state, &headers, &id, &input.binding).await?;
+    let model = model(&mut tx, &state, &member, provider.as_ref()).await?;
     if let Some(replayed) = replay(
         &mut tx,
         &member,
         &id,
         &input.binding,
         &digest,
-        provider.as_ref(),
+        model.is_some(),
     )
     .await?
     {
         return Ok((StatusCode::OK, replayed));
     }
-    let Some(Extension(model)) = provider.as_ref() else {
+    let Some(model) = model else {
         return Err(AppError::service_unavailable(
             ErrorCode::DraftingNotConfigured,
         ));
@@ -141,23 +145,11 @@ pub async fn generate(
     let prompt = prompt(&revision.evidence, &sources)?;
     tx.commit().await.map_err(database_error)?;
 
-    let completion = model
-        .complete(SYSTEM_PROMPT, &prompt)
-        .await
-        .map_err(provider_error)?;
+    let completion = model.complete(SYSTEM_PROMPT, &prompt).await?;
     let model_draft = parse(&completion.content)?;
 
     let (mut tx, member) = authorize_write(&state, &headers, &id, &input.binding).await?;
-    if let Some(replayed) = replay(
-        &mut tx,
-        &member,
-        &id,
-        &input.binding,
-        &digest,
-        provider.as_ref(),
-    )
-    .await?
-    {
+    if let Some(replayed) = replay(&mut tx, &member, &id, &input.binding, &digest, true).await? {
         return Ok((StatusCode::OK, replayed));
     }
     refuse_second_pending(&mut tx, &member, &id).await?;
@@ -196,7 +188,7 @@ pub async fn generate(
     )
     .await
     .map_err(database_error)?;
-    let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
+    let drafts = drafts(&mut tx, &member, &id, true).await?;
     tx.commit().await.map_err(database_error)?;
     Ok((StatusCode::CREATED, Json(drafts)))
 }
@@ -233,15 +225,11 @@ pub async fn decide(
     };
     let digest = request_digest(&(&id, draft_id, input.version, input.decision, &text));
     let (mut tx, member) = authorize_write(&state, &headers, &id, &input.binding).await?;
-    if let Some(replayed) = replay(
-        &mut tx,
-        &member,
-        &id,
-        &input.binding,
-        &digest,
-        provider.as_ref(),
-    )
-    .await?
+    let available = model(&mut tx, &state, &member, provider.as_ref())
+        .await?
+        .is_some();
+    if let Some(replayed) =
+        replay(&mut tx, &member, &id, &input.binding, &digest, available).await?
     {
         return Ok(replayed);
     }
@@ -303,7 +291,7 @@ pub async fn decide(
     )
     .await
     .map_err(database_error)?;
-    let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
+    let drafts = drafts(&mut tx, &member, &id, available).await?;
     tx.commit().await.map_err(database_error)?;
     Ok(Json(drafts))
 }
@@ -327,6 +315,48 @@ async fn authorize_write(
     Ok((tx, member))
 }
 
+/// The model a draft is generated with: the one the operator set in the server's
+/// environment, otherwise the one the workspace set up under AI drafting.
+enum Model<'a> {
+    Server(&'a Provider),
+    Workspace(ai_drafting::WorkspaceModel),
+}
+
+async fn model<'a>(
+    tx: &mut Transaction<'static, Postgres>,
+    state: &AppState,
+    member: &Member,
+    provider: Option<&'a Extension<Provider>>,
+) -> DraftResult<Option<Model<'a>>> {
+    if let Some(Extension(provider)) = provider {
+        return Ok(Some(Model::Server(provider)));
+    }
+    Ok(
+        ai_drafting::workspace_model(&mut **tx, state, &member.workspace_id)
+            .await?
+            .map(Model::Workspace),
+    )
+}
+
+impl Model<'_> {
+    async fn complete(&self, system: &str, prompt: &str) -> DraftResult<provider::Completion> {
+        match self {
+            Self::Server(provider) => provider
+                .complete(system, prompt)
+                .await
+                .map_err(provider_error),
+            Self::Workspace(model) => model
+                .complete(system, prompt)
+                .await
+                .map(|content| provider::Completion {
+                    model: model.name().to_owned(),
+                    content,
+                })
+                .map_err(|_| unusable_draft()),
+        }
+    }
+}
+
 /// A retried request returns the recorded result; a request ID reused with another
 /// payload, by a generation or a decision, conflicts.
 async fn replay(
@@ -335,7 +365,7 @@ async fn replay(
     id: &str,
     binding: &DraftBinding,
     digest: &[u8],
-    provider: Option<&Extension<Provider>>,
+    available: bool,
 ) -> DraftResult<Option<Json<CheckDraftState>>> {
     let Some(recorded) = store::replay(tx, member, &binding.request_id)
         .await
@@ -346,7 +376,7 @@ async fn replay(
     if recorded.check_id != id || recorded.request_digest != digest {
         return Err(conflict(ErrorCode::RequestIdReused));
     }
-    drafts(tx, member, id, provider)
+    drafts(tx, member, id, available)
         .await
         .map(|state| Some(Json(state)))
 }
@@ -370,7 +400,7 @@ async fn drafts(
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
     id: &str,
-    provider: Option<&Extension<Provider>>,
+    available: bool,
 ) -> DraftResult<CheckDraftState> {
     let rows = store::all(tx, member, id).await.map_err(database_error)?;
     let mut drafts = Vec::with_capacity(rows.len());
@@ -379,7 +409,7 @@ async fn drafts(
     }
     let mut drafts = drafts.into_iter();
     Ok(CheckDraftState {
-        drafting: drafting(provider),
+        drafting: drafting(available),
         draft: drafts.next(),
         earlier: drafts.collect(),
     })
@@ -449,8 +479,8 @@ fn status(action: DraftAction) -> DraftStatus {
     }
 }
 
-fn drafting(provider: Option<&Extension<Provider>>) -> Drafting {
-    if provider.is_some() {
+fn drafting(available: bool) -> Drafting {
+    if available {
         Drafting::Available
     } else {
         Drafting::NotConfigured
