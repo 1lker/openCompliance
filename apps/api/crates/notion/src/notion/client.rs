@@ -114,7 +114,7 @@ impl RawUser {
             id,
             name: trimmed(self.name),
             email: trimmed(self.person.and_then(|person| person.email)),
-            bot: self.kind.as_deref() != Some("person"),
+            bot: self.kind.as_deref() == Some("bot"),
         })
     }
 }

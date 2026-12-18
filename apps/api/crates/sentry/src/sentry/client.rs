@@ -139,12 +139,11 @@ impl RawMember {
 /// `results="true"`. `Ok(None)` when Sentry names no further page; `Err` when the header names
 /// one whose cursor is not of Sentry's `number:number:number` form.
 fn next_cursor(headers: &HeaderMap) -> Result<Option<String>, ()> {
-    let Some(link) = headers
-        .get(header::LINK)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return Ok(None);
-    };
+    let mut link = String::new();
+    for value in headers.get_all(header::LINK) {
+        link.push_str(value.to_str().map_err(|_| ())?);
+        link.push(',');
+    }
     for entry in link.split(',') {
         let mut next = false;
         let mut results = false;
@@ -343,6 +342,9 @@ impl Sentry {
                 };
                 return failed(error, members);
             };
+            // Sentry names the next page on every full page. A full page without a `Link` header
+            // is a listing cut short on the way, never its end.
+            let unnamed_full_page = page.len() >= PAGE_SIZE && !headers.contains_key(header::LINK);
             let mut added = 0usize;
             for member in page {
                 if seen.insert(member.id.clone()) {
@@ -351,6 +353,9 @@ impl Sentry {
                 }
             }
             match next_cursor(&headers) {
+                Ok(None) if unnamed_full_page => {
+                    return failed(SourceError::PaginationGap, members);
+                }
                 Ok(None) => {
                     return Listing {
                         members,

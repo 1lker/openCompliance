@@ -329,10 +329,13 @@ pub async fn run_now(
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&confluence, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, &member.workspace_id, Provider::Confluence)
-            .await
-            .map_err(errors::database_unavailable)?
+    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Confluence,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
@@ -390,6 +393,9 @@ pub async fn configure_schedule(
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
+        connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::Confluence)
+            .await
+            .map_err(errors::database_unavailable)?;
         connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Confluence)
             .await?;
     }

@@ -128,23 +128,28 @@ fn space_id(value: &serde_json::Value) -> Option<String> {
 
 /// Whether a permission assignment belongs to anonymous visitors: an access-class principal
 /// (`access-class` in permission assignments, `ACCESS_CLASS` in role assignments) whose ID names
-/// anonymous users (`anonymous-users`).
-fn anonymous(permission: &RawPermission) -> bool {
-    permission.principal.as_ref().is_some_and(|principal| {
-        let kind: String = principal
-            .kind
-            .as_deref()
-            .unwrap_or_default()
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .collect::<String>()
-            .to_ascii_lowercase();
-        kind == ACCESS_CLASS
-            && principal
+/// anonymous users (`anonymous-users`). `None` for an assignment whose principal is missing or of
+/// a type Confluence's API does not document: such a space stays undecided rather than passing.
+fn anonymous(permission: &RawPermission) -> Option<bool> {
+    let principal = permission.principal.as_ref()?;
+    let kind: String = principal
+        .kind
+        .as_deref()?
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    match kind.as_str() {
+        "user" | "group" | "role" => Some(false),
+        ACCESS_CLASS => Some(
+            principal
                 .id
-                .as_deref()
-                .is_some_and(|id| id.to_ascii_lowercase().contains("anonymous"))
-    })
+                .as_deref()?
+                .to_ascii_lowercase()
+                .contains("anonymous"),
+        ),
+        _ => None,
+    }
 }
 
 /// A cursor as Confluence hands it out: an opaque, URL-safe token.
@@ -313,8 +318,12 @@ impl Confluence {
                 .await?;
             let page = serde_json::from_slice::<Page<RawPermission>>(&bytes)
                 .map_err(|_| SourceError::InvalidResponse)?;
-            if page.results.iter().any(anonymous) {
+            let read: Vec<Option<bool>> = page.results.iter().map(anonymous).collect();
+            if read.contains(&Some(true)) {
                 return Ok(true);
+            }
+            if read.contains(&None) {
+                return Err(SourceError::InvalidResponse);
             }
             pages += 1;
             match self.next(page.links) {

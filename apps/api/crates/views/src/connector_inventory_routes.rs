@@ -1751,6 +1751,10 @@ async fn set_connected(
                     | Provider::Snowflake
                     | Provider::TenableVm
                     | Provider::QualysVmdr
+                    | Provider::Sentry
+                    | Provider::Notion
+                    | Provider::Confluence
+                    | Provider::Zendesk
             )
         {
             lock_provider(&mut tx, &member.workspace_id, bootstrap.provider)

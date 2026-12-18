@@ -513,7 +513,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "Sentry reported no two-factor state for {undecided} of {in_scope} members in scope."
+                "{undecided} of {in_scope} members in scope are undecided: Sentry reported no two-factor state, or the member signs in through SSO and the settings do not confirm that the provider enforces multi-factor authentication."
             ),
         )
     } else {
@@ -576,8 +576,13 @@ fn member_observation(member: &MemberResult, observed_at: DateTime<Utc>) -> Obse
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CheckJudged {
     excluded_members: Vec<String>,
+    /// Members with two-factor authentication turned on.
     passing: u32,
+    /// Members without it who sign in through SSO: they pass only where the recorded settings
+    /// confirm that the provider enforces multi-factor authentication.
+    sso_only: u32,
     failing: u32,
+    /// Members for whom Sentry reported no two-factor state.
     undecided: u32,
 }
 
@@ -585,9 +590,10 @@ impl CheckJudged {
     fn of(inputs: &Inputs, assessment: &Assessment) -> Self {
         Self {
             excluded_members: normalize_emails(inputs.parameters.excluded_members.clone()),
-            passing: assessment.passing,
+            passing: count(assessment, &[Standing::TwoFactor]),
+            sso_only: count(assessment, &[Standing::Sso, Standing::SsoUnconfirmed]),
             failing: assessment.failing,
-            undecided: assessment.undecided,
+            undecided: count(assessment, &[Standing::NotReported]),
         }
     }
 
@@ -602,18 +608,33 @@ impl CheckJudged {
                 .passing
                 .checked_add(self.failing)
                 .and_then(|total| total.checked_add(self.undecided))
+                .and_then(|total| total.checked_add(self.sso_only))
                 .is_some()
     }
 
-    fn outcome(&self) -> ContractOutcome {
+    fn outcome(&self, sso_enforces_mfa: bool) -> ContractOutcome {
+        let (passing, undecided) = if sso_enforces_mfa {
+            (self.passing.saturating_add(self.sso_only), self.undecided)
+        } else {
+            (self.passing, self.undecided.saturating_add(self.sso_only))
+        };
         if self.failing > 0 {
             ContractOutcome::Failed
-        } else if self.undecided > 0 || self.passing == 0 {
+        } else if undecided > 0 || passing == 0 {
             ContractOutcome::InsufficientEvidence
         } else {
             ContractOutcome::Passed
         }
     }
+}
+
+fn count(assessment: &Assessment, standings: &[Standing]) -> u32 {
+    let members = assessment
+        .members
+        .iter()
+        .filter(|member| standings.contains(&member.standing))
+        .count();
+    u32::try_from(members).unwrap_or(u32::MAX)
 }
 
 fn judge_check(judged: &Judged<'_>) -> Option<ContractOutcome> {
@@ -624,7 +645,7 @@ fn judge_check(judged: &Judged<'_>) -> Option<ContractOutcome> {
     serde_json::from_value::<CheckJudged>(judged.judged.clone())
         .ok()
         .filter(|parsed| parsed.consistent(&parameters.excluded_members))
-        .map(|parsed| parsed.outcome())
+        .map(|parsed| parsed.outcome(parameters.sso_enforces_mfa))
 }
 
 fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observation> {
