@@ -189,10 +189,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: version
-        name: Name the release
+        name: Name the release and its image digest
         env:
           TAG: ${{ github.ref_name }}
-        run: echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "digest=${DIGEST#sha256:}" >> "$GITHUB_OUTPUT"
       - name: Build and unpack the pack
         env:
           TAG: ${{ github.ref_name }}
@@ -213,7 +216,8 @@ jobs:
           file: deploy/docker/demo/Dockerfile
           platforms: linux/amd64,linux/arm64
           build-args: |
-            RELEASE_IMAGE=${{ env.IMAGE }}@${{ needs.publish.outputs.digest }}
+            RELEASE_IMAGE=${{ env.IMAGE }}
+            RELEASE_DIGEST=${{ steps.version.outputs.digest }}
           tags: ${{ env.IMAGE }}:${{ steps.version.outputs.name }}-demo
           push: true
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
