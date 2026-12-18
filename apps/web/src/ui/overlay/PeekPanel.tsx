@@ -45,7 +45,7 @@ import {
   isUsableFallbackTarget,
 } from "./useRestoreOverlayFocus";
 import { useScrollEdges } from "./useScrollEdges";
-import { WIDE_DRAWER_WIDTH } from "./widths";
+import { WIDE_PEEK_WIDTH } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
@@ -850,7 +850,7 @@ export function PeekPanel({
       onOpenChange={close}
       label={retained.title}
       side="end"
-      width={inPane ? paneBox.width : compact ? "100%" : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+      width={inPane ? paneBox.width : compact ? "100%" : retained.size === "wide" ? WIDE_PEEK_WIDTH : undefined}
       className={inPane ? "oc-panel oc-panel-read oc-peek-in-pane" : "oc-panel oc-panel-read"}
       padding={inPane ? 6 : undefined}
       style={inPane ? { insetBlockStart: paneBox.top, insetInlineEnd: paneBox.right, blockSize: paneBox.height } : undefined}

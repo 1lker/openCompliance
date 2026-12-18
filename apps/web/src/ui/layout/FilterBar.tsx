@@ -634,7 +634,10 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
     // short end slot folds filters into "Filters" instead of wrapping them onto lines of their own.
     const paneWidth = bar.closest<HTMLElement>(".oc-view-tabs")?.clientWidth ?? availableWidth;
     const tabsRowEnd = bar.closest<HTMLElement>(".oc-view-tabs-end");
-    if (paneWidth < NARROW_PANE_THRESHOLD_PX) {
+    // Beside an open peek the page is narrow for a moment, on a wide screen: the bar keeps folding into "Filters" on
+    // one line there instead of laying every control out as it does in a pane that is always narrow.
+    const isBesidePeek = document.documentElement.dataset.ocPeekFold === "true" && !bar.closest("dialog");
+    if (paneWidth < NARROW_PANE_THRESHOLD_PX && !isBesidePeek) {
       tabsRowEnd?.style.removeProperty("--oc-view-tabs-end-min");
       setIsNarrowPane(true);
       setVisibleFilterCount(filterItems.length);
@@ -761,7 +764,13 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
     for (const slot of bar.querySelectorAll<HTMLElement>('[data-oc-filter-slot="leading"], [data-oc-filter-slot="trailing"]')) {
       observer.observe(slot);
     }
-    return () => observer.disconnect();
+    // The page has its own width again after a peek (`usePeekReservesPage`): a bar that folded for the peek only
+    // measures once more.
+    window.addEventListener("oc:peek-fold-end", recomputeOverflow);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("oc:peek-fold-end", recomputeOverflow);
+    };
   }, [canManageOverflow, hasOverflowButton, leadingItems.length, recomputeOverflow, trailingItems.length]);
 
   const hasEnd = sortItems.length > 0 || Boolean(countNode) || Boolean(endContent);

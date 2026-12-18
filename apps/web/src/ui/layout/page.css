@@ -1664,8 +1664,8 @@ button.oc-list-row-trigger {
 /*
  * DESIGN.md 1.3: while a side peek is open beside the page (`usePeekReservesPage` sets `data-oc-peek-open` and
  * `--oc-peek-overlap` on the root), the outermost page frame takes the peek's width as end padding, so the centred
- * column moves left out from under the peek. The padding never exceeds the room beside the column and its gutters,
- * so the column keeps its width (no reflow); a page without room to spare stays where it is, or moves as far as it can.
+ * column moves left out from under the peek. On a page too narrow to keep a readable list beside the peek, the padding
+ * never exceeds the room beside the column and its gutters: the column keeps its width and the peek lies over the rest.
  */
 .oc-page-layout {
   --oc-page-column: 960px;
@@ -1686,6 +1686,15 @@ button.oc-list-row-trigger {
     calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
     max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
   );
+}
+
+/*
+ * A page that keeps a readable list beside the peek (`data-oc-peek-push`, decided in `usePeekReservesPage`) gives the
+ * peek its whole width: the column narrows as far as the peek reaches, so nothing of the list, its filters or the
+ * page's actions lies under the peek.
+ */
+:root[data-oc-peek-push] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {
+  padding-inline-end: var(--oc-peek-overlap, 0px);
 }
 
 /*
