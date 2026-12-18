@@ -37,7 +37,7 @@ use crate::{
     ErrorCode,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome, RuleIdentity, Target,
         health::{HealthChange, HealthState},
         portable,
     },
@@ -1580,13 +1580,90 @@ impl Receipt {
     }
 }
 
+/// Count findings for receipt replay, but accept only a complete set of resource identities.
+/// Several findings can belong to one resource (for example, variables in the same app).
+#[derive(Default)]
+struct Failures {
+    count: usize,
+    names: BTreeMap<String, String>,
+    incomplete: bool,
+}
+
+impl Failures {
+    fn unnamed(&mut self) {
+        self.count += 1;
+        self.incomplete = true;
+    }
+
+    fn record(&mut self, kind: &str, id: &str, name: &str) {
+        self.count += 1;
+        self.identify(kind, id, name);
+    }
+
+    fn scoped(&mut self, kind: &str, scope: &str, id: &str, name: &str) {
+        if scope.is_empty()
+            || !scope
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            self.unnamed();
+            return;
+        }
+        self.record(&format!("{kind}/{scope}"), id, name);
+    }
+
+    fn spaces_key(&mut self, key: &SpacesKey) {
+        // Use the public key ID from the observation, never a secret access key.
+        self.record("spaces-key", &key.access_key, &key.name);
+    }
+
+    fn identify(&mut self, kind: &str, id: &str, name: &str) {
+        if self.incomplete {
+            return;
+        }
+        let invalid_urn = matches!(kind, "vpc-member" | "resource")
+            && !id
+                .strip_prefix("do:")
+                .and_then(|urn| urn.split_once(':'))
+                .is_some_and(|(ty, value)| !ty.is_empty() && !value.is_empty());
+        if invalid_urn
+            || id.is_empty()
+            || id == "0"
+            || id.contains('/')
+            || id.chars().any(char::is_whitespace)
+            || id.chars().any(char::is_control)
+            || name.chars().any(char::is_control)
+            || name.trim().is_empty()
+            || name.chars().count() > 256
+            || kind.chars().count() + 1 + id.chars().count() > 256
+        {
+            self.incomplete = true;
+            return;
+        }
+        self.names.insert(format!("{kind}/{id}"), name.to_owned());
+        self.incomplete = self.names.len() > FAILING_RESOURCES_MAX;
+    }
+
+    fn resources(self, coverage: &Coverage) -> Option<Vec<FailingResource>> {
+        if self.incomplete || coverage.state() != CoverageState::Complete || self.count == 0 {
+            return None;
+        }
+        Some(
+            self.names
+                .into_iter()
+                .map(|(id, name)| FailingResource::new(id, name))
+                .collect(),
+        )
+    }
+}
+
 /// Internal per-rule evaluation output used to build both [`RuleAssessment`] and [`CheckResult`].
 pub(crate) struct Evaluation {
     pub(crate) rule: RuleIdentity,
     pub(crate) coverage: Coverage,
     pub(crate) evaluated: Outcome,
     pub(crate) evaluated_count: usize,
-    pub(crate) failing_count: usize,
+    failures: Failures,
     pub(crate) observations: Vec<Observation>,
     pub(crate) description: String,
     pub(crate) blocking_settings: Vec<&'static str>,
@@ -1607,7 +1684,7 @@ impl Evaluation {
             coverage: coverage.state(),
             coverage_reasons: coverage.reasons().to_vec(),
             evaluated_count: self.evaluated_count,
-            failing_count: self.failing_count,
+            failing_count: self.failures.count,
             summary: self.description,
         }
     }
@@ -1690,7 +1767,8 @@ impl Evaluation {
             coverage: self.coverage,
         };
 
-        within_export(
+        let resources = self.failures.resources(&collection.coverage);
+        let result = within_export(
             workspace,
             &collection,
             self.evaluated,
@@ -1699,6 +1777,8 @@ impl Evaluation {
             finished_at,
             &self.blocking_settings,
         )
+        .with_failing_resources(resources);
+        portable::without_unfit_resources(workspace, result)
     }
 }
 
