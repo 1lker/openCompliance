@@ -1,3 +1,5 @@
+import { visibleProperties } from "../ui/listDisplay";
+import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
@@ -35,8 +37,8 @@ import {
   Page,
   PageFailure,
   PageHeaderMenu,
-  RegisterTable,
   RowSummary,
+  type RowColumn,
   SelectionToolbarSlot,
   ViewTabs,
 } from "../ui/layout";
@@ -198,12 +200,14 @@ function IncidentsList({
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
   const incidents = page?.incidents ?? [];
+  const groups = usePageGroups(incidents, route.grouped ? (row) => row.severity : undefined);
+  const shown = visibleProperties(route, route.grouped ? "severity" : undefined);
   const queryClient = useQueryClient();
   const isAutoHeight = useIsAutoHeightViewport();
   const tableRef = useRef<HTMLTableElement>(null);
   const ownerBatch = useOwnerBatchSelection<IncidentSummary>({
     access,
-    rows: incidents,
+    rows: groups.visible,
     getLabel: (incident) => incident.title,
     canReassign: reachesSection(access, "reassignIncidentOwners"),
     register: incidentOwnerBatch,
@@ -232,9 +236,9 @@ function IncidentsList({
     [incidents, route.peekId],
   );
   const peekDetail = loadedDetail && loadedDetail.id === route.peekId ? loadedDetail : null;
-  const peekIndex = route.peekId ? incidents.findIndex((item) => item.id === route.peekId) : -1;
-  const previousIncident = peekIndex > 0 ? incidents[peekIndex - 1] : undefined;
-  const nextIncident = peekIndex >= 0 && peekIndex < incidents.length - 1 ? incidents[peekIndex + 1] : undefined;
+  const peekIndex = route.peekId ? groups.visible.findIndex((item) => item.id === route.peekId) : -1;
+  const previousIncident = peekIndex > 0 ? groups.visible[peekIndex - 1] : undefined;
+  const nextIncident = peekIndex >= 0 && peekIndex < groups.visible.length - 1 ? groups.visible[peekIndex + 1] : undefined;
 
   function updateRoute(patch: Partial<IncidentsRegisterRoute>, options?: NavigateSearchOptions) {
     const next: IncidentsRegisterRoute = { ...route, ...patch, openCreate: false };
@@ -415,15 +419,15 @@ function IncidentsList({
         meta={(
           <InlineFacts
             items={[
-              <MachineText key="reference" as="span" type="supporting">{incident.reference}</MachineText>,
-              incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : false,
-              personFact(incident.owner, [], incident.ownerActive ? undefined : false),
-              <IncidentSeverityFact key="severity" severity={incident.severity} settings={page?.settings} />,
+              shown("reference") && <MachineText key="reference" as="span" type="supporting">{incident.reference}</MachineText>,
+              shown("type") && incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : false,
+              shown("owner") && personFact(incident.owner, [], incident.ownerActive ? undefined : false),
+              shown("severity") && <IncidentSeverityFact key="severity" severity={incident.severity} settings={page?.settings} />,
             ]}
           />
         )}
-        date={endFact(incident)}
-        columns={[
+        date={shown("end") && endFact(incident)}
+        columns={([
           { key: "reference", size: "short", content: <MachineText as="span" type="supporting">{incident.reference}</MachineText> },
           ...(isExercises
             ? [{ key: "type", size: "text" as const, content: incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : undefined }]
@@ -432,7 +436,7 @@ function IncidentsList({
           { key: "owner", size: "person", content: personFact(incident.owner, [], incident.ownerActive ? undefined : false) },
           // A place for the end fact only while a row of the list has one, so the title keeps the room.
           ...(hasEndFact ? [{ key: "end", size: "date" as const, content: endFact(incident) }] : []),
-        ]}
+        ] satisfies RowColumn[]).filter(({ key }) => shown(key))}
         menu={(
           <MoreMenu
             label={t("moreActionsForRecord", { title: incident.title })}
@@ -694,8 +698,19 @@ function IncidentsList({
   const filterBarLabel = isExercises ? t("filterExercises") : t("filterIncidents");
   const sortControl = (
     <SortMenu
-      label={t("sort")}
-      currentOrderLabel={(order) => t("sortOrder", { order })}
+      settings={{
+        display: route,
+        groupLabel: t("severity"),
+        pageOnly: true,
+        properties: {
+          reference: t("reference"),
+          owner: t("owner"),
+          ...(!route.grouped ? { severity: t("severity") } : {}),
+          ...(isExercises ? { type: t("exerciseProperty") } : {}),
+          end: t("endProperty"),
+        },
+        onDisplayChange: (display) => updateRoute(display, { replace: true, settled: true }),
+      }}
       options={INCIDENT_SORT_OPTIONS}
       value={route.sort}
       onChange={(sort) => updateFilters({ sort })}
@@ -814,7 +829,10 @@ function IncidentsList({
 
         {page && incidents.length > 0 ? (
           <>
-          <RegisterTable
+          <GroupedRegister
+            groups={groups}
+            groupLabel={(row) => severityLabel(row.severity, page.settings)}
+            selectAll={ownerBatch.selectAll}
             kind="records"
             tableRef={tableRef}
             aria-label={isExercises ? t("exercises") : t("incidents")}

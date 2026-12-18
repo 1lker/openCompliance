@@ -1,3 +1,4 @@
+import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { translate } from "./labels";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -23,7 +24,9 @@ export const VENDOR_SORT_OPTIONS: { value: VendorSort; label: string }[] = [
   { value: "next_review_desc", get label() { return translate("reviewDueLast"); } },
 ];
 
-export interface VendorRoute {
+const display = listDisplay("tier", ["tier", "owner", "review", "certificate", "signals", "threads"]);
+
+export interface VendorRoute extends ListDisplay {
   view: VendorView;
   search: string;
   status: VendorStatus[];
@@ -92,6 +95,7 @@ export function parseVendorRoute(search: string): VendorRoute {
       : listOf(params, "status").filter((value): value is VendorStatus => VENDOR_STATUSES.includes(value as VendorStatus)),
     tier: listOf(params, "tier").filter((value): value is VendorTierFilter => VENDOR_TIER_FILTERS.includes(value as VendorTierFilter)),
     owner: listOf(params, "owner").filter(isValidMemberId),
+    ...display.read(params),
     sort,
     before: sort === "newest" && isProgramRecordId(before) ? before : null,
     page: sort === "newest" ? 1 : parsePage(params.get("page")),
@@ -111,6 +115,7 @@ export function buildVendorSearch(route: VendorRoute): string {
   if (route.view !== "subprocessors" && route.status.length > 0) params.set("status", route.status.join(","));
   if (route.tier.length > 0) params.set("tier", route.tier.join(","));
   if (route.owner.length > 0) params.set("owner", route.owner.join(","));
+  display.write(params, route);
   if (route.sort !== "newest") {
     params.set("sort", route.sort);
     if (route.page > 1) params.set("page", String(route.page));

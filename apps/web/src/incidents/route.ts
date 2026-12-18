@@ -1,3 +1,4 @@
+import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { translate } from "../i18n/incidents-actions-registers";
 import { hrefForViewSearch, viewPaths } from "../routes/paths";
 import { isValidId } from "../shared/decoders";
@@ -16,7 +17,9 @@ export type IncidentsListMode = "incidents" | "exercises" | "follow-ups";
 export type FollowUpStatusFilter = "open" | "completed" | "all";
 export type IncidentTab = "timeline" | "exercise" | "breach" | "details" | "activity";
 
-export interface IncidentsRegisterRoute {
+const display = listDisplay("severity", ["reference", "severity", "owner", "type", "end"]);
+
+export interface IncidentsRegisterRoute extends ListDisplay {
   search: string;
   kinds: IncidentKind[];
   severities: IncidentSeverity[];
@@ -110,6 +113,7 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
     severities: parseMultiEnum(params, "severity", INCIDENT_SEVERITIES),
     states: parseMultiEnum(params, "state", INCIDENT_STATES),
     mode: modeParam === "exercises" ? "exercises" : "incidents",
+    ...display.read(params),
     sort,
     before: beforeParam,
     page: sort === "newest" ? 1 : parsePage(params.get("page")),
@@ -136,6 +140,7 @@ export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): str
   for (const severity of route.severities) params.append("severity", severity);
   for (const state of route.states) params.append("state", state);
   if (route.mode === "exercises") params.set("mode", "exercises");
+  display.write(params, route);
   if (route.sort !== "newest") {
     params.set("sort", route.sort);
     if (route.page > 1) params.set("page", String(route.page));
