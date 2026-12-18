@@ -7,7 +7,7 @@ export default alternative({
   checked: "2026-12-14",
   title: "Open-source Drata alternative: free, self-hosted | Open Compliance",
   description:
-    "Looking for a Drata alternative? Open Compliance is free, open-source and self-hosted compliance automation with 29 frameworks, 42 connectors and no per-seat pricing.",
+    "Looking for a Drata alternative? Open Compliance is free, open-source and self-hosted compliance automation with 29 frameworks, 43 connectors and no per-seat pricing.",
   vendorFacts: {
     price: "Not published. Plans are sold through Drata's sales team.",
     frameworks: "Its Foundation plan lists one pre-mapped framework; more on higher plans",

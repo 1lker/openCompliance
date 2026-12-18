@@ -21,6 +21,6 @@ export default alternative({
   questions: [
     ["Is Open Compliance a free Vanta alternative?", "<p>Yes. Open Compliance is open source under the Apache 2.0 licence, with no paid edition and no per-seat pricing. You pay only for the server you run it on.</p>"],
     ["Can I get SOC 2 with Open Compliance instead of Vanta?", "<p>Open Compliance gets you ready for the audit the same way: controls, automated evidence, policies, risks and auditor access. The SOC 2 report itself always comes from a licensed CPA firm, whichever tool you use.</p>"],
-    ["Does Open Compliance connect to the same tools?", "<p>It has 42 read-only connectors, including AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike and Snyk. Check the connector list for the systems you use before you switch.</p>"],
+    ["Does Open Compliance connect to the same tools?", "<p>It has 43 read-only connectors, including AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike and Snyk. Check the connector list for the systems you use before you switch.</p>"],
   ],
 });
