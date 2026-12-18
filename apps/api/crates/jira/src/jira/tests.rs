@@ -92,6 +92,27 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
         collected.started_at,
     );
     assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
+    assert!(result.failing_resources().is_empty());
+
+    fake.serve_self_approved(Utc::now());
+    let collected = observe(&config, &settings, super::deadline()).await;
+    let result = rules::result(
+        "northwind",
+        config.cloud_id(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(verify_portable("northwind", &result), Outcome::Failed);
+    assert_eq!(
+        result.failing_resources(),
+        &[crate::connector_contract::FailingResource::new(
+            "issue/10002",
+            "CHG-102"
+        )]
+    );
 }
 
 #[tokio::test]
