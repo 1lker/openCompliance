@@ -70,6 +70,7 @@ use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
 use open_compliance_notion::notion;
+use open_compliance_oci::oci;
 use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;

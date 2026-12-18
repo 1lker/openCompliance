@@ -94,6 +94,7 @@ export type WorkspaceView =
   | "auth0"
   | "tailscale"
   | "sentinelone"
+  | "oci"
   | "sentry"
   | "notion"
   | "confluence"

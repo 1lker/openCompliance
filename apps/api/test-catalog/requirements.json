@@ -18418,6 +18418,314 @@
       ]
     },
     {
+      "rule": "oci.api-key-age",
+      "source": {
+        "file": "tests-oci.json",
+        "test": "oci-api-key-age"
+      },
+      "review": "Active signing keys returned by ListApiKeys for IAM users: every key is within the configured maximum age.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "oci.audit-retention",
+      "source": {
+        "file": "tests-oci.json",
+        "test": "oci-audit-retention"
+      },
+      "review": "Tenancy Audit configuration: retentionPeriodDays meets the configured minimum.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "oci.cloud-guard",
+      "source": {
+        "file": "tests-oci.json",
+        "test": "oci-cloud-guard"
+      },
+      "review": "Tenancy Cloud Guard configuration: Cloud Guard reports ENABLED.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.16"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1",
+            "CIR-3.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-10",
+            "RTS-1774-ART-23",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "oci.private-buckets",
+      "source": {
+        "file": "tests-oci.json",
+        "test": "oci-private-buckets"
+      },
+      "review": "Buckets in the root and all active compartments of the selected region: GetBucket reports NoPublicAccess for every bucket.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "oci.user-mfa",
+      "source": {
+        "file": "tests-oci.json",
+        "test": "oci-user-mfa"
+      },
+      "review": "Active IAM users returned by ListUsers: isMfaActivated is true for every active user.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "okta.admin-mfa",
       "source": {
         "file": "tests-okta.json",

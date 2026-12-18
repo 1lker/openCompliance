@@ -1920,6 +1920,7 @@
         "notion.members-allowed-domains@1",
         "microsoft-entra-id-m365-sharepoint-external-sharing@1",
         "aws-s3-buckets-not-public@1",
+        "oci.private-buckets@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
         "aws-emr-block-public-access@1"
       ],
@@ -2875,8 +2876,10 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
+        "oci.api-key-age@1",
         "slack.all-users-2fa-or-sso@1",
         "sentry.members-two-factor@1",
+        "oci.user-mfa@1",
         "zendesk.team-members-two-factor@1",
         "github.org-2fa-required@1",
         "github.members-without-2fa@1",
@@ -5958,6 +5961,7 @@
         "bitbucket-repository-visibility-approved@1",
         "microsoft-entra-id-m365-sharepoint-external-sharing@1",
         "aws-s3-buckets-not-public@1",
+        "oci.private-buckets@1",
         "aws-autoscaling-launchconfig-no-public-ip@1",
         "aws-dms-replication-instance-not-public@1",
         "aws-emr-primary-node-no-public-ip@1",
@@ -6431,7 +6435,9 @@
         "azure-event-log-immutability-and-access-protection@1",
         "aws-cloudtrail-all-regions@1",
         "aws-cloudtrail-log-protection@1",
+        "oci.audit-retention@1",
         "aws-guardduty-enabled@1",
+        "oci.cloud-guard@1",
         "aws-guardduty-runtime-and-server-coverage@1",
         "google-cloud.scc-threat-detection-enabled@1",
         "aws-config-recorder-enabled@1",
@@ -8294,6 +8300,7 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "aws-cloudtrail-log-protection@1",
+        "oci.audit-retention@1",
         "aws-cloudwatch-log-group-protection@1",
         "google-cloud.logging-bucket-and-sink-immutability@1",
         "vercel-audit-log-drain-enabled-and-healthy@1",
@@ -12500,6 +12507,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
+        "oci.api-key-age@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "digitalocean-spaces-keys-least-privilege@1",
         "digitalocean-spaces-keys-rotated@1",

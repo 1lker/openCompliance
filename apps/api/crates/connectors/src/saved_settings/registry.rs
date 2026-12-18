@@ -364,6 +364,38 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Oci,
+        "Oracle Cloud Infrastructure",
+        "OPEN_COMPLIANCE_OCI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OCI_TENANCY",
+                "Tenancy OCID",
+                "From the API key configuration preview"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_USER",
+                "User OCID",
+                "The dedicated read-only user"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_REGION",
+                "Region",
+                "Commercial region identifier, such as eu-frankfurt-1"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_FINGERPRINT",
+                "Fingerprint",
+                "The API signing key fingerprint"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE",
+                "Private key",
+                "Unencrypted RSA private key in PEM format"
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",

@@ -20,6 +20,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get auth0() { return connectorText("connectors.clientSecret"); },
   get tailscale() { return connectorText("connectors.oauthClientSecret"); },
   get sentinelone() { return connectorText("connectors.apiToken"); },
+  get oci() { return connectorText("connectors.ociSigningKey"); },
   get sentry() { return connectorText("connectors.apiToken"); },
   get notion() { return connectorText("connectors.apiToken"); },
   get confluence() { return connectorText("connectors.apiToken"); },

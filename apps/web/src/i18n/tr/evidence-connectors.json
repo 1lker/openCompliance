@@ -731,6 +731,10 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openOci": "OCI’yi aç",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API anahtarları, depolama, Audit ve Cloud Guard",
+    "ociSigningKey": "API imzalama anahtarı",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -1371,6 +1375,26 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+      },
+      "OCI_TENANCY": {
+        "label": "Kiracılık OCID’si",
+        "hint": "API anahtarı yapılandırma önizlemesinde yer alır"
+      },
+      "OCI_USER": {
+        "label": "Kullanıcı OCID’si",
+        "hint": "Bu bağlantı için oluşturduğunuz salt okunur kullanıcı"
+      },
+      "OCI_REGION": {
+        "label": "Bölge",
+        "hint": "Ticari bölge tanımlayıcısı, örneğin eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Parmak izi",
+        "hint": "API imzalama anahtarının parmak izi"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Özel anahtar",
+        "hint": "PEM biçiminde, parola koruması olmayan RSA özel anahtarı"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

@@ -6,6 +6,13 @@
     "organization": "Bir kuruluşun tüm projeleri için bunun yerine kurulum betiğini --organization ile çalıştırın.",
     "connect": "Connect Google Cloud'u seçin, aynı proje kimliğini girin, key.json dosyasını seçip kaydedin. Sonra key.json dosyasını bilgisayarınızdan silin."
   },
+  "oci": {
+    "role": "Kimlik yöneticinizden varsayılan kimlik etki alanında yalnızca OCReaders grubuna üye bir kullanıcı oluşturmasını isteyin.",
+    "policy": "Kiracılığın kök bölmesinde gruba yalnızca şu okuma izinlerini verin. Son satır, GetConfiguration işlemini kullanan diğer hizmetleri de kapsar.",
+    "key": "Kullanıcının API anahtarları bölümünde API anahtarı ekle seçeneğini açın. Bir anahtar çifti oluşturun, özel anahtarı güvenli bir yere indirin ve Ekle’yi seçin.",
+    "connect": "OCI bağlantısını açın. Yapılandırma önizlemesindeki kiracılık ve kullanıcı OCID’lerini, bölgeyi ve parmak izini girin. PEM dosyasını seçip kaydedin.",
+    "scope": "Depolama denetimi yalnızca seçilen bölgeyi kapsar. Test ayarlarında anahtarların azami yaşını ve Audit kayıtlarının asgari saklama süresini gün olarak belirleyin."
+  },
   "aws": {
     "access": "IAM kullanıcısı ve ilkesi oluşturabilen bir AWS kullanıcısı gerekir.",
     "openCloudShell": "AWS konsoluna o kullanıcıyla girin ve CloudShell'i açın.",

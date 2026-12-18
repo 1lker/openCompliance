@@ -205,6 +205,7 @@
     "tailscale": "Tailscale bağlantısını görmek için giriş yapın",
     "auth0": "Auth0 bağlantısını görmek için giriş yapın",
     "personio": "Personio bağlantısını görmek için giriş yapın",
+    "oci": "OCI bağlantısını görmek için giriş yapın",
     "sentry": "Sentry bağlantısını görmek için giriş yapın",
     "notion": "Notion bağlantısını görmek için giriş yapın",
     "confluence": "Confluence bağlantısını görmek için giriş yapın",

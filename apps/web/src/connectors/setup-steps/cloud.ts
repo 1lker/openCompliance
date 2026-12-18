@@ -113,6 +113,17 @@ const guideLabel = () => i18n.t("evidence-connectors:setupSteps.openSetupGuide")
 
 /** Cloud and hosting providers. */
 export const cloudSetupSteps: SetupSteps = {
+  oci: () => [
+    { text: text("oci.role") },
+    { text: text("oci.policy"), code: `Allow group Default/OCReaders to read users in tenancy
+Allow group Default/OCReaders to inspect compartments in tenancy
+Allow group Default/OCReaders to read buckets in tenancy
+Allow group Default/OCReaders to read cloud-guard-config in tenancy
+Allow group Default/OCReaders to read all-resources in tenancy where request.operation = 'GetConfiguration'` },
+    { text: text("oci.key") },
+    { text: text("oci.connect") },
+    { text: text("oci.scope") },
+  ],
   google_cloud: () => [
     {
       text: text("googleCloud.openCloudShell"),

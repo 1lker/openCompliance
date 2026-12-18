@@ -89,6 +89,67 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
+    {
+        use crate::{
+            connector_contract::{Outcome, portable},
+            oci::{
+                rules::{JUDGES, RULES},
+                test_support,
+            },
+        };
+        let key = dir.path().join("oci.pem");
+        std::fs::write(&key, crate::test_support::rsa_private_key_pem()).unwrap();
+        let server=serve(Router::new().fallback(|req:axum::extract::Request|async move{
+            assert_eq!(req.method(),"GET");
+            assert!(req.headers()["authorization"].to_str().unwrap().starts_with("Signature "));
+            assert!(req.headers().contains_key("date"));
+            let body=match req.uri().path(){
+                "/20160918/users"=>json!([{"lifecycleState":"ACTIVE","name":"Sample","id":"ocid1.user.oc1..sample","isMfaActivated":false}]),
+                "/20160918/users/ocid1.user.oc1..sample/apiKeys"=>json!([{"lifecycleState":"ACTIVE","fingerprint":"00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff","timeCreated":"2001-01-01T00:00:00Z","keyValue":"discard-me"}]),
+                "/20160918/compartments"=>json!([]),
+                "/n/"=>json!("example"),
+                "/n/example/b"=>json!([{"name":"public"}]),
+                "/n/example/b/public"=>json!({"name":"public","id":"bucket1","compartmentId":"ocid1.tenancy.oc1..example","publicAccessType":"ObjectReadWithoutList"}),
+                "/20190901/configuration"=>json!({"retentionPeriodDays":365}),
+                "/20200131/configuration"=>return StatusCode::FORBIDDEN.into_response(),
+                _=>return StatusCode::NOT_FOUND.into_response(),
+            };
+            Json(body).into_response()
+        })).await;
+        let config = test_support::fixture(
+            "northwind".into(),
+            Url::parse(&format!("http://{}", server.address)).unwrap(),
+            key,
+        );
+        let (checks, receipt) = test_support::checks(&config, true).await;
+        assert!(
+            !receipt.contains("PRIVATE KEY")
+                && !receipt.contains("discard-me")
+                && !receipt.contains("signature=")
+        );
+        assert_eq!(
+            checks.iter().map(|c| c.outcome()).collect::<Vec<_>>(),
+            [
+                Outcome::Failed,
+                Outcome::Failed,
+                Outcome::Failed,
+                Outcome::Passed,
+                Outcome::InsufficientEvidence
+            ]
+        );
+        assert_eq!(checks[2].failing_resources()[0].name, "public");
+        for check in checks {
+            let bundle = portable::export("northwind", &check).unwrap();
+            assert_eq!(
+                bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+                check.outcome()
+            );
+        }
+        let (unset, _) = test_support::checks(&config, false).await;
+        for i in [1, 3] {
+            assert_eq!(unset[i].outcome(), Outcome::InsufficientEvidence);
+        }
+    }
     let heroku_file = dir.path().join("heroku-token");
     let render_file = dir.path().join("render-token");
     let do_file = dir.path().join("do-token");
@@ -921,6 +982,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1321,6 +1383,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,

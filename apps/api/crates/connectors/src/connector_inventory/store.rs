@@ -824,6 +824,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM sentinelone_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Oci => {
+            "SELECT
+                (SELECT max(finished_at) FROM oci_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM oci_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM oci_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM oci_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Sentry => {
             "SELECT
                 (SELECT max(finished_at) FROM sentry_runs
@@ -906,6 +919,7 @@ pub(crate) async fn run_times(
         | Provider::Auth0
         | Provider::Personio
         | Provider::Fleet
+        | Provider::Oci
         | Provider::Sentry
         | Provider::Notion
         | Provider::Confluence

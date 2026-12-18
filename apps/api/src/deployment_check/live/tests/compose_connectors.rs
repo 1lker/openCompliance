@@ -483,6 +483,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/oci.yaml",
+            &[(
+                "OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE",
+                "oci_private_key",
+                "/run/secrets/oci_private_key",
+            )],
+        ),
+        (
             "deploy/compose/sentry.yaml",
             &[(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",

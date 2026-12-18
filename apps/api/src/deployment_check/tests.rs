@@ -41,6 +41,7 @@ fn base_report() -> Report {
         auth0: OptionalConfiguration::Disabled,
         tailscale: OptionalConfiguration::Disabled,
         sentinelone: OptionalConfiguration::Disabled,
+        oci: OptionalConfiguration::Disabled,
         sentry: OptionalConfiguration::Disabled,
         notion: OptionalConfiguration::Disabled,
         confluence: OptionalConfiguration::Disabled,

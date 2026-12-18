@@ -93,6 +93,7 @@ mod my_work;
 mod netlify;
 mod notifications;
 mod notion;
+mod oci;
 mod offboarding;
 mod oidc_store;
 mod okta_connector;
