@@ -19471,6 +19471,8 @@ export interface components {
         };
         /** @description One field of a connector's connection form. */
         ConnectorSettingField: {
+            /** @description One of the form's alternatives: one of them is needed, so none is optional by itself. */
+            alternative: boolean;
             /** @description One line under the field; empty when there is nothing to add. */
             hint: string;
             /** @description The server setting it fills. */
