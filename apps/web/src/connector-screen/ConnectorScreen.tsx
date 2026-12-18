@@ -689,7 +689,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           actionVariant="destructive"
           isBusy={removingConnection}
           error={removeFailure ? t(removeFailure, { label }) : undefined}
-          onConfirm={() => mutateRemove()}
+          onConfirm={() => { setRemoveFailure(""); mutateRemove(); }}
         />
       </OverlayPresence>
     </>

@@ -179,7 +179,14 @@ export async function removeConnection(
   // A removed connection must not stay "disconnected": connecting it again would otherwise save its keys and still
   // show it stopped, with Reconnect as one more step.
   if (isDisconnected) await setConnected(access, provider, true);
-  const saved = await saveConnectorSettings(access, provider, changes);
+  let saved: ConnectorSettings;
+  try {
+    saved = await saveConnectorSettings(access, provider, changes);
+  } catch (error) {
+    // Nothing was removed, so the connection goes back to stopped rather than quietly running again.
+    if (isDisconnected) await setConnected(access, provider, false).catch(() => undefined);
+    throw error;
+  }
   await settingsAfterReload(access, provider, saved.loadedAt, signal);
 }
 
