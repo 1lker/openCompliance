@@ -24,10 +24,12 @@ Rules: DESIGN.md §2.1 (forms and the two weights), §2.2 (families), §2.4 (one
   passes `tone` or `form="badge"` to `StatusMark`; it uses a family.
 - Never colour a chip or a `Text` yourself, never a palette variant (`green`, `orange`, …) on `Badge`, `Token` or `Card`.
 
-## Two weights, one shape
+## Three weights, one shape
 
-- Quiet (On, Done, In progress, Plain): no fill, a 1 px inset ring, primary text (secondary for neutral), only the
-  icon in the hue.
+- Good (On, Done, Passed, Connected): green soft fill (step 3), green ring (step 6), green ink (step 11) for text and
+  check, so a good result reads at a glance (product owner, 18 Dec 2026).
+- Quiet (In progress, Plain): no fill, a 1 px inset ring, primary text (secondary for neutral), only the icon in the
+  hue.
 - Loud (Attention, Failure, a failed or insufficient check): soft fill, a stronger ring, the hue's strong ink.
 - Every chip: pill, 20 px high, 12 px medium text, a 12 px leading shape icon; the word is always present.
 - Styles live once in `appearance.tsx` (`badgeComponents`) and `badgeIconOf` in `StatusMark.tsx`.
