@@ -1,4 +1,5 @@
-import NetlifyConnection from "../../netlify-connection/NetlifyConnection";
+import ConnectorScreen from "../../connector-screen/ConnectorScreen";
+import { netlifyScreen } from "../../connector-screen/netlify";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
@@ -9,6 +10,6 @@ export default function NetlifyScreen() {
   return verifyingNavigation ? (
     <WorkspacePending view="netlify" />
   ) : (
-    <NetlifyConnection key={sessionKey} access={access} />
+    <ConnectorScreen key={sessionKey} access={access} definition={netlifyScreen} />
   );
 }
