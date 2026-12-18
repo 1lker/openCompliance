@@ -31,7 +31,7 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
-use crate::{anthropic, confluence, notion, sentry, zendesk};
+use crate::{anthropic, confluence, notion, oci, openai, sentry, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -66,7 +66,9 @@ pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
 pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
+pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
 pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
+pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
@@ -112,7 +114,9 @@ pub struct PlatformConfigs {
     pub auth0: Auth0Config,
     pub tailscale: TailscaleConfig,
     pub sentinelone: SentineloneConfig,
+    pub oci: OciConfig,
     pub anthropic: AnthropicConfig,
+    pub openai: OpenaiConfig,
     pub sentry: SentryConfig,
     pub notion: NotionConfig,
     pub confluence: ConfluenceConfig,
@@ -227,9 +231,19 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .get::<Arc<sentinelone::Config>>()
                 .cloned()
                 .map(Extension),
+            oci: parts
+                .extensions
+                .get::<Arc<oci::Config>>()
+                .cloned()
+                .map(Extension),
             anthropic: parts
                 .extensions
                 .get::<Arc<anthropic::Config>>()
+                .cloned()
+                .map(Extension),
+            openai: parts
+                .extensions
+                .get::<Arc<openai::Config>>()
                 .cloned()
                 .map(Extension),
             sentry: parts
@@ -855,12 +869,28 @@ pub(crate) async fn sources(
         "sentinelone_check_schedules",
     )
     .await?;
+    let (oci, oci_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Oci,
+        oci::routes::configured_for(&platforms.oci, workspace).is_some(),
+        "oci_check_schedules",
+    )
+    .await?;
     let (anthropic, anthropic_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
         Provider::Anthropic,
         anthropic::routes::configured_for(&platforms.anthropic, workspace).is_some(),
         "anthropic_check_schedules",
+    )
+    .await?;
+    let (openai, openai_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Openai,
+        openai::routes::configured_for(&platforms.openai, workspace).is_some(),
+        "openai_check_schedules",
     )
     .await?;
     let (sentry, sentry_interval_hours) = inventory_connector_health_and_schedule(
@@ -1485,7 +1515,9 @@ pub(crate) async fn sources(
             (Provider::Auth0, auth0),
             (Provider::Tailscale, tailscale),
             (Provider::Sentinelone, sentinelone),
+            (Provider::Oci, oci),
             (Provider::Anthropic, anthropic),
+            (Provider::Openai, openai),
             (Provider::Sentry, sentry),
             (Provider::Notion, notion),
             (Provider::Confluence, confluence),
@@ -1535,7 +1567,9 @@ pub(crate) async fn sources(
         auth0_interval_hours,
         tailscale_interval_hours,
         sentinelone_interval_hours,
+        oci_interval_hours,
         anthropic_interval_hours,
+        openai_interval_hours,
         sentry_interval_hours,
         notion_interval_hours,
         confluence_interval_hours,

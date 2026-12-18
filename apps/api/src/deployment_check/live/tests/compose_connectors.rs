@@ -483,11 +483,27 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/oci.yaml",
+            &[(
+                "OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE",
+                "oci_private_key",
+                "/run/secrets/oci_private_key",
+            )],
+        ),
+        (
             "deploy/compose/anthropic.yaml",
             &[(
                 "OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE",
                 "anthropic_admin_key",
                 "/run/secrets/anthropic_admin_key",
+            )],
+        ),
+        (
+            "deploy/compose/openai.yaml",
+            &[(
+                "OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE",
+                "openai_admin_key",
+                "/run/secrets/openai_admin_key",
             )],
         ),
         (

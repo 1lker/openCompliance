@@ -863,6 +863,21 @@
     "unreachable": "{{label}} could not be reached",
     "unreachableHint": "Nothing was read. Confirm this server can reach {{label}}, then run again.",
     "notionUnset": "Members stay undecided and the test records insufficient evidence until it is set.",
+    "ociMfa": "OCI IAM user MFA",
+    "ociAge": "OCI API key age",
+    "ociBuckets": "OCI Private buckets",
+    "ociRetention": "OCI Audit retention",
+    "ociGuard": "OCI Cloud Guard status",
+    "ociScope": "Tenancy and region",
+    "ociSetup": "Use a dedicated IAM user with read-only access and an API signing key.",
+    "ociReads": "Reads IAM metadata, regional bucket visibility, Audit retention and Cloud Guard status.",
+    "ociRefused": "Check the group policies at the tenancy root.",
+    "ociRequired": "Connect OCI before running the five tests.",
+    "ociUnreadable": "Cannot read the signing key",
+    "ociPem": "Check the RSA private key file and its permissions.",
+    "ociSignature": "Check the user, tenancy, fingerprint and server clock.",
+    "ociMaxAge": "Maximum key age (days)",
+    "ociMinRetention": "Minimum retention (days)",
     "anthropic": "Anthropic",
     "anthropicLeavers": "Access after departure",
     "anthropicKeys": "API key age and ownership",
@@ -874,6 +889,15 @@
     "anthropicFailed_one": "{{count}} resource failed",
     "anthropicFailed_other": "{{count}} resources failed",
     "anthropicAge": "Maximum API key age (days)",
+    "openaiLeavers": "OpenAI access after departure",
+    "openaiKeys": "OpenAI project API key age and ownership",
+    "openaiOwners": "OpenAI organization owner count",
+    "openaiSetup": "Use a read-only organization admin key to read OpenAI users, invitations, projects and active API key metadata.",
+    "openaiRefused": "Grant the admin key Read access to Organization Administration.",
+    "openaiRequired": "Connect an organization to run the OpenAI access and key checks.",
+    "openaiAge": "Maximum key age in days",
+    "openaiCount": "Maximum owners",
+    "openaiGrace": "Leaver grace days",
     "sentryRule": "Sentry member two-factor authentication",
     "sentrySetup": "Create an internal integration in Sentry with the Member: Read permission only. Its token only lists members; never grant a write or admin permission.",
     "sentryRefused": "The two-factor test records insufficient evidence until the token holds the member:read scope.",
@@ -1292,6 +1316,10 @@
     }
   },
   "grants": {
+    "openai": {
+      "label": "Organization Administration: Read",
+      "purpose": "Read users, invitations, projects and active project API key metadata."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "List hosts (platform, serial number, OS version, team, last seen time, and disk encryption state) via GET /api/v1/fleet/hosts. Observer is Fleet's read-only role; give it globally, or on the one team the connection reads."

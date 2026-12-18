@@ -600,6 +600,11 @@
     "accessKeySecretKey": "Erişim anahtarı, gizli anahtar",
     "teamAccessToken": "Ekip erişim belirteci",
     "noCredentialsRequired": "Kimlik bilgisi gerekmiyor",
+    "changeCredentials": "Kimlik bilgilerini değiştir",
+    "saveCredentials": "Kimlik bilgilerini kaydet",
+    "credentialsChanged": "Kimlik bilgileri değiştirildi.",
+    "replacementUnverified": "Bu kimlik bilgileri bağlı hesap için doğrulanamadı. Mevcut kimlik bilgileri kullanılmaya devam ediyor.",
+    "connectionChanged": "Bağlantı değişti. Sayfayı yenileyip tekrar deneyin.",
     "openWorkspaceSettings": "Çalışma alanı ayarlarını aç",
     "accessRefusedOrRevoked": "Erişim reddedildi veya iptal edildi",
     "aPermissionIsMissing": "Bir izin eksik",
@@ -729,6 +734,10 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openOci": "OCI’yi aç",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API anahtarları, depolama, Audit ve Cloud Guard",
+    "ociSigningKey": "API imzalama anahtarı",
     "openAnthropic": "Anthropic sayfasını aç",
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openSentry": "Sentry sayfasını aç",
@@ -751,6 +760,9 @@
     "auth0": "Auth0",
     "personio": "Personio",
     "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
+    "openOpenai": "OpenAI bağlantısını aç",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1379,6 +1391,26 @@
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
       },
+      "OCI_TENANCY": {
+        "label": "Kiracılık OCID’si",
+        "hint": "API anahtarı yapılandırma önizlemesinde yer alır"
+      },
+      "OCI_USER": {
+        "label": "Kullanıcı OCID’si",
+        "hint": "Bu bağlantı için oluşturduğunuz salt okunur kullanıcı"
+      },
+      "OCI_REGION": {
+        "label": "Bölge",
+        "hint": "Ticari bölge tanımlayıcısı, örneğin eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Parmak izi",
+        "hint": "API imzalama anahtarının parmak izi"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Özel anahtar",
+        "hint": "PEM biçiminde, parola koruması olmayan RSA özel anahtarı"
+      },
       "ANTHROPIC_ORGANIZATION": {
         "label": "Kuruluş kimliği",
         "hint": "Claude Console içindeki Settings > Organization bölümünden alın"
@@ -1386,6 +1418,14 @@
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Yönetici API anahtarı",
         "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "General sayfasındaki org- ile başlayan kimlik"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Yönetici anahtarı",
+        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

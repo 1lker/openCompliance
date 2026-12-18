@@ -58,9 +58,11 @@ pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
 pub(crate) mod notion;
+pub(crate) mod oci;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod onepassword;
+pub(crate) mod openai;
 pub(crate) mod pagerduty;
 pub(crate) mod personio;
 pub(crate) mod qualys_vmdr;
@@ -148,9 +150,13 @@ pub(crate) enum ProbeId {
     TailscaleWorkspace,
     SentineloneConnection,
     SentineloneWorkspace,
+    OciConnection,
+    OciWorkspace,
     AnthropicConnection,
     AnthropicWorkspace,
+    OpenaiConnection,
     SentryConnection,
+    OpenaiWorkspace,
     SentryWorkspace,
     NotionConnection,
     NotionWorkspace,
@@ -410,7 +416,9 @@ pub(crate) struct Target {
     pub(crate) auth0: ConnectorSetup<Arc<crate::auth0::Config>, auth0::Issue>,
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
+    pub(crate) oci: ConnectorSetup<Arc<crate::oci::Config>, oci::Issue>,
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
+    pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
     pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
@@ -482,7 +490,9 @@ impl Target {
             auth0: auth0::load(policy),
             tailscale: tailscale::load(policy),
             sentinelone: sentinelone::load(policy),
+            oci: oci::load(policy),
             anthropic: anthropic::load(policy),
+            openai: openai::load(policy),
             sentry: sentry::load(policy),
             notion: notion::load(policy),
             confluence: confluence::load(policy),
@@ -640,7 +650,9 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         auth0,
         tailscale,
         sentinelone,
+        oci,
         anthropic,
+        openai,
         sentry,
         notion,
         confluence,
@@ -661,7 +673,9 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         auth0::probes(&target.auth0, scope),
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
+        oci::probes(&target.oci, scope),
         anthropic::probes(&target.anthropic, scope),
+        openai::probes(&target.openai, scope),
         sentry::probes(&target.sentry, scope),
         notion::probes(&target.notion, scope),
         confluence::probes(&target.confluence, scope),
@@ -683,7 +697,9 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(auth0);
     probes.extend(tailscale);
     probes.extend(sentinelone);
+    probes.extend(oci);
     probes.extend(anthropic);
+    probes.extend(openai);
     probes.extend(sentry);
     probes.extend(notion);
     probes.extend(confluence);

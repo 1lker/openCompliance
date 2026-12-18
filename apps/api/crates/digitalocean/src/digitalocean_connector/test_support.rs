@@ -84,6 +84,7 @@ struct Inner {
     hits: HashMap<String, usize>,
     delays: HashMap<String, StdDuration>,
     gate: Option<Gate>,
+    accepted_token: Option<String>,
     revoked: bool,
 }
 
@@ -626,6 +627,10 @@ impl FakeDigitalocean {
 
     pub fn link(&self, path_and_query: &str) -> String {
         self.origin.join(path_and_query).unwrap().to_string()
+    }
+
+    pub fn accept_only(&self, token: &str) {
+        self.inner.lock().unwrap().accepted_token = Some(token.to_owned());
     }
 
     pub fn revoke(&self) {
@@ -1267,7 +1272,10 @@ async fn handle(
 
     let (page, delay, gate) = {
         let mut inner = inner.lock().unwrap();
-        let expected_auth = format!("Bearer {TOKEN}");
+        let expected_auth = format!(
+            "Bearer {}",
+            inner.accepted_token.as_deref().unwrap_or(TOKEN)
+        );
         let authorized = !inner.revoked
             && headers
                 .get(header::AUTHORIZATION)

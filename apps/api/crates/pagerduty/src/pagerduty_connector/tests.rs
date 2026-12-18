@@ -287,6 +287,52 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     assert!(!key_receipt_json.contains(API_KEY));
     assert!(!key_bundle_json.contains(API_KEY));
 
+    let mut inputs = collected_key.receipt.inputs.clone();
+    inputs.services[0].escalation_policy_id = None;
+    inputs.services[1].escalation_policy_id = None;
+    inputs.incidents[0].log_acknowledged_at = None;
+    inputs.incident_reviews.clear();
+    inputs.action_items.clear();
+    let failed = super::rules::assess_all(&inputs, &settings);
+    let service = service_coverage_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &inputs,
+        &failed.service_coverage,
+        collected_key.started_at,
+    );
+    let timings = incident_timings_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &inputs,
+        &failed.incident_timings,
+        &collected_key.settings.incident_timings,
+        collected_key.started_at,
+    );
+    let reviews = post_incident_reviews_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &inputs,
+        &failed.post_incident_reviews,
+        &collected_key.settings.post_incident_reviews,
+        collected_key.started_at,
+    );
+    assert_eq!(
+        service
+            .failing_resources()
+            .iter()
+            .map(|resource| resource.id.as_str())
+            .collect::<Vec<_>>(),
+        ["service/PSVC1", "service/PSVC2"]
+    );
+    for check in [timings, reviews] {
+        assert_eq!(check.failing_resources().len(), 1);
+        assert_eq!(check.failing_resources()[0].id, "incident/PINC1");
+    }
+
     // Mode B: Scoped OAuth in EU region (core token + isolated audit token).
     let (_sec_dir, sec_path) = client_secret_file();
     let oauth_config = Config::fixture_oauth(

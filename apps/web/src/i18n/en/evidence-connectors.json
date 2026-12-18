@@ -600,6 +600,11 @@
     "accessKeySecretKey": "Access key, Secret key",
     "teamAccessToken": "Team access token",
     "noCredentialsRequired": "No credentials required",
+    "changeCredentials": "Change credentials",
+    "saveCredentials": "Save credentials",
+    "credentialsChanged": "Credentials changed.",
+    "replacementUnverified": "We couldn’t verify these credentials for the connected account. The current credentials are still in use.",
+    "connectionChanged": "The connection changed. Refresh the page and try again.",
     "openWorkspaceSettings": "Open Workspace settings",
     "accessRefusedOrRevoked": "Access refused or revoked",
     "aPermissionIsMissing": "A permission is missing",
@@ -729,6 +734,10 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openOci": "Open OCI",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API keys, storage, Audit and Cloud Guard",
+    "ociSigningKey": "API signing key",
     "openAnthropic": "Open Anthropic",
     "anthropicResources": "Members, invitations, workspaces and API keys",
     "openSentry": "Open Sentry",
@@ -751,6 +760,9 @@
     "auth0": "Auth0",
     "personio": "Personio",
     "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Users, invitations and project API keys",
+    "openOpenai": "Open OpenAI",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1379,6 +1391,26 @@
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
       },
+      "OCI_TENANCY": {
+        "label": "Tenancy OCID",
+        "hint": "From the API key configuration preview"
+      },
+      "OCI_USER": {
+        "label": "User OCID",
+        "hint": "The dedicated read-only user"
+      },
+      "OCI_REGION": {
+        "label": "Region",
+        "hint": "Commercial region identifier, such as eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Fingerprint",
+        "hint": "The API signing key fingerprint"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Private key",
+        "hint": "Unencrypted RSA private key in PEM format"
+      },
       "ANTHROPIC_ORGANIZATION": {
         "label": "Organization ID",
         "hint": "From Claude Console under Settings > Organization"
@@ -1386,6 +1418,14 @@
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin API key",
         "hint": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Organization ID",
+        "hint": "The ID starting with org- in General settings"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Admin key",
+        "hint": "An API Platform organization admin key with read access only"
       },
       "SENTRY_URL": {
         "label": "Sentry address",

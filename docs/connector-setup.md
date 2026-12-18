@@ -4199,6 +4199,28 @@ Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Con
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
 
+## OCI setup
+
+Oracle Cloud Infrastructure (OCI) uses signed GET requests. This connector reads active IAM users returned by ListUsers, their active API key ages, native Audit retention, Cloud Guard status and public access on buckets in the selected commercial region, including the root and nested active compartments. It reads no objects or audit events. Other regions and identities outside the IAM listing are outside its scope.
+
+1. Ask an IAM administrator to create a dedicated user in the Default domain. Add it only to a new group named OCReaders. Give the group only the following policy at the tenancy root.
+
+```text
+Allow group Default/OCReaders to read users in tenancy
+Allow group Default/OCReaders to inspect compartments in tenancy
+Allow group Default/OCReaders to read buckets in tenancy
+Allow group Default/OCReaders to read cloud-guard-config in tenancy
+Allow group Default/OCReaders to read all-resources in tenancy where request.operation = 'GetConfiguration'
+```
+
+The final statement limits the broader read verb to the GetConfiguration operation. It also allows operations with that name in other services. Oracle’s [Audit policy reference](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/auditpolicyreference.htm) lists only ListEvents for audit-events. If configuration access is denied, retention remains undecided. Do not grant write access.
+
+2. Under the dedicated user’s **API keys**, choose **Add API key** and **Generate API key pair**. Download the private key securely, then choose **Add**. Keep the [configuration preview](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm) open.
+3. In **Connectors** open **Oracle Cloud Infrastructure** and choose **Connect**. Enter the tenancy OCID, user OCID, region and fingerprint from the preview. Select the unencrypted RSA private PEM file. Save and keep the file private.
+4. In **Tests**, set maximum key age and minimum native Audit retention in days. Neither has a default. Oracle [fixes native retention at 365 days](https://docs.oracle.com/en-us/iaas/Content/Audit/Tasks/settingretentionperiod.htm). Run the checks and review any missing permissions separately from failed resources.
+
+For server configuration with shared OIDC, use `deploy/compose/oci.yaml`. Set `OPEN_COMPLIANCE_OCI_WORKSPACE` to the private workspace ID and `OPEN_COMPLIANCE_OCI_TENANCY`, `OPEN_COMPLIANCE_OCI_USER`, `OPEN_COMPLIANCE_OCI_REGION` and `OPEN_COMPLIANCE_OCI_FINGERPRINT` from the preview. Set `OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE` to the path of the protected regular PEM file (at most 64 KiB). The server reads it again for each run.
+
 ## Anthropic setup
 
 Connect one Claude Console organization. An [organization admin](https://platform.claude.com/docs/en/manage-claude/admin-api-keys) must create the key. Individual Console accounts cannot create it. **The Admin API key can change organization data.** Console offers no scope selector for this key. Open Compliance sends only GET requests to `https://api.anthropic.com` and does not follow redirects.
@@ -4222,6 +4244,31 @@ The connector reads [users and roles](https://platform.claude.com/docs/en/api/or
 | `OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE` | Path to a regular file containing the Admin API key, at most 64 KiB |
 
 For Docker Compose, `deploy/compose/anthropic.yaml` mounts the key at `/run/secrets/anthropic_admin_key`. The server reads the file on each run. Replace it before the key expires.
+
+## OpenAI setup
+
+The connector uses GET requests to the OpenAI API Platform Admin API. It reads organization users and roles, invitations, non-archived projects and active project API key metadata. It does not read prompts, responses or audit events.
+
+1. As an API Platform organization owner, copy the organization ID from [General](https://platform.openai.com/settings/organization/general).
+2. In the same organization, open [Admin keys](https://platform.openai.com/settings/organization/admin-keys) and choose **Create new admin key**. Set **Organization Administration** to **Read** and leave every other permission off, including **Audit Logs**. Copy the key securely. A project key or ChatGPT workspace key cannot authenticate these requests. See [OpenAI’s Admin API guide](https://help.openai.com/en/articles/9687866-admin-and-audit-logs-api-for-the-api-platform).
+3. As a workspace administrator, open **Connectors** > **OpenAI** > **Connect OpenAI**, enter the organization ID and admin key, and save. For a server-managed connection, use the settings below instead.
+4. In **Tests**, set **Leaver grace days**, **Maximum key age** in days and **Maximum owners** on the corresponding tests. Run the workspace HR connector to get a complete people roster, then run OpenAI. An unset limit cannot produce a pass.
+
+The leaver check matches work email without regard to case against current users and pending invitations. Access is overdue on the first UTC day after the end date plus the grace period. Only current owners count toward the owner limit.
+
+The [project key listing](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/projects/subresources/api_keys/methods/list) includes user and service account owners, creation time and last use. The connector asks for active keys even when the owner lost project access. OpenAI may omit keys whose owner or redacted value it no longer retains. The check covers returned keys only. An explicitly null owner fails, while missing or malformed metadata prevents a pass. OpenAI can take time to reflect revocations.
+
+Verify audit logging manually under **Data controls** > **Data retention**. The [audit events endpoint](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/audit_logs/methods/list) does not report the current switch state.
+
+### OpenAI settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_OPENAI_WORKSPACE` | ID of the private workspace that owns the connection |
+| `OPEN_COMPLIANCE_OPENAI_ORGANIZATION` | API Platform organization ID starting with `org-` |
+| `OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE` | Path to a regular file containing the admin key, up to 64 KiB |
+
+For Docker Compose, add `deploy/compose/openai.yaml` to mount the host file read-only at `/run/secrets/openai_admin_key`. The server reads the file again on each run.
 
 ## Sentry setup
 

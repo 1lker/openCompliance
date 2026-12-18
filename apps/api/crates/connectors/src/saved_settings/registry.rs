@@ -383,6 +383,38 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Oci,
+        "Oracle Cloud Infrastructure",
+        "OPEN_COMPLIANCE_OCI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OCI_TENANCY",
+                "Tenancy OCID",
+                "From the API key configuration preview"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_USER",
+                "User OCID",
+                "The dedicated read-only user"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_REGION",
+                "Region",
+                "Commercial region identifier, such as eu-frankfurt-1"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_FINGERPRINT",
+                "Fingerprint",
+                "The API signing key fingerprint"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE",
+                "Private key",
+                "Unencrypted RSA private key in PEM format"
+            ),
+        ]
+    ),
+    connection!(
         Anthropic,
         "Anthropic",
         "OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE",
@@ -396,6 +428,23 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE",
                 "Admin API key",
                 "This key can make changes. The connector only reads data."
+            ),
+        ]
+    ),
+    connection!(
+        Openai,
+        "OpenAI",
+        "OPEN_COMPLIANCE_OPENAI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OPENAI_ORGANIZATION",
+                "Organization ID",
+                "The organization ID in General settings"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE",
+                "Admin key",
+                "An organization admin key with read access only"
             ),
         ]
     ),
