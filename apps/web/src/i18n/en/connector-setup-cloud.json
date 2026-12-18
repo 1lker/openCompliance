@@ -53,7 +53,7 @@
   "vercel": {
     "teamId": "In Vercel, open the team's Settings > General and copy Team ID (team_…).",
     "member": "Under Settings > Members, add a dedicated member with the Viewer role (Pro Viewer on Pro) and two-factor sign-in.",
-    "createToken": "Signed in as that member, create a token under Account Settings > Tokens, scoped to your team, with an expiry.",
+    "createToken": "Signed in as that member, create a token under Account Settings > Tokens, scoped to your team, with an expiry. In Scope choose the team and All Projects, not a single project: a project token cannot read members, certificates or team settings.",
     "openTokens": "Open tokens",
     "connect": "Choose Connect Vercel, enter the team ID and the token, and save."
   },

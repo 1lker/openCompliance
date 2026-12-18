@@ -18,7 +18,7 @@ Members can choose **Continue with SAML** or, if enabled, launch the app from th
 
 ## Recovery
 
-On servers using sign-in links, the designated administrator can use a fresh administrator link. This exception never bypasses deployment OIDC. Only a sign-in that bypasses enforcement counts as recovery. Up to three such sign-ins per administrator are allowed in a rolling 15-minute window. A successful recovery uses the existing eight-hour session lifetime. Each use creates an activity entry and an in-app notification for every other workspace administrator. Assign a different recovery administrator before demoting or removing the current one.
+On servers using sign-in links, the designated administrator can use a fresh administrator link. This exception never bypasses deployment OIDC. Only a sign-in that bypasses enforcement counts as recovery. Up to three such sign-ins per administrator are allowed in a rolling 15-minute window. A successful recovery starts an ordinary session, which ends by the workspace's [session limits](sign-in-and-access.md#how-long-a-session-lasts). Each use creates an activity entry and an in-app notification for every other workspace administrator. Assign a different recovery administrator before demoting or removing the current one.
 
 To suspend enforcement, use the recovery path and change **Required** to **Optional**. Optional mode still accepts SAML from the tested provider. Replacing its metadata resets the connection test and ends sessions issued under the old settings.
 
