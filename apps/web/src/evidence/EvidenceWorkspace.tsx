@@ -122,7 +122,8 @@ export default function EvidenceWorkspace({
   }
   const detailReady = revealed && !detailData.initialPending;
 
-  // Opening the full record from the list or its peek replaces the list, so focus moves to the record at every width.
+  // The full record replaces the list (opened from its peek, a link, Back or Forward), so focus moves to the record
+  // at every width.
   useEffect(() => {
     if (fullRecordId) focusDetailRef.current = true;
   }, [fullRecordId]);
