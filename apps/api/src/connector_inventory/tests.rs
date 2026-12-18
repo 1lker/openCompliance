@@ -412,17 +412,50 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
     let admin_marker = access::random_token().unwrap();
     let token_file = test.secrets.join("organization_admin");
     std::fs::write(&token_file, &admin_marker).unwrap();
-    let server=Router::new()
-      .route("/users",get(|uri:axum::http::Uri|async move{
-        if uri.query().unwrap_or_default().contains("after=user_a"){
-         Json(json!({"object":"list","has_more":false,"data":[{"id":"user_b","email":"b@example.test","role":"owner"}]}))
-        }else{
-         Json(json!({"object":"list","has_more":true,"last_id":"user_a","data":[{"id":"user_a","email":"a@example.test","role":"owner"}]}))
-        }
-      }))
-      .route("/invites",get(||async{Json(json!({"object":"list","has_more":false,"data":[{"id":"invitation","status":"pending","expires_at":4102444800_i64,"email":"former@example.test"}]}))}))
-      .route("/projects",get(||async{Json(json!({"object":"list","has_more":false,"data":[{"id":"proj_example","status":"active"}]}))}))
-      .route("/projects/proj_example/api_keys",get(||async{Json(json!({"object":"list","has_more":false,"data":[{"id":"key_old","status":"active","created_at":1600000000,"last_used_at":1600000001,"owner":{"type":"user","user":{"id":"user_a"}},"redacted_value":"discard-this-field"}]}))}));
+    let server = Router::new()
+        .route(
+            "/users",
+            get(|uri: axum::http::Uri| async move {
+                if uri.query().unwrap_or_default().contains("after=user_a") {
+                    Json(json!({
+                        "object":"list", "has_more":false,
+                        "data":[{"id":"user_b","email":"b@example.test","role":"owner"}]
+                    }))
+                } else {
+                    Json(json!({
+                        "object":"list","has_more":true,"last_id":"user_a",
+                        "data":[{"id":"user_a","email":"a@example.test","role":"owner"}]
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/invites",
+            get(|| async {
+                Json(json!({"object":"list","has_more":false,"data":[{
+                    "id":"invitation","status":"pending","expires_at":4102444800_i64,
+                    "email":"former@example.test"
+                }]}))
+            }),
+        )
+        .route(
+            "/projects",
+            get(|| async {
+                Json(json!({"object":"list","has_more":false,
+                    "data":[{"id":"proj_example","status":"active"}]
+                }))
+            }),
+        )
+        .route(
+            "/projects/proj_example/api_keys",
+            get(|| async {
+                Json(json!({"object":"list","has_more":false,"data":[{
+                    "id":"key_old","status":"active","created_at":1600000000,
+                    "last_used_at":1600000001,"owner":{"type":"user","user":{"id":"user_a"}},
+                    "redacted_value":"discard-this-field"
+                }]}))
+            }),
+        );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     let fake = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });

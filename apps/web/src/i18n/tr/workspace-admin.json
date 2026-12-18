@@ -1290,6 +1290,10 @@
     }
   },
   "grants": {
+    "openai": {
+      "label": "Organization Administration: Read",
+      "purpose": "Kullanıcıları, davetleri, projeleri ve etkin proje API anahtarlarının bilgilerini okur."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "GET /api/v1/fleet/hosts üzerinden cihazları platform, seri numarası, işletim sistemi sürümü, ekip, son görülme zamanı ve disk şifreleme durumuyla birlikte listeler. Fleet’in salt okunur Observer rolünü tüm sistem için veya yalnızca bağlantının veri okuduğu ekip için verin."

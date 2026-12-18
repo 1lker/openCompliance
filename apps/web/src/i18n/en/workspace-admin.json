@@ -1290,6 +1290,10 @@
     }
   },
   "grants": {
+    "openai": {
+      "label": "Organization Administration: Read",
+      "purpose": "Read users, invitations, projects and active project API key metadata."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "List hosts (platform, serial number, OS version, team, last seen time, and disk encryption state) via GET /api/v1/fleet/hosts. Observer is Fleet's read-only role; give it globally, or on the one team the connection reads."

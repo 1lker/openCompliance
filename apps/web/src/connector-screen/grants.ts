@@ -3,6 +3,7 @@ import type { AccessGrant } from "./definition";
 
 // Preserve the roles and SQL identifiers administrators need to find in the provider.
 const grantKeys = new Map([
+  ["Organization Administration: Read", "openai"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],
   ["read:mfa_policies", "auth0Policies"],

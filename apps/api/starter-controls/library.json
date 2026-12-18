@@ -1716,6 +1716,7 @@
         "google-workspace.leavers-suspended@2",
         "rippling.leavers-have-end-date@1",
         "slack.leavers-deactivated@1",
+        "openai.leaver-access@1",
         "azure-rbac-no-disabled-accounts@1",
         "github.accounts-linked-to-current-people@1",
         "jumpcloud.leavers-suspended@1",
@@ -2553,6 +2554,7 @@
         "microsoft-entra-id-admin-mfa@1",
         "okta.admin-mfa@1",
         "google-workspace.super-admin-count@2",
+        "openai.owner-count@1",
         "aws-iam-admin-users-mfa@1",
         "aws-iam-no-full-admin-custom-policies@1",
         "google-cloud.iam-sa-no-admin-roles@1",
@@ -2875,6 +2877,7 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
+        "openai.project-keys@1",
         "slack.all-users-2fa-or-sso@1",
         "sentry.members-two-factor@1",
         "zendesk.team-members-two-factor@1",
@@ -12500,6 +12503,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
+        "openai.project-keys@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "digitalocean-spaces-keys-least-privilege@1",
         "digitalocean-spaces-keys-rotated@1",

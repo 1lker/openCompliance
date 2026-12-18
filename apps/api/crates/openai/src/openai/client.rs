@@ -1,11 +1,13 @@
 //! Fixed-origin, GET-only Admin API reads. Never follow a vendor-supplied URL.
 use std::{collections::BTreeSet, fmt, time::Duration};
 
+use super::rules::SourceError;
 use chrono::Utc;
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::Deserialize;
+use serde_json::Value;
 use tokio::time::Instant;
 use url::Url;
 
@@ -238,6 +240,7 @@ impl Openai {
         }
         Ok(keys)
     }
+
     pub(super) async fn collect(
         &self,
         token: &AuthToken,
@@ -249,6 +252,9 @@ impl Openai {
             return Data::failed(SourceError::Authentication);
         }
         let invites = self.list("invites", token, organization, deadline).await;
+        if matches!(invites, Err(SourceError::Authentication)) {
+            return Data::failed(SourceError::Authentication);
+        }
         let keys = self.keys(token, organization, deadline).await;
         Data {
             users,
@@ -257,9 +263,6 @@ impl Openai {
         }
     }
 }
-
-use super::rules::SourceError;
-use serde_json::Value;
 
 pub(super) fn valid_identifier(id: &str) -> bool {
     (1..=120).contains(&id.len())
@@ -287,6 +290,7 @@ struct RawKey {
     status: String,
     created_at: i64,
     last_used_at: Option<i64>,
+    // A missing field is a malformed response. Only explicit null denotes no owner.
     #[serde(deserialize_with = "Value::deserialize")]
     owner: Value,
 }

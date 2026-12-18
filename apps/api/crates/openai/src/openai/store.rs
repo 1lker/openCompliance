@@ -138,7 +138,19 @@ pub async fn rule_scope_decided(
     if settings.all().iter().any(|s| s.state.value().is_none()) {
         return Ok(false);
     }
-    sqlx::query_scalar("SELECT EXISTS(SELECT FROM jsonb_array_elements((SELECT receipt->'assessments' FROM openai_runs WHERE workspace_id=$1 AND target=$2 ORDER BY id DESC LIMIT 1)) a WHERE a->>'ruleId'=$3 AND a->'missingParameters'='[]'::jsonb)").bind(workspace).bind(target).bind(rule_id).fetch_one(connection).await
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT FROM jsonb_array_elements((
+                SELECT receipt->'assessments' FROM openai_runs
+                WHERE workspace_id = $1 AND target = $2 ORDER BY id DESC LIMIT 1
+            )) a WHERE a->>'ruleId' = $3 AND a->'missingParameters' = '[]'::jsonb
+        )",
+    )
+    .bind(workspace)
+    .bind(target)
+    .bind(rule_id)
+    .fetch_one(connection)
+    .await
 }
 
 /// Takes the claim and a fresh lease; `$1` is the lease in seconds.

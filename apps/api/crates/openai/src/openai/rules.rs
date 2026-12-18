@@ -1,4 +1,20 @@
-/// Why the OpenAI member listing did not finish cleanly.
+use super::{Config, client::Data};
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
+        catalog::{CatalogRule, RuleVersion},
+        leavers,
+        portable::{self, Judge, Judged},
+    },
+    hr_roster::Recorded,
+    test_settings::{self, Kind, Parameter, RuleParameters, Settings},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// Why the OpenAI listing did not finish cleanly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = OpenaiSourceError)]
@@ -38,22 +54,6 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
-
-use super::{Config, client::Data};
-use crate::{
-    connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
-        catalog::{CatalogRule, RuleVersion},
-        leavers,
-        portable::{self, Judge, Judged},
-    },
-    hr_roster::Recorded,
-    test_settings::{self, Kind, Parameter, RuleParameters, Settings},
-};
-use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 pub(super) const READ_PERMISSION: &str = "Organization Administration: Read";
 
@@ -368,6 +368,7 @@ impl Evidence {
         }
         (evaluation.outcome, serde_json::json!(inputs))
     }
+
     fn keys(
         &mut self,
         data: &Data,
@@ -416,6 +417,7 @@ impl Evidence {
         }
         (summary.outcome(s, at), serde_json::json!(summary))
     }
+
     fn owners(&mut self, data: &Data, s: &Settings) -> (Outcome, serde_json::Value) {
         let mut owners = Vec::new();
         for user in self.read(&data.users) {
@@ -518,7 +520,12 @@ pub(super) fn checks(
                         key: format!("resource-{idx:06}"),
                         label: label.clone(),
                         detail: detail.clone(),
-                        source: "OpenAI Admin API".into(),
+                        source: if label == "People roster" {
+                            "Workspace HR roster and OpenAI Admin API"
+                        } else {
+                            "OpenAI Admin API"
+                        }
+                        .into(),
                         observed_at: finished_at,
                     })
                     .collect();
@@ -552,11 +559,11 @@ pub(super) fn checks(
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as=OpenaiAssessment)]
+#[schema(as = OpenaiAssessment)]
 pub struct Assessment {
     pub rule_id: String,
     pub check_id: String,
-    #[schema(value_type=OpenaiOutcome)]
+    #[schema(value_type = OpenaiOutcome)]
     pub outcome: Outcome,
     pub coverage: CoverageState,
     pub coverage_reasons: Vec<CoverageReason>,

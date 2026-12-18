@@ -258,7 +258,21 @@ pub mod test_support {
         settings[2] = settings[2]
             .clone()
             .with("max_owners", Value::Count { count: 1 });
-        let roster=Recorded{provider:Provider::Rippling,roster:Roster{as_of:Utc::now(),complete:true,people:vec![serde_json::from_value(serde_json::json!({"id":"former","status":"leaver","sourceStatus":"left","endDate":"2020-01-01","workEmail":"Former@example.test"})).unwrap()],sources:vec![],conflicts:vec![]}};
+        let person = serde_json::from_value(serde_json::json!({
+            "id":"former","status":"leaver","sourceStatus":"left",
+            "endDate":"2020-01-01","workEmail":"Former@example.test"
+        }))
+        .unwrap();
+        let roster = Recorded {
+            provider: Provider::Rippling,
+            roster: Roster {
+                as_of: Utc::now(),
+                complete: true,
+                people: vec![person],
+                sources: vec![],
+                conflicts: vec![],
+            },
+        };
         let collected = observe(&config, &settings, Some(&roster), deadline()).await;
         for (check, id) in
             collected
