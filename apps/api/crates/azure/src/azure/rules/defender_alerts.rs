@@ -562,6 +562,7 @@ fn unique_obs_key(seen: &mut HashSet<String>, base: String) -> String {
 }
 
 struct OverdueAlert {
+    index: usize,
     base_key: String,
     system_alert_id: String,
     display_name: String,
@@ -794,6 +795,7 @@ pub(super) fn evaluate(
                         && age_exceeds_hours(generated_at, as_of, sla_hours)
                     {
                         overdue_alerts.push(OverdueAlert {
+                            index,
                             base_key,
                             system_alert_id: display_id,
                             display_name,
@@ -843,7 +845,18 @@ pub(super) fn evaluate(
         defender_alerts_outcome(&inputs, settings, as_of)
     };
     match outcome {
-        Outcome::Failed => eval.fail(),
+        Outcome::Failed => {
+            if !has_paid_threat_detection_plan
+                || !undecided_alerts.is_empty()
+                || overdue_alerts.is_empty()
+            {
+                eval.fail();
+            } else {
+                for overdue in &overdue_alerts {
+                    eval.fail_resource(&snapshot.security_alerts.items[overdue.index]);
+                }
+            }
+        }
         Outcome::InsufficientEvidence => eval.undecided(),
         Outcome::Passed | Outcome::NotApplicable => {}
     }

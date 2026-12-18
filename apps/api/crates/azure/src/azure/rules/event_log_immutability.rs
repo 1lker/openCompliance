@@ -414,6 +414,7 @@ struct ContainerPolicyContext<'a> {
     sa_iswv_desc: &'a str,
     container_name: &'a str,
     container_display_id: &'a str,
+    container_id: Option<&'a str>,
     lock_summary: &'a str,
     obs_key: &'a str,
     min_retention: Option<u16>,
@@ -495,7 +496,7 @@ fn evaluate_immutability_policy_props(
                 }
             }
             if failed_here {
-                eval.fail();
+                eval.fail_id(ctx.container_id);
                 state.failing_rows.push((
                     ctx.obs_key.to_owned(),
                     "Log container WORM non-compliant".to_owned(),
@@ -524,7 +525,7 @@ fn evaluate_immutability_policy_props(
         }
         Some(st) if st.eq_ignore_ascii_case("Unlocked") => {
             state.has_unconditional_failure = true;
-            eval.fail();
+            eval.fail_id(ctx.container_id);
             state.failing_rows.push((
                 ctx.obs_key.to_owned(),
                 "Unlocked log container immutability".to_owned(),
@@ -539,7 +540,7 @@ fn evaluate_immutability_policy_props(
         }
         Some(st) if is_inactive_policy_state(st) => {
             state.has_unconditional_failure = true;
-            eval.fail();
+            eval.fail_id(ctx.container_id);
             state.failing_rows.push((
                 ctx.obs_key.to_owned(),
                 "Missing log container immutability".to_owned(),
@@ -555,7 +556,7 @@ fn evaluate_immutability_policy_props(
         }
         None if has_immutability_policy_flag == Some(false) => {
             state.has_unconditional_failure = true;
-            eval.fail();
+            eval.fail_id(ctx.container_id);
             state.failing_rows.push((
                 ctx.obs_key.to_owned(),
                 "Missing log container immutability".to_owned(),
@@ -752,7 +753,7 @@ pub(super) fn evaluate(
                 "incomplete management lock listing".to_owned()
             } else {
                 state.has_unconditional_failure = true;
-                eval.fail();
+                eval.fail_resource(account);
                 state.failing_rows.push((
                     format!("missing-lock-sa-{sa_idx}-{}", safe_key_fragment(&sa_name)),
                     "Missing management lock".to_owned(),
@@ -856,20 +857,20 @@ pub(super) fn evaluate(
                 let container_versioning_enabled =
                     c_props["immutableStorageWithVersioning"]["enabled"] == Value::Bool(true);
 
-                let (cid_display, cid_key) =
-                    match container_arm_id(&sc.storage_account_id, container) {
-                        Some(cid) => {
-                            let norm = normalize_arm_id(&cid);
-                            (cid, norm)
-                        }
-                        None => (
-                            format!("{sa_display}/blobServices/default/containers/{cname}"),
-                            format!(
-                                "{sa_norm}/blobservices/default/containers/{}",
-                                cname.to_ascii_lowercase()
-                            ),
+                let container_id = container_arm_id(&sc.storage_account_id, container);
+                let (cid_display, cid_key) = match container_id.clone() {
+                    Some(cid) => {
+                        let norm = normalize_arm_id(&cid);
+                        (cid, norm)
+                    }
+                    None => (
+                        format!("{sa_display}/blobServices/default/containers/{cname}"),
+                        format!(
+                            "{sa_norm}/blobservices/default/containers/{}",
+                            cname.to_ascii_lowercase()
                         ),
-                    };
+                    ),
+                };
                 let obs_key = format!(
                     "container-{sa_idx}-{c_idx}-{}-{}",
                     safe_key_fragment(&sa_name),
@@ -880,6 +881,7 @@ pub(super) fn evaluate(
                     sa_iswv_desc: &sa_iswv_desc,
                     container_name: cname,
                     container_display_id: &cid_display,
+                    container_id: container_id.as_deref(),
                     lock_summary: &lock_summary,
                     obs_key: &obs_key,
                     min_retention,
@@ -928,7 +930,7 @@ pub(super) fn evaluate(
                                 );
                             } else {
                                 state.has_unconditional_failure = true;
-                                eval.fail();
+                                eval.fail_id(container_id.as_deref());
                                 state.failing_rows.push((
                                     obs_key,
                                     "Missing log container immutability".to_owned(),
@@ -1067,7 +1069,7 @@ pub(super) fn evaluate(
                 retention_opt.map_or_else(|| "not reported".to_owned(), |d| format!("{d} days"));
 
             if !ws_failures.is_empty() {
-                eval.fail();
+                eval.fail_resource(ws);
                 state.failing_rows.push((
                     ws_key,
                     "Log Analytics workspace non-compliant".to_owned(),
@@ -1344,7 +1346,7 @@ pub(super) fn evaluate(
                                         } else {
                                             privileged_principals.insert(member_id_norm.clone());
                                             if !approved_set.contains(&member_id_norm) {
-                                                eval.fail();
+                                                eval.fail_resource(assignment);
                                                 state.failing_rows.push((
                                                     member_key,
                                                     "Unapproved log admin principal".to_owned(),
@@ -1379,7 +1381,7 @@ pub(super) fn evaluate(
                     } else {
                         privileged_principals.insert(principal_id.clone());
                         if !approved_set.contains(&principal_id) {
-                            eval.fail();
+                            eval.fail_resource(assignment);
                             state.failing_rows.push((
                                 obs_key,
                                 "Unapproved log admin principal".to_owned(),
