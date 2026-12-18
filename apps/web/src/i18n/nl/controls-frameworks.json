@@ -1644,6 +1644,7 @@
   "refusedOnSubmit": "Geweigerd bij indienen",
   "connected": "Verbonden",
   "notConnected": "Niet verbonden",
+  "notCheckedYet": "Nog niet gecontroleerd",
   "pendingReview": "Wacht op beoordeling",
   "followUpRequested": "Vervolgvraag gesteld",
   "accepted": "Geaccepteerd",

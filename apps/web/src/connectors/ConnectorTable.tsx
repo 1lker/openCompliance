@@ -49,7 +49,7 @@ export type ConnectorSection = {
  * inventory keeps what it knows about the state as a supporting line.
  */
 const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
-  unchecked: { state: "configured", get detail() { return connectorText("connectors.notCheckedYet"); } },
+  unchecked: { state: "configured" },
   healthy: { state: "verified" },
   degraded: { state: "degraded", get detail() { return connectorText("connectors.degradedRateLimitedOrPartial"); } },
   failing: { state: "failing", get detail() { return connectorText("connectors.failingAccessRefusedOrUnreachable"); } },

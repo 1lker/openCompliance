@@ -80,7 +80,6 @@
   "systemsHint": "Escolha um ou mais sistemas. O acesso é capturado quando a análise começa.",
   "lastCollection": "Última coleta",
   "expires": "Expira",
-  "notCheckedYet": "Ainda sem verificação",
   "accountsFailed": "Não foi possível ler as contas",
   "importMethod": "Método de importação",
   "upload": "Enviar CSV",

@@ -80,7 +80,6 @@
   "systemsHint": "Seleccione uno o varios sistemas. Los accesos se registran al iniciar la revisión.",
   "lastCollection": "Última recopilación",
   "expires": "Caduca",
-  "notCheckedYet": "Aún sin comprobar",
   "accountsFailed": "No se pudieron leer las cuentas",
   "importMethod": "Método de importación",
   "upload": "Subir CSV",

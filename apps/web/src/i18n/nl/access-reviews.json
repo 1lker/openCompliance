@@ -79,7 +79,6 @@
   "systemsHint": "Kies een of meer systemen. De toegang wordt bij aanvang van de beoordeling vastgelegd.",
   "lastCollection": "Laatste verzameling",
   "expires": "Verloopt",
-  "notCheckedYet": "Nog niet gecontroleerd",
   "accountsFailed": "Kan accounts niet lezen",
   "importMethod": "Importmethode",
   "upload": "CSV uploaden",

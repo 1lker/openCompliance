@@ -1644,6 +1644,7 @@
   "refusedOnSubmit": "Bei Einreichung abgelehnt",
   "connected": "Verbunden",
   "notConnected": "Nicht verbunden",
+  "notCheckedYet": "Noch nicht geprüft",
   "pendingReview": "Überprüfung ausstehend",
   "followUpRequested": "Rückfrage gestellt",
   "accepted": "Angenommen",

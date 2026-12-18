@@ -36,7 +36,8 @@ const secretProblemTexts: Record<SecretProblem, string> = {
  * The four states of a connection, in the same words wherever the inventory reports it (Connectors, and the
  * GitHub and Google Workspace pages):
  * - not connected: nobody set it up, or an operator disconnected it;
- * - connected and not checked yet: its settings are present and no validation or run has reached the source;
+ * - not checked yet: its settings are present and no validation, consent or run has reached the source, so it is
+ *   not called connected and is listed under Finish connecting;
  * - connected and verified: the latest validation or run reached the source;
  * - needs attention: the latest attempt was refused, unreachable or partial, with the provider's reason category.
  */
@@ -60,7 +61,8 @@ export function connectionState({
         case "disconnected":
           return { state: "not_configured", detail: connectorText("connectors.disconnected") };
         case "unchecked":
-          return { state: "configured", detail: connectorText("connectors.notCheckedYet") };
+          // The status already reads "Not checked yet": no phrase repeats it.
+          return { state: "configured" };
         case "healthy":
           return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : connectorText("connectors.verified") };
         case "degraded":
