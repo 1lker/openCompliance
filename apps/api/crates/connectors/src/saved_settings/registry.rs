@@ -659,20 +659,20 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Organization",
                 "The part after linear.app/ in your Linear address"
             ),
+            optional_secret(
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                "API key",
+                "From Settings > Account > Security & Access in Linear, created with Read only; or an OAuth access token with the read scope"
+            ),
             optional(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
                 "OAuth client ID",
-                "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
+                "Only for a Linear OAuth app, with its client secret; leave empty when you use an API key"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
                 "OAuth client secret",
                 "Of a Linear OAuth app with Client credentials turned on and the read scope only"
-            ),
-            optional_secret(
-                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
-                "OAuth access token",
-                "With the read scope"
             ),
         ]
     ),

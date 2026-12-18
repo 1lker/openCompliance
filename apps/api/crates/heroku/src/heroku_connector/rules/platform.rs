@@ -9,7 +9,7 @@ use chrono::TimeDelta;
 
 use super::{
     APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED, APPS_SUPPORTED_STACK, CUSTOM_DOMAINS_TLS_ACTIVE,
-    DEPRECATED_SPACE_TLS_FEATURES, EvalContext, INTERNAL_APPS_USE_INTERNAL_ROUTING,
+    DEPRECATED_SPACE_TLS_FEATURES, EvalContext, Failures, INTERNAL_APPS_USE_INTERNAL_ROUTING,
     KVS_PERSISTENCE_AND_HA_TIER, MODERN_SPACE_TLS_FEATURES, OPAQUE_IMAGE_STACKS,
     POSTGRES_HIGH_AVAILABILITY_TIER, POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
     PRIVATE_SPACE_DATA_ADDONS_ISOLATED, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
@@ -173,6 +173,7 @@ pub(crate) fn eval_private_space_inbound_ruleset_for(
     let inputs = ctx.inputs;
     let scope = vec!["spaces".to_owned(), "inbound-ruleset".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.spaces_error {
@@ -310,10 +311,11 @@ pub(crate) fn eval_private_space_inbound_ruleset_for(
                 None if src == "0.0.0.0/0" || src == "::/0" => {
                     space_violations.push(format!("unrestricted internet allow rule {src}"));
                 }
-                None => {}
+                None => failures.incomplete = true,
             }
         }
         if !space_violations.is_empty() {
+            failures.add("space", &space.id, &space.name);
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-ruleset-{}", space.id),
@@ -370,14 +372,16 @@ pub(crate) fn eval_private_space_inbound_ruleset_for(
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         rule,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated inbound rulesets on {checked} Private Space(s) ({failed} failed)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 17: `heroku-production-apps-in-private-space`
@@ -385,6 +389,7 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "spaces".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.spaces_error {
@@ -495,6 +500,7 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
 
     for app in &apps {
         let Some(space) = &app.space else {
+            failures.add("app", &app.id, &app.name);
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-common-runtime-{}", app.id),
@@ -523,6 +529,7 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
                 match space.shield {
                     Some(true) => compliant = compliant.saturating_add(1),
                     Some(false) => {
+                        failures.add("app", &app.id, &app.name);
                         failed = failed.saturating_add(1);
                         facts.push(ctx.obs(
                             format!("fail-non-shield-{}", app.id),
@@ -585,7 +592,8 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= shield_undecided > 0 || fir_shield_gap > 0;
+    let result = ctx.finish(
         PRODUCTION_APPS_IN_PRIVATE_SPACE,
         scope,
         coverage,
@@ -595,7 +603,8 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
             "Evaluated Private Space isolation across {} production app(s) ({failed} failed).",
             apps.len()
         ),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 18: `heroku-internal-apps-use-internal-routing`
@@ -603,6 +612,7 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "spaces".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -733,6 +743,7 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
                 ));
             }
             _ => {
+                failures.add("app", &app.id, &app.name);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-internal-app-{}", app.id),
@@ -759,7 +770,8 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         INTERNAL_APPS_USE_INTERNAL_ROUTING,
         scope,
         coverage,
@@ -769,7 +781,8 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
             "Evaluated Internal Routing across {} designated app(s) ({failed} exposed).",
             internal_list.len()
         ),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 19: `heroku-private-space-data-addons-isolated`
@@ -777,6 +790,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
     let inputs = ctx.inputs;
     let scope = vec!["spaces".to_owned(), "apps".to_owned(), "addons".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.spaces_error {
@@ -914,6 +928,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
                 }
                 Isolation::Private => match (require_shield_plans, shield_state) {
                     (true, Some(true)) => {
+                        failures.add("addon", &addon.id, &addon.name);
                         failed = failed.saturating_add(1);
                         facts.push(ctx.obs(
                             format!("fail-public-addon-{}", addon.id),
@@ -946,6 +961,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
                     }
                 },
                 Isolation::Public => {
+                    failures.add("addon", &addon.id, &addon.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-public-addon-{}", addon.id),
@@ -1003,14 +1019,16 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         PRIVATE_SPACE_DATA_ADDONS_ISOLATED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated {total} Private Space data add-on(s) ({failed} non-isolated)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 20: `heroku-custom-domains-tls-active`
@@ -1022,6 +1040,7 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
         "sni-endpoints".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -1099,6 +1118,7 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
                     continue;
                 };
                 let Some(sni) = sni_list.iter().find(|sni| &sni.id == sni_id) else {
+                    failures.add("domain", &domain.id, &domain.hostname);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-domain-sni-{}-{}", app.id, domain.id),
@@ -1133,6 +1153,11 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
                     || cert.starts_at.is_some_and(|start| start > ctx.finished_at)
                     || cert.expires_at.is_some_and(|exp| exp <= ctx.finished_at);
                 if explicit_invalid {
+                    failures.incomplete |= cert.ca_signed.is_none()
+                        || cert.self_signed.is_none()
+                        || cert.starts_at.is_none()
+                        || cert.expires_at.is_none();
+                    failures.add("domain", &domain.id, &domain.hostname);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-domain-sni-{}-{}", app.id, domain.id),
@@ -1186,6 +1211,7 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
                     format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
                 ));
             } else {
+                failures.add("domain", &domain.id, &domain.hostname);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-domain-tls-{}-{}", app.id, domain.id),
@@ -1223,14 +1249,16 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         CUSTOM_DOMAINS_TLS_ACTIVE,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated custom domain TLS across {total} domain(s) ({failed} missing TLS)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 21: `heroku-sni-certificates-valid-and-not-expiring`
@@ -1238,6 +1266,7 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "sni-endpoints".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -1342,7 +1371,12 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
                 }
             }
 
+            failures.incomplete |= cert.ca_signed.is_none()
+                || cert.self_signed.is_none()
+                || cert.starts_at.is_none()
+                || cert.expires_at.is_none();
             if !reasons.is_empty() {
+                failures.add("sni-endpoint", &sni.id, &sni.name);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-sni-cert-{}", sni.id),
@@ -1404,7 +1438,8 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
         Outcome::Passed
     };
 
-    ctx.finish_with_blocking_settings(
+    failures.incomplete |= undecided > 0 || min_days.is_none();
+    let result = ctx.finish_with_blocking_settings(
         SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING,
         scope,
         coverage,
@@ -1412,7 +1447,8 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
         facts,
         format!("Evaluated {total} SNI certificate(s) ({failed} invalid/expiring)."),
         &blocking_settings,
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 22: `heroku-private-space-tls-cipher-suite-modern`
@@ -1433,6 +1469,7 @@ pub(crate) fn eval_private_space_tls_cipher_suite_for(
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "app-features".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -1508,6 +1545,7 @@ pub(crate) fn eval_private_space_tls_cipher_suite_for(
             .collect();
 
         if !deprecated_enabled.is_empty() || !has_modern {
+            failures.add("app", &app.id, &app.name);
             failed = failed.saturating_add(1);
             let reason = if !deprecated_enabled.is_empty() {
                 format!(
@@ -1553,7 +1591,7 @@ pub(crate) fn eval_private_space_tls_cipher_suite_for(
         Outcome::Passed
     };
 
-    ctx.finish(
+    let result = ctx.finish(
         rule,
         scope,
         coverage,
@@ -1563,7 +1601,8 @@ pub(crate) fn eval_private_space_tls_cipher_suite_for(
             "Evaluated TLS cipher features on {} Cedar Private Space app(s) ({failed} failed).",
             cedar_space_apps.len()
         ),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 23: `heroku-postgres-production-tier-rollback-capable`
@@ -1571,6 +1610,7 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "addons".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -1644,6 +1684,7 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
             let tier = plan_tier(&addon.plan_name);
             match classify_postgres_plan(&tier) {
                 PostgresPlanClass::Essential => {
+                    failures.add("addon", &addon.id, &addon.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-pg-rollback-{}", addon.id),
@@ -1708,14 +1749,16 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated Rollback tier across {total} production Postgres add-on(s) ({failed} failed)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 24: `heroku-postgres-high-availability-tier`
@@ -1731,6 +1774,7 @@ pub(crate) fn eval_postgres_high_availability_for(
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "addons".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -1938,6 +1982,7 @@ pub(crate) fn eval_postgres_high_availability_for(
                         compliant = compliant.saturating_add(1);
                     }
                     Some(state) => {
+                        failures.add("addon", &addon.id, &addon.name);
                         failed = failed.saturating_add(1);
                         facts.push(ctx.obs(
                             format!("fail-pg-state-{}", addon.id),
@@ -1967,6 +2012,7 @@ pub(crate) fn eval_postgres_high_availability_for(
                     }
                 },
                 PostgresPlanClass::Essential | PostgresPlanClass::Standard => {
+                    failures.add("addon", &addon.id, &addon.name);
                     failed = failed.saturating_add(1);
                     let (label, detail) = if is_v1 {
                         (
@@ -2026,7 +2072,9 @@ pub(crate) fn eval_postgres_high_availability_for(
         Outcome::Passed
     };
 
-    ctx.finish(rule, scope, coverage, outcome, facts, description)
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(rule, scope, coverage, outcome, facts, description);
+    failures.attach(result)
 }
 
 /// Rule 25: `heroku-kvs-persistence-and-ha-tier`
@@ -2034,6 +2082,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
     let inputs = ctx.inputs;
     let scope = vec!["apps".to_owned(), "addons".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -2206,6 +2255,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
                             compliant = compliant.saturating_add(1);
                         }
                         Some(state) => {
+                            failures.add("addon", &addon.id, &addon.name);
                             failed = failed.saturating_add(1);
                             facts.push(ctx.obs(
                                 format!("fail-kvs-{}", addon.id),
@@ -2236,6 +2286,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
                     }
                 }
                 KvsPlanClass::Entry => {
+                    failures.add("addon", &addon.id, &addon.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-kvs-{}", addon.id),
@@ -2288,14 +2339,16 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         KVS_PERSISTENCE_AND_HA_TIER,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated Key-Value Store tiers across {total} production instance(s) ({failed} failed)."),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 26: `heroku-apps-supported-stack`
@@ -2311,6 +2364,7 @@ pub(crate) fn eval_apps_supported_stack_for(
     let inputs = ctx.inputs;
     let scope = vec!["stacks".to_owned(), "apps".to_owned()];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.stacks_error {
@@ -2498,7 +2552,9 @@ pub(crate) fn eval_apps_supported_stack_for(
                 }
             }
         }
+        failures.incomplete |= app_undecided;
         if app_failed {
+            failures.add("app", &app.id, &app.name);
             failed = failed.saturating_add(1);
         } else if app_undecided {
             undecided = undecided.saturating_add(1);
@@ -2533,7 +2589,8 @@ pub(crate) fn eval_apps_supported_stack_for(
     } else {
         &[]
     };
-    ctx.finish_with_blocking_settings(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish_with_blocking_settings(
         rule,
         scope,
         coverage,
@@ -2544,7 +2601,8 @@ pub(crate) fn eval_apps_supported_stack_for(
             active_apps.len()
         ),
         blocking_settings,
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 27: `heroku-apps-log-drains-configured-and-encrypted`
@@ -2556,6 +2614,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
         "telemetry-drains".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.apps_error {
@@ -2689,6 +2748,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
                 .collect();
             if log_drains.is_empty() {
                 if app_err.is_none() && space_err.is_none() && !missing_surface {
+                    failures.add("app", &app.id, &app.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-no-fir-logs-{}", app.id),
@@ -2723,6 +2783,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
                 }
             }
             if insecure {
+                failures.add("app", &app.id, &app.name);
                 failed = failed.saturating_add(1);
             } else {
                 compliant = compliant.saturating_add(1);
@@ -2783,6 +2844,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
                     ));
                 }
                 _ => {
+                    failures.add("app", &app.id, &app.name);
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-no-drains-{}", app.id),
@@ -2832,6 +2894,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
             }
         }
         if app_bad {
+            failures.add("app", &app.id, &app.name);
             failed = failed.saturating_add(1);
         } else {
             compliant = compliant.saturating_add(1);
@@ -2859,7 +2922,8 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish(
         APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
         scope,
         coverage,
@@ -2869,7 +2933,8 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
             "Evaluated log/telemetry drains on {} production app(s) ({failed} failed).",
             prod_apps.len()
         ),
-    )
+    );
+    failures.attach(result)
 }
 
 /// Rule 28: `heroku-team-addon-controls-enforced`
@@ -2882,6 +2947,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
         "team-addons".to_owned(),
     ];
     let mut coverage = Coverage::complete();
+    let mut failures = Failures::default();
     let mut facts = Vec::new();
 
     if let Some(err) = inputs.teams_error {
@@ -2942,6 +3008,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
         match prefs.addons_controls {
             Some(true) => {}
             Some(false) => {
+                failures.add("team", &team.id, &team.name);
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-addon-controls-off-{}", team.id),
@@ -3032,6 +3099,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
                 Some(true) => {
                     failed = failed.saturating_add(1);
                     for addon in exceptions {
+                        failures.add("addon", &addon.id, &addon.name);
                         facts.push(ctx.obs(
                             format!("fail-addon-exception-{}-{}", team.id, addon.id),
                             "Provisioned add-on outside team allowlist",
@@ -3095,7 +3163,8 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
     } else {
         &[]
     };
-    ctx.finish_with_blocking_settings(
+    failures.incomplete |= undecided > 0;
+    let result = ctx.finish_with_blocking_settings(
         TEAM_ADDON_CONTROLS_ENFORCED,
         scope,
         coverage,
@@ -3106,5 +3175,6 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             inputs.teams.len()
         ),
         blocking_settings,
-    )
+    );
+    failures.attach(result)
 }

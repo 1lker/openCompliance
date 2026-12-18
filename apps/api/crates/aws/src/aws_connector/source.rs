@@ -1144,6 +1144,8 @@ pub(crate) struct GuardDutyFinding {
 /// One AWS Security Hub threat finding from `securityhub:GetFindings`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SecurityHubThreatFinding {
+    /// A short ID can repeat across products. Match on the full source identity.
+    pub(crate) source_digest: String,
     /// Short finding ID (never leaking credentials).
     pub(crate) id: String,
     pub(crate) product_name: Option<String>,

@@ -1,10 +1,10 @@
 //! Read-only Linear GraphQL API client.
 //!
 //! Every request is a read-only GraphQL query sent via `POST https://api.linear.app/graphql`
-//! (or a local synthetic HTTP origin in tests) with `Authorization: Bearer <token>`. Only OAuth
-//! 2.0 `read`-scope bearer access tokens are accepted; Personal API Keys (`lin_api_...`) are
-//! rejected at validation time because they use a different authorization header format
-//! (`Authorization: <key>`) and their scopes cannot be checked from the key string. Tokens never
+//! (or a local synthetic HTTP origin in tests) with `Authorization: Bearer <token>` for an OAuth
+//! 2.0 `read`-scope access token, or `Authorization: <key>` for a personal API key
+//! (`lin_api_...`), which Linear expects without `Bearer`. A key's permission cannot be read from
+//! the key string, so the setup steps ask for one created with Read only. Tokens never
 //! print, serialize, or enter logs, and credential buffers are wiped with volatile writes on drop.
 
 use std::{
@@ -223,14 +223,10 @@ pub(crate) fn parse_linear_timestamp(raw: &str) -> Option<DateTime<Utc>> {
 pub enum TokenParseError {
     /// Blank, oversized, or containing control/non-ASCII-graphic characters.
     Invalid,
-    /// Starts with `lin_api_` (Personal API Keys use a different authorization header format and
-    /// their scopes cannot be checked from the key string, so only OAuth 2.0 bearer tokens are
-    /// accepted).
-    PersonalApiKey,
 }
 
-/// A Linear OAuth 2.0 (`read` scope) bearer access token. Rejects `lin_api_` Personal API Keys at
-/// parse time, never prints or serializes, and wipes its memory with volatile zeroing on drop.
+/// A Linear OAuth 2.0 (`read` scope) access token or a personal API key (`lin_api_...`). Never
+/// prints or serializes, and wipes its memory with volatile zeroing on drop.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ApiToken(String);
 
@@ -248,7 +244,7 @@ impl Drop for ApiToken {
 
 impl ApiToken {
     /// Parses a token from the server credential file, rejecting blank, oversized,
-    /// non-ASCII-graphic tokens, and Linear Personal API Keys (`lin_api_...`).
+    /// and non-ASCII-graphic values.
     pub fn parse_checked(value: &str) -> Result<Self, TokenParseError> {
         let trimmed = value.trim();
         if trimmed.is_empty()
@@ -257,21 +253,30 @@ impl ApiToken {
         {
             return Err(TokenParseError::Invalid);
         }
-        if trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("lin_api_") {
-            return Err(TokenParseError::PersonalApiKey);
-        }
         Ok(Self(trimmed.to_owned()))
     }
 
-    /// Parses a valid read-only Linear OAuth bearer token, returning `None` if invalid or a
-    /// `lin_api_` Personal API Key.
+    /// Whether this is a personal API key (`lin_api_...`), which Linear expects in the
+    /// `Authorization` header by itself, without `Bearer`.
+    fn is_personal_api_key(&self) -> bool {
+        self.0
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("lin_api_"))
+    }
+
+    /// Parses a Linear OAuth access token or personal API key, returning `None` if invalid.
     pub fn parse(value: &str) -> Option<Self> {
         Self::parse_checked(value).ok()
     }
 
-    /// Builds a sensitive `Authorization: Bearer <token>` header, wiping temporary buffers.
+    /// Builds a sensitive `Authorization` header (`Bearer <token>` for an OAuth access token, the
+    /// bare key for a personal API key), wiping temporary buffers.
     pub fn authorization_header(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut raw = format!("Bearer {}", self.0);
+        let mut raw = if self.is_personal_api_key() {
+            self.0.clone()
+        } else {
+            format!("Bearer {}", self.0)
+        };
         let result = header::HeaderValue::from_str(&raw).map_err(|_| SourceError::Authentication);
         secret_file::wipe_string(&mut raw);
         let mut value = result?;

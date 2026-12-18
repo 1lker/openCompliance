@@ -239,7 +239,7 @@ pub(crate) fn cloudwatch_log_group_protection(
                     }
                 };
 
-                let mut failures: Vec<String> = Vec::new();
+                let mut failures: Vec<Failure> = Vec::new();
                 let mut unproven: Vec<String> = Vec::new();
                 let mut info: Vec<String> = Vec::new();
 
@@ -285,17 +285,17 @@ pub(crate) fn cloudwatch_log_group_protection(
                         Some(true) => {}
                         Some(false) => {
                             unprotected_groups = unprotected_groups.saturating_add(1);
-                            failures.push(format!(
+                            failures.push(Failure::regional("log-group", region, &group.name, format!(
                                 "CloudWatch Log Group {} in {region} has deletionProtectionEnabled=false.",
                                 group.name
-                            ));
+                            )));
                         }
                         None => {
                             unprotected_groups = unprotected_groups.saturating_add(1);
-                            failures.push(format!(
+                            failures.push(Failure::regional("log-group", region, &group.name, format!(
                                 "CloudWatch Log Group {} in {region} omitted deletionProtectionEnabled (deletion protection is not enabled).",
                                 group.name
-                            ));
+                            )));
                         }
                     }
 
@@ -310,10 +310,10 @@ pub(crate) fn cloudwatch_log_group_protection(
                             if let Some(required) = min_retention_days
                                 && days_i64 < i64::from(required)
                             {
-                                failures.push(format!(
+                                failures.push(Failure::regional("log-group", region, &group.name, format!(
                                     "CloudWatch Log Group {} in {region} has retentionInDays={days}, below configured minimum {required} days.",
                                     group.name
-                                ));
+                                )));
                             }
                         }
                         Some(invalid) => {
@@ -327,10 +327,10 @@ pub(crate) fn cloudwatch_log_group_protection(
                             never_expire_groups = never_expire_groups.saturating_add(1);
                             match allow_never_expire {
                                 Some(true) => {}
-                                Some(false) => failures.push(format!(
+                                Some(false) => failures.push(Failure::regional("log-group", region, &group.name, format!(
                                     "CloudWatch Log Group {} in {region} has no retention policy (never expires), which is disallowed by allow_never_expire=false.",
                                     group.name
-                                )),
+                                ))),
                                 None => unproven.push(format!(
                                     "CloudWatch Log Group {} in {region} has no retention policy (never expires) and allow_never_expire is not configured.",
                                     group.name
@@ -366,7 +366,7 @@ pub(crate) fn cloudwatch_log_group_protection(
                 verdicts.push((
                     region.clone(),
                     RegionVerdict::Detailed {
-                        failures: failures.into_iter().map(Failure::from).collect(),
+                        failures,
                         unproven,
                         read: true,
                         gaps,
@@ -513,5 +513,13 @@ pub(crate) fn cloudwatch_log_group_protection(
         }
     }
 
+    eval.resources_from_facts(
+        !any_unproven
+            && !any_list_error
+            && approved_set.is_some()
+            && min_retention_days.is_some()
+            && in_scope_group_count > 0
+            && (never_expire_groups == 0 || allow_never_expire.is_some()),
+    );
     eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
