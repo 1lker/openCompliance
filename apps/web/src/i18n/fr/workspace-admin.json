@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Accès intégré",
+    "off": "Aucun site ne peut afficher cet espace de travail dans un cadre.",
+    "enabled": "Seuls les sites de la liste autorisée peuvent afficher cet espace de travail.",
+    "edit": "Gérer les sites",
+    "loading": "Chargement des sites autorisés",
+    "save": "Enregistrer les sites",
+    "saved": "Sites autorisés enregistrés",
+    "failed": "Impossible de charger les sites autorisés.",
+    "saveFailed": "Impossible d’enregistrer les sites. Réessayez.",
+    "origins": "Origines HTTPS autorisées",
+    "hint": "Saisissez jusqu’à 16 origines, une par ligne, par exemple https://portal.example.org. Retirer un site met fin à ses sessions intégrées. Laissez vide pour bloquer tous les sites.",
+    "invalid": "Utilisez uniquement https:// suivi de l’hôte et d’un port facultatif. Retirez les chemins, les barres obliques finales et les caractères génériques."
+  },
   "cancel": "Annuler",
   "settings": {
     "drafting": "Rédaction assistée par IA",
@@ -1047,6 +1061,11 @@
     "restore_drill": {
       "passed": "Réussi",
       "failed": "Échec"
+    },
+    "task_sync_link": {
+      "waiting": "En attente de la première synchronisation",
+      "in_sync": "Synchronisé",
+      "conflict": "Conflit de synchronisation"
     }
   },
   "grants": {
@@ -1476,6 +1495,12 @@
       "limited": "Lire, commenter et créer des tâches",
       "limitedHint": "Discuter des fiches et attribuer de nouvelles tâches.",
       "records": "Lire et gérer les fiches",
+      "extended": "Gérer des registres supplémentaires",
+      "recordsSummary": "Créer et modifier dix types de fiches.",
+      "extendedSummary": "Inclut les données à caractère personnel, la publication publique, les e-mails et les réponses aux auditeurs.",
+      "includedRecords": "Fiches incluses",
+      "extendedDetails": "Autorisations supplémentaires",
+      "extendedHint": "Lire et modifier les données à caractère personnel, notamment les noms, adresses e-mail, adresses postales et numéros de téléphone. Publier publiquement les bandeaux de cookies et les actualités du Trust Center. Envoyer des e-mails aux abonnés et aux employés, attribuer des accusés de lecture de politique et des formations, modifier la bibliothèque de réponses, partager des populations d’audit et répondre aux auditeurs.",
       "recordsHint": "Gérez aussi les mesures, les politiques, les risques, les fournisseurs, les tâches, les actions correctives, les incidents, les demandes de preuve, les audits et les revues des accès. Les approbations et validations restent dans l’application.",
       "manage": "Gérer les fiches",
       "comment": "Commentaires et nouvelles tâches"
@@ -2571,5 +2596,29 @@
     "basics": "Données de base",
     "ownershipAndSchedule": "Responsabilité et planification",
     "checks": "Vérifications"
+  },
+  "branding": {
+    "title": "Identité de l’espace de travail",
+    "hint": "Définissez le nom du produit et la couleur d’accent de cet espace de travail.",
+    "edit": "Modifier l’identité",
+    "save": "Enregistrer l’identité",
+    "saved": "Identité de l’espace de travail enregistrée",
+    "name": "Nom du produit",
+    "nameHint": "Laissez vide pour utiliser le nom habituel dans la barre latérale et l’onglet du navigateur.",
+    "accent": "Couleur d’accent",
+    "accentHint": "Chaque couleur a des nuances claires et sombres qui gardent le texte lisible.",
+    "personal": "Utiliser la préférence de chaque membre",
+    "failed": "Impossible d’enregistrer l’identité. Réessayez.",
+    "nameError": "Utilisez une seule ligne de 64 caractères maximum.",
+    "contrast": "Choisissez une couleur de la liste. Le texte d’accent doit avoir un contraste d’au moins 4,5 pour 1 en mode clair comme en mode sombre.",
+    "green": "Vert",
+    "indigo": "Indigo",
+    "monochrome": "Monochrome",
+    "blue": "Bleu",
+    "teal": "Sarcelle",
+    "cyan": "Cyan",
+    "pink": "Rose",
+    "orange": "Orange",
+    "amber": "Ambre"
   }
 }

@@ -725,6 +725,8 @@
     "openTenableVM": "Tenable VM sayfasını aç",
     "openQualysVMDR": "Qualys VMDR sayfasını aç",
     "openFleet": "Fleet sayfasını aç",
+    "openSentinelone": "SentinelOne sayfasını aç",
+    "openTailscale": "Tailscale sayfasını aç",
     "openSnyk": "Snyk sayfasını aç",
     "sophosCentral": "Sophos Central",
     "endpoints": "Uç noktalar",
@@ -736,7 +738,11 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Ana makineler ve saptanan güvenlik açıkları",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
     "hostsAndDiskEncryption": "Ana makineler ve disk şifreleme",
+    "managementConsole": "Yönetim konsolu",
+    "tailnet": "Tailnet",
     "hrRosterScreeningAndTrainingImports": "İK personel listesi, içe aktarılan tarama ve eğitim kayıtları",
     "openPeopleJoins": "Personel kayıtlarını eşleştirme sayfasını aç",
     "needsHRRosterAndImports": "İK personel listesi ve içe aktarılan kayıtlar gerekiyor",
@@ -1294,6 +1300,26 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
         "hint": "Observer rolüne sahip, yalnızca API erişimi olan bir kullanıcıya ait olmalıdır"
+      },
+      "SENTINELONE_URL": {
+        "label": "Konsol adresi",
+        "hint": "Örneğin https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet adı",
+        "hint": "Örneğin example.com. Settings > General sayfasında yazar"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "label": "OAuth istemci kimliği",
+        "hint": "OAuth istemcisi oluşturulurken gösterilir"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "devices:core:read kapsamına sahip bir OAuth istemcisine ait olmalıdır"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",
@@ -5906,5 +5932,117 @@
       "vercelTests": "Vercel testleri",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Her projede Vercel Web Application Firewall etkin"
     }
+  },
+  "taskSync": {
+    "title": "Görev eşitleme",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack komutları"
+    },
+    "connection": "Bağlantı",
+    "connect": "{{name}} bağla",
+    "editConnection": "{{name}} bağlantısını düzenle",
+    "editConnectionAction": "Bağlantıyı düzenle",
+    "saveConnection": "Bağlantıyı kaydet",
+    "notConnected": "{{name}} bağlı değil",
+    "what": {
+      "linear": "Bağlı görevler ve düzeltici faaliyetler Linear'da ve burada aynı sahibi ve tamamlanma durumunu korur.",
+      "asana": "Bağlı görevler ve düzeltici faaliyetler Asana'da ve burada aynı sahibi ve tamamlanma durumunu korur.",
+      "slack": "Kişiler /compliance komutuyla yaklaşan işlerini görür ve görevlerini tamamlar."
+    },
+    "token": {
+      "linear": "Linear API anahtarı",
+      "asana": "Asana erişim belirteci"
+    },
+    "tokenHint": {
+      "linear": "Bağlı kayıtları okuyup güncelleyebilmelidir.",
+      "asana": "Bağlı görevleri okuyup güncelleyebilmelidir."
+    },
+    "signingSecret": "İmzalama anahtarı",
+    "secretHint": {
+      "linear": "Linear webhook'unun imzalama anahtarı, en az 16 karakter.",
+      "asana": "En az 32 karakterlik rastgele bir değer kaydedin, webhook'u kaydedin, sonra Asana'nın döndürdüğü X-Hook-Secret değerini kaydedin.",
+      "slack": "Slack uygulamasının imzalama anahtarı."
+    },
+    "savedLeaveEmptyToKeep": "Kayıtlı. Korumak için boş bırakın.",
+    "secretTooShort": "En az 16 karakter girin.",
+    "enter": "{{name}} gerekli.",
+    "workflowStates": "İş akışı durumları",
+    "workflowStatesHint": "Ekibin açık ve tamamlanmış iş durumlarının kimlikleri. Başka durumdaki bir kayıt eşitlenmez.",
+    "openState": "Açık durum kimliği",
+    "doneState": "Tamamlandı durum kimliği",
+    "statesMustDiffer": "Tamamlanan iş için farklı bir durum kullanın.",
+    "slackTeam": "Slack çalışma alanı",
+    "teamId": "Takım kimliği",
+    "teamIdHint": "Komutun kurulu olduğu Slack çalışma alanının kimliği, örneğin T0123ABCD.",
+    "addPerson": "Kişi ekle",
+    "member": "Üye",
+    "chooseMember": "Bir üye seçin.",
+    "userId": "{{name}} kullanıcı kimliği",
+    "userIdHint": "Bu kişinin sağlayıcıdaki kalıcı kimliği; adı veya e-postası değil.",
+    "userAlreadyMapped": "Bu kullanıcı kimliği zaten eşlenmiş.",
+    "memberAlreadyMapped": "Zaten eşlenmiş",
+    "linkRecord": "Kayıt bağla",
+    "record": "Görev veya düzeltici faaliyet",
+    "recordHint": "Bağlamadan önce ikisine aynı sahibi ve durumu verin.",
+    "chooseRecord": "Bir kayıt seçin",
+    "recordOption": {
+      "task": "Görev · {{title}}",
+      "action": "Düzeltici faaliyet · {{title}}"
+    },
+    "remoteId": "{{name}} kayıt kimliği",
+    "remoteIdHint": "Sağlayıcıdaki kayıt veya görev kimliği: harf, rakam ve tire.",
+    "remoteIdShape": "Yalnızca harf, rakam ve tire kullanın.",
+    "remoteAlreadyLinked": "Bu kayıt zaten bağlı.",
+    "nothingToLink": "Bağlanacak açık görev veya düzeltici faaliyet kalmadı.",
+    "setByTheServerFile": "Görev eşitlemeyi sunucudaki dosya belirliyor",
+    "setByTheServerFileDetail": "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE ayarının gösterdiği dosyada değiştirin ya da görev eşitlemeyi buradan yönetmek için o ayarı kaldırın.",
+    "aValueIsMissingOrAlreadyUsed": "Bir değer eksik, çok uzun veya zaten kullanılıyor.",
+    "theChangeWasNotSaved": "Değişiklik kaydedilmedi. Yeniden deneyin.",
+    "couldNotBeLoaded": "Görev eşitleme yüklenemedi",
+    "enterTheSecretsAgain": "Sunucunun şifreleme anahtarı değişti. Bağlantıyı düzenleyip {{name}} anahtarlarını yeniden girin.",
+    "webhookUrl": "Webhook adresi",
+    "requestUrl": "İstek adresi",
+    "secrets": "Kimlik bilgileri",
+    "secretsSaved": "Kayıtlı, şifreli",
+    "actions": "{{name}} işlemleri",
+    "disconnect": "{{name}} bağlantısını kes",
+    "disconnectAction": "Bağlantıyı kes",
+    "disconnectConsequence": "Bağlı kayıtların eşitlenmesi durur ve {{name}} bildirimleri reddedilir. Kişi eşlemesi ve bağlantılar silinir. Geçmiş Etkinlik'te kalır.",
+    "disconnectSlackConsequence": "/compliance komutu çalışmaz olur. Kişi eşlemesi silinir. Geçmiş Etkinlik'te kalır.",
+    "people": "Kişiler",
+    "peopleCount_one": "{{amount}} kişi",
+    "peopleCount_other": "{{amount}} kişi",
+    "noPeople": "Henüz kimse eşlenmedi",
+    "noPeopleHint": "Bir {{name}} kullanıcısı bir üyeyle eşlenince eşitleme başlar.",
+    "noPeopleHintSlack": "Bir kişi, Slack kullanıcısı bir üyeyle eşlenince komutu kullanabilir.",
+    "removePerson": "Eşlemeyi kaldır",
+    "personAdded": "Kişi eklendi",
+    "personRemoved": "Eşleme kaldırıldı",
+    "linkedRecords": "Bağlı kayıtlar",
+    "linkCount_one": "{{amount}} kayıt",
+    "linkCount_other": "{{amount}} kayıt",
+    "noLinks": "Henüz bağlı kayıt yok",
+    "noLinksHint": "İkisini aynı tutmak için bir görevi veya düzeltici faaliyeti bir {{name}} kaydına bağlayın.",
+    "removeLink": "Bağlantıyı kaldır",
+    "recordLinked": "Kayıt bağlandı",
+    "linkRemoved": "Bağlantı kaldırıldı",
+    "recordGone": "Kayıt artık yok",
+    "kind": {
+      "task": "Görev",
+      "action": "Düzeltici faaliyet"
+    },
+    "connected": "{{name}} bağlandı",
+    "connectionSaved": "{{name}} bağlantısı kaydedildi",
+    "disconnected": "{{name}} bağlantısı kesildi",
+    "rowKind": "Çift yönlü eşitleme",
+    "rowResources": "Linear, Asana ve Slack komutları",
+    "rowWritesOnly": "Yalnızca sahip ve tamamlanma yazılır"
   }
 }

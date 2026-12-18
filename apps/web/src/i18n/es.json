@@ -210,6 +210,8 @@
     "assets": "Inicie sesión para ver los activos",
     "trust-center": "Inicie sesión para gestionar el Centro de confianza",
     "github": "Inicie sesión para ver la conexión con GitHub",
+    "dpias": "Inicie sesión para ver las EIPD",
+    "transfer-assessments": "Inicie sesión para ver las evaluaciones de transferencias",
     "processing-activities": "Inicie sesión para ver las actividades de tratamiento",
     "data-subject-requests": "Inicie sesión para ver las solicitudes de los interesados",
     "vulnerabilities": "Inicie sesión para ver las vulnerabilidades",
@@ -217,7 +219,8 @@
     "privacy": "Inicie sesión para ver la sección de privacidad",
     "audits": "Inicie sesión para ver las auditorías",
     "governance": "Inicie sesión para gestionar los registros de gobernanza",
-    "cookie-banner": "Inicie sesión para gestionar las cookies"
+    "cookie-banner": "Inicie sesión para gestionar las cookies",
+    "task-sync": "Inicie sesión para ver la sincronización de tareas"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

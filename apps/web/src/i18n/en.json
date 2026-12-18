@@ -196,6 +196,8 @@
     "linear": "Sign in to view Linear",
     "snyk": "Sign in to view Snyk",
     "fleet": "Sign in to view Fleet",
+    "sentinelone": "Sign in to view SentinelOne",
+    "tailscale": "Sign in to view Tailscale",
     "sophos-central": "Sign in to view Sophos Central",
     "snowflake": "Sign in to view Snowflake",
     "tenable-vm": "Sign in to view Tenable VM",
@@ -218,7 +220,8 @@
     "privacy": "Sign in to view privacy",
     "audits": "Sign in to view audits",
     "governance": "Sign in to manage governance records",
-    "cookie-banner": "Sign in to manage cookies"
+    "cookie-banner": "Sign in to manage cookies",
+    "task-sync": "Sign in to view task sync"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

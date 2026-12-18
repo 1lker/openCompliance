@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Accesso incorporato",
+    "off": "Nessun sito può mostrare questa area di lavoro in un frame.",
+    "enabled": "Solo i siti nell’elenco consentito possono mostrare questa area di lavoro.",
+    "edit": "Gestisci siti",
+    "loading": "Caricamento dei siti consentiti",
+    "save": "Salva siti",
+    "saved": "Siti consentiti salvati",
+    "failed": "Impossibile caricare i siti consentiti.",
+    "saveFailed": "Impossibile salvare i siti. Riprovare.",
+    "origins": "Origini HTTPS consentite",
+    "hint": "Inserire fino a 16 origini, una per riga, ad esempio https://portal.example.org. La rimozione di un sito termina le sue sessioni incorporate. Lasciare vuoto per bloccare tutti i siti.",
+    "invalid": "Usare solo https:// seguito dall’host e da una porta facoltativa. Rimuovere percorsi, barre finali e caratteri jolly."
+  },
   "cancel": "Annulla",
   "settings": {
     "drafting": "Bozze con IA",
@@ -1047,6 +1061,11 @@
     "restore_drill": {
       "passed": "Superata",
       "failed": "Non superata"
+    },
+    "task_sync_link": {
+      "waiting": "In attesa della prima sincronizzazione",
+      "in_sync": "Sincronizzato",
+      "conflict": "Conflitto di sincronizzazione"
     }
   },
   "grants": {
@@ -1476,6 +1495,12 @@
       "limited": "Lettura, commenti e creazione di attività",
       "limitedHint": "Discussione sui record e assegnazione di nuove attività.",
       "records": "Lettura e gestione dei record",
+      "extended": "Gestisci registri aggiuntivi",
+      "recordsSummary": "Creare e modificare dieci tipi di record.",
+      "extendedSummary": "Include dati personali, pubblicazione pubblica, email e risposte agli auditor.",
+      "includedRecords": "Record inclusi",
+      "extendedDetails": "Autorizzazioni aggiuntive",
+      "extendedHint": "Leggere e modificare dati personali, inclusi nomi, email, indirizzi e numeri di telefono. Pubblicare pubblicamente avvisi sui cookie e aggiornamenti del Trust Center. Inviare email a iscritti e dipendenti, assegnare prese visione delle politiche e corsi, modificare la libreria delle risposte, condividere popolazioni di audit e rispondere agli auditor.",
       "recordsHint": "Consente anche di gestire controlli, politiche, rischi, fornitori, attività, azioni correttive, incidenti, richieste di evidenze, audit e riesami degli accessi. Approvazioni e firme restano nell’app.",
       "manage": "Gestione dei record",
       "comment": "Commenti e nuove attività"
@@ -2571,5 +2596,29 @@
     "basics": "Dati di base",
     "ownershipAndSchedule": "Responsabilità e pianificazione",
     "checks": "Verifiche"
+  },
+  "branding": {
+    "title": "Personalizzazione dell’area di lavoro",
+    "hint": "Impostare il nome del prodotto e il colore d’accento per questa area di lavoro.",
+    "edit": "Modifica personalizzazione",
+    "save": "Salva personalizzazione",
+    "saved": "Personalizzazione dell’area di lavoro salvata",
+    "name": "Nome del prodotto",
+    "nameHint": "Lasciare vuoto per usare il nome consueto nella barra laterale e nella scheda del browser.",
+    "accent": "Colore d’accento",
+    "accentHint": "Ogni colore ha tonalità chiare e scure che mantengono il testo leggibile.",
+    "personal": "Usa la preferenza di ciascun membro",
+    "failed": "Impossibile salvare la personalizzazione. Riprovare.",
+    "nameError": "Usare una sola riga di massimo 64 caratteri.",
+    "contrast": "Scegliere un colore dell’elenco. Il testo d’accento richiede un contrasto di almeno 4,5 a 1 sia in modalità chiara sia in modalità scura.",
+    "green": "Verde",
+    "indigo": "Indaco",
+    "monochrome": "Monocromatico",
+    "blue": "Blu",
+    "teal": "Verde acqua",
+    "cyan": "Ciano",
+    "pink": "Rosa",
+    "orange": "Arancione",
+    "amber": "Ambra"
   }
 }

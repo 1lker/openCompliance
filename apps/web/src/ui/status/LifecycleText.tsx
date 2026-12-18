@@ -289,6 +289,11 @@ export const LIFECYCLES = {
   connector_run: {
     get running() { return progress(adminText("lifecycle.connector_run.running")); },
   },
+  task_sync_link: {
+    get waiting() { return plain(adminText("lifecycle.task_sync_link.waiting")); },
+    get in_sync() { return done(adminText("lifecycle.task_sync_link.in_sync")); },
+    get conflict() { return attention(adminText("lifecycle.task_sync_link.conflict")); },
+  },
   okta_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled"), undetermined: attention("Not decided") },
   okta_enforcement: {
     enforced: done("Two factors required"),
@@ -428,6 +433,21 @@ export const LIFECYCLES = {
     get not_decided() { return attention(adminText("lifecycle.fleet_disk_encryption.not_decided")); },
     get superseded() { return plain(adminText("lifecycle.fleet_disk_encryption.superseded")); },
     get out_of_scope() { return plain(adminText("lifecycle.fleet_disk_encryption.out_of_scope")); },
+  },
+  tailscale_key_expiry: {
+    get expires() { return done(adminText("lifecycle.tailscale_key_expiry.expires")); },
+    get expiry_off() { return attention(adminText("lifecycle.tailscale_key_expiry.expiry_off")); },
+    get not_reported() { return attention(adminText("lifecycle.tailscale_key_expiry.not_reported")); },
+    get out_of_scope() { return plain(adminText("lifecycle.tailscale_key_expiry.out_of_scope")); },
+  },
+  sentinelone_protection: {
+    get protected() { return done(adminText("lifecycle.sentinelone_protection.protected")); },
+    get disabled() { return attention(adminText("lifecycle.sentinelone_protection.disabled")); },
+    get detect_only() { return attention(adminText("lifecycle.sentinelone_protection.detect_only")); },
+    get not_reported() { return attention(adminText("lifecycle.sentinelone_protection.not_reported")); },
+    get stale() { return attention(adminText("lifecycle.sentinelone_protection.stale")); },
+    get not_decided() { return attention(adminText("lifecycle.sentinelone_protection.not_decided")); },
+    get out_of_scope() { return plain(adminText("lifecycle.sentinelone_protection.out_of_scope")); },
   },
   sophos_central_computer: {
     get covered() { return done(adminText("lifecycle.sophos_central_computer.covered")); },

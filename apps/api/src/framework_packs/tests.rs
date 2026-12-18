@@ -156,7 +156,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 33);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 34);
     assert!(
         list["packs"]
             .as_array()

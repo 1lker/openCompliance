@@ -3,7 +3,7 @@ import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -78,6 +78,10 @@ const publisherFiles: Record<Publisher, { accept: string; description: string }>
   bsi_c5: {
     accept: ".zip,application/zip",
     get description() { return translate("theBSISMachineReadableC5ArchiveC5"); },
+  },
+  cis_controls: {
+    accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    get description() { return translate("theCISControlsWorkbookUnchanged"); },
   },
   iso_iec_42001: {
     accept: ".epub,application/epub+zip",
@@ -209,18 +213,20 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
       isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
       <FormSection title={t("packFile")} description={t("customPacksAreLabelledCustomAndAreNever")}>
-        <RadioList label={t("fileFormat")} value={format} orientation="horizontal" isDisabled={busy}
+        <Selector label={t("fileFormat")} value={format} isDisabled={busy}
+          options={[
+            { value: "csv", label: t("csv") },
+            { value: "json", label: t("packFileJSON") },
+            { value: "bsi_c5", label: t("bsiC5Archive") },
+            { value: "vda_isa", label: t("vdaISAWorkbook") },
+            { value: "cis_controls", label: t("cisControlsWorkbook") },
+            { value: "iso_iec_42001", label: t("isoIEC42001EPUB") },
+          ]}
           onChange={(value) => {
-            setFormat(value === "json" || isPublisherFormat(value) ? value : "csv");
+            setFormat(value === "json" || (value != null && isPublisherFormat(value)) ? value : "csv");
             setFile(null);
             changed();
-          }}>
-          <RadioListItem value="csv" label={t("csv")} />
-          <RadioListItem value="json" label={t("packFileJSON")} />
-          <RadioListItem value="bsi_c5" label={t("bsiC5Archive")} />
-          <RadioListItem value="vda_isa" label={t("vdaISAWorkbook")} />
-          <RadioListItem value="iso_iec_42001" label={t("isoIEC42001EPUB")} />
-        </RadioList>
+          }} />
         <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}
           accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
           description={isPublisherFormat(format) ? publisherFiles[format].description

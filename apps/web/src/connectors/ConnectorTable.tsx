@@ -12,8 +12,9 @@ import {
   testCountLabel,
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
-import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
+import { DateText, RelativeTime } from "../ui/DateText";
+import { formatDate, parseInstant } from "../ui/format";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -23,7 +24,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
-import { fileImportDisplay, providerDisplay } from "./providerDisplay";
+import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
 import { connectsFromRow, type RowConnectProvider } from "./sections";
 import {
@@ -140,6 +141,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   deel: () => providerDisplay.deel.resources,
   sophos_central: () => providerDisplay.sophos_central.resources,
   fleet: ({ resources }) => resources[0] ?? providerDisplay.fleet.resources,
+  tailscale: ({ resources }) => resources[0] ?? providerDisplay.tailscale.resources,
+  sentinelone: ({ resources }) => resources[0] ?? providerDisplay.sentinelone.resources,
   snowflake: ({ resources }) => (resources.length > 0 ? resourceCount("countAccount", resources.length) : providerDisplay.snowflake.resources),
   tenable_vm: ({ resources }) => (resources.length > 0 ? resourceCount("countDeployment", resources.length) : providerDisplay.tenable_vm.resources),
   qualys_vmdr: ({ resources }) => (resources.length > 0 ? resourceCount("countPlatform", resources.length) : providerDisplay.qualys_vmdr.resources),
@@ -148,6 +151,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
 /** The first fact under a connector's name: what it reads. */
 function supportingText(row: ConnectorListRow): string {
   if (row.kind === "file_import") return fileImportDisplay[row.provider].resources;
+  if (row.kind === "task_sync") return taskSyncDisplay.resources;
   if (row.kind === "inventory") return selectionText[row.provider](row.connector);
   // A screen's own summary is a sentence; in the meta line it is one fact, without its full stop.
   if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) {
@@ -189,6 +193,7 @@ function FileImportStatus({ row }: { row: FileImportRow }) {
  */
 function RowStatus({ row }: { row: ConnectorListRow }) {
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
+  if (row.kind === "task_sync" && row.connected.length === 0) return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
@@ -231,6 +236,9 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
       ? <>{connectorText("connectors.lastScanLabel")} <DateText value={row.read.lastImportAt} /></>
       : connectorText("connectors.noScansImported");
   }
+  if (row.kind === "task_sync") {
+    return row.connected.length > 0 ? row.connected.map((provider) => connectorText(`taskSync.tab.${provider}`)).join(", ") : undefined;
+  }
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
@@ -240,6 +248,12 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
   if (row.read.status !== "ready" || row.read.connection.lastRunAt === null) return undefined;
   return <>{connectorText("connectors.lastRunLabel")} <DateText value={row.read.connection.lastRunAt} /></>;
+}
+
+/** Whether a run is recent enough to read as a relative time (DESIGN.md, dates: the date from seven days on). */
+function ranRecently(value: string): boolean {
+  const at = parseInstant(value);
+  return at !== null && Date.now() - at.getTime() < 7 * 86_400_000;
 }
 
 /** The test count, which opens the connector's tests peek. */
@@ -284,6 +298,13 @@ function ConnectorTitle({ row }: { row: ConnectorListRow }) {
     return (
       <Mark kind="scanner" id={row.provider}>
         <Link href={source.href} color="inherit">{source.label}</Link>
+      </Mark>
+    );
+  }
+  if (row.kind === "task_sync") {
+    return (
+      <Mark kind="connector" id={row.provider}>
+        <Link href={taskSyncDisplay.href} color="inherit">{taskSyncDisplay.label}</Link>
       </Mark>
     );
   }
@@ -451,7 +472,7 @@ export default function ConnectorTable({
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorListRow): MoreMenuProps["items"] => {
     // A file-import source is neither connected nor turned off: its page holds its one action, the import.
-    if (row.kind === "file_import") return [];
+    if (row.kind === "file_import" || row.kind === "task_sync") return [];
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
     // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
     if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
@@ -473,7 +494,7 @@ export default function ConnectorTable({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const fileImport = row.kind === "file_import";
-      const coverage = fileImport ? undefined : coverageByProvider?.get(row.provider);
+      const coverage = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
@@ -483,15 +504,16 @@ export default function ConnectorTable({
         : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) })
           : lastImport ? `${connectorText("connectors.lastScanLabel")} ${formatDate(lastImport)}`
             : fileImport && row.read.status === "ready" ? connectorText("connectors.noScansImported") : undefined;
-      const effort = fileImport ? connectorText("connectors.noCredentialsRequired") : connectionEffort[row.provider];
+      const effort = row.kind === "file_import" ? connectorText("connectors.noCredentialsRequired")
+        : row.kind === "task_sync" ? connectorText("taskSync.rowWritesOnly") : connectionEffort[row.provider];
       const summary = supportingText(row);
       const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
       const requirements = coverage && hasFrameworks
         ? resourceCount("countRequirement", coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0))
         : undefined;
       // A file-import source has no tests in the catalogue, so it has no test count to wait for.
-      const unavailable = !fileImport && coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
-      const tests = fileImport ? undefined : coverage ? (
+      const unavailable = row.kind !== "file_import" && row.kind !== "task_sync" && coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
+      const tests = row.kind === "file_import" || row.kind === "task_sync" ? undefined : coverage ? (
         <TestsFact
           provider={row.provider}
           summary={coverage}
@@ -500,6 +522,12 @@ export default function ConnectorTable({
           onInspect={onInspectCoverage}
         />
       ) : coveragePending ? <Pending /> : unavailable;
+      // A connected row says what needs a look, its tests and what it reads; how it was connected and the requirements
+      // its tests map to stay on its page, in its tests peek and in the line's tooltip.
+      const connected = row.kind !== "not_enabled";
+      const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
+      const ranAt = lastRun ?? lastImport;
+      const ranLabel = connectorText(fileImport ? "connectors.lastScanLabel" : row.kind === "inventory" ? "connectors.lastCompleteRun" : "connectors.lastRunLabel");
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
@@ -515,18 +543,28 @@ export default function ConnectorTable({
           meta={(
             <InlineFacts
               // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
-              items={[
+              items={connected ? [
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
-                detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
+                state,
+                detail?.note,
+                tests,
+                summaryTone ? undefined : summary,
+                // No state to report: the row ends with how long ago it last ran, named for a screen reader; from seven
+                // days on it is the labelled date again.
+                state ? undefined : ranAt && ranRecently(ranAt)
+                  ? <><VisuallyHidden>{`${ranLabel} `}</VisuallyHidden><RelativeTime value={ranAt} isCompact /></>
+                  : lastRunFact(row),
+              ] : [
+                state ?? lastRunFact(row),
                 detail?.note,
                 tests,
                 requirements,
-                summaryTone ? undefined : summary,
+                summary,
                 effort,
               ]}
             />
           )}
-          menu={items.length > 0 && row.kind !== "file_import" ? (
+          menu={items.length > 0 && row.kind !== "file_import" && row.kind !== "task_sync" ? (
             <MoreMenu label={rowActionsLabel(row.provider)} alignment="end" items={items} />
           ) : undefined}
           keepsMenuSlot={anyMenu}

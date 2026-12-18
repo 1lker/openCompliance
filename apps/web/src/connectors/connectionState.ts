@@ -78,6 +78,8 @@ export function connectionState({
  */
 export function connectorRowHealth(row: ConnectorListRow): ConnectorRowHealth {
   if (row.kind === "not_enabled") return "not_configured";
+  // Task sync is connected once one of its providers is; it has no connection of its own to check.
+  if (row.kind === "task_sync") return row.connected.length > 0 ? "verified" : "not_configured";
   if (row.kind === "file_import") {
     // A file-import source has no connection to check and nothing to connect: it is ready as soon as the member may open
     // it, so it is listed with the connected ones (never folded away under Not connected), and the row shows

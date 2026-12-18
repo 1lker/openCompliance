@@ -101,6 +101,8 @@ impl FrameOrigins {
                     | "entra"
                     | "evidence"
                     | "fleet"
+                    | "tailscale"
+                    | "sentinelone"
                     | "frameworks"
                     | "github"
                     | "gitlab"

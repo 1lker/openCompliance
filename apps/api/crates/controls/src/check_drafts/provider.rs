@@ -20,6 +20,8 @@ pub(crate) type FakeResponder =
 #[derive(Clone)]
 pub enum Provider {
     Http(HttpProvider),
+    /// The environment names a model the server refuses (incomplete or unsafe settings).
+    Misconfigured,
     #[cfg(any(test, feature = "test-support"))]
     Fake(FakeResponder),
 }
@@ -125,6 +127,7 @@ impl Provider {
     pub(crate) async fn complete(&self, system: &str, prompt: &str) -> Result<Completion, Error> {
         match self {
             Self::Http(provider) => provider.complete(system, prompt).await,
+            Self::Misconfigured => Err(Error::Unavailable),
             #[cfg(any(test, feature = "test-support"))]
             Self::Fake(respond) => respond(prompt),
         }

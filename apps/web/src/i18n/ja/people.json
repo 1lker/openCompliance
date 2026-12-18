@@ -418,6 +418,21 @@
     "exportCSV": "CSVをエクスポート",
     "peopleViews": "人員の表示"
   },
+  "catalogue": {
+    "title": "組み込みの研修",
+    "review": "研修を確認",
+    "choose": "続行するにはトピックを選択してください。",
+    "language": "レッスンの言語",
+    "en": "英語",
+    "tr": "トルコ語",
+    "topic": "トピック",
+    "required": "レッスンの本文を入力してください。",
+    "lesson": "レッスン",
+    "hint": "割り当てる前に本文を調整できます。",
+    "text": "本文",
+    "textHint": "受講者は「自分の作業」でレッスンを直接読みます。",
+    "complete": "レッスンを読み、例について考えてから、研修を修了済みにしてください。"
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "このファイルは空です。",

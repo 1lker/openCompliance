@@ -76,10 +76,12 @@ Set `OPEN_COMPLIANCE_URL` to your server origin and supply `OPEN_COMPLIANCE_API_
 | Risks | `oc list risks --all` | `oc show risks 17` | `oc create risks risk.json --idempotency-key restore-1` |
 | Policies | `oc list policies --after 35` | `oc show policies 31` | `oc create policies policy.json --idempotency-key backup-1` |
 | Vendors | `oc list vendors` | `oc show vendors 8` | `oc create vendors vendor.json --idempotency-key hosting-1` |
-| Tasks | — | — | `oc create tasks task.json --idempotency-key accounts-1` |
-| Manual evidence | — | — | `oc create evidence review.json` |
+| Tasks | `oc list tasks` | `oc show tasks 12` | `oc create tasks task.json --idempotency-key accounts-1` |
+| Manual evidence | `oc list evidence --control 42` | — | `oc create evidence review.json` |
+| Evidence requests | `oc list evidence-requests` | `oc show evidence-requests 42 9` | — |
+| Documents | `oc list documents` | `oc show documents 5` | — |
 
-List and show use `read_records` on `GET /api/v1/records?kind=controls`, adding `&id=42` for a single control. Pass `nextBefore` as `--after` to continue these registers. Manual evidence uses `create_evidence` on `POST /api/v1/evidence` and a stable `requestId` in the body. For files use `oc upload controls 42 review.pdf 2026-12-01 Review review-42 internal` or `oc upload evidence-requests 9 review.pdf 2026-12-01 Review request-9 internal 2026-12-01 2026-12-31`. Neither upload creates a request.
+List and show use `read_records` on `GET /api/v1/records?kind=controls`, adding `&id=42` for a single control. Pass `nextBefore` as `--after` to continue these registers. `kind=tasks` answers the open tasks of My work in due date groups (`scope=mine`, `everyone` or `no_owner`; continue one group with `group` and `after` set to its `nextCursor`), and `&id=12` one task. `kind=evidence&controlId=42` lists a control's manual evidence. `kind=evidence-requests` lists the workspace's requests by `page`, or one control's with `controlId`, and `controlId` with `id` reads one request. `kind=documents` lists the document library's records and `&id=5` one document with its versions, never a file. Each follows the same role and record checks as its screen. Manual evidence uses `create_evidence` on `POST /api/v1/evidence` and a stable `requestId` in the body. For files use `oc upload controls 42 review.pdf 2026-12-01 Review review-42 internal` or `oc upload evidence-requests 9 review.pdf 2026-12-01 Review request-9 internal 2026-12-01 2026-12-31`. Neither upload creates a request.
 
 ## Create and update records
 

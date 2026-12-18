@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Frameworks: ISO 22301 (business continuity) ships as a pack, with summaries written for this project and
+  starter controls mapped to it. The CIS Controls (version 8 and 8.1) can be imported from your own copy of
+  the CIS Excel workbook under Import custom pack; their licence does not let this project ship them.
+
 ## 0.1.3 (2026-12-18)
 
 - Installed servers: `sudo opencompliance restore DIR --encryption-secret FILE` puts a backup on a new

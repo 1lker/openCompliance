@@ -1,4 +1,9 @@
 {
+  "registerRecords": "義務とAIシステム",
+  "pinObligation": "義務を選択",
+  "pinSystem": "AIシステムを選択",
+  "pinHelp": "レビュー担当者には選択した版だけが表示されます。関連する記録は別途共有する必要があります。",
+  "pinnedRevision": "{{title}} · 第{{number}}版",
   "draft": "下書き",
   "released": "公開済み",
   "accessScheduled": "アクセス予定",

@@ -1,4 +1,5 @@
-import VercelConnection from "../../vercel-connection/VercelConnection";
+import ConnectorScreen from "../../connector-screen/ConnectorScreen";
+import { vercelScreen } from "../../connector-screen/vercel";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
@@ -9,6 +10,6 @@ export default function VercelScreen() {
   return verifyingNavigation ? (
     <WorkspacePending view="vercel" />
   ) : (
-    <VercelConnection key={sessionKey} access={access} />
+    <ConnectorScreen key={sessionKey} access={access} definition={vercelScreen} />
   );
 }

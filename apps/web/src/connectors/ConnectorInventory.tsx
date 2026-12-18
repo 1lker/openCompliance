@@ -237,9 +237,9 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
 }) {
   const { t } = useTranslation("evidence-connectors");
   const vm = useConnectorInventory(access, onAccessChange);
-  const { rows, fileImportRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors);
+  const { rows, fileImportRows, taskSyncRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors);
   // The list draws the connectors and, with them, the file-import sources; the catalogue and the peek take connectors only.
-  const listRows = useMemo<ConnectorListRow[]>(() => [...rows, ...fileImportRows], [rows, fileImportRows]);
+  const listRows = useMemo<ConnectorListRow[]>(() => [...rows, ...fileImportRows, ...taskSyncRows], [rows, fileImportRows, taskSyncRows]);
   const unreadLabels = [
     ...unreadOwn.map((provider) => providerDisplay[provider].label),
     ...failedFileImports.map((source) => fileImportDisplay[source].label),
@@ -277,7 +277,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     if (categoryFilter !== "all" && display.category !== categoryFilter) return false;
     if (!needle) return true;
     const categoryLabel = CONNECTOR_CATEGORY_LABELS[display.category];
-    const kind = row.kind === "file_import" ? connectorText("connectors.fileImport") : "";
+    const kind = row.kind === "file_import" ? connectorText("connectors.fileImport") : row.kind === "task_sync" ? connectorText("taskSync.rowKind") : "";
     return searchText(`${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")} ${kind}`, language).includes(needle);
   }), [sortedRows, statusFilter, categoryFilter, needle, language]);
 
@@ -334,7 +334,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   }, [coverageConnectorByProvider]);
 
   const inspectableProviders = useMemo(
-    () => shownRows.flatMap((row) => (row.kind !== "file_import" && coverageConnectorByProvider.has(row.provider) ? [row.provider] : [])),
+    () => shownRows.flatMap((row) => (row.kind !== "file_import" && row.kind !== "task_sync" && coverageConnectorByProvider.has(row.provider) ? [row.provider] : [])),
     [shownRows, coverageConnectorByProvider],
   );
 

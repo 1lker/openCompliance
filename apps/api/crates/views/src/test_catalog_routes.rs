@@ -25,8 +25,8 @@ use crate::{
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, people, qualys_vmdr, render_connector, rippling, snowflake, snyk,
-    sophos_central, supabase, tenable_vm,
+    pagerduty_connector, people, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
+    snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
@@ -61,6 +61,8 @@ pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
+pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
+pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -98,6 +100,8 @@ pub struct PlatformConfigs {
     pub jamf_pro: JamfProConfig,
     pub kandji: KandjiConfig,
     pub fleet: FleetConfig,
+    pub tailscale: TailscaleConfig,
+    pub sentinelone: SentineloneConfig,
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
@@ -186,6 +190,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             fleet: parts
                 .extensions
                 .get::<Arc<fleet::Config>>()
+                .cloned()
+                .map(Extension),
+            tailscale: parts
+                .extensions
+                .get::<Arc<tailscale::Config>>()
+                .cloned()
+                .map(Extension),
+            sentinelone: parts
+                .extensions
+                .get::<Arc<sentinelone::Config>>()
                 .cloned()
                 .map(Extension),
             azure_devops: parts
@@ -757,6 +771,22 @@ pub(crate) async fn sources(
         Provider::Fleet,
         fleet::routes::configured_for(&platforms.fleet, workspace).is_some(),
         "fleet_check_schedules",
+    )
+    .await?;
+    let (tailscale, tailscale_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Tailscale,
+        tailscale::routes::configured_for(&platforms.tailscale, workspace).is_some(),
+        "tailscale_check_schedules",
+    )
+    .await?;
+    let (sentinelone, sentinelone_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Sentinelone,
+        sentinelone::routes::configured_for(&platforms.sentinelone, workspace).is_some(),
+        "sentinelone_check_schedules",
     )
     .await?;
     let azure_devops_row =
@@ -1345,6 +1375,8 @@ pub(crate) async fn sources(
             (Provider::TenableVm, tenable_vm),
             (Provider::QualysVmdr, qualys_vmdr),
             (Provider::Fleet, fleet),
+            (Provider::Tailscale, tailscale),
+            (Provider::Sentinelone, sentinelone),
         ],
         github_installation,
         github_interval_hours,
@@ -1386,6 +1418,8 @@ pub(crate) async fn sources(
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
         fleet_interval_hours,
+        tailscale_interval_hours,
+        sentinelone_interval_hours,
     };
     if state.access.approval_example {
         let mut recorded = Vec::new();
