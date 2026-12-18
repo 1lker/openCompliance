@@ -9,9 +9,10 @@ use axum::{
     Extension, Form, Json,
     extract::{Query, State, rejection::QueryRejection},
     http::{HeaderMap, StatusCode, header},
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
+use open_compliance_connectors::oauth_return_page::ReturnPage;
 use open_compliance_core::route_guard::{Cause, Refusal};
 use open_compliance_google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
 use serde::{Deserialize, Serialize};
@@ -601,21 +602,15 @@ pub async fn callback(
         clear_pending_consent(&state.pool, &config, Some(consent_state)).await;
         return consent_refused("invalid_google_consent");
     }
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Workspace consent</title><main><h1>Google Workspace</h1><form method="post" action="/api/connectors/google-workspace/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Collect administrator evidence</button></form></main></html>"#,
-        consent_state, code
-    );
-    (
-        [
-            (header::REFERRER_POLICY, "origin"),
-            (
-                header::CONTENT_SECURITY_POLICY,
-                "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-            ),
-        ],
-        Html(html),
-    )
-        .into_response()
+    ReturnPage {
+        title: "Google Workspace consent",
+        heading: "Finish connecting Google Workspace",
+        next: "Google approved the read-only access. Choose the button to return to Google Workspace in Open Compliance and start the first collection.",
+        button: "Collect administrator evidence",
+        action: "/api/connectors/google-workspace/complete",
+        screen: SCREEN,
+    }
+    .response(consent_state, code)
 }
 
 /// A stored run receipt: an administrator collection, or a collection of the earlier selected

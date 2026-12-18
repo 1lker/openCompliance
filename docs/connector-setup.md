@@ -87,7 +87,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
      -f deploy/compose/google-workspace.yaml -f compose.encryption-secret.yaml up -d
    ```
 
-6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Start collection** and approve the read-only scopes in Google as a super admin. Google returns you to a page with one button, **Collect administrator evidence**: choose it, and the browser comes back to **Google Workspace** with the run.
+6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Start collection** and approve the read-only scopes in Google as a super admin. Google returns you to an Open Compliance page, **Finish connecting Google Workspace**, with one button, **Collect administrator evidence**: choose it, and the browser comes back to **Google Workspace** with the run.
 7. The first run lists every administrator it found under **Administrator roster**. None is confirmed yet, so the run is incomplete: the screen reads **Connected · Last run incomplete**, and **Last complete run** reads **None yet**. Confirm or exclude each administrator ([Administrator roster](#administrator-roster)), then choose **Start collection** again. Waiting for a scheduled run needs **Enable schedule** first: the schedule starts disabled, and **Google Workspace** offers **Enable schedule** when the encryption secret from steps 3 to 5 is set.
 8. That run is complete: the screen reads **Connected · Verified** with its time and shows the run with its coverage and outcome. **Open check** opens the run's check, which is also listed under **Tests**.
 
