@@ -733,6 +733,25 @@
     "interval": "{{from}}–{{to}}"
   },
   "theme": {
+    "mode": "Mode",
+    "accent": "Accent",
+    "previews": "Show previews…",
+    "private": "Only you see this choice, on this device.",
+    "modes": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "colors": {
+      "green": "Green",
+      "indigo": "Indigo",
+      "monochrome": "Monochrome",
+      "blue": "Blue",
+      "cyan": "Cyan",
+      "pink": "Pink",
+      "orange": "Orange",
+      "amber": "Amber"
+    },
     "light": "Light theme",
     "dark": "Dark theme",
     "system": "Match system theme",

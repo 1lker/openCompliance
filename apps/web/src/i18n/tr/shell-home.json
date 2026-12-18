@@ -733,6 +733,25 @@
     "interval": "{{from}}–{{to}}"
   },
   "theme": {
+    "mode": "Mod",
+    "accent": "Vurgu rengi",
+    "previews": "Önizlemeleri göster…",
+    "private": "Bu seçimi yalnızca siz, bu cihazda görürsünüz.",
+    "modes": {
+      "light": "Açık",
+      "dark": "Koyu",
+      "system": "Sistem"
+    },
+    "colors": {
+      "green": "Yeşil",
+      "indigo": "Çivit mavisi",
+      "monochrome": "Tek renk",
+      "blue": "Mavi",
+      "cyan": "Camgöbeği",
+      "pink": "Pembe",
+      "orange": "Turuncu",
+      "amber": "Kehribar"
+    },
     "light": "Açık tema",
     "dark": "Koyu tema",
     "system": "Sistem temasını kullan",

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { DropdownMenuGroup, useDropdownMenuContext } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -37,6 +38,7 @@ export function AppearanceAccentGrid({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const headingId = useId();
   const gridRef = useRef<HTMLDivElement>(null);
   const menuCtx = useDropdownMenuContext();
@@ -94,7 +96,7 @@ export function AppearanceAccentGrid({
     <DropdownMenuGroup aria-labelledby={headingId}>
       <div className="oc-appearance-accent-header">
         <Text as="span" id={headingId} type="supporting" color="secondary">
-          Accent
+          {t("theme.accent")}
         </Text>
         {activeOption && (
           <Text as="span" type="supporting" color="secondary" aria-hidden="true">
@@ -105,7 +107,7 @@ export function AppearanceAccentGrid({
       <div
         ref={gridRef}
         role="group"
-        aria-label="Accent"
+        aria-label={t("theme.accent")}
         className="oc-appearance-swatch-grid"
         onKeyDown={handleGridKeyDown}
       >
