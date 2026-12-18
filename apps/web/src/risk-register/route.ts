@@ -1,3 +1,4 @@
+import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
@@ -20,11 +21,13 @@ export type RiskList = "open" | "closed";
 export type OpenRiskStatusFilter = Exclude<RiskStatusFilter, "open" | "closed">;
 export type NonDefaultRiskSort = Exclude<RiskSort, "newest">;
 
+const display = listDisplay("rating", ["rating", "owner", "treatment", "threads"]);
+
 /**
  * The owner, treatment, status, rating and order that narrow the register list, kept in the URL beside its page
  * (`owner`, `treatment`, `status`, `rating`, `sort`; DESIGN.md 1.4). The status belongs to the Open list only.
  */
-export interface RiskFacets {
+export interface RiskFacets extends ListDisplay {
   owner?: string;
   treatment?: RiskTreatmentFilter;
   status?: OpenRiskStatusFilter;
@@ -89,6 +92,7 @@ function parseFacets(params: URLSearchParams, list: RiskList): RiskFacets {
     treatment: parseTreatmentFilter(params.get("treatment")),
     status: list === "open" ? parseStatusFilter(params.get("status")) : undefined,
     rating: parseRatingFilter(params.get("rating")),
+    ...display.read(params),
     sort: parseSortOrder(params.get("sort")),
   };
 }
@@ -154,6 +158,7 @@ export function buildRiskSearch(route: {
     if (facets.treatment) params.set("treatment", facets.treatment);
     if (facets.status && route.list !== "closed") params.set("status", facets.status);
     if (facets.rating) params.set("rating", facets.rating);
+    display.write(params, facets);
     if (facets.sort) params.set("sort", facets.sort);
     if (route.page && route.page > 1) params.set("page", String(route.page));
     if (route.peekId) {

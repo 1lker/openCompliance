@@ -517,6 +517,17 @@ export default function WorkspaceActivity({
 
   const toolbar = (
     <FilterBar
+      committedSearch={parsed.q}
+      extraFilters={[
+        ...(parsed.reads === "exclude" ? [] : [{
+          key: "reads", facet: t("activityReads"), value: parsed.reads === "only" ? t("activityViewed") : t("all"),
+          clear: () => updateFilters({ reads: "exclude", peekId: null }),
+        }]),
+        ...(parsed.recordId && recordFilter.selectedLabel && recordFilter.selectedLabel !== parsed.recordId ? [{
+          key: "record", facet: t("record"), value: recordFilter.selectedLabel,
+          clear: () => updateFilters({ recordId: null, peekId: null }),
+        }] : []),
+      ]}
       label={t("filterActivity")}
       count={activity.data ? countEventsText(events.length) : undefined}
     >

@@ -43,6 +43,7 @@ import {
   AreaNav,
   ContentStack,
   FilterBar,
+  FilterFooter,
   Page,
   PageFailure,
   Region,
@@ -525,6 +526,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             onPreview={openPreview}
             onAdd={addEntry}
           />
+          <FilterFooter total={entries.length - activeEntries.length} matching={available.length}
+            onClear={available.length ? clearFilters : undefined} />
         </ContentStack>
       </Page>
     </PageHostProvider>

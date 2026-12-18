@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Açık yazışmalar",
   "seals": {
     "pages": "İmza isteği sayfaları",
     "blocked": "Bu site için açılır pencerelere izin verip PDF’yi yeniden açın.",
@@ -1313,6 +1314,8 @@
     "residual": "Artık",
     "matrixCell_one": "{{name}} risk, olasılık {{likelihood}}, etki {{impact}}, düzey {{band}}, {{value}} risk",
     "matrixCell_other": "{{name}} risk, olasılık {{likelihood}}, etki {{impact}}, düzey {{band}}, {{value}} risk",
+    "matrixUnassessed": "Değerlendirilmedi",
+    "matrixFilter": "{{name}} risk, olasılık {{likelihood}}, etki {{impact}}",
     "matrixLabel": "{{name}} risk matrisi, olasılık ve etki",
     "matrixHint": "Satırlar olasılığı, sütunlar etkiyi 1 ile 5 arasında gösterir.",
     "unassessedButton": "Değerlendirilmedi ({{value}})",
@@ -1324,6 +1327,7 @@
     "matrices": "Risk matrisleri",
     "matrixColours": "Risk matrisi renkleri",
     "levelRisk": "{{level}} risk",
+    "actionsFor": "{{title}} için diğer işlemler",
     "moreActions": "Diğer risk işlemleri",
     "risk": "Risk",
     "riskRevision": "Risk · Sürüm {{revision}}",

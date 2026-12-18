@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Open threads",
+  "signalProperty": "Public signals",
   "records": {
     "agreements": {
       "title": "Agreements",

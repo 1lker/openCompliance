@@ -1,3 +1,4 @@
+import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -7,7 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -32,6 +33,7 @@ import {
   Actions,
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFact,
   InlineFacts,
   InlineRow,
@@ -42,6 +44,7 @@ import {
   RowSection,
   RowSections,
   RowSummary,
+  type RowColumn,
   SelectAllRow,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -187,7 +190,8 @@ export default function VulnerabilitiesView({
     [route.filters, route.page],
   );
   // Without a status or timeliness filter the register is read and shown in sections by need; with one, as one list.
-  const sectioned = isSectionedRegister(route.filters);
+  const shownProperty = visibleProperties(route);
+  const sectioned = route.grouped !== false && isSectionedRegister(route.filters);
   const list = useVulnerabilityList(access, listFilters, route.before, onAccessChange, !sectioned);
   const sectionList = useVulnerabilitySections(access, route.filters, sectioned, onAccessChange);
   const shown = sectioned ? sectionList : list;
@@ -393,16 +397,16 @@ export default function VulnerabilitiesView({
 
   const updateFilters = (patch: Partial<VulnerabilityListFilters>) => {
     const merged: VulnerabilityListFilters = { ...route.filters, ...patch };
-    navigateRoute({ filters: merged, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, filters: merged, before: null, page: 1, peekId: null }, true);
   };
 
   const clearFilters = () => {
     setSearchDraft("");
-    navigateRoute({ filters: sort ? { sort } : {}, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, filters: sort ? { sort } : {}, before: null, page: 1, peekId: null }, true);
   };
 
   const goToFirstPage = () => {
-    navigateRoute({ filters: route.filters, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, before: null, page: 1, peekId: null }, true);
   };
 
   const openPeek = (id: string) => {
@@ -419,19 +423,19 @@ export default function VulnerabilitiesView({
 
   const getPageHref = (targetPage: number): string => {
     if (targetPage <= 1) {
-      return vulnerabilityRegisterHref({ filters: route.filters, before: null, page: 1, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: null, page: 1, peekId: null });
     }
     if (sort) {
-      return vulnerabilityRegisterHref({ filters: route.filters, before: null, page: targetPage, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: null, page: targetPage, peekId: null });
     }
     if (targetPage > route.page && nextBefore) {
-      return vulnerabilityRegisterHref({ filters: route.filters, before: nextBefore, page: targetPage, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: nextBefore, page: targetPage, peekId: null });
     }
     const knownCursor = pageCursorsRef.current.byPage.get(targetPage) ?? null;
     if (knownCursor) {
-      return vulnerabilityRegisterHref({ filters: route.filters, before: knownCursor, page: targetPage, peekId: null });
+      return vulnerabilityRegisterHref({ ...route, before: knownCursor, page: targetPage, peekId: null });
     }
-    return vulnerabilityRegisterHref({ filters: route.filters, before: null, page: 1, peekId: null });
+    return vulnerabilityRegisterHref({ ...route, before: null, page: 1, peekId: null });
   };
 
   const peekIndex = route.peekId ? shownRows.findIndex((item) => item.id === route.peekId) : -1;
@@ -543,7 +547,7 @@ export default function VulnerabilitiesView({
             countText,
             <Link
               key="open-past-due"
-              href={vulnerabilityRegisterHref({ filters: { ...route.filters, timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
+              href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
               color="inherit"
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -597,20 +601,22 @@ export default function VulnerabilitiesView({
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
   // line, over owner, severity and where it was found, with the policy deadline at the end of that line, under the
   // status, and an operator's actions in the row's "…".
-  const columns: TableColumn<Vulnerability>[] = [{
+  // Inside a group named after a status (Open, Fixed, Accepted, False positive), a row of that status shows no status:
+  // the group heading already says it.
+  const columnsFor = (groupStatus?: Vulnerability["status"]): TableColumn<Vulnerability>[] => [{
     key: "vulnerability",
     header: t("vulnerabilities.vulnerability"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RowSummary
         title={titleLink(item)}
-        status={<VulnerabilityStatusText status={item.status} />}
-        columns={[
+        status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
+        columns={([
           { key: "owner", size: "person", content: canChangeOwner(item) ? ownerField(item, "supporting") : personFact(item.owner, [], item.ownerActive) },
           { key: "severity", size: "short", content: <VulnerabilitySeverityFact severity={item.severity} /> },
           { key: "source", size: "text", content: foundIn(item) },
           { key: "deadline", size: "time", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
-        ]}
+        ] satisfies RowColumn[]).filter(({ key }) => shownProperty(key))}
         meta={canChangeOwner(item) ? (
           // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
           // before) instead of inside their sentence.
@@ -618,8 +624,8 @@ export default function VulnerabilitiesView({
             {ownerField(item, "supporting")}
             <InlineFacts
               items={[
-                <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
-                foundIn(item),
+                shownProperty("severity") && <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
+                shownProperty("source") && foundIn(item),
               ]}
             />
           </InlineRow>
@@ -627,12 +633,12 @@ export default function VulnerabilitiesView({
           <InlineFacts
             items={[
               personFact(item.owner, [], item.ownerActive),
-              <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
-              foundIn(item),
+              shownProperty("severity") && <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
+              shownProperty("source") && foundIn(item),
             ]}
           />
         )}
-        date={<VulnerabilityDeadlineFact vulnerability={item} />}
+        date={shownProperty("deadline") && <VulnerabilityDeadlineFact vulnerability={item} />}
         menu={operator ? (
           <MoreMenu
             label={t("vulnerabilities.actionsFor", { title: item.title })}
@@ -643,6 +649,7 @@ export default function VulnerabilitiesView({
       />
     ),
   }];
+  const columns = columnsFor();
 
   // One table for each section, under the list's one select-all, which selects the rows of the open sections only. A
   // section cut short at its first page ends with a link to the filter that lists all of it.
@@ -663,7 +670,7 @@ export default function VulnerabilitiesView({
             tableRef={isFirstOpen ? tableRef : undefined}
             data={section.rows}
             idKey="id"
-            columns={columns}
+            columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -687,7 +694,7 @@ export default function VulnerabilitiesView({
               return (
                 <ActionLink
                   key={part.timeliness ?? part.status}
-                  href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
+                  href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
                   label={text}
                   aria-label={t("vulnerabilities.inSection", { action: text, section: section.label })}
                   onClick={(event) => {
@@ -711,7 +718,13 @@ export default function VulnerabilitiesView({
     && rows.length === 0
     && page === 1
     && hasFilters;
-  const clearFiltersButton = hasFilters && !showFilteredEmpty
+  // The summary already applies the date range. A truncated section without a count is not a total.
+  const complete = sectioned
+    ? sectionList.sections.every((section) => section.count !== null)
+    : !route.before && page === 1 && !currentData?.hasMore && !nextBefore;
+  const showFooter = hasFilters && !route.filters.foundFrom && !route.filters.foundTo
+    && complete && currentData && listedCount < currentData.summary.total;
+  const clearFiltersButton = hasFilters && !showFooter && !showFilteredEmpty
     ? <Button label={t("vulnerabilities.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
     : undefined;
 
@@ -721,6 +734,20 @@ export default function VulnerabilitiesView({
   const defaultSort = defaultVulnerabilitySort(sectioned);
   const sortControl = (
     <SortMenu
+      settings={{
+        display: route,
+        groupLabel: t("byNeed"),
+        groupingUnavailable: !isSectionedRegister(route.filters),
+        properties: {
+          severity: t("vulnerabilities.severity"),
+          source: t("vulnerabilities.source"),
+          deadline: t("deadlineProperty"),
+        },
+        onDisplayChange: (display) => navigateRoute({
+          ...route, ...display,
+          ...(display.grouped !== route.grouped ? { page: 1, before: null } : {}),
+        }, { replace: true, settled: true }),
+      }}
       options={VULNERABILITY_SORT_OPTIONS}
       value={sort ?? defaultSort}
       onChange={(value) => updateFilters({ sort: value === defaultSort ? undefined : value })}
@@ -729,6 +756,7 @@ export default function VulnerabilitiesView({
 
   const filterToolbar = stacked ? (
     <FilterBar
+      committedSearch={route.filters.q ?? ""}
       label={t("vulnerabilities.filter")}
       count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
       endContent={sortControl}
@@ -741,7 +769,7 @@ export default function VulnerabilitiesView({
       {clearFiltersButton}
     </FilterBar>
   ) : (
-    <FilterBar label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
+    <FilterBar committedSearch={route.filters.q ?? ""} label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
       {foundDateFields}
@@ -750,20 +778,19 @@ export default function VulnerabilitiesView({
   );
 
   const selectionToolbar = canBulk && !stacked && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("vulnerabilities.bulkActions")}>
-      <TableSelectionToolbar
-        selection={bulkSelection.state}
-        label={t("vulnerabilities.selected")}
-        clearLabel={t("vulnerabilities.unselectAll")}
-        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
-        startContent={(
-          <Actions>
-            <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
-            <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
-          </Actions>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("vulnerabilities.bulkActions")}
+      selection={bulkSelection.state}
+      label={t("vulnerabilities.selected")}
+      clearLabel={t("vulnerabilities.unselectAll")}
+      renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
+      startContent={(
+        <Actions>
+          <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
+          <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
+        </Actions>
+      )}
+    />
   ) : undefined;
 
   const toolbar = canBulk && !stacked ? (
@@ -1030,6 +1057,10 @@ export default function VulnerabilitiesView({
               description={t("vulnerabilities.refreshList")}
               actions={<Button label={t("vulnerabilities.refresh")} variant="secondary" onClick={shown.retry} />}
             />
+          )}
+          {showFooter && currentData && (
+            <FilterFooter total={currentData.summary.total} matching={listedCount}
+              onClear={showFilteredEmpty ? undefined : clearFilters} />
           )}
           {isAutoHeight && selectionToolbar}
         </ContentStack>

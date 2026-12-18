@@ -1,3 +1,6 @@
+import { visibleProperties } from "../ui/listDisplay";
+import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
+import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, signalCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
@@ -20,7 +23,6 @@ import {
   NarrowFilters,
   Page,
   PageFailure,
-  RegisterTable,
   RowSummary,
   type RowColumn,
   SelectionToolbarSlot,
@@ -72,6 +74,8 @@ export function VendorList({
   recentlySavedRowId,
   onRecentlySavedEnd,
   tableRef,
+  groups,
+  selectAll,
   tablePlugins,
   selectionToolbar,
   batchNotice,
@@ -91,6 +95,8 @@ export function VendorList({
   onRecentlySavedEnd?: () => void;
   tableRef?: RefObject<HTMLTableElement | null>;
   /** Row selection for Reassign owner, when the member may change owners in a batch. */
+  groups: PageGroups<Vendor>;
+  selectAll?: SelectAllState;
   tablePlugins?: { selection: TablePlugin<Vendor> };
   selectionToolbar?: ReactNode;
   /** The notice naming selected vendors a batch left as they were. */
@@ -102,6 +108,7 @@ export function VendorList({
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const page = state.data;
+  const shown = visibleProperties(route, route.grouped ? "tier" : undefined);
   const vendors = page?.vendors ?? [];
   const subprocessors = route.view === "subprocessors";
   const hasFilters = Boolean(route.search.trim())
@@ -149,13 +156,16 @@ export function VendorList({
     return mark ? <Mark kind={mark.kind} id={mark.id} lazy>{link}</Mark> : link;
   };
 
+  const rowCertificate = (vendor: Vendor) => (vendor.certificateExpiresOn ? <CertificateFact vendor={vendor} /> : undefined);
+  const showCertificate = vendors.some((vendor) => vendor.certificateExpiresOn);
   const rowColumns = (vendor: Vendor): RowColumn[] => [
     { key: "tier", size: "short", content: vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier") },
     { key: "owner", size: "person", content: personInSentence(vendor.owner) },
     { key: "review", size: "date", content: <ReviewFact vendor={vendor} /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.
     { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
-    { key: "certificate", size: "time", content: <CertificateFact vendor={vendor} /> },
+    // A row names a certificate only when there is one; "No certificate" on every row says nothing the peek does not.
+    ...(showCertificate ? [{ key: "certificate", size: "time" as const, content: rowCertificate(vendor) }] : []),
     // A place for open threads only while a row of the list has one, so no register carries an empty column.
     ...(openThreads && openThreads.size > 0
       ? [{ key: "threads", size: "text" as const, content: openThreadsFact(openThreads.get(vendor.id)) }]
@@ -175,17 +185,22 @@ export function VendorList({
         meta={(
           <InlineFacts
             items={[
-              personInSentence(vendor.owner),
-              vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier"),
-              <ReviewFact key="review" vendor={vendor} />,
+              shown("owner") && personInSentence(vendor.owner),
+              shown("tier") && (vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier")),
+              shown("review") && <ReviewFact key="review" vendor={vendor} />,
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
-              vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
+              shown("signals") && vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
             ]}
           />
         )}
-        columns={rowColumns(vendor)}
+        columns={rowColumns(vendor).filter(({ key }) => shown(key))}
         // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
-        date={<InlineFacts items={[openThreadsFact(openThreads?.get(vendor.id)), <CertificateFact key="certificate" vendor={vendor} />]} />}
+        date={(
+          <InlineFacts items={[
+            shown("threads") && openThreadsFact(openThreads?.get(vendor.id)),
+            shown("certificate") && vendor.certificateExpiresOn ? <CertificateFact key="certificate" vendor={vendor} /> : false,
+          ]} />
+        )}
       />
     ),
   }];
@@ -204,6 +219,20 @@ export function VendorList({
 
   const sortControl = (
     <SortMenu
+      settings={{
+        display: route,
+        groupLabel: tVendor("tier"),
+        pageOnly: true,
+        properties: {
+          owner: tVendor("owner"),
+          ...(!route.grouped ? { tier: tVendor("tier") } : {}),
+          review: tVendor("nextReview"),
+          certificate: tVendor("certificate"),
+          signals: tVendor("signalProperty"),
+          threads: tVendor("threadProperty"),
+        },
+        onDisplayChange: (display) => onRoute(display, true),
+      }}
       options={VENDOR_SORT_OPTIONS}
       value={route.sort}
       onChange={(sort) => updateListRoute({ sort, ...FIRST_PAGE })}
@@ -334,7 +363,10 @@ export function VendorList({
           <PageSkeleton kind="register" label={tVendor("loadingVendors")} />
         ) : vendors.length > 0 ? (
           <>
-          <RegisterTable
+          <GroupedRegister
+            groups={groups}
+            selectAll={selectAll}
+            groupLabel={(row) => row.tier ? tVendor("tierLevel", { level: tierLabels[row.tier] }) : tVendor("noTier")}
             kind="records"
             aria-label={route.view === "subprocessors" ? tVendor("subprocessors") : tVendor("vendors")}
             aria-busy={state.status === "loading"}

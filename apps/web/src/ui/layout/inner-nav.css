@@ -45,7 +45,7 @@
 .oc-page-header > .oc-arrival-back:has(+ .oc-breadcrumbs)::after {
   content: "";
   flex: none;
-  inline-size: var(--border-width);
+  inline-size: 1px;
   block-size: var(--spacing-4);
   margin-inline-start: var(--spacing-3);
   background-color: var(--color-border);
@@ -257,14 +257,15 @@
   min-inline-size: 0;
 }
 
-/* A filter bar that names folded filters on a second line: the tabs stay on the search's line, not between the two. */
-.oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) {
-  align-items: flex-start;
-}
+/* Only side-by-side tabs align with the first line. A stacked bar must stretch to the column. */
+@media (width >= 40rem) {
+  .oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) {
+    align-items: flex-start;
+  }
 
-/* The tabs are 4 px shorter than the row's controls: half of that above them centres them on the search's line. */
-.oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) > .oc-area-nav {
-  margin-block-start: calc(var(--spacing-1) / 2);
+  .oc-view-tabs:has(.oc-filter-bar[data-applied-line="true"]) > .oc-area-nav {
+    margin-block-start: calc(var(--spacing-1) / 2);
+  }
 }
 
 .oc-view-tabs > .oc-area-nav {

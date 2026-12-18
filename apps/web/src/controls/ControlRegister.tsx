@@ -1,3 +1,4 @@
+import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { useOpenThreadCounts } from "../comments/queries";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
@@ -8,9 +9,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
+import { ArrowUpRight, FilePlus, Pencil } from "lucide-react";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -174,6 +176,8 @@ function sameRegisterRoute(left: ControlsRegisterRoute | null, right: ControlsRe
     && left.applicability === right.applicability
     && left.evidence === right.evidence
     && left.freshness === right.freshness
+    && left.grouped === right.grouped
+    && left.hidden === right.hidden
     && left.sort === right.sort
     && left.page === right.page
     && samePeek(left.peek, right.peek);
@@ -292,7 +296,7 @@ export default function ControlRegister({
 
   // Without a review or evidence-state filter, the first page is grouped by health over the whole register: the
   // pages after it are read with the same filters and order (the API filters and sorts, it does not group).
-  const groupsByHealth = route.page === 1 && !route.review && !route.freshness;
+  const groupsByHealth = route.grouped && route.page === 1 && !route.review && !route.freshness;
   const remainingPages = useRemainingControlPages(
     access,
     groupsByHealth ? listFilters : null,
@@ -405,7 +409,7 @@ export default function ControlRegister({
 
   function clearFilters() {
     searchBox.reset("");
-    navigateRoute({ q: "", page: 1 }, true);
+    navigateRoute({ q: "", page: 1, grouped: route.grouped, hidden: route.hidden }, true);
   }
 
   function openPeek(controlId: string, replace = peekRoute !== undefined) {
@@ -678,14 +682,13 @@ export default function ControlRegister({
   const rowActions = (control: Control) => {
     if (!changesRow(control)) return null;
     return (
-      <MoreMenu
-        alignment="end"
+      <RegisterRowMenu
         label={t("actionsFor1", { value: control.title })}
         items={[
-          { label: t("editControl"), onClick: () => setForm(control) },
-          { label: t("requestEvidence"), onClick: () => setRequestingEvidence(control) },
+          { label: t("editControl"), icon: <Pencil size={16} />, onClick: () => setForm(control) },
+          { label: t("requestEvidence"), icon: <FilePlus size={16} />, onClick: () => setRequestingEvidence(control) },
           {
-            label: t("openFullRecord"),
+            label: t("openFullRecord"), icon: <ArrowUpRight size={16} />,
             onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
           },
         ]}
@@ -696,11 +699,12 @@ export default function ControlRegister({
   const openThreadsText = (count: number | undefined) => (count
     ? t("openThreadCount", { count, value: formatInlineCount(count) })
     : undefined);
+  const shown = visibleProperties(route);
   const rowMeta = (control: Control) => [
-    ownerFact(control),
+    shown("owner") && ownerFact(control),
     // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
-    frameworkFact(control, frameworkNames(frameworks).length),
-    nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
+    shown("references") && frameworkFact(control, frameworkNames(frameworks).length),
+    shown("review") && nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
   ].filter((item) => Boolean(item));
 
   const rowColumns = (control: Control): RowColumn[] => [
@@ -723,10 +727,10 @@ export default function ControlRegister({
           title={titleLink(control)}
           status={<RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control)} />}
-          columns={rowColumns(control)}
+          columns={rowColumns(control).filter(({ key }) => shown(key))}
           statusSize="long"
           // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
-          date={openThreadsText(openThreads?.get(control.id))}
+          date={shown("threads") && openThreadsText(openThreads?.get(control.id))}
           menu={rowActions(control) ?? undefined}
         />
       ),
@@ -810,6 +814,18 @@ export default function ControlRegister({
 
   const sortControl = (
     <SortMenu
+      settings={{
+        display: route,
+        groupLabel: t("controlHealth"),
+        groupingUnavailable: Boolean(route.review || route.freshness),
+        properties: {
+          owner: t("owner"),
+          references: t("framework"),
+          review: t("nextReview"),
+          threads: t("threadProperty"),
+        },
+        onDisplayChange: (display) => navigateRoute({ ...route, ...display, page: display.grouped === route.grouped ? route.page : 1 }, true),
+      }}
       options={SORT_OPTIONS}
       value={effectiveSort}
       onChange={(value) => {
@@ -820,7 +836,7 @@ export default function ControlRegister({
   );
 
   const filterBar = showToolbar ? (
-    <FilterBar label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar committedSearch={route.q} label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden
@@ -857,28 +873,27 @@ export default function ControlRegister({
   ) : undefined;
 
   const selectionToolbar = canBulkActions && !narrow && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("bulkControlActions")}>
-      <TableSelectionToolbar
-        selection={bulkSelection.state}
-        label={t("selectedControls")}
-        clearLabel={t("unselectAll")}
-        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
-        startContent={(
-          <Actions>
-            <Button
-              label={t("reassignOwner")}
-              variant="secondary"
-              onClick={openBulkReassign}
-            />
-            <Button
-              label={t("requestEvidence")}
-              variant="secondary"
-              onClick={openBulkRequestEvidence}
-            />
-          </Actions>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("bulkControlActions")}
+      selection={bulkSelection.state}
+      label={t("selectedControls")}
+      clearLabel={t("unselectAll")}
+      renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
+      startContent={(
+        <Actions>
+          <Button
+            label={t("reassignOwner")}
+            variant="secondary"
+            onClick={openBulkReassign}
+          />
+          <Button
+            label={t("requestEvidence")}
+            variant="secondary"
+            onClick={openBulkRequestEvidence}
+          />
+        </Actions>
+      )}
+    />
   ) : undefined;
 
   const toolbar = scopeRow || (!isAutoHeight && selectionToolbar) ? (

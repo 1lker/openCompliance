@@ -1,4 +1,6 @@
 {
+  "exerciseProperty": "Exercise type",
+  "endProperty": "Breach or approval",
   "openAtExport": "Open at export",
   "completedAtExport": "Completed at export",
   "revokedAtExport": "Revoked at export",

@@ -1,5 +1,5 @@
 import { translate } from "../../i18n/controlsFrameworks";
-import { formatCount } from "../format";
+import { formatCount, formatDate, formatFigure } from "../format";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
@@ -10,6 +10,7 @@ import {
 import { Popover } from "@astryxdesign/core/Popover";
 import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
+import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
@@ -32,7 +33,6 @@ import { useIsNarrow } from "../breakpoints";
 import { Token } from "@astryxdesign/core/Token";
 import { DateField, type DateFieldProps } from "../DateField";
 import { DateRangeFilter, dateRangeText, type DateRangeFilterProps } from "./DateRangeFilter";
-import { formatFigure } from "../format";
 import "../ui.css";
 import "./page.css";
 
@@ -47,7 +47,7 @@ const NARROW_PANE_THRESHOLD_PX = 600;
  * one option is selected ("Open"), and the compact count when multiple options are checked ("2 selected").
  */
 export function formatMultiFilterValue(items: readonly MultiSelectorSelectedItem[]): string {
-  return items.length === 1 ? (items[0]?.label ?? translate("selectionTotal", { value: formatCount(1) })) : translate("selectionTotal", { value: formatCount(items.length) });
+  return items.length === 1 ? (items[0]?.label ?? selectionCount(1)) : selectionCount(items.length);
 }
 
 function flattenChildren(nodes: ReactNode): ReactNode[] {
@@ -175,9 +175,8 @@ function countActiveValues(node: ReactNode): number {
 /**
  * The button a facet filter draws in the toolbar (tables spec): the row's one control shape, a solid hairline like the
  * search and the sort, whose label is the facet ("Owner") before a chevron. With nothing chosen its ink is secondary;
- * once it narrows the list its ink is primary, its fill tinted, it names the facet before the value
- * ("Owner  Priya Shah") and a clear button takes the chevron's place. The facet is drawn by CSS from `data-oc-facet`,
- * so the control's text (what a screen reader and a test read) stays the value.
+ * once it narrows the list its ink is primary, its fill tinted, and a clear button takes the chevron's place
+ * on a clearable chip.
  */
 function chipClassName(existing: string | undefined, isActive: boolean, isClearable: boolean): string {
   const names = ["oc-filter-ghost-control", "oc-filter-chip"];
@@ -187,10 +186,8 @@ function chipClassName(existing: string | undefined, isActive: boolean, isCleara
   return appendClassName(existing, names.join(" "));
 }
 
-function facetValue(facet: string) {
-  return (option: { label?: string; value: string }) => (
-    <span className="oc-filter-chip-value" data-oc-facet={facet}>{option.label ?? option.value}</span>
-  );
+function selectionCount(count: number) {
+  return translate("selectionTotal", { value: formatCount(count) });
 }
 
 function enhanceToolbarControl(child: ReactNode): ReactNode {
@@ -212,7 +209,13 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
       const isActive = countActiveValues(child) > 0 && !props.isScope;
       const isClearable = props.defaultValue === undefined && !props.isScope;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, isClearable);
-      if (isActive && isClearable && props.renderValue === undefined) patch.renderValue = facetValue(props.label);
+      // Keep the trigger's shape and clear affordance. Only the line below names the chosen option.
+      if (isActive && !props.isDisabled && props.renderValue === undefined && props.onChange &&
+        typeof props.value === "string" && optionLabel(props.options, props.value) !== null) {
+        patch.renderValue = () => isClearable
+          ? <span className="oc-filter-chip-value" data-oc-facet={props.label}>{selectionCount(1)}</span>
+          : props.label;
+      }
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
@@ -231,15 +234,16 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (isGhost && isHiddenLabelGhostControl(child)) {
       const isActive = countActiveValues(child) > 0;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, true);
-      // As a `Selector` chip does: the facet before the value ("Owner | Priya Shah"). Drawn in the start slot and
-      // hidden from the accessibility tree, so the control's text stays the value and its name stays the label.
+      // Keep the count beside the facet. Individual choices are removable on the next line.
       if (isActive && props.startIcon === undefined && typeof props.label === "string") {
         patch.startIcon = <span className="oc-filter-chip-facet" aria-hidden="true">{props.label}</span>;
       }
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
-    if (props.formatValue === undefined && usesCountDisplay) {
+    if (usesCountDisplay && isGhost && isHiddenLabelGhostControl(child) && !props.isDisabled) {
+      patch.formatValue = (items) => selectionCount(items.length);
+    } else if (props.formatValue === undefined && usesCountDisplay) {
       patch.formatValue = formatMultiFilterValue;
     }
     if (Object.keys(patch).length > 0) {
@@ -310,77 +314,58 @@ function optionLabel(options: unknown, value: string): string | null {
   return null;
 }
 
-/**
- * When exactly one of the folded filters narrows the list and it is a selector with one chosen option, its facet and
- * value ("Result: Failed"), so the folded button names the filter as the wide row's chip does; otherwise null. Scope
- * items (a `SegmentedControl`, an `isScope` picker) are not filters, as in `FilterBar`'s own count. The value is the
- * text the wide chip shows: a `MultiSelector`'s own `formatValue` where the screen passes one (an option label may
- * carry a total the chip leaves out).
- */
-function singleActiveFilterName(filters: readonly ReactNode[]): string | null {
-  let name: string | null = null;
-  let active = 0;
-  for (const filter of filters) {
-    if (isScopeItem(filter)) continue;
-    const count = countActiveValues(filter);
-    if (count === 0) continue;
-    active += count;
-    if (active > 1 || !isValidElement(filter)) return null;
-    if (isDateRange(filter)) {
-      name = translate("namedFilter", { facet: filter.props.label, value: dateRangeText(filter.props.from, filter.props.to) });
-      continue;
-    }
-    const isMulti = filter.type === MultiSelector;
-    if (!isSelectorElement(filter) && !isMulti) return null;
-    const props = filter.props as { label?: unknown; value?: unknown; options?: unknown; renderValue?: unknown };
-    const chosen = Array.isArray(props.value) ? (props.value.length === 1 ? props.value[0] : null) : props.value;
-    if (typeof props.label !== "string" || typeof chosen !== "string") return null;
-    const label = optionLabel(props.options, chosen);
-    if (label === null) return null;
-    // A selector that draws its own value shows something this text cannot repeat.
-    if (!isMulti && props.renderValue !== undefined) return null;
-    const formatValue = isMulti ? (filter.props as MultiSelectorProps).formatValue : undefined;
-    const value = formatValue ? formatValue([{ value: chosen, label }]) : label;
-    name = translate("namedFilter", { facet: props.label, value });
-  }
-  return name;
-}
+type AppliedFilter = {
+  key: string;
+  facet: string;
+  value: string;
+  clear: () => void;
+  search?: boolean;
+};
 
-type AppliedFilter = { key: string; text: string; clear: () => void };
-
-/**
- * The filters among `filters` that narrow the list and can be named in words, each with the facet and value the wide
- * chip shows ("Severity: High", "Found: Last 30 days", "State: 2 selected") and what clears it. Scope items are not
- * filters; a screen's own control (a record picker) has no short name and is left to the "Filters" count.
- */
-function appliedFilters(filters: readonly ReactNode[]): AppliedFilter[] {
+// Read the original controls, before the row folds them or formats their selected values.
+// Each chosen option can be removed independently, including in a multi-select.
+function appliedFilters(filters: readonly ReactNode[], committedSearch?: string): AppliedFilter[] {
   const applied: AppliedFilter[] = [];
   filters.forEach((filter, index) => {
-    if (!isValidElement(filter) || isScopeItem(filter) || countActiveValues(filter) === 0) return;
+    if (!isValidElement(filter) || isScopeItem(filter) || isSortSelector(filter)) return;
     const key = filter.key ?? `applied-${index}`;
+    if (filter.type === TextInput) {
+      const { value, isDisabled } = filter.props as TextInputProps;
+      const onChange = (filter.props as { onChange?: (value: string) => void }).onChange;
+      const term = (committedSearch ?? value)?.trim();
+      if (term && onChange && !isDisabled) {
+        applied.push({ key, facet: translate("filterSearch"), value: term, search: true, clear: () => onChange("") });
+      }
+      return;
+    }
+    if (countActiveValues(filter) === 0) return;
     if (isDateRange(filter)) {
       const { label, from, to, onChange } = filter.props;
-      applied.push({ key, text: translate("namedFilter", { facet: label, value: dateRangeText(from, to) }), clear: () => onChange({}) });
-      return;
-    }
-    if (isSelectorElement(filter)) {
-      const { label, value, options, defaultValue, renderValue } = filter.props;
+      applied.push({ key, facet: label, value: dateRangeText(from, to), clear: () => onChange({}) });
+    } else if (filter.type === DateField) {
+      const { label, value, onChange, isDisabled } = filter.props as DateFieldProps;
+      if (value && onChange && !isDisabled) {
+        applied.push({ key, facet: label, value: formatDate(value), clear: () => onChange(undefined) });
+      }
+    } else if (isSelectorElement(filter)) {
+      const { label, value, options, defaultValue, isDisabled } = filter.props;
       const onChange = filter.props.onChange as ((value: string | null) => void) | undefined;
       const chosen = typeof value === "string" ? optionLabel(options, value) : null;
-      // A selector that draws its own value, or an option without a text label, has no words to show here.
-      if (chosen === null || renderValue !== undefined || !onChange) return;
-      applied.push({ key, text: translate("namedFilter", { facet: label, value: chosen }), clear: () => onChange(defaultValue ?? null) });
-      return;
-    }
-    if (filter.type === MultiSelector) {
-      const props = filter.props as MultiSelectorProps;
-      const values = Array.isArray(props.value) ? (props.value as readonly string[]) : [];
-      const onChange = props.onChange as ((value: string[]) => void) | undefined;
-      if (typeof props.label !== "string" || !onChange) return;
-      const items = values.map((value) => ({ value, label: optionLabel(props.options, value) ?? "" }));
-      if (items.some((item) => item.label === "")) return;
-      const text = (props.formatValue ?? formatMultiFilterValue)(items);
-      applied.push({ key, text: translate("namedFilter", { facet: props.label, value: text }), clear: () => onChange([]) });
+      if (chosen === null || !onChange || isDisabled) return;
+      applied.push({ key, facet: label, value: chosen, clear: () => onChange(defaultValue ?? null) });
+    } else if (filter.type === MultiSelector) {
+      const { label, value, options, formatValue, isDisabled } = filter.props as MultiSelectorProps;
+      const onChange = (filter.props as MultiSelectorProps).onChange as ((values: string[]) => void) | undefined;
+      if (!Array.isArray(value) || !onChange || isDisabled || typeof label !== "string") return;
+      for (const selected of value) {
+        const name = optionLabel(options, selected);
+        if (!name) continue;
+        const text = formatValue ? formatValue([{ value: selected, label: name }]) : name;
+        applied.push({
+          key: `${key}:${selected}`, facet: label, value: text,
+          clear: () => onChange(value.filter((item) => item !== selected)),
+        });
+      }
     }
   });
   return applied;
@@ -389,7 +374,7 @@ function appliedFilters(filters: readonly ReactNode[]): AppliedFilter[] {
 function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
   const groupRef = useRef<HTMLDivElement>(null);
   // A removed chip takes its button, and the focus on it, with it: focus goes to the chip that took its place, or, when
-  // none is left on the line, to the bar's "Filters" button.
+  // none is left on the line, to the bar.
   const removedRef = useRef<{ index: number; bar: HTMLElement | null } | null>(null);
   const keys = applied.map((item) => item.key).join("\u0000");
   useEffect(() => {
@@ -402,14 +387,28 @@ function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
   useEffect(() => () => {
     const removed = removedRef.current;
     if (!removed) return;
-    requestAnimationFrame(() => removed.bar?.querySelector<HTMLElement>(".oc-filter-overflow-trigger")?.focus());
+    requestAnimationFrame(() => {
+      const bar = removed.bar;
+      const target = bar?.querySelector<HTMLElement>(".oc-filter-overflow-trigger")
+        ?? bar?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)");
+      target?.focus();
+    });
   }, []);
   return (
     <div ref={groupRef} className="oc-filter-applied" role="group" aria-label={translate("appliedFilters")}>
       {applied.map((item, index) => (
         <Token
           key={item.key}
-          label={item.text}
+          label={translate("namedFilter", { facet: item.facet, value: item.value })}
+          isLabelHidden
+          className="oc-applied-token"
+          endContent={(
+            <span className="oc-applied-parts" aria-hidden="true">
+              <span>{item.facet}</span>
+              <span>{translate(item.search ? "filterContains" : "filterIs")}</span>
+              <bdi title={item.value}>{item.value}</bdi>
+            </span>
+          )}
           onRemove={() => {
             removedRef.current = { index, bar: groupRef.current?.closest<HTMLElement>(".oc-filter-bar") ?? null };
             item.clear();
@@ -420,14 +419,7 @@ function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
   );
 }
 
-/**
- * A narrow register's secondary filters (below 40rem): the same quiet "Filters" button the wide row shows when filters
- * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
- * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list. With one
- * filter applied the button names it ("Result: Failed"), cut with an ellipsis where the row has no room for it; with
- * several it counts them ("Filters (2)") and each is a removable chip on a line under the search, so no applied filter
- * is hidden behind the button. A screen's own `triggerLabel` is the text for every other case.
- */
+/** The trigger counts folded facets. The parent bar names the choices on the applied line. */
 export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
   triggerLabel?: string;
   activeCount: number;
@@ -436,11 +428,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
 }) {
   const [open, setOpen] = useState(false);
   const filters = flattenChildren(children);
-  const activeName = activeCount === 1 ? singleActiveFilterName(filters) : null;
-  // The button names a lone filter itself; from two on, the chips name them.
-  const applied = activeName === null && activeCount > 0 ? appliedFilters(filters) : [];
   return (
-    <>
     <Popover
       label={label}
       isOpen={open}
@@ -464,22 +452,40 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
       )}
     >
       <Button
-        label={activeName ?? triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
-        // A named button still says what it opens.
-        aria-label={activeName ? `${translate("filters")}, ${activeName}` : undefined}
-        data-named={activeName ? "true" : undefined}
+        label={triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}
         endContent={<Icon icon="chevronDown" size="sm" />}
       />
     </Popover>
-    {applied.length > 0 && <AppliedFilters applied={applied} />}
-    </>
+  );
+}
+
+/** Both counts must cover the same scope and all pages. An empty state can supply its own clear action. */
+export function FilterFooter({ total, matching, onClear }: {
+  total: number;
+  matching: number;
+  onClear?: () => void;
+}) {
+  if (matching >= total) return null;
+  return (
+    <div className="oc-filter-footer">
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {translate("hiddenByFilters", { value: formatCount(total - matching) })}
+      </Text>
+      {onClear && (
+        <Button variant="ghost" icon={<Icon icon="close" size="sm" />} label={translate("clearFilters")} onClick={onClear} />
+      )}
+    </div>
   );
 }
 
 export type FilterBarProps = {
+  /** Filters outside the standard selectors, such as a selected matrix cell. */
+  extraFilters?: readonly AppliedFilter[];
+  /** For searches applied on Enter, use the committed term instead of the input draft. */
+  committedSearch?: string;
   overflowLabels?: { more: string; trigger: (activeCount: number) => string };
   /** Accessible name for `role="search"`. */
   label?: string;
@@ -502,11 +508,11 @@ export type FilterBarProps = {
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  * - When the row has no room for every filter, the applied ones keep their place and the unapplied
- *   ones fold into `"Filters"` first, so a filter that narrows the list is read in the row. An applied
- *   filter the row still has no room for is a removable chip on a line under the row.
+ *   ones fold into `"Filters"` first. The line
+ *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, count, endContent, children, overflowLabels }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels }: FilterBarProps) {
   const narrow = useIsNarrow();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
@@ -606,11 +612,11 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
   const activeOverflowCount = overflowIndexes
     .reduce<number>((sum, index) => sum + (filterActiveCounts[index] ?? 0), 0);
   const overflowWidthTier = activeOverflowCount === 0 ? 0 : activeOverflowCount < 10 ? 1 : 2;
-  // Where the row has no room even for the applied filters, the ones folded into "Filters" are named on a line under
-  // the row, as on a phone, so what narrows the list is always read without opening anything.
-  const foldedApplied = manageOverflow && activeOverflowCount > 0
-    ? appliedFilters(overflowIndexes.map((index) => filterItems[index]))
-    : [];
+  const applied = insideFilterBar ? [] : appliedFilters(flattenChildren(children).flatMap((item) =>
+    isValidElement<{ children: ReactNode }>(item) && item.type === NarrowFilters
+      ? flattenChildren(item.props.children)
+      : [item],
+  ), committedSearch).concat(extraFilters ?? []);
 
   useEffect(() => {
     if (overflowIndexes.length === 0 && filtersOpen) {
@@ -784,7 +790,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
         className="oc-filter-bar"
         data-overflow-managed={manageOverflow ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
-        data-applied-line={foldedApplied.length > 0 ? "true" : undefined}
+        data-applied-line={applied.length > 0 ? "true" : undefined}
       >
         <div ref={controlsRef} className="oc-filter-bar-controls">
           {leadingItems.map((item, index) => (
@@ -874,7 +880,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
             {endContent}
           </div>
         )}
-        {foldedApplied.length > 0 && <AppliedFilters applied={foldedApplied} />}
+        {applied.length > 0 && <AppliedFilters applied={applied} />}
       </div>
     </InsideFilterBarContext.Provider>
   );

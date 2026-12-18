@@ -16,7 +16,7 @@
   --oc-panel-inset: var(--spacing-4);
   --oc-panel-card-inset: var(--spacing-4);
   --oc-panel-gap: var(--spacing-3);
-  border-inline-start: 1px solid var(--color-border);
+  border-inline-start: var(--border-width) solid var(--color-border);
 }
 
 @media (width >= 40rem) {
@@ -30,7 +30,7 @@
 /* ── Header bar ── */
 
 .oc-panel .astryx-layout-header {
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
   background-color: var(--color-background-surface);
 }
 
@@ -102,7 +102,7 @@
 .oc-panel .oc-drawer-header-slot {
   min-inline-size: 0;
   padding: 0 var(--oc-panel-inset) var(--spacing-3);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
   background-color: var(--color-background-surface);
 }
 
@@ -131,7 +131,7 @@
   box-sizing: border-box;
   min-inline-size: 0;
   padding: var(--oc-panel-card-inset);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background-color: var(--color-background-surface);
 }
@@ -147,7 +147,7 @@
 .oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block) > :first-child:is(h3, :has(> h3)) {
   margin: calc(var(--oc-panel-card-inset) * -1) calc(var(--oc-panel-card-inset) * -1) var(--spacing-1);
   padding: var(--spacing-3) var(--oc-panel-card-inset);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 /* One distance between two cards, whatever stack holds them. */
@@ -250,7 +250,7 @@
   justify-content: space-between;
   gap: var(--spacing-2) var(--spacing-3);
   padding: var(--spacing-3) var(--oc-panel-card-inset);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-form-section-heading-text {
@@ -367,7 +367,7 @@
 /* ── Footer bar ── */
 
 .oc-panel .astryx-layout-footer {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
   background-color: var(--color-background-surface);
 }
 
@@ -386,7 +386,7 @@
     inset-inline-end: var(--spacing-2);
     block-size: calc(100dvh - 2 * var(--spacing-2));
     max-inline-size: calc(100dvw - 2 * var(--spacing-2));
-    border: 1px solid var(--color-border);
+    border: var(--border-width) solid var(--color-border);
     border-radius: var(--oc-radius-dialog);
     overflow: hidden;
   }
@@ -415,7 +415,7 @@
   gap: var(--spacing-4);
   min-inline-size: 0;
   padding-inline-end: var(--oc-panel-inset);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: var(--border-width) solid var(--color-border);
   background-color: var(--color-background-surface);
 }
 

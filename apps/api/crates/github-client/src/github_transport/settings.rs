@@ -541,6 +541,52 @@ impl GitHubTransport {
     }
 }
 
+/// Where a GitHub App is installed: one organization or account.
+#[derive(Deserialize)]
+pub struct AppInstallation {
+    pub id: NonZeroU64,
+    pub account: Option<CreatedAppOwner>,
+    #[serde(default)]
+    pub suspended_at: Option<String>,
+}
+
+impl GitHubTransport {
+    /// The App's installations, read as the App itself, so nobody copies an installation's ID
+    /// from GitHub. The first hundred: an installation's own App has a handful.
+    /// https://docs.github.com/en/rest/apps/apps#list-installations-for-the-authenticated-app
+    pub async fn app_installations(
+        &self,
+        app_id: NonZeroU64,
+        pem: &[u8],
+    ) -> Result<Vec<AppInstallation>, SourceError> {
+        // The assertion names the App only; the installation is what is being looked up.
+        let credentials = super::AppCredentials::new(app_id, NonZeroU64::MIN, pem)?;
+        let request = self
+            .client
+            .get(self.url(&["app", "installations"]))
+            .query(&[("per_page", "100")])
+            .bearer_auth(credentials.assertion()?);
+        decode(self.send(request, true).await?).await
+    }
+
+    /// The App's own page on GitHub (`https://github.com/apps/<slug>`), read as the App, so
+    /// the page can link to its install page from any browser.
+    /// https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app
+    pub async fn app_page(&self, app_id: NonZeroU64, pem: &[u8]) -> Result<String, SourceError> {
+        #[derive(Deserialize)]
+        struct App {
+            html_url: String,
+        }
+        let credentials = super::AppCredentials::new(app_id, NonZeroU64::MIN, pem)?;
+        let request = self
+            .client
+            .get(self.url(&["app"]))
+            .bearer_auth(credentials.assertion()?);
+        let app: App = decode(self.send(request, true).await?).await?;
+        valid_github_app_html_url(&app.html_url).ok_or(SourceError::InvalidResponse)
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
