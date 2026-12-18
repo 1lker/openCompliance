@@ -49,7 +49,7 @@ function handleListKey(event: KeyboardEvent) {
     event.preventDefault();
     const scope = current.closest('main, [role="main"]') ?? document;
     const clear = scope.querySelectorAll<HTMLElement>("[data-oc-clear-selection]");
-    if (clear.length === 1) clear[0].click();
+    if (clear.length === 1) clear[0]?.click();
     target.blur();
   } else if (key === "x") {
     const checkbox = current.querySelector<HTMLInputElement>(
