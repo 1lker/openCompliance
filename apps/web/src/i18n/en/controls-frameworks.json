@@ -1703,6 +1703,7 @@
   "qualysVMDRPlatform": "Qualys VMDR platform",
   "fleetServer": "Fleet server",
   "sentineloneConsole": "SentinelOne console",
+  "tailscaleTailnet": "Tailscale tailnet",
   "peopleJoins": "People joins",
   "openTestSettings": "Open test settings",
   "pinNewer": "Version {{latest}} is newer; this pin stays on version {{pinned}}.",

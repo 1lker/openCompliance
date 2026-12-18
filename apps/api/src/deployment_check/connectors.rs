@@ -17,6 +17,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) jamf_pro: OptionalConfiguration,
     pub(super) kandji: OptionalConfiguration,
     pub(super) fleet: OptionalConfiguration,
+    pub(super) tailscale: OptionalConfiguration,
     pub(super) sentinelone: OptionalConfiguration,
     pub(super) crowdstrike_falcon: OptionalConfiguration,
     pub(super) microsoft_defender_endpoint: OptionalConfiguration,
@@ -50,6 +51,7 @@ impl AsyncConnectorChecks {
             jamf_pro: state,
             kandji: state,
             fleet: state,
+            tailscale: state,
             sentinelone: state,
             crowdstrike_falcon: state,
             microsoft_defender_endpoint: state,
@@ -91,6 +93,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jamf_pro,
                     kandji,
                     fleet,
+                    tailscale,
                     sentinelone,
                     crowdstrike_falcon,
                     microsoft_defender_endpoint,
@@ -156,6 +159,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     OptionalConfiguration::fleet(
                         crate::fleet::Config::load(&runtime.policy, oidc,)
                     ),
+                    OptionalConfiguration::tailscale(crate::tailscale::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                     OptionalConfiguration::sentinelone(crate::sentinelone::Config::load(
                         &runtime.policy,
                         oidc,
@@ -223,6 +230,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jamf_pro,
                     kandji,
                     fleet,
+                    tailscale,
                     sentinelone,
                     crowdstrike_falcon,
                     microsoft_defender_endpoint,

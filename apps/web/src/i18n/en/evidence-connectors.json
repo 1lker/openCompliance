@@ -726,6 +726,7 @@
     "openQualysVMDR": "Open Qualys VMDR",
     "openFleet": "Open Fleet",
     "openSentinelone": "Open SentinelOne",
+    "openTailscale": "Open Tailscale",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -738,8 +739,10 @@
     "hostsAndVulnerabilityDetections": "Hosts and vulnerability detections",
     "fleet": "Fleet",
     "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
     "endpointAgentsAndProtectionMode": "Endpoint agents and protection mode",
+    "devicesAndKeyExpiry": "Devices and key expiry",
     "hrRosterScreeningAndTrainingImports": "HR roster, screening and training imports",
     "openPeopleJoins": "Open People joins",
     "needsHRRosterAndImports": "Needs HR roster and imports",
@@ -1305,6 +1308,18 @@
       "SENTINELONE_API_TOKEN_FILE": {
         "label": "API token",
         "hint": "Of a service user with the Viewer role"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet name",
+        "hint": "Such as example.com, from Settings > General"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "label": "OAuth client ID",
+        "hint": "Shown when the OAuth client is created"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuth client secret",
+        "hint": "Of an OAuth client with the devices:core:read scope"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",

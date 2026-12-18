@@ -4,6 +4,7 @@ import type { AccessGrant } from "./definition";
 // Preserve the roles and SQL identifiers administrators need to find in the provider.
 const grantKeys = new Map([
   ["Observer", "fleet"],
+  ["devices:core:read", "tailscale"],
   ["Viewer", "sentinelone"],
   ["Service Principal Read-Only", "sophos"],
   ["Basic [16] + Can View on All Assets", "tenableAssets"],

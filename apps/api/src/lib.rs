@@ -113,6 +113,7 @@ mod snowflake;
 mod snyk;
 mod sophos_central;
 mod supabase;
+mod tailscale;
 mod task_sync;
 mod tenable_vm;
 mod test_catalog;

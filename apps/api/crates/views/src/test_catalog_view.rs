@@ -142,6 +142,9 @@ pub struct Sources {
     /// The interval of the Fleet schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub fleet_interval_hours: Option<i32>,
+    /// The interval of the Tailscale schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub tailscale_interval_hours: Option<i32>,
     /// The interval of the SentinelOne schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub sentinelone_interval_hours: Option<i32>,
@@ -221,6 +224,7 @@ impl Sources {
             &mut self.tenable_vm_interval_hours,
             &mut self.qualys_vmdr_interval_hours,
             &mut self.fleet_interval_hours,
+            &mut self.tailscale_interval_hours,
             &mut self.sentinelone_interval_hours,
         ] {
             *interval = interval.or(daily);
@@ -750,6 +754,7 @@ fn entry(
         Provider::TenableVm => sources.tenable_vm_interval_hours,
         Provider::QualysVmdr => sources.qualys_vmdr_interval_hours,
         Provider::Fleet => sources.fleet_interval_hours,
+        Provider::Tailscale => sources.tailscale_interval_hours,
         Provider::Sentinelone => sources.sentinelone_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack | Provider::PeopleJoins => None,

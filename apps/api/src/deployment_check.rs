@@ -56,6 +56,7 @@ pub(crate) struct Report {
     jamf_pro: OptionalConfiguration,
     kandji: OptionalConfiguration,
     fleet: OptionalConfiguration,
+    tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
     encryption_secret: OptionalConfiguration,
     azure_devops: OptionalConfiguration,
@@ -112,6 +113,7 @@ impl Report {
             && self.jamf_pro.valid()
             && self.kandji.valid()
             && self.fleet.valid()
+            && self.tailscale.valid()
             && self.sentinelone.valid()
             && self.encryption_secret.valid()
             && self.azure_devops.valid()
@@ -267,6 +269,7 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         kandji,
         fleet,
+        tailscale,
         sentinelone,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
@@ -406,6 +409,7 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         kandji,
         fleet,
+        tailscale,
         sentinelone,
         encryption_secret,
         azure_devops,

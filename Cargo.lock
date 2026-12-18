@@ -3296,6 +3296,7 @@ dependencies = [
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
+ "open-compliance-tailscale",
  "open-compliance-tenable-vm",
  "open-compliance-vercel",
  "open-compliance-views",
@@ -3580,6 +3581,7 @@ dependencies = [
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
+ "open-compliance-tailscale",
  "open-compliance-tenable-vm",
  "open-compliance-vercel",
  "pdf-writer",
@@ -4441,6 +4443,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-tailscale"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-tenable-vm"
 version = "0.1.0"
 dependencies = [
@@ -4530,6 +4551,7 @@ dependencies = [
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
+ "open-compliance-tailscale",
  "open-compliance-tenable-vm",
  "open-compliance-vercel",
  "reqwest",

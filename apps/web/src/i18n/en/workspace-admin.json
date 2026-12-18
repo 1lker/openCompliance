@@ -736,6 +736,33 @@
     "sentineloneOffline": "SentinelOne could not be reached",
     "sentineloneOfflineHint": "Nothing was read. Confirm the console address is reachable from this server, then run again.",
     "sentineloneUnset": "Endpoints stay undecided and the test records insufficient evidence until it is set.",
+    "tailscaleDevices": "Tailscale devices",
+    "tailscaleDevicesTitle": "Devices",
+    "tailscaleDevice": "Device",
+    "tailscaleAddedBy": "Added by",
+    "tailscaleKeyExpires": "Key expires",
+    "tailscaleKeyExpiry": "Key expiry",
+    "tailscaleDeviceId": "Device {{id}}",
+    "tailscaleExcluded": "Excluded operating systems",
+    "tailscaleDevicesFailed": "Tailscale devices could not be read in the latest run.",
+    "tailscaleKeyExpiryLatest": "Key expiry in the latest run",
+    "tailscaleExpiring": "Key expiry on",
+    "tailscaleNotExpiring": "Key expiry off",
+    "tailscaleDeviceUnit": "devices",
+    "tailscaleNoDevices": "No user devices in scope in the latest run.",
+    "tailscaleExpiringSummary": "{{number}} of {{total}} with key expiry on",
+    "tailscaleRule": "Tailscale user devices keep key expiry on",
+    "tailscaleTailnet": "Tailnet",
+    "tailscaleSetup": "In the Tailscale admin console, create an OAuth client under Settings > OAuth clients with only the read scope for devices (devices:core:read), and enter its client ID and secret here. The client only lists devices; never give it a write scope.",
+    "tailscaleAccess": "What the OAuth client must be allowed to read, and whether the latest run was allowed under each one.",
+    "tailscaleRefused": "The key expiry test records insufficient evidence until the OAuth client holds the devices:core:read scope.",
+    "tailscaleRequired": "Key expiry checks cannot run until an administrator connects a tailnet with a read-only OAuth client.",
+    "tailscaleSecretUnreadable": "The client secret file could not be read",
+    "tailscaleSecretHint": "Nothing was read. Check that the secret file on the server is a readable regular file holding the OAuth client secret, then run again.",
+    "tailscaleDenied": "Tailscale refused the OAuth client",
+    "tailscaleDeniedHint": "Nothing was read. The OAuth client may have been revoked or its secret replaced: create a new client, update the client ID and secret, then run again.",
+    "tailscaleOffline": "Tailscale could not be reached",
+    "tailscaleOfflineHint": "Nothing was read. Confirm this server can reach api.tailscale.com and that the tailnet name is right, then run again.",
     "notSet": "Not set",
     "none": "None",
     "testSettings": "Test settings",
@@ -1016,6 +1043,12 @@
       "not_decided": "Not decided",
       "out_of_scope": "Out of scope"
     },
+    "tailscale_key_expiry": {
+      "expires": "Key expiry on",
+      "expiry_off": "Key expiry off",
+      "not_reported": "Not reported",
+      "out_of_scope": "Out of scope"
+    },
     "sophos_central_computer": {
       "covered": "Covered",
       "unhealthy": "Unhealthy",
@@ -1094,6 +1127,10 @@
     "sentinelone": {
       "label": "Viewer",
       "purpose": "List agents (computer name, serial number, operating system, machine type, site, operational state, mitigation mode, and last active time) via GET /web/api/v2.1/agents. Viewer is SentinelOne's read-only role; give it on the account or site the connection reads."
+    },
+    "tailscale": {
+      "label": "devices:core:read",
+      "purpose": "List devices (name, hostname, operating system, the person who added it, tags, approval, key expiry setting, key expiry time, and last seen time) via GET /api/v2/tailnet/{tailnet}/devices. Give the OAuth client only this read scope."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

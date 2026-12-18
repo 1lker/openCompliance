@@ -73,6 +73,7 @@ export const viewPaths = {
   linear: "/linear",
   snyk: "/snyk",
   fleet: "/fleet",
+  tailscale: "/tailscale",
   sentinelone: "/sentinelone",
   "sophos-central": "/sophos-central",
   snowflake: "/snowflake",

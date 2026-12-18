@@ -2870,7 +2870,8 @@
         "onepassword-mfa-not-disabled@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
         "aws-codebuild-no-plaintext-aws-credentials@1",
-        "snowflake.users-mfa-or-sso@1"
+        "snowflake.users-mfa-or-sso@1",
+        "tailscale.device-key-expiry-enabled@1"
       ],
       "mappings": [
         {

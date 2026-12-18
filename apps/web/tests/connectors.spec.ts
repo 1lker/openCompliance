@@ -22,7 +22,7 @@ const peopleJoinsPath = /\/api\/people-joins$/;
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
 }).components.schemas.ConnectorProvider.enum;
-const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet", "sentinelone"]);
+const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet", "sentinelone", "tailscale"]);
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
 const github: Connector = {

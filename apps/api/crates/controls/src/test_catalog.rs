@@ -40,7 +40,7 @@ use crate::{
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
-    tenable_vm,
+    tailscale, tenable_vm,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
 };
@@ -601,6 +601,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],
     fleet::rules::CATALOG[0],
+    tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
     ado::CATALOG[0],
     ado::CATALOG[1],
@@ -717,6 +718,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(jamf_pro::rules::RULES);
     rules.extend(kandji::rules::RULES);
     rules.extend(fleet::rules::RULES);
+    rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
     rules.extend(crate::crowdstrike_falcon::RULES);
     rules.extend([
@@ -803,6 +805,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
         .chain(fleet::rules::PARAMETERS)
+        .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
@@ -912,6 +915,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
         .chain(fleet::rules::JUDGES)
+        .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)

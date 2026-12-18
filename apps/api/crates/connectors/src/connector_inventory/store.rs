@@ -772,6 +772,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM fleet_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Tailscale => {
+            "SELECT
+                (SELECT max(finished_at) FROM tailscale_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM tailscale_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM tailscale_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM tailscale_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Sentinelone => {
             "SELECT
                 (SELECT max(finished_at) FROM sentinelone_runs
@@ -811,6 +824,7 @@ pub(crate) async fn run_times(
         | Provider::TenableVm
         | Provider::QualysVmdr
         | Provider::Sentinelone
+        | Provider::Tailscale
         | Provider::Fleet => query.bind(resources),
         _ => query,
     }

@@ -429,6 +429,12 @@ export const LIFECYCLES = {
     get superseded() { return plain(adminText("lifecycle.fleet_disk_encryption.superseded")); },
     get out_of_scope() { return plain(adminText("lifecycle.fleet_disk_encryption.out_of_scope")); },
   },
+  tailscale_key_expiry: {
+    get expires() { return done(adminText("lifecycle.tailscale_key_expiry.expires")); },
+    get expiry_off() { return attention(adminText("lifecycle.tailscale_key_expiry.expiry_off")); },
+    get not_reported() { return attention(adminText("lifecycle.tailscale_key_expiry.not_reported")); },
+    get out_of_scope() { return plain(adminText("lifecycle.tailscale_key_expiry.out_of_scope")); },
+  },
   sentinelone_protection: {
     get protected() { return done(adminText("lifecycle.sentinelone_protection.protected")); },
     get disabled() { return attention(adminText("lifecycle.sentinelone_protection.disabled")); },

@@ -682,6 +682,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("tailscale_collected", "Tailscale check run"),
+    (
+        "tailscale_schedule_configured",
+        "Tailscale schedule updated",
+    ),
     ("sentinelone_collected", "SentinelOne check run"),
     (
         "sentinelone_schedule_configured",

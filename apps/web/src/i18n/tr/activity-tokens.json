@@ -309,6 +309,8 @@
     "fleet_schedule_configured": "Fleet zamanlaması güncellendi",
     "sentinelone_collected": "SentinelOne kontrolü çalıştırıldı",
     "sentinelone_schedule_configured": "SentinelOne zamanlaması güncellendi",
+    "tailscale_collected": "Tailscale kontrolü çalıştırıldı",
+    "tailscale_schedule_configured": "Tailscale zamanlaması güncellendi",
     "framework_draft_discarded": "Özel çerçeve taslağı silindi",
     "framework_draft_saved": "Özel çerçeve taslağı kaydedildi",
     "framework_edition_published": "Özel çerçevenin yeni sürümü yayımlandı",
