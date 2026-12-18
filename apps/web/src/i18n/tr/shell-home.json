@@ -468,7 +468,13 @@
     "phaseEnds": "{{phase}} bitişi {{date}}",
     "phaseStarts": "{{phase}} başlangıcı {{date}}",
     "phaseWasDue": "{{phase}} bitiş tarihi {{date}} idi",
-    "nextPhase": "Sırada: {{phase}}, {{date}} tarihinden itibaren"
+    "nextPhase": "Sırada: {{phase}}, {{date}} tarihinden itibaren",
+    "tests": "Testler",
+    "failedTests": "Başarısız testler",
+    "testsWithInsufficientEvidence": "Kanıtı yetersiz testler",
+    "passedTests": "Geçen testler",
+    "noTestHasRunYet": "Henüz hiçbir test çalışmadı.",
+    "openTests": "Testleri aç"
   },
   "notifications": {
     "searchLog": "Bu sayfadaki iletilerde ara",
