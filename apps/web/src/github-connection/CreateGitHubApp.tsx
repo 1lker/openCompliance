@@ -14,6 +14,7 @@ import {
   connectorSettingsQueryOptions,
   readAgainAfterConnectorReload,
   saveConnectorSettings,
+  type ConnectorSettings,
 } from "../connectors/connectorSettings";
 import { connectorText } from "../connectors/connectorText";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -46,6 +47,17 @@ import type { RepositoryScope } from "./repositories";
 const DEFAULT_NAME = "Open Compliance";
 const APP_ID = "OPEN_COMPLIANCE_GITHUB_APP_ID";
 const INSTALLATION_ID = "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID";
+
+/**
+ * An App is saved and no usable installation is: none at all, or one typed here that the server refused (a
+ * client ID pasted for the installation ID, say).
+ */
+function lacksInstallation(settings: ConnectorSettings): boolean {
+  const source = (key: string) => settings.fields.find((field) => field.key === key)?.source;
+  if (source(APP_ID) === undefined || source(APP_ID) === "unset") return false;
+  return source(INSTALLATION_ID) === "unset"
+    || (source(INSTALLATION_ID) === "app" && (settings.refusal?.includes(INSTALLATION_ID) ?? false));
+}
 
 /** What a refused save says, by the server's error code. */
 function saveFailure(failure: unknown): string {
@@ -220,16 +232,14 @@ export function useCreateGitHubApp(
   const toast = useActionToast();
   const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
   const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
-  const source = (key: string) => settings.data?.fields.find((field) => field.key === key)?.source;
   // The App is saved and no installation is: the page finds the installation itself, or asks for the install.
-  const awaitsInstall = source(APP_ID) !== undefined && source(APP_ID) !== "unset" && source(INSTALLATION_ID) === "unset";
+  const awaitsInstall = settings.data !== undefined && lacksInstallation(settings.data);
   const installHref = awaitsInstall ? rememberedInstallUrl() : null;
   const install = useMutation({
     mutationFn: async () => {
       const current = await queryClient.fetchQuery(connectorSettingsQueryOptions(access, "github"));
-      const of = (key: string) => current.fields.find((field) => field.key === key)?.source;
-      // Only the step the page is waiting for: an installation that is already set is never replaced.
-      if (of(APP_ID) === undefined || of(APP_ID) === "unset" || of(INSTALLATION_ID) !== "unset") return "set" as const;
+      // Only the step the page is waiting for: an installation the server took is never replaced.
+      if (!lacksInstallation(current)) return "set" as const;
       const { appSaved, installations } = await findInstallations(scope, withRequestTimeout());
       if (!appSaved || installations.length === 0) return "none" as const;
       if (installations.length > 1) return "several" as const;
