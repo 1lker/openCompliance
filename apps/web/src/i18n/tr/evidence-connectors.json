@@ -1435,13 +1435,15 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Örneğin C01234567"
+        "hint": "Google Yönetici konsolu, Hesap, Hesap ayarları. Örneğin C01234567"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuth istemci kimliği"
+        "label": "OAuth istemci kimliği",
+        "hint": "Google Cloud konsolu, API'ler ve Hizmetler, Kimlik bilgileri: Web uygulaması türünde bir OAuth istemcisi"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
-        "label": "OAuth istemci gizli anahtarı"
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "OAuth istemcisi oluşturulurken istemci kimliğiyle birlikte gösterilir"
       },
       "HEROKU_TOKEN_FILE": {
         "label": "Salt okunur OAuth belirteci"

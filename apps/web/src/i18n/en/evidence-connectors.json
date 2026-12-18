@@ -1435,13 +1435,15 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Such as C01234567"
+        "hint": "Google Admin console, Account, Account settings. Such as C01234567"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuth client ID"
+        "label": "OAuth client ID",
+        "hint": "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
-        "label": "OAuth client secret"
+        "label": "OAuth client secret",
+        "hint": "Shown with the client ID when the OAuth client is created"
       },
       "HEROKU_TOKEN_FILE": {
         "label": "Read-only OAuth token"
