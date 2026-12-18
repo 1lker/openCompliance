@@ -431,6 +431,21 @@
     "exportCSV": "Esporta CSV",
     "peopleViews": "Viste delle persone"
   },
+  "catalogue": {
+    "title": "Corsi integrati",
+    "review": "Rivedi il corso",
+    "choose": "Scegliere un argomento per continuare.",
+    "language": "Lingua della lezione",
+    "en": "Inglese",
+    "tr": "Turco",
+    "topic": "Argomento",
+    "required": "Inserire il testo della lezione.",
+    "lesson": "Lezione",
+    "hint": "È possibile adattare il testo prima di assegnarlo.",
+    "text": "Testo",
+    "textHint": "Le persone leggono la lezione direttamente in «Il mio lavoro».",
+    "complete": "Leggere la lezione e riflettere sull’esempio prima di contrassegnare il corso come completato."
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "File vuoto.",

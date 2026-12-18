@@ -5,7 +5,8 @@ use super::{Client, RequestBuilder, Result, Value, check_response, retry_after};
 pub fn collection(kind: &str) -> Result<&str> {
     match kind {
         "controls" | "risks" | "policies" | "vendors" | "incidents" | "vulnerabilities"
-        | "checks" => Ok(kind),
+        | "checks" | "tasks" | "evidence" | "documents" => Ok(kind),
+        "evidence-requests" => Ok("requests"),
         "audits" => Ok("engagements"),
         "access-reviews" => Ok("reviews"),
         "corrective-actions" => Ok("nonconformities"),
@@ -23,8 +24,19 @@ pub async fn list(
     let mut all = false;
     let mut limit = None;
     let mut params = Vec::new();
+    let mut fixed = Vec::new();
     while !options.is_empty() {
         match options {
+            ["--control", id, tail @ ..]
+                if fixed.is_empty() && matches!(kind, "evidence" | "evidence-requests") =>
+            {
+                fixed.push(("controlId", id.to_string()));
+                options = tail;
+            }
+            ["--scope", scope, tail @ ..] if fixed.is_empty() && kind == "tasks" => {
+                fixed.push(("scope", scope.to_string()));
+                options = tail;
+            }
             ["--all", tail @ ..] if !all => {
                 all = true;
                 options = tail;
@@ -51,7 +63,16 @@ pub async fn list(
             _ => return Err("usage"),
         }
     }
-    pages(client, api, token, kind, &mut params, all, limit)
+    if kind == "evidence" && fixed.is_empty() {
+        return Err("usage");
+    }
+    if kind == "tasks" {
+        if !params.is_empty() {
+            return Err("usage");
+        }
+        return tasks(client, api, token, &fixed, limit).await;
+    }
+    pages(client, api, token, kind, &fixed, &mut params, all, limit)
         .await
         .inspect_err(|_| {
             let mut flags = Vec::new();
@@ -104,18 +125,82 @@ async fn read_page(request: RequestBuilder, token: &str) -> Result<Value> {
     }
 }
 
+const GROUPS: [&str; 6] = [
+    "overdue",
+    "due_today",
+    "due_soon",
+    "upcoming",
+    "waiting",
+    "no_date",
+];
+
+// My work answers open tasks in due date groups. Read every group to its end, so a list is
+// one array like any other register.
+async fn tasks(
+    client: &Client,
+    api: &str,
+    token: &str,
+    fixed: &[(&str, String)],
+    limit: Option<usize>,
+) -> Result<Value> {
+    let request = |extra: &[(&str, &str)]| {
+        client
+            .get(format!("{api}/records"))
+            .query(&[("kind", "tasks")])
+            .query(fixed)
+            .query(extra)
+    };
+    let mut first = read_page(request(&[]), token).await?;
+    let mut rows = Vec::new();
+    for name in GROUPS {
+        let mut group = first["groups"][name].take();
+        let mut seen = HashSet::new();
+        loop {
+            for mut item in group["items"].as_array_mut().ok_or("response")?.drain(..) {
+                item["group"] = name.into();
+                rows.push(item);
+            }
+            if limit.is_some_and(|max| rows.len() >= max) {
+                break;
+            }
+            let Some(cursor) = group["nextCursor"].as_str().map(str::to_owned) else {
+                break;
+            };
+            if !seen.insert(cursor.clone()) {
+                return Err("response");
+            }
+            let mut page =
+                read_page(request(&[("group", name), ("after", &cursor)]), token).await?;
+            group = page["group"].take();
+        }
+    }
+    if let Some(max) = limit {
+        rows.truncate(max);
+    }
+    Ok(serde_json::json!({ "tasks": rows }))
+}
+
 async fn pages(
     client: &Client,
     api: &str,
     token: &str,
     kind: &str,
+    fixed: &[(&str, String)],
     params: &mut Vec<(&str, String)>,
     all: bool,
     limit: Option<usize>,
 ) -> Result<Value> {
     let field = collection(kind)?;
+    // The workspace's request register pages by number. One control's requests use a cursor.
+    let register = kind == "evidence-requests" && fixed.is_empty();
+    let mut number = params
+        .iter()
+        .find(|(key, _)| *key == "page")
+        .and_then(|(_, value)| value.parse::<u32>().ok())
+        .unwrap_or(1);
     let cursor = match kind {
         "audits" => "nextAfter",
+        _ if register => "nextAfter",
         "checks" => "nextCursor",
         _ => "nextBefore",
     };
@@ -128,6 +213,7 @@ async fn pages(
         let mut request = client
             .get(format!("{api}/records"))
             .query(&[("kind", kind)])
+            .query(fixed)
             .query(params.as_slice());
         if let Some(size) = page_size {
             request = request.query(&[("limit", size)]);
@@ -148,7 +234,9 @@ async fn pages(
             && rows.len() > max
         {
             rows.truncate(max);
-            page[cursor] = rows[max - 1]["id"].as_str().ok_or("response")?.into();
+            if !register {
+                page[cursor] = rows[max - 1]["id"].as_str().ok_or("response")?.into();
+            }
             if page.get("hasMore").is_some() {
                 page["hasMore"] = true.into();
             }
@@ -165,6 +253,11 @@ async fn pages(
         let next = &page[cursor];
         if !seen.insert(next.to_string()) {
             return Err("response");
+        }
+        if register {
+            number += 1;
+            *params = vec![("page", number.to_string())];
+            continue;
         }
         let after = if kind == "checks" { &next["id"] } else { next };
         let after = after.as_str().ok_or("response")?.to_owned();

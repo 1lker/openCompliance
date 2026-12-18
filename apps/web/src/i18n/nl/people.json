@@ -418,6 +418,21 @@
     "exportCSV": "CSV exporteren",
     "peopleViews": "Weergaven van Personen"
   },
+  "catalogue": {
+    "title": "Ingebouwde trainingen",
+    "review": "Training nakijken",
+    "choose": "Kies een onderwerp om verder te gaan.",
+    "language": "Taal van de les",
+    "en": "Engels",
+    "tr": "Turks",
+    "topic": "Onderwerp",
+    "required": "Voer de lestekst in.",
+    "lesson": "Les",
+    "hint": "Je kunt de tekst aanpassen voordat je deze toewijst.",
+    "text": "Tekst",
+    "textHint": "Mensen lezen de les rechtstreeks in Mijn werk.",
+    "complete": "Lees de les en denk na over het voorbeeld voordat je de training als voltooid markeert."
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "Dit bestand is leeg.",
