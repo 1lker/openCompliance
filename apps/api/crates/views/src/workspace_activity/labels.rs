@@ -1075,7 +1075,7 @@ mod tests {
         include_str!("../../../../migrations/0504_embedded_sign_in.sql"),
         include_str!("../../../../migrations/0505_workspace_branding.sql"),
         include_str!("../../../../migrations/0511_signature_requests.sql"),
-        include_str!("../../../../migrations/0516_workspace_hidden_areas.sql"),
+        include_str!("../../../../migrations/0517_workspace_hidden_areas.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
