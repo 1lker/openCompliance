@@ -652,6 +652,9 @@ pub struct GoogleLatestRun {
     pub latest: Option<GoogleRecordedRun>,
     /// Connection health, recorded separately from every check outcome.
     health: HealthState,
+    /// What Google refused in the collection now running or last run since the server started,
+    /// with the cause Google named. Not evidence: it tells the screen what to ask for.
+    refusals: Vec<open_compliance_google_workspace::refusals::Refusal>,
 }
 
 /// Back to the Google Workspace screen, naming why the consent did not finish.
@@ -1059,7 +1062,11 @@ pub async fn latest(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(GoogleLatestRun { latest, health }))
+    Ok(Json(GoogleLatestRun {
+        latest,
+        health,
+        refusals: open_compliance_google_workspace::refusals::recent(),
+    }))
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/runs/{id}/export",operation_id="exportGoogleDirectoryRun",

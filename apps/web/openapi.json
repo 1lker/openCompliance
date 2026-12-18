@@ -136117,7 +136117,8 @@
         "type": "object",
         "required": [
           "latest",
-          "health"
+          "health",
+          "refusals"
         ],
         "properties": {
           "health": {
@@ -136133,6 +136134,13 @@
                 "type": "null"
               }
             ]
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleReadRefusal"
+            },
+            "description": "What Google refused in the collection now running or last run since the server started,\nwith the cause Google named. Not evidence: it tells the screen what to ask for."
           }
         }
       },
@@ -136144,6 +136152,41 @@
           "roles_changed",
           "returned",
           "found_at_upgrade"
+        ]
+      },
+      "GoogleReadRefusal": {
+        "type": "object",
+        "description": "One refused Google service, once per cause.",
+        "required": [
+          "kind",
+          "service",
+          "project"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GoogleReadRefusalKind"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number of the Google Cloud project Google named, when it named one."
+          },
+          "service": {
+            "type": "string",
+            "description": "The Google service that refused, such as `admin.googleapis.com`."
+          }
+        }
+      },
+      "GoogleReadRefusalKind": {
+        "type": "string",
+        "description": "Why Google refused a read.",
+        "enum": [
+          "api_disabled",
+          "scope_missing",
+          "not_authorized",
+          "other"
         ]
       },
       "GoogleRecordedRun": {

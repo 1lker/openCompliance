@@ -37,6 +37,8 @@ export function buildAppManifest(
     name,
     url: origin,
     redirect_url: `${origin}${RETURN_VIEW}`,
+    // After the App is installed GitHub returns here with the installation's ID, so nobody looks it up.
+    setup_url: `${origin}${RETURN_VIEW}`,
   };
   delete manifest.hook_attributes;
   return manifest;
@@ -88,6 +90,38 @@ export function manifestReturn(search: string): {
     ? { code }
     : { mismatch: true as const };
   return { returned, rest: `?${params.toString()}` };
+}
+
+/** Where the created App is installed, kept in this browser until its installation is saved. Not a secret. */
+const INSTALL_KEY = "open-compliance.github-app-install-url";
+
+export function rememberInstallUrl(htmlUrl: string): void {
+  localStorage.setItem(INSTALL_KEY, githubAppInstallUrl(htmlUrl));
+}
+
+export function rememberedInstallUrl(): string | null {
+  const raw = localStorage.getItem(INSTALL_KEY);
+  const app = raw?.endsWith("/installations/new") ? validGitHubAppUrl(raw.slice(0, -"/installations/new".length)) : null;
+  return app ? githubAppInstallUrl(app) : null;
+}
+
+export function forgetInstallUrl(): void {
+  localStorage.removeItem(INSTALL_KEY);
+}
+
+/**
+ * GitHub's return to this screen after the App was installed: the installation's ID, and the search without
+ * GitHub's parameters. Anyone can write such an address, so the screen saves the ID only where none is set yet.
+ */
+export function installReturn(search: string): { installationId: string | undefined; rest: string } {
+  const params = new URLSearchParams(search);
+  const id = params.get("installation_id");
+  const action = params.get("setup_action");
+  if (id === null && action === null) return { installationId: undefined, rest: search };
+  params.delete("installation_id");
+  params.delete("setup_action");
+  const valid = id !== null && action === "install" && /^[1-9][0-9]{0,19}$/.test(id);
+  return { installationId: valid ? id : undefined, rest: `?${params.toString()}` };
 }
 
 /** Validates that a GitHub App page URL uses the strict `https://github.com/apps/<slug>` origin and path. */

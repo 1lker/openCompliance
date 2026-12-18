@@ -181,6 +181,7 @@ export function useGoogleWorkspaceConnector(
           connector,
           latest: latestResult.latest,
           health: latestResult.health,
+          refusals: latestResult.refusals,
           status,
           loadedAt,
           refreshFailed: false,

@@ -30,8 +30,12 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   convertManifest,
+  forgetInstallUrl,
   githubAppInstallUrl,
+  installReturn,
   manifestReturn,
+  rememberedInstallUrl,
+  rememberInstallUrl,
   startAppCreation,
   validOwner,
   type CreatedApp,
@@ -39,6 +43,8 @@ import {
 import type { RepositoryScope } from "./repositories";
 
 const DEFAULT_NAME = "Open Compliance";
+const APP_ID = "OPEN_COMPLIANCE_GITHUB_APP_ID";
+const INSTALLATION_ID = "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID";
 
 /** What a refused save says, by the server's error code. */
 function saveFailure(failure: unknown): string {
@@ -85,6 +91,7 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
     },
     onSuccess: (next) => {
       setSaved(true);
+      rememberInstallUrl(app.htmlUrl);
       queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
       readAgainAfterConnectorReload(queryClient);
       toast.done(t("providers.github.appSavedToTheConnection"));
@@ -155,7 +162,7 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
           <TightStack>
             <Text as="p">{t("providers.github.connectStep1SaveTheAppIdAndKey")}</Text>
             <Text as="p">{t("providers.github.connectStep2InstallTheApp")}</Text>
-            <Text as="p">{t("providers.github.connectStep3EnterTheInstallationId")}</Text>
+            <Text as="p">{t("providers.github.connectStep3GitHubReturnsHere")}</Text>
           </TightStack>
         </PeekBlock>
         <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
@@ -197,6 +204,7 @@ export function useCreateGitHubApp(
   const [editing, setEditing] = useState(false);
   const [owner, setOwner] = useState("");
   const [name, setName] = useState(DEFAULT_NAME);
+  const [nameEdited, setNameEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<CreatedApp>();
@@ -207,14 +215,50 @@ export function useCreateGitHubApp(
   const returnSearch = useRef(search);
   const navigate = useRef(onNavigateSearch);
 
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
+  const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
+  const source = (key: string) => settings.data?.fields.find((field) => field.key === key)?.source;
+  // The App is saved here and not installed yet: the page says so and links to GitHub's install page.
+  const awaitsInstall = source(APP_ID) === "app" && source(INSTALLATION_ID) === "unset";
+  const installHref = awaitsInstall ? rememberedInstallUrl() : null;
+  const install = useMutation({
+    mutationFn: async (installationId: string) => {
+      const current = await queryClient.fetchQuery(connectorSettingsQueryOptions(access, "github"));
+      const of = (key: string) => current.fields.find((field) => field.key === key)?.source;
+      // Only the step the page is waiting for: an address never replaces an installation that is already set.
+      if (of(APP_ID) !== "app" || of(INSTALLATION_ID) !== "unset") return undefined;
+      return saveConnectorSettings(access, "github", [{ key: INSTALLATION_ID, value: installationId }]);
+    },
+    onSuccess: (next) => {
+      if (!next) return;
+      forgetInstallUrl();
+      queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
+      readAgainAfterConnectorReload(queryClient);
+      toast.done(t("providers.github.appInstalledConnecting"));
+    },
+    onError: (failure) => {
+      if (!accessFailure.current(failure)) setReturnFailure(saveFailure(failure));
+    },
+  });
+  const saveInstallation = useRef(install.mutate);
+
   useEffect(() => {
     accessFailure.current = onAccessFailure;
     navigate.current = onNavigateSearch;
+    saveInstallation.current = install.mutate;
   });
 
   useEffect(() => {
     if (handled.current) return;
     handled.current = true;
+    const installed = installReturn(returnSearch.current);
+    if (installed.rest !== returnSearch.current) {
+      navigate.current(installed.rest, { replace: true, settled: true });
+      if (installed.installationId) saveInstallation.current(installed.installationId);
+      return;
+    }
     const { returned, rest } = manifestReturn(returnSearch.current);
     if (!returned) return;
     navigate.current(rest, { replace: true, settled: true });
@@ -230,7 +274,9 @@ export function useCreateGitHubApp(
   }, [scope]);
 
   const trimmedOwner = owner.trim();
-  const trimmedName = name.trim();
+  // GitHub App names are unique across GitHub, so the organization goes in front of the suggested one.
+  const suggestedName = validOwner(trimmedOwner) && trimmedOwner !== "" ? `${trimmedOwner} ${DEFAULT_NAME}` : DEFAULT_NAME;
+  const trimmedName = nameEdited ? name.trim() : suggestedName;
   const missing = !validOwner(trimmedOwner)
     ? t("providers.github.enterTheOrganizationAsItAppearsInIts")
     : trimmedName === "" ? t("providers.github.enterANameForTheApp") : undefined;
@@ -240,6 +286,7 @@ export function useCreateGitHubApp(
     setEditing(false);
     setOwner("");
     setName(DEFAULT_NAME);
+    setNameEdited(false);
     setError(undefined);
   }
 
@@ -255,17 +302,29 @@ export function useCreateGitHubApp(
   }
 
   const action = <Button label={t("providers.github.createGitHubApp")} variant="primary" onClick={() => setEditing(true)} />;
-  const notice = returnFailure ? <Banner status="error" role="alert" title={returnFailure} /> : undefined;
+  const notice = returnFailure
+    ? <Banner status="error" role="alert" title={returnFailure} />
+    : awaitsInstall && !install.isPending
+      ? (
+        <Banner
+          status="info"
+          title={t("providers.github.installTheAppToFinish")}
+          description={t("providers.github.gitHubReturnsHereAndConnects")}
+          endContent={installHref ? <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref} /> : undefined}
+        />
+      )
+      : undefined;
   const overlays = (
     <>
       <OverlayPresence value={editing}>
         <FormDrawer title={t("providers.github.createGitHubApp")}
           onClose={close} onSubmit={() => void submit()} submitLabel={t("providers.github.continueToGitHub")}
-          isSubmitting={busy} isDirty={trimmedOwner !== "" || trimmedName !== DEFAULT_NAME} disabledReason={missing} error={error}>
+          isSubmitting={busy} isDirty={trimmedOwner !== "" || nameEdited} disabledReason={missing} error={error}>
           <FormSection title={t("providers.common.app")} description={t("providers.github.githubOpensWithThePermissionsFilledInReview")}>
           <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
             description={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
-          <TextInput label={t("providers.github.appName")} value={name} onChange={setName} isDisabled={busy}
+          <TextInput label={t("providers.github.appName")} value={nameEdited ? name : suggestedName}
+            onChange={(next) => { setNameEdited(true); setName(next); }} isDisabled={busy}
             description={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
           </FormSection>
           <FormSection title={t("providers.common.readOnlyPermissions")}>

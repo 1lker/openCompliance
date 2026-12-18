@@ -10,7 +10,7 @@ const openApi = JSON.parse(
 
 /** The reply of `GET /api/connectors/google-workspace/latest`: one property per contract property. */
 export function googleLatestReply(latest: NarrowedGoogleRecordedRun | null, health: ConnectorHealth) {
-  return { latest, health };
+  return { latest, health, refusals: [] };
 }
 
 /** The property names the API contract declares for a schema, from the committed OpenAPI document. */
