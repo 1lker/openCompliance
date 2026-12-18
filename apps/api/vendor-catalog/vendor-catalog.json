@@ -727,7 +727,7 @@
           "name": "AI21 Labs Ltd.",
           "country": "IL",
           "role": null,
-          "sourceUrl": "https://www.ai21.com/privacy-policy/",
+          "sourceUrl": "https://www.ai21.com/terms-policies/privacy-policy/",
           "dateRead": "2026-12-18"
         }
       ],
@@ -1143,7 +1143,7 @@
       "parent": null,
       "category": "ai-providers",
       "service": "Managed inference and deployment of Qwen and other models on Alibaba Cloud.",
-      "website": "https://www.alibabacloud.com/en/product/modelstudio",
+      "website": "https://www.alibabacloud.com/en/product/modelstudio?_p_lc=1",
       "legalEntities": [
         {
           "name": "Alibaba Cloud (Europe) Limited",
@@ -1190,11 +1190,11 @@
         "sourceUrl": "https://www.alibabacloud.com/help/en/model-studio/regions",
         "dateRead": "2026-12-18"
       },
-      "trustPageUrl": "https://www.alibabacloud.com/trust-center",
-      "securityPageUrl": "https://www.alibabacloud.com/trust-center/security-compliance-practice",
+      "trustPageUrl": "https://www.alibabacloud.com/en/trust-center?_p_lc=1",
+      "securityPageUrl": "https://www.alibabacloud.com/help/en/model-studio/security-and-compliance",
       "privacyPolicyUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy",
       "dpaUrl": "https://www.alibabacloud.com/help/en/legal/latest/fe2cxg",
-      "subprocessorsUrl": "https://account.alibabacloud.com/login/login.htm?oauth_callback=https%3A%2F%2Fwww.alibabacloud.com%2Fhelp%2Flegal%2Flatest%2Falibaba-cloud-sub-processors",
+      "subprocessorsUrl": null,
       "statusPageUrl": "https://status.alibabacloud.com/",
       "securityContact": null,
       "certifications": [
@@ -1204,7 +1204,7 @@
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.alibabacloud.com/en/product/modelstudio",
+          "sourceUrl": "https://www.alibabacloud.com/en/product/modelstudio?_p_lc=1",
           "dateRead": "2026-12-18"
         }
       ],
@@ -2114,7 +2114,7 @@
       "securityPageUrl": "https://www.assemblyai.com/security",
       "privacyPolicyUrl": "https://www.assemblyai.com/legal/privacy-policy",
       "dpaUrl": "https://www.assemblyai.com/legal/data-processing-addendum",
-      "subprocessorsUrl": "https://www.assemblyai.com/legal/subprocessors",
+      "subprocessorsUrl": null,
       "statusPageUrl": "https://status.assemblyai.com/",
       "securityContact": null,
       "certifications": [
@@ -10170,7 +10170,7 @@
       "privacyPolicyUrl": "https://groq.com/privacy-policy",
       "dpaUrl": "https://console.groq.com/docs/legal/customer-data-processing-addendum",
       "subprocessorsUrl": "https://trust.groq.com/subprocessors",
-      "statusPageUrl": "https://status.groq.com/",
+      "statusPageUrl": "https://groqstatus.com/",
       "securityContact": "security@groq.com",
       "certifications": [
         {
@@ -17629,7 +17629,7 @@
       "privacyPolicyUrl": "https://www.perplexity.ai/en-GB/hub/legal/privacy-notice",
       "dpaUrl": "https://www.perplexity.ai/en-GB/hub/legal/dpa",
       "subprocessorsUrl": "https://trust.perplexity.ai/subprocessors",
-      "statusPageUrl": "https://status.perplexity.ai/",
+      "statusPageUrl": "https://status.perplexity.com/",
       "securityContact": null,
       "certifications": [
         {
@@ -19222,7 +19222,7 @@
       "privacyPolicyUrl": "https://replicate.com/privacy",
       "dpaUrl": null,
       "subprocessorsUrl": "https://replicate.com/docs/topics/site-policy/subprocessors",
-      "statusPageUrl": "https://status.replicate.com/",
+      "statusPageUrl": "https://www.cloudflarestatus.com/services?search=replicate",
       "securityContact": null,
       "certifications": [],
       "lastChecked": "2026-12-18"
@@ -22440,7 +22440,7 @@
       "privacyPolicyUrl": "https://www.voyageai.com/privacy",
       "dpaUrl": "https://www.voyageai.com/dpa",
       "subprocessorsUrl": "https://www.voyageai.com/dpa",
-      "statusPageUrl": "https://status.voyageai.com/",
+      "statusPageUrl": "https://voyageai-status.statuspage.io/",
       "securityContact": null,
       "certifications": [
         {
@@ -23160,13 +23160,13 @@
       "parent": null,
       "category": "ai-providers",
       "service": "Grok models and tools through the xAI API.",
-      "website": "https://x.ai",
+      "website": "https://spacexsi.com/",
       "legalEntities": [
         {
           "name": "SpaceX Super Intelligence LLC",
           "country": "US",
           "role": null,
-          "sourceUrl": "https://x.ai/legal/terms-of-service",
+          "sourceUrl": "https://spacexsi.com/legal/terms-of-service-enterprise",
           "dateRead": "2026-12-18"
         }
       ],
@@ -23175,10 +23175,10 @@
       ],
       "hosting": null,
       "trustPageUrl": "https://trust.x.ai/",
-      "securityPageUrl": "https://x.ai/security",
-      "privacyPolicyUrl": "https://x.ai/legal/privacy-policy",
-      "dpaUrl": "https://x.ai/legal/data-processing-addendum",
-      "subprocessorsUrl": "https://x.ai/legal/subprocessor-list",
+      "securityPageUrl": "https://spacexsi.com/security",
+      "privacyPolicyUrl": "https://spacexsi.com/legal/privacy-policy",
+      "dpaUrl": "https://spacexsi.com/legal/data-processing-addendum",
+      "subprocessorsUrl": "https://spacexsi.com/legal/subprocessor-list",
       "statusPageUrl": "https://status.x.ai/",
       "securityContact": null,
       "certifications": [
@@ -23188,7 +23188,7 @@
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://x.ai/security",
+          "sourceUrl": "https://spacexsi.com/security",
           "dateRead": "2026-12-18"
         },
         {
@@ -23197,7 +23197,7 @@
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://x.ai/security",
+          "sourceUrl": "https://spacexsi.com/security",
           "dateRead": "2026-12-18"
         }
       ],
@@ -23330,7 +23330,7 @@
       "parent": null,
       "category": "ai-providers",
       "service": "GLM language and vision models through the Z.ai API.",
-      "website": "https://z.ai",
+      "website": "https://chat.z.ai/",
       "legalEntities": [
         {
           "name": "JINGSHENG HENGXING TECHNOLOGY PTE.LTD",

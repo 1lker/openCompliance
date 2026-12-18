@@ -958,7 +958,7 @@ export const vendorMarks: Record<string, VendorMark> = {
   "alibaba-cloud-model-studio": {
     decision: "file",
     owner: "Alibaba Cloud Model Studio",
-    sourceUrl: "https://www.alibabacloud.com/en/product/modelstudio",
+    sourceUrl: "https://www.alibabacloud.com/en/product/modelstudio?_p_lc=1",
     guidelinesUrl: "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-membership-agreement",
     rule: "The official Alibaba Cloud site icon, unchanged on light and dark backgrounds.",
     checkedOn: "2026-12-18",
@@ -2543,7 +2543,7 @@ export const vendorMarks: Record<string, VendorMark> = {
     decision: "file",
     owner: "xAI",
     sourceUrl: "https://docs.grok.com/overview",
-    guidelinesUrl: "https://x.ai/legal/terms-of-service-enterprise",
+    guidelinesUrl: "https://spacexsi.com/legal/terms-of-service-enterprise",
     rule: "The official Grok site icon, unchanged on light and dark backgrounds.",
     checkedOn: "2026-12-18",
   },
