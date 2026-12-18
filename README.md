@@ -20,7 +20,7 @@
   <a href="#quick-start">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 29 frameworks, 42 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
+      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 29 frameworks, 43 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
     </picture>
   </a>
 </p>
@@ -91,7 +91,7 @@ Grouped the way the app's sidebar is.
 
 **Evidence**
 
-- **42 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
+- **43 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
 - **Checks, tests and documents.** Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.
 
 **Program**
