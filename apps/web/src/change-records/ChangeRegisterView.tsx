@@ -1,3 +1,5 @@
+import { visibleProperties } from "../ui/listDisplay";
+import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/securityOperations";
 import { formatCount } from "../ui/format";
@@ -24,8 +26,8 @@ import {
   Page,
   PageFailure,
   PageHeaderMenu,
-  RegisterTable,
   RowSummary,
+  type RowColumn,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName } from "../ui/Person";
@@ -197,6 +199,8 @@ export default function ChangeRegisterView({
         type: null,
         category: null,
         source: null,
+        grouped: route.grouped,
+        hidden: route.hidden,
         sort: route.sort,
         after: null,
         page: 1,
@@ -263,10 +267,12 @@ export default function ChangeRegisterView({
   }
 
   const rows = list.items ?? [];
-  const peekIndex = route.peekId ? rows.findIndex((item) => item.id === route.peekId) : -1;
-  const peekRecord = peekIndex >= 0 ? rows[peekIndex] : undefined;
-  const previousRecord = peekIndex > 0 ? rows[peekIndex - 1] : undefined;
-  const nextRecord = peekIndex >= 0 && peekIndex < rows.length - 1 ? rows[peekIndex + 1] : undefined;
+  const groups = usePageGroups(rows, route.grouped ? (row) => row.changeType : undefined);
+  const shown = visibleProperties(route, route.grouped ? "type" : undefined);
+  const peekIndex = route.peekId ? groups.visible.findIndex((item) => item.id === route.peekId) : -1;
+  const peekRecord = peekIndex >= 0 ? groups.visible[peekIndex] : undefined;
+  const previousRecord = peekIndex > 0 ? groups.visible[peekIndex - 1] : undefined;
+  const nextRecord = peekIndex >= 0 && peekIndex < groups.visible.length - 1 ? groups.visible[peekIndex + 1] : undefined;
   // DESIGN.md 1.6: hide the peek while a form drawer is open so two drawers are never visible at once.
   const formDrawerOpen = creating || importing || activeAction?.kind === "edit" || activeAction?.kind === "implement";
 
@@ -309,19 +315,19 @@ export default function ChangeRegisterView({
         meta={(
           <InlineFacts
             items={[
-              t("changes.number", { id: record.id }),
-              t(CHANGE_TYPE_LABEL_KEYS[record.changeType]),
-              record.requester ? personName(record.requester) : t("changes.unknownMember"),
+              shown("number") && t("changes.number", { id: record.id }),
+              shown("type") && t(CHANGE_TYPE_LABEL_KEYS[record.changeType]),
+              shown("requester") && (record.requester ? personName(record.requester) : t("changes.unknownMember")),
             ]}
           />
         )}
-        date={changeScheduleFact(record)}
-        columns={[
+        date={shown("schedule") && changeScheduleFact(record)}
+        columns={([
           { key: "number", size: "short", content: t("changes.number", { id: record.id }) },
           { key: "type", size: "short", content: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]) },
           { key: "requester", size: "person", content: record.requester ? personName(record.requester) : t("changes.unknownMember") },
           { key: "schedule", size: "time", content: changeScheduleFact(record) },
-        ]}
+        ] satisfies RowColumn[]).filter(({ key }) => shown(key))}
       />
     ),
   }];
@@ -571,6 +577,18 @@ export default function ChangeRegisterView({
   ) : undefined;
   const sortControl = (
     <SortMenu
+      settings={{
+        display: route,
+        groupLabel: t("changes.type"),
+        pageOnly: true,
+        properties: {
+          number: t("changeNumber"),
+          ...(!route.grouped ? { type: t("changes.type") } : {}),
+          requester: t("changes.requester"),
+          schedule: t("changeSchedule"),
+        },
+        onDisplayChange: (display) => onNavigateSearch(buildChangeRegisterSearch({ ...route, ...display }), { replace: true, settled: true }),
+      }}
       options={CHANGE_SORT_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
       value={route.sort}
       onChange={(sort) => updateFilters({ sort })}
@@ -635,7 +653,9 @@ export default function ChangeRegisterView({
             onRetry={list.retry}
           />
         ) : rows.length > 0 ? (
-          <RegisterTable
+          <GroupedRegister
+            groups={groups}
+            groupLabel={(row) => t(CHANGE_TYPE_LABEL_KEYS[row.changeType])}
             kind="records"
             aria-label={t("changes.records")}
             aria-busy={list.busy}

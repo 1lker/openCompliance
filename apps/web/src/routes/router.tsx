@@ -306,7 +306,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.controls,
     validateSearch: searchParams(
       "control", "request", "revision", "evidence", "starter", "owner", "review",
-      "q", "applicability", "freshness", "framework", "sort", "page", "peek", "tab", "from",
+      "q", "applicability", "freshness", "framework", "sort", "group", "hide", "page", "peek", "tab", "from",
     ),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
@@ -349,13 +349,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page", "asOf"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "group", "hide", "page", "asOf"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.incidents,
-    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "before", "page", "peek", "new", "followUp", "owner"),
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "group", "hide", "before", "page", "peek", "new", "followUp", "owner"),
     ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
   });
   const incidentDetailRoute = createRoute({
@@ -441,19 +441,19 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const vendorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.vendors,
-    validateSearch: searchParams("list", "q", "status", "tier", "owner", "sort", "before", "page", "peek", "vendor", "tab", "item", "review"),
+    validateSearch: searchParams("list", "q", "status", "tier", "owner", "sort", "group", "hide", "before", "page", "peek", "vendor", "tab", "item", "review"),
     ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
   });
   const changesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.changes,
-    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "after", "page", "peek"),
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "group", "hide", "after", "page", "peek"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
   });
   const changeDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.changes}/$changeId`,
-    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "after", "page"),
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "group", "hide", "after", "page"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
   });
   const frameworksRoute = createRoute({
@@ -948,7 +948,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "ownerMemberId",
       "foundFrom",
       "foundTo",
-      "sort",
+      "sort", "group", "hide",
       "before",
       "page",
       "peek",
