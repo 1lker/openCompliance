@@ -330,7 +330,15 @@ impl Fetch for Google {
                 .bearer_auth(token(*scope))
                 .json(body),
         };
-        let response = builder.send().await.map_err(|_| SourceError::Unavailable)?;
+        let response = builder.send().await.map_err(|error| {
+            tracing::warn!(
+                read = %read_name(&resolved_url),
+                timed_out = error.is_timeout(),
+                connect = error.is_connect(),
+                "Google could not be reached for a Google Cloud read"
+            );
+            SourceError::Unavailable
+        })?;
         let status = response.status();
         let bytes = open_compliance_core::connector_response_limit::read_response_body(
             response, None, None,
@@ -357,9 +365,35 @@ impl Fetch for Google {
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
                 .unwrap_or(Value::Null);
-            Err(classify(status, &body))
+            let refusal = classify(status, &body);
+            // Google's reason codes only, never its message or the response body: the codes say
+            // whether a role, a token scope or a disabled API refused the read.
+            let (error_status, detail_reasons, legacy_reasons) = normalized_reasons(&body["error"]);
+            tracing::warn!(
+                status = status.as_u16(),
+                read = %read_name(&resolved_url),
+                google_status = error_status.as_deref().unwrap_or(""),
+                reasons = %detail_reasons
+                    .iter()
+                    .chain(&legacy_reasons)
+                    .take(6)
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
+                refusal = ?refusal,
+                "Google refused a Google Cloud read"
+            );
+            Err(refusal)
         }
     }
+}
+
+/// The host and path of a request, without its query, for the server log.
+fn read_name(url: &str) -> String {
+    reqwest::Url::parse(url).map_or_else(
+        |_| String::new(),
+        |url| format!("{}{}", url.host_str().unwrap_or_default(), url.path()),
+    )
 }
 
 /// What a read returned and what it could not read.
