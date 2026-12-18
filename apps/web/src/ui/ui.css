@@ -3141,3 +3141,8 @@ th[aria-sort] .oc-register-sort > button {
     transform: translateY(-50%);
   }
 }
+
+/* In stacked rows the translated next-review label needs more room than the name. */
+.oc-register-table thead th[data-oc-sort-fact="review"] {
+  width: 55%;
+}
