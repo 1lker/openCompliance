@@ -354,6 +354,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             use open_compliance_digitalocean::digitalocean_connector as ocean;
             use open_compliance_heroku::heroku_connector as heroku;
 
+            use open_compliance_render::render_connector::{
+                self as render, test_support as render_test,
+            };
+            let render_api = render_test::FakeRender::start().await;
             let ocean_api = ocean::test_support::FakeDigitalocean::start().await;
             let heroku_api = heroku::test_support::FakeHeroku::start_northwind().await;
             let (dir, pat) = ocean::test_support::token_file();
@@ -372,10 +376,26 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     heroku_api.origin.clone(),
                     oauth,
                 )))
+                .layer(axum::Extension(render::Config::fixture(
+                    "acme",
+                    render_api.origin.clone(),
+                    render_test::write_secret_file(
+                        dir.path(),
+                        "render",
+                        render_test::WORKSPACE_TOKEN,
+                    ),
+                    Some(render_test::ORG_ID.to_owned()),
+                    Some(render_test::write_secret_file(
+                        dir.path(),
+                        "audit",
+                        render_test::ORG_AUDIT_TOKEN,
+                    )),
+                )))
                 .layer(axum::Extension(secret.clone()));
             for (provider, old) in [
                 ("digitalocean", ocean::test_support::TOKEN),
                 ("heroku", heroku::test_support::TOKEN),
+                ("render", render_test::WORKSPACE_TOKEN),
             ] {
                 let new = format!("{old}-{}", access::random_token().unwrap());
                 let request = |action: &str, body: Value| {
@@ -389,7 +409,23 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         .unwrap();
                     router.clone().oneshot(req)
                 };
+                let audit = format!(
+                    "{}-{}",
+                    render_test::ORG_AUDIT_TOKEN,
+                    access::random_token().unwrap()
+                );
                 let setting = |value: &str, replace: bool| {
+                    if provider == "render" {
+                        let mut changes = vec![
+                            json!({"key":"OPEN_COMPLIANCE_RENDER_TOKEN_FILE", "value": value}),
+                            json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+                                "value": if replace { audit.as_str() } else { render_test::ORG_AUDIT_TOKEN }}),
+                        ];
+                        if !replace {
+                            changes.push(json!({"key":"OPEN_COMPLIANCE_RENDER_ORG_ID","value": render_test::ORG_ID}));
+                        }
+                        return json!({"replace":replace, "changes":changes});
+                    }
                     json!({
                         "replace": replace,
                         "changes": [{"key": format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()), "value": value}]
@@ -421,7 +457,17 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 };
                 let original = state().await;
                 for accepted in [false, true] {
-                    if accepted {
+                    if provider == "render" {
+                        // First accept the candidate workspace key but refuse the second key.
+                        render_api.accept_only(
+                            &new,
+                            if accepted {
+                                &audit
+                            } else {
+                                render_test::ORG_AUDIT_TOKEN
+                            },
+                        );
+                    } else if accepted {
                         match provider {
                             "digitalocean" => ocean_api.accept_only(&new),
                             _ => heroku_api.accept_only(&new),
@@ -439,8 +485,12 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
                     let text = std::str::from_utf8(&bytes).unwrap();
                     assert!(!text.contains(old) && !text.contains(&new));
+                    assert!(!text.contains(&audit) && !text.contains(render_test::ORG_AUDIT_TOKEN));
                     if !accepted {
                         assert!(state().await == original);
+                        if provider == "render" {
+                            render_api.accept_only(old, render_test::ORG_AUDIT_TOKEN);
+                        }
                     }
                     let key = format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase());
                     let sealed: Vec<u8> = sqlx::query_scalar(
