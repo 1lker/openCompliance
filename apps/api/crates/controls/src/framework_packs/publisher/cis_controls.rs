@@ -21,7 +21,9 @@ struct Columns {
 }
 
 fn cell(row: &BTreeMap<u32, String>, column: u32) -> String {
-    row.get(&column).map(|text| one_line(text)).unwrap_or_default()
+    row.get(&column)
+        .map(|text| one_line(text))
+        .unwrap_or_default()
 }
 
 /// The header row: the first row that names the Control, Safeguard, Title and Description columns.

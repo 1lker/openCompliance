@@ -591,7 +591,7 @@ mod tests {
                 (
                     "iso-22301",
                     "2019",
-                    "DIGEST_PLACEHOLDER",
+                    "58bfc4944ea93b32bcfaca3c4214ba3b36204f10cbd7dc5e62e3bf183cd03500",
                     36
                 ),
             ]
