@@ -112590,6 +112590,10 @@
               "$ref": "#/components/schemas/ConnectorSettingChange"
             },
             "maxItems": 16
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Require an existing connection. Never fall back to initial setup after a disconnect."
           }
         },
         "additionalProperties": false

@@ -8,7 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -122,6 +123,8 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const vm = useHerokuConnection(access);
+  const current = vm.load.kind === "ready" ? vm.load.connection : undefined;
+  const credentials = useCredentialChange(access, "heroku", Boolean(current?.connection && !current.disconnected));
 
   if (vm.load.kind === "loading") return <WorkspacePending view="heroku" />;
   if (vm.load.kind === "error") {
@@ -206,7 +209,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             { label: t("providers.heroku.changePlan"), isDisabled: busy !== "" || running, onClick: vm.openConnect },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: busy !== "", onClick: vm.openConnect }]
@@ -253,6 +256,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="heroku" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={vm.connectOpen ? connectMode : null}>
         {(activeMode) => (
           <HerokuConnectDialog

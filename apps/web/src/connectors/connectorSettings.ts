@@ -148,11 +148,11 @@ export function connectorSettingsQueryOptions(access: WorkspaceAccess, provider:
 }
 
 export async function saveConnectorSettings(access: WorkspaceAccess, provider: ConnectorProvider,
-  changes: ConnectorSettingChange[]): Promise<ConnectorSettings> {
+  changes: ConnectorSettingChange[], replace = false): Promise<ConnectorSettings> {
   return decodeConnectorSettings(await requestControlPayload(settingsPath(provider), access, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ changes }),
+    body: JSON.stringify(replace ? { changes, replace } : { changes }),
   }));
 }
 

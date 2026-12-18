@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { connections } from "./support/headerViews";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -225,6 +226,30 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page).toHaveURL("/google-cloud");
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   await expect(page.getByRole("table", { name: "Google Cloud tests for Northwind production" })).toBeVisible();
+
+  // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
+  const ocean = connections.digitalocean;
+  await page.route(ocean.path, (route) => route.fulfill({ json: ocean.connected }));
+  const key = "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE";
+  const settings = {
+    access: operator, turnedOff: false, canSaveSecrets: true, unreadable: [], loadedAt: null,
+    fields: [{ key, label: "Read-only token", hint: "", secret: true, optional: false, source: "app" }],
+  };
+  await page.route(ocean.path + "/settings", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: settings });
+    expect(route.request().postDataJSON()).toEqual({ replace: true, changes: [{ key, value: "invalid" }] });
+    return route.fulfill({ status: 409, json: { error: "secret_reference_unverified" } });
+  });
+  await page.goto("/digitalocean");
+  await page.getByRole("button", { name: "DigitalOcean connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Change credentials" }).click();
+  const drawer = page.getByRole("dialog", { name: "Change credentials" });
+  const input = drawer.getByLabel("Read-only token", { exact: false }).first();
+  await expect(input).toHaveValue("");
+  await input.fill("invalid");
+  await drawer.getByRole("button", { name: "Save credentials" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(input).toBeEditable();
 });
 
 /** An internal member who holds these presets, as the session serves them. */

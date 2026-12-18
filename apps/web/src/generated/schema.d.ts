@@ -19513,6 +19513,8 @@ export interface components {
         };
         ConnectorSettingsSave: {
             changes: components["schemas"]["ConnectorSettingChange"][];
+            /** @description Require an existing connection. Never fall back to initial setup after a disconnect. */
+            replace?: boolean;
         };
         ConnectorSwitch: {
             on: boolean;

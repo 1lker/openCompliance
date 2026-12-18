@@ -80,6 +80,10 @@ function SecretFileButton({ label, isDisabled, onRead, onFailed }: {
 /** What a refused save or switch says, by the server's error code. */
 function failureMessage(failure: unknown, fallback: string): string {
   switch (apiErrorCode(failure)) {
+    case "secret_reference_unverified":
+      return connectorText("connectors.replacementUnverified");
+    case "connector_scope_changed":
+      return connectorText("connectors.connectionChanged");
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "encryption_not_configured":
@@ -144,7 +148,10 @@ function missingOf(fields: readonly ConnectorSettingField[], draft: Draft): Conn
  * again. A secret is never sent back to the browser; the form says only that one is saved. The connector can also be
  * turned off here, which keeps it off even when the server's environment sets it up.
  */
-export function ConnectorConnect({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
+export function ConnectorConnect({ provider, access, onReplacementClose }: {
+  provider: ConnectorProvider; access: WorkspaceAccess; onReplacementClose?: () => void;
+}) {
+  const replacing = Boolean(onReplacementClose);
   const { t, i18n } = useTranslation("evidence-connectors");
   const label = providerDisplay[provider].label;
   const queryClient = useQueryClient();
@@ -154,9 +161,9 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   const server = useQuery({ ...serverSetupQueryOptions(access), enabled: redirectPath !== null });
   // The server's own origin is the one it sends to the provider; until it is read, nothing is shown rather than a guess.
   const redirectAddress = redirectPath !== null && server.data ? server.data.origin + redirectPath : undefined;
-  const [isOpen, setIsOpenState] = useState(false);
+  const [isOpen, setIsOpenState] = useState(replacing);
   // A save waits for the server to load its connectors again; by then the drawer may have been closed.
-  const openNow = useRef(false);
+  const openNow = useRef(replacing);
   // The wait stops when the page goes away.
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
@@ -169,6 +176,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   function setIsOpen(next: boolean) {
     openNow.current = next;
     setIsOpenState(next);
+    if (!next) onReplacementClose?.();
   }
 
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
@@ -181,7 +189,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
     // The save is answered before the server loads its connectors again; the drawer waits for that load, so a
     // refused value is shown here, next to what was typed, instead of the connector staying silently off.
     mutationFn: async (changes: ConnectorSettingChange[]) => {
-      const saved = await saveConnectorSettings(access, provider, changes);
+      const saved = await saveConnectorSettings(access, provider, changes, replacing);
       waiting.current = new AbortController();
       const reloaded = await settingsAfterReload(access, provider, saved.loadedAt, waiting.current.signal);
       return { next: reloaded ?? saved, reloaded: reloaded !== undefined };
@@ -198,7 +206,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
         return;
       }
       setIsOpen(false);
-      toast.done(t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
+      toast.done(replacing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
     },
     onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }))),
   });
@@ -282,8 +290,8 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
-        title={t("connectors.connect", { name: label })}
-        submitLabel={t("connectors.saveAndConnect")}
+        title={replacing ? t("connectors.changeCredentials") : t("connectors.connect", { name: label })}
+        submitLabel={replacing ? t("connectors.saveCredentials") : t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
         error={error || undefined}
@@ -348,6 +356,8 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
         </FormSection>
       </FormDrawer>
   );
+
+  if (replacing) return drawer;
 
   return (
     <ContentStack>
