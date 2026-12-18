@@ -23,7 +23,7 @@ export const serverCapabilityGuideHref: Record<ServerCapability, Guide> = {
   notifications: guide("notifications"),
 };
 
-const capabilityLabels: Record<ServerCapability, Guide> = {
+const capabilityLabels: Record<ServerCapability, string> = {
   get "document-storage"() { return t("states.storage"); },
   get "handoff-signing"() { return t("states.signing"); },
   get notifications() { return t("states.channels"); },
