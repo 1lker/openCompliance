@@ -376,6 +376,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "code",
     get setup() { return connectorSetup("anthropic", connectorText("connectors.openAnthropic"), "anthropic-setup"); },
   },
+  openai: {
+    get label() { return connectorText("connectors.openai"); },
+    get resources() { return connectorText("connectors.openaiResources"); },
+    category: "code",
+    get setup() { return connectorSetup("openai", connectorText("connectors.openOpenai"), "openai-setup"); },
+  },
   clerk: {
     get label() { return connectorText("connectors.clerk"); },
     get resources() { return connectorText("connectors.clerkResources"); },

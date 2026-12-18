@@ -72,6 +72,13 @@
     "organization": "Aynı Console kuruluşunda Settings > Organization bölümünden kuruluş kimliğini kopyalayın.",
     "connect": "Anthropic bağlantısını kurmak için kuruluş kimliğini ve anahtarı girin. Testler bölümünde anahtarın azami yaşını, işten ayrılma sonrası ek süreyi ve personel listesinin azami yaşını gün olarak belirleyin."
   },
+  "openai": {
+    "role": "API Platform’da kuruluş sahibi olarak oturum açın. ChatGPT çalışma alanı anahtarı bu bağlantıda kullanılamaz.",
+    "create": "Kuruluş ayarlarında Admin keys sayfasını açın ve Create new admin key seçeneğini belirleyin.",
+    "permissions": "Organization Administration için Read iznini seçin. Audit Logs dahil diğer izinleri kapalı bırakın. Anahtarı oluşturup kopyalayın.",
+    "slug": "General sayfasından aynı kuruluşun org- ile başlayan kimliğini kopyalayın.",
+    "connect": "OpenAI bağlantı formuna kuruluş kimliğini ve yönetici anahtarını girip kaydedin. Test ayarlarında ayrılan çalışanlar için ek süreyi, anahtar yaşı sınırını ve en fazla kaç kuruluş sahibi olabileceğini belirleyin."
+  },
   "clerk": {
     "role": "Clerk Dashboard’da uygulamayı ve ortamı seçin. Owner rolünü veya Business planında Admin rolünü kullanın. Bu test yalnızca Clerk kuruluşlarında org:admin rolüne sahip kullanıcıları kapsar.",
     "create": "Configure → API keys bölümünü açın. Open Compliance için bir gizli anahtar ekleyin ve görüntülendiğinde kopyalayın.",

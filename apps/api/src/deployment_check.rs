@@ -61,6 +61,7 @@ pub(crate) struct Report {
     tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
     anthropic: OptionalConfiguration,
+    openai: OptionalConfiguration,
     clerk: OptionalConfiguration,
     sentry: OptionalConfiguration,
     notion: OptionalConfiguration,
@@ -126,6 +127,7 @@ impl Report {
             && self.tailscale.valid()
             && self.sentinelone.valid()
             && self.anthropic.valid()
+            && self.openai.valid()
             && self.clerk.valid()
             && self.sentry.valid()
             && self.notion.valid()
@@ -290,6 +292,7 @@ pub(crate) async fn inspect() -> Report {
         tailscale,
         sentinelone,
         anthropic,
+        openai,
         clerk,
         sentry,
         notion,
@@ -438,6 +441,7 @@ pub(crate) async fn inspect() -> Report {
         tailscale,
         sentinelone,
         anthropic,
+        openai,
         clerk,
         sentry,
         notion,

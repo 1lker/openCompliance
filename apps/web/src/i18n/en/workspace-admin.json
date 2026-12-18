@@ -874,6 +874,15 @@
     "anthropicFailed_one": "{{count}} resource failed",
     "anthropicFailed_other": "{{count}} resources failed",
     "anthropicAge": "Maximum API key age (days)",
+    "openaiLeavers": "OpenAI access after departure",
+    "openaiKeys": "OpenAI project API key age and ownership",
+    "openaiOwners": "OpenAI organization owner count",
+    "openaiSetup": "Use a read-only organization admin key to read OpenAI users, invitations, projects and active API key metadata.",
+    "openaiRefused": "Grant the admin key Read access to Organization Administration.",
+    "openaiRequired": "Connect an organization to run the OpenAI access and key checks.",
+    "openaiAge": "Maximum key age in days",
+    "openaiCount": "Maximum owners",
+    "openaiGrace": "Leaver grace days",
     "clerkRule": "Clerk organization administrator MFA",
     "clerkSetup": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
     "clerkInstance": "Instance ID",
@@ -1299,6 +1308,10 @@
     }
   },
   "grants": {
+    "openai": {
+      "label": "Organization Administration: Read",
+      "purpose": "Read users, invitations, projects and active project API key metadata."
+    },
     "clerk": {
       "label": "Clerk instance secret key",
       "purpose": "Read instance identity, organization memberships and administrator MFA enrollment. Clerk has no read-only instance key. The connector only uses GET."

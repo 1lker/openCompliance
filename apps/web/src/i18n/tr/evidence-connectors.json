@@ -753,6 +753,9 @@
     "auth0": "Auth0",
     "personio": "Personio",
     "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
+    "openOpenai": "OpenAI bağlantısını aç",
     "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
@@ -1389,6 +1392,14 @@
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Yönetici API anahtarı",
         "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "General sayfasındaki org- ile başlayan kimlik"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Yönetici anahtarı",
+        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
       "CLERK_INSTANCE_ID": {
         "label": "Örnek kimliği",

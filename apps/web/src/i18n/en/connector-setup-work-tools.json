@@ -72,6 +72,13 @@
     "organization": "Copy the organization ID from Settings > Organization in the same Console organization.",
     "connect": "Choose Connect Anthropic and enter the organization ID and key. In Tests, set the key age limit, leaver grace period and maximum HR roster age in days."
   },
+  "openai": {
+    "role": "Sign in as an organization owner on the API Platform. A ChatGPT workspace key cannot be used here.",
+    "create": "In organization settings, open Admin keys and choose Create new admin key.",
+    "permissions": "Set Organization Administration to Read. Leave all other permissions off, including Audit Logs. Create the key and copy it.",
+    "slug": "Open General and copy the organization ID starting with org- for the same organization.",
+    "connect": "Choose Connect OpenAI, enter the organization ID and admin key, then save. In the test settings, set leaver grace days, maximum key age and maximum owners."
+  },
   "clerk": {
     "role": "Select the application and environment in Clerk Dashboard. Use the Owner role or, on Business, Admin. This check covers org:admin users in Clerk Organizations only.",
     "create": "Open Configure → API keys. Add a secret key for Open Compliance and copy it when it appears.",

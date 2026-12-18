@@ -39,7 +39,7 @@ use crate::{
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, okta_connector, onepassword, pagerduty_connector, personio, qualys_vmdr,
-    render_connector, rippling, sentinelone, sentry,
+    render_connector, rippling, openai, sentinelone, sentry,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
@@ -615,6 +615,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     sentinelone::rules::CATALOG[0],
     anthropic::rules::CATALOG[0],
     anthropic::rules::CATALOG[1],
+    openai::rules::CATALOG[0],
+    openai::rules::CATALOG[1],
+    openai::rules::CATALOG[2],
     clerk::rules::CATALOG[0],
     sentry::rules::CATALOG[0],
     notion::rules::CATALOG[0],
@@ -740,6 +743,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
     rules.extend(anthropic::rules::RULES);
+    rules.extend(openai::rules::RULES);
     rules.extend(clerk::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(notion::rules::RULES);
@@ -835,6 +839,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
         .chain(anthropic::rules::PARAMETERS)
+        .chain(openai::rules::PARAMETERS)
         .chain(clerk::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
@@ -954,6 +959,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
         .chain(anthropic::rules::JUDGES)
+        .chain(openai::rules::JUDGES)
         .chain(clerk::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(notion::rules::JUDGES)
