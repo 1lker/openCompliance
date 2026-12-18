@@ -34,6 +34,7 @@ pub mod test_catalog;
 pub mod training;
 pub mod vulnerabilities;
 
+use open_compliance_anthropic::anthropic;
 use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;

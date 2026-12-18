@@ -19,13 +19,13 @@ use crate::{
             WorkspacePermission,
         },
         constants::{
-            SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, normalize_id, valid_email,
-            valid_immutable_principal_id, valid_repo_name_or_uuid,
+            SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, normalize_id, valid_braced_uuid,
+            valid_email, valid_immutable_principal_id, valid_repo_name_or_uuid,
         },
     },
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
@@ -313,6 +313,40 @@ pub struct NotCoveredEntry {
 // ============================================================================
 // Helper: binary-search observations to fit portable::MAX_BYTES (64 KiB)
 // ============================================================================
+
+fn resource(kind: &str, uuid: &str, name: &str) -> Option<FailingResource> {
+    if !valid_braced_uuid(uuid) || name.chars().any(char::is_control) {
+        return None;
+    }
+    Some(FailingResource::new(
+        format!("{kind}/{}", normalize_id(uuid)),
+        name,
+    ))
+}
+
+// Fit observations separately. A resource list must cover every failure, even
+// when the export has room to display only some of the observations.
+pub(super) fn named_failures(
+    workspace: &str,
+    result: CheckResult,
+    complete: bool,
+    failures: impl IntoIterator<Item = Option<FailingResource>>,
+) -> CheckResult {
+    if !complete
+        || result.outcome() != Outcome::Failed
+        || result.collection().coverage.state() != CoverageState::Complete
+    {
+        return result;
+    }
+    let resources = failures.into_iter().collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
+}
+
+pub(super) fn repository_failure(workspace: &str, result: CheckResult) -> CheckResult {
+    let target = &result.collection().target;
+    let repository = resource("repository", &target.id, &target.name);
+    named_failures(workspace, result, true, [repository])
+}
 
 /// Minimal replayable judged payload that evaluates to `InsufficientEvidence` if even the
 /// smallest trimmed form of a check result cannot fit in one portable export.
@@ -647,6 +681,10 @@ pub(crate) fn evaluate_members_2fa(
         unique_members.insert(normalize_id(&member.uuid), member);
     }
 
+    let mut failures = Vec::new();
+    let permissions_known = perm_2fa
+        .values()
+        .all(|(_, state)| *state != Member2faState::Unknown);
     let mut enabled_count: u64 = 0;
     let mut disabled_count: u64 = 0;
     let mut unknown_count: u64 = 0;
@@ -662,6 +700,7 @@ pub(crate) fn evaluate_members_2fa(
                 enabled_count = enabled_count.saturating_add(1);
             }
             Some(Member2faState::Disabled) => {
+                failures.push(resource("member", norm_uuid, label_name));
                 disabled_count = disabled_count.saturating_add(1);
                 item_observations.push(Observation {
                     key: format!("member-2fa-off-{norm_uuid}"),
@@ -695,6 +734,7 @@ pub(crate) fn evaluate_members_2fa(
         if *state == Member2faState::Disabled && !unique_members.contains_key(norm_uuid) {
             extra_disabled_count = extra_disabled_count.saturating_add(1);
             let label_name = display_name.as_deref().unwrap_or(norm_uuid.as_str());
+            failures.push(resource("member", norm_uuid, label_name));
             item_observations.push(Observation {
                 key: format!("perm-2fa-off-{norm_uuid}"),
                 label: format!("2SV disabled: {label_name}"),
@@ -792,7 +832,7 @@ pub(crate) fn evaluate_members_2fa(
         observed_at: finished_at,
     });
 
-    build_bounded_result(
+    let result = build_bounded_result(
         workspace,
         Collection {
             rule: MEMBERS_2FA,
@@ -817,6 +857,12 @@ pub(crate) fn evaluate_members_2fa(
         serde_json::to_value(&payload).unwrap_or_default(),
         None,
         None,
+    );
+    named_failures(
+        workspace,
+        result,
+        payload.unknown_count == 0 && permissions_known,
+        failures,
     )
 }
 
@@ -1025,11 +1071,13 @@ pub(crate) fn evaluate_workspace_admins(
     });
 
     let mut items = Vec::new();
+    let mut failures = Vec::new();
     for owner in &unapproved {
         let name = owner
             .display_name
             .as_deref()
             .unwrap_or(owner.user_uuid.as_str());
+        failures.push(resource("member", &owner.user_uuid, name));
         items.push(Observation {
             key: format!("unapproved-admin-{}", normalize_id(&owner.user_uuid)),
             label: format!("Unapproved workspace admin: {name}"),
@@ -1095,7 +1143,7 @@ pub(crate) fn evaluate_workspace_admins(
         )
     });
 
-    build_bounded_result(
+    let result = build_bounded_result(
         workspace,
         Collection {
             rule: WORKSPACE_ADMINS_APPROVED,
@@ -1120,6 +1168,12 @@ pub(crate) fn evaluate_workspace_admins(
         serde_json::to_value(&payload).unwrap_or_default(),
         Some(settings),
         undecided,
+    );
+    named_failures(
+        workspace,
+        result,
+        payload.unknown_permission_count == 0,
+        failures,
     )
 }
 
@@ -1326,6 +1380,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
     let mut ambiguous_count: u64 = 0;
     let mut other_status_count: u64 = 0;
     let mut hr_conflict_member_count: u64 = 0;
+    let mut failures = Vec::new();
     let mut flagged: Vec<(String, String, String, String)> = Vec::new();
     let mut active_items: Vec<(String, String, String, String)> = Vec::new();
 
@@ -1397,6 +1452,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                 match hr_match {
                     MemberHrMatch::Leaver => {
                         leaver_count = leaver_count.saturating_add(1);
+                        failures.push(resource("member", norm_uuid, label_name));
                         let (detail, source) = if is_multi_hr {
                             (
                                 format!(
@@ -1425,6 +1481,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                     }
                     MemberHrMatch::NotStarted => {
                         not_started_count = not_started_count.saturating_add(1);
+                        failures.push(resource("member", norm_uuid, label_name));
                         let (detail, source) = if is_multi_hr {
                             (
                                 format!(
@@ -1516,6 +1573,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                         ));
                     } else {
                         unmatched_count = unmatched_count.saturating_add(1);
+                        failures.push(resource("member", norm_uuid, label_name));
                         flagged.push((
                             format!("unmatched-{norm_uuid}"),
                             format!("Unmatched account: {label_name}"),
@@ -1769,7 +1827,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             )
         });
 
-    build_bounded_result(
+    let result = build_bounded_result(
         workspace,
         Collection {
             rule: ACCOUNTS_LINKED_TO_PEOPLE,
@@ -1794,7 +1852,16 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         serde_json::to_value(&payload).unwrap_or_default(),
         Some(settings),
         undecided,
-    )
+    );
+    let complete = payload.members_complete
+        && payload.email_lookup_complete
+        && payload.unmatched_pending_setting_count == 0
+        && payload.no_email_count == 0
+        && payload.ambiguous_count == 0
+        && payload.other_status_count == 0
+        && payload.hr_roster_conflict_count == 0
+        && payload.hr_conflict_member_count == 0;
+    named_failures(workspace, result, complete, failures)
 }
 
 // ============================================================================
@@ -1975,7 +2042,7 @@ pub(crate) fn evaluate_repository_visibility(
         )
     });
 
-    build_bounded_result(
+    let result = build_bounded_result(
         workspace,
         Collection {
             rule: REPOSITORY_VISIBILITY_APPROVED,
@@ -2000,7 +2067,11 @@ pub(crate) fn evaluate_repository_visibility(
         serde_json::to_value(&payload).unwrap_or_default(),
         Some(settings),
         undecided,
-    )
+    );
+    if listing_failure.is_some() {
+        return result;
+    }
+    repository_failure(workspace, result)
 }
 
 // ============================================================================
@@ -2294,5 +2365,12 @@ pub(crate) fn evaluate_in_scope_covered(
         None,
         None,
     );
-    (result, not_covered)
+    let failures = not_covered
+        .iter()
+        .filter(|entry| entry.change != NotCoveredChange::Renamed)
+        .map(|entry| resource("repository", &entry.repository_uuid, &entry.full_name));
+    (
+        named_failures(workspace, result, listing_complete, failures),
+        not_covered,
+    )
 }
