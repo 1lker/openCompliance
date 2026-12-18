@@ -44,6 +44,13 @@ pub(super) struct BackgroundTasks {
 }
 
 impl BackgroundTasks {
+    /// Stops every task without waiting for it: a reload stops the old connectors' schedulers
+    /// as soon as it is asked for, so none of them claims a run that a save made due for the
+    /// connectors loaded with the new settings.
+    pub(super) fn stoppers(&self) -> Vec<tokio::task::AbortHandle> {
+        self.handles.iter().map(JoinHandle::abort_handle).collect()
+    }
+
     pub(super) async fn abort_all(self) {
         for handle in self.handles {
             handle.abort();

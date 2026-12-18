@@ -480,7 +480,8 @@
       "range": "whole number range with minimum <= maximum",
       "label": "non-empty label without control characters"
     },
-    "versionLabel": "Version"
+    "versionLabel": "Version",
+    "openConnector": "Open connector"
   },
   "scope": {
     "noChecks": "No pinned checks",

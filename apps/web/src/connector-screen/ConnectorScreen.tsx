@@ -2,6 +2,7 @@ import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -275,44 +276,65 @@ function Breakable({ value }: { value: string }) {
   );
 }
 
-function AccessRegion({ label, grants, noun, description }: {
+function AccessRegion({ label, grants, noun, description, pressing = false }: {
   label: string;
+  /** The description carries a caution the member must read, so it never folds away. */
+  pressing?: boolean;
   grants: readonly AccessGrant[];
   noun: ConnectorScreenDefinition<BaseConnection>["access"]["noun"];
   description: string;
 }) {
   const { t } = useTranslation("workspace-admin");
   const narrow = useIsNarrow();
+  const rows = (
+    <Rows aria-label={t(`connections.accessList.${noun}`, { label })}>
+      {grants.map((item) => {
+        const status = (
+          <LifecycleText
+            kind="connector_scope"
+            state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+          />
+        );
+        return (
+          <ListItem
+            key={item.permission}
+            align="first-line"
+            label={<MachineText><Breakable value={grantLabel(item.permission)} /></MachineText>}
+            description={(
+              <TightStack>
+                <Text color="secondary">{grantPurpose(item)}</Text>
+                {narrow && status}
+              </TightStack>
+            )}
+            endContent={narrow ? undefined : status}
+          />
+        );
+      })}
+    </Rows>
+  );
+  // Nothing to act on when every grant was confirmed: the list and its explanation fold behind one line.
+  const allGranted = !pressing && grants.length > 0 && grants.every((item) => item.granted === true);
   return (
     <Region
       title={t("connections.access")}
       meta={t(`connections.accessCount.${noun}`, { count: grants.length, number: formatInlineCount(grants.length) })}
-      description={description}
+      description={allGranted ? undefined : description}
     >
-      <Rows aria-label={t(`connections.accessList.${noun}`, { label })}>
-        {grants.map((item) => {
-          const status = (
-            <LifecycleText
-              kind="connector_scope"
-              state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
-            />
-          );
-          return (
-            <ListItem
-              key={item.permission}
-              align="first-line"
-              label={<MachineText><Breakable value={grantLabel(item.permission)} /></MachineText>}
-              description={(
-                <TightStack>
-                  <Text color="secondary">{grantPurpose(item)}</Text>
-                  {narrow && status}
-                </TightStack>
-              )}
-              endContent={narrow ? undefined : status}
-            />
-          );
-        })}
-      </Rows>
+      {allGranted ? (
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label" weight="semibold">
+              {t(`connections.allGranted.${noun}`, { count: grants.length, number: formatInlineCount(grants.length) })}
+            </Text>
+          )}
+        >
+          <ContentStack>
+            <Text as="p" color="secondary">{description}</Text>
+            {rows}
+          </ContentStack>
+        </Collapsible>
+      ) : rows}
     </Region>
   );
 }
@@ -655,6 +677,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           grants={grants}
           noun={definition.access.noun}
           description={displacedAdvisory ?? definition.access.connectedDescription}
+          pressing={displacedAdvisory !== null || definition.access.cautionInDescription === true}
         />
       )}
     </Page>

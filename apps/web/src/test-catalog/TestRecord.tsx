@@ -775,7 +775,7 @@ export default function TestRecord({
         </MetadataListItem>
       ) : (
         <MetadataListItem label={t("tests.latestResult")}>
-          <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
+          <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
         </MetadataListItem>
       )}
       <MetadataListItem label={t("tests.lastCompleteRun")}>
@@ -793,9 +793,7 @@ export default function TestRecord({
           />
         </MetadataListItem>
       )}
-      <MetadataListItem label={t("common.source")}>{providerDisplay[entry.provider].label}</MetadataListItem>
       <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
-      <MetadataListItem label={t("tests.versionLabel")}>{versionLabel(entry.version)}</MetadataListItem>
     </Facts>
   );
 

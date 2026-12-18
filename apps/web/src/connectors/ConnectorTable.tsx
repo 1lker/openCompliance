@@ -200,6 +200,7 @@ function FileImportStatus({ row }: { row: FileImportRow }) {
 function RowStatus({ row }: { row: ConnectorListRow }) {
   if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "task_sync" && row.connected.length === 0) return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
+  if (row.kind === "not_enabled" && row.refusal !== undefined) return <ConnectorHealthText state="failing" size="supporting" />;
   if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
@@ -214,6 +215,11 @@ function RowStatus({ row }: { row: ConnectorListRow }) {
  * second fact the row keeps beside it.
  */
 function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; attention?: boolean; note?: string } | undefined {
+  // The server refused the saved settings, so the connector is off: the row says so, and which setting is wrong.
+  if (row.kind === "not_enabled" && row.refusal !== undefined) {
+    const title = connectorText("connectors.settingsRefused");
+    return { fact: title, title, attention: true, note: row.refusal };
+  }
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
   const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);

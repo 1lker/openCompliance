@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { ConnectorProvider } from "./transport";
 
 /** Where a connection setting's value comes from. */
@@ -26,6 +27,8 @@ export type ConnectorSettings = {
   refusal?: string;
   canSaveSecrets: boolean;
   unreadable: string[];
+  /** When the server last loaded its connectors; null before it reports one. */
+  loadedAt: string | null;
 };
 
 /**
@@ -59,6 +62,37 @@ export function readAgainAfterConnectorReload(queryClient: QueryClient): void {
   }
 }
 
+/** How long a save waits for the server to load its connectors again, and how often it asks meanwhile. */
+const RELOAD_WAIT_MS = 30_000;
+const RELOAD_ASK_MS = 1_000;
+
+/**
+ * After a save: reads the connector's settings until the server has loaded its connectors again (`loadedAt` changed
+ * from `before`), so the page learns whether the server took the saved settings or refused them. A read that fails
+ * while the server restarts is asked again. Undefined when the server has not loaded them again in time.
+ */
+export async function settingsAfterReload(access: WorkspaceAccess, provider: ConnectorProvider,
+  before: string | null, signal: AbortSignal): Promise<ConnectorSettings | undefined> {
+  const until = Date.now() + RELOAD_WAIT_MS;
+  while (Date.now() < until && !signal.aborted) {
+    await new Promise((resolve) => window.setTimeout(resolve, RELOAD_ASK_MS));
+    try {
+      const current = decodeConnectorSettings(
+        await requestControlPayload(settingsPath(provider), access, { signal: withRequestTimeout(signal, RELOAD_ASK_MS * 5) }),
+      );
+      if (current.loadedAt !== before) return current;
+    } catch {
+      // The server is between two loads; ask again.
+    }
+  }
+  return undefined;
+}
+
+/** A refusal names settings by their server names; the form shows each by its label. */
+export function refusalText(refusal: string, fields: readonly ConnectorSettingField[]): string {
+  return fields.reduce((text, field) => text.split(field.key).join(`"${field.label}"`), refusal);
+}
+
 /** One field of a save: a new value, or null to forget the saved one. */
 export type ConnectorSettingChange = { key: string; value: string | null };
 
@@ -87,6 +121,7 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     || (payload.refusal !== undefined && typeof payload.refusal !== "string")
     || typeof payload.canSaveSecrets !== "boolean"
     || !Array.isArray(payload.unreadable) || !payload.unreadable.every((key) => typeof key === "string")
+    || (payload.loadedAt !== null && typeof payload.loadedAt !== "string")
   ) {
     throw new Error("Invalid connector settings");
   }
@@ -96,6 +131,7 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     ...(payload.refusal === undefined ? {} : { refusal: payload.refusal }),
     canSaveSecrets: payload.canSaveSecrets,
     unreadable: payload.unreadable,
+    loadedAt: payload.loadedAt,
   };
 }
 

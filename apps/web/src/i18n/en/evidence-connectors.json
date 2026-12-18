@@ -817,6 +817,7 @@
     "aValueIsEmptyTooLongOr": "A value is empty, too long, or not on one line.",
     "setOnTheServerSoItIs": "Set on the server, so it is changed there.",
     "savedLeaveEmptyToKeepItOr": "Saved. Leave empty to keep it, or enter a new one to replace it.",
+    "settingsRefused": "Settings refused",
     "settingsSavedTheServerIsConnectingIt": "{{name}} settings saved. The server is connecting it.",
     "settingsCouldNotBeSaved": "{{name}} settings could not be saved.",
     "turnedOn": "{{name}} turned on.",
@@ -1448,7 +1449,7 @@
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application"
+        "hint": "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application. In the same project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
@@ -3902,7 +3903,7 @@
       "theConnectionCouldNotBeReadTryAgain": "The connection could not be read. Try again."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "A read-only scope was not granted or Google refused a read.",
+      "aReadOnlyScopeWasNotGrantedOr": "Google refused a read. Check that every scope below is granted, that the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs are enabled in the Google Cloud project of the OAuth client, and that a super admin gave the consent. Then run again.",
       "aRequiredTestSettingIsNotSet": "A required test setting is not set.",
       "accountsRead": "Accounts read",
       "accountsTotal_one": "{{amount}} account",
@@ -4069,7 +4070,10 @@
       "unexpected": "Unexpected",
       "value2StepVerification": "2-Step Verification",
       "value2StepVerificationEnforced": "2-Step Verification enforced",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was already an administrator when this install first read the roles, but is not in the roster."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was already an administrator when this install first read the roles, but is not in the roster.",
+      "runDetails": "Run details",
+      "allPermissionsGranted_one": "{{amount}} permission granted",
+      "allPermissionsGranted_other": "All {{amount}} permissions granted"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "A Heroku run is already in progress.",

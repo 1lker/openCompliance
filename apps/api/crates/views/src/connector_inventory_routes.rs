@@ -56,6 +56,38 @@ const RECONNECTED: &str = "connector_reconnected";
 pub struct Inventory {
     access: Member,
     connectors: Vec<Connector>,
+    /// Connectors whose saved settings the server refused at its last start or reload, so they
+    /// are off. Empty on a server that hosts several workspaces.
+    refused: Vec<Refused>,
+}
+
+/// A connector the server turned off because it refused its settings.
+#[derive(Serialize, ToSchema)]
+#[schema(as = ConnectorRefusal)]
+pub struct Refused {
+    provider: Provider,
+    /// Which setting is wrong and how, never its value; a setting is named by its form label.
+    reason: String,
+}
+
+/// Every connector whose settings the server refused at its last start or reload. Only a server
+/// with one workspace says so: its administrators are the ones who connect connectors.
+fn refused(state: &AppState) -> Vec<Refused> {
+    if state.access.multi_workspace {
+        return Vec::new();
+    }
+    open_compliance_connectors::saved_settings::registry::CONNECTIONS
+        .iter()
+        .filter_map(|connection| {
+            open_compliance_connectors::saved_settings::refusal(connection).map(|reason| Refused {
+                provider: connection.provider,
+                // The list names a setting as its connection form does.
+                reason: connection.fields.iter().fold(reason, |reason, field| {
+                    reason.replace(field.key, &format!("\"{}\"", field.label))
+                }),
+            })
+        })
+        .collect()
 }
 
 /// The setting a server installed by `deploy/cloud/host/install.sh` sets to `true`
@@ -1292,6 +1324,7 @@ pub async fn list(
     Ok(Json(Inventory {
         access: member,
         connectors,
+        refused: refused(&state),
     }))
 }
 

@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
@@ -19,7 +19,9 @@ import {
   connectorSettingsKey,
   connectorSettingsQueryOptions,
   isMultilineSecret,
+  refusalText,
   saveConnectorSettings,
+  settingsAfterReload,
   switchConnector,
   type ConnectorSettingChange,
   type ConnectorSettingField,
@@ -56,7 +58,8 @@ function fieldDescription(field: ConnectorSettingField, name: string): string {
   const notes = [field.hint ? connectorText(`connectors.fields.${name}.hint`, { defaultValue: field.hint }) : ""];
   if (field.source === "environment") notes.push(connectorText("connectors.setOnTheServerSoItIs"));
   else if (field.secret && field.source === "app") notes.push(connectorText("connectors.savedLeaveEmptyToKeepItOr"));
-  return notes.filter((note) => note.length > 0).join(" ");
+  // A hint has no closing period of its own, so one is added before the note that follows it.
+  return notes.filter((note) => note.length > 0).map((note, index, all) => index < all.length - 1 && !/[.!?。]$/.test(note) ? `${note}.` : note).join(" ");
 }
 
 /** The changes a submit sends: each field whose entry differs from what the server holds. A secret left empty keeps its saved value. */
@@ -111,6 +114,11 @@ export function ConnectorConnect({
   // The server's own origin is the one it sends to the provider; until it is read, nothing is shown rather than a guess.
   const redirectAddress = redirectPath !== null && server.data ? server.data.origin + redirectPath : undefined;
   const [isOpen, setIsOpenState] = useState(asDrawer);
+  // A save waits for the server to load its connectors again; by then the drawer may have been closed.
+  const openNow = useRef(asDrawer);
+  // The wait stops when the page goes away.
+  const waiting = useRef<AbortController | null>(null);
+  useEffect(() => () => waiting.current?.abort(), []);
   const [draft, setDraft] = useState<Draft>({});
   const [drafted, setDrafted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -123,6 +131,7 @@ export function ConnectorConnect({
   }, [asDrawer, drafted, settings.status, settings.data]);
 
   function setIsOpen(next: boolean) {
+    openNow.current = next;
     setIsOpenState(next);
     if (!next) onClose?.();
   }
@@ -134,10 +143,25 @@ export function ConnectorConnect({
   }
 
   const save = useMutation({
-    mutationFn: (changes: ConnectorSettingChange[]) => saveConnectorSettings(access, provider, changes),
-    onSuccess: (next) => {
-      setIsOpen(false);
+    // The save is answered before the server loads its connectors again; the drawer waits for that load, so a
+    // refused value is shown here, next to what was typed, instead of the connector staying silently off.
+    mutationFn: async (changes: ConnectorSettingChange[]) => {
+      const saved = await saveConnectorSettings(access, provider, changes);
+      waiting.current = new AbortController();
+      const reloaded = await settingsAfterReload(access, provider, saved.loadedAt, waiting.current.signal);
+      return { next: reloaded ?? saved, reloaded: reloaded !== undefined };
+    },
+    onSuccess: ({ next, reloaded }) => {
       readAgainAfterReload(next);
+      // Only a read after the server loaded its connectors again says whether it took these settings.
+      if (reloaded && next.refusal) {
+        const reason = `${t("connectors.theServerCouldNotStart", { name: label })}: ${refusalText(next.refusal, next.fields)}`;
+        // Opened from a row, the drawer shows the refusal in its own banner; on the page, that banner is behind it.
+        if (!openNow.current) toast.failed(reason);
+        else if (!asDrawer) setError(reason);
+        return;
+      }
+      setIsOpen(false);
       toast.done(t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
     },
     onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }))),
@@ -242,7 +266,7 @@ export function ConnectorConnect({
           status="error"
           role="status"
           title={t("connectors.theServerCouldNotStart", { name: label })}
-          description={current.refusal}
+          description={refusalText(current.refusal, current.fields)}
         />
       )}
       {current.unreadable.length > 0 && (
