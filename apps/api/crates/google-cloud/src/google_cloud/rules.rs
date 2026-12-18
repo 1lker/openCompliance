@@ -43,7 +43,7 @@ pub use super::security_operations::{
 };
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
-    collect::{InheritedPolicy, Snapshot},
+    collect::{InheritedPolicy, Snapshot, resources::Resources},
     critical_tests, essential_eight, normalize_firewall_protocol, security_operations,
     source::{Listing, SourceError},
 };
@@ -262,6 +262,7 @@ pub(crate) struct Fact {
 }
 
 pub(crate) struct Evaluation {
+    pub(crate) resources: Resources,
     pub(crate) outcome: Outcome,
     pub(crate) coverage: Coverage,
     pub(crate) facts: Vec<Fact>,
@@ -272,6 +273,20 @@ pub(crate) struct RuleEvaluation {
     pub(crate) settings: Option<Settings>,
     pub(crate) blocking_settings: Vec<&'static str>,
     pub(crate) judged: Option<Value>,
+}
+
+impl RuleEvaluation {
+    pub(crate) fn with_resources(mut self, resources: Resources) -> Self {
+        self.evaluation.resources = resources;
+        self
+    }
+}
+
+impl Evaluation {
+    pub(crate) fn with_resources(mut self, resources: Resources) -> Self {
+        self.resources = resources;
+        self
+    }
 }
 
 impl From<Evaluation> for RuleEvaluation {
@@ -351,14 +366,17 @@ fn basic_roles(snapshot: &Snapshot) -> Evaluation {
         Ok(policy) => policy,
         Err(error) => {
             return Evaluation {
+                resources: Default::default(),
                 outcome: Outcome::InsufficientEvidence,
                 coverage: coverage(false, &[*error]),
                 facts: gap_facts(RESOURCE_MANAGER_SOURCE, &[*error]),
             };
         }
     };
+    let mut resources = Resources::default();
     let mut facts: Vec<Fact> = basic_role_grants(policy)
         .into_iter()
+        .inspect(|(_, member)| resources.principal(&snapshot.project, member))
         .map(|(role, member)| Fact {
             key: format!("{role}:{member}"),
             label: "Basic role granted",
@@ -372,6 +390,7 @@ fn basic_roles(snapshot: &Snapshot) -> Evaluation {
             match policy {
                 Ok(policy) => {
                     facts.extend(basic_role_grants(policy).into_iter().map(|(role, member)| {
+                        resources.principal(&snapshot.project, member);
                         Fact {
                             key: format!("{resource}:{role}:{member}"),
                             label: "Basic role inherited",
@@ -397,6 +416,7 @@ fn basic_roles(snapshot: &Snapshot) -> Evaluation {
     }
     facts.extend(gap_facts(INHERITED_SOURCE, &gaps));
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(true, &gaps),
         facts,
@@ -407,6 +427,7 @@ fn keys_rotated(snapshot: &Snapshot, parameters: &Parameters, now: DateTime<Utc>
     let mut gaps = snapshot.service_accounts.gaps.clone();
     gaps.extend(&snapshot.key_gaps);
     let mut facts = gap_facts(IAM_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     for key in &snapshot.keys {
         let age = key
@@ -429,6 +450,9 @@ fn keys_rotated(snapshot: &Snapshot, parameters: &Parameters, now: DateTime<Utc>
         };
         let too_old = age > parameters.max_key_age_days;
         failed |= too_old;
+        if too_old {
+            resources.key(&snapshot.project, &key.account, &key.key);
+        }
         facts.push(Fact {
             key: format!("key-{}", key.key),
             label: if too_old {
@@ -444,6 +468,7 @@ fn keys_rotated(snapshot: &Snapshot, parameters: &Parameters, now: DateTime<Utc>
         });
     }
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(!snapshot.service_accounts.items.is_empty(), &gaps),
         facts,
@@ -463,9 +488,11 @@ fn public_acl(bucket: &Value) -> Vec<String> {
 fn bucket_not_public(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let mut gaps = snapshot.buckets.gaps.clone();
     let mut facts = Vec::new();
+    let mut resources = Resources::default();
     let mut failed = false;
     for bucket in listed(&snapshot.buckets) {
         let Some(name) = bucket["name"].as_str() else {
+            resources.unknown();
             continue;
         };
         let mut grants = public_acl(bucket);
@@ -514,6 +541,9 @@ fn bucket_not_public(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation
             .iter()
             .any(|listed| listed == name);
         failed |= !intended;
+        if !intended {
+            resources.child(&snapshot.project, "buckets", Some(name));
+        }
         grants.sort_unstable();
         grants.dedup();
         facts.push(Fact {
@@ -529,6 +559,7 @@ fn bucket_not_public(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation
     }
     facts.extend(gap_facts(STORAGE_SOURCE, &snapshot.buckets.gaps));
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(!snapshot.buckets.items.is_empty(), &gaps),
         facts,
@@ -537,13 +568,16 @@ fn bucket_not_public(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation
 
 fn bucket_uniform_access(snapshot: &Snapshot) -> Evaluation {
     let mut facts = gap_facts(STORAGE_SOURCE, &snapshot.buckets.gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     for bucket in listed(&snapshot.buckets) {
         let Some(name) = bucket["name"].as_str() else {
+            resources.unknown();
             continue;
         };
         if bucket["iamConfiguration"]["uniformBucketLevelAccess"]["enabled"] != Value::Bool(true) {
             failed = true;
+            resources.child(&snapshot.project, "buckets", Some(name));
             facts.push(Fact {
                 key: format!("bucket-{name}"),
                 label: "Fine-grained access",
@@ -555,6 +589,7 @@ fn bucket_uniform_access(snapshot: &Snapshot) -> Evaluation {
         }
     }
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(!snapshot.buckets.items.is_empty(), &snapshot.buckets.gaps),
         facts,
@@ -563,8 +598,10 @@ fn bucket_uniform_access(snapshot: &Snapshot) -> Evaluation {
 
 fn no_default_network(snapshot: &Snapshot) -> Evaluation {
     let mut facts = gap_facts(NETWORK_SOURCE, &snapshot.networks.gaps);
+    let mut resources = Resources::default();
     let found = listed(&snapshot.networks).any(|network| network["name"] == "default");
     if found {
+        resources.child(&snapshot.project, "global/networks", Some("default"));
         facts.push(Fact {
             key: "network-default".to_owned(),
             label: "Default network",
@@ -573,6 +610,7 @@ fn no_default_network(snapshot: &Snapshot) -> Evaluation {
         });
     }
     Evaluation {
+        resources,
         outcome: verdict(found),
         coverage: coverage(!snapshot.networks.items.is_empty(), &snapshot.networks.gaps),
         facts,
@@ -623,6 +661,7 @@ fn open_firewall(
     protocol_ports: &[&str],
 ) -> Evaluation {
     let mut facts = gap_facts(FIREWALL_SOURCE, &snapshot.firewalls.gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     for rule in listed(&snapshot.firewalls) {
         let ingress = rule["direction"].as_str().is_none_or(|d| d == "INGRESS");
@@ -654,6 +693,7 @@ fn open_firewall(
             continue;
         }
         failed = true;
+        resources.child(&snapshot.project, "global/firewalls", rule["name"].as_str());
         let name = rule["name"].as_str().unwrap_or("unnamed rule");
         let network = rule["network"]
             .as_str()
@@ -682,6 +722,7 @@ fn open_firewall(
         });
     }
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(
             !snapshot.firewalls.items.is_empty(),
@@ -693,6 +734,7 @@ fn open_firewall(
 
 fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
     let mut facts = gap_facts(SQL_SOURCE, &snapshot.sql_instances.gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     for instance in listed(&snapshot.sql_instances) {
         let name = instance["name"].as_str().unwrap_or("unnamed instance");
@@ -707,6 +749,7 @@ fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
             continue;
         }
         failed = true;
+        resources.child(&snapshot.project, "instances", instance["name"].as_str());
         facts.push(Fact {
             key: format!("instance-{name}"),
             label: "Open to any address",
@@ -715,6 +758,7 @@ fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
         });
     }
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(
             !snapshot.sql_instances.items.is_empty(),
@@ -726,6 +770,7 @@ fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
 
 fn sql_ssl_enforced(snapshot: &Snapshot) -> Evaluation {
     let mut facts = gap_facts(SQL_SOURCE, &snapshot.sql_instances.gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     for instance in listed(&snapshot.sql_instances) {
         let name = instance["name"].as_str().unwrap_or("unnamed instance");
@@ -741,6 +786,7 @@ fn sql_ssl_enforced(snapshot: &Snapshot) -> Evaluation {
             continue;
         }
         failed = true;
+        resources.child(&snapshot.project, "instances", instance["name"].as_str());
         facts.push(Fact {
             key: format!("instance-{name}"),
             label: "Unencrypted connections allowed",
@@ -752,6 +798,7 @@ fn sql_ssl_enforced(snapshot: &Snapshot) -> Evaluation {
         });
     }
     Evaluation {
+        resources,
         outcome: verdict(failed),
         coverage: coverage(
             !snapshot.sql_instances.items.is_empty(),
@@ -938,9 +985,18 @@ pub fn unread_with_settings(
 fn check(
     rule: &RuleIdentity,
     snapshot: &Snapshot,
-    rule_eval: RuleEvaluation,
+    mut rule_eval: RuleEvaluation,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    super::trim::fit_check_result(rule, &snapshot.project, rule_eval, started_at, finished_at)
+    let resources = std::mem::take(&mut rule_eval.evaluation.resources);
+    let result =
+        super::trim::fit_check_result(rule, &snapshot.project, rule_eval, started_at, finished_at);
+    if result.collection().coverage.state() != crate::connector_contract::CoverageState::Complete {
+        return result;
+    }
+    crate::connector_contract::portable::without_unfit_resources(
+        MAX_WORKSPACE_ID,
+        result.with_failing_resources(resources.finish()),
+    )
 }

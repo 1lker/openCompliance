@@ -17,6 +17,7 @@ use super::{
     PORT_BEARING_FIREWALL_PROTOCOLS, Parameters,
     collect::{
         BackingCloudRunService, InheritedPolicy, Project, ResourceGap, ResourcePolicy, Snapshot,
+        resources::Resources,
     },
     essential_eight_constants::{
         normalize_enum_upper, normalize_list_lower, normalize_token_lower, resource_location,
@@ -286,6 +287,7 @@ fn finalize(
         Outcome::Passed
     };
     Evaluation {
+        resources: Default::default(),
         outcome,
         coverage: coverage(observed_any, gaps),
         facts,
@@ -582,6 +584,7 @@ fn format_public_bindings(bindings: &[PublicBinding]) -> String {
 
 #[derive(Default)]
 struct AuditLogState {
+    resources: Resources,
     covered_all_services: BTreeSet<String>,
     exempt_index: usize,
     exempted_fail: bool,
@@ -591,6 +594,7 @@ struct AuditLogState {
 impl AuditLogState {
     fn inspect_policy(
         &mut self,
+        project: &Project,
         resource: &str,
         fact_key: String,
         policy: &Value,
@@ -627,6 +631,9 @@ impl AuditLogState {
                     log_summaries.push(lt_display.to_owned());
                 } else {
                     self.exempted_fail = true;
+                    for member in &exempted {
+                        self.resources.principal(project, member);
+                    }
                     let idx = self.exempt_index;
                     self.exempt_index += 1;
                     let joined = exempted.join(", ");
@@ -673,6 +680,7 @@ fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         Ok(project_policy) => {
             observed_any = true;
             state.inspect_policy(
+                &snapshot.project,
                 &project_resource,
                 "audit-configs-project".to_owned(),
                 project_policy,
@@ -699,6 +707,7 @@ fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
                 Ok(anc_policy) => {
                     observed_any = true;
                     state.inspect_policy(
+                        &snapshot.project,
                         resource,
                         format!("audit-configs-ancestor-{idx}"),
                         anc_policy,
@@ -775,7 +784,10 @@ fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
 
     let failed = state.exempted_fail || (!missing.is_empty() && gaps.is_empty());
     let undecided = required.is_empty() || (!missing.is_empty() && !gaps.is_empty());
-    finalize(failed, undecided, observed_any, &gaps, state.facts)
+    if undecided || !missing.is_empty() {
+        state.resources.unknown();
+    }
+    finalize(failed, undecided, observed_any, &gaps, state.facts).with_resources(state.resources)
 }
 
 // =========================================================================
@@ -974,7 +986,7 @@ fn is_service_account_principal_set(member: &str) -> bool {
         && principal_type == "serviceaccount"
 }
 
-fn parse_service_account_member(member: &str) -> Option<String> {
+pub(super) fn parse_service_account_member(member: &str) -> Option<String> {
     let (prefix, rest) = member.trim().split_once(':')?;
     if !prefix.eq_ignore_ascii_case("serviceaccount") {
         return None;
@@ -1000,6 +1012,7 @@ fn is_user_created_sa(member: &str, listed_user_sas: &BTreeSet<String>) -> bool 
 }
 
 struct SaAdminState {
+    resources: Resources,
     listed_user_sas: BTreeSet<String>,
     finding_index: usize,
     failed: bool,
@@ -1007,7 +1020,13 @@ struct SaAdminState {
 }
 
 impl SaAdminState {
-    fn scan_bindings(&mut self, resource: &str, policy: &Value, source: &'static str) {
+    fn scan_bindings(
+        &mut self,
+        project: &Project,
+        resource: &str,
+        policy: &Value,
+        source: &'static str,
+    ) {
         for binding in policy["bindings"].as_array().into_iter().flatten() {
             let Some(role) = binding["role"]
                 .as_str()
@@ -1030,6 +1049,7 @@ impl SaAdminState {
             {
                 if is_user_created_sa(member, &self.listed_user_sas) {
                     self.failed = true;
+                    self.resources.principal(project, member);
                     let idx = self.finding_index;
                     self.finding_index += 1;
                     self.facts.push(Fact {
@@ -1056,6 +1076,7 @@ fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
     let mut gaps = Vec::new();
     let mut state = SaAdminState {
         listed_user_sas,
+        resources: Default::default(),
         finding_index: 0,
         failed: false,
         facts: Vec::new(),
@@ -1081,7 +1102,12 @@ fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
 
     let project_resource = format!("projects/{}", snapshot.project.id);
     match &snapshot.iam_policy {
-        Ok(policy) => state.scan_bindings(&project_resource, policy, RESOURCE_MANAGER_SOURCE),
+        Ok(policy) => state.scan_bindings(
+            &snapshot.project,
+            &project_resource,
+            policy,
+            RESOURCE_MANAGER_SOURCE,
+        ),
         Err(error) => {
             push_unique_gap(&mut gaps, *error);
             state.facts.push(Fact {
@@ -1099,9 +1125,12 @@ fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
     if let Some(inherited) = &snapshot.inherited_policies {
         for (idx, InheritedPolicy { resource, policy }) in inherited.iter().enumerate() {
             match policy {
-                Ok(anc_policy) => {
-                    state.scan_bindings(resource, anc_policy, INHERITED_POLICY_SOURCE)
-                }
+                Ok(anc_policy) => state.scan_bindings(
+                    &snapshot.project,
+                    resource,
+                    anc_policy,
+                    INHERITED_POLICY_SOURCE,
+                ),
                 Err(error) => {
                     push_unique_gap(&mut gaps, *error);
                     state.facts.push(Fact {
@@ -1134,7 +1163,7 @@ fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
             && snapshot.service_accounts.unreachable.is_empty());
     let observed_any =
         snapshot.iam_policy.is_ok() || observed_inherited || service_accounts_observed;
-    finalize(state.failed, false, observed_any, &gaps, state.facts)
+    finalize(state.failed, false, observed_any, &gaps, state.facts).with_resources(state.resources)
 }
 
 // =========================================================================
@@ -1456,6 +1485,7 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         .collect();
     let allowed_specs = AllowedPublicSpecs::parse(&parameters.allowed_public_protocol_ports);
     let exempt_rules = normalize_list_lower(&parameters.exempt_firewall_rules);
+    let mut resources = Resources::default();
     let mut failed = false;
 
     for (index, fw_rule) in listed(&snapshot.firewalls).enumerate() {
@@ -1545,6 +1575,11 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
             });
         } else {
             failed = true;
+            resources.child(
+                &snapshot.project,
+                "global/firewalls",
+                fw_rule["name"].as_str(),
+            );
             let mut reasons = Vec::new();
             if cond_a {
                 reasons.push("disallowed protocol/ports from a public source range");
@@ -1566,7 +1601,7 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
     }
 
     let observed_any = !snapshot.firewalls.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts)
+    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
@@ -1619,6 +1654,7 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
 
     let non_public_ingress = normalize_list_upper(&parameters.cloud_run_non_public_ingress);
     let intentionally_public = normalize_list_lower(&parameters.intentionally_public_services);
+    let mut resources = Resources::default();
     let mut failed = false;
 
     for (index, service) in listed(&snapshot.cloud_run_services).enumerate() {
@@ -1733,6 +1769,7 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
                 });
             } else {
                 failed = true;
+                resources.nested(&snapshot.project, &["locations", "services"], Some(name));
                 facts.push(Fact {
                     key: format!("run-service-{index}"),
                     label: "Public Cloud Run service",
@@ -1759,7 +1796,7 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
 
     let observed_any = !snapshot.cloud_run_locations.items.is_empty()
         || !snapshot.cloud_run_services.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts)
+    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
@@ -1787,6 +1824,7 @@ fn resolve_v2_generation(v2_func: &Value, present_in_v1: bool) -> &'static str {
 fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     if snapshot.cloud_functions_api_disabled {
         return Evaluation {
+            resources: Default::default(),
             outcome: Outcome::InsufficientEvidence,
             coverage: coverage(false, &[SourceError::ApiDisabled]),
             facts: vec![Fact {
@@ -1917,6 +1955,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
     let cloud_run_non_public_ingress =
         normalize_list_upper(&parameters.cloud_run_non_public_ingress);
     let intentionally_public = normalize_list_lower(&parameters.intentionally_public_functions);
+    let mut resources = Resources::default();
     let mut failed = false;
 
     for (index, name) in all_names.into_iter().enumerate() {
@@ -2205,6 +2244,11 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                 });
             } else {
                 failed = true;
+                resources.nested(
+                    &snapshot.project,
+                    &["locations", "functions"],
+                    Some(raw_name),
+                );
                 facts.push(Fact {
                     key: format!("function-{index}"),
                     label: "Public Cloud Function",
@@ -2231,7 +2275,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
 
     let observed_any =
         !snapshot.cloud_functions.items.is_empty() || !snapshot.cloud_functions_v1.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts)
+    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
@@ -2264,6 +2308,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         SQL_SOURCE,
         &snapshot.sql_instances.unreachable,
     );
+    let mut resources = Resources::default();
     let mut failed = false;
 
     for (index, instance) in listed(&snapshot.sql_instances).enumerate() {
@@ -2305,6 +2350,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
 
         if !enabled {
             failed = true;
+            resources.child(&snapshot.project, "instances", instance["name"].as_str());
             facts.push(Fact {
                 key: format!("sql-backup-{index}"),
                 label: "Automated backups off",
@@ -2318,6 +2364,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
             match retained {
                 Some(count) if count < u64::from(min_retained) => {
                     failed = true;
+                    resources.child(&snapshot.project, "instances", instance["name"].as_str());
                     facts.push(Fact {
                         key: format!("sql-backup-{index}"),
                         label: "Too few retained backups",
@@ -2365,7 +2412,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
     }
 
     let observed_any = !snapshot.sql_instances.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts)
+    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
@@ -2375,6 +2422,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
 fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
     let mut gaps = Vec::new();
     let mut facts = Vec::new();
+    let mut resources = Resources::default();
     let mut failed = false;
 
     push_unique_gaps(&mut gaps, &snapshot.kms_locations.gaps);
@@ -2458,6 +2506,7 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
                 let public = extract_public_bindings(policy);
                 if !public.is_empty() {
                     failed = true;
+                    resources.nested(&snapshot.project, &["locations", "keyRings"], Some(name));
                     facts.push(Fact {
                         key: format!("kms-keyring-{index}"),
                         label: "Public KMS key ring",
@@ -2517,6 +2566,11 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
                 let public = extract_public_bindings(policy);
                 if !public.is_empty() {
                     failed = true;
+                    resources.nested(
+                        &snapshot.project,
+                        &["locations", "keyRings", "cryptoKeys"],
+                        Some(name),
+                    );
                     facts.push(Fact {
                         key: format!("kms-cryptokey-{index}"),
                         label: "Public KMS key",
@@ -2555,7 +2609,7 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
     let observed_any = !snapshot.kms_locations.items.is_empty()
         || !snapshot.kms_key_rings.items.is_empty()
         || !snapshot.kms_crypto_keys.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts)
+    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
@@ -2603,6 +2657,7 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
         BIGQUERY_SOURCE,
         &snapshot.bq_datasets.unreachable,
     );
+    let mut resources = Resources::default();
     let mut failed = false;
 
     for (index, dataset) in listed(&snapshot.bq_datasets).enumerate() {
@@ -2692,6 +2747,7 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
                 }
                 if !public_entries.is_empty() {
                     failed = true;
+                    resources.child(&snapshot.project, "datasets", Some(dataset_id));
                     public_entries.sort_unstable();
                     public_entries.dedup();
                     facts.push(Fact {
@@ -2710,7 +2766,7 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
     }
 
     let observed_any = !snapshot.bq_datasets.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts)
+    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
