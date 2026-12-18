@@ -139,7 +139,7 @@
 }
 
 .oc-home-group-trigger:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: -2px;
   border-radius: var(--radius-element);
 }
@@ -280,7 +280,7 @@
 }
 
 .oc-home-summary-tile > a:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: -2px;
   /* Inside the band's rounded frame, which clips: the ring takes the frame's inner corner, so no corner is cut. */
   border-radius: calc(var(--radius-container) - 1px);

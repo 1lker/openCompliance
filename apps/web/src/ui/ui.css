@@ -113,7 +113,7 @@ body {
   inline-size: var(--spacing-3);
   block-size: var(--spacing-3);
   border-radius: var(--radius-full);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 .oc-appearance-accent-header {
@@ -952,7 +952,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  */
 .oc-register-table thead th {
   font-size: var(--text-supporting-size);
-  line-height: var(--oc-text-meta-leading);
+  line-height: var(--text-supporting-leading);
   font-weight: var(--font-weight-normal);
   color: var(--color-text-secondary);
 }
@@ -972,7 +972,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * disabled opacity.
  */
 .oc-pager-steps [data-variant="ghost"] {
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 /* An empty register shows its one empty line where the first row would be, with no column names above it. */
@@ -1451,7 +1451,7 @@ time:not(:has(.oc-date-part)) {
 .oc-identifier code {
   white-space: nowrap;
   padding-inline: var(--spacing-1-5);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 /* An identifier a written sentence names stays in the sentence's line. */
@@ -2850,7 +2850,7 @@ a:has(.oc-break-at-separators) {
   min-block-size: var(--size-element-lg);
   border-radius: var(--radius-inner);
   background-color: light-dark(var(--oc-gray-2), transparent);
-  box-shadow: inset 0 0 0 var(--border-width) light-dark(transparent, var(--color-border));
+  box-shadow: inset 0 0 0 1px light-dark(transparent, var(--color-border));
 }
 
 .oc-severity-cell[data-severity] {
@@ -3083,7 +3083,7 @@ a:has(.oc-break-at-separators) {
   font-size: var(--text-body-size);
   font-weight: var(--font-weight-medium, 500);
   text-decoration: none;
-  box-shadow: 0 0 0 var(--border-width) var(--color-border);
+  box-shadow: 0 0 0 1px var(--color-border);
   transform: translateY(calc(-100% - var(--spacing-4)));
 }
 

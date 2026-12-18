@@ -595,9 +595,17 @@ a.oc-inset-crumb:focus-visible {
   color: var(--color-text-secondary);
 }
 
-.oc-sb-btn:not(.oc-sb-btn-lg):is(:hover, :focus-visible, [aria-expanded="true"]),
-.oc-sb-sub-btn:is(:hover, :focus-visible) {
+.oc-sb-btn:not(.oc-sb-btn-lg):is(:focus-visible, [aria-expanded="true"][aria-haspopup]),
+.oc-sb-sub-btn:focus-visible {
   color: var(--oc-sb-fg);
+}
+
+/* Only a real pointer hovers: a tap on a phone must not leave primary ink behind. */
+@media (hover: hover) {
+  .oc-sb-btn:not(.oc-sb-btn-lg):hover,
+  .oc-sb-sub-btn:hover {
+    color: var(--oc-sb-fg);
+  }
 }
 
 /* The current page is the current marker: a neutral fill with primary ink, icon included (never the accent). */

@@ -38,7 +38,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   a hand-made tint. Sidebar page rows rest in secondary ink. Row links are primary ink. Semantic
   colours (success, warning, error) only through the status kit, notices and the severity grid.
 - Hairlines are `var(--border-width) solid var(--color-border)`: `--border-width` is 0.5 px (Linear's line). Never
-  write `1px` for a hairline.
+  write `1px` for a hairline border; a `box-shadow` ring or a 1-pixel box stays `1px` (browsers do not round those up).
 
 ## Type
 
