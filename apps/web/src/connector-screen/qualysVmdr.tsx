@@ -81,6 +81,7 @@ export const qualysVmdrScreen: ConnectorScreenDefinition<Connection> = {
     noun: "permission",
     get setupDescription() { return translate("connections.qualysSetup"); },
     get connectedDescription() { return translate("connections.qualysAccess"); },
+    cautionInDescription: true,
     get refusedAdvice() { return translate("connections.qualysRefused"); },
   },
   get consequence() { return translate("connections.qualysRequired"); },

@@ -1108,7 +1108,15 @@
     "loginDate": "Giriş tarihi: <date/>",
     "scanDate": "Tarama tarihi: <date/>",
     "connectorLink": "Bağlayıcılar",
-    "settingsLink": "test ayarlarından"
+    "settingsLink": "test ayarlarından",
+    "allGranted": {
+      "permission_one": "{{number}} izin verildi",
+      "permission_other": "{{number}} iznin tümü verildi",
+      "grant_one": "{{number}} yetki verildi",
+      "grant_other": "{{number}} yetkinin tümü verildi",
+      "role_one": "{{number}} rol verildi",
+      "role_other": "{{number}} rolün tümü verildi"
+    }
   },
   "lifecycle": {
     "scope": {

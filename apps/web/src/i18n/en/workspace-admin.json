@@ -1108,7 +1108,15 @@
     "loginDate": "Signed in <date/>",
     "scanDate": "Scanned <date/>",
     "connectorLink": "Connectors",
-    "settingsLink": "test's settings"
+    "settingsLink": "test's settings",
+    "allGranted": {
+      "permission_one": "{{number}} permission granted",
+      "permission_other": "All {{number}} permissions granted",
+      "grant_one": "{{number}} grant given",
+      "grant_other": "All {{number}} grants given",
+      "role_one": "{{number}} role granted",
+      "role_other": "All {{number}} roles granted"
+    }
   },
   "lifecycle": {
     "scope": {

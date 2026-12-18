@@ -156,10 +156,13 @@ export function CheckSourceFacts({
   check,
   access,
   omitSubject = false,
+  omitHealth = false,
 }: {
   check: Check;
   access?: WorkspaceAccess;
   omitSubject?: boolean;
+  /** The page already says what is wrong with the connection, with a link to it. */
+  omitHealth?: boolean;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const reported = check.selfReported;
@@ -198,7 +201,7 @@ export function CheckSourceFacts({
   return (
     <>
       {location}
-      {source.health && (
+      {source.health && !omitHealth && (
         <MetadataListItem label={t("connection")}>
           <ConnectorHealthText state={source.health} />
         </MetadataListItem>

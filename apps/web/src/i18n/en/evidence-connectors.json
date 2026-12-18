@@ -4070,7 +4070,10 @@
       "unexpected": "Unexpected",
       "value2StepVerification": "2-Step Verification",
       "value2StepVerificationEnforced": "2-Step Verification enforced",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was already an administrator when this install first read the roles, but is not in the roster."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was already an administrator when this install first read the roles, but is not in the roster.",
+      "runDetails": "Run details",
+      "allPermissionsGranted_one": "{{amount}} permission granted",
+      "allPermissionsGranted_other": "All {{amount}} permissions granted"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "A Heroku run is already in progress.",

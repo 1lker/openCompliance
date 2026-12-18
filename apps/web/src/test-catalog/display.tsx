@@ -190,10 +190,13 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
 export function EntryState({
   entry,
   settingsHref,
+  fix,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
   settingsHref?: string;
+  /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
+  fix?: { href: string; label: string };
   reviewer?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -216,6 +219,11 @@ export function EntryState({
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
+  // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
+  const fixLink = fix && entry.scopes.some((scope) =>
+    scope.result !== "passed" && scope.coverageReasons.some((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"))
+    ? fix
+    : undefined;
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
@@ -227,6 +235,7 @@ export function EntryState({
         />
       ))}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
+      {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
   );
 }

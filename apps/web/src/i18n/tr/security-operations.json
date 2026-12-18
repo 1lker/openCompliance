@@ -480,7 +480,8 @@
       "range": "alt sınırı üst sınırdan büyük olmayan bir tam sayı aralığı",
       "label": "kontrol karakteri içermeyen, boş olmayan bir etiket"
     },
-    "versionLabel": "Sürüm"
+    "versionLabel": "Sürüm",
+    "openConnector": "Bağlayıcıyı aç"
   },
   "scope": {
     "noChecks": "Sabitlenen test yok",

@@ -69,6 +69,8 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
     noun: "permission" | "grant" | "role";
     setupDescription: string;
     connectedDescription: string;
+    /** The connected description carries a caution the member must keep seeing, so it never folds away. */
+    cautionInDescription?: boolean;
     /** What a refused permission costs, when the server recorded no more specific reason. */
     refusedAdvice: string;
   };
