@@ -1,3 +1,5 @@
+import { SortMenu } from "../ui/SortMenu";
+import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { searchText } from "../connectors/connectorText";
@@ -86,6 +88,7 @@ import {
   TEST_STATUS_VALUES,
   testRecordHref,
   type CatalogFilters,
+  type CatalogSort,
   type CatalogTab,
   type TestStatusFilter,
 } from "./route";
@@ -361,10 +364,18 @@ function CatalogList({
     () => (showAll ? scoped : scoped.filter((entry) => !testEntryWaitsForSource(entry, reviewer))),
     [reviewer, scoped, showAll],
   );
-  const filtered = useMemo(
-    () => listed.filter((entry) => matchesTestStatus(entry, filters.status, reviewer)),
-    [filters.status, listed, reviewer],
-  );
+  const filtered = useMemo(() => {
+    const rows = listed.filter((entry) => matchesTestStatus(entry, filters.status, reviewer));
+    if (filters.sort === "catalog") return rows;
+    const collator = new Intl.Collator(i18n.language, { numeric: true, sensitivity: "base" });
+    return rows.sort((a, b) => {
+      if (filters.sort === "provider") {
+        const byProvider = collator.compare(providerDisplay[a.provider].label, providerDisplay[b.provider].label);
+        if (byProvider) return byProvider;
+      }
+      return collator.compare(a.title, b.title);
+    });
+  }, [filters.sort, filters.status, i18n.language, listed, reviewer]);
   const resultCounts = useMemo(() => countResults(scoped, reviewer), [reviewer, scoped]);
   const disabledCount = useMemo(
     () => (reviewer ? 0 : scoped.filter((entry) => testEntryDisabled(entry)).length),
@@ -381,15 +392,15 @@ function CatalogList({
   const hasMore = pageStart + CATALOG_PAGE_SIZE < filtered.length;
   const showPagination = filtered.length > CATALOG_PAGE_SIZE || filters.page > 1;
 
-  // Without a result filter, show groups in place of pages, even when all results are quiet.
+  const { grouped } = filters;
   const sections = useMemo(() => {
-    if (filters.status.length > 0 || filters.page > 1 || filtered.length === 0) return null;
+    if (!grouped || filters.status.length > 0 || filtered.length === 0) return null;
     const groups = SECTIONS
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
     const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
     return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
-  }, [filtered, filters.page, filters.status.length, reviewer]);
+  }, [filtered, filters.status.length, grouped, reviewer]);
   const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "tests");
   const openGroups = useMemo(
     () => (sections ?? []).filter(({ section, startsOpen }) => groupOpen(section, startsOpen)),
@@ -462,8 +473,9 @@ function CatalogList({
 
   const clearFilters = useCallback(() => {
     resetSearch("");
-    onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null), { replace: true, settled: true });
-  }, [onNavigateSearch, resetSearch]);
+    const { grouped, hidden, sort } = filters;
+    onNavigateSearch(buildCatalogSearch({ ...EMPTY_FILTERS, grouped, hidden, sort }), { replace: true, settled: true });
+  }, [filters, onNavigateSearch, resetSearch]);
 
   const peekEntry = peekRuleId ? entries.find((entry) => entry.ruleId === peekRuleId) ?? null : null;
 
@@ -485,6 +497,7 @@ function CatalogList({
     // and does not say how it runs, since it does not run. A result that could not decide gives its reason second, in ink, in
     // place of how it runs, so a phone's cut line keeps it.
     // Inside a result group the header already names the result, so its rows do not say it again.
+    const shown = visibleProperties(filters);
     const columnsFor = (inResultGroup: boolean): TableColumn<TestCatalogEntry>[] => [{
       key: "title",
       header: t("tests.test"),
@@ -493,9 +506,10 @@ function CatalogList({
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
-        const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
-        const supports = supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework);
-        const owner = ownerText(entry);
+        const source = disabled ? disabledReason(entry) : shown("source") ? providerDisplay[entry.provider].label : undefined;
+        const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
+        const owner = shown("owner") ? ownerText(entry) : undefined;
+        const run = shown("run") ? <LastCompleteRunFact entry={entry} /> : undefined;
         return (
           <RowSummary
             title={(
@@ -528,12 +542,12 @@ function CatalogList({
               { key: "owner", size: "person", content: owner },
               { key: "supports", size: "reference", content: supports },
               { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined },
-              { key: "run", size: "time", content: <LastCompleteRunFact entry={entry} /> },
+              { key: "run", size: "time", content: run },
             ]}
             meta={<InlineFacts items={reason
               ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
               : [source, owner, supports]} />}
-            date={<LastCompleteRunFact entry={entry} />}
+            date={run}
           />
         );
       },
@@ -848,8 +862,35 @@ function CatalogList({
     </>
   );
 
+  const displayOptions = (
+    <SortMenu<CatalogSort>
+      value={filters.sort}
+      options={[
+        { value: "catalog", label: t("tests.catalogOrder") },
+        { value: "title", label: t("tests.testNameAscending") },
+        { value: "provider", label: t("tests.provider") },
+      ]}
+      onChange={(sort) => updateFilters({ sort })}
+      settings={{
+        display: filters,
+        groupLabel: t("common.result"),
+        groupingUnavailable: filters.status.length > 0,
+        properties: {
+          source: t("tests.provider"),
+          ...(!reviewer && { owner: t("common.owner") }),
+          supports: t("tests.requirements"),
+          run: t("tests.lastCompleteRun"),
+        },
+        onDisplayChange: (display) => updateFilters({
+          ...display,
+          page: display.grouped === grouped ? filters.page : 1,
+        }),
+      }}
+    />
+  );
+
   const builtInFilterBar = searchable ? (
-    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
+    <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)} endContent={displayOptions}>
       <TextInput
         label={t("tests.searchTests")}
         isLabelHidden

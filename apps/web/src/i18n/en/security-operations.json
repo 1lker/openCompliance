@@ -239,6 +239,9 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Catalog order",
+    "testNameAscending": "Test name (A–Z)",
+    "requirements": "Requirements",
     "countRule": "A whole number, 0 or greater.",
     "count": "Count",
     "invalidCount": "Enter a whole number, 0 or greater.",
