@@ -245,7 +245,7 @@ export default function RiskForm({
         <FieldPair>
         <Selector
           label={t("risks.residualLikelihood")}
-          description={t("risks.residualLikelihoodHint")}
+          labelTooltip={t("risks.residualLikelihoodHint")}
           placeholder={t("risks.notSet")}
           options={likelihoodOptions}
           value={residualLikelihood}
@@ -257,7 +257,7 @@ export default function RiskForm({
         />
         <Selector
           label={t("risks.residualImpact")}
-          description={t("risks.residualImpactHint")}
+          labelTooltip={t("risks.residualImpactHint")}
           placeholder={t("risks.notSet")}
           options={impactOptions}
           value={residualImpact}
@@ -271,7 +271,7 @@ export default function RiskForm({
         {asksAnnexA && <MultiSelector
           triggerDisplay="labels"
           label={t("risks.annexCodes")}
-          description={t("risks.annexHint")}
+          labelTooltip={t("risks.annexHint")}
           placeholder={t("risks.chooseAnnex")}
           options={annexAOptions}
           value={annexACodes}

@@ -1079,7 +1079,7 @@ export default function TrustCenterView({
 
           <Region title={tc("visibility.title")}>
             <ToggleRows aria-label={tc("visibility.title")}>
-              <ToggleRow
+              <ToggleRow isDescriptionShown
                 title={tc("visibility.public")}
                 description={tc("visibility.hidden")}
                 checked={overview.settings.publicVisible}
@@ -1104,7 +1104,7 @@ export default function TrustCenterView({
                 />
               )}
               {overview.settings.publicVisible && (
-                <SettingRow label={tc("embed.title")} description={tc("embed.hint")} value={(
+                <SettingRow label={tc("embed.title")} labelTooltip={tc("embed.hint")} value={(
                   <InlineRow>
                     <TextLink href={entriesPath} target="_blank" rel="noopener noreferrer">{tc("embed.json")}</TextLink>
                     <Button variant="secondary" label={clipboard.isCopied ? tc("embed.copied") : tc("embed.code")}
@@ -1137,6 +1137,7 @@ export default function TrustCenterView({
                 />
               ))}
               <ToggleRow
+                isDescriptionShown
                 title={t("privacyRequests")}
                 description={canManageIntake ? t("privacyDescription") : t("privacyAdminOnly")}
                 checked={overview.settings.privacyRequestsEnabled}
@@ -1144,6 +1145,7 @@ export default function TrustCenterView({
                 onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
               />
               <ToggleRow
+                isDescriptionShown
                 title={t("uploads")}
                 description={canManageIntake ? t("uploadsHint") : t("uploadsAdmin")}
                 checked={overview.settings.questionnaireUploadsEnabled}

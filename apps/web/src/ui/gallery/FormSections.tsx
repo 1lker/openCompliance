@@ -96,7 +96,7 @@ export function FormGroups() {
           <MultiSelector
             triggerDisplay="labels"
             label="Classification"
-            description="Up to 5 tags. Type a new one to add it."
+            labelTooltip="Up to 5 tags. Type a new one to add it."
             options={tags}
             value={classification}
             onChange={setClassification}
@@ -119,13 +119,13 @@ export function FormGroups() {
           </CheckboxList>
         </Specimen>
         <Specimen id="field-number" label="Number with units">
-          <NumberInput label="Review interval" description="Leave empty to review on the date above only." units="months" value={interval} onChange={setInterval} isOptional />
+          <NumberInput label="Review interval" labelTooltip="Leave empty to review on the date above only." units="months" value={interval} onChange={setInterval} isOptional />
         </Specimen>
         <Specimen id="field-date" label="Date">
           <DateField label="Review date" value={undefined} onChange={() => undefined} />
         </Specimen>
         <Specimen id="field-files" label="Files">
-          <FilesField label="Attachments" description="PDF, Word or images, up to 25 MB each." files={[]} onChange={() => undefined} />
+          <FilesField label="Attachments" labelTooltip="PDF, Word or images, up to 25 MB each." files={[]} onChange={() => undefined} />
         </Specimen>
         <Specimen id="field-row" label="Two related fields side by side">
           <FormRow>
@@ -255,7 +255,7 @@ export function OverlayGroups() {
           <Selector label="Impact" placeholder="Not set" options={scores} value={null} onChange={() => undefined} hasClear isOptional />
           <Selector
             label="Residual likelihood"
-            description="Likelihood after planned treatment controls take effect."
+            labelTooltip="Likelihood after planned treatment controls take effect."
             placeholder="Not set"
             options={scores}
             value={null}

@@ -188,8 +188,8 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
   await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
 
-  await drawer.getByLabel("Public title").fill("SOC 2 Type II Report (2026)");
-  await drawer.getByLabel("Public summary").fill("Independent auditor report covering the 2026 observation period.");
+  await drawer.getByRole("textbox", { name: "Public title" }).fill("SOC 2 Type II Report (2026)");
+  await drawer.getByLabel(/^Public summary/i).fill("Independent auditor report covering the 2026 observation period.");
 
   // Cancel with unsaved input asks before discarding.
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();

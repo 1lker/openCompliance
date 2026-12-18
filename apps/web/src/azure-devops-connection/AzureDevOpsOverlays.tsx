@@ -154,7 +154,7 @@ export function ConnectDrawer({
       <FormSection title={t("providers.common.connection")} description={authSummary}>
       <TextInput
         label={t("providers.azureDevops.organisation")}
-        description={t("providers.azureDevops.theAzureDevOpsServicesOrganisationNameFromDev")}
+        labelTooltip={t("providers.azureDevops.theAzureDevOpsServicesOrganisationNameFromDev")}
         value={organization}
         onChange={setOrganization}
         onBlur={() => leave("organization")}
@@ -173,7 +173,7 @@ export function ConnectDrawer({
         <>
           <TextInput
             label={t("providers.azureDevops.microsoftEntraTenantID")}
-            description={t("providers.azureDevops.tenantGUIDOrVerifiedDomainNameForExample")}
+            labelTooltip={t("providers.azureDevops.tenantGUIDOrVerifiedDomainNameForExample")}
             value={tenantId}
             onChange={setTenantId}
             onBlur={() => leave("tenant")}
@@ -184,7 +184,7 @@ export function ConnectDrawer({
           />
           <TextInput
             label={t("providers.azureDevops.microsoftEntraApplicationClientID")}
-            description={t("providers.azureDevops.applicationClientIDGUIDOfTheServicePrincipal")}
+            labelTooltip={t("providers.azureDevops.applicationClientIDGUIDOfTheServicePrincipal")}
             value={clientId}
             onChange={setClientId}
             onBlur={() => leave("client")}
@@ -224,7 +224,7 @@ export function ConnectDrawer({
           label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
-          description={intervalRuleText()}
+          labelTooltip={intervalRuleText()}
           value={intervalText}
           onChange={setIntervalText}
           onBlur={() => leave("interval")}
@@ -337,7 +337,7 @@ export function RepositoryDecisionDrawer({
       </Facts>
 
       </FormSection>
-      <FormSection title={t("providers.common.decision")} description={t("providers.azureDevops.savesYourScopeDecisionForItIsRecorded", { v0: repoFullName(repository) })}>
+      <FormSection title={t("providers.common.decision")}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}
@@ -366,7 +366,7 @@ export function RepositoryDecisionDrawer({
         <TextInput
           label={t("providers.common.productionBranch")}
           isOptional
-          description={t("providers.azureDevops.branchNameOrFullRefForExampleMain")}
+          labelTooltip={t("providers.azureDevops.branchNameOrFullRefForExampleMain")}
           value={branch}
           onChange={setBranch}
           isDisabled={busy}
@@ -376,7 +376,7 @@ export function RepositoryDecisionDrawer({
       {decision === "out_of_scope" && (
         <TextArea
           label={t("providers.common.reason")}
-          description={t("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
+          labelTooltip={t("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
           value={reason}
           onChange={setReason}
           onBlur={() => leave("reason")}
@@ -492,7 +492,6 @@ export function RetrospectiveApprovalDrawer({
       <FormSection title={t("providers.common.pullRequest2")}>
       <Selector
         label={t("providers.common.repository")}
-        description={t("providers.azureDevops.discoveredRepositoryContainingTheEmergencyPullRequest")}
         value={repositoryId || undefined}
         isRequired
         isDisabled={busy}
@@ -509,7 +508,7 @@ export function RetrospectiveApprovalDrawer({
         label={t("providers.common.pullRequestNumber")}
         type="text"
         inputMode="numeric"
-        description={t("providers.azureDevops.theAzureDevOpsPullRequestIDPositiveInteger")}
+        labelTooltip={t("providers.azureDevops.theAzureDevOpsPullRequestIDPositiveInteger")}
         value={pullRequestIdText}
         onChange={setPullRequestIdText}
         onBlur={() => leave("pullRequest")}
@@ -521,7 +520,7 @@ export function RetrospectiveApprovalDrawer({
       <FormSection title={t("providers.common.approval")} description={t("providers.azureDevops.stampsAnIndependentRetrospectiveApprovalServerSideIn")}>
       <TextInput
         label={t("providers.azureDevops.azureDevOpsIdentityGUIDOrEmail")}
-        description={t("providers.azureDevops.guidOrEmailUPNOfAnIdentityRead")}
+        labelTooltip={t("providers.azureDevops.guidOrEmailUPNOfAnIdentityRead")}
         value={approverAdoId}
         onChange={setApproverAdoId}
         onBlur={() => leave("approver")}
@@ -531,7 +530,7 @@ export function RetrospectiveApprovalDrawer({
 
       <TextArea
         label={t("providers.common.reason")}
-        description={t("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(TEXT_MAX) })}
+        labelTooltip={t("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(TEXT_MAX) })}
         value={reason}
         onChange={setReason}
         onBlur={() => leave("reason")}
@@ -610,7 +609,7 @@ export function EmergencySettingDialog({
       {setting.kind === "label" && (
         <TextInput
           label={t("providers.common.label")}
-          description={setting.nameHint || t("providers.azureDevops.pullRequestLabelNameInAzureDevOps")}
+          labelTooltip={setting.nameHint || t("providers.azureDevops.pullRequestLabelNameInAzureDevOps")}
           value={label}
           onChange={setLabel}
           onBlur={() => leave("value")}
@@ -623,7 +622,7 @@ export function EmergencySettingDialog({
           label={t("providers.common.days")}
           type="text"
           inputMode="numeric"
-          description={daysRuleText()}
+          labelTooltip={daysRuleText()}
           value={daysText}
           onChange={setDaysText}
           onBlur={() => leave("value")}

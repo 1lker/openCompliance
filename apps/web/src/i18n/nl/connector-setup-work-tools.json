@@ -1,0 +1,99 @@
+{
+  "links": {
+    "atlassianTokens": "Atlassian-API-tokens openen",
+    "azureDevOps": "Azure DevOps openen",
+    "gitlabTokens": "Persoonlijke toegangstokens op GitLab.com openen",
+    "linearApi": "API-instellingen van Linear openen",
+    "notionIntegrations": "Notion-integraties openen",
+    "slackApps": "Slack-apps openen"
+  },
+  "github": {
+    "owner": "U moet eigenaar zijn van de GitHub-organisatie, of uw persoonlijke account gebruiken.",
+    "create": "Kies bovenaan deze pagina „GitHub App maken”. Vul de login van de organisatie in (leeg voor een persoonlijk account) en een App-naam met uw bedrijfsnaam erin, en kies „Doorgaan naar GitHub”.",
+    "save": "Controleer op GitHub de alleen-lezen rechten en kies Create GitHub App. Terug hier kiest u „Opslaan in de verbinding”.",
+    "install": "Kies „App installeren”, uw organisatie, dan Only select repositories met de repositories binnen de scope, en Install.",
+    "connect": "Kopieer de installatie-ID: het getal aan het eind van het GitHub-adres waar u uitkomt. Kies „Verbinding maken met GitHub”, plak hem en sla op."
+  },
+  "gitlab": {
+    "plan": "Op GitLab.com vragen groeps- en projecttoegangstokens Premium of Ultimate. Gebruik op GitLab.com Free in plaats daarvan het persoonlijke toegangstoken van een aparte gebruiker: de controles op goedkeuringsregels lezen dan onvoldoende bewijs.",
+    "openTokens": "Open de groep (of het project) die gelezen moet worden, dan Settings > Access tokens > Add new token. U hebt de rol Owner van de groep nodig (Maintainer van een project).",
+    "create": "Noem hem Open Compliance, stel een vervaldatum in, kies de rol Maintainer (met Reporter leest de controle op beschermde branches onvoldoende bewijs) en vink alleen read_api aan: een token met een andere scope wordt geweigerd. Kopieer het token.",
+    "connect": "Kies „Verbinding maken met GitLab”, plak het token en sla op.",
+    "address": "Kies nog eens „GitLab verbinden”, vul uw GitLab-adres in als dat niet https://gitlab.com is, en bepaal welke projecten binnen de scope vallen."
+  },
+  "bitbucket": {
+    "admin": "Gebruik een apart Atlassian-account dat workspace-beheerder is in Bitbucket. Zonder die rol lezen de tweestaps- en beheerderscontroles onvoldoende bewijs.",
+    "openTokens": "Kies, aangemeld met dat account, Create API token with scopes.",
+    "create": "Geef een naam en vervaldatum, kies Bitbucket en vink alleen read:pullrequest:bitbucket, read:repository:bitbucket en read:workspace:bitbucket aan. Kopieer het token.",
+    "connect": "Kies „Verbinding maken met Bitbucket Cloud”, plak het token en sla op.",
+    "workspace": "Kies „Werkruimte verbinden” en vul de workspace-slug in (na bitbucket.org/) en het e-mailadres van het Atlassian-account van het token."
+  },
+  "azureDevOps": {
+    "permissions": "Gebruik een aparte gebruiker van uw organisatie en geef die View audit log onder Organization settings > Permissions. Gebruikt u Advanced Security, geef dan ook Advanced Security: View alerts onder Project settings > Repositories > Security.",
+    "auditing": "Zet auditing aan onder Organization settings > Policies > Log Audit Events (de organisatie moet aan Microsoft Entra ID gekoppeld zijn). GitHub Advanced Security for Azure DevOps is een betaalde add-on: zonder lezen die controles onvoldoende bewijs.",
+    "openTokens": "Open, aangemeld met die gebruiker op dev.azure.com/<uw organisatie>, User settings > Personal access tokens > New Token.",
+    "create": "Kies onder Organization alleen de uwe. Kies onder Scopes Custom defined en vink alleen Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log en Advanced Security: Read aan. Maak het token en kopieer het.",
+    "connect": "Kies „Verbinding maken met Azure DevOps”, plak het token als persoonlijk toegangstoken en sla op.",
+    "organization": "Kies nog eens „Azure DevOps verbinden” en vul de naam van de organisatie in, het deel na dev.azure.com/."
+  },
+  "jira": {
+    "cloudId": "Cloud ID: open dit adres met uw sitenaam en kopieer cloudId.",
+    "openTokens": "Meld u aan met een apart Atlassian-account dat elk project met wijzigings- of toegangstickets kan zien, en kies Create API token with scopes.",
+    "create": "Stel een vervaldatum in, kies Jira en vink alleen read:jira-work en read:jira-user aan (voeg read:servicedesk-request toe voor Jira Service Management). Kopieer het token.",
+    "plan": "Jira Service Management-projecten worden gecontroleerd via hun goedkeuringsrecords, die Change Management op JSM Premium of Enterprise levert; op Free of Standard kunnen die tickets onvoldoende bewijs lezen. Andere projecten worden op elk plan gecontroleerd via hun workflowstatussen.",
+    "connect": "Kies „Verbinding maken met Jira Cloud”, vul Cloud ID, het token, het e-mailadres van het account en uw siteadres in, en sla op. Noem daarna de projecten en statussen in de instellingen van elke Jira-test."
+  },
+  "slack": {
+    "role": "U moet eigenaar of beheerder van de Slack-workspace zijn: alleen hun token toont de tweestapsstatus van elk lid.",
+    "create": "Kies Create New App > From a manifest en uw workspace.",
+    "manifest": "Plak dit manifest en kies Create. Op HTTPS bevat het al het doorstuuradres van deze Open Compliance.",
+    "credentials": "Slack stuurt alleen terug naar HTTPS. Is dit adres HTTPS, kopieer dan Client ID en Client Secret uit Basic Information > App Credentials. Anders kiest u Install App > Install to Workspace en kopieert u het User OAuth Token (xoxp-…).",
+    "teamId": "Team ID: open Slack in een browser. In het adres app.slack.com/client/T…/ is het het deel dat met T begint (E bij een Enterprise-organisatie).",
+    "connect": "Kies „Verbinding maken met Slack”, vul Team ID en de waarden uit stap 4 in, en sla op. Met een client-ID kiest u nog eens „Verbinding maken met Slack” en keurt u de installatie goed."
+  },
+  "notion": {
+    "owner": "U moet Workspace Owner zijn in Notion om een integratie te maken.",
+    "create": "Kies New integration: uw workspace, de naam Open Compliance en het type Internal.",
+    "capabilities": "Haal onder Capabilities elke inhoudsmogelijkheid weg die kan, en kies Read user information including email addresses. Sla op en kopieer het Internal Integration Secret. Er hoeft geen pagina gedeeld te worden.",
+    "connect": "Kies „Verbinding maken met Notion”, vul de naam van uw Notion-workspace en het secret in, en sla op. Stel daarna de toegestane e-maildomeinen in bij de instellingen van de test."
+  },
+  "zendesk": {
+    "admin": "U hebt de rol Admin in Zendesk nodig: alleen het token van een beheerder toont de tweestapsstatus van andere leden.",
+    "subdomain": "Subdomein: het eerste deel van uw Zendesk-adres, example voor https://example.zendesk.com.",
+    "turnOn": "Zet onder Admin Center > Apps and integrations > APIs > Zendesk API Token access aan.",
+    "token": "Kies Add API token en kopieer het (één keer getoond).",
+    "connect": "Kies „Verbinding maken met Zendesk”, vul het subdomein, uw beheerders-e-mailadres en het token in, en sla op."
+  },
+  "sentry": {
+    "role": "U hebt de rol Manager of Owner in de Sentry-organisatie nodig om een interne integratie te maken.",
+    "create": "Open in Sentry Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "permissions": "Noem hem Open Compliance, zet Member op Read, laat alle andere rechten op No Access en sla op. Kopieer het token onder Tokens.",
+    "slug": "Organisatie-slug: de naam in uw Sentry-adres, zoals example in example.sentry.io.",
+    "connect": "Kies „Verbinding maken met Sentry”, laat het Sentry-adres leeg voor sentry.io, vul slug en token in, en sla op."
+  },
+  "pagerduty": {
+    "role": "U hebt de rol Admin of Account Owner in PagerDuty nodig om een API-sleutel te maken.",
+    "plan": "De controle op de audittrail vraagt het plan Business of Enterprise, post-incident reviews vragen Professional of hoger. Op andere plannen lezen die controles onvoldoende bewijs.",
+    "create": "Open in PagerDuty Integrations > API Access Keys > Create New API Key.",
+    "key": "Vink Read-only API Key aan, noem hem Open Compliance en kopieer de sleutel (één keer getoond). Volg voor een OAuth-app met scopes de handleiding.",
+    "connect": "Kies „Verbinding maken met PagerDuty”. De regio is us, of eu als uw PagerDuty-adres eindigt op .eu.pagerduty.com. Plak de sleutel en sla op."
+  },
+  "datadog": {
+    "admin": "Meld u aan bij Datadog als beheerder: alleen zij kunnen serviceaccounts en rollen maken.",
+    "plan": "De logcontroles vragen Log Management. Zonder lezen ze onvoldoende bewijs; Cloud SIEM is optioneel.",
+    "serviceAccount": "Maak onder Organization Settings > Service Accounts open-compliance-read-only, met een eigen rol die alleen logs_read_config, logs_read_archives, security_monitoring_rules_read en monitors_read heeft.",
+    "appKey": "Open bij dat serviceaccount Application Keys > New Key, beperk de sleutel tot die vier rechten en kopieer hem. Een onbeperkte sleutel met de Datadog Read Only Role kan ruwe logs lezen.",
+    "apiKey": "Kies onder Organization Settings > API Keys New Key en kopieer hem.",
+    "connect": "Kies „Verbinding maken met Datadog”. Site is het domein in uw Datadog-adres, zoals datadoghq.com, datadoghq.eu of us5.datadoghq.com. Plak beide sleutels en sla op."
+  },
+  "linear": {
+    "create": "Open in Linear Settings > API > OAuth Applications > New OAuth application. Noem hem Open Compliance en zet Client credentials aan.",
+    "scope": "Geef alleen de scope read en toegang tot elk privéteam dat gelezen moet worden. Kopieer Client ID en Client secret. Persoonlijke API-sleutels (lin_api_…) worden geweigerd.",
+    "connect": "Kies „Verbinding maken met Linear”. De organisatie is het deel na linear.app/ in uw Linear-adres. Vul client-ID en secret in en sla op."
+  },
+  "confluence": {
+    "site": "Site: het eerste deel van uw Confluence-adres, example voor https://example.atlassian.net.",
+    "token": "Meld u aan met een apart Atlassian-account dat elke ruimte kan zien, en kies Create API token (het klassieke, zonder scopes). Kopieer het.",
+    "connect": "Kies „Verbinding maken met Confluence”, vul de site, het e-mailadres van het account en het token in, en sla op."
+  }
+}

@@ -105,7 +105,7 @@ export function ConnectRenderDrawer({
       <FormSection title={t("providers.common.connection")} description={t("providers.render.verifiesYourServerCredentialAndConnectsThisRender")}>
       <Selector
         label={t("providers.render.workspacePlan")}
-        description={t("providers.render.renderSAPIDoesNotReportBillingTiers")}
+        labelTooltip={t("providers.render.renderSAPIDoesNotReportBillingTiers")}
         value={plan}
         options={PLAN_OPTIONS}
         isOptional
@@ -114,7 +114,7 @@ export function ConnectRenderDrawer({
       />
       <TextInput
         label={t("providers.render.renderWorkspaceID")}
-        description={t("providers.render.leaveEmptyToUseTheWorkspaceReturnedBy")}
+        labelTooltip={t("providers.render.leaveEmptyToUseTheWorkspaceReturnedBy")}
         value={ownerId}
         onChange={setOwnerId}
         onBlur={() => setTouchedOwnerId(true)}
@@ -124,7 +124,7 @@ export function ConnectRenderDrawer({
       />
       <TextInput
         label={t("providers.render.renderOrganizationID")}
-        description={t("providers.render.scaleOrEnterpriseOrganizationIDForOrganizationAudit")}
+        labelTooltip={t("providers.render.scaleOrEnterpriseOrganizationIDForOrganizationAudit")}
         value={orgId}
         onChange={setOrgId}
         onBlur={() => setTouchedOrgId(true)}

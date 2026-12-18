@@ -703,7 +703,7 @@ function AddAccountDrawer({
       {candidates.length > 0 ? (
         <RadioList
           label={t("providers.common.administrator")}
-          description={t("providers.entra.evaluatedOnTheNextRun")}
+          labelTooltip={t("providers.entra.evaluatedOnTheNextRun")}
           value={effectiveSelectedId}
           onChange={setSelectedId}
           isDisabled={busy}

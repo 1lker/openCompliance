@@ -319,7 +319,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
               <RepositoryDetails repository={repository} />
             </FormSection>
           )}
-          <FormSection title={t("providers.common.decision")} description={t("providers.github.savesYourDecisionForItIsRecordedIn", { v0: repository.fullName })}>
+          <FormSection title={t("providers.common.decision")}>
           <RadioList label={t("providers.common.decision")} value={decision} isDisabled={busy}
             onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
             <RadioListItem value="selected" label={t("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
@@ -333,7 +333,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
             <>
               {items.length > 0 && (
                 <Selector label={t("providers.github.programScopeEntry")} value={chosen?.id} isRequired isDisabled={busy}
-                  description={t("providers.github.entriesThatAreInScopeToday")}
+                  labelTooltip={t("providers.github.entriesThatAreInScopeToday")}
                   options={items.map((entry) => ({
                     value: entry.id, label: entry.name, description: scopeKinds[entry.kind],
                   }))}
@@ -370,7 +370,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
           )}
           {decision === "out_of_scope" && (
             <TextArea label={t("providers.common.reason")} value={reason} onChange={setReason} isRequired isDisabled={busy}
-              description={t("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
+              labelTooltip={t("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
               status={submitted && missing ? { type: "error", message: missing } : undefined} />
           )}
           </FormSection>

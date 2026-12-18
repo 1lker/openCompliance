@@ -110,10 +110,6 @@
   inline-size: 100%;
 }
 
-.oc-area-nav-divider {
-  border-block-end: var(--border-width) solid var(--color-border);
-}
-
 .oc-area-nav-list {
   display: flex;
   flex-wrap: nowrap;
@@ -387,12 +383,11 @@
 }
 
 /*
- * A page's tab row sits on a hairline (as a record page's tabs do): the row of an area's tabs or a list's views in the
- * page header, 8 px under the pills. A row of tabs inside the content is a secondary row (below) and has none.
+ * A page's tab row (an area's tabs or a list's views in the page header) keeps 8 px under the pills and no line under
+ * it (product owner, 18 Dec 2026), as a record page's tabs do.
  */
 .oc-layout-header .oc-view-tabs[data-has-tabs="true"]:not([data-level="secondary"]):not(.oc-page-tabs .oc-view-tabs) {
   padding-block-end: var(--spacing-2);
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 /*

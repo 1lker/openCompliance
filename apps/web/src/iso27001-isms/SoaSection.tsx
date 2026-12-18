@@ -820,6 +820,7 @@ export default function SoaSection({
           </Region>
 
           <Region
+            isDescriptionShown
             title={t("annexAControls93")}
             description={
               currentVersion?.status === "draft"

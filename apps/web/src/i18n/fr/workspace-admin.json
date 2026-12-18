@@ -189,7 +189,6 @@
     "missing": "Ce déploiement n’a pas encore d’administrateur. Pour créer le premier, ouvrez le lien de configuration affiché par le serveur au démarrage.",
     "intro": "Saisissez le nom de l’espace de travail et le vôtre. Vous en deviendrez le premier administrateur et pourrez inviter les autres utilisateurs depuis Membres.",
     "workspace": "Nom de l’espace de travail",
-    "company": "D’habitude, le nom de votre entreprise.",
     "name": "Votre nom",
     "required": "Entrez votre nom.",
     "email": "E-mail professionnel",
@@ -1211,7 +1210,6 @@
       "closedBy": "Clôture par",
       "completedBy": "Réalisation par",
       "completionNote": "Note de réalisation",
-      "noteHint": "Indiquez le travail effectué. Cette note reste associée à la tâche.",
       "complete": "Terminer",
       "more": "Autres actions sur cette tâche",
       "required": "Entrez ce qu’il faut faire.",
@@ -1231,7 +1229,6 @@
       "repeatHint": "Une tâche récurrente réapparaît une fois terminée par son responsable.",
       "null": "Retirez le caractère nul.",
       "explain": "Entrez pourquoi cette tâche ne s’applique pas.",
-      "reasonHint": "Le motif reste dans la fiche de la tâche.",
       "limit": "Utilisez au maximum {{limit}} caractères."
     },
     "owner": "Responsable",
@@ -1617,7 +1614,6 @@
       "createTitle": "Créer un jeton d’assistant IA",
       "create": "Créer un jeton",
       "name": "Nom",
-      "nameHint": "Utilisez un nom reconnaissable dans le journal d’activité.",
       "expiry": "Expire le (UTC)",
       "expiryHint": "L’accès se termine au début de cette journée.",
       "roleHint": "Votre rôle limite les actions de l’assistant. Chaque lecture et modification est consignée dans le journal d’activité. Copiez le jeton dès son affichage.",
@@ -2289,7 +2285,6 @@
       "transient": "Données transitoires de connexion",
       "privateEvidence": "Vérification des preuves privées",
       "encryption": "Vérification du secret de chiffrement",
-      "notesHint": "Observations, détails sur l’environnement ou actions de suivi.",
       "performedDate": "Date d’exécution (UTC)",
       "performedTime": "Heure d’exécution (UTC)",
       "dateMissing": "Saisissez la date d’exécution en UTC.",
@@ -2448,9 +2443,7 @@
       "schedule": "Calendrier de conservation",
       "keep": "Conserver indéfiniment",
       "delete": "Supprimer après un nombre de jours défini",
-      "period": "Durée de conservation (jours)",
-      "periodHint": "Nombre entier positif de jours.",
-      "reasonHint": "Consigné dans le journal d’activité avec cette modification du calendrier de conservation."
+      "period": "Durée de conservation (jours)"
     },
     "rules": {
       "records_one": "{{value}} fiche",
@@ -2697,5 +2690,19 @@
     "pink": "Rose",
     "orange": "Orange",
     "amber": "Ambre"
+  },
+  "testSelection": {
+    "title": "Tests pris en compte",
+    "workspace": "Tous les connecteurs",
+    "needed": "Exigés par mes référentiels",
+    "every": "Tous les tests",
+    "followWorkspace": "Comme tous les connecteurs",
+    "saved": "Tests pris en compte enregistrés",
+    "failed": "Impossible d’enregistrer la modification. Réessayez.",
+    "loading": "Chargement des tests pris en compte",
+    "unavailable": "Indisponible",
+    "part": "Tests pris en compte",
+    "loadError": "Impossible de charger les tests pris en compte",
+    "refreshError": "Impossible d’actualiser les tests pris en compte"
   }
 }

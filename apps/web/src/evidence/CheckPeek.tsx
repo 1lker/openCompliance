@@ -1,7 +1,6 @@
 import { evidenceText } from "./messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +13,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -23,7 +22,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
-import { ObservationDetailText } from "./ObservationDetailText";
+import { CompactObservations } from "./CompactObservations";
 import { PeekNotFound } from "../ui/states";
 
 class CheckScopeError extends Error {
@@ -50,6 +49,13 @@ export type CheckPeekProps = {
 };
 
 const NOOP = () => undefined;
+
+/** Whether a summary names the subject in full, as its own words (a multi-word name such as "Google Workspace C03jpfpcm"). */
+function namesSubject(description: string | null | undefined, subject: string): boolean {
+  if (!description || !/\s/.test(subject.trim())) return false;
+  const escaped = subject.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(description);
+}
 
 /**
  * Non-modal side peek for inspecting an automated check from Home or My work without leaving the
@@ -102,8 +108,11 @@ export default function CheckPeek({
   const title = check?.title
     ?? fallbackTitle
     ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
+  // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const subtitle = check
-    ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
+    ? (!check.selfReported && namesSubject(check.description, check.repository)
+      ? undefined
+      : checkSubjectText({ repository: check.repository, selfReported: check.selfReported }))
     : fallbackSubtitle;
 
   const mayAssignRemediation = Boolean(
@@ -213,35 +222,16 @@ export default function CheckPeek({
             </OriginScope>
           </ContentStack>
 
+          {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
           {check.description && (
-            <PeekBlock title={t("evidence.summary")}>
+            <PeekBlock isFramed>
               <WrittenText>{check.description}</WrittenText>
             </PeekBlock>
           )}
 
-          <PeekBlock title={t("evidence.rule")}>
-            <WrittenText>{check.rule}</WrittenText>
-          </PeekBlock>
-
           <PeekBlock title={t("evidence.observations")}>
             {check.observations.length > 0 ? (
-              <Rows kind="log" listStyle="decimal" aria-label={t("evidence.observations")}>
-                {check.observations.map((observation) => (
-                  <ListItem
-                    key={observation.id}
-                    label={<Text type="label" weight="semibold">{observation.label}</Text>}
-                    description={(
-                      <TightStack as="span">
-                        <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
-                        <Text type="supporting" color="secondary" hasTabularNumbers>
-                          <DateText value={observation.recordedAt} withTime />
-                        </Text>
-                        <ObservationDetailText detail={observation.detail} />
-                      </TightStack>
-                    )}
-                  />
-                ))}
-              </Rows>
+              <CompactObservations observations={check.observations} checkedAt={check.checkedAt} />
             ) : (
               <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
             )}

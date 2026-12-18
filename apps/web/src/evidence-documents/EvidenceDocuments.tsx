@@ -339,7 +339,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   return (
     <Page
       type="register"
-      tabs={<EvidenceSections current="documents" hasDivider={false} end={filterBar} />}
+      tabs={<EvidenceSections current="documents" end={filterBar} />}
       notice={notice}
       overlays={overlays}
     >

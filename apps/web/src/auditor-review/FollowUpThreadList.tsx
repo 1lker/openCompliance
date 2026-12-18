@@ -224,7 +224,7 @@ function FollowUpCard({
             <FormLayout defaultOptionality="required">
               <TextArea
                 label={t("operatorResponse")}
-                description={t("shareClarificationOrSupportingContextRecordedConnectorObservations")}
+                labelTooltip={t("shareClarificationOrSupportingContextRecordedConnectorObservations")}
                 value={replyNote}
                 onChange={setReplyNote}
                 rows={3}
@@ -236,7 +236,7 @@ function FollowUpCard({
               <TextInput
                 label={t("sourceReferenceText")}
                 isOptional
-                description={t("optionalHTTPSURLOrChangeTicketIdentifier")}
+                labelTooltip={t("optionalHTTPSURLOrChangeTicketIdentifier")}
                 value={sourceReference}
                 onChange={setSourceReference}
                 placeholder={t("ticketExample")}
@@ -289,7 +289,6 @@ function FollowUpCard({
                 maxLength={API_LIMITS.reviewMessageMax}
                 label={t("resolutionNote")}
                 isOptional
-                description={t("optionalNoteConfirmingHowTheFollowUpWas")}
                 value={resolutionNote}
                 onChange={setResolutionNote}
                 isDisabled={busy}

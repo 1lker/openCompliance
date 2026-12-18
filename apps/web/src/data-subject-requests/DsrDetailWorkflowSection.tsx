@@ -330,7 +330,7 @@ function UpdateWorkflowDrawer({
           <TextArea
             label={t("dsr.recipientNote")}
             isOptional
-            description={t("dsr.recipientHint")}
+            labelTooltip={t("dsr.recipientHint")}
             value={art19RecipientsNote}
             onChange={(value) => { setArt19RecipientsNote(value); setErrorKey(""); }}
             rows={2}

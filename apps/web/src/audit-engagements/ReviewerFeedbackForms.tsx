@@ -276,7 +276,7 @@ export function ReviewerFeedbackDrawers({
       >
         <RadioList
           label={auditT("disposition")}
-          description={selectionLabel ? undefined : dispositionSubtitle}
+          labelTooltip={selectionLabel ? undefined : dispositionSubtitle}
           value={disposition ?? ""}
           onChange={(value) => {
             if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
@@ -292,7 +292,7 @@ export function ReviewerFeedbackDrawers({
         </RadioList>
         <TextArea
           label={auditT("dispositionRationale")}
-          description={auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })}
+          labelTooltip={auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })}
           value={rationale}
           onChange={setRationale}
           isRequired
@@ -315,7 +315,7 @@ export function ReviewerFeedbackDrawers({
       >
         <TextArea
           label={auditT("followUpPrompt")}
-          description={followUpSubtitle}
+          labelTooltip={followUpSubtitle}
           value={prompt}
           onChange={setPrompt}
           isRequired

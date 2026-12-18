@@ -189,7 +189,6 @@
     "missing": "Questa installazione non ha ancora un amministratore. Per creare il primo, aprire il link di configurazione mostrato dal server all’avvio.",
     "intro": "Inserire il nome dell’area di lavoro e il proprio nome. Il primo amministratore potrà invitare gli altri da Membri.",
     "workspace": "Nome dell’area di lavoro",
-    "company": "Di solito il nome dell’azienda.",
     "name": "Nome e cognome",
     "required": "Inserire il nome.",
     "email": "Email di lavoro",
@@ -1211,7 +1210,6 @@
       "closedBy": "Chiusa da",
       "completedBy": "Completata da",
       "completionNote": "Nota di completamento",
-      "noteHint": "Descrizione dell’intervento. Resta associata all’attività.",
       "complete": "Completa",
       "more": "Altre azioni per questa attività",
       "required": "Indicare il lavoro da svolgere.",
@@ -1231,7 +1229,6 @@
       "repeatHint": "Le attività ricorrenti si ripresentano dopo il completamento da parte del responsabile.",
       "null": "Rimuovere il carattere nullo.",
       "explain": "Indicare perché l’attività non si applica.",
-      "reasonHint": "Resta nel record dell’attività.",
       "limit": "Usare al massimo {{limit}} caratteri."
     },
     "owner": "Responsabile",
@@ -1617,7 +1614,6 @@
       "createTitle": "Crea token per assistente IA",
       "create": "Crea token",
       "name": "Nome",
-      "nameHint": "Usare un nome riconoscibile in Attività.",
       "expiry": "Scadenza (UTC)",
       "expiryHint": "L’accesso termina all’inizio di questo giorno.",
       "roleHint": "Il ruolo limita le operazioni dell’assistente. Attività registra ogni lettura e modifica. Copiare il token quando appare.",
@@ -2289,7 +2285,6 @@
       "transient": "Dati di accesso temporanei",
       "privateEvidence": "Verifica delle evidenze private",
       "encryption": "Verifica del segreto di cifratura",
-      "notesHint": "Osservazioni, dettagli sull’ambiente o azioni successive.",
       "performedDate": "Data di esecuzione (UTC)",
       "performedTime": "Ora di esecuzione (UTC)",
       "dateMissing": "Inserire la data di esecuzione in UTC.",
@@ -2448,9 +2443,7 @@
       "schedule": "Piano di conservazione",
       "keep": "Conserva a tempo indeterminato",
       "delete": "Cancella dopo un numero di giorni prestabilito",
-      "period": "Periodo di conservazione (giorni)",
-      "periodHint": "Numero intero positivo di giorni.",
-      "reasonHint": "Registrato nel registro attività insieme alla modifica del piano di conservazione."
+      "period": "Periodo di conservazione (giorni)"
     },
     "rules": {
       "records_one": "{{value}} record",
@@ -2697,5 +2690,19 @@
     "pink": "Rosa",
     "orange": "Arancione",
     "amber": "Ambra"
+  },
+  "testSelection": {
+    "title": "Quali test contano",
+    "workspace": "Tutti i connettori",
+    "needed": "Richiesti dai miei framework",
+    "every": "Tutti i test",
+    "followWorkspace": "Come tutti i connettori",
+    "saved": "Salvato quali test contano",
+    "failed": "Impossibile salvare la modifica. Riprova.",
+    "loading": "Caricamento dei test che contano",
+    "unavailable": "Non disponibile",
+    "part": "Quali test contano",
+    "loadError": "Impossibile caricare quali test contano",
+    "refreshError": "Impossibile aggiornare quali test contano"
   }
 }

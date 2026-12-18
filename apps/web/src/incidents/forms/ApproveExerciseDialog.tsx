@@ -42,7 +42,7 @@ export function ApproveExerciseDialog({ access, incident, onClose, onSaved, onAc
     >
       <TextArea
         label={t("approvalNote")}
-        description={t("approvalCoversResultsAndCorrectiveActions")}
+        labelTooltip={t("approvalCoversResultsAndCorrectiveActions")}
         value={note}
         onChange={(value) => { setNote(value); write.clearError(); }}
         rows={3}

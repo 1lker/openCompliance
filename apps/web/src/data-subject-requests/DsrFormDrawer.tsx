@@ -418,7 +418,7 @@ function DsrFormDrawerBody({
         <>
           <DateField
             label={t("dsr.receivedOnUtc")}
-            description={t("dsr.statutoryHint")}
+            labelTooltip={t("dsr.statutoryHint")}
             presentation="native"
             value={asIsoDate(fields.receivedOn)}
             onChange={(value) => set("receivedOn")(value ?? "")}
@@ -457,7 +457,7 @@ function DsrFormDrawerBody({
 
       <TextArea
         label={t("dsr.requestSummary")}
-        description={t("dsr.summaryHint")}
+        labelTooltip={t("dsr.summaryHint")}
         value={fields.summary}
         onChange={set("summary")}
         onBlur={() => setTouchedSummary(true)}
@@ -489,7 +489,7 @@ function DsrFormDrawerBody({
 
       <RadioList
         label={t("dsr.roleInProcessing")}
-        description={t("dsr.roleHint")}
+        labelTooltip={t("dsr.roleHint")}
         value={fields.processingRole}
         onChange={(value) => set("processingRole")(value as DsrProcessingRole)}
         isDisabled={busy}
@@ -527,7 +527,7 @@ function DsrFormDrawerBody({
         triggerDisplay="labels"
         label={t("dsr.systems")}
         isOptional
-        description={t("dsr.systemsHint")}
+        labelTooltip={t("dsr.systemsHint")}
         placeholder={scopeOptions.length > 0 ? t("dsr.chooseSystems") : t("dsr.noScope")}
         options={scopeOptions}
         value={fields.affectedSystemIds}
@@ -556,7 +556,7 @@ function DsrFormDrawerBody({
           <TextInput
             label={t("dsr.verificationMethod")}
             isOptional
-            description={t("dsr.methodHint")}
+            labelTooltip={t("dsr.methodHint")}
             value={fields.identityVerificationMethod}
             onChange={set("identityVerificationMethod")}
             status={submitted && methodError ? { type: "error", message: methodError } : undefined}
@@ -567,6 +567,7 @@ function DsrFormDrawerBody({
 
       {canReadRequesterDetails && (
         <FormSection
+          isDescriptionShown
           title={t("dsr.restrictedRequester")}
           description={request?.anonymisedAt
             ? t("dsr.closedAnonymized")
@@ -596,7 +597,7 @@ function DsrFormDrawerBody({
               <TextInput
                 label={t("dsr.contactDetails")}
                 isOptional
-                description={t("dsr.contactHint")}
+                labelTooltip={t("dsr.contactHint")}
                 value={fields.contactDetails}
                 onChange={set("contactDetails")}
                 status={submitted && contactDetailsError ? { type: "error", message: contactDetailsError } : undefined}
@@ -605,7 +606,7 @@ function DsrFormDrawerBody({
               <TextArea
                 label={t("dsr.identifyingNotes")}
                 isOptional
-                description={t("dsr.notesHint")}
+                labelTooltip={t("dsr.notesHint")}
                 value={fields.identifyingNotes}
                 onChange={set("identifyingNotes")}
                 rows={2}

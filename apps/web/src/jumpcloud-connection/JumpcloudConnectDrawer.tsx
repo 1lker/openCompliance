@@ -81,7 +81,7 @@ export default function JumpcloudConnectDrawer({
       <TextInput
         label={t("providers.common.organizationID")}
         isOptional
-        description={t("providers.jumpcloud.multiTenantMSPAccountsOnlyLeaveEmptyFor")}
+        labelTooltip={t("providers.jumpcloud.multiTenantMSPAccountsOnlyLeaveEmptyFor")}
         value={orgId}
         onChange={setOrgId}
         onBlur={() => setTouchedOrgId(true)}
@@ -93,7 +93,7 @@ export default function JumpcloudConnectDrawer({
       <TextInput
         label={t("providers.jumpcloud.providerID")}
         isOptional
-        description={t("providers.jumpcloud.providerMSPTenantsOnlySoTheAdministratorMFA")}
+        labelTooltip={t("providers.jumpcloud.providerMSPTenantsOnlySoTheAdministratorMFA")}
         value={providerId}
         onChange={setProviderId}
         onBlur={() => setTouchedProviderId(true)}

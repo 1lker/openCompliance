@@ -101,7 +101,7 @@ export default function DraftAction({ access, input, drafting, busy, visitor, pr
         {draft.isPending && <Text role="status">{t("loading")}</Text>}
         {draft.data && (
           <>
-            <TextArea label={t("field")} description={t("hint")} value={text} rows={policy ? 6 : 5} onChange={setEdited} />
+            <TextArea label={t("field")} labelTooltip={t("hint")} value={text} rows={policy ? 6 : 5} onChange={setEdited} />
             <TightStack>
               <Text weight="semibold">{t("sources")}</Text>
               <Rows aria-label={t("sources")}>

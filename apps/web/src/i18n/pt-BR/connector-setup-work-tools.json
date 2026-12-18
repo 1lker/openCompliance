@@ -1,0 +1,99 @@
+{
+  "links": {
+    "atlassianTokens": "Abrir os tokens de API da Atlassian",
+    "azureDevOps": "Abrir o Azure DevOps",
+    "gitlabTokens": "Abrir os tokens de acesso pessoal do GitLab.com",
+    "linearApi": "Abrir as configurações de API do Linear",
+    "notionIntegrations": "Abrir as integrações do Notion",
+    "slackApps": "Abrir os apps do Slack"
+  },
+  "github": {
+    "owner": "Você precisa ser proprietário da organização no GitHub, ou usar sua conta pessoal.",
+    "create": "Escolha “Criar GitHub App” no topo desta página. Informe o login da organização (vazio para uma conta pessoal) e um nome de App com o da sua empresa, e escolha “Continuar no GitHub”.",
+    "save": "No GitHub, confira as permissões somente leitura e escolha Create GitHub App. De volta aqui, escolha “Salvar na conexão”.",
+    "install": "Escolha “Instalar o aplicativo”, sua organização, depois Only select repositories com os repositórios do escopo, e Install.",
+    "connect": "Copie o ID da instalação: o número no fim do endereço do GitHub em que você chega. Escolha “Conectar GitHub”, cole e salve."
+  },
+  "gitlab": {
+    "plan": "No GitLab.com, tokens de acesso de grupo e de projeto exigem Premium ou Ultimate. No GitLab.com Free, use o token de acesso pessoal de um usuário dedicado: as verificações de regras de aprovação passam a ler evidência insuficiente.",
+    "openTokens": "Abra o grupo (ou projeto) a ser lido e depois Settings > Access tokens > Add new token. Você precisa da função Owner do grupo (Maintainer de um projeto).",
+    "create": "Dê o nome Open Compliance, defina uma validade, escolha a função Maintainer (com Reporter a verificação de branches protegidos lê evidência insuficiente) e marque só read_api: um token com qualquer outro escopo é recusado. Copie o token.",
+    "connect": "Escolha “Conectar GitLab”, cole o token e salve.",
+    "address": "Escolha “Conectar o GitLab” mais uma vez, informe o endereço do seu GitLab se não for https://gitlab.com e decida quais projetos estão no escopo."
+  },
+  "bitbucket": {
+    "admin": "Use uma conta Atlassian dedicada que seja administradora do workspace no Bitbucket. Sem essa função, as verificações de dois fatores e de administradores leem evidência insuficiente.",
+    "openTokens": "Com essa conta, escolha Create API token with scopes.",
+    "create": "Dê nome e validade, escolha Bitbucket e marque só read:pullrequest:bitbucket, read:repository:bitbucket e read:workspace:bitbucket. Copie o token.",
+    "connect": "Escolha “Conectar Bitbucket Cloud”, cole o token e salve.",
+    "workspace": "Escolha “Conectar espaço de trabalho” e informe o slug do workspace (depois de bitbucket.org/) e o e-mail da conta Atlassian do token."
+  },
+  "azureDevOps": {
+    "permissions": "Use um usuário dedicado da sua organização e dê a ele View audit log em Organization settings > Permissions. Se usar o Advanced Security, dê também Advanced Security: View alerts em Project settings > Repositories > Security.",
+    "auditing": "Ative a auditoria em Organization settings > Policies > Log Audit Events (a organização precisa estar ligada ao Microsoft Entra ID). O GitHub Advanced Security for Azure DevOps é um complemento pago: sem ele, essas verificações leem evidência insuficiente.",
+    "openTokens": "Com esse usuário, em dev.azure.com/<sua organização>, abra User settings > Personal access tokens > New Token.",
+    "create": "Em Organization, escolha só a sua. Em Scopes, escolha Custom defined e marque só Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log e Advanced Security: Read. Crie e copie o token.",
+    "connect": "Escolha “Conectar Azure DevOps”, cole o token como token de acesso pessoal e salve.",
+    "organization": "Escolha “Conectar o Azure DevOps” mais uma vez e informe o nome da organização, a parte depois de dev.azure.com/."
+  },
+  "jira": {
+    "cloudId": "Cloud ID: abra este endereço com o nome do seu site e copie cloudId.",
+    "openTokens": "Entre com uma conta Atlassian dedicada que veja todos os projetos com tickets de mudança ou de acesso e escolha Create API token with scopes.",
+    "create": "Defina uma validade, escolha Jira e marque só read:jira-work e read:jira-user (adicione read:servicedesk-request para o Jira Service Management). Copie o token.",
+    "plan": "Projetos do Jira Service Management são verificados pelos registros de aprovação, que o Change Management do JSM Premium ou Enterprise fornece; no Free ou Standard esses tickets podem ler evidência insuficiente. Os demais projetos são verificados pelos status do fluxo em qualquer plano.",
+    "connect": "Escolha “Conectar Jira Cloud”, preencha Cloud ID, o token, o e-mail da conta e o endereço do seu site, e salve. Depois indique os projetos e status nas configurações de cada teste do Jira."
+  },
+  "slack": {
+    "role": "Você precisa ser proprietário ou administrador do workspace do Slack: só o token deles mostra o estado de dois fatores de cada membro.",
+    "create": "Escolha Create New App > From a manifest e o seu workspace.",
+    "manifest": "Cole este manifesto e escolha Create. Em HTTPS ele já traz o endereço de redirecionamento deste Open Compliance.",
+    "credentials": "O Slack só redireciona para HTTPS. Se este endereço é HTTPS, copie Client ID e Client Secret em Basic Information > App Credentials. Senão, escolha Install App > Install to Workspace e copie o User OAuth Token (xoxp-…).",
+    "teamId": "Team ID: abra o Slack num navegador. No endereço app.slack.com/client/T…/, é a parte que começa com T (E numa organização Enterprise).",
+    "connect": "Escolha “Conectar Slack”, preencha Team ID e os valores do passo 4, e salve. Com um ID de cliente, escolha “Conectar o Slack” de novo e aprove a instalação."
+  },
+  "notion": {
+    "owner": "Você precisa ser Workspace Owner no Notion para criar uma integração.",
+    "create": "Escolha New integration: o seu workspace, o nome Open Compliance e o tipo Internal.",
+    "capabilities": "Em Capabilities, desmarque toda capacidade de conteúdo possível e escolha Read user information including email addresses. Salve e copie o Internal Integration Secret. Nenhuma página precisa ser compartilhada.",
+    "connect": "Escolha “Conectar Notion”, informe o nome do seu workspace do Notion e o segredo, e salve. Depois defina os domínios de e-mail permitidos nas configurações do teste."
+  },
+  "zendesk": {
+    "admin": "Você precisa da função Admin no Zendesk: só o token de um administrador mostra o estado de dois fatores dos outros membros.",
+    "subdomain": "Subdomínio: a primeira parte do seu endereço do Zendesk, example para https://example.zendesk.com.",
+    "turnOn": "Em Admin Center > Apps and integrations > APIs > Zendesk API, ative Token access.",
+    "token": "Escolha Add API token e copie-o (mostrado uma vez).",
+    "connect": "Escolha “Conectar Zendesk”, preencha o subdomínio, o seu e-mail de administrador e o token, e salve."
+  },
+  "sentry": {
+    "role": "Você precisa da função Manager ou Owner na organização do Sentry para criar uma integração interna.",
+    "create": "No Sentry, abra Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "permissions": "Dê o nome Open Compliance, defina Member como Read, deixe as outras permissões em No Access e salve. Copie o token em Tokens.",
+    "slug": "Slug da organização: o nome no seu endereço do Sentry, como example em example.sentry.io.",
+    "connect": "Escolha “Conectar Sentry”, deixe o endereço do Sentry vazio para sentry.io, preencha o slug e o token, e salve."
+  },
+  "pagerduty": {
+    "role": "Você precisa da função Admin ou Account Owner no PagerDuty para criar uma chave de API.",
+    "plan": "A verificação da trilha de auditoria exige o plano Business ou Enterprise, e as revisões pós-incidente, Professional ou superior. Em outros planos essas verificações leem evidência insuficiente.",
+    "create": "No PagerDuty, abra Integrations > API Access Keys > Create New API Key.",
+    "key": "Marque Read-only API Key, dê o nome Open Compliance e copie a chave (mostrada uma vez). Para um app OAuth com escopos, siga o guia.",
+    "connect": "Escolha “Conectar PagerDuty”. A região é us, ou eu se o seu endereço do PagerDuty termina em .eu.pagerduty.com. Cole a chave e salve."
+  },
+  "datadog": {
+    "admin": "Entre no Datadog como administrador: só eles podem criar contas de serviço e funções.",
+    "plan": "As verificações de logs exigem Log Management. Sem ele leem evidência insuficiente; o Cloud SIEM é opcional.",
+    "serviceAccount": "Em Organization Settings > Service Accounts, crie open-compliance-read-only com uma função personalizada que tenha só logs_read_config, logs_read_archives, security_monitoring_rules_read e monitors_read.",
+    "appKey": "Nessa conta de serviço, abra Application Keys > New Key, limite a chave a essas quatro permissões e copie-a. Uma chave sem limite com a Datadog Read Only Role pode ler logs brutos.",
+    "apiKey": "Em Organization Settings > API Keys, escolha New Key e copie-a.",
+    "connect": "Escolha “Conectar Datadog”. O site é o domínio do seu endereço do Datadog, como datadoghq.com, datadoghq.eu ou us5.datadoghq.com. Cole as duas chaves e salve."
+  },
+  "linear": {
+    "create": "No Linear, abra Settings > API > OAuth Applications > New OAuth application. Dê o nome Open Compliance e ative Client credentials.",
+    "scope": "Dê só o escopo read e acesso a cada equipe privada que ele deva ler. Copie Client ID e Client secret. Chaves de API pessoais (lin_api_…) são recusadas.",
+    "connect": "Escolha “Conectar Linear”. A organização é a parte depois de linear.app/ no seu endereço do Linear. Preencha o ID e o segredo do cliente e salve."
+  },
+  "confluence": {
+    "site": "Site: a primeira parte do seu endereço do Confluence, example para https://example.atlassian.net.",
+    "token": "Entre com uma conta Atlassian dedicada que veja todos os espaços e escolha Create API token (o clássico, sem escopos). Copie-o.",
+    "connect": "Escolha “Conectar Confluence”, preencha o site, o e-mail da conta e o token, e salve."
+  }
+}

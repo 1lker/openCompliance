@@ -318,12 +318,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
 
-  await page.getByLabel("Engagement title").fill("January sample");
+  await page.getByLabel(/^Engagement title/i).fill("January sample");
   await chooseAuditType(page);
-  await page.getByLabel("Audit period start").fill("2026-01-10");
-  await page.getByLabel("Audit period end").fill("2026-01-20");
-  await page.getByLabel("Access starts").fill("2026-12-01");
-  await page.getByLabel("Access ends").fill("2027-12-31");
+  await page.getByRole("combobox", { name: "Audit period start" }).fill("2026-01-10");
+  await page.getByRole("combobox", { name: "Audit period end" }).fill("2026-01-20");
+  await page.getByRole("combobox", { name: "Access starts" }).fill("2026-12-01");
+  await page.getByRole("combobox", { name: "Access ends" }).fill("2027-12-31");
   await continueToEvidence(page);
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
@@ -331,7 +331,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await showTrayItems(page);
-  await expect(page.getByLabel("Selected items").getByText("Production change approval", { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/^Selected items/i).getByText("Production change approval", { exact: true })).toBeVisible();
   await expect(page.getByText(digestA)).toHaveCount(0);
 
   // External reports picker indicates assessedOn coverage
@@ -344,12 +344,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(reportRow).toContainText("Assessed 14 Jan 2026 · in period");
   await reportRow.getByRole("checkbox").check();
   await showTrayItems(page);
-  await expect(page.getByLabel("Selected items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/^Selected items/i).getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
   await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
   await drawer.getByLabel("Check", { exact: true }).fill("check-manual");
-  await drawer.getByLabel("Evidence revision fingerprint").fill(digestB);
+  await drawer.getByLabel(/^Evidence revision fingerprint/i).fill(digestB);
   await drawer.getByRole("button", { name: "Add exact selection" }).click();
   await expect(trayCount(page)).toHaveText("3 of 50 selected");
   await showTrayItems(page);
@@ -381,7 +381,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
     exportButton.click(),
   ]);
   expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
-  await expect(page.getByLabel("Notifications").getByText("Package exported")).toBeVisible();
+  await expect(page.getByLabel(/^Notifications/i).getByText("Package exported")).toBeVisible();
   await expect(panel.getByRole("list", { name: "Past exports" }).getByText("Priya Shah")).toBeVisible();
   for (const algorithm of ["Ed25519", "ML-DSA-65"]) {
     await expect(panel.getByRole("button", { name: `Copy ${algorithm} key fingerprint` }).first()).toBeVisible();
@@ -658,10 +658,10 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
   await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
-  await dispDrawer.getByLabel("Disposition rationale").fill("First rationale");
+  await dispDrawer.getByRole("textbox", { name: "Disposition rationale" }).fill("First rationale");
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer.getByText("Could not record disposition. Try again.")).toBeVisible();
-  await dispDrawer.getByLabel("Disposition rationale").fill("Verified pinned external report.");
+  await dispDrawer.getByRole("textbox", { name: "Disposition rationale" }).fill("Verified pinned external report.");
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   expect(feedbackPosts).toHaveLength(2);
   expect(feedbackPosts[0]?.requestId).not.toBe(feedbackPosts[1]?.requestId);
@@ -694,7 +694,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByText("Checking test harness logs.")).toBeVisible();
 
   triggerFollowUpResolvedConflict = true;
-  await page.getByLabel("Resolution note").fill("Closing note");
+  await page.getByLabel(/^Resolution note/i).fill("Closing note");
   await page.getByRole("button", { name: "Resolve follow-up" }).click();
   await expect(page.getByText("This follow-up was already resolved.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Resolve follow-up" })).toHaveCount(0);

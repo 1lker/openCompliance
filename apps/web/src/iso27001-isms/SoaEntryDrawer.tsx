@@ -401,7 +401,7 @@ function DraftEntryFormDrawer({
       <FormSection title={t("applicabilityAndControls")}>
         <Selector
           label={t("applicability")}
-          description={t("excludedControlsRequireAWrittenJustificationBefore")}
+          labelTooltip={t("excludedControlsRequireAWrittenJustificationBefore")}
           options={APPLICABILITY_OPTIONS}
           value={applicable ? "applicable" : "excluded"}
           onChange={(value) => {
@@ -414,7 +414,7 @@ function DraftEntryFormDrawer({
 
         <TextArea
           label={t("justification")}
-          description={applicable
+          labelTooltip={applicable
             ? t("optionalRationaleForWhyThisAnnexA")
             : t("requiredExplanationForExcludingThisAnnexA", { limit: formatCount(SHORT_REASON_MAX) })}
           value={justification}
@@ -452,7 +452,6 @@ function DraftEntryFormDrawer({
         <MultiSelector
           triggerDisplay="labels"
           label={t("linkedWorkspaceControls")}
-          description={t("workspaceControlsImplementingThisAnnexAControl")}
           placeholder={controlsQuery.isLoading ? t("loadingControls") : t("chooseControls")}
           options={controlOptions}
           value={linkedControlIds}

@@ -243,7 +243,6 @@ function ChangeSeverityDialog({
       />
       <TextArea
         label={t("reason")}
-        description={t("recordedInTheTimeline")}
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
         rows={2}
@@ -342,7 +341,7 @@ function ChangeStateDialog({
     >
       <Selector
         label={t("status")}
-        description={
+        labelTooltip={
           reopening
             ? t("reopeningReturnsAClosedIncidentToOpen")
             : t("useCloseIncidentToRecordRootCause")
@@ -360,7 +359,6 @@ function ChangeStateDialog({
       />
       <Selector
         label={t("responsePhase")}
-        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {
@@ -374,7 +372,7 @@ function ChangeStateDialog({
       />
       <TextArea
         label={t("reason")}
-        description={
+        labelTooltip={
           reopening
             ? t("requiredWhenReopeningAClosedIncidentRecorded")
             : t("recordedInTheTimeline")

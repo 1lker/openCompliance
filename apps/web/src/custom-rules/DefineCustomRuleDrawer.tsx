@@ -172,7 +172,7 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
         onChange={(value) => { setFailsWhen(value); clear("failsWhen"); }}
         onBlur={() => blur("failsWhen", Boolean(failsWhen.trim()))} status={problemStatus(problems, fieldError, "failsWhen")} />
       <NumberInput label={t("rules.expectedEvery")} units={t("rules.hours")} value={cadenceHours} isDisabled={busy} min={1} isIntegerOnly
-        description={t("rules.intervalHint")}
+        labelTooltip={t("rules.intervalHint")}
         onChange={(value) => {
           committedCadence.current.hours = value ?? undefined;
           setCadenceHours(value ?? undefined);

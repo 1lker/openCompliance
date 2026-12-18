@@ -545,7 +545,7 @@ export default function PublishDocumentDrawer({
             <FormSection title={t("publish.listing")}>
             <TextInput
               label={t("document.title")}
-              description={t("publish.instead")}
+              labelTooltip={t("publish.instead")}
               placeholder={chosen?.title}
               value={publicTitle}
               onChange={(value) => {

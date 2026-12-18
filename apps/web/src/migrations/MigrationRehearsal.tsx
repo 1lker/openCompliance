@@ -366,7 +366,7 @@ export default function MigrationRehearsal({
                   label={sourcePlatformFileLabel[sourcePlatform]}
                   value={file}
                   accept={sourcePlatformFileAccept[sourcePlatform]}
-                  description={fileInputDescription(sourcePlatform, settings)}
+                  labelTooltip={fileInputDescription(sourcePlatform, settings)}
                   isDisabled={previewMutation.isPending}
                   status={fieldErrors.file ? { type: "error", message: fieldMessage(fieldErrors.file) } : undefined}
                   onChange={(value) => {
@@ -398,7 +398,7 @@ export default function MigrationRehearsal({
                   <>
                     <DateField
                       label={t("migrations.start")}
-                      description={t("migrations.startHint")}
+                      labelTooltip={t("migrations.startHint")}
                       value={periodFrom}
                       isDisabled={previewMutation.isPending}
                       status={fieldErrors.periodFrom ? { type: "error", message: fieldMessage(fieldErrors.periodFrom) } : undefined}
@@ -410,7 +410,7 @@ export default function MigrationRehearsal({
                     />
                     <DateField
                       label={t("migrations.end")}
-                      description={t("migrations.endHint")}
+                      labelTooltip={t("migrations.endHint")}
                       value={periodUntil}
                       isDisabled={previewMutation.isPending}
                       status={fieldErrors.periodUntil ? { type: "error", message: fieldMessage(fieldErrors.periodUntil) } : undefined}
@@ -426,7 +426,7 @@ export default function MigrationRehearsal({
                 {periodMode === "as_of" && (
                   <DateField
                     label={t("migrations.cutoff")}
-                    description={t("migrations.cutoffHint")}
+                    labelTooltip={t("migrations.cutoffHint")}
                     value={asOfOn}
                     isDisabled={previewMutation.isPending}
                     status={fieldErrors.asOfOn ? { type: "error", message: fieldMessage(fieldErrors.asOfOn) } : undefined}
@@ -466,7 +466,7 @@ export default function MigrationRehearsal({
 
                 <DateField
                   label={t("migrations.nextReview")}
-                  description={t("migrations.nextHint")}
+                  labelTooltip={t("migrations.nextHint")}
                   value={defaultNextReviewOn}
                   isDisabled={previewMutation.isPending}
                   status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldMessage(fieldErrors.defaultNextReviewOn) } : undefined}
@@ -643,6 +643,7 @@ export default function MigrationRehearsal({
       </Region>
 
       <Region
+        isDescriptionShown
         title={t("migrations.outside")}
         meta={formatInlineCount(preview.outsidePeriodEvidence.length)}
         description={

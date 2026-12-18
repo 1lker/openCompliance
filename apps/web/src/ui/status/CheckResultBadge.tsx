@@ -5,7 +5,7 @@ import type { StatusForm, StatusTextSize } from "./StatusMark";
 export type CheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable" | "not_run";
 
 type ResultForm =
-  | { label: string; form: "badge"; tone: "error" | "warning" }
+  | { label: string; form: "badge"; tone: "error" | "gap" }
   | { label: string; form: Extract<StatusForm, "done" | "plain"> };
 
 /**
@@ -14,7 +14,7 @@ type ResultForm =
  */
 export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
   failed: { get label() { return translate("failed"); }, form: "badge", tone: "error" },
-  insufficient_evidence: { get label() { return translate("insufficientEvidence"); }, form: "badge", tone: "warning" },
+  insufficient_evidence: { get label() { return translate("insufficientEvidence"); }, form: "badge", tone: "gap" },
   passed: { get label() { return translate("passed"); }, form: "done" },
   not_applicable: { get label() { return translate("notApplicableText"); }, form: "plain" },
   not_run: { get label() { return translate("notRun"); }, form: "plain" },

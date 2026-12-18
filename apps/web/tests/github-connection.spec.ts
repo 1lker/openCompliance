@@ -41,7 +41,7 @@ test("records one scoped pull request and opens its exact evidence", { tag: "@na
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access: null } }));
 
   await page.goto("/?view=github");
-  const number = page.getByLabel("Pull request number");
+  const number = page.getByLabel(/^Pull request number/i);
   const submit = page.getByRole("button", { name: "Record pull request" });
   await expect(page.getByText("example/dispatch")).toBeVisible();
   for (const invalid of ["0", "1.5", "4294967296"]) {

@@ -154,12 +154,12 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
         {decision === "approved" && !deferPublication && (
           <FormSection title={t("schedule")}>
             <FieldPair>
-            <DateField label={t("policies.effectiveFrom")} utcSuffix={false} description={t("policies.approvalDateHint")}
+            <DateField label={t("policies.effectiveFrom")} utcSuffix={false} labelTooltip={t("policies.approvalDateHint")}
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
               status={errors.effectiveFrom ? { type: "error", message: errors.effectiveFrom } : undefined} />
-            <DateField label={t("policies.nextReview")} isOptional description={t("policies.defaultReviewHint")}
+            <DateField label={t("policies.nextReview")} isOptional labelTooltip={t("policies.defaultReviewHint")}
               value={nextReviewOn}
               onChange={(value) => { setNextReviewOn(value); setErrors((current) => ({ ...current, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy}

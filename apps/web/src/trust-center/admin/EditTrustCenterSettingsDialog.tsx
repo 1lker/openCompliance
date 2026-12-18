@@ -236,7 +236,7 @@ export default function EditTrustCenterSettingsDialog({
       />
       <Selector
         label={t("page.accent")}
-        description={t("page.colour")}
+        labelTooltip={t("page.colour")}
         options={ACCENT_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
         value={accent}
         onChange={(value) => setAccent(value ?? NEUTRAL)}
@@ -244,7 +244,7 @@ export default function EditTrustCenterSettingsDialog({
       />
       <FileInput
         label={t("page.icon")}
-        description={t("page.iconHint")}
+        labelTooltip={t("page.iconHint")}
         accept=".png,.ico,image/png,image/x-icon,image/vnd.microsoft.icon"
         mode="input"
         value={file}

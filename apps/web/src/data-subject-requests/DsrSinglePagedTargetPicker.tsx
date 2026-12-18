@@ -97,7 +97,7 @@ function ManualRecordFallback({
       </Actions>
       <TextInput
         label={t("dsr.recordId")}
-        description={description}
+        labelTooltip={description}
         placeholder={placeholder}
         value={value}
         onChange={onChange}
@@ -326,7 +326,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
         />
         <TextInput
           label={t("dsr.recordId")}
-          description={manualDescription}
+          labelTooltip={manualDescription}
           placeholder={manualPlaceholder}
           value={value}
           onChange={onChange}

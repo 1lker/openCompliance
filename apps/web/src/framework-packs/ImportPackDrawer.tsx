@@ -229,7 +229,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
           }} />
         <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}
           accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-          description={isPublisherFormat(format) ? publisherFiles[format].description
+          labelTooltip={isPublisherFormat(format) ? publisherFiles[format].description
             : format === "csv" ? t("columnsIdentifierTitleParentAHeaderRowIs")
             : t("fieldsFormatVersion1Or2FrameworkNameEdition")}
           onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
@@ -247,10 +247,10 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
           <TextInput label={t("frameworkName")} value={name} isDisabled={busy}
             onChange={(value) => { setName(value); changed(); }} />
           <FieldPair>
-            <TextInput label={t("frameworkIdentifier")} description={t("lowercaseLettersDigitsAnd")}
+            <TextInput label={t("frameworkIdentifier")} labelTooltip={t("lowercaseLettersDigitsAnd")}
               value={framework}
               isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
-            <TextInput label={t("edition")} description={t("lowercaseLettersDigitsAnd")}
+            <TextInput label={t("edition")} labelTooltip={t("lowercaseLettersDigitsAnd")}
               value={edition}
               isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
           </FieldPair>

@@ -189,6 +189,7 @@ export default function EntraResultRegion({
   const anyOutcome = rows.some((row) => row.outcome !== null);
   return (
     <Region
+      isDescriptionShown
       title={t("providers.common.tests")}
       meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       description={!anyOutcome

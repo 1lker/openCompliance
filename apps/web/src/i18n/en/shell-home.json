@@ -1,4 +1,7 @@
 {
+  "descriptionTip": {
+    "about": "About {{title}}"
+  },
   "formErrors_one": "1 field needs attention",
   "formErrors_other": "{{count}} fields need attention",
   "refusedSave": {

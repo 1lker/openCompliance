@@ -80,6 +80,7 @@ export function FollowUpComposer({
 
   return (
     <Region
+      isDescriptionShown
       title={t("followUpRequests")}
       level={3}
       headingId="follow-ups-heading"
@@ -104,7 +105,7 @@ export function FollowUpComposer({
             <FormLayout defaultOptionality="required">
               <Selector
                 label={t("scopedTarget")}
-                description={t("pinThisFollowUpToASpecificObservation")}
+                labelTooltip={t("pinThisFollowUpToASpecificObservation")}
                 options={observationOptions}
                 value={scope}
                 onChange={setScope}

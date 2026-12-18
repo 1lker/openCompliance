@@ -276,7 +276,7 @@ export default function RiskMethodDrawer({
       <FormSection title={t("evaluationAcceptanceAndCadence")}>
         <TextArea
           label={t("ratingMatrixAndEvaluationCriteria")}
-          description={t("howInherentAndResidualLikelihoodAndImpact")}
+          labelTooltip={t("howInherentAndResidualLikelihoodAndImpact")}
           value={ratingMatrixNote}
           onChange={(value) => { setRatingMatrixNote(value); setError(""); }}
           rows={3}
@@ -286,7 +286,7 @@ export default function RiskMethodDrawer({
         />
         <TextArea
           label={t("riskAcceptanceCriteria")}
-          description={t("thresholdAndApprovalRuleForAcceptingResidual")}
+          labelTooltip={t("thresholdAndApprovalRuleForAcceptingResidual")}
           value={acceptanceCriteria}
           onChange={(value) => { setAcceptanceCriteria(value); setError(""); }}
           rows={3}
@@ -296,7 +296,7 @@ export default function RiskMethodDrawer({
         />
         <TextArea
           label={t("reviewCadence")}
-          description={t("howOftenRiskAssessmentsAndTreatmentPlans")}
+          labelTooltip={t("howOftenRiskAssessmentsAndTreatmentPlans")}
           value={reviewCadenceNote}
           onChange={(value) => { setReviewCadenceNote(value); setError(""); }}
           rows={2}

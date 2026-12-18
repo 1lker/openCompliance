@@ -118,7 +118,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
         label={copy.fileLabel}
         value={file}
         accept=".csv,text/csv"
-        description={`${t("importDrawer.csvHint", { limit: importMaxLabel() })} ${IMPORT_COLUMNS_HINT[kind]}`}
+        labelTooltip={`${t("importDrawer.csvHint", { limit: importMaxLabel() })} ${IMPORT_COLUMNS_HINT[kind]}`}
         isDisabled={isSubmitting}
         status={fieldStatus(problem, "file")}
         onChange={(next) => {

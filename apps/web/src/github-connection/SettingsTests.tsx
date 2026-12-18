@@ -262,7 +262,6 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
         <Region
           title={t("providers.github.organizationTests")}
           meta={report.organization ? <MachineText as="span" type="supporting" color="secondary">{report.organization.name}</MachineText> : undefined}
-          description={t("providers.github.settingsOfTheGitHubOrganizationTheAppIs")}
         >
           {report.organization && report.organization.tests.length > 0
             ? (

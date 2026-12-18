@@ -50,10 +50,10 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
           ? t("connectors.readsOnlyTheRepositoriesSelectedHereEarlier", { name: provider })
           : t("connectors.checksTheNewCredentialWithADry", { name: provider })}>
       {isScope ? (
-        <TextArea label={t("connectors.repositories")} description={t("connectors.enterEachRepositoryAsOwnerNameOne")} value={text} onChange={setText}
+        <TextArea label={t("connectors.repositories")} labelTooltip={t("connectors.enterEachRepositoryAsOwnerNameOne")} value={text} onChange={setText}
           isDisabled={busy} />
       ) : (
-        <TextInput label={t("connectors.secretReference")} description={t("connectors.enterAFileNameOrPathInside")} value={text} onChange={setText}
+        <TextInput label={t("connectors.secretReference")} labelTooltip={t("connectors.enterAFileNameOrPathInside")} value={text} onChange={setText}
           isDisabled={busy} autoComplete="off" hasSpellCheck={false} />
       )}
       </FormSection>

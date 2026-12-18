@@ -171,7 +171,7 @@ function SelectRiskSnapshotDrawer({
       )}
       <Selector
         label={auditT("riskAssessmentSnapshot")}
-        description={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
+        labelTooltip={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
         placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : options.length > 0 ? auditT("chooseAFrozenSnapshot") : auditT("noOtherFrozenSnapshots")}
         options={options}
         value={selectedId || null}
@@ -538,7 +538,6 @@ export default function SelectedRiskSnapshotsSection({
       isFocusTarget
       level={2}
       meta={snapshots.length > 0 ? String(snapshots.length) : undefined}
-      description={auditT("frozenPointInTimeRiskAssessmentsSelectedForThis")}
       actions={canManage && access.role === "operator" ? (
         <Button
           label={auditT("selectSnapshot")}

@@ -294,14 +294,14 @@ export function CreateDocumentRedactionDrawer({
           value={file}
           onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
           accept={limits ? acceptedFiles(limits) : undefined}
-          description={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}
+          labelTooltip={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}
           status={submitted && fileProblem ? { type: "error", message: fileProblem } : undefined}
           isDisabled={busy}
         />
       ) : (
         <TextArea
           label={t("evidence.valuesToRedact")}
-          description={t("evidence.enterOneLiteralStringPerLineOr")}
+          labelTooltip={t("evidence.enterOneLiteralStringPerLineOr")}
           placeholder={t("evidence.aliceExampleCom")}
           value={termsRaw}
           onChange={setTermsRaw}
@@ -315,7 +315,7 @@ export function CreateDocumentRedactionDrawer({
       <FormSection title={t("evidence.details")}>
       <TextInput
         label={t("evidence.redactedFieldsLabel")}
-        description={t("evidence.theLabelsOfTheFieldsThisCopy")}
+        labelTooltip={t("evidence.theLabelsOfTheFieldsThisCopy")}
         placeholder={t("evidence.emailPhoneNumber")}
         value={fieldsRaw}
         onChange={setFieldsRaw}
@@ -325,7 +325,6 @@ export function CreateDocumentRedactionDrawer({
 
       <TextArea
         label={t("evidence.reason")}
-        description={t("evidence.recordedInActivityLogAlongsideTheCopy")}
         value={reason}
         onChange={setReason}
         rows={3}

@@ -334,7 +334,7 @@ export default function PolicyAssignDrawer({
       {dueMode === "days" ? (
         <TextInput
           label={t("ack.dueWindow")}
-          description={t("ack.dueWindowDescription")}
+          labelTooltip={t("ack.dueWindowDescription")}
           inputMode="numeric"
           value={dueDaysText}
           isDisabled={submitting || overviewLoading}
@@ -351,7 +351,7 @@ export default function PolicyAssignDrawer({
       ) : (
         <DateField
           label={t("ack.dueDateUtc")}
-          description={t("ack.overdueHint")}
+          labelTooltip={t("ack.overdueHint")}
           presentation="popover"
           value={dueOn}
           isDisabled={submitting || overviewLoading}
@@ -366,7 +366,7 @@ export default function PolicyAssignDrawer({
       <TextInput
         label={t("ack.renewalInterval")}
         isOptional
-        description={t("ack.renewalIntervalDescription")}
+        labelTooltip={t("ack.renewalIntervalDescription")}
         inputMode="numeric"
         placeholder={t("ack.noRenewal")}
         value={renewalText}

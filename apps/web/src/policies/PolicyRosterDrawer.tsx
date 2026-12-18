@@ -302,7 +302,7 @@ export default function PolicyRosterDrawer({
         <ContentStack>
           <DateField
             label={t("policies.asOfDateUTC")}
-            description={t("policies.rosterDateHint")}
+            labelTooltip={t("policies.rosterDateHint")}
             presentation="popover"
             min={effectiveFrom as ISODateString}
             value={asOfOn}

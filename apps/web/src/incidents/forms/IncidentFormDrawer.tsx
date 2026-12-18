@@ -468,7 +468,7 @@ function IncidentFormDrawerBody({
       />
       <TextArea
         label={t("description")}
-        description={t("initialIndicatorsScopeAndSummaryOfWhat")}
+        labelTooltip={t("initialIndicatorsScopeAndSummaryOfWhat")}
         value={draft.description}
         onChange={(value) => { setDraft((current) => ({ ...current, description: value })); clearField("description"); }}
         onBlur={() => blurText("description")}
@@ -481,7 +481,7 @@ function IncidentFormDrawerBody({
       <FormSection title={t("classification")}>
       <RadioList
         label={t("incidentKind")}
-        description={t("personalDataBreachesIncludeABreachAssessment")}
+        labelTooltip={t("personalDataBreachesIncludeABreachAssessment")}
         value={draft.kind}
         onChange={(value) => {
           if ((INCIDENT_KINDS as readonly string[]).includes(value)) {
@@ -518,7 +518,6 @@ function IncidentFormDrawerBody({
       />
       <Selector
         label={t("responsePhase")}
-        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={draft.csfFunction}
         onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}
@@ -582,7 +581,7 @@ function IncidentFormDrawerBody({
         <FormSection title={t("personalDataBreachClock")}>
           <Selector
             label={t("processingRole")}
-            description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
+            labelTooltip={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
             options={processingRoleOptions}
             value={draft.processingRole}
             onChange={(value) => {

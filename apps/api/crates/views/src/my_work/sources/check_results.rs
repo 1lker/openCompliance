@@ -47,6 +47,8 @@ fn insufficient_evidence() -> String {
 ///   those that can no longer be decided): the approver's;
 /// - an exception was approved on it, or covered it when it arrived: accepted, and once that
 ///   exception expires, its owner's.
+///
+/// A connector check of a test the workspace does not follow (`test_rule_needed`) asks no one.
 fn items(status: &str) -> String {
     // Resolve task state once per task, not once for each candidate check.
     // GitHub organization checks need the latest run from this installation,
@@ -86,6 +88,7 @@ fn items(status: &str) -> String {
                       AND {current_later_record}
                       AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
                 )))
+           AND (record.check_id IS NULL OR test_rule_needed($1,record.provider,record.rule_id))
            AND NOT EXISTS (
                SELECT 1 FROM custom_rule_results result
                JOIN custom_rule_results later_result

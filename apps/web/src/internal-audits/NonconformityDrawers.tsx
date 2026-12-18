@@ -395,7 +395,7 @@ export function NonconformityFormDrawer({
               access={access}
               role="operator"
               label={t("owner")}
-              description={t("carriesOutTheCorrectiveActionAnotherMember")}
+              labelTooltip={t("carriesOutTheCorrectiveActionAnotherMember")}
               value={ownerMemberId}
               onChange={setOwnerMemberId}
               knownPeople={knownPeople}
@@ -405,7 +405,7 @@ export function NonconformityFormDrawer({
             />
             <DateField
               label={t("dueDateUTC")}
-              description={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
+              labelTooltip={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
               value={toDateValue(dueOn)}
               onChange={(value) => {
                 setDueCustomized(true);
@@ -452,7 +452,6 @@ export function NonconformityFormDrawer({
       <FormSection title={t("correctiveAction")}>
         <TextArea
           label={t("immediateCorrectionContainment")}
-          description={t("actionTakenToContainOrFixThe")}
           value={correction}
           onChange={setCorrection}
           rows={2}
@@ -462,7 +461,7 @@ export function NonconformityFormDrawer({
         />
         <TextArea
           label={t("rootCauseAnalysis")}
-          description={t("whyTheIssueHappenedNotJustThe")}
+          labelTooltip={t("whyTheIssueHappenedNotJustThe")}
           value={rootCause}
           onChange={setRootCause}
           rows={3}
@@ -472,7 +471,7 @@ export function NonconformityFormDrawer({
         />
         <TextArea
           label={t("correctiveActionPlan")}
-          description={t("permanentActionToPreventRecurrenceRequiredBefore")}
+          labelTooltip={t("permanentActionToPreventRecurrenceRequiredBefore")}
           value={correctiveAction}
           onChange={setCorrectiveAction}
           rows={3}
@@ -623,7 +622,7 @@ export function EffectivenessReviewDrawer({
       </RadioList>
       <TextArea
         label={t("effectivenessReviewNotes")}
-        description={t("stateTheObjectiveEvidenceExaminedToVerify")}
+        labelTooltip={t("stateTheObjectiveEvidenceExaminedToVerify")}
         value={notes}
         onChange={setNotes}
         rows={4}

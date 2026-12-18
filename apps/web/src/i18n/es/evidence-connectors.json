@@ -237,7 +237,6 @@
     "replacedWithREDACTEDInTheCopyThe": "En la copia se sustituyen por [REDACTED]. La evidencia original no se modifica.",
     "otherFieldsToHide": "Otros campos que se ocultarán",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Indique los nombres de los campos de la evidencia descargada, separados por comas. Para un campo dentro de otro, escriba ambos nombres unidos por un punto, como en observations.actor.",
-    "recordedInActivityLogAlongsideTheCopy": "Se guarda en el registro de actividad junto con la huella digital de la copia.",
     "textValuesCanBeHiddenOnThe": "El servidor solo puede ocultar valores de texto en documentos de texto sin formato y CSV.",
     "theRedactedCopyMatchesTheOriginalVersion": "La copia con datos ocultos coincide con la versión original. Quite u oculte al menos un campo antes de guardar.",
     "thisDocumentVersionWasDeletedUnderRetention": "Esta versión del documento se eliminó según la política de conservación y ya no se pueden ocultar sus datos.",
@@ -561,7 +560,9 @@
     "answers": "Respuestas",
     "revisions": "Revisiones",
     "documentVersionReference": "{{documentTitle}} · Versión {{version}}",
-    "theOriginalStaysUnchanged": "El original se conserva sin cambios."
+    "theOriginalStaysUnchanged": "El original se conserva sin cambios.",
+    "partPassed": "Superado",
+    "partDidNotPass": "No superado"
   },
   "connectors": {
     "checked": "Comprobado el",
@@ -1217,7 +1218,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "ID de cliente",
-        "hint": "De la aplicación OAuth de credenciales de cliente que crea en la consola de administración de 1Password"
+        "hint": "Integrations > Directory > OAuth Application, tipo de concesión Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente",
@@ -1225,7 +1226,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "ID de cuenta",
-        "hint": "ID de 12 dígitos de la cuenta de AWS"
+        "hint": "12 dígitos, del menú de la cuenta arriba a la derecha en la consola de AWS"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "ID de clave de acceso",
@@ -1233,7 +1234,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Clave de acceso secreta",
-        "hint": "El secreto de esa clave de acceso"
+        "hint": "Se muestra una vez, al crear la clave de acceso"
       },
       "AWS_ROLE_ARN": {
         "label": "ARN del rol de solo lectura",
@@ -1249,19 +1250,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "ID de inquilino",
-        "hint": "ID del directorio (inquilino)"
+        "hint": "Directory (tenant) ID, en la página Overview del registro de aplicación"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Suscripciones",
-        "hint": "ID de suscripción separados por comas"
+        "hint": "ID de suscripción separados por comas, de az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "ID de cliente",
-        "hint": "ID de aplicación (cliente) del registro de la aplicación"
+        "hint": "Application (client) ID, en la página Overview del registro de aplicación"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente",
-        "hint": "Un secreto de cliente o un certificado más abajo"
+        "hint": "El Value de un secreto de cliente, de Certificates & secrets. O un certificado abajo"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificado de cliente",
@@ -1281,7 +1282,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Token de acceso personal",
-        "hint": "Solo lectura para una organización, en lugar de una aplicación"
+        "hint": "De User settings > Personal access tokens; solo lectura, una organización; en lugar de una app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Subdominio de la empresa",
@@ -1289,7 +1290,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "Clave de API",
-        "hint": "Una clave de API o un token de acceso más abajo"
+        "hint": "Del menú de cuenta > API Keys de un usuario de solo lectura; o un token de acceso abajo"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "Token de acceso OAuth",
@@ -1297,19 +1298,19 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Token de API con permisos limitados",
-        "hint": "Solo lectura"
+        "hint": "Un token de Bitbucket con scopes de id.atlassian.com > Security > API tokens, solo scopes de lectura"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "ID de cuenta",
-        "hint": "32 caracteres, visible en el panel de Cloudflare bajo el nombre de su cuenta"
+        "hint": "32 caracteres: pulse Ctrl+K en el panel de Cloudflare y elija Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Token de API de la cuenta",
-        "hint": "Solo lectura"
+        "hint": "De solo lectura, de Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Dirección de API",
-        "hint": "Dirección de su nube, por ejemplo, https://api.crowdstrike.com"
+        "hint": "La dirección de la API de su nube: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID de cliente",
@@ -1321,7 +1322,7 @@
       },
       "DATADOG_SITE": {
         "label": "Sitio",
-        "hint": "Por ejemplo, datadoghq.com o datadoghq.eu"
+        "hint": "El dominio de su dirección de Datadog, como datadoghq.com o datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Clave de API",
@@ -1329,7 +1330,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Clave de aplicación",
-        "hint": "Clave de una cuenta de servicio"
+        "hint": "De las Application Keys de la cuenta de servicio, limitada a los cuatro permisos de lectura"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Token de API de la organización",
@@ -1337,7 +1338,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token de solo lectura",
-        "hint": "Token con permisos personalizados"
+        "hint": "Empieza por dop_v1_, de API > Tokens con ámbitos de lectura personalizados"
       },
       "FLEET_URL": {
         "label": "Dirección del servidor",
@@ -1345,7 +1346,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID del equipo",
-        "hint": "Deje el campo en blanco para comprobar todos los hosts"
+        "hint": "El número tras team_id= en la dirección de la página del equipo. Vacío comprueba todos los hosts"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Token de API",
@@ -1357,11 +1358,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug de la organización",
-        "hint": "El nombre que aparece en la dirección de sus páginas de Sentry"
+        "hint": "El nombre en su dirección de Sentry, como example en example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Token de autenticación",
-        "hint": "De una integración interna con acceso de lectura a los miembros"
+        "hint": "De Settings > Custom Integrations: una integración interna con Member en Read"
       },
       "NOTION_NAME": {
         "label": "Nombre del espacio de trabajo de Notion",
@@ -1369,7 +1370,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Token de integración",
-        "hint": "De una integración interna que pueda leer la información de usuarios con direcciones de correo"
+        "hint": "El Internal Integration Secret de una integración que puede leer la información de usuarios con sus correos"
       },
       "CONFLUENCE_SITE": {
         "label": "Sitio",
@@ -1381,7 +1382,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De una cuenta que pueda ver todos los espacios"
+        "hint": "Un token clásico de id.atlassian.com > Security > API tokens, de una cuenta que ve cada espacio"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdominio",
@@ -1393,15 +1394,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "Del Centro de administración, en Aplicaciones e integraciones"
+        "hint": "De Admin Center > Apps and integrations > APIs > Zendesk API"
       },
       "GITHUB_APP_ID": {
         "label": "ID de aplicación",
-        "hint": "ID numérico de GitHub App"
+        "hint": "En la página de configuración de la App en GitHub, en About"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "ID de instalación",
-        "hint": "ID numérico de la instalación de la aplicación"
+        "hint": "El número al final de la dirección de la página de instalación de la App"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Clave privada",
@@ -1409,7 +1410,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Token de acceso",
-        "hint": "Solo con read_api"
+        "hint": "De Settings > Access tokens, solo con read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID de organización",
@@ -1425,10 +1426,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID de cliente",
-        "hint": "Por ejemplo, C01234567"
+        "hint": "Consola de administración de Google > Configuración de la cuenta > Perfil. Como C01234567, no my_customer"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "ID de cliente OAuth"
+        "label": "ID de cliente OAuth",
+        "hint": "Google Auth Platform > Clients: un cliente de tipo Web application con la dirección de redirección de arriba"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente OAuth"
@@ -1459,7 +1461,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Correo de la cuenta",
-        "hint": "Con un token de API personal"
+        "hint": "De la cuenta de Atlassian a la que pertenece el token de API"
       },
       "JIRA_SITE_URL": {
         "label": "Dirección del sitio",
@@ -1475,15 +1477,15 @@
       },
       "KANDJI_URL": {
         "label": "Dirección de API",
-        "hint": "Por ejemplo, https://example.api.kandji.io"
+        "hint": "La API URL de su organización, en Settings > Access, como https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "Solo lectura"
+        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information y FileVault"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Dirección de API de informes",
-        "hint": "Dirección de su región, por ejemplo, https://us.api.knowbe4.com"
+        "hint": "Según la región: https://us.api.knowbe4.com o la dirección de eu, ca, uk o de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Clave de API de informes",
@@ -1491,11 +1493,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organización",
-        "hint": "Clave de URL de su organización de Linear"
+        "hint": "Lo que sigue a linear.app/ en su dirección de Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID de cliente OAuth",
-        "hint": "Con un secreto de cliente o un token más abajo"
+        "hint": "De Settings > API > OAuth Applications en Linear, con un secreto de cliente; o un token abajo"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente OAuth",
@@ -1515,7 +1517,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente",
-        "hint": "Un secreto de cliente o un certificado más abajo"
+        "hint": "El Value del secreto (no su ID) de Certificates & secrets, o un certificado más abajo"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificado de cliente",
@@ -1531,7 +1533,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente",
-        "hint": "Un secreto de cliente o un certificado más abajo"
+        "hint": "El Value del secreto (no su ID) de Certificates & secrets, o un certificado más abajo"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificado de cliente",
@@ -1547,7 +1549,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente",
-        "hint": "Un secreto de cliente o un certificado más abajo"
+        "hint": "El Value del secreto (no su ID) de Certificates & secrets, o un certificado más abajo"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificado de cliente",
@@ -1559,7 +1561,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "ID de cliente de la cuenta de servicio",
-        "hint": "De una cuenta de servicio, en Access Manager > Applications > Service Accounts de Atlas"
+        "hint": "De una cuenta de servicio, de Identity & Access > Applications en Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Secreto de cuenta de servicio",
@@ -1575,7 +1577,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "Dirección de la organización",
-        "hint": "Por ejemplo, https://example.okta.com"
+        "hint": "Como https://example.okta.com, sin -admin"
       },
       "OKTA_CLIENT_ID": {
         "label": "ID de cliente de la aplicación de servicio",
@@ -1583,7 +1585,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Clave privada",
-        "hint": "PEM, RSA o P-256"
+        "hint": "Clave privada PEM: la que genera Okta (se muestra una vez) o su propia clave RSA o P-256"
       },
       "OKTA_KEY_ID": {
         "label": "ID de clave",
@@ -1591,11 +1593,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Región",
-        "hint": "us o eu"
+        "hint": "us, o eu si su dirección de PagerDuty termina en .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Clave de API de solo lectura",
-        "hint": "Una clave de API o una aplicación OAuth más abajo"
+        "hint": "De Integrations > API Access Keys, de solo lectura; o una app OAuth abajo"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdominio",
@@ -1611,7 +1613,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plataforma",
-        "hint": "Su plataforma de Qualys, por ejemplo, US1"
+        "hint": "Según la dirección en la que inicia sesión: qualysguard.qualys.com es US1, qualysguard.qualys.eu es EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Nombre de usuario",
@@ -1627,11 +1629,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "ID de organización",
-        "hint": "Con una clave del registro de auditoría"
+        "hint": "El ID de su organización de Render, solo con una clave de auditoría"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "Clave de API del registro de auditoría",
-        "hint": "Una clave de registro de auditoría de su organización de Render, en los planes Scale o Enterprise"
+        "hint": "De Organization Settings > Audit Logs > Audit Log API Keys, en los planes Scale o Enterprise"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "Token de API",
@@ -1639,11 +1641,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "ID del equipo",
-        "hint": "Empieza por T o por E para una organización Enterprise"
+        "hint": "La parte de app.slack.com/client/… que empieza por T, o E en una organización Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "ID de cliente de la aplicación",
-        "hint": "Con un secreto de cliente o un token más abajo"
+        "hint": "De Basic Information > App Credentials de la app, con un secreto de cliente; o un token abajo"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente de la aplicación",
@@ -1651,19 +1653,19 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Token OAuth de usuario",
-        "hint": "Empieza por xoxp-"
+        "hint": "De la página Install App de la app; empieza por xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Identificador de cuenta",
-        "hint": "Por ejemplo, myorg-myaccount"
+        "hint": "Como myorg-myaccount, del menú de su cuenta > Account > View account details en Snowsight"
       },
       "SNOWFLAKE_USER": {
         "label": "Usuario",
-        "hint": "Usuario de servicio con inicio de sesión mediante un par de claves"
+        "hint": "Un usuario de servicio con inicio de sesión por par de claves, como OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
-        "hint": "Solo lectura"
+        "hint": "De solo lectura, como OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Almacén de datos",
@@ -1671,11 +1673,11 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Clave privada",
-        "hint": "PEM"
+        "hint": "La clave privada PEM, como open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "Región",
-        "hint": "Por ejemplo, SNYK-US-01"
+        "hint": "SNYK-US-01 para app.snyk.io, o SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Token de cuenta de servicio",
@@ -1683,7 +1685,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "ID de organización",
-        "hint": "Si se deja en blanco, se leen todas las organizaciones a las que tiene acceso el token"
+        "hint": "De Settings > General de la organización. Vacío lee todas las organizaciones a las que llega el token"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "ID de cliente de API",
@@ -1699,7 +1701,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token de acceso con permisos limitados",
-        "hint": "Solo lectura, empieza por sbp_"
+        "hint": "De solo lectura, empieza por sbp_, de Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Clave de acceso",
@@ -1711,7 +1713,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Despliegue",
-        "hint": "Deje el campo en blanco para cloud.tenable.com"
+        "hint": "Vacío para cloud.tenable.com, o fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "ID del equipo",
@@ -1720,6 +1722,18 @@
       "VERCEL_TOKEN_FILE": {
         "label": "Token de acceso del equipo",
         "hint": "En Account Settings > Tokens de Vercel, limitado a ese equipo"
+      },
+      "AUTH0_DOMAIN": {
+        "hint": "Domain en la pestaña Settings de la aplicación, como example.eu.auth0.com. No un dominio personalizado"
+      },
+      "AUTH0_CLIENT_ID": {
+        "hint": "En la misma pestaña Settings de la aplicación Machine to Machine"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "hint": "De Settings > Trust credentials > Credential > OAuth"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "hint": "Se muestra una vez; dé solo Devices: Core con Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -1827,7 +1841,8 @@
       "unset": "El punto de control sigue sin definirse.",
       "coverageHint": "El estado de recopilación indica la cobertura de la fuente. Los resultados de las comprobaciones se evalúan por separado.",
       "useCheckpoint": "Usar punto de control como inicio"
-    }
+    },
+    "whichTestsCount": "Qué pruebas cuentan"
   },
   "providers": {
     "aws": {
@@ -2003,13 +2018,11 @@
       "decideUndecidedRepositoriesAndSetAProductionBranch": "Para superar las comprobaciones de cobertura, decida sobre los repositorios pendientes y defina una rama de producción en cada repositorio seleccionado.",
       "disabled": "Desactivado",
       "disconnectAzureDevOps": "¿Desconectar Azure DevOps?",
-      "discoveredRepositoryContainingTheEmergencyPullRequest": "Repositorio detectado que contiene la pull request de emergencia.",
       "emergencyChangeAwaitingRetrospectiveApproval": "Cambio de emergencia pendiente de aprobación retrospectiva",
       "emergencyChangeLabelIsNotSetYet": "Aún no se ha definido la etiqueta de cambios de emergencia",
       "emergencyChangeMissedItsRetrospectiveApprovalDeadline": "Venció el plazo de aprobación retrospectiva del cambio de emergencia",
       "emergencyChangeRetrospectivelyApprovedInTime": "Cambio de emergencia con aprobación retrospectiva dentro del plazo",
       "emergencyChangeSettings": "Configuración de cambios de emergencia",
-      "emergencyChangeSettingsForCompletedPullRequestsAnd": "Configuración de cambios de emergencia para pull requests completadas y aprobaciones retrospectivas independientes registradas en Open Compliance.",
       "emergencyChangeSettingsRequireTestCatalogueAccessAsk": "La configuración de cambios de emergencia requiere acceso al catálogo de pruebas. Pida a un administrador o responsable de cumplimiento que la consulte o modifique.",
       "emergencyChanges": "Cambios de emergencia",
       "emergencyPullRequests": "Pull requests de emergencia",
@@ -2084,7 +2097,6 @@
       "runAzureDevOpsToDiscoverProjectsAndRepositories": "Ejecute Azure DevOps para detectar proyectos y repositorios en esta organización.",
       "runChecksAutomaticallyAtAFixedUTCInterval": "Ejecutar comprobaciones automáticas a intervalos fijos en UTC tras la conexión.",
       "saveConfirmation": "Guardar confirmación",
-      "savesYourScopeDecisionForItIsRecorded": "Guarda la decisión de alcance de {{v0}} en el registro de actividad.",
       "scheduledRunsAreStoppedAndEarlierResultsStay2": "Se detuvieron las ejecuciones programadas. Puede consultar los resultados anteriores. Vuelva a conectar Azure DevOps para verificar las credenciales y reanudar la recopilación.",
       "scheduledRunsReadTheAzureDevOpsOrganisationAt": "Las ejecuciones programadas leen la organización de Azure DevOps con este intervalo en UTC hasta que desactive la programación.",
       "serverConfigured": "Servidor configurado",
@@ -2256,7 +2268,6 @@
       "editBitbucketCloudConnection": "Editar conexión de Bitbucket Cloud",
       "editConnection": "Editar conexión",
       "emailForBasicAuthenticationWithAScopedAtlassian": "Correo para la autenticación Basic con un token de API de Atlassian de permisos limitados.",
-      "emergencyPullRequestTitleMarkerAndRetrospectiveApproval": "Marcador del título de pull requests de emergencia y plazo de aprobación retrospectiva para las comprobaciones de pull requests fusionadas.",
       "emergencyPullRequestTitleMarkerAndRetrospectiveApproval2": "Marcador del título de pull requests de emergencia y plazo de aprobación retrospectiva. No hay valores predeterminados. Una vez definidos, se aplican desde la siguiente ejecución.",
       "emergencyPullRequestTitleMarkerAndRetrospectiveApproval3": "Marcador del título de pull requests de emergencia y plazo de aprobación retrospectiva. Solo un miembro con acceso a la configuración de pruebas puede cambiarlos.",
       "ensureTheAPITokenGrantsPullRequestRepository": "Asegúrese de que el token de API conceda permisos de lectura de pull requests, repositorios y espacios de trabajo. Repita la ejecución.",
@@ -2328,7 +2339,6 @@
       "repositoriesDiscoveredInThisBitbucketCloudWorkspaceSelect": "Repositorios detectados en este espacio de trabajo de Bitbucket Cloud. Seleccione cada repositorio dentro del alcance y confirme su rama de producción, o márquelo como fuera del alcance indicando el motivo.",
       "repositoryProductionBranchSetting": "Configuración de la rama de producción del repositorio",
       "saveConnection": "Guardar conexión",
-      "savesYourScopeDecisionForDecisionsAreRecorded": "Guarda la decisión de alcance de {{v0}}. Las decisiones se anotan en el registro de actividad.",
       "scheduledRunsAreStoppedAndTheStoredToken": "Se detuvieron las ejecuciones programadas y se borró el token guardado. Puede consultar las ejecuciones, comprobaciones y comprobantes anteriores. Vuelva a conectar un espacio de trabajo para reanudar la recopilación.",
       "scheduledRunsCollectBitbucketCloudWorkspaceAndRepository": "Las ejecuciones programadas recopilan evidencia del espacio de trabajo y los repositorios de Bitbucket Cloud con este intervalo en UTC hasta que desactive la programación.",
       "selectRepositoryInScope": "Seleccionar repositorio (dentro del alcance)",
@@ -3612,7 +3622,6 @@
       "runTests": "Ejecutar pruebas",
       "saveScopeEntry": "Guardar entrada de alcance",
       "saveThePrivateKeyNow": "Guarde la clave privada ahora",
-      "savesYourDecisionForItIsRecordedIn": "Guarda su decisión sobre {{v0}} en el registro de actividad.",
       "scopeEntries": "entradas de alcance",
       "scopeEntrySavedAndSelected": "Se guardó y seleccionó la entrada de alcance {{v0}}.",
       "secretScanningAlerts": "Alertas de análisis de secretos",
@@ -3622,7 +3631,6 @@
       "selectedCount_many": "{{amount}} seleccionados",
       "selectedCount_other": "{{amount}} seleccionados",
       "selectedWhenThisServerUpgraded": "Seleccionado al actualizarse este servidor",
-      "settingsOfTheGitHubOrganizationTheAppIs": "Configuración de la organización de GitHub en la que está instalada la aplicación.",
       "setupGuide": "Guía de configuración",
       "singlePullRequest": "Una sola pull request",
       "stale": "Desactualizado",
@@ -3814,7 +3822,6 @@
       "projectsChecked_one": "{{amount}} proyecto comprobado",
       "projectsChecked_many": "{{amount}} proyectos comprobados",
       "projectsChecked_other": "{{amount}} proyectos comprobados",
-      "projectsDiscoveredOnThisGitLabConnection": "Proyectos detectados en esta conexión de GitLab.",
       "readProjectsProtectedBranchesApprovalRulesAndMerge": "Leer proyectos, ramas protegidas, reglas de aprobación y merge requests. Se rechazan los permisos de escritura.",
       "reconnectGitLab": "Volver a conectar GitLab",
       "recordIndependentPostMergeApprovalForAnEmergency": "Registrar una aprobación independiente tras fusionar una merge request de GitLab con etiqueta de emergencia. El servidor asigna la hora de aprobación en UTC y rechaza las identidades desconocidas en el proyecto y la autoaprobación.",

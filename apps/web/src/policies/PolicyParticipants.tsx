@@ -89,7 +89,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
               onAuthFailure={onAuthFailure} isDisabled={change.isPending}
               {...(approval ? { role: "operator" as const, capability: "approval" as const } : { roles: memberRoles })}
               disabledMemberReason={(id) => participants.some((p) => p.person.id === id) ? t("policies.alreadyAssigned") : undefined}
-              description={approval ? t("policies.approverHint") : t("policies.signatoryHint")} />
+              labelTooltip={approval ? t("policies.approverHint") : t("policies.signatoryHint")} />
           </FormDialog>
         </>
       )}

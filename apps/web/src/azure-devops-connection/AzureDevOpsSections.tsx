@@ -337,7 +337,7 @@ export function RepositoriesSection({
   ];
 
   return (
-    <Region title={t("providers.common.repositories")} description={description}>
+    <Region isDescriptionShown title={t("providers.common.repositories")} description={description}>
       {repositories.length === 0 ? (
         <EmptyState
           variant="first-use"
@@ -582,7 +582,6 @@ export function EmergencyChangesSection({
   return (
     <Region
       title={t("providers.azureDevops.emergencyChanges")}
-      description={t("providers.azureDevops.emergencyChangeSettingsForCompletedPullRequestsAnd")}
       actions={regionActions}
     >
       <ContentStack>
@@ -649,7 +648,7 @@ export function AccessSection({
     : t("providers.azureDevops.theReadOnlyScopesAndPermissionsTheConnector2");
 
   return (
-    <Region title={t("providers.common.access")} description={description}>
+    <Region isDescriptionShown title={t("providers.common.access")} description={description}>
       <Rows aria-label={t("providers.azureDevops.azureDevOpsAccess")}>
         {scopes.map((item) => (
           <ListItem

@@ -211,7 +211,7 @@ export default function OffboardingSetupDrawer({
         >
           <TextInput
             label={t("offboardingSetupDrawer.daysAfterTheEndDate")}
-            description={t("offboardingSetupDrawer.zeroDaysHint")}
+            labelTooltip={t("offboardingSetupDrawer.zeroDaysHint")}
             inputMode="numeric"
             value={days}
             onChange={setDays}
@@ -246,7 +246,7 @@ export default function OffboardingSetupDrawer({
               <PersonPicker access={access} role="operator" capability="program_management" reach="workspace"
                 label={t("offboardingSetupDrawer.owner")} value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
               <TextInput label={t("offboardingSetupDrawer.daysAfterTheEndDate")} inputMode="numeric" value={offset} onChange={setOffset}
-                description={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
+                labelTooltip={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
               <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")} description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
                 value={required} onChange={setRequired} isDisabled={busy} />
               <Text color="secondary">{t("offboardingSetupDrawer.newDepartureHint")}</Text>

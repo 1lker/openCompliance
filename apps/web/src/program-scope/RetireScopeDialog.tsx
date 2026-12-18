@@ -78,7 +78,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       <FormLayout defaultOptionality="required">
         <DateField label={t("scope.firstExcluded")} presentation="native" isRequired isDisabled={busy}
           value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
-          description={t("scope.dateHint", { date: formatDate(entry.inScopeFrom) })}
+          labelTooltip={t("scope.dateHint", { date: formatDate(entry.inScopeFrom) })}
           status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
         <TextArea label={t("scope.reason")} value={reason} onChange={setReason} isRequired isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />

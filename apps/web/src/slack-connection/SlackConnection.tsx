@@ -158,7 +158,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         label={t("providers.slack.runEveryHours")}
         type="text"
         inputMode="numeric"
-        description={intervalRuleText()}
+        labelTooltip={intervalRuleText()}
         value={interval}
         onChange={setInterval}
       />
@@ -166,7 +166,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         label={t("providers.slack.mostOwnersAndAdmins")}
         type="text"
         inputMode="numeric"
-        description={t("providers.slack.withoutALimitTheCountTestRecordsInsufficient")}
+        labelTooltip={t("providers.slack.withoutALimitTheCountTestRecordsInsufficient")}
         value={limit}
         onChange={setLimit}
       />
@@ -516,6 +516,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       {connected ? (
         <>
           <Region
+            isDescriptionShown
             title={t("providers.common.tests")}
             description={!connected.enterpriseInstall
               ? t("providers.slack.slackShowsSSOSignInOnlyToAn")

@@ -23,7 +23,9 @@ import {
   useRetainedWhileOpen,
   watchDialogClose,
 } from "./OverlayPresence";
+import { useIsNarrow } from "../breakpoints";
 import { OverlayFooterActions } from "./OverlayFooterActions";
+import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_DRAWER_WIDTH } from "./widths";
@@ -60,6 +62,9 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   const headingElRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const narrow = useIsNarrow();
+  // A press on a quiet spot of the page beside the panel closes it; a full-width panel has no page beside it.
+  useCloseOnOutsidePress(effectiveOpen && !isBusy && !narrow, dialogElRef, () => close(false));
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);

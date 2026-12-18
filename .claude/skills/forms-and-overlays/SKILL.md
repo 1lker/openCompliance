@@ -47,7 +47,7 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 
 - `FormLayout` owns spacing: 28 px between fields, 12 px label to field. No margins, gaps or `VStack` between fields.
   A titled group is `<ContentStack as="section">` with its heading first.
-- Mark only optional fields; help in `description`, errors in the field's `status`, validated on blur and submit,
+- Mark only optional fields; help in `labelTooltip` (the (i) after the label, never a grey line under it), errors in the field's `status`, validated on blur and submit,
   focus to the first invalid field; an error no field owns is a `Banner` at the top of the drawer.
 - Fields stop at 40rem; date and number fields at most 16rem outside a `FormRow`; side-by-side pairs use `FormRow`.
 - Height (DESIGN.md §4.8 "Control sizes"): every single-line field (text, select, `MultiSelector`, date, number) is

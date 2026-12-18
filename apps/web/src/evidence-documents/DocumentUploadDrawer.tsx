@@ -252,7 +252,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
         }}
         accept={limits ? acceptedFiles(limits) : undefined}
-        description={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}
+        labelTooltip={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}
         status={submitted && fileProblem ? { type: "error", message: fileProblem } : undefined}
         isDisabled={fileLocked}
       />

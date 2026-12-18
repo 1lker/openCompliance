@@ -176,7 +176,7 @@ function ConfirmSuggestionDialog({
           options={controlOptions}
           value={selectedControlId}
           isDisabled={isSubmitting}
-          description={selectedControl
+          labelTooltip={selectedControl
             ? t("prowler.decision.mapsTo", {
               revision: formatInlineCount(selectedControl.revision),
               framework: frameworkName,

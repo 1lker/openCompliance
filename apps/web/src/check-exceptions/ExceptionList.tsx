@@ -127,7 +127,7 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
   );
 
   return (
-    <Page type="register" tabs={<EvidenceSections current="exceptions" hasDivider={false} />} toolbar={toolbar}>
+    <Page type="register" tabs={<EvidenceSections current="exceptions" />} toolbar={toolbar}>
       <ContentStack>
         {query.isPending ? (
           <PageSkeleton kind="register" label={t("exceptions.loadingList")} />

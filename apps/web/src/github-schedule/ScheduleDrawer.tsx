@@ -59,7 +59,7 @@ export default function ScheduleDrawer({
         label={t("connectors.intervalHours")}
         type="text"
         inputMode="numeric"
-        description={intervalRule}
+        labelTooltip={intervalRule}
         value={interval}
         onChange={setInterval}
         isDisabled={busy}

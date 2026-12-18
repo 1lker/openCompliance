@@ -147,8 +147,7 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
 ];
 
 /**
- * The group a row is listed in. A row still reading its state waits with the connected ones, where its pending status
- * stays in view, rather than in a folded group.
+ * The group a row is listed in. A row still reading its state waits with the connected ones until its state is known.
  */
 function sectionOf(row: ConnectorListRow): SectionId {
   if (needsAttention(row)) return "attention";
@@ -162,15 +161,21 @@ function sectionOf(row: ConnectorListRow): SectionId {
 type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
 
 /**
- * The groups that have rows. Needs attention, Finish connecting and Connected start open; Not connected starts folded, unless it is the only
- * group, so the list never starts with every group folded.
+ * The groups that have rows. Needs attention and Finish connecting start open; Connected starts open unless one of those
+ * has rows (a search or category filter opens it); Not connected starts folded. A lone group always starts open.
  */
-function sectionGroups(rows: readonly ConnectorListRow[]): SectionGroup[] {
+function sectionGroups(rows: readonly ConnectorListRow[], searching: boolean): SectionGroup[] {
   const groups = SECTIONS
     .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
     .filter((group) => group.rows.length > 0);
+  // While some connections need attention, the working ones fold so the exceptions are what the page shows; a search
+  // or a category filter opens them again. Connected also starts folded while a row is still reading its state, so it
+  // never folds on its own once open: when every row has read and none needs attention, it opens.
+  const settled = rows.every((row) => connectorRowHealth(row) !== "loading");
+  const hasProblems = !settled || groups.some((group) => group.id === "attention" || group.id === "unfinished");
   return groups.map((group) => {
-    const startsOpen = group.id !== "not_connected" || groups.length === 1;
+    const startsOpen = groups.length === 1
+      || (group.id === "connected" ? !hasProblems || searching : group.id !== "not_connected");
     // A fold choice holds while whether the group starts open stays the same, so a search that leaves a group the only
     // one opens it again.
     return { ...group, startsOpen, foldKey: `${group.id}:${startsOpen}` };
@@ -292,8 +297,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   }), [sortedRows, statusFilter, categoryFilter, needle, language]);
 
   const groups = useMemo(
-    () => (statusFilter === "all" ? sectionGroups(filteredRows) : undefined),
-    [statusFilter, filteredRows],
+    () => (statusFilter === "all" ? sectionGroups(filteredRows, needle.length > 0 || categoryFilter !== "all") : undefined),
+    [statusFilter, filteredRows, needle, categoryFilter],
   );
   const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
   const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {

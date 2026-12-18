@@ -120,7 +120,7 @@ function FrameworkFields({
       />
       <Selector
         label={t("framework.proof", { name })}
-        description={t("framework.document")}
+        labelTooltip={t("framework.document")}
         value={certificateId}
         options={certificateOptions}
         isDisabled={busy || certificateOptions.length === 1}
