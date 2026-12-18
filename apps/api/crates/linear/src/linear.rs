@@ -592,7 +592,7 @@ async fn collect_all_with_auth(
     change_params: Option<&Parameters>,
     access_params: Option<&AccessParameters>,
     sink: &mut CollectionSink<'_>,
-) {
+) -> bool {
     let accessible = match ctx
         .config
         .client
@@ -612,7 +612,7 @@ async fn collect_all_with_auth(
                 sink.access_inputs.listing_error = Some(SourceError::Authentication);
             }
             *sink.failure = Some(Failure::TokenRefused);
-            return;
+            return false;
         }
         Err(TeamsError::Source(error)) => {
             if change_params.is_some() {
@@ -644,7 +644,7 @@ async fn collect_all_with_auth(
                 | SourceError::InvalidResponse
                 | SourceError::ResponseTooLarge => {}
             }
-            return;
+            return false;
         }
     };
 
@@ -709,6 +709,7 @@ async fn collect_all_with_auth(
             .await;
         }
     }
+    true
 }
 
 /// Performs one Linear GraphQL collection without database access for the change-approval rule
@@ -759,6 +760,7 @@ pub async fn observe_all(
     };
 
     let mut failure = None;
+    let mut reached = false;
     let change_params = Parameters::from_settings(&settings.change).normalized();
     let access_params = AccessParameters::from_settings(&settings.access).normalized();
     let change_ready =
@@ -773,7 +775,9 @@ pub async fn observe_all(
             failure = Some(Failure::TokenUnreadable);
         }
         Some(credential) => {
-            if change_ready || access_ready {
+            // With no test set up yet the run still lists the teams once: that one read proves the
+            // credential and the organization, so the connection is not left unchecked.
+            {
                 let active_change = change_ready.then_some(&change_params);
                 let active_access = access_ready.then_some(&access_params);
                 let ctx = CollectContext {
@@ -795,7 +799,7 @@ pub async fn observe_all(
                                 access_inputs: &mut access_inputs,
                                 failure: &mut failure,
                             };
-                            collect_all_with_auth(
+                            reached = collect_all_with_auth(
                                 &ctx,
                                 &mut auth,
                                 active_change,
@@ -819,7 +823,7 @@ pub async fn observe_all(
                                     access_inputs: &mut access_inputs,
                                     failure: &mut failure,
                                 };
-                                collect_all_with_auth(
+                                reached = collect_all_with_auth(
                                     &ctx,
                                     &mut auth,
                                     active_change,
@@ -900,7 +904,10 @@ pub async fn observe_all(
     let observed_at = Utc::now().max(started_at);
     change_inputs.observed_at = observed_at;
     access_inputs.observed_at = observed_at;
-    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), failure);
+    let mut health = rules::run_health_all(&change_inputs, Some(&access_inputs), failure);
+    if reached && health.state == HealthState::Configured {
+        health.state = HealthState::Verified;
+    }
     let (receipt, judged, access_judged) = Receipt::build_with_access(
         change_inputs,
         &settings.change,
