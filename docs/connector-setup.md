@@ -122,6 +122,28 @@ Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes gr
 
 Create a GitHub App for the installation [from its manifest](#create-the-github-app-in-one-step) or [by hand](#create-the-github-app-by-hand), with read-only permissions only, and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.
 
+### Connect GitHub step by step
+
+GitHub connects through a private, read-only GitHub App that Open Compliance creates for you. You need to be an owner of the GitHub organization (or use your personal account). This takes about five minutes.
+
+1. Open **Connectors** > **GitHub** and choose **Create GitHub App**.
+2. Enter your organization's login, the part after `github.com/` (leave it empty for a personal account), and a name for the App. App names are unique on GitHub, so add your company name, such as `Acme Open Compliance`. Choose **Continue to GitHub**.
+3. On GitHub, check the read-only permissions and choose **Create GitHub App**. GitHub sends you back with the App ID and private key.
+4. Choose **Save to the connection**. The key is encrypted on the server and never shown again.
+5. Choose **Install the App**. On GitHub choose your organization, then **Only select repositories**, pick the repositories in scope and choose **Install**.
+6. Copy the installation ID: the number at the end of the address GitHub now shows, `https://github.com/organizations/<org>/settings/installations/<id>`.
+7. Back on the **GitHub** page, choose **Connect GitHub**, paste the **Installation ID** and choose **Save and connect**.
+8. Choose **Verify repositories**, then select each repository with its **Program scope** entry, or mark it out of scope with a reason ([Select repositories](#select-repositories)). Add a system to **Program scope** first if you have none.
+9. Choose **Run tests**. Connected looks like this: GitHub reads **Connected · Verified**, and each repository row shows its results.
+
+| What you see | What to do |
+| --- | --- |
+| A test names a missing permission | An organization owner accepts the App's new permissions on the installation page ([Install the App and set the connection](#install-the-app-and-set-the-connection), step 3). |
+| A repository is not listed | Add it to the installation: organization **Settings** > **GitHub Apps** > **Configure** beside the App. |
+| The App name is taken | Choose another name in step 2. |
+
+To create the App by hand or set it on the server, follow the sections below.
+
 ### Create the GitHub App in one step
 
 [`deploy/github/app-manifest.json`](../deploy/github/app-manifest.json) describes the App: the read-only permissions below, no webhook and no events, private to its owner. GitHub creates an App from it in one step. [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
@@ -350,6 +372,56 @@ Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF version
 ## AWS account setup
 
 The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, no public general purpose S3 buckets, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, no public DocumentDB or Neptune snapshots, no SQS queue, SNS topic, KMS key, Lambda function or ECR repository policy open to everyone, Lambda function URLs that require IAM authentication, no public Systems Manager document, data-at-rest and exposure checks across EFS, ElastiCache, OpenSearch (encryption at rest and VPC placement), Redshift, DAX and AWS Backup, exposure and credential checks across EC2 Auto Scaling launch configurations, Amazon Bedrock AgentCore (runtimes, gateways, custom browsers, and custom code interpreters), AWS CodeBuild plaintext AWS credentials, AWS DMS replication instances, Amazon EMR primary nodes and block public access, Amazon MSK clusters, and Amazon SageMaker notebook instances, Essential Eight and security posture checks covering AWS Account Management `SECURITY` alternate contact, CloudTrail and CloudWatch log protection (`ISM-1815`), CloudWatch server log forwarding and security alert wiring (`ISM-1906`, `ISM-1907`), GuardDuty Runtime Monitoring and server coverage (`ISM-1906`, `ISM-1907`), GuardDuty and Security Hub threat findings timely triage (`ISM-1228`), Amazon Inspector vulnerability SLAs and scanning coverage including `EC2_HYBRID` discovery, Systems Manager Windows features, application control compliance and supported OS versions, AWS Backup vault access, plan coverage and jobs, restore testing, Vault Lock immutability and resilience, centralised CloudWatch application control logging, S3 backup bucket Object Lock, and supported Lambda and EKS runtimes, plus AWS IAM Identity Center checks covering approved administrator permission sets and assignments, workforce leaver account deactivation reconciled against the HR people roster, and permission set session duration. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+
+### Connect AWS step by step
+
+The **Connect AWS** form asks for **Account ID**, **Access key ID**, **Secret access key**, **Read-only role ARN**, **External ID** and **Regions**. The simplest way is a read-only IAM user with its own access key. This takes about ten minutes. You need an AWS account user who may create IAM users and policies.
+
+**1. Copy your Account ID**
+
+Sign in to the [AWS console](https://console.aws.amazon.com). Open the account menu at the top right and copy **Account ID**, 12 digits such as `111122223333`.
+
+**2. Create a read-only IAM user**
+
+1. Open **IAM** > **Users** > **Create user**. Name it `open-compliance-reader`. Leave **Provide user access to the AWS Management Console** off. Choose **Next**.
+2. Choose **Attach policies directly**, search for `SecurityAudit`, tick it, choose **Next**, then **Create user**. `SecurityAudit` is AWS's own read-only audit policy: it reads settings, never data or secrets.
+3. Open the new user, then **Permissions** > **Add permissions** > **Create inline policy** > **JSON**. Paste this, choose **Next**, name it `OpenComplianceBackupRestoreReadOnly` and choose **Create policy**:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "backup:ListRestoreJobs", "Resource": "*" }
+     ]
+   }
+   ```
+
+   Only the restore testing test needs it. Without it that one test reads insufficient evidence.
+4. Open **Security credentials** > **Create access key**. Choose **Third-party service** (or **Application running outside AWS**), confirm, and choose **Create access key**.
+5. Copy the **Access key ID** (`AKIA…`) and the **Secret access key**. AWS shows the secret only once.
+
+**3. Connect it in Open Compliance**
+
+1. Open **Connectors** > **AWS** and choose **Connect AWS**.
+2. Fill **Account ID**, **Access key ID** and **Secret access key**.
+3. Fill **Regions** with the Regions you use, separated by commas, such as `eu-central-1,us-east-1`. The first one is where the server signs in, so do not leave it empty unless the server sets `AWS_REGION`.
+4. Leave **Read-only role ARN** and **External ID** empty: the key reads with its own `SecurityAudit` policy.
+5. Choose **Save and connect**.
+
+To read through a role instead of the key's own permissions (for example a role in another account), create the role from [Create the role](#create-the-role) with the IAM user's ARN as **TrustedPrincipalArn**, give the user only `sts:AssumeRole` on that role, and fill **Read-only role ARN** and **External ID** from the stack's **Outputs** tab.
+
+**4. Check that it works**
+
+1. On the **AWS account** page choose **Verify connection**. It names every action AWS refused, for example one a service control policy denies.
+2. The server reads the account right after the save and then every 24 hours. **Run now** reads again at once.
+3. Connected looks like this: the **AWS** row on **Connectors** reads **Connected**, and each test shows a result for the account. A Region that could not be read, or a paid service that is off (GuardDuty, Security Hub, Inspector), reads insufficient evidence, never a pass.
+
+| What you see | What to do |
+| --- | --- |
+| The role belongs to another account | **Account ID** must be the account the key or role is in. |
+| No Region | Fill **Regions**. |
+| The role could not be assumed | Check the role ARN, the external ID, and that the role trusts the IAM user. |
+| A test names a missing action | Attach `SecurityAudit` (and the inline policy above) to the user or role. |
 
 ### How it connects
 
@@ -946,6 +1018,20 @@ Any check recorded through the connector contract can be downloaded with a same-
 
 The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
 
+### Connect Okta step by step
+
+The **Connect Okta** form asks for **Org address**, **Service app client ID**, **Private key** and, when the app has more than one key, **Key ID**. You need an Okta super administrator. This takes about ten minutes.
+
+1. **Org address:** your Okta address without the `-admin` part, such as `https://example.okta.com`.
+2. In the Okta Admin Console, go to **Applications** > **Applications** > **Create App Integration**, choose **API Services** and name it `Open Compliance`.
+3. On **General**, copy the **Client ID**. Under **Client Credentials** choose **Edit**, set **Client authentication** to **Public key / Private key**, choose **Add key** > **Generate new key**, and choose **PEM**. Copy the private key now: Okta shows it once. Clear **Require Demonstrating Proof of Possession (DPoP) header in token requests**. Choose **Save**.
+4. On **Okta API Scopes**, choose **Grant** for `okta.users.read`, `okta.roles.read`, `okta.groups.read` and `okta.policies.read`. Add `okta.logStreams.read` for the log streaming check.
+5. On **Admin roles**, choose **Edit assignments** and add **Read-only Administrator**. Also add a custom admin role with the permission **View roles, resources, and admin assignments** ([Create the API service app](#create-the-api-service-app), step 4, says why).
+6. In Open Compliance, open **Connectors** > **Okta**, choose **Connect Okta**, fill the values and paste the whole PEM key, from `-----BEGIN` to `END … KEY-----`. Choose **Save and connect**.
+7. On the **Okta** page choose **Run now**, then confirm or exclude each administrator under the roster, and run again.
+
+Connected looks like this: the page reads **Connected** with the last run. A scope the app lacks is named on the page and in the run, and the tests that need it read insufficient evidence.
+
 ### Create the API service app
 
 A super administrator does these steps once. Okta allows only a super administrator to grant API scopes to an app and to change its keys.
@@ -1389,6 +1475,22 @@ Start from an installation with the settings above in place.
 
 The Slack connector reads the member list of one Slack workspace through a read-only Slack app and runs the Slack tests on a schedule. It asks Slack for two read-only user scopes — `users:read` (the member list, roles, two-factor state and `deleted`) and `users:read.email` (each member's `profile.email`, needed to match people who left against the workspace's HR people roster) — and calls only `auth.test`, `users.list` and, when you disconnect, `auth.revoke` on its own token. It never posts, changes or deletes anything in Slack. The setup kit is [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json): no bot user, no event subscriptions, no slash commands and no write scopes.
 
+### Connect Slack step by step
+
+The **Connect Slack** form asks for **Team ID**, and either **App client ID** with **App client secret** (Open Compliance on HTTPS) or a **User OAuth token** (any address). You need a Slack workspace owner or admin: only their token sees each member's two-factor state.
+
+1. **Team ID:** open Slack in a browser. The address is `https://app.slack.com/client/T…/…`; the part that starts with `T` is the team ID. For an Enterprise organization install use the organization ID, which starts with `E`.
+2. Open [api.slack.com/apps](https://api.slack.com/apps) > **Create New App** > **From a manifest**, and pick your workspace.
+3. Paste [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json). Replace `https://compliance.example.com` in `redirect_urls` with your Open Compliance address. The **Connect Slack** form shows the full redirect address to use. Choose **Create**.
+4. On **OAuth & Permissions**, check that the only **User Token Scopes** are `users:read` and `users:read.email`, and that there are no bot scopes.
+5. Choose one way to sign in:
+   - **Open Compliance on HTTPS:** on **Basic Information** > **App Credentials**, copy **Client ID** and **Client Secret**.
+   - **Any address:** on **Install App**, choose **Install to Workspace** as an owner or admin and approve. Copy the **User OAuth Token** (`xoxp-…`).
+6. In Open Compliance, open **Connectors** > **Slack**, choose **Connect Slack**, fill **Team ID** and the values from step 5, and choose **Save and connect**.
+7. On the **Slack** page choose **Connect Slack**. With a client ID and secret, approve the install in Slack, then choose **Finish connecting Slack**.
+
+Connected looks like this: the page reads **Connected** and the Slack tests show results. If the two-factor tests read insufficient evidence, the token belongs to someone who is not an owner or admin: install again as one.
+
 A workspace that belongs to a Slack Enterprise organization can take the optional [Enterprise path](#enterprise-organization-optional): an org-level install that also asks for `admin.users:read` and reads `admin.users.list`, so the two-factor tests can fail on real facts and the leaver test also reads `is_active` and `deactivated_ts`. Every other workspace keeps `users:read` and `users:read.email` alone.
 
 Start from an installation with the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) set: the connector seals the Slack token with it and refuses to start without it or in the public demo.
@@ -1518,6 +1620,41 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 ## Azure setup
 
 The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. In the public demo the connector stays off, and the startup log names the reason. Any other setting it refuses is named there too, and the setup check reports the Azure configuration as invalid. The identity needs the built-in **Reader** role on each subscription for Azure Resource Manager reads, plus the read-only Microsoft Graph application permission **`User.Read.All`** (with tenant admin consent) for the two RBAC user checks (`azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and it grants no write permissions. Without `User.Read.All` consent, those two checks report insufficient evidence naming `User.Read.All` while all ARM tests continue to run. When the Microsoft Entra ID connector is connected for the same workspace and tenant, **Backup vault RBAC access controls** also resolves group-assigned vault roles to their transitive members through the Entra ID connector's existing `GroupMember.ReadBasic.All` access.
+
+### Connect Azure step by step
+
+The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need an account that may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator). A Global Administrator or Privileged Role Administrator grants the Microsoft Graph consent.
+
+**1. Run the setup script**
+
+1. In the [Azure portal](https://portal.azure.com), open **Cloud Shell** (the `>_` button at the top) and choose **Bash**.
+2. Find your subscription IDs: `az account list --output table` shows them in the **SubscriptionId** column.
+3. Run:
+
+   ```sh
+   git clone --depth 1 https://github.com/1lker/openCompliance && cd openCompliance
+   deploy/azure/setup-read-only.sh <subscription-id> [<subscription-id> ...]
+   ```
+
+   It creates the app registration `open-compliance-read-only`, gives it **Reader** on each subscription, adds the read-only Microsoft Graph permission `User.Read.All` with admin consent, and writes a new client secret to `open-compliance-azure-client-secret`. It prints the tenant ID and client ID.
+4. Show the secret: `cat open-compliance-azure-client-secret`. Delete the file once it is saved in Open Compliance.
+
+By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. In **API permissions** add **Microsoft Graph** > **Application permissions** > `User.Read.All` and choose **Grant admin consent**. In **Certificates & secrets** create a client secret and copy its **Value**. Then in each subscription, open **Access control (IAM)** > **Add role assignment** > **Reader**, and assign it to the app.
+
+**2. Connect it in Open Compliance**
+
+1. Open **Connectors** > **Azure** and choose **Connect Azure**.
+2. Fill **Tenant ID**, **Subscriptions** (comma-separated), **Client ID** and **Client secret**.
+3. Choose **Save and connect**.
+
+**3. Check that it works**
+
+The server reads every subscription right after the save and then every 24 hours. Connected looks like this: the **Azure** row on **Connectors** reads **Connected**, and each test shows one result per subscription. Without the Graph consent, only the two guest and disabled account tests read insufficient evidence naming `User.Read.All`.
+
+| What you see | What to do |
+| --- | --- |
+| A subscription is refused | It belongs to another tenant, or the app has no **Reader** role on it. |
+| The secret is refused | Secrets expire. Create a new one in **Certificates & secrets** and save it again. |
 
 ### Create the read-only identity
 
@@ -1663,6 +1800,20 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 ## Microsoft Entra ID setup
 
 The Microsoft Entra ID connector reads one tenant through an app registration and records eleven checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems vendor-supported** (`ISM-1501`), **Directory device operating systems on latest or previous release** (`ISM-1407`), **Microsoft 365 Backup policies and retention**, **Microsoft 365 Backup restore sessions verified**, **SharePoint and OneDrive external sharing restricted** (`microsoft-entra-id-m365-sharepoint-external-sharing`), **Microsoft 365 security alerts resolved within SLA** (`microsoft-entra-id-m365-security-alerts-triage`), **Microsoft 365 Secure Score controls implemented** (`microsoft-entra-id-m365-secure-score-controls`), **Microsoft Purview Unified Audit Log activity observed** (`microsoft-entra-id-m365-audit-log-activity`), and **Entra ID Protection risk detections triaged within SLA** (`microsoft-entra-id-risk-detections-triaged`). It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices, Microsoft 365 Backup status, policies, and restore sessions, SharePoint and OneDrive tenant external sharing settings, Defender XDR security alerts, Microsoft Secure Score snapshots and control profiles, Purview Unified Audit Log search queries and records, and Microsoft Entra ID Protection risk detections where permitted. Every request is a Microsoft Graph `v1.0` HTTP `GET` request; the connector writes nothing to the tenant and requests **no write-capable permission by default**. Like the GitHub, Google Workspace, AWS and Azure connectors it is not available in the public demo: there the connector stays off, and the startup log names a setting it cannot accept.
+
+### Connect Microsoft Entra ID step by step
+
+The **Connect Microsoft Entra ID** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need a Global Administrator or Privileged Role Administrator to grant consent.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Identity** > **Applications** > **App registrations** > **New registration**. Name it `open-compliance-read-only`, keep **Accounts in this organizational directory only**, and choose **Register**.
+2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Add each permission in [Microsoft Entra ID permissions](#microsoft-entra-id-permissions). At least add `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `User.Read.All`, `AuditLog.Read.All` and `Policy.Read.All` for the administrator MFA check; the others unlock the other checks.
+4. Choose **Grant admin consent for** your tenant, and confirm. Every permission must show a green tick.
+5. Open **Certificates & secrets** > **New client secret**, choose an expiry and **Add**. Copy the **Value** now (not the Secret ID): Microsoft shows it only once.
+6. In Open Compliance, open **Connectors** > **Microsoft Entra ID**, choose **Connect Microsoft Entra ID**, fill the three values and choose **Save and connect**.
+7. On the **Microsoft Entra ID** page, choose **Run now**. The run lists every directory role holder. Confirm or exclude each administrator, then run again.
+
+Connected looks like this: the page reads **Connected** with the last run, and each check has a result. A check whose permission or licence is missing reads insufficient evidence that names it.
 
 ### Create the app registration
 
