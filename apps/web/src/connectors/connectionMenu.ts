@@ -1,3 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import { connectorSettingsQueryOptions } from "./connectorSettings";
 import { connectorText } from "./connectorText";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { serverHealthHref, testSelectionHref } from "../settings/links";
@@ -7,3 +13,18 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
   { get label() { return connectorText("connectors.openWorkspaceSettings"); }, href: serverHealthHref },
   { get label() { return connectorText("connectors.whichTestsCount"); }, href: testSelectionHref },
 ];
+
+/** Only providers that verify and replace the active token in the settings transaction. */
+export function useCredentialChange(access: WorkspaceAccess, provider: "digitalocean" | "heroku", connected: boolean) {
+  const [open, setOpen] = useState(false);
+  const { settled, isExampleWorkspace } = useExampleIdentity(access);
+  const enabled = connected && settled && !isExampleWorkspace && !isRoleRestricted(access, "setup-check");
+  const settings = useQuery({ ...connectorSettingsQueryOptions(access, provider), enabled });
+  const canChange = enabled && settings.isSuccess && settings.data.canSaveSecrets && !settings.data.turnedOff
+    && settings.data.fields.some((field) => field.secret && field.source === "app");
+  const items: MoreMenuProps["items"] = canChange ? [
+    { label: connectorText("connectors.changeCredentials"), onClick: () => setOpen(true) },
+    ...connectionHeaderLinks,
+  ] : connectionHeaderLinks;
+  return { items, isOpen: canChange && open, close: () => setOpen(false) };
+}
