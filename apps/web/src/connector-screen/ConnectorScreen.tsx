@@ -10,7 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
@@ -375,6 +376,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const connection = query.data;
   const failed = query.isError && !query.isFetching && !connection;
   const configured = connection?.configured ?? false;
+  const credentials = useCredentialChange(access, provider, configured && !connection?.disconnected);
   const testsQuery = useQuery(queryOptions({
     queryKey: keys.tests,
     queryFn: ({ signal }) => readCatalog(access, signal),
@@ -572,7 +574,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("connections.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -625,6 +627,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider={provider} access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

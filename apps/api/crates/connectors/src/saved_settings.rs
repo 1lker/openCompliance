@@ -64,8 +64,8 @@ pub struct Applied {
 
 /// Reads the saved settings and switches and installs them for `config::setting`. Returns which
 /// saved secrets could not be opened; their connectors then read the setting as unset.
-pub async fn apply<'e>(
-    executor: impl PgExecutor<'e> + Copy,
+pub async fn apply(
+    executor: &sqlx::PgPool,
     secret: Option<&EncryptionSecret>,
 ) -> Result<Applied, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(
@@ -79,9 +79,62 @@ pub async fn apply<'e>(
         .await?;
     let directory = runtime_directory();
     let applied = install(&rows, &turned_off, secret, &directory);
+    *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = secret.map(|secret| {
+        std::sync::Arc::new(ActiveCredentials {
+            pool: executor.clone(),
+            key: secret.key(Purpose::ConnectorSetting),
+            directory,
+        })
+    });
     startup::clear_refusals();
     *LOADED_AT.write().unwrap_or_else(PoisonError::into_inner) = Some(chrono::Utc::now());
     Ok(applied)
+}
+
+// The runtime files remain available to setup checks. For a connector with live
+// rotation the committed setting is authoritative even before the next reload.
+struct ActiveCredentials {
+    pool: sqlx::PgPool,
+    key: ring::aead::LessSafeKey,
+    directory: PathBuf,
+}
+
+static ACTIVE: RwLock<Option<std::sync::Arc<ActiveCredentials>>> = RwLock::new(None);
+
+/// Read a run's app-managed credential at one database snapshot, or use the
+/// deployment's file for an environment-managed connection. Never fall back to a
+/// stale file when a saved credential is gone or cannot be decrypted.
+pub async fn credential<T>(
+    provider: Provider,
+    name: &str,
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    let active = ACTIVE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(active) = active
+        && path == active.directory.join(name)
+        && !config::set_in_environment(name)
+    {
+        let sealed: Vec<u8> = sqlx::query_scalar(
+            "SELECT sealed_value FROM connector_settings WHERE provider=$1 AND setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .fetch_optional(&active.pool)
+        .await
+        .ok()??;
+        return open_compliance_core::server_secret::open(
+            &active.key,
+            &aad(provider, name),
+            &sealed,
+            |plain| parse(std::str::from_utf8(plain).ok()?),
+        );
+    }
+    let file = crate::secret_file::read(path).await.ok()?;
+    parse(file.as_str())
 }
 
 /// When the server last loaded its connectors with the saved settings.

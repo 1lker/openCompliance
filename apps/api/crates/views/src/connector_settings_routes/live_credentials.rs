@@ -1,0 +1,125 @@
+//! Verify against the running connector, never an endpoint supplied in the save.
+//! The settings and inventory versions must still match after the provider replies.
+
+use crate::{
+    AppError, ErrorCode, connector_contract::Provider, connector_inventory as inventory, errors,
+    test_catalog_routes::PlatformConfigs,
+};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::saved_settings::{Change, Connection};
+
+type Versions = Vec<(String, DateTime<Utc>)>;
+pub(super) struct Fence {
+    inventory: Option<DateTime<Utc>>,
+    settings: Versions,
+}
+
+fn changed() -> AppError {
+    errors::conflict(ErrorCode::ConnectorScopeChanged)
+}
+
+async fn versions(conn: &mut sqlx::PgConnection, provider: Provider) -> Result<Versions, AppError> {
+    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE provider=$1 ORDER BY setting FOR UPDATE")
+        .bind(provider.as_str()).fetch_all(conn).await.map_err(errors::database_unavailable)
+}
+
+impl Fence {
+    pub(super) async fn check(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<(), AppError> {
+        inventory::lock_provider(conn, workspace, provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if !inventory::connected_since(conn, workspace, provider, self.inventory)
+            .await
+            .map_err(errors::database_unavailable)?
+            || versions(conn, provider).await? != self.settings
+            || open_compliance_connectors::saved_settings::turned_off(&mut *conn, provider)
+                .await
+                .map_err(errors::database_unavailable)?
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+}
+
+pub(super) async fn verify(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    connection: &Connection,
+    changes: &[(String, Change)],
+    configs: &PlatformConfigs,
+) -> Result<Option<Fence>, AppError> {
+    let provider = connection.provider;
+    if !matches!(
+        provider,
+        Provider::Cloudflare
+            | Provider::Vercel
+            | Provider::Supabase
+            | Provider::Netlify
+            | Provider::Sentry
+            | Provider::Auth0
+            | Provider::Confluence
+            | Provider::Zendesk
+    ) {
+        return Ok(None);
+    }
+    let field = connection
+        .fields
+        .iter()
+        .find(|field| field.secret)
+        .ok_or_else(changed)?;
+    let fence = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        let settings = versions(&mut conn, provider).await?;
+        if !settings.iter().any(|(name, _)| name == field.key) {
+            return Ok(None);
+        }
+        let inventory::ConnectedFence::Connected(inventory) =
+            inventory::connected_fence(&mut conn, workspace, provider)
+                .await
+                .map_err(errors::database_unavailable)?
+        else {
+            return Err(changed());
+        };
+        Fence {
+            inventory,
+            settings,
+        }
+    };
+    // A first setup that never loaded still needs its repair form.
+    let [(key, Change::Set(value))] = changes else {
+        return Err(errors::invalid());
+    };
+    if key != field.key {
+        return Err(errors::invalid());
+    }
+    macro_rules! verify {
+        ($name:ident) => {{
+            let Some(config) = crate::$name::routes::configured_for(&configs.$name, workspace)
+            else {
+                return Ok(None);
+            };
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }};
+    }
+    let accepted = match provider {
+        Provider::Cloudflare => verify!(cloudflare),
+        Provider::Vercel => verify!(vercel),
+        Provider::Supabase => verify!(supabase),
+        Provider::Netlify => verify!(netlify),
+        Provider::Sentry => verify!(sentry),
+        Provider::Auth0 => verify!(auth0),
+        Provider::Confluence => verify!(confluence),
+        Provider::Zendesk => verify!(zendesk),
+        _ => return Err(changed()),
+    };
+    if !accepted {
+        return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
+    }
+    Ok(Some(fence))
+}

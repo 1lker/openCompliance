@@ -235,7 +235,10 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   });
 
   if (settings.status !== "success") return null;
-  const current = settings.data;
+  const current = replacing ? {
+    ...settings.data,
+    fields: settings.data.fields.filter((field) => field.secret && field.source === "app"),
+  } : settings.data;
 
   function open() {
     setDraft(draftOf(current.fields));

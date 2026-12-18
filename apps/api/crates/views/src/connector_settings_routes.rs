@@ -18,6 +18,7 @@ use crate::{
     access::{self, Member},
     connector_contract::{Provider, schedule},
     digitalocean_connector, errors, heroku_connector,
+    test_catalog_routes::PlatformConfigs,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -197,6 +198,8 @@ pub async fn read(
     Ok(Json(settings))
 }
 
+mod live_credentials;
+
 /// These connectors read a separately sealed token on every run. Only the two fixed
 /// table names below can enter the queries. A changed fence means another writer won.
 struct Replacement {
@@ -294,8 +297,7 @@ async fn prepare_replacement(
 )]
 pub async fn save(
     State(state): State<AppState>,
-    digitalocean: Option<Extension<Arc<digitalocean_connector::Config>>>,
-    heroku: Option<Extension<Arc<heroku_connector::Config>>>,
+    platforms: PlatformConfigs,
     encryption: Option<Extension<Arc<open_compliance_core::server_secret::EncryptionSecret>>>,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
@@ -342,11 +344,19 @@ pub async fn save(
         &member.workspace_id,
         connection.provider,
         &changes,
-        &digitalocean,
-        &heroku,
+        &platforms.digitalocean,
+        &platforms.heroku,
     )
     .await?;
-    if payload.replace && replacement.is_none() {
+    let live = live_credentials::verify(
+        &state.pool,
+        &member.workspace_id,
+        connection,
+        &changes,
+        &platforms,
+    )
+    .await?;
+    if payload.replace && replacement.is_none() && live.is_none() {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
 
@@ -356,6 +366,11 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if let Some(fence) = &live {
+        fence
+            .check(&mut tx, &member.workspace_id, connection.provider)
+            .await?;
+    }
     if let Some(replacement) = &replacement {
         replacement.apply(&mut tx, &member.workspace_id).await?;
     }
@@ -369,7 +384,7 @@ pub async fn save(
     .await
     .map_err(errors::database_input)?;
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value && replacement.is_none() {
+    if sets_a_value && replacement.is_none() && live.is_none() {
         schedule::read_after_save(
             &mut tx,
             connection.provider,
