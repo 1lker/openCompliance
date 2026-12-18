@@ -22,12 +22,12 @@ use super::model::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         health::{HealthChange, HealthState},
         leavers::{self as shared_leavers, Standing as SharedStanding},
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
     hr_roster::{self, MatchKey, Person, Recorded, Roster, Status},
@@ -823,6 +823,25 @@ pub(crate) fn assess_mfa(inputs: &Inputs) -> (MfaAssessment, MfaJudgedInputs) {
     )
 }
 
+fn user_resource(account: &str, id: &str, name: &str) -> Option<FailingResource> {
+    // The reader substitutes NAME when USER_ID is absent. A recreated user must
+    // never inherit an exception for the previous holder of that name.
+    if id == name
+        || id.trim().is_empty()
+        || name.trim().is_empty()
+        || account.trim().is_empty()
+        || [account, id, name]
+            .iter()
+            .any(|value| value.chars().any(char::is_control))
+    {
+        return None;
+    }
+    Some(FailingResource::new(
+        format!("user/{id}"),
+        format!("{account}.{name}"),
+    ))
+}
+
 pub fn mfa_result(
     workspace: &str,
     account: &str,
@@ -1032,11 +1051,18 @@ pub fn mfa_result(
         .with_judged(judged.clone())
     };
 
-    shared_leavers::fit_within_export(
+    let result = shared_leavers::fit_within_export(
         workspace,
         assessment.evaluated_users.len(),
         build_with_users,
-    )
+    );
+    let resources = assessment
+        .evaluated_users
+        .iter()
+        .filter(|user| user.standing.is_failing())
+        .map(|user| user_resource(account, &user.user_id, &user.name))
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
 }
 
 #[derive(Clone, Debug)]
@@ -1366,7 +1392,7 @@ pub fn leavers_result(
             .count();
         let total = evaluation.leavers.len();
         let listable = total + conflict_facts.len();
-        shared_leavers::fit_within_export(workspace, listable, |kept| {
+        let result = shared_leavers::fit_within_export(workspace, listable, |kept| {
             let kept_failing = kept.min(failing_count);
             let kept_conflicts = (kept - kept_failing).min(conflict_facts.len());
             let kept_rest = kept - kept_failing - kept_conflicts;
@@ -1446,7 +1472,24 @@ pub fn leavers_result(
             .with_blocking_settings(assessment.blocking_settings.iter().map(String::as_str))
             .with_judged(judged_json.clone())
             .with_settings(settings.clone())
-        })
+        });
+        let resources = if assessment.outcome == Outcome::Failed
+            && assessment.leavers_undecided == 0
+            && snap.roster.conflicts.is_empty()
+        {
+            evaluation
+                .leavers
+                .iter()
+                .filter(|leaver| matches!(leaver.standing, SharedStanding::ActiveAfterGrace))
+                .map(|leaver| {
+                    let user = leaver.account?.0;
+                    user_resource(account, &user.user_id, &user.name)
+                })
+                .collect()
+        } else {
+            None
+        };
+        portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
     } else {
         CheckResult::new(
             collection,
