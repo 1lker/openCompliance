@@ -34,7 +34,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get jumpcloud() { return connectorText("connectors.administratorAPIKey"); },
   get kandji() { return connectorText("connectors.apiToken"); },
   get knowbe4() { return connectorText("connectors.reportingAPIKey"); },
-  get linear() { return connectorText("connectors.oauthClientSecretOptionalOAuthAccessToken"); },
+  get linear() { return connectorText("connectors.fields.LINEAR_TOKEN_FILE.label"); },
   get microsoft_defender_endpoint() { return connectorText("connectors.clientSecretOptionalClientCertificateOptional"); },
   get entra() { return connectorText("connectors.clientSecretOptionalClientCertificateOptional"); },
   get intune() { return connectorText("connectors.clientSecretOptionalClientCertificateOptional"); },

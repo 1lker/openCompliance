@@ -1992,7 +1992,17 @@
     "countWithdrawn_one": "{{value}} istisna geri çekildi",
     "countWithdrawn_other": "{{value}} istisna geri çekildi",
     "countUndecidable_one": "{{value}} istisna artık karara bağlanamaz",
-    "countUndecidable_other": "{{value}} istisna artık karara bağlanamaz"
+    "countUndecidable_other": "{{value}} istisna artık karara bağlanamaz",
+    "covers": "Kapsam",
+    "coversChosen": "Yalnız seçtiğim kaynaklar",
+    "coversChosenHint": "Başarısız olan başka her kaynak testi başarısız bırakmaya devam eder. Seçilen kaynak, üzerindeki her bulgu için kabul edilmiş sayılır.",
+    "coversWhole": "Testin tamamı",
+    "coversWholeHint": "Sonradan başarısız olan kaynakları da kabul eder.",
+    "acceptedResources": "Kabul edilecek kaynaklar",
+    "chooseResources": "En az bir kaynak seçin ya da testin tamamını kabul edin.",
+    "accepts": "Kabul ettikleri",
+    "stillFailing": "Hâlâ başarısız",
+    "partlyAccepted": "Kısmen istisna kapsamında"
   },
   "status": {
     "ended": "Sona erdi",

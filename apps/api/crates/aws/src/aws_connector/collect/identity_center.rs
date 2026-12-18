@@ -4,6 +4,7 @@
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -618,7 +619,15 @@ enum InlineAdminState {
 type GroupMembershipLookup<'a> =
     BTreeMap<(&'a str, &'a str), &'a Result<Vec<IdentityCenterGroupMembership>, CallError>>;
 
+fn identity_user(key: &str, user_id: &str) -> super::FailingResource {
+    super::FailingResource::new(
+        format!("identity-store-user/{}", principal_token_digest(key)),
+        user_id,
+    )
+}
+
 struct AdminHolder {
+    resource: super::FailingResource,
     label: String,
     digests: Vec<String>,
     assignments: BTreeSet<String>,
@@ -1022,6 +1031,7 @@ pub(crate) fn privileged_access_approved(
                 let via: Vec<&str> = holder.assignments.iter().map(String::as_str).collect();
                 principal_sentences.push(Sentence {
                     weight: Weight::Info,
+                    resource: None,
                     call: None,
                     text: format!(
                         "{} holds administrator access via {}.",
@@ -1069,6 +1079,7 @@ pub(crate) fn privileged_access_approved(
                 let via: Vec<&str> = holder.assignments.iter().map(String::as_str).collect();
                 principal_sentences.push(Sentence {
                     weight: Weight::Failure,
+                    resource: Some(holder.resource.clone()),
                     call: None,
                     text: format!(
                         "{} holds unapproved administrator access via {}.",
@@ -1081,6 +1092,7 @@ pub(crate) fn privileged_access_approved(
                 let via: Vec<&str> = holder.assignments.iter().map(String::as_str).collect();
                 principal_sentences.push(Sentence {
                     weight: Weight::Info,
+                    resource: None,
                     call: None,
                     text: format!(
                         "{} holds approved administrator access via {}.",
@@ -1127,6 +1139,7 @@ pub(crate) fn privileged_access_approved(
         Outcome::Passed
     };
 
+    evaluation.resources_from_facts(!read_incomplete && !unproven);
     if approved_setting.is_none() && has_permission_sets_instance && !read_incomplete {
         evaluation = evaluation.setting_not_set(true, [APPROVED_ADMIN_PRINCIPALS.key]);
     }
@@ -1169,6 +1182,10 @@ fn record_admin_assignment(
                     let holder = holders
                         .entry((store_id.to_owned(), user.user_id.clone()))
                         .or_insert_with(|| AdminHolder {
+                            resource: identity_user(
+                                &format!("{store_id}:{}", user.user_id),
+                                &user.user_id,
+                            ),
                             label: user_display_label(user),
                             digests,
                             assignments: BTreeSet::new(),
@@ -1207,6 +1224,10 @@ fn record_admin_assignment(
                                 let holder = holders
                                     .entry((store_id.to_owned(), user.user_id.clone()))
                                     .or_insert_with(|| AdminHolder {
+                                        resource: identity_user(
+                                            &format!("{store_id}:{}", user.user_id),
+                                            &user.user_id,
+                                        ),
                                         label: user_display_label(user),
                                         digests,
                                         assignments: BTreeSet::new(),
@@ -1673,7 +1694,7 @@ pub(crate) fn leavers_deactivated(
     let mut any_no_account = false;
     let mut any_failed = false;
     let mut any_grace_not_set = false;
-    let mut failures_text: Vec<String> = Vec::new();
+    let mut failure_sentences: Vec<Sentence> = Vec::new();
     let mut unproven_text: Vec<String> = Vec::new();
     let mut info_text: Vec<String> = Vec::new();
 
@@ -1710,7 +1731,15 @@ pub(crate) fn leavers_deactivated(
                     ids.join(", ")
                 ));
             }
-            failures_text.push(sentence);
+            failure_sentences.push(Sentence {
+                weight: Weight::Failure,
+                resource: leaver
+                    .account
+                    .filter(|_| unknown_matches.is_empty())
+                    .map(|account| identity_user(&account.key, &account.user_id)),
+                call: None,
+                text: sentence,
+            });
             continue;
         }
 
@@ -1851,20 +1880,17 @@ pub(crate) fn leavers_deactivated(
         unproven_text.push(message);
     }
 
-    let sentences: Vec<Sentence> = failures_text
+    let sentences: Vec<Sentence> = failure_sentences
         .into_iter()
-        .map(|text| Sentence {
-            weight: Weight::Failure,
-            call: None,
-            text,
-        })
         .chain(unproven_text.into_iter().map(|text| Sentence {
             weight: Weight::Unproven,
+            resource: None,
             call: None,
             text,
         }))
         .chain(info_text.into_iter().map(|text| Sentence {
             weight: Weight::Info,
+            resource: None,
             call: None,
             text,
         }))
@@ -1889,6 +1915,9 @@ pub(crate) fn leavers_deactivated(
         Outcome::NotApplicable
     };
 
+    evaluation.resources_from_facts(
+        !read_incomplete && !unreadable_users && undecided == 0 && !any_grace_not_set,
+    );
     if evaluation.outcome == Outcome::InsufficientEvidence && any_grace_not_set {
         evaluation.facts.push(fact(
             "missing-leaver-grace-days",
@@ -2073,11 +2102,11 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
                             if let (Some(hours), Some(limit)) = (max_hours, limit_secs) {
                                 if secs > limit {
                                     any_failed = true;
-                                    region_failures.push(format!(
+                                    region_failures.push(Failure::of(format!("permission-set/{}", ps.arn), &ps_label, format!(
                                         "Permission set {ps_label} allows {} ({raw}), exceeding the maximum of {hours} hour{}.",
                                         format_duration_secs(secs),
                                         if hours == 1 { "" } else { "s" }
-                                    ));
+                                    )));
                                 } else {
                                     region_info.push(format!(
                                         "Permission set {ps_label} enforces {} ({raw}).",
@@ -2153,6 +2182,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         Outcome::Passed
     };
 
+    evaluation.resources_from_facts(!read_incomplete && !unproven);
     if limit_secs.is_none() && has_active_instance && !read_incomplete && permission_set_count > 0 {
         evaluation = evaluation.setting_not_set(true, [MAX_SESSION_DURATION_HOURS.key]);
     }

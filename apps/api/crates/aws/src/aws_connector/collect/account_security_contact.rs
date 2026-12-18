@@ -91,6 +91,7 @@ pub(crate) async fn account_security_contact<S: Source>(
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            failing_resources: None,
         };
         return with_unreadable_judged(eval, settings);
     }

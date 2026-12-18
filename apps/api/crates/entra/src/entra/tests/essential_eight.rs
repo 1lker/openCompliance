@@ -231,6 +231,23 @@ async fn restore_session_unknown_future_value_missing_or_unrecognized_status_nev
     let settings =
         EssentialEightSettings::defaults().with_restore_session_settings(&["exchange"], 90);
 
+    let mut empty = base_tenant_for_e8();
+    empty.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({"value": []})),
+    );
+    let settings = settings.with_approved_backup_admins(&[BACKUP_ADMIN_1]);
+    let results = run_e8(&empty, &settings).await;
+    assert_eq!(
+        results[0].failing_resources()[0].id,
+        format!("principal/{BACKUP_ADMIN_2}")
+    );
+    assert_eq!(
+        results[3].failing_resources()[0].id,
+        "backup-workload/exchange"
+    );
+    assert_eq!(replay_e8(&results[3]).unwrap().outcome, Outcome::Failed);
+
     for (label, status_val, counts) in [
         (
             "unknownFutureValue null counts",

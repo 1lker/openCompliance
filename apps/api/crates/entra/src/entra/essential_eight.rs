@@ -911,6 +911,7 @@ fn evaluate_backup_roles(
             finished_at,
         ),
     ];
+    let mut failed = Vec::new();
     let mut item_facts = Vec::new();
     let mut blocking_settings: Vec<&'static str> = Vec::new();
 
@@ -935,6 +936,7 @@ fn evaluate_backup_roles(
         Some(allowlist) => {
             for (principal_id, (role_names, can_modify_or_delete)) in &holders {
                 if !allowlist.contains(principal_id) {
+                    failed.push(principal_id.as_str());
                     let roles_text: Vec<&str> = role_names.iter().copied().collect();
                     let scope = if *can_modify_or_delete {
                         "access and modify/delete"
@@ -967,7 +969,7 @@ fn evaluate_backup_roles(
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    fit_observations(
+    let check = fit_observations(
         &config.workspace,
         |facts| {
             CheckResult::new(
@@ -994,7 +996,12 @@ fn evaluate_backup_roles(
             plural: "unapproved backup role holders",
         },
         finished_at,
-    )
+    );
+    if listings_complete {
+        super::rules::name_failures(check, config, "principal", failed)
+    } else {
+        check
+    }
 }
 
 // ===========================================================================
@@ -1401,6 +1408,7 @@ fn evaluate_device_os(
         snapshot.devices.observed_at,
         finished_at,
     )];
+    let mut failed = Vec::new();
     let mut noncompliant_facts = Vec::new();
     let mut indeterminate_facts = Vec::new();
     let mut missing_telemetry_facts = Vec::new();
@@ -1526,6 +1534,7 @@ fn evaluate_device_os(
                 ));
             }
             SupportStatus::Unsupported => {
+                failed.push(device_id.clone());
                 noncompliant_facts.push(obs(
                     format!("device-noncompliant:{device_id}"),
                     "Unsupported active device OS",
@@ -1619,6 +1628,10 @@ fn evaluate_device_os(
         ));
     }
 
+    let complete = inputs.listed
+        && inputs.missing_telemetry == 0
+        && inputs.stale_devices == 0
+        && indeterminate_facts.is_empty();
     let mut item_facts = noncompliant_facts;
     item_facts.extend(indeterminate_facts);
     item_facts.extend(missing_telemetry_facts);
@@ -1635,7 +1648,7 @@ fn evaluate_device_os(
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    fit_observations(
+    let check = fit_observations(
         &config.workspace,
         |facts| {
             CheckResult::new(
@@ -1662,7 +1675,12 @@ fn evaluate_device_os(
             plural: "device findings",
         },
         finished_at,
-    )
+    );
+    if complete {
+        super::rules::name_failures(check, config, "device", failed.iter().map(String::as_str))
+    } else {
+        check
+    }
 }
 
 // ===========================================================================
@@ -1887,6 +1905,7 @@ fn evaluate_device_os_currency(
         snapshot.devices.observed_at,
         finished_at,
     )];
+    let mut failed = Vec::new();
     let mut noncompliant_facts = Vec::new();
     let mut indeterminate_facts = Vec::new();
     let mut missing_telemetry_facts = Vec::new();
@@ -2011,6 +2030,7 @@ fn evaluate_device_os_currency(
                 ));
             }
             CurrencyStatus::Outdated => {
+                failed.push(device_id.clone());
                 noncompliant_facts.push(obs(
                     format!("device-outdated:{device_id}"),
                     "Older active device OS release",
@@ -2104,6 +2124,10 @@ fn evaluate_device_os_currency(
         ));
     }
 
+    let complete = inputs.listed
+        && inputs.missing_telemetry == 0
+        && inputs.stale_devices == 0
+        && indeterminate_facts.is_empty();
     let mut item_facts = noncompliant_facts;
     item_facts.extend(indeterminate_facts);
     item_facts.extend(missing_telemetry_facts);
@@ -2120,7 +2144,7 @@ fn evaluate_device_os_currency(
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    fit_observations(
+    let check = fit_observations(
         &config.workspace,
         |facts| {
             CheckResult::new(
@@ -2147,7 +2171,12 @@ fn evaluate_device_os_currency(
             plural: "device findings",
         },
         finished_at,
-    )
+    );
+    if complete {
+        super::rules::name_failures(check, config, "device", failed.iter().map(String::as_str))
+    } else {
+        check
+    }
 }
 
 // ===========================================================================
@@ -2242,37 +2271,40 @@ impl BackupPoliciesInputs {
     }
 }
 
-fn backup_policies_outcome(inputs: &BackupPoliciesInputs, settings: &Settings) -> Outcome {
+fn backup_policies_outcome(
+    inputs: &BackupPoliciesInputs,
+    settings: &Settings,
+) -> (Outcome, Vec<String>) {
     let Some(required) =
         listed(settings, POLICY_REQUIRED_WORKLOADS.key).filter(|list| !list.is_empty())
     else {
-        return Outcome::InsufficientEvidence;
+        return (Outcome::InsufficientEvidence, Vec::new());
     };
     let Some(min_days) = settings.days(MINIMUM_RETENTION_DAYS.key) else {
-        return Outcome::InsufficientEvidence;
+        return (Outcome::InsufficientEvidence, Vec::new());
     };
     match inputs.service {
-        ServiceState::Disabled => Outcome::Failed,
-        ServiceState::Other | ServiceState::Unread => Outcome::InsufficientEvidence,
+        ServiceState::Disabled => (Outcome::Failed, Vec::new()),
+        ServiceState::Other | ServiceState::Unread => (Outcome::InsufficientEvidence, Vec::new()),
         ServiceState::Enabled => {
             if !inputs.policies_listed {
-                return Outcome::InsufficientEvidence;
+                return (Outcome::InsufficientEvidence, Vec::new());
             }
-            let mut any_failed = false;
+            let mut failed = BTreeSet::new();
             let mut any_unverified = inputs.unrecognized_workload_policies > 0;
             for req in &required {
                 let summary = inputs.workloads.iter().find(|w| w.workload == *req);
                 match summary {
                     None => {
                         if inputs.unrecognized_workload_policies == 0 {
-                            any_failed = true;
+                            failed.insert(req.clone());
                         }
                     }
                     Some(w) => {
                         if w.active_with_errors_policies > 0 {
-                            any_failed = true;
+                            failed.insert(req.clone());
                         }
-                        if w.unverified_policies > 0 {
+                        if w.unverified_policies > 0 || w.missing_or_unparseable_retention {
                             any_unverified = true;
                         }
                         if w.active_policies == 0 {
@@ -2280,13 +2312,13 @@ fn backup_policies_outcome(inputs: &BackupPoliciesInputs, settings: &Settings) -
                                 && w.unverified_policies == 0
                                 && inputs.unrecognized_workload_policies == 0
                             {
-                                any_failed = true;
+                                failed.insert(req.clone());
                             }
                         } else if w
                             .min_retention_days
                             .is_some_and(|days| days < u64::from(min_days))
                         {
-                            any_failed = true;
+                            failed.insert(req.clone());
                         } else if w.missing_or_unparseable_retention
                             || w.min_retention_days.is_none()
                         {
@@ -2295,12 +2327,19 @@ fn backup_policies_outcome(inputs: &BackupPoliciesInputs, settings: &Settings) -
                     }
                 }
             }
-            if any_failed {
-                Outcome::Failed
+            if !failed.is_empty() {
+                (
+                    Outcome::Failed,
+                    if any_unverified {
+                        Vec::new()
+                    } else {
+                        failed.into_iter().collect()
+                    },
+                )
             } else if any_unverified {
-                Outcome::InsufficientEvidence
+                (Outcome::InsufficientEvidence, Vec::new())
             } else {
-                Outcome::Passed
+                (Outcome::Passed, Vec::new())
             }
         }
     }
@@ -2313,7 +2352,7 @@ fn judge_backup_policies(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<BackupPoliciesInputs>(judged.judged.clone())
         .ok()
         .filter(BackupPoliciesInputs::consistent)?;
-    Some(backup_policies_outcome(&inputs, &judged.settings))
+    Some(backup_policies_outcome(&inputs, &judged.settings).0)
 }
 
 fn workload_policy_entry<'a>(
@@ -2405,7 +2444,7 @@ fn evaluate_backup_policies(
         unrecognized_workload_policies,
         workloads,
     };
-    let evaluated = backup_policies_outcome(&inputs, settings);
+    let (evaluated, failed) = backup_policies_outcome(&inputs, settings);
     let settled = settle(&coverage, evaluated);
 
     let mut facts = vec![
@@ -2531,7 +2570,7 @@ fn evaluate_backup_policies(
         _ => "Microsoft 365 Backup policies could not be verified in full.",
     };
 
-    CheckResult::new(
+    let check = CheckResult::new(
         collection(
             M365_BACKUP_POLICIES,
             config,
@@ -2545,7 +2584,17 @@ fn evaluate_backup_policies(
     )
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone())
-    .with_blocking_settings(blocking_settings.iter().copied())
+    .with_blocking_settings(blocking_settings.iter().copied());
+    if !failed.is_empty() {
+        super::rules::name_failures(
+            check,
+            config,
+            "backup-workload",
+            failed.iter().map(String::as_str),
+        )
+    } else {
+        check
+    }
 }
 
 // ===========================================================================
@@ -2635,24 +2684,24 @@ fn restore_sessions_outcome(
     inputs: &RestoreSessionsInputs,
     settings: &Settings,
     finished_at: DateTime<Utc>,
-) -> Outcome {
+) -> (Outcome, Vec<String>) {
     let Some(required) =
         listed(settings, RESTORE_REQUIRED_WORKLOADS.key).filter(|list| !list.is_empty())
     else {
-        return Outcome::InsufficientEvidence;
+        return (Outcome::InsufficientEvidence, Vec::new());
     };
     let Some(interval_days) = settings.days(RESTORE_TEST_INTERVAL_DAYS.key) else {
-        return Outcome::InsufficientEvidence;
+        return (Outcome::InsufficientEvidence, Vec::new());
     };
     if inputs.service != ServiceState::Enabled || !inputs.sessions_listed {
-        return Outcome::InsufficientEvidence;
+        return (Outcome::InsufficientEvidence, Vec::new());
     }
     let limit = Duration::days(i64::from(interval_days));
     let in_window = |at: DateTime<Utc>| finished_at - at <= limit;
     let has_unknown_workload_in_window = inputs.unknown_workload_without_timestamp > 0
         || inputs.latest_unknown_workload_at.is_some_and(in_window);
 
-    let mut any_failed = false;
+    let mut failed = BTreeSet::new();
     let mut any_unverified = has_unknown_workload_in_window;
     for req in &required {
         let summary = inputs.workloads.iter().find(|w| w.workload == *req);
@@ -2669,27 +2718,32 @@ fn restore_sessions_outcome(
             .is_some_and(|s| s.unparseable_without_timestamp > 0)
             || latest_unparseable.is_some();
 
+        any_unverified |= has_unparseable_in_window;
         // The newest restore test within the interval decides; ties fail closed.
         if let Some(failed_at) = latest_failure
             && latest_success.is_none_or(|passed_at| passed_at <= failed_at)
         {
-            any_failed = true;
+            failed.insert(req.clone());
             continue;
-        }
-        if has_unparseable_in_window {
-            any_unverified = true;
         }
         if latest_success.is_none() && !has_unparseable_in_window && !has_unknown_workload_in_window
         {
-            any_failed = true;
+            failed.insert(req.clone());
         }
     }
-    if any_failed {
-        Outcome::Failed
+    if !failed.is_empty() {
+        (
+            Outcome::Failed,
+            if any_unverified {
+                Vec::new()
+            } else {
+                failed.into_iter().collect()
+            },
+        )
     } else if any_unverified {
-        Outcome::InsufficientEvidence
+        (Outcome::InsufficientEvidence, Vec::new())
     } else {
-        Outcome::Passed
+        (Outcome::Passed, Vec::new())
     }
 }
 
@@ -2700,11 +2754,7 @@ fn judge_restore_sessions(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<RestoreSessionsInputs>(judged.judged.clone())
         .ok()
         .filter(|inputs| inputs.consistent(judged.finished_at))?;
-    Some(restore_sessions_outcome(
-        &inputs,
-        &judged.settings,
-        judged.finished_at,
-    ))
+    Some(restore_sessions_outcome(&inputs, &judged.settings, judged.finished_at).0)
 }
 
 fn workload_restore_entry<'a>(
@@ -2874,7 +2924,7 @@ fn evaluate_restore_sessions(
         unknown_workload_without_timestamp,
         workloads,
     };
-    let evaluated = restore_sessions_outcome(&inputs, settings, finished_at);
+    let (evaluated, failed) = restore_sessions_outcome(&inputs, settings, finished_at);
     let settled = settle(&coverage, evaluated);
 
     let mut facts = vec![
@@ -2984,7 +3034,7 @@ fn evaluate_restore_sessions(
         _ => "Microsoft 365 Backup restore sessions could not be verified in full.",
     };
 
-    CheckResult::new(
+    let check = CheckResult::new(
         collection(
             M365_BACKUP_RESTORE_SESSIONS,
             config,
@@ -2998,7 +3048,17 @@ fn evaluate_restore_sessions(
     )
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone())
-    .with_blocking_settings(blocking_settings.iter().copied())
+    .with_blocking_settings(blocking_settings.iter().copied());
+    if !failed.is_empty() {
+        super::rules::name_failures(
+            check,
+            config,
+            "backup-workload",
+            failed.iter().map(String::as_str),
+        )
+    } else {
+        check
+    }
 }
 
 /// Evaluates all five Essential Eight Entra ID rules over one collected tenant snapshot.

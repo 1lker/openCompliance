@@ -292,6 +292,7 @@ pub async fn emit_check_failed_if_eligible(
                    AND p.check_id = $2
                    AND d.decision = 'approved'
                    AND p.expires_at > statement_timestamp()
+                   AND check_exception_accepts_run(p.workspace_id, p.check_id, p.accepted_resources)
              )
              OR EXISTS (
                  SELECT 1

@@ -249,6 +249,31 @@ fn fail_when_leaver_retains_access_past_grace_naming_membership_type_and_leaving
     assert_eq!(result.outcome(), Outcome::Failed);
     assert_eq!(replayed(&result), Outcome::Failed);
 
+    assert_eq!(
+        result
+            .failing_resources()
+            .iter()
+            .map(|resource| (resource.id.as_str(), resource.name.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("github-account/11", "lena-fischer"),
+            ("github-account/2", "tomas-berg"),
+            ("github-invitation/101", "Invitation #101"),
+            ("github-invitation/102", "Invitation #102"),
+        ]
+    );
+    let mixed = judged(
+        &accounts,
+        Some(&people),
+        &build_settings(
+            Some(&["tomas-berg:tomas@northwind.example"]),
+            Some(&[]),
+            None,
+        ),
+    );
+    assert_eq!(mixed.outcome(), Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
+
     for (expected_identity, membership) in [
         ("tomas-berg", "member"),
         ("lena-fischer", "outside_collaborator"),

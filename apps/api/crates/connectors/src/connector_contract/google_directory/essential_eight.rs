@@ -1870,7 +1870,11 @@ fn chrome_policies_result(
             CHROME_POLICY_SOURCE.to_owned(),
         ));
     }
+    let mut resources = super::Failures::new(
+        !evaluation.missing_ad_blocker_setting && !evaluation.missing_required_schemas_setting,
+    );
     for ou in &evaluation.non_compliant_ous {
+        resources.add("orgUnits", &ou.org_unit_id);
         let reasons: Vec<String> = ou.violations.iter().map(format_violation).collect();
         facts.push(obs(
             run,
@@ -1928,7 +1932,7 @@ fn chrome_policies_result(
     .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
-    within_export(run, result)
+    resources.attach(run.workspace, within_export(run, result))
 }
 
 fn device_os_eol_result(
@@ -1977,6 +1981,8 @@ fn device_os_eol_result(
         BTreeMap::new();
     let mut supported_provenance: BTreeMap<(OsPlatform, u32, Option<u32>), (usize, String)> =
         BTreeMap::new();
+    let mut resources =
+        super::Failures::new(chromeos_read && mobile_read && max_sync_age_days.is_some());
     let mut failing_obs: Vec<Observation> = Vec::new();
     let mut gap_obs: Vec<Observation> = Vec::new();
 
@@ -2102,8 +2108,12 @@ fn device_os_eol_result(
             if missing_any {
                 missing_telemetry = missing_telemetry.saturating_add(1);
             }
+            if !gaps.is_empty() {
+                resources.invalidate();
+            }
             let id = device.device_id.trim();
             if !failures.is_empty() {
+                resources.add("chromeos", &device.device_id);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-chromeos-{id}"),
@@ -2242,8 +2252,12 @@ fn device_os_eol_result(
                 missing_telemetry = missing_telemetry.saturating_add(1);
             }
             // Key mobile device observations by Admin SDK's unique primary `resourceId`.
+            if !gaps.is_empty() {
+                resources.invalidate();
+            }
             let id = device.resource_id.trim();
             if !failures.is_empty() {
+                resources.add("mobile", &device.resource_id);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-mobile-{id}"),
@@ -2352,7 +2366,7 @@ fn device_os_eol_result(
     .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
-    within_export(run, result)
+    resources.attach(run.workspace, within_export(run, result))
 }
 
 fn device_os_currency_result(
@@ -2400,6 +2414,8 @@ fn device_os_currency_result(
         BTreeMap::new();
     let mut supported_provenance: BTreeMap<(OsPlatform, u32, Option<u32>), (usize, String)> =
         BTreeMap::new();
+    let mut resources =
+        super::Failures::new(chromeos_read && mobile_read && max_sync_age_days.is_some());
     let mut failing_obs: Vec<Observation> = Vec::new();
     let mut gap_obs: Vec<Observation> = Vec::new();
 
@@ -2506,8 +2522,12 @@ fn device_os_currency_result(
             if missing_any {
                 missing_telemetry = missing_telemetry.saturating_add(1);
             }
+            if !gaps.is_empty() {
+                resources.invalidate();
+            }
             let id = device.device_id.trim();
             if !failures.is_empty() {
+                resources.add("chromeos", &device.device_id);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-chromeos-{id}"),
@@ -2643,8 +2663,12 @@ fn device_os_currency_result(
             if missing_any {
                 missing_telemetry = missing_telemetry.saturating_add(1);
             }
+            if !gaps.is_empty() {
+                resources.invalidate();
+            }
             let id = device.resource_id.trim();
             if !failures.is_empty() {
+                resources.add("mobile", &device.resource_id);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-mobile-{id}"),
@@ -2752,7 +2776,7 @@ fn device_os_currency_result(
     .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
-    within_export(run, result)
+    resources.attach(run.workspace, within_export(run, result))
 }
 
 fn chrome_reports_result(
@@ -2925,6 +2949,15 @@ fn chrome_reports_result(
             CHROME_REPORTS_SOURCE.to_owned(),
         ));
     }
+    // Version counts identify no individual installation. Only app-only failures
+    // can be scoped to a stable Chrome app ID.
+    let mut resources = super::Failures::new(
+        unsupported_browser_obs.is_empty()
+            && unmapped_browser_obs.is_empty()
+            && evaluation.unparseable_versions.is_empty()
+            && evaluation.total_active_browsers > 0
+            && !evaluation.missing_unsupported_extensions_setting,
+    );
     facts.extend(unsupported_browser_obs);
     facts.extend(unmapped_browser_obs);
     for (major, (count, provenance)) in supported_browser_provenance {
@@ -2949,6 +2982,7 @@ fn chrome_reports_result(
         ));
     }
     for app in &evaluation.flagged_apps {
+        resources.add("chrome-app", &app.app_id);
         let reason_text = if app.flash_player {
             "Adobe Flash Player reached vendor end-of-life globally and must be removed (ISM-1704)"
         } else {
@@ -3012,7 +3046,7 @@ fn chrome_reports_result(
     .with_blocking_settings(blocking_settings)
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
-    within_export(run, result)
+    resources.attach(run.workspace, within_export(run, result))
 }
 
 /// Evaluates all four Essential Eight Google Workspace rules for one collection run.

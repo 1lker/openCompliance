@@ -39,7 +39,8 @@ use super::client::{DIRECTORY_INSIGHTS_RETENTION_DAYS, valid_jumpcloud_id};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when, leavers as shared_leavers,
         portable::{self, Judge, Judged},
@@ -1246,6 +1247,29 @@ fn judge_admin_mfa(judged: &Judged<'_>) -> Option<ContractOutcome> {
     Some(inputs.outcome())
 }
 
+/// Fit the evidence first. A resource list may never displace observations or name
+/// only a subset of failures. Display the JumpCloud ID without personal labels.
+fn name_failures<'a>(
+    workspace: &str,
+    result: CheckResult,
+    kind: &str,
+    ids: impl Iterator<Item = &'a str>,
+) -> CheckResult {
+    if result.outcome() != ContractOutcome::Failed
+        || result.collection().coverage.state() != CoverageState::Complete
+    {
+        return result;
+    }
+    let mut resources = Vec::new();
+    for id in ids {
+        if resources.len() == FAILING_RESOURCES_MAX || !valid_jumpcloud_id(id) {
+            return result;
+        }
+        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
+}
+
 fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let observed_at = inputs.observed_at;
     let provider_tenant = inputs.provider_id.is_some();
@@ -1498,7 +1522,17 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         )
         .with_judged(judged_json.clone())
     };
-    fit_rows(workspace, admin_rows.len(), build)
+    let result = fit_rows(workspace, admin_rows.len(), build);
+    if require_admin_mfa != Some(true) || !admin_listing_complete || active_admins_unknown_mfa > 0 {
+        return result;
+    }
+    let ids = inputs
+        .administrators
+        .iter()
+        .flatten()
+        .filter(|admin| !admin.suspended && admin.enable_multi_factor == Some(false))
+        .map(|admin| admin.id.as_str());
+    name_failures(workspace, result, "administrator", ids)
 }
 
 // ============================================================================
@@ -1715,6 +1749,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
         ));
     }
 
+    let mut incomplete_mfa = false;
     let mut configured_count: usize = 0;
     let mut inactive_count: usize = 0;
     let mut excluded_count: usize = 0;
@@ -1728,6 +1763,18 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
         if !user.is_active() {
             inactive_count = inactive_count.saturating_add(1);
             continue;
+        }
+        // A definite failure can mask an unknown second MFA requirement.
+        if !excluded.contains(&user.id)
+            && (user.enable_user_portal_multifactor.is_none()
+                || user
+                    .mfa
+                    .as_ref()
+                    .map_or(user.totp_enabled != Some(true), |mfa| {
+                        mfa.configured.is_none()
+                    }))
+        {
+            incomplete_mfa = true;
         }
         let label_name = user.display_label();
         let state = user.state.as_deref().unwrap_or("unknown");
@@ -2027,15 +2074,24 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
     };
 
     let full = build(user_rows.len(), trimmable_judged);
-    if portable::fits(workspace, &full) {
-        return full;
-    }
-    if portable::fits(workspace, &build(0, trimmable_judged)) {
-        return fit_rows(workspace, user_rows.len(), |kept| {
+    let result = if portable::fits(workspace, &full) {
+        full
+    } else if portable::fits(workspace, &build(0, trimmable_judged)) {
+        fit_rows(workspace, user_rows.len(), |kept| {
             build(kept, trimmable_judged)
-        });
+        })
+    } else {
+        fit_rows(workspace, trimmable_judged, |kept| build(0, kept))
+    };
+    if is_v1 || incomplete_mfa || non_excluded_missing > 0 {
+        return result;
     }
-    fit_rows(workspace, trimmable_judged, |kept| build(0, kept))
+    name_failures(
+        workspace,
+        result,
+        "user",
+        failing_non_excluded.iter().map(String::as_str),
+    )
 }
 
 // ============================================================================
@@ -2674,7 +2730,15 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     };
-    fit_rows(workspace, listable_total, build)
+    let result = fit_rows(workspace, listable_total, build);
+    if undecided_count > 0 || conflicts > 0 || waiting_grace_count > 0 {
+        return result;
+    }
+    let ids = leavers
+        .iter()
+        .filter(|leaver| leaver.standing == LeaverStanding::ActiveAfterGrace)
+        .map(|leaver| leaver.account.map_or("", |account| account.id.as_str()));
+    name_failures(workspace, result, "user", ids)
 }
 
 // ============================================================================
@@ -4119,7 +4183,15 @@ fn disk_encryption_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_rows(workspace, listed.len(), build)
+    let result = fit_rows(workspace, listed.len(), build);
+    if assessment.undecided > 0 {
+        return result;
+    }
+    let ids = listed
+        .iter()
+        .filter(|device| device.standing.failed())
+        .map(|device| device.system_id.as_str());
+    name_failures(workspace, result, "system", ids)
 }
 
 /// The shared device roster one JumpCloud run read from `GET /api/systems`.

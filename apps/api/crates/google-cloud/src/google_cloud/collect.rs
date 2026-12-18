@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeSet, HashMap, hash_map::Entry};
 
+pub(crate) mod resources;
+
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
@@ -1286,7 +1288,11 @@ pub async fn snapshot(
     let mut keys = Vec::new();
     let mut key_gaps = Vec::new();
     for account in &service_accounts.items {
-        let Some(email) = account["email"].as_str() else {
+        let Some(email) = account["email"]
+            .as_str()
+            .filter(|s| is_safe_path_segment(s) && super::valid_service_account(s))
+        else {
+            key_gaps.push(SourceError::Unavailable);
             continue;
         };
         match fetch
@@ -1300,14 +1306,15 @@ pub async fn snapshot(
         {
             Ok(listed) => keys.extend(listed["keys"].as_array().into_iter().flatten().filter_map(
                 |key| {
+                    let Some(name) = key["name"].as_str().and_then(|raw| {
+                        valid_nested_resource(raw, project_ref, &["serviceAccounts", "keys"])
+                    }) else {
+                        key_gaps.push(SourceError::Unavailable);
+                        return None;
+                    };
                     Some(ServiceAccountKey {
                         account: email.to_owned(),
-                        key: key["name"]
-                            .as_str()?
-                            .rsplit('/')
-                            .next()
-                            .unwrap_or_default()
-                            .to_owned(),
+                        key: name.rsplit('/').next().unwrap_or_default().to_owned(),
                         valid_after: key["validAfterTime"].as_str().map(str::to_owned),
                     })
                 },

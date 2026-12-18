@@ -87,7 +87,7 @@ async fn cloudwatch_log_group_protection_failing_receipt_never_leaks_injected_se
                 deletion_protection_enabled: Some(false),
                 kms_key_id: Some(LOG_KMS_KEY.to_owned()),
             },
-            protected_group(US, VPC_FLOW_LOG_GROUP, Some(180)),
+            protected_group(US, VPC_FLOW_LOG_GROUP, Some(7)),
             // Out-of-scope application log group carrying synthetic secret strings.
             LogGroup {
                 name: "/app/dev/AKIAIOSFODNN7EXAMPLE".to_owned(),
@@ -103,6 +103,30 @@ async fn cloudwatch_log_group_protection_failing_receipt_never_leaks_injected_se
             },
         ]),
     );
+    let (complete, finished_at) = evaluated(&failing, &settings).await;
+    let check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+        complete,
+        failing.now_utc,
+        finished_at,
+    );
+    let ids: Vec<_> = check
+        .failing_resources()
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            format!("log-group/{US}/{CLOUDTRAIL_LOG_GROUP}"),
+            format!("log-group/{US}/{VPC_FLOW_LOG_GROUP}")
+        ]
+    );
+    verify_portable_bundle(&check);
+
     if let Some(Ok(auth_page)) = failing.authorization.get_mut(&None) {
         auth_page.items.push(Authorization::Role(principal(
             "cw-secret-tamper",
@@ -132,6 +156,7 @@ async fn cloudwatch_log_group_protection_failing_receipt_never_leaks_injected_se
         finished_at,
     );
     verify_portable_bundle(&check);
+    assert!(check.failing_resources().is_empty());
     let serialized = serde_json::to_string(&check).unwrap();
     for secret in secrets {
         assert!(

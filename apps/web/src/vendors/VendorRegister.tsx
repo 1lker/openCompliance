@@ -17,7 +17,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canReadReviewQuestions } from "./questionnaireRules";
-import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
+import { buildVendorSearch, parseVendorRoute, type VendorRoute, type VendorTab } from "./route";
 import { reassignVendorOwners, type Vendor } from "./transport";
 import { useVendors } from "./useVendors";
 import {
@@ -190,6 +190,10 @@ export default function VendorRegister({
 
   // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
   if (route.vendorId !== null) {
+    const onTab = (tab: VendorTab | "questionnaire") => {
+      if (tab === "questionnaire") navigate({ questionnaire: true, tab: "reviews" });
+      else navigate({ tab, questionnaire: false }, !route.questionnaire);
+    };
     if (route.questionnaire && canReadReviewQuestions(access)) {
       return (
         <VendorQuestionnairePage
@@ -198,7 +202,7 @@ export default function VendorRegister({
           access={access}
           onRetryVendor={vm.reload}
           onBackToList={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
-          onBackToVendor={() => navigate({ questionnaire: false, tab: "reviews" }, false)}
+          onTab={onTab}
           onTierSaved={(message) => saved(message)}
           onReviewSaved={(message) => {
             toast.done(message);
@@ -223,7 +227,7 @@ export default function VendorRegister({
         }}
         onSaved={(message) => saved(message)}
         onBack={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
-        onTab={(tab) => navigate({ tab, questionnaire: false }, true)}
+        onTab={onTab}
         onAccessChange={onAccessChange}
       />
     );

@@ -201,7 +201,8 @@ async fn read_status(
         schedule: read_schedule(&mut *connection, workspace).await?,
         run_requested: sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM google_workspace_schedules
-                            WHERE workspace_id = $1 AND run_requested_at IS NOT NULL)",
+                            WHERE workspace_id = $1
+                              AND run_requested_at > statement_timestamp() - interval '15 minutes')",
         )
         .bind(workspace)
         .fetch_one(&mut *connection)
@@ -298,7 +299,8 @@ pub async fn request_run(
         return Err(errors::conflict(ErrorCode::GoogleNotConnected));
     }
     // A workspace that never set a schedule has no row yet: the request adds one that stays off.
-    // A request already waiting keeps its first requester.
+    // A request already waiting keeps its first requester; one the collector did not serve within
+    // 15 minutes is replaced.
     sqlx::query(
         "INSERT INTO google_workspace_schedules
              (workspace_id, interval_hours, enabled, next_due_at,
@@ -308,7 +310,9 @@ pub async fn request_run(
          ON CONFLICT (workspace_id) DO UPDATE SET
             run_requested_at = EXCLUDED.run_requested_at,
             run_requested_by_member_id = EXCLUDED.run_requested_by_member_id
-         WHERE google_workspace_schedules.run_requested_at IS NULL",
+         WHERE google_workspace_schedules.run_requested_at IS NULL
+            OR google_workspace_schedules.run_requested_at
+                <= statement_timestamp() - interval '15 minutes'",
     )
     .bind(&member.workspace_id)
     .bind(REQUESTED_RUN_INTERVAL_HOURS)

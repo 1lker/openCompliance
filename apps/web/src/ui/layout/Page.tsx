@@ -300,6 +300,8 @@ export type PageProps = Partial<PageHeaderProps> & {
    * content under the tab row, so the tab row never moves when the reader changes tab.
    */
   factsOnTab?: boolean;
+  /** Keep the Properties grid and sticky placement without the card or row rules. */
+  framelessProperties?: boolean;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
   /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
@@ -358,6 +360,7 @@ export function Page({
   tabPanel,
   facts,
   factsOnTab = false,
+  framelessProperties = false,
   notice,
   overlays,
   hideHeader = false,
@@ -639,7 +642,7 @@ export function Page({
             // The Properties panel comes first in reading order (a summary of the record), beside the content from the
             // container width where both fit, above it below that (record-page.css).
             <div className="oc-record-columns">
-              <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+              <aside className="oc-record-properties" data-frameless={framelessProperties || undefined} aria-labelledby={propertiesHeadingId}>
                 <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
                 <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
               </aside>

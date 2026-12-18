@@ -76,7 +76,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("jira.connect") },
   ],
   linear: () => [
-    { text: text("linear.create"), link: { href: "https://linear.app/settings/api", label: text("links.linearApi") } },
+    { text: text("linear.create"), link: { href: "https://linear.app/settings/account/security", label: text("links.linearApi") } },
     { text: text("linear.scope") },
     { text: text("linear.connect") },
   ],
@@ -126,7 +126,8 @@ export const workToolsSetupSteps: SetupSteps = {
   datadog: () => [
     { text: text("datadog.admin") },
     { text: text("datadog.plan") },
-    { text: text("datadog.serviceAccount"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.role"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.serviceAccount") },
     { text: text("datadog.appKey") },
     { text: text("datadog.apiKey") },
     { text: text("datadog.connect") },

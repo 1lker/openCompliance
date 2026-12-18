@@ -441,6 +441,35 @@ pub fn format_when(value: Option<DateTime<Utc>>, absent: &str) -> String {
     )
 }
 
+/// The most failing resources one result names. A run that fails on more names none, so an
+/// exception can only accept its whole rule and target.
+pub const FAILING_RESOURCES_MAX: usize = 100;
+
+/// One resource a failed run failed on (a bucket, a function, a user), named so an exception can
+/// accept that resource alone.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FailingResource {
+    /// Stable identifier at the source (an ARN, a bucket name, a user ID); at most 256 characters.
+    pub id: String,
+    /// What people call it; at most 256 characters.
+    pub name: String,
+}
+
+impl FailingResource {
+    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+        }
+    }
+
+    fn valid(&self) -> bool {
+        let fits = |text: &str| !text.trim().is_empty() && text.chars().count() <= 256;
+        fits(&self.id) && fits(&self.name)
+    }
+}
+
 /// A normalized fact with its source reference and observation time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -486,6 +515,10 @@ pub struct CheckResult {
     /// What the rule judged, in the shape its replay judges again with the recorded settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     judged: Option<serde_json::Value>,
+    /// Every resource a failed run failed on, sorted by ID. Empty when the run did not fail, when
+    /// any of its failures names no resource, or when more than [`FAILING_RESOURCES_MAX`] failed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    failing_resources: Vec<FailingResource>,
     #[serde(skip)]
     description: String,
 }
@@ -517,8 +550,35 @@ impl CheckResult {
             blocking_settings: Vec::new(),
             overlapping_settings: Vec::new(),
             judged: None,
+            failing_resources: Vec::new(),
             description,
         }
+    }
+
+    /// The same result naming the resources it failed on. `resources` must hold every failure of
+    /// the run: pass `None` when any failure names no resource. Kept only on a failed result,
+    /// and only when every resource is valid and there are at most [`FAILING_RESOURCES_MAX`].
+    pub fn with_failing_resources(mut self, resources: Option<Vec<FailingResource>>) -> Self {
+        self.failing_resources = match resources {
+            Some(mut resources) if self.outcome == Outcome::Failed => {
+                resources.sort();
+                resources.dedup_by(|a, b| a.id == b.id);
+                if resources.is_empty()
+                    || resources.len() > FAILING_RESOURCES_MAX
+                    || !resources.iter().all(FailingResource::valid)
+                {
+                    Vec::new()
+                } else {
+                    resources
+                }
+            }
+            _ => Vec::new(),
+        };
+        self
+    }
+
+    pub fn failing_resources(&self) -> &[FailingResource] {
+        &self.failing_resources
     }
 
     /// The same result recording the settings it was judged with. Each setting is also an

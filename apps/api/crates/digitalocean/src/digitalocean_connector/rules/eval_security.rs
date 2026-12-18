@@ -51,7 +51,7 @@ pub(super) fn certificates_valid_and_not_expiring(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.certificates.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Minimum certificate validity"],
@@ -79,7 +79,7 @@ pub(super) fn certificates_valid_and_not_expiring(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.certificates.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "minCertificateValidityDays={min_days} is out of representable range."
@@ -88,7 +88,7 @@ pub(super) fn certificates_valid_and_not_expiring(
         };
     };
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut pending = false;
 
     for cert in &inputs.certificates {
@@ -99,7 +99,7 @@ pub(super) fn certificates_valid_and_not_expiring(
         let state = cert.state.trim().to_ascii_lowercase();
         let expired_or_soon = cert.not_after.is_some_and(|exp| exp <= cutoff);
         if state == "error" || expired_or_soon {
-            failing = failing.saturating_add(1);
+            failures.record("certificate", &cert.id, &cert.name);
             observations.push(obs(
                 format!("cert-{}", cert.id),
                 format!("Certificate {}", cert.name),
@@ -144,6 +144,8 @@ pub(super) fn certificates_valid_and_not_expiring(
         }
     }
 
+    failures.incomplete |= pending;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if pending {
@@ -156,7 +158,7 @@ pub(super) fn certificates_valid_and_not_expiring(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} TLS certificate(s) against {min_days}d validity window; {failing} failed."
@@ -211,7 +213,7 @@ pub(super) fn cdn_custom_domain_tls(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Minimum certificate validity"],
@@ -238,7 +240,7 @@ pub(super) fn cdn_custom_domain_tls(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "minCertificateValidityDays={min_days} is out of representable range."
@@ -247,7 +249,7 @@ pub(super) fn cdn_custom_domain_tls(
         };
     };
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut pending = false;
 
     for ep in &inputs.cdn_endpoints {
@@ -266,7 +268,7 @@ pub(super) fn cdn_custom_domain_tls(
             .map(str::trim)
             .filter(|id| !id.is_empty())
         else {
-            failing = failing.saturating_add(1);
+            failures.record("cdn-endpoint", &ep.id, domain);
             observations.push(obs(
                 format!("cdn-{}", ep.id),
                 format!("CDN custom domain {domain}"),
@@ -282,7 +284,7 @@ pub(super) fn cdn_custom_domain_tls(
         match certs_by_id.get(cert_id) {
             None => {
                 if inputs.certificates_error.is_none() {
-                    failing = failing.saturating_add(1);
+                    failures.record("cdn-endpoint", &ep.id, domain);
                 }
                 observations.push(obs(
                     format!("cdn-{}", ep.id),
@@ -299,7 +301,7 @@ pub(super) fn cdn_custom_domain_tls(
                 let state = cert.state.trim().to_ascii_lowercase();
                 let expired_or_soon = cert.not_after.is_some_and(|exp| exp <= cutoff);
                 if state == "error" || expired_or_soon {
-                    failing = failing.saturating_add(1);
+                    failures.record("cdn-endpoint", &ep.id, domain);
                     observations.push(obs(
                         format!("cdn-{}", ep.id),
                         format!("CDN custom domain {domain}"),
@@ -341,6 +343,8 @@ pub(super) fn cdn_custom_domain_tls(
         }
     }
 
+    failures.incomplete |= pending;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if pending {
@@ -353,7 +357,7 @@ pub(super) fn cdn_custom_domain_tls(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} Spaces CDN custom domain(s); {failing} non-compliant."
@@ -397,7 +401,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.apps.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "minCertificateValidityDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Minimum certificate validity"],
@@ -420,7 +424,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.apps.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "minCertificateValidityDays={min_days} is out of representable range."
@@ -428,7 +432,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             blocking_settings: Vec::new(),
         };
     };
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut pending = false;
 
     // Enhanced Threat Control on DigitalOcean App Platform applies only to apps with custom
@@ -479,7 +483,7 @@ pub(super) fn app_platform_tls_and_threat_control(
             }
         }
         if !app_issues.is_empty() {
-            failing = failing.saturating_add(1);
+            failures.record("app", &app.id, &app.name);
         }
         observations.push(obs(
             format!("app-tls-{}", app.id),
@@ -500,6 +504,8 @@ pub(super) fn app_platform_tls_and_threat_control(
         ));
     }
 
+    failures.incomplete |= pending;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if pending {
@@ -512,7 +518,7 @@ pub(super) fn app_platform_tls_and_threat_control(
         coverage,
         evaluated,
         evaluated_count: inputs.apps.len(),
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {} App Platform app(s) for TLS and threat control; {failing} failed.",
@@ -572,7 +578,7 @@ pub(super) fn droplet_backups_enabled(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxDropletBackupAgeDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Maximum Droplet backup age"],
@@ -609,7 +615,7 @@ pub(super) fn droplet_backups_enabled(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "maxDropletBackupAgeDays={max_days} is out of representable range."
@@ -618,7 +624,7 @@ pub(super) fn droplet_backups_enabled(
         };
     };
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for droplet in &inputs.droplets {
         if !droplet.status.eq_ignore_ascii_case("active") {
@@ -656,7 +662,7 @@ pub(super) fn droplet_backups_enabled(
 
         let ok = policy_enabled && (recent_backup || newly_created);
         if !ok {
-            failing = failing.saturating_add(1);
+            failures.record("droplet", &droplet.id.to_string(), &droplet.name);
         }
         observations.push(obs(
             format!("droplet-bak-{}", droplet.id),
@@ -682,6 +688,7 @@ pub(super) fn droplet_backups_enabled(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -692,7 +699,7 @@ pub(super) fn droplet_backups_enabled(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} stateful Droplet(s) against {max_days}d backup window; {failing} failed."
@@ -747,7 +754,7 @@ pub(super) fn volume_snapshots_recent(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.volumes.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxVolumeSnapshotAgeDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Maximum volume snapshot age"],
@@ -791,7 +798,7 @@ pub(super) fn volume_snapshots_recent(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: inputs.volumes.len(),
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "maxVolumeSnapshotAgeDays={max_days} is out of representable range."
@@ -800,7 +807,7 @@ pub(super) fn volume_snapshots_recent(
         };
     };
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for vol in &inputs.volumes {
         let is_exempt = exempt_ids.contains(vol.id.trim().to_ascii_lowercase().as_str())
@@ -815,7 +822,7 @@ pub(super) fn volume_snapshots_recent(
         let newest = newest_by_vol.get(vol.id.as_str()).copied();
         let ok = newest.is_some_and(|ts| observed_at.signed_duration_since(ts) <= limit);
         if !ok {
-            failing = failing.saturating_add(1);
+            failures.record("volume", &vol.id, &vol.name);
         }
         observations.push(obs(
             format!("vol-{}", vol.id),
@@ -837,6 +844,7 @@ pub(super) fn volume_snapshots_recent(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -847,7 +855,7 @@ pub(super) fn volume_snapshots_recent(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} Block Storage Volume(s) against {max_days}d snapshot limit; {failing} failed."
@@ -939,7 +947,7 @@ pub(super) fn monitoring_alert_policies_active(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "Monitoring alert policies could not be read; grant monitoring:read."
                 .to_owned(),
@@ -968,7 +976,7 @@ pub(super) fn monitoring_alert_policies_active(
         .collect();
 
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     // Check required alert types when configured
     if let Some(req_types) = params.required_alert_types.as_deref() {
@@ -980,7 +988,7 @@ pub(super) fn monitoring_alert_policies_active(
                     .iter()
                     .any(|r| r.alert_type.trim().eq_ignore_ascii_case(req));
             if !found {
-                failing = failing.saturating_add(1);
+                failures.unnamed();
                 observations.push(obs(
                     format!("missing-alert-type-{req}"),
                     format!("Required alert type {req}"),
@@ -1055,7 +1063,7 @@ pub(super) fn monitoring_alert_policies_active(
 
         let covered = classic_covers || insights_covers;
         if !covered {
-            failing = failing.saturating_add(1);
+            failures.record("droplet", &droplet.id.to_string(), &droplet.name);
         }
         observations.push(obs(
             format!("alert-droplet-{}", droplet.id),
@@ -1127,7 +1135,7 @@ pub(super) fn monitoring_alert_policies_active(
 
         let covered = classic_covers || insights_covers;
         if !covered {
-            failing = failing.saturating_add(1);
+            failures.record("database", &db.id, &db.name);
         }
         observations.push(obs(
             format!("alert-db-{}", db.id),
@@ -1148,6 +1156,7 @@ pub(super) fn monitoring_alert_policies_active(
         ));
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -1158,7 +1167,7 @@ pub(super) fn monitoring_alert_policies_active(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} active Droplet/Database resource(s) against {} classic and {} Insights alert policies; {failing} uncovered.",
@@ -1209,7 +1218,7 @@ pub(super) fn app_platform_secrets_encrypted(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "secretKeyPatterns parameter is not configured.".to_owned(),
             blocking_settings: vec!["Secret key patterns"],
@@ -1223,7 +1232,7 @@ pub(super) fn app_platform_secrets_encrypted(
         .map(String::as_str)
         .collect();
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
 
     for app in &inputs.apps {
         for env in &app.env_vars {
@@ -1250,7 +1259,7 @@ pub(super) fn app_platform_secrets_encrypted(
             evaluated_count = evaluated_count.saturating_add(1);
             let is_secret = env.env_type.trim().eq_ignore_ascii_case("SECRET");
             if !is_secret {
-                failing = failing.saturating_add(1);
+                failures.record("app", &app.id, &app.name);
             }
             observations.push(obs(
                 format!("app-env-{}-{}-{}", app.id, env.component_name, env.key),
@@ -1278,6 +1287,7 @@ pub(super) fn app_platform_secrets_encrypted(
         }
     }
 
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
@@ -1288,7 +1298,7 @@ pub(super) fn app_platform_secrets_encrypted(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} sensitive App Platform env var(s) (metadata only); {failing} stored as plaintext GENERAL."
@@ -1333,7 +1343,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxSecretAgeDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Maximum secret age"],
@@ -1386,7 +1396,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "No active secrets observed in DigitalOcean Secrets Manager.".to_owned(),
             blocking_settings: Vec::new(),
@@ -1406,14 +1416,14 @@ pub(super) fn secrets_manager_rotation_hygiene(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!("maxSecretAgeDays={max_days} is out of representable range."),
             blocking_settings: Vec::new(),
         };
     };
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut missing_ts = false;
 
     for secret in active {
@@ -1441,7 +1451,12 @@ pub(super) fn secrets_manager_rotation_hygiene(
                 let age_days = age.num_days().max(0);
                 let stale = age > limit;
                 if stale {
-                    failing = failing.saturating_add(1);
+                    failures.scoped(
+                        "secret",
+                        &secret.region,
+                        &secret.name,
+                        &format!("{}/{}", secret.region, secret.name),
+                    );
                 }
                 observations.push(obs(
                     format!("secret-{}-{}", secret.region, secret.name),
@@ -1462,6 +1477,8 @@ pub(super) fn secrets_manager_rotation_hygiene(
         }
     }
 
+    failures.incomplete |= missing_ts;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if missing_ts {
@@ -1474,7 +1491,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} active Secrets Manager secret(s) against {max_days}d age limit; {failing} stale."
@@ -1551,7 +1568,7 @@ pub(super) fn cspm_recent_scan_completed(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxScanAgeDays parameter is not configured.".to_owned(),
             blocking_settings: vec!["Maximum CSPM scan age"],
@@ -1564,7 +1581,7 @@ pub(super) fn cspm_recent_scan_completed(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "Latest CSPM scan status could not be read.".to_owned(),
             blocking_settings: Vec::new(),
@@ -1584,7 +1601,7 @@ pub(super) fn cspm_recent_scan_completed(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "maxScanAgeDays={max_scan_age_days} is out of representable range."
@@ -1593,12 +1610,16 @@ pub(super) fn cspm_recent_scan_completed(
         };
     };
     let status = latest.status.trim().to_ascii_uppercase();
-    let mut scan_failed = false;
+    let mut failures = super::Failures::default();
     let mut scan_undetermined = false;
 
     match status.as_str() {
         "CSPM_NOT_ENABLED" | "SCAN_NOT_RUN" | "FAILED" => {
-            scan_failed = true;
+            if status == "FAILED" {
+                failures.record("scan", &latest.id, &latest.id);
+            } else {
+                failures.unnamed();
+            }
             observations.push(obs(
                 "cspm-latest-scan",
                 "CSPM latest scan",
@@ -1628,7 +1649,7 @@ pub(super) fn cspm_recent_scan_completed(
                         ));
                     }
                     Some(prior_ts) => {
-                        scan_failed = true;
+                        failures.record("scan", &prior.id, &prior.id);
                         observations.push(obs(
                             "cspm-latest-scan",
                             "CSPM scan in progress with stale prior scan",
@@ -1686,7 +1707,7 @@ pub(super) fn cspm_recent_scan_completed(
                 let age = observed_at.signed_duration_since(created_at);
                 let age_days = age.num_days().max(0);
                 if age > limit {
-                    scan_failed = true;
+                    failures.record("scan", &latest.id, &latest.id);
                 }
                 observations.push(obs(
                     "cspm-latest-scan",
@@ -1755,7 +1776,8 @@ pub(super) fn cspm_recent_scan_completed(
         }
     }
 
-    let evaluated = if scan_failed {
+    failures.incomplete |= scan_undetermined || basic_plan_missing;
+    let evaluated = if failures.count > 0 {
         Outcome::Failed
     } else if scan_undetermined || basic_plan_missing {
         Outcome::InsufficientEvidence
@@ -1767,7 +1789,7 @@ pub(super) fn cspm_recent_scan_completed(
         coverage,
         evaluated,
         evaluated_count: 1,
-        failing_count: usize::from(scan_failed),
+        failures,
         observations,
         description: format!(
             "CSPM latest scan status={status} (maxScanAgeDays={max_scan_age_days})."
@@ -1849,7 +1871,7 @@ pub(super) fn cspm_no_critical_high_findings(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "maxScanAgeDays and/or maxFindingAgeDays parameters are not configured."
                 .to_owned(),
@@ -1887,7 +1909,7 @@ pub(super) fn cspm_no_critical_high_findings(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: "Latest CSPM scan was not returned.".to_owned(),
             blocking_settings: Vec::new(),
@@ -1907,7 +1929,7 @@ pub(super) fn cspm_no_critical_high_findings(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "maxScanAgeDays={max_scan_age_days} is out of representable range."
@@ -1935,7 +1957,7 @@ pub(super) fn cspm_no_critical_high_findings(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "No completed CSPM scan within {max_scan_age_days}d (status={}).",
@@ -1960,7 +1982,7 @@ pub(super) fn cspm_no_critical_high_findings(
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
-            failing_count: 0,
+            failures: Default::default(),
             observations,
             description: format!(
                 "maxFindingAgeDays={max_finding_age_days} is out of representable range."
@@ -1969,7 +1991,7 @@ pub(super) fn cspm_no_critical_high_findings(
         };
     };
     let mut evaluated_count = 0_usize;
-    let mut failing = 0_usize;
+    let mut failures = super::Failures::default();
     let mut undetermined = false;
 
     for (idx, finding) in inputs.cspm_critical_high_findings.iter().enumerate() {
@@ -1990,7 +2012,14 @@ pub(super) fn cspm_no_critical_high_findings(
             }
         };
         if overdue {
-            failing = failing.saturating_add(1);
+            failures.count += 1;
+            let urns: BTreeSet<_> = finding.affected_resource_urns.iter().collect();
+            if urns.is_empty() || urns.len() as u64 != finding.affected_resources_count {
+                failures.incomplete = true;
+            }
+            for urn in urns {
+                failures.identify("resource", urn, urn);
+            }
         }
         let obs_key = if is_v1 {
             format!("cspm-finding-{}", finding.uuid)
@@ -2024,6 +2053,8 @@ pub(super) fn cspm_no_critical_high_findings(
         ));
     }
 
+    failures.incomplete |= undetermined;
+    let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else if undetermined {
@@ -2037,7 +2068,7 @@ pub(super) fn cspm_no_critical_high_findings(
         coverage,
         evaluated,
         evaluated_count,
-        failing_count: failing,
+        failures,
         observations,
         description: format!(
             "Evaluated {evaluated_count} {kind_label} CRITICAL/HIGH CSPM finding(s); {failing} overdue."

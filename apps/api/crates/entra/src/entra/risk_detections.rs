@@ -920,7 +920,10 @@ pub fn evaluate_risk_detections(
             .saturating_add(unverified_entries.len()),
     );
 
+    let complete = unverified_entries.is_empty();
+    let mut failed = Vec::new();
     for (detected_at, detection, level, sla_hours) in overdue_entries {
+        failed.push(detection.id.as_str());
         let id_key = detection.id.to_ascii_lowercase();
         let state = detection.risk_state.map_or("missing", RiskState::as_str);
         item_facts.push(obs(
@@ -1009,7 +1012,7 @@ pub fn evaluate_risk_detections(
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    fit_observations(
+    let check = fit_observations(
         &config.workspace,
         |facts| {
             CheckResult::new(
@@ -1045,7 +1048,12 @@ pub fn evaluate_risk_detections(
             plural: "risk detections",
         },
         finished_at,
-    )
+    );
+    if complete {
+        super::rules::name_failures(check, config, "risk-detection", failed)
+    } else {
+        check
+    }
 }
 
 /// Evaluates all Microsoft Entra ID Protection rules over one tenant snapshot.

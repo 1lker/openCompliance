@@ -210,6 +210,67 @@ async fn passing_pro_account_passes_all_ten_checks_replays_offline_and_never_wri
     // Offline portable check export + verify_judged for all 10 rules.
     verify_all_portable(&collected.receipt.inputs);
 
+    // Resource scope must follow the complete evaluation, including inherited admins.
+    let mut inputs = collected.receipt.inputs.clone();
+    for member in &mut inputs.members[..2] {
+        member.two_factor_enabled = Some(false);
+    }
+    inputs.roster.as_mut().unwrap().roster.people[1].work_email =
+        Some("ben@northwind.example".into());
+    let zone = &mut inputs.zones[0];
+    zone.ssl.as_mut().unwrap().value = Some("full".into());
+    zone.always_use_https.as_mut().unwrap().value = Some("off".into());
+    zone.min_tls_version.as_mut().unwrap().value = Some("1.0".into());
+    zone.waf_ruleset = None;
+    let mut second = zone.clone();
+    second.zone.id = "second".into();
+    second.zone.name = "second.example".into();
+    inputs.zones.push(second);
+    verify_all_portable(&inputs);
+    let checks = rules::results(WORKSPACE, &inputs);
+    for check in &checks {
+        let ids: Vec<_> = check
+            .failing_resources()
+            .iter()
+            .map(|resource| resource.id.as_str())
+            .collect();
+        match check.collection().rule.id {
+            id if id == ADMINS_2FA.id || id == ALL_MEMBERS_2FA.id => {
+                assert_eq!(ids, ["member/mem-ana", "member/mem-ben"]);
+            }
+            id if id == LEAVERS_REMOVED.id => assert_eq!(ids, ["member/mem-ben"]),
+            id if id == ACCOUNT_2FA_ENFORCED.id
+                || id == SUPER_ADMIN_COUNT.id
+                || id == rules::AUDIT_LOGS_ACTIVE.id =>
+            {
+                assert!(ids.is_empty())
+            }
+            _ => assert_eq!(ids, ["zone/second", &format!("zone/{ZONE_PROD_ID}")]),
+        }
+    }
+
+    // A known failure alongside an unknown state or unsafe ID cannot be accepted alone.
+    inputs.members[1].two_factor_enabled = None;
+    inputs.zones[1].ssl = None;
+    inputs.zones[1].always_use_https = None;
+    inputs.zones[1].min_tls_version = None;
+    inputs.zones[1].waf_error = Some(SourceError::PermissionDenied);
+    inputs.roster.as_mut().unwrap().roster.people[1].end_date = None;
+    for check in rules::results(WORKSPACE, &inputs) {
+        assert!(
+            check.failing_resources().is_empty(),
+            "{}",
+            check.collection().rule.id
+        );
+    }
+    inputs.members[1].two_factor_enabled = Some(false);
+    inputs.members[1].id = "invalid/id".into();
+    assert!(
+        rules::results(WORKSPACE, &inputs)
+            .iter()
+            .all(|check| check.failing_resources().is_empty())
+    );
+
     // Zero token leakage in receipts or debug output.
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     assert!(!receipt_json.contains(TOKEN));

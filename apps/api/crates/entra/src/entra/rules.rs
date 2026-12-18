@@ -18,14 +18,14 @@ use super::{
     source::SourceError,
 };
 use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
-    Outcome, Provider, RuleIdentity, Target,
+    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+    FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
     identity_evidence::{
         self, AccountObservation, AccountStanding, CheckIdentityEvidence, Difference,
         DifferenceKind, IdentityEvidence, IdentityReceipt,
     },
-    settle,
+    portable, settle,
 };
 
 const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
@@ -1366,6 +1366,36 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
     facts
 }
 
+/// Attach only a complete set, after fitting observations so names never displace evidence.
+/// Use the same normalized identifiers as the observations, without personal labels.
+pub(super) fn name_failures<'a>(
+    check: CheckResult,
+    config: &Config,
+    kind: &str,
+    ids: impl IntoIterator<Item = &'a str>,
+) -> CheckResult {
+    if check.outcome() != Outcome::Failed
+        || check.collection().coverage.state() != CoverageState::Complete
+    {
+        return check;
+    }
+    let mut resources = Vec::new();
+    for id in ids {
+        if resources.len() == FAILING_RESOURCES_MAX
+            || id.trim().is_empty()
+            || id.chars().any(char::is_control)
+            || id.chars().count() + kind.len() + 1 > 256
+        {
+            return check;
+        }
+        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+    }
+    portable::without_unfit_resources(
+        &config.workspace,
+        check.with_failing_resources(Some(resources)),
+    )
+}
+
 /// The run's one check for the tenant, with the evidence it was decided on, evaluated against the
 /// workspace's confirmed roster and exclusions.
 pub fn result_with_roster(
@@ -1408,6 +1438,23 @@ pub fn result_with_roster(
         observations(snapshot, &evidence),
         description.to_owned(),
     );
+    let complete = evidence.accounts.iter().all(|account| {
+        account.outcome == AccountOutcome::Excluded
+            || (account.enabled.is_some()
+                && account.capability != Capability::NotRead
+                && account.enforcement != Enforcement::NotDetermined
+                && account.outcome != AccountOutcome::InsufficientEvidence)
+    });
+    let failed = evidence
+        .accounts
+        .iter()
+        .filter(|account| account.outcome == AccountOutcome::Failed)
+        .map(|account| account.object_id.as_str());
+    let check = if complete {
+        name_failures(check, config, "user", failed)
+    } else {
+        check
+    };
     (check, evidence)
 }
 

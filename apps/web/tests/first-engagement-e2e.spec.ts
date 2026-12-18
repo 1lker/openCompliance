@@ -651,7 +651,7 @@ test(
       await vendorDrawer.getByRole("textbox", { name: /^Name/ }).fill(vendorName);
       await vendorDrawer.getByRole("textbox", { name: /^Service provided/ }).fill("Managed hosting infrastructure");
       await selectOption(page, vendorDrawer, /^Data shared/, /^No company data$/i);
-      await selectOption(page, vendorDrawer, /^Processing role/, /^Not a processor$/i);
+      await selectOption(page, vendorDrawer, /^Processing role/, /^Not a processor\b/i);
       await vendorDrawer.getByRole("textbox", { name: /^Country/ }).fill("Ireland");
       await vendorDrawer.getByRole("button", { name: "Add vendor", exact: true }).click();
       await expect(vendorDrawer).toBeHidden();

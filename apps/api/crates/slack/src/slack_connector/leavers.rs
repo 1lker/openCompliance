@@ -20,15 +20,16 @@ use super::{
     client::{AdminUser, SlackError},
     rules::{
         ADMIN_SOURCE, ADMIN_USERS_READ, ENTERPRISE_SCOPES, Reading, SOURCE, USERS_READ,
-        USERS_READ_EMAIL, reason,
+        USERS_READ_EMAIL, failing_member, reason,
     },
 };
 use crate::{
     connector_contract::{
-        CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, RuleIdentity,
+        CheckResult, Coverage, CoverageReason, CoverageState, Observation, Outcome, Provider,
+        RuleIdentity,
         catalog::{CatalogRule, RuleVersion},
         leavers as shared,
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
     },
     hr_roster::Recorded,
     test_settings::{Parameter, RuleParameters, Settings},
@@ -656,7 +657,16 @@ pub(super) fn leavers_result<'a>(
         .take_while(|leaver| leaver.standing.order() == 0)
         .count();
     let listable_total = total + conflict_facts.len();
-    shared::fit_within_export(workspace, listable_total, |kept| {
+    let resources =
+        if coverage.state() == CoverageState::Complete && undecided == 0 && conflicts == 0 {
+            evaluation.leavers[..failing_count]
+                .iter()
+                .map(|leaver| failing_member(leaver.account?.user_id))
+                .collect()
+        } else {
+            None
+        };
+    let result = shared::fit_within_export(workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
         let kept_conflicts = (kept - kept_failing).min(conflict_facts.len());
         let kept_rest = kept - kept_failing - kept_conflicts;
@@ -690,7 +700,8 @@ pub(super) fn leavers_result<'a>(
         .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(inputs.clone())
         .with_settings(settings.clone())
-    })
+    });
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
 }
 
 #[cfg(test)]

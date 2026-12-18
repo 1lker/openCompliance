@@ -2084,7 +2084,7 @@ The **Connect Vercel** form asks for **Team ID** and **Team access token**.
 
 1. **Team ID:** in Vercel, open the team, then **Settings** > **General**, and copy **Team ID** (`team_…`).
 2. Add a dedicated member with the **Viewer** role (Enterprise **Viewer**, or **Pro Viewer** on Pro) under **Settings** > **Members**, and turn on two-factor authentication for it.
-3. Signed in as that member, open **Account Settings** > **Tokens** and choose **Create**. Choose your team as the scope and set an expiry date. Do not use a full-account token.
+3. Signed in as that member, open **Account Settings** > **Tokens** and choose **Create**. In **Scope** choose your team and **All Projects**, not a single project: a project token cannot read members, certificates or team settings. Set an expiry date. Do not use a full-account token.
 4. Copy the token.
 5. In Open Compliance, open **Connectors** > **Vercel**, choose **Connect Vercel**, fill both values and choose **Save and connect**.
 
@@ -3494,27 +3494,28 @@ Every run stores a full receipt (`deel_runs.receipt`, with no API token or perso
 
 ## Datadog setup
 
-The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) stored in regular files on the server, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. The connector is unavailable in public demo mode.
+The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) supplied through the connection form or private server files, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. The connector is unavailable in public demo mode.
 
 ### Connect Datadog step by step
 
-The **Connect Datadog** form asks for **Site**, **API key** and **Application key**.
+The **Connect Datadog** form requires **Site**, **API key** and **Application key**. A service access token cannot replace the two keys. Log checks require Log Management. Cloud SIEM is optional.
 
-1. **Site:** the domain in your Datadog address, such as `datadoghq.com`, `datadoghq.eu` or `us5.datadoghq.com`.
-2. Go to **Organization Settings** > **Service Accounts** > **New Service Account**, name it `open-compliance-read-only`, and give it a custom role with only the four permissions in [Datadog permissions](#datadog-permissions).
-3. On the service account, open **Application Keys** > **New Key**. Scope it to those four permissions. Copy the key.
-4. Go to **Organization Settings** > **API Keys** > **New Key** and copy the API key.
-5. In Open Compliance, open **Connectors** > **Datadog**, choose **Connect Datadog**, fill the values and choose **Save and connect**.
+1. Find your [Datadog site parameter](https://docs.datadoghq.com/getting_started/site/) in the table below. For example, use `datadoghq.eu` for `app.datadoghq.eu` and keep the region in `us5.datadoghq.com`.
+2. Follow [Create a read-only service account and keys](#create-a-read-only-service-account-and-keys) below.
+3. In Open Compliance, open **Connectors** > **Datadog**, choose **Connect Datadog**, enter the site and both keys, then choose **Save and connect**.
 
-Never use the built-in **Datadog Read Only Role** without scoping the Application Key: it can read raw logs. Connected looks like this: the **Datadog** row on **Connectors** reads **Connected** and the check shows a result.
+The **Datadog** row on **Connectors** shows **Connected** once connected. Check the result after the first run.
 
 ### Create a read-only service account and keys
 
-1. Sign in to Datadog as an administrator and open **Organization Settings > Service Accounts > + New Service Account** (for example `open-compliance-read-only`).
-2. Create and assign a custom read-only role granting **only** the four permissions in [Datadog permissions](#datadog-permissions) below, **or** if you assign the built-in **`Datadog Read Only Role`**, you **must** scope the Application Key in step 3 to only those four permissions. By default, **`Datadog Read Only Role`** grants `logs_read_data` and `logs_read_index_data` (raw log read access), so never use it with an unscoped Application Key; Open Compliance reads only index configuration, archive metadata, detection rule metadata, and monitor metadata, and never reads raw log payloads.
-3. Open **Organization Settings > Application Keys** (or the service account's **Application Keys** tab), create a new Application Key owned by the service account, and scope it strictly to only the four permissions in [Datadog permissions](#datadog-permissions) below (mandatory whenever using `Datadog Read Only Role` so `logs_read_data` and `logs_read_index_data` stay inaccessible).
-4. Open **Organization Settings > API Keys** and create or select an Organization API Key for Open Compliance.
-5. Save each key alone in its own private regular file on the server readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Open Compliance never accepts Datadog keys in a browser or HTTP request body, reads both files fresh at run time (so rotating either key requires no server restart), and never persists or logs key contents.
+The person setting up Datadog needs **Service Account Write** to create the account and scope its key, **User Access Manage** to create a role and **API Keys Write** to create an API key. The Datadog Admin Role includes these permissions. Keep them off the connector's role.
+
+1. In **Organization Settings > Roles**, enable custom roles from the gear menu if needed. Choose **New Role**, name it and select only the four [Datadog permissions](#datadog-permissions), removing unrelated defaults. For restricted archives in scope, include this role in each archive's access list.
+2. In **Organization Settings > Service Accounts**, choose **New Service Account**. Enter a name such as `open-compliance-read-only` and an email address. Select the role under **Assign Roles** and choose **Create Service Account**.
+3. Select the service account to open its side panel. Under **Application Keys**, choose **New Key**, name it and scope it to the same four read permissions. Choose **Create Key** and copy the key securely before closing the dialog. Datadog shows the value only once. If using the built-in **Datadog Read Only Role**, always scope the key to exclude raw log access.
+4. In **Organization Settings > API Keys**, select an existing organization API key or choose **New Key**, enter a unique name and choose **Create API key**. Copy the API key.
+
+For server configuration instead of the form, save each key alone in its own private regular file readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Each run reads both files again, so rotating either key requires no server restart.
 
 ### Datadog settings
 
@@ -3780,13 +3781,13 @@ For both checks, the project's Jira Cloud `projectTypeKey` decides which approva
 
 ### Connect Jira Cloud step by step
 
-The **Connect Jira Cloud** form asks for **Cloud ID**, **API token**, **Account email** and an optional **Site address**.
+The **Connect Jira Cloud** form asks for **Cloud ID** and **API token or OAuth access token**. **Account email** is required for a scoped API token and must be blank for OAuth 2.0. **Site address** is optional and only used for display.
 
 1. **Cloud ID:** open `https://<your site>.atlassian.net/_edge/tenant_info` in your browser and copy `cloudId`.
-2. Use a dedicated Atlassian account that can browse every project with change or access tickets.
-3. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**. Set an expiry, choose **Jira**, and tick only `read:jira-work` and `read:jira-user` (add `read:servicedesk-request` for Jira Service Management projects).
-4. Copy the token (shown once).
-5. In Open Compliance, open **Connectors** > **Jira Cloud**, choose **Connect Jira Cloud**, fill **Cloud ID**, the token, the account's email and your site address, and choose **Save and connect**.
+2. Use a dedicated Atlassian account with **Browse spaces** in every space containing change or access tickets, including access to secured tickets. For Jira Service Management (JSM), the account must also be able to view the customer requests.
+3. Sign in to [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) with that account. Choose **Create API token with scopes**, name the token, set an expiry (1–365 days) and choose **Jira**. Select `read:jira-work` and `read:jira-user`. Add `read:servicedesk-request` only for JSM projects.
+4. Choose **Create**, then **Copy to clipboard**. You cannot retrieve the token later.
+5. In Open Compliance, open **Connectors** > **Jira Cloud** > **Connect Jira Cloud**. Enter the cloud ID, scoped API token and token owner's email. If you already have an OAuth 2.0 (3LO) access token with the same scopes, skip steps 3–4, enter it instead and leave **Account email** blank. Optionally enter the site origin, such as `https://example.atlassian.net`. Choose **Save and connect**.
 6. Under **Tests**, open each Jira test's **Settings** and name the projects and statuses to read.
 
 Connected looks like this: the **Jira Cloud** row on **Connectors** reads **Connected** and the approval checks show results.
@@ -3818,13 +3819,14 @@ Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `ma
 | `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
 | `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
 
+
 In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
 
 - **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues.
 - **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
 - **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
 - **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:
-  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. Atlassian's published pricing places JSM Change Management on **JSM Premium** or **Enterprise** (behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`).
+  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. JSM change management requires **Premium** or **Enterprise**. Existing Free and Standard service spaces retain their existing request types and work types. The behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`.
   - **Other Jira project types (`software`, `business`, `product_discovery`):** Skip `/rest/servicedeskapi/request/{key}/approval` completely (so pure Jira Software sites never need `read:servicedesk-request`) and verify native workflow status transitions (`fieldId == "status"`, `fieldtype == "jira"`) into `approved_statuses`. If `approved_statuses` is unset or empty when a non-`service_desk` ticket is sampled, the ticket records `setting_not_set` (`insufficient_evidence`).
   - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `source_unavailable`) and degrades connection health.
 
@@ -3872,14 +3874,16 @@ It issues strictly read-only GraphQL queries (zero mutations), reads metadata fi
 
 ### Connect Linear step by step
 
-The **Connect Linear** form asks for **Organization**, and an OAuth app's **OAuth client ID** and **OAuth client secret** (or an **OAuth access token**). Personal API keys (`lin_api_…`) are refused.
+The **Connect Linear** form asks for **Organization** and an **API key**. An OAuth app's **OAuth client ID** and **OAuth client secret** work instead of the key; fill in one or the other, never both.
 
 1. **Organization:** the part after `linear.app/` in your Linear address.
-2. In Linear, go to **Settings** > **API** > **OAuth Applications** > **New OAuth application**. Name it `Open Compliance` and turn on **Client credentials**.
-3. Give it the `read` scope only, and give it access to any private team it must read.
-4. Copy the **Client ID** and **Client secret**.
-5. In Open Compliance, open **Connectors** > **Linear**, choose **Connect Linear**, fill the values and choose **Save and connect**.
+2. In Linear, go to **Settings** > **Account** > **Security & Access** and, under **Personal API keys**, choose **New API key**. Name it `Open Compliance`. If you cannot create one, a Linear admin allows it in **Settings** > **Administration** > **API** > **Member API keys**.
+3. Give it the **Read** permission only, not full access. You can limit it to the teams whose issues the tests read.
+4. Create the key and copy it. The key reads as you, so it stops working if your Linear account is removed.
+5. In Open Compliance, open **Connectors** > **Linear**, choose **Connect Linear**, paste the key into **API key**, leave the OAuth fields empty and choose **Save and connect**.
 6. Under **Tests**, open each Linear test's **Settings** and name the teams and states to read.
+
+To connect without a person's key, create an OAuth app instead: **Settings** > **API** > **OAuth Applications** > **New OAuth application**, turn on **Client credentials**, leave **Redirect URIs** empty, and enter its **Client ID** and **Client secret** in the form with the **API key** field empty.
 
 Connected looks like this: the **Linear** row on **Connectors** reads **Connected** and the approval checks show results.
 
@@ -3888,10 +3892,10 @@ Connected looks like this: the **Linear** row on **Connectors** reads **Connecte
 Open Compliance supports two mutually exclusive server-side credential modes (setting `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` alongside `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` or `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` is refused at startup). Secret files must be operator-managed regular files on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a secret file needs no server restart. Client secrets and bearer access tokens stay in memory for one run only (wiped on drop) and never enter browser payloads, PostgreSQL, logs, checks, or receipts.
 
 - **Mode A — OAuth 2.0 `client_credentials` app (`actor=app`, recommended for unattended and scheduled runs):** Create a Linear OAuth application with **Client credentials** enabled (`read` scope only), grant it access to any required private teams on the app's details page in Linear, and set `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` and `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE`. On each run, Open Compliance exchanges those credentials at `POST https://api.linear.app/oauth/token` (`grant_type=client_credentials`, `scope=read`) for a fresh **30 days** (`expires_in: 2591999`) `actor=app` bearer token in memory (see [Linear OAuth 2.0 client credentials](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens)). Scheduled runs keep working past the 30-day token lifetime without manual token rotation, and a running check automatically renews the in-memory token if `expires_in` elapses during the run (tracked at exact `expires_in` with no pre-expiry margin) or hits an authentication refusal mid-run. Rotating the client secret in Linear immediately invalidates previously issued client-credentials tokens; updating `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` takes effect on the next run with no server restart.
-- **Mode B — OAuth 2.0 bearer token file (`OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`, backwards-compatible):** Sends `Authorization: Bearer <token>` using a pre-minted `read`-scope token read fresh from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` on every run. Under Linear's OAuth 2.0 token lifetimes (migrated April 1, 2026):
+- **Mode B — API key or OAuth 2.0 bearer token file (`OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`):** Sends a personal API key as `Authorization: <key>`, or `Authorization: Bearer <token>` for a pre-minted `read`-scope OAuth token, read fresh from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` on every run. Under Linear's OAuth 2.0 token lifetimes (migrated April 1, 2026):
   - **`client_credentials` (`actor=app`) app tokens:** Valid for **30 days**; if supplied via `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` instead of Mode A, rotate externally before expiry.
   - **Authorization-code user tokens:** Access tokens expire after **24 hours** (with **30-day** rotating refresh tokens), so unattended schedules using `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` require external refresh at least daily.
-- **Personal API Keys (`lin_api_...`) are explicitly refused:** Open Compliance requires OAuth 2.0 `Authorization: Bearer <token>` tokens. Linear Personal API Keys use a different header format (`Authorization: <key>` without `Bearer`) and their scopes cannot be checked from the key string, so `lin_api_` keys are rejected during token validation and setup checks before any network request is made.
+- **Personal API keys (`lin_api_...`) use the same setting:** write the key to `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`. Open Compliance sends it as `Authorization: <key>`, without `Bearer`, as Linear expects. A key's permission cannot be read from the key string, so create it in Linear with **Read** only. The key belongs to one person and stops working when that person's account is removed; Mode A does not depend on a person.
 
 | Setting | Mode | Purpose |
 | --- | --- | --- |
@@ -3899,7 +3903,7 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 | `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Both | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
 | `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` | Mode A: OAuth 2.0 `client_credentials` app | Client ID of a read-only Linear OAuth application with `client_credentials` enabled |
 | `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` | Mode A: OAuth 2.0 `client_credentials` app | Path to an operator-managed regular file (at most 64 KiB) holding the Linear OAuth app client secret; exchanged per run at `POST https://api.linear.app/oauth/token` for an in-memory `read`-scope app token. With Docker Compose and `deploy/compose/linear.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_client_secret` |
-| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Mode B: OAuth 2.0 bearer token file | Path to an operator-managed regular file (at most 64 KiB) holding a pre-minted read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused). With Docker Compose and `deploy/compose/linear-token.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_token` |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Mode B: API key or OAuth 2.0 bearer token file | Path to an operator-managed regular file (at most 64 KiB) holding a Linear personal API key created with Read only (`lin_api_...`) or a pre-minted read-only Linear OAuth 2.0 (`read` scope) bearer access token. With Docker Compose and `deploy/compose/linear-token.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_token` |
 
 ### Required scope, workflow model, and plan notes
 
@@ -3944,7 +3948,7 @@ Configure each check's parameters on its own **Settings** page under **Tests**. 
 ### Error classification, pagination, and offline replay
 
 - **Evaluation precedence:** All issue, label, history, and attachment queries pass `includeArchived: true` so archived implemented issues within the audit window are evaluated. A sampled implemented issue passes only when `approved_states` and `implemented_states` are disjoint and the latest pre-implementation `IssueHistory` transition into `approved_states` (`fromState != toState`, `createdAt <= implemented_at`) was authored by a non-empty `actor.id != creator.id`, or—when both `emergency_label` and `retrospective_approval_days` are configured—the issue carries `emergency_label` (case-insensitive) and receives an independent `IssueHistory` transition into `approved_states` on or before `implemented_at + retrospective_approval_days` (recording `retrospectively_approved` and listing its identifier in `tickets_retrospectively_approved`). Reopened issues re-implemented inside the audit window require a fresh approval transition strictly after the prior implementation. A labeled emergency issue still inside its retrospective approval window without a disqualifying transition records `emergency_approval_pending` (`insufficient_evidence`); once the window expires without timely independent approval it fails (labeled emergency issues whose retrospective deadline falls within `lookback_days` and that did not already pass before the audit period remain evaluated past deadline expiry even when `retrospective_approval_days >= lookback_days`). Setting only one of `emergency_label` or `retrospective_approval_days` fails closed (`setting_not_set`, `insufficient_evidence`) whenever an issue requires emergency evaluation. Non-emergency post-implementation approvals, self-approvals (including after rework), and missing approval transitions all **fail**. Missing `creator.id`, missing `actor.id` on the latest approval transition, overlapping `approved_states`/`implemented_states` (`overlapping_settings`), hidden/missing teams, organization mismatch, or zero sampled issues stay `insufficient_evidence`.
-- **Error classification:** On `/oauth/token`, HTTP `401`, HTTP `400` with `invalid_client`, `unauthorized_client`, `unsupported_grant_type`, `access_denied`, `invalid_grant`, or Linear's client/grant/secret refusal `"Error"` payload, and non-scope HTTP `403`—as well as HTTP `401` or GraphQL `AUTHENTICATION_ERROR` on `/graphql`, rejected `lin_api_` keys, or `organization.urlKey` mismatch—mark connection health `revoked` with `source_unavailable` (never `missing_permission`). On `/oauth/token`, HTTP `400` `invalid_scope` (or scope-related `"Error"`), scope-related HTTP `403`, or a token response omitting `read` scope—as well as HTTP `403` or GraphQL `FORBIDDEN` on `/graphql`, or inaccessible private teams—mark health `degraded` with `missing_permission`. On `/oauth/token`, HTTP `400` `invalid_request`, `temporarily_unavailable`, `server_error`, or unrecognized `400` bodies, as well as network or `5xx` errors, mark health `degraded` with `source_unavailable`. HTTP `429` (on either `/oauth/token` or `/graphql`) or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
+- **Error classification:** On `/oauth/token`, HTTP `401`, HTTP `400` with `invalid_client`, `unauthorized_client`, `unsupported_grant_type`, `access_denied`, `invalid_grant`, or Linear's client/grant/secret refusal `"Error"` payload, and non-scope HTTP `403`—as well as HTTP `401` or GraphQL `AUTHENTICATION_ERROR` on `/graphql`, or `organization.urlKey` mismatch—mark connection health `revoked` with `source_unavailable` (never `missing_permission`). On `/oauth/token`, HTTP `400` `invalid_scope` (or scope-related `"Error"`), scope-related HTTP `403`, or a token response omitting `read` scope—as well as HTTP `403` or GraphQL `FORBIDDEN` on `/graphql`, or inaccessible private teams—mark health `degraded` with `missing_permission`. On `/oauth/token`, HTTP `400` `invalid_request`, `temporarily_unavailable`, `server_error`, or unrecognized `400` bodies, as well as network or `5xx` errors, mark health `degraded` with `source_unavailable`. HTTP `429` (on either `/oauth/token` or `/graphql`) or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
 - **Linked pull requests:** Attachments with PR `sourceType` (`github`, `gitlab`, `bitbucket`, `azure_devops`) or pull/merge request URL paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
 - **Offline replay:** Every run stores a normalized receipt in `linear_runs.receipt` (no tokens, descriptions, comments, or emails) and compact portable check records (`<= 64 KiB`): the change check pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`, and the separate `linear.access-request-approvals@1` check pinned exclusively to the **Approved access requests** starter control and access-provisioning requirements (`SOC 2 CC6.2`, `ISO 27001 A.5.18`, `NIS2 CIR-11.2.2`, `DORA RTS-1774-ART-21`, `DORA RTS-1774-ART-33`). Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline for change `@1`/`@2` records and access-request `@1` records, including which emergency change issues passed only through retrospective approval.
 
@@ -4202,7 +4206,7 @@ An administrator can connect it from **Connectors** > **Sentry** > **Connect** i
 The **Connect Sentry** form asks for an optional **Sentry address**, **Organization slug** and **Auth token**.
 
 1. **Organization slug:** the name in your Sentry address, such as `example` in `example.sentry.io` or `sentry.io/organizations/example/`.
-2. As a **Manager** or **Owner** of the Sentry organization, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
+2. As a **Manager** or **Owner** of the Sentry organization, open the organization menu at the top left and choose **Organization settings** (not **Account settings**, whose Developer Settings hold personal tokens and OAuth applications). In its side panel go to **Custom Integrations** > **Create New Integration** > **Internal Integration**.
 3. Name it `Open Compliance`, set **Member** to **Read**, leave every other permission at **No Access**, and save.
 4. Under **Tokens**, copy the token.
 5. In Open Compliance, open **Connectors** > **Sentry**, choose **Connect Sentry**, leave **Sentry address** empty for sentry.io, fill the rest and choose **Save and connect**.

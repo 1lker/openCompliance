@@ -1,6 +1,7 @@
 //! The EC2 tests, per selected Region: security group rules open to the whole internet,
 //! encryption of attached EBS volumes, and public snapshots and AMIs.
 
+use super::Failure;
 use std::collections::BTreeMap;
 
 use tokio::time::Instant;
@@ -163,19 +164,17 @@ pub(crate) async fn admin_ports<S: Source>(source: &S, rules: &GroupRules) -> Ev
                                     "its network interfaces could not be read".to_owned()
                                 }
                             };
-                        groups.push(format!(
-                            "Security group {group}: {}; {used}.",
-                            found.join("; ")
+                        groups.push(Failure::of(
+                            format!("ec2-security-group/{region}/{group}"),
+                            format!("Security group {group} ({region})"),
+                            format!("Security group {group}: {}; {used}.", found.join("; ")),
                         ));
                     }
-                    if gaps.is_empty() {
-                        RegionVerdict::Fail(groups.join(" "))
-                    } else {
-                        RegionVerdict::Gaps {
-                            failure: Some(groups.join(" ")),
-                            read: true,
-                            gaps,
-                        }
+                    RegionVerdict::Findings {
+                        failures: groups,
+                        unproven: Vec::new(),
+                        read: true,
+                        gaps,
                     }
                 }
             }
@@ -203,14 +202,13 @@ pub(crate) fn high_risk_ports(rules: &GroupRules) -> Evaluation {
                                 .to_owned(),
                         )
                     } else {
-                        RegionVerdict::Fail(
-                            open.into_iter()
-                                .map(|(group, found)| {
-                                    format!("Security group {group}: {}.", found.join("; "))
-                                })
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                        )
+                        RegionVerdict::Findings {
+                            failures: open.into_iter().map(|(group, found)| {
+                                Failure::regional("ec2-security-group", region, &group,
+                                    format!("Security group {group}: {}.", found.join("; ")))
+                            }).collect(),
+                            unproven: Vec::new(), read: true, gaps: Vec::new(),
+                        }
                     }
                 }
             };
@@ -238,31 +236,38 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                         format!("{} (instance {})", volume.id, volume.instances.join(", "))
                     }
                 };
-                let plain: Vec<String> = attached
+                let plain: Vec<Failure> = attached
                     .iter()
                     .filter(|volume| volume.encrypted == Some(false))
-                    .map(describe)
+                    .map(|volume| {
+                        Failure::of(
+                            format!("ebs-volume/{region}/{}", volume.id),
+                            format!("EBS volume {} ({region})", volume.id),
+                            format!("Attached and not encrypted: {}.", describe(volume)),
+                        )
+                    })
                     .collect();
                 let unknown: Vec<String> = attached
                     .iter()
                     .filter(|volume| volume.encrypted.is_none())
                     .map(describe)
                     .collect();
-                let failure = (!plain.is_empty())
-                    .then(|| format!("Attached and not encrypted: {}.", plain.join(", ")));
-                if !unknown.is_empty() {
-                    RegionVerdict::Gaps {
-                        failure,
+                if !unknown.is_empty() || !plain.is_empty() {
+                    RegionVerdict::Findings {
+                        failures: plain,
+                        unproven: Vec::new(),
                         read: true,
-                        gaps: vec![Gap::unreadable(format!(
-                            "{VOLUMES_CALL} did not say whether these attached volumes are encrypted: {}.",
-                            unknown.join(", ")
-                        ))],
+                        gaps: if unknown.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![Gap::unreadable(format!(
+                                "{VOLUMES_CALL} did not say whether these attached volumes are encrypted: {}.",
+                                unknown.join(", ")
+                            ))]
+                        },
                     }
-                } else if let Some(failure) = failure {
-                    RegionVerdict::Fail(failure)
                 } else if attached.is_empty() {
-                    RegionVerdict::Pass("No EBS volume is attached.".to_owned())
+                    RegionVerdict::Empty("No EBS volume is attached.".to_owned())
                 } else {
                     RegionVerdict::Pass(format!(
                         "All {} attached volume{} encrypted.",
@@ -289,19 +294,21 @@ fn exposure(
     list_call: &str,
     state: Result<BlockPublicAccess, CallError>,
     state_call: &str,
-    public: &str,
+    resource: (&str, &str, &str),
     blocked: fn(&BlockPublicAccess) -> Option<&'static str>,
     passes: &str,
 ) -> RegionVerdict {
-    let mut problems = Vec::new();
+    let (kind, region, public) = resource;
+    let mut failures = Vec::new();
     let mut gaps = Vec::new();
     let mut read = false;
     match listed {
         Ok(ids) => {
             read = true;
-            if !ids.is_empty() {
-                problems.push(format!("{public}: {}.", ids.join(", ")));
-            }
+            failures.extend(
+                ids.into_iter()
+                    .map(|id| Failure::regional(kind, region, &id, format!("{public}: {id}."))),
+            );
         }
         Err(error) => gaps.push(Gap::call(list_call, error)),
     }
@@ -315,22 +322,20 @@ fn exposure(
         Ok(state) => {
             read = true;
             if let Some(problem) = blocked(&state) {
-                problems.push(problem.to_owned());
+                failures.push(Failure::from(problem.to_owned()));
             }
         }
         Err(error) => gaps.push(Gap::call(state_call, error)),
     }
-    let failure = (!problems.is_empty()).then(|| problems.join(" "));
-    if !gaps.is_empty() {
-        RegionVerdict::Gaps {
-            failure,
+    if failures.is_empty() && gaps.is_empty() {
+        RegionVerdict::Pass(passes.to_owned())
+    } else {
+        RegionVerdict::Findings {
+            failures,
+            unproven: Vec::new(),
             read,
             gaps,
         }
-    } else if let Some(failure) = failure {
-        RegionVerdict::Fail(failure)
-    } else {
-        RegionVerdict::Pass(passes.to_owned())
     }
 }
 
@@ -368,7 +373,7 @@ pub(crate) async fn public_snapshots<S: Source>(source: &S, regions: &[String]) 
                 "EC2 DescribeSnapshots",
                 state,
                 "EC2 GetSnapshotBlockPublicAccessState",
-                "Restorable by every AWS account",
+                ("ebs-snapshot", region, "Restorable by every AWS account"),
                 snapshot_blocked,
                 "No snapshot of the account is public, and block public access blocks all sharing.",
             ),
@@ -393,7 +398,7 @@ pub(crate) async fn public_images<S: Source>(source: &S, regions: &[String]) -> 
                 "EC2 DescribeImages",
                 state,
                 "EC2 GetImageBlockPublicAccessState",
-                "Public AMIs",
+                ("ami", region, "Public AMIs"),
                 image_blocked,
                 "No AMI of the account is public, and AMI block public access is on.",
             ),

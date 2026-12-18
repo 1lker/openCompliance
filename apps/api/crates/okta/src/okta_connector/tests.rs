@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use super::{
     Config, Failure, deadline, log_streams, observe,
     roster::Decisions,
-    rules::{Engine, Enrollment, Outcome, Receipt, SourceError},
-    test_support::{AIKO, ENGINE_PATH, FakeOkta, Page, ROSTER, lena_excluded, private_key},
+    rules::{self, Engine, Enrollment, Outcome, Receipt, SourceError},
+    test_support::{AIKO, ENGINE_PATH, FakeOkta, MARCUS, Page, ROSTER, lena_excluded, private_key},
 };
 use crate::connector_contract::{
-    CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
+    CoverageState, FailingResource, Outcome as ContractOutcome, health::HealthState, portable,
 };
 
 fn config(fake: &FakeOkta, key: std::path::PathBuf) -> Arc<Config> {
@@ -70,6 +70,27 @@ async fn a_busy_token_endpoint_is_unavailable_not_a_refused_key() {
 #[tokio::test]
 async fn a_404_from_enrollments_is_never_no_enrollments_without_knowing_the_engine() {
     let (_dir, key, _) = private_key();
+    let fake = FakeOkta::start().await;
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    let mut inputs = collected.receipt.inputs;
+    let check = |inputs: &rules::Inputs| {
+        rules::result(inputs, &rules::assess(inputs), collected.started_at)
+    };
+    assert_eq!(
+        check(&inputs).failing_resources(),
+        [
+            FailingResource::new(format!("okta-user/{AIKO}"), AIKO),
+            FailingResource::new(format!("okta-user/{MARCUS}"), MARCUS),
+        ]
+    );
+    inputs.accounts_error = Some(SourceError::Unavailable);
+    assert!(check(&inputs).failing_resources().is_empty());
+    inputs.accounts_error = None;
+    inputs.policy = None;
+    let unknown_policy = check(&inputs);
+    assert_eq!(unknown_policy.outcome(), ContractOutcome::Failed);
+    assert!(unknown_policy.failing_resources().is_empty());
+
     let enrollments = format!("/api/v1/users/{AIKO}/authenticator-enrollments");
     for (label, published, known) in [
         (

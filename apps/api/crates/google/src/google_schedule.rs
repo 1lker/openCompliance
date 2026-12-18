@@ -34,6 +34,9 @@ pub(crate) struct Job {
     pub(crate) requested_by: Option<String>,
 }
 
+/// A run request waits at most 15 minutes: one the collector could not serve by then (the
+/// installation was paused, recording kept failing) is dropped instead of running much later in
+/// its requester's name.
 pub(crate) async fn claim(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
@@ -44,9 +47,10 @@ pub(crate) async fn claim(
              lease_expires_at = statement_timestamp() + make_interval(secs => $2)
          WHERE workspace_id = $1
            AND ((enabled AND next_due_at <= statement_timestamp())
-                OR run_requested_at IS NOT NULL)
+                OR run_requested_at > statement_timestamp() - interval '15 minutes')
            AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
-         RETURNING next_due_at, claim_fence, run_requested_by_member_id",
+         RETURNING next_due_at, claim_fence,
+             CASE WHEN run_requested_at > statement_timestamp() - interval '15 minutes' THEN run_requested_by_member_id END",
     )
     .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
@@ -87,12 +91,15 @@ async fn finish(transaction: &mut Transaction<'_, Postgres>, job: &Job) -> Resul
                      THEN next_due_at + make_interval(hours => interval_hours)
                  ELSE next_due_at
              END,
-             run_requested_at = NULL,
-             run_requested_by_member_id = NULL,
+             run_requested_at = CASE WHEN $2 THEN NULL ELSE run_requested_at END,
+             run_requested_by_member_id =
+                 CASE WHEN $2 THEN NULL ELSE run_requested_by_member_id END,
              lease_expires_at = NULL
          WHERE workspace_id = $1",
     )
     .bind(&job.workspace)
+    // A request made while a scheduled run was at work stays, and runs next.
+    .bind(job.requested_by.is_some())
     .execute(&mut **transaction)
     .await?;
     Ok(())

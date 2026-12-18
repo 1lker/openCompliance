@@ -230,7 +230,25 @@ fn every_outcome_replays_offline_to_itself_and_an_edited_record_does_not() {
         &Reading::unread(SourceError::Unavailable),
         &excluding(&[]),
     );
-    for result in [&passed, &failed, &insufficient] {
+    let mixed = check(
+        vec![
+            user("2", "/Sales", false, false, false),
+            user("1", "/Sales", false, false, false),
+            user("3", "/Sales", false, true, false),
+            user("4", "/Sales", false, false, false),
+        ],
+        &excluding(&["4"]),
+    );
+    assert_eq!(
+        mixed
+            .failing_resources()
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        ["google-user/1", "google-user/2"]
+    );
+    assert!(insufficient.failing_resources().is_empty());
+    for result in [&passed, &failed, &insufficient, &mixed] {
         assert_eq!(replayed(result), result.outcome());
     }
     let mut record = passed.document().unwrap();
@@ -434,6 +452,10 @@ fn an_enforced_and_an_unenforced_unit_give_the_stated_outcomes_and_replay_offlin
     ] {
         let result = enforcement(users.clone(), policies);
         assert_eq!(result.outcome(), outcome);
+        assert_eq!(
+            result.failing_resources().len(),
+            usize::from(outcome == Outcome::Failed)
+        );
         assert_eq!(result.collection().rule, ENFORCEMENT_POLICY);
         assert_eq!(
             result.collection().coverage.state(),
@@ -489,6 +511,16 @@ fn a_policy_read_that_failed_or_was_not_granted_is_insufficient_evidence_naming_
         missing.collection().coverage.state(),
         CoverageState::Partial
     );
+    let partial = enforcement_result(
+        &run(&without_policy_scope),
+        &Reading {
+            users: Ok(vec![user("1", "/Sales", false, false, false)]),
+            policies: Err(SourceError::ScopeDenied),
+        },
+        &Parameters::default(),
+    );
+    assert_eq!(partial.outcome(), Outcome::Failed);
+    assert!(partial.failing_resources().is_empty());
     let gap = missing
         .observations()
         .iter()

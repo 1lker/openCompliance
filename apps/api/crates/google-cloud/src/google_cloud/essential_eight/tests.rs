@@ -666,7 +666,50 @@ async fn malformed_provider_resource_paths_are_rejected_and_never_fetched() {
         format!("{APP_ENGINE}/apps/{PROJECT}/services"),
         Ok(json!({ "services": [{ "id": "default?inject=1" }] })),
     );
+    let account = format!("reader@{PROJECT}.iam.gserviceaccount.com");
+    source.set(
+        format!("{IAM}/projects/{PROJECT}/serviceAccounts"),
+        Ok(json!({"accounts":[{"email":account}]})),
+    );
+    let key_path = format!("projects/{PROJECT}/serviceAccounts/{account}/keys");
+    source.set(format!("{IAM}/{key_path}?keyTypes=USER_MANAGED"),Ok(json!({"keys":[{"name":format!("{key_path}/old-key"),"validAfterTime":"2020-01-01T00:00:00Z"}]})));
+    let firewalls = format!("{COMPUTE}/projects/{PROJECT}/global/firewalls");
+    let open = |name: Value| json!({"name":name,"sourceRanges":["0.0.0.0/0"],"allowed":[{"IPProtocol":"tcp","ports":["22"]}]});
+    source.set(
+        &firewalls,
+        Ok(json!({"items":[open(json!("ssh-b")),open(json!("ssh-a"))]})),
+    );
     let results = run_with(&source, project(), &full_parameters()).await;
+    let keys = result_of(&results, rules::KEYS_ROTATED);
+    assert_eq!(keys.failing_resources().len(), 1);
+    assert_eq!(
+        keys.failing_resources()[0].id,
+        format!("{key_path}/old-key")
+    );
+    let ssh = result_of(&results, rules::NO_PUBLIC_SSH);
+    assert_eq!(
+        ssh.failing_resources()
+            .iter()
+            .map(|r| r.id.clone())
+            .collect::<Vec<_>>(),
+        ["ssh-a", "ssh-b"].map(|name| format!("projects/{PROJECT}/global/firewalls/{name}"))
+    );
+    for invalid in [Value::Null, json!("../other"), json!("a".repeat(256))] {
+        source.set(
+            &firewalls,
+            Ok(json!({"items":[open(json!("ssh-a")),open(invalid)]})),
+        );
+        let mixed = run_with(&source, project(), &full_parameters()).await;
+        let ssh = result_of(&mixed, rules::NO_PUBLIC_SSH);
+        assert_eq!(ssh.outcome(), Outcome::Failed);
+        assert!(ssh.failing_resources().is_empty());
+    }
+    let many: Vec<_> = (0..101).map(|i| open(json!(format!("rule-{i}")))).collect();
+    source.set(&firewalls, Ok(json!({"items":many})));
+    let oversized = run_with(&source, project(), &full_parameters()).await;
+    let ssh = result_of(&oversized, rules::NO_PUBLIC_SSH);
+    assert_eq!(ssh.outcome(), Outcome::Failed);
+    assert!(ssh.failing_resources().is_empty());
     assert!(insufficient_with_reason(
         &results,
         BACKUPDR_RESTORE_OPERATIONS,

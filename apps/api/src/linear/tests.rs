@@ -335,7 +335,10 @@ async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
     assert_eq!(connection["configured"], true);
     assert_eq!(connection["organization"], ORGANIZATION);
     assert_eq!(connection["authMode"], "token_file");
-    assert_eq!(connection["credentialSource"], "OAuth 2.0 bearer token");
+    assert_eq!(
+        connection["credentialSource"],
+        "API key or OAuth 2.0 access token"
+    );
     assert_eq!(connection["health"], "verified");
     assert_eq!(connection["scopes"][0]["scope"], "read");
     assert_eq!(connection["scopes"][0]["granted"], true);

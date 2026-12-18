@@ -334,6 +334,8 @@ export function useCheckException(
     notIndependent,
     pendingElsewhere,
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
+    /** For a renewal, the resources the renewed exception accepted; null when it accepted the whole test. */
+    renewsAccepted: renewable ? renewalOf?.acceptedResources ?? null : undefined,
     /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
     replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
     openForm: () => { setErrorKey(""); setApproverError(""); setExpiryError(""); setRefusedApprover(undefined); setFormOpen(true); },
