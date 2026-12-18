@@ -1334,7 +1334,7 @@ export const vendorMarks: Record<string, VendorMark> = {
   deepseek: {
     decision: "file",
     owner: "DeepSeek",
-    sourceUrl: "https://www.deepseek.com/",
+    sourceUrl: "https://www.deepseek.com/en/",
     guidelinesUrl: "https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html",
     rule: "The official DeepSeek site icon, unchanged on light and dark backgrounds.",
     checkedOn: "2026-12-18",
