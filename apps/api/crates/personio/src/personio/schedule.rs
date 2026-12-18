@@ -15,7 +15,7 @@ use crate::{
         Provider,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
     },
-    connector_inventory, test_settings,
+    connector_inventory, hr_roster, test_settings,
 };
 
 /// When a run that is about to take the lease must stop reading: its budget is the lease.
@@ -51,7 +51,7 @@ pub async fn run(
         drop(connection);
         let collected = observe(config, &settings, deadline).await;
         let mut tx = pool.begin().await?;
-        if !connector_inventory::lock_connected_since(
+        if !hr_roster::lock_connected_since(
             &mut tx,
             config.workspace(),
             Provider::Personio,

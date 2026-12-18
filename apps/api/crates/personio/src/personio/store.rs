@@ -12,7 +12,7 @@ use super::{
 use crate::{
     access,
     connector_contract::{CheckResult, Provider, health, schedule::LEASE_SECONDS, store},
-    connector_inventory, test_settings,
+    connector_inventory, hr_roster, test_settings,
 };
 
 #[derive(Debug)]
@@ -97,6 +97,13 @@ pub(crate) async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
+    hr_roster::record(
+        connection,
+        config.workspace(),
+        Provider::Personio,
+        &rules::roster(&receipt.inputs),
+    )
+    .await?;
     if let Some(member) = member {
         access::event(
             connection,
@@ -111,7 +118,8 @@ pub(crate) async fn write_run(
 }
 
 /// Stores a run in the caller's transaction: the roster check through the connector
-/// contract, connection health, the receipt, and (for manual runs) an Activity event. Refused when
+/// contract, connection health, the receipt, the shared people roster, and (for manual runs) an
+/// Activity event. Refused when
 /// the connector was disconnected while the run read.
 pub async fn store_run(
     connection: &mut PgConnection,
@@ -120,7 +128,7 @@ pub async fn store_run(
     member: Option<&str>,
     collected: Collected,
 ) -> Result<i64, RunError> {
-    connector_inventory::lock_provider(connection, config.workspace(), Provider::Personio).await?;
+    hr_roster::lock(connection, config.workspace(), Provider::Personio).await?;
     if connector_inventory::disconnected_held(connection, config.workspace(), Provider::Personio)
         .await?
     {

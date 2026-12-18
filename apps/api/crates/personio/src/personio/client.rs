@@ -1,13 +1,15 @@
 //! Read-only calls to the Personio API for one account: a client credentials exchange
-//! (`POST /v2/auth/token`) for a short-lived access token, then every page of `GET /v2/persons`.
+//! (`POST /v2/auth/token`) for a short-lived access token, then every page of `GET /v2/persons`
+//! and the latest employment of each person (`GET /v2/persons/{id}/employments`).
 //!
 //! Redirects are disabled (`Policy::none()`) so neither the client secret nor the access token
 //! leaks cross-origin. The token exchange is the only request that is not a `GET`; it changes
-//! nothing in Personio. Never requests employments, absences, documents, or any other endpoint.
+//! nothing in Personio. Never requests absences, documents, compensation, or any other endpoint.
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
+use futures_util::{StreamExt, stream};
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, RequestBuilder, StatusCode, header, redirect::Policy};
@@ -90,6 +92,75 @@ impl AccessToken {
 pub struct Listing {
     pub people: Vec<Person>,
     pub error: Option<SourceError>,
+    /// Why the employments of the listed people were not all read. Set only when the people
+    /// listing itself finished.
+    pub employments_error: Option<SourceError>,
+}
+
+#[derive(Deserialize)]
+struct EmploymentsResponse {
+    #[serde(rename = "_data")]
+    data: Vec<RawEmployment>,
+}
+
+#[derive(Deserialize)]
+struct Reference {
+    #[serde(default)]
+    id: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct RawTermination {
+    #[serde(default)]
+    termination_date: Option<String>,
+}
+
+/// Only the fields the people roster needs; serde drops the rest of an employment (hours, cost
+/// centres, office, termination reason) before anything is kept.
+#[derive(Deserialize)]
+struct RawEmployment {
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    employment_start_date: Option<String>,
+    #[serde(default)]
+    employment_end_date: Option<String>,
+    #[serde(default)]
+    termination: Option<RawTermination>,
+    #[serde(default)]
+    supervisor: Option<Reference>,
+}
+
+/// What the roster keeps of one employment.
+struct Employment {
+    status: Option<String>,
+    start_date: Option<NaiveDate>,
+    end_date: Option<NaiveDate>,
+    manager_id: Option<String>,
+}
+
+/// Employment requests in flight at once: enough for a few thousand people inside one run's
+/// lease, few enough to stay polite to the API.
+const EMPLOYMENT_READS_AT_ONCE: usize = 6;
+
+/// A date Personio sends as `YYYY-MM-DD` or as a timestamp that starts with one. `Ok(None)` when
+/// absent or blank; `Err` when present and unreadable, so a broken date never reads as no date.
+fn date(value: Option<String>) -> Result<Option<NaiveDate>, SourceError> {
+    let Some(text) = trimmed(value) else {
+        return Ok(None);
+    };
+    text.get(..10)
+        .and_then(|day| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok())
+        .map(Some)
+        .ok_or(SourceError::InvalidResponse)
+}
+
+fn reference_id(reference: Option<Reference>) -> Option<String> {
+    match reference?.id? {
+        serde_json::Value::String(text) => bounded(Some(text)),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -162,6 +233,10 @@ impl RawPerson {
             id,
             email: bounded(self.email),
             status: bounded(self.status).map(|status| status.to_ascii_uppercase()),
+            employment_status: None,
+            start_date: None,
+            end_date: None,
+            manager_id: None,
         })
     }
 }
@@ -343,6 +418,90 @@ impl Personio {
         token.ok_or(SourceError::InvalidResponse)
     }
 
+    fn employments_url(&self, person_id: &str) -> Result<Url, SourceError> {
+        let mut url = self.origin.clone();
+        url.path_segments_mut()
+            .map_err(|()| SourceError::Unavailable)?
+            .extend(["v2", "persons", person_id, "employments"]);
+        url.query_pairs_mut().append_pair("limit", "1");
+        Ok(url)
+    }
+
+    /// The latest employment of one person (`GET /v2/persons/{id}/employments`, most recent
+    /// first): its status, start and end dates and supervisor. `None` when the person has none.
+    async fn latest_employment(
+        &self,
+        token: &AccessToken,
+        person_id: &str,
+        deadline: Instant,
+    ) -> Result<Option<Employment>, SourceError> {
+        let url = self.employments_url(person_id)?;
+        let bytes = self
+            .send(
+                || {
+                    Ok(self
+                        .client
+                        .get(url.clone())
+                        .header(header::AUTHORIZATION, token.header_value()?))
+                },
+                &[StatusCode::UNAUTHORIZED],
+                deadline,
+            )
+            .await?;
+        let parsed = serde_json::from_slice::<EmploymentsResponse>(&bytes)
+            .map_err(|_| SourceError::InvalidResponse)?;
+        let Some(latest) = parsed.data.into_iter().next() else {
+            return Ok(None);
+        };
+        Ok(Some(Employment {
+            status: bounded(latest.status).map(|status| status.to_ascii_uppercase()),
+            start_date: date(latest.employment_start_date)?,
+            end_date: match date(latest.employment_end_date)? {
+                Some(end) => Some(end),
+                None => date(latest.termination.and_then(|end| end.termination_date))?,
+            },
+            manager_id: reference_id(latest.supervisor),
+        }))
+    }
+
+    /// Reads the latest employment of every listed person, a few requests at a time. Any error
+    /// is returned: the roster is then not published.
+    async fn read_employments(
+        &self,
+        token: &AccessToken,
+        people: &mut [Person],
+        deadline: Instant,
+    ) -> Result<(), SourceError> {
+        let ids: Vec<(usize, String)> = people
+            .iter()
+            .enumerate()
+            .map(|(index, person)| (index, person.id.clone()))
+            .collect();
+        let mut reads = stream::iter(ids)
+            .map(|(index, id)| async move {
+                (index, self.latest_employment(token, &id, deadline).await)
+            })
+            .buffer_unordered(EMPLOYMENT_READS_AT_ONCE);
+        let mut first_error = None;
+        while let Some((index, read)) = reads.next().await {
+            match read {
+                Ok(Some(employment)) => {
+                    let person = &mut people[index];
+                    person.employment_status = employment.status;
+                    person.start_date = employment.start_date;
+                    person.end_date = employment.end_date;
+                    person.manager_id = employment.manager_id;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    break;
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+
     /// Reads every page of `GET /v2/persons`. A person without an ID makes the listing invalid;
     /// an error after the first page keeps the people already read and names the gap.
     pub async fn list_people(&self, secret: &ClientSecret, deadline: Instant) -> Listing {
@@ -353,6 +512,7 @@ impl Personio {
                 return Listing {
                     people,
                     error: Some(error),
+                    employments_error: None,
                 };
             }
         };
@@ -392,6 +552,7 @@ impl Personio {
                     return Listing {
                         people,
                         error: Some(later(error)),
+                        employments_error: None,
                     };
                 }
             };
@@ -399,6 +560,7 @@ impl Personio {
                 return Listing {
                     people,
                     error: Some(later(SourceError::InvalidResponse)),
+                    employments_error: None,
                 };
             };
             // Personio never sends more than the page size asked for; more is not a listing.
@@ -406,6 +568,7 @@ impl Personio {
                 return Listing {
                     people,
                     error: Some(later(SourceError::InvalidResponse)),
+                    employments_error: None,
                 };
             }
             for raw in parsed.data {
@@ -413,6 +576,7 @@ impl Personio {
                     return Listing {
                         people,
                         error: Some(SourceError::InvalidResponse),
+                        employments_error: None,
                     };
                 };
                 if seen.insert(person.id.clone()) {
@@ -421,9 +585,14 @@ impl Personio {
             }
             match next_cursor(parsed.meta) {
                 Ok(None) => {
+                    let employments_error = self
+                        .read_employments(&token, &mut people, deadline)
+                        .await
+                        .err();
                     return Listing {
                         people,
                         error: None,
+                        employments_error,
                     };
                 }
                 Ok(Some(next)) if cursors.insert(next.clone()) => cursor = Some(next),
@@ -431,6 +600,7 @@ impl Personio {
                     return Listing {
                         people,
                         error: Some(SourceError::PaginationGap),
+                        employments_error: None,
                     };
                 }
             }
@@ -438,6 +608,7 @@ impl Personio {
         Listing {
             people,
             error: Some(SourceError::PaginationGap),
+            employments_error: None,
         }
     }
 }
