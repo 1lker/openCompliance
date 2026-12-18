@@ -754,7 +754,7 @@ impl JiraClient {
     }
 
     /// Proves the credential and the site with one small read, `GET /rest/api/3/project/search`
-    /// (`maxResults=1`), which needs only the work scope the listing uses. The body is not read.
+    /// (`maxResults=1`), which needs only the work scope the listing uses. Nothing from the answer is kept.
     pub async fn probe(
         &self,
         auth: &header::HeaderValue,
