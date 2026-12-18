@@ -984,7 +984,12 @@ async fn db_connector_bootstraps(
                 .map_err(errors::database_unavailable)?;
                 resources.extend(repos);
             }
-            items.push(code_host(Provider::AzureDevops, resources, secret, !disconnected));
+            items.push(code_host(
+                Provider::AzureDevops,
+                resources,
+                secret,
+                !disconnected,
+            ));
         } else if unconnected {
             items.push(code_host(Provider::AzureDevops, Vec::new(), secret, false));
         }
@@ -1013,7 +1018,12 @@ async fn db_connector_bootstraps(
                 .map_err(errors::database_unavailable)?;
                 resources.extend(repos);
             }
-            items.push(code_host(Provider::Bitbucket, resources, secret, !disconnected));
+            items.push(code_host(
+                Provider::Bitbucket,
+                resources,
+                secret,
+                !disconnected,
+            ));
         } else if unconnected {
             items.push(code_host(Provider::Bitbucket, Vec::new(), secret, false));
         }
@@ -1042,7 +1052,12 @@ async fn db_connector_bootstraps(
                 .map_err(errors::database_unavailable)?;
                 resources.extend(projects);
             }
-            items.push(code_host(Provider::Gitlab, resources, secret, !disconnected));
+            items.push(code_host(
+                Provider::Gitlab,
+                resources,
+                secret,
+                !disconnected,
+            ));
         } else if unconnected {
             items.push(code_host(Provider::Gitlab, Vec::new(), secret, false));
         }
