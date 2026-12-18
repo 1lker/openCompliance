@@ -31,27 +31,27 @@ CREATE TABLE shipped_test_rule_frameworks (
 -- the test's connector) chose every test, when the test supports no shipped framework, and when
 -- no shipped framework is active, so a workspace that has not chosen its frameworks yet misses
 -- nothing. Otherwise only a test that supports an active shipped framework edition is followed.
-CREATE FUNCTION test_rule_needed(workspace text, rule_provider text, rule text)
+CREATE FUNCTION test_rule_needed(p_workspace text, p_rule_provider text, p_rule text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT COALESCE(
                (SELECT c.mode FROM connector_test_selections c
-                WHERE (c.workspace_id, c.provider) = (workspace, rule_provider)),
-               (SELECT w.mode FROM workspace_test_selections w WHERE w.workspace_id = workspace),
+                WHERE (c.workspace_id, c.provider) = (p_workspace, p_rule_provider)),
+               (SELECT w.mode FROM workspace_test_selections w WHERE w.workspace_id = p_workspace),
                'needed'
            ) = 'every'
-        OR NOT EXISTS (SELECT 1 FROM shipped_test_rule_frameworks m WHERE m.rule_id = rule)
+        OR NOT EXISTS (SELECT 1 FROM shipped_test_rule_frameworks m WHERE m.rule_id = p_rule)
         OR NOT EXISTS (
                SELECT 1 FROM framework_packs p
-               WHERE p.workspace_id = workspace AND p.origin = 'shipped'
+               WHERE p.workspace_id = p_workspace AND p.origin = 'shipped'
                  AND COALESCE((SELECT a.active FROM framework_pack_activations a
                                WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                                ORDER BY a.id DESC LIMIT 1), false))
         OR EXISTS (
                SELECT 1 FROM shipped_test_rule_frameworks m
                JOIN framework_packs p
-                 ON p.workspace_id = workspace AND p.origin = 'shipped'
+                 ON p.workspace_id = p_workspace AND p.origin = 'shipped'
                 AND (p.framework, p.edition) = (m.framework, m.edition)
-               WHERE m.rule_id = rule
+               WHERE m.rule_id = p_rule
                  AND COALESCE((SELECT a.active FROM framework_pack_activations a
                                WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                                ORDER BY a.id DESC LIMIT 1), false))
