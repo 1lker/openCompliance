@@ -1095,6 +1095,66 @@ mod tests {
             None
         );
         assert_eq!(cell_timestamp(Some(&json!("not-a-timestamp"))), None);
+
+        // Only the account whose bypass has not expired can be accepted.
+        use super::super::rules;
+        let users = parse_users(&ResultTable {
+            columns: [
+                "USER_ID",
+                "NAME",
+                "HAS_MFA",
+                "DISABLED",
+                "HAS_PASSWORD",
+                "BYPASS_MFA_UNTIL",
+            ]
+            .map(String::from)
+            .to_vec(),
+            rows: vec![
+                vec![
+                    json!("41"),
+                    json!("FIRST"),
+                    json!(true),
+                    json!(false),
+                    json!(true),
+                    json!("2026-12-11T09:00:00+0000"),
+                ],
+                vec![
+                    json!("42"),
+                    json!("SECOND"),
+                    json!(true),
+                    json!(false),
+                    json!(true),
+                    json!("2026-12-09T09:00:00+0000"),
+                ],
+            ],
+        })
+        .unwrap();
+        let inputs = rules::Inputs {
+            observed_at: expected,
+            roster: None,
+            hr_roster_conflicts: vec![],
+            collection: CollectionOutput {
+                users,
+                role_check: RoleCheckState {
+                    security_viewer: Some(true),
+                    governance_viewer: Some(true),
+                    object_viewer: Some(true),
+                },
+                ..Default::default()
+            },
+        };
+        let (assessment, _) = rules::assess_mfa(&inputs);
+        let result = rules::mfa_result(
+            "northwind",
+            "ACME-PROD",
+            "Snowflake",
+            &inputs,
+            &assessment,
+            expected,
+        );
+        assert_eq!(result.failing_resources().len(), 1);
+        assert_eq!(result.failing_resources()[0].id, "user/41");
+        assert_eq!(result.failing_resources()[0].name, "ACME-PROD.FIRST");
     }
 
     #[tokio::test]
