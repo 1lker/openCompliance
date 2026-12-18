@@ -198,8 +198,8 @@
 
 .oc-area-nav-link[aria-current="page"],
 .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -426,7 +426,7 @@
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"],
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
   background-color: var(--color-background-surface);
-  color: var(--color-text-primary);
+  color: var(--oc-current-ink);
   box-shadow:
     0 1px 2px 0 light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4)),
     0 0 0 1px light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.06));

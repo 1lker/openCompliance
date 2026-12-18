@@ -588,27 +588,27 @@ a.oc-inset-crumb:focus-visible {
 
 /*
  * Navigation recedes (Linear, 18 Dec 2026: "don't compete for attention you haven't earned"): a page row rests in
- * secondary ink and takes primary ink on hover, focus and when it is the current page. The workspace and account
+ * secondary ink and takes primary ink on hover and focus; the current page takes the current marker's accent ink. The workspace and account
  * blocks (`.oc-sb-btn-lg`) keep primary ink.
  */
 .oc-sb-btn:not(.oc-sb-btn-lg) {
   color: var(--color-text-secondary);
 }
 
-.oc-sb-btn:not(.oc-sb-btn-lg):is(:focus-visible, [aria-expanded="true"][aria-haspopup]),
-.oc-sb-sub-btn:focus-visible {
+.oc-sb-btn:not(.oc-sb-btn-lg, [data-active="true"]):is(:focus-visible, [aria-expanded="true"][aria-haspopup]),
+.oc-sb-sub-btn:not([aria-current="page"]):focus-visible {
   color: var(--oc-sb-fg);
 }
 
 /* Only a real pointer hovers: a tap on a phone must not leave primary ink behind. */
 @media (hover: hover) {
-  .oc-sb-btn:not(.oc-sb-btn-lg):hover,
-  .oc-sb-sub-btn:hover {
+  .oc-sb-btn:not(.oc-sb-btn-lg, [data-active="true"]):hover,
+  .oc-sb-sub-btn:not([aria-current="page"]):hover {
     color: var(--oc-sb-fg);
   }
 }
 
-/* The current page is the current marker: a neutral fill with primary ink, icon included (never the accent). */
+/* The current page is the current marker: the accent's soft fill with its strong ink, icon included. */
 .oc-sb-btn[data-active="true"] {
   background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
