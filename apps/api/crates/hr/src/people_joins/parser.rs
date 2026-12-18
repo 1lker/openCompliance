@@ -936,6 +936,3 @@ pub fn parse_training_records(
         source_sha256,
     })
 }
-
-#[cfg(test)]
-mod tests {}

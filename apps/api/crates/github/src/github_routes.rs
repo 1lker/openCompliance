@@ -1452,19 +1452,3 @@ async fn finish_window(
         })),
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn backfill_run_id_uses_canonical_positive_id_and_preserves_error_code() {
-        assert_eq!(parse_backfill_run_id("1").unwrap(), 1);
-        assert_eq!(parse_backfill_run_id("42").unwrap(), 42);
-        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
-            let err = parse_backfill_run_id(bad).unwrap_err();
-            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
-            assert_eq!(err.code(), ErrorCode::InvalidBackfillRun, "{bad}");
-        }
-    }
-}

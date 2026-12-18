@@ -40,29 +40,6 @@ pub(crate) async fn risk(pool: &PgPool, workspace: &str, owner: &str, title: &st
     .unwrap()
 }
 
-/// Revises a risk to a new owner at `revision`, as the register does when a risk is reassigned.
-pub(super) async fn revise_risk(
-    pool: &PgPool,
-    workspace: &str,
-    risk_id: i64,
-    revision: i32,
-    owner: &str,
-) {
-    sqlx::query(
-        "INSERT INTO program_risk_revisions
-            (workspace_id,risk_id,revision,title,risk_statement,owner_member_id,revised_by_member_id,request_id)
-         SELECT workspace_id,id,$3,title,risk_statement,$4,$4,'revision'
-         FROM program_risks WHERE workspace_id=$1 AND id=$2",
-    )
-    .bind(workspace)
-    .bind(risk_id)
-    .bind(revision)
-    .bind(owner)
-    .execute(pool)
-    .await
-    .unwrap();
-}
-
 pub(crate) async fn evidence_request(
     pool: &PgPool,
     workspace: &str,
@@ -244,42 +221,6 @@ pub(crate) async fn connector_run(
     .unwrap();
     connector_record(pool, workspace, check_id, "aws", target).await;
     evidence_digest(pool, workspace, check_id).await
-}
-
-/// An exception proposed on the check `check_id` against the evidence revision `digest`, unexpired.
-pub(super) async fn propose(
-    pool: &PgPool,
-    workspace: &str,
-    check_id: &str,
-    digest: &str,
-    owner: &str,
-) -> i64 {
-    sqlx::query(
-        "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
-         VALUES ($1,$2,$3,jsonb_build_object('title',$2::text,'status','failed'))
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(workspace)
-    .bind(check_id)
-    .bind(digest)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query_scalar(
-        "INSERT INTO check_exception_proposals
-            (workspace_id,check_id,evidence_revision_digest,owner_member_id,reason,expires_at,proposed_at,
-             proposed_by_member_id,request_id)
-         VALUES ($1,$2,$3,$4,'Synthetic reason',statement_timestamp()+interval '30 days',
-                 statement_timestamp()-interval '1 day',$4,$2)
-         RETURNING id",
-    )
-    .bind(workspace)
-    .bind(check_id)
-    .bind(digest)
-    .bind(owner)
-    .fetch_one(pool)
-    .await
-    .unwrap()
 }
 
 /// The digest of the check's current evidence, as a decision reads it.

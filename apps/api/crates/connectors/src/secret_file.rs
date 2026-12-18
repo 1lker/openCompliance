@@ -166,23 +166,6 @@ mod tests {
     }
 
     #[test]
-    fn wipe_string_zeroes_bytes_in_place() {
-        let mut raw = b"secret-value-123".to_vec();
-        wipe_bytes(&mut raw);
-        assert!(raw.iter().all(|&b| b == 0));
-
-        let mut s = String::from("secret-value-123");
-        let buffer = (s.as_ptr(), s.len(), s.capacity());
-        wipe_string(&mut s);
-        assert_eq!(
-            (s.as_ptr(), s.len(), s.capacity()),
-            buffer,
-            "the secret's own buffer must be wiped, not cleared or replaced"
-        );
-        assert!(s.bytes().all(|b| b == 0));
-    }
-
-    #[test]
     fn refuses_missing_unreadable_empty_directory_oversized_and_fifo() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(

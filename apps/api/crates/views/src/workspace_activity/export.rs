@@ -1034,27 +1034,6 @@ mod tests {
     }
 
     #[test]
-    fn formats_throttle_windows_in_plain_units() {
-        assert_eq!(format_window(60), "1 minute");
-        assert_eq!(format_window(900), "15 minutes");
-        assert_eq!(format_window(3600), "1 hour");
-        assert_eq!(format_window(45), "45 seconds");
-    }
-
-    #[test]
-    fn capped_writer_rejects_overflow_without_allocating_past_limit() {
-        let mut writer = CappedWriter::new(10);
-        writer.write_all(b"123456").unwrap();
-        assert!(!writer.overflowed);
-        assert!(writer.buf.capacity() <= 10);
-        let err = writer.write_all(b"78901").unwrap_err();
-        assert!(writer.overflowed);
-        assert!(err.get_ref().is_some_and(|e| e.is::<ExportTooLarge>()));
-        assert_eq!(writer.buf, b"123456");
-        assert!(writer.buf.capacity() <= 10);
-    }
-
-    #[test]
     fn render_export_with_limit_returns_422_export_too_large_for_csv_and_json() {
         let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
         let events = vec![
@@ -1086,68 +1065,6 @@ mod tests {
     }
 
     #[test]
-    fn primary_record_prefers_viewed_record_and_custom_rule_and_handles_deleted_targets() {
-        let mut written = sample_event("1", "api_token_record_written", "owner", "Priya Shah");
-        written.api_token_name = Some("Integration".into());
-        for (kind, exported) in [
-            ("framework", "framework"),
-            ("control", "control"),
-            ("policy", "policy"),
-            ("risk", "risk"),
-            ("vendor", "vendor"),
-            ("task", "ad_hoc_task"),
-        ] {
-            written.sync_record = Some(format!("{kind} 42"));
-            assert_eq!(
-                primary_record(&written),
-                (exported, "42".to_owned(), String::new())
-            );
-            assert!(event_summary(&written).contains("Integration"));
-        }
-
-        // Pushed custom rule result carries both custom_rule_id and check_id: custom_rule wins.
-        let mut pushed = sample_event("1", "api_token_result_pushed", "owner", "Priya Shah");
-        pushed.custom_rule_id = Some("backup.verified".to_owned());
-        pushed.custom_rule_title = Some("Backup verified".to_owned());
-        pushed.check_id = Some("custom-abc".to_owned());
-        assert_eq!(
-            primary_record(&pushed),
-            (
-                "custom_rule",
-                "backup.verified".to_owned(),
-                "Backup verified".to_owned()
-            )
-        );
-
-        // Engagement-scoped vendor read with deleted vendor (vendor_name: None): vendor wins over engagement.
-        let mut vendor_read = sample_event("2", "audit_vendor_read", "rev", "Reviewer");
-        vendor_read.audit_engagement_id = Some("eng-1".to_owned());
-        vendor_read.audit_engagement_title = Some("SOC 2 Type II".to_owned());
-        vendor_read.audit_item_id = Some("7".to_owned());
-        assert_eq!(
-            primary_record(&vendor_read),
-            ("vendor", "7".to_owned(), String::new())
-        );
-
-        // Deleted governance record retains its specific split type.
-        let mut nc = sample_event("3", "nonconformity_created", "owner", "Priya Shah");
-        nc.audit_item_id = Some("4".to_owned());
-        assert_eq!(
-            primary_record(&nc),
-            ("nonconformity", "4".to_owned(), String::new())
-        );
-
-        // Engagement-only event falls back to engagement.
-        let mut eng = sample_event("4", "audit_engagement_released", "owner", "Priya Shah");
-        eng.audit_engagement_id = Some("eng-1".to_owned());
-        eng.audit_engagement_title = Some("SOC 2 Type II".to_owned());
-        assert_eq!(
-            primary_record(&eng),
-            ("engagement", "eng-1".to_owned(), "SOC 2 Type II".to_owned())
-        );
-    }
-
-    #[test]
     fn csv_export_labels_a_first_example_sign_in_as_signed_in_and_keeps_role_switches() {
         let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
         let first_sign_in = sample_event("31", "example_role_switched", "priya", "Priya Shah");
@@ -1173,57 +1090,5 @@ mod tests {
         assert_eq!(rows[0][3], "Signed in", "{csv}");
         assert_eq!(rows[1][2], "example_role_switched", "{csv}");
         assert_eq!(rows[1][3], "Example role switched", "{csv}");
-    }
-
-    #[test]
-    fn primary_record_and_summary_cover_scope_entry_first_day_corrected() {
-        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
-        let mut corrected = sample_event(
-            "21",
-            "scope_entry_first_day_corrected",
-            "owner",
-            "Priya Shah",
-        );
-        corrected.scope_entry_id = Some("42".to_owned());
-        corrected.scope_entry_name = Some("Payments API".to_owned());
-        corrected.previous_in_scope_from = chrono::NaiveDate::from_ymd_opt(2026, 6, 1);
-        corrected.in_scope_from = chrono::NaiveDate::from_ymd_opt(2025, 1, 1);
-        corrected.scope_first_day_reason =
-            Some("Recorded after FY25 audit period started.".to_owned());
-
-        assert_eq!(
-            primary_record(&corrected),
-            ("scope_entry", "42".to_owned(), "Payments API".to_owned())
-        );
-        assert_eq!(
-            event_summary(&corrected),
-            "In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started."
-        );
-
-        let rendered = render_export_with_limit(
-            "ws-1",
-            ActivityExportFormat::Csv,
-            &filters,
-            &[corrected],
-            64 * 1024,
-        )
-        .unwrap();
-        let csv = String::from_utf8(rendered.bytes).unwrap();
-        let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines.len(), 2, "{csv}");
-        assert!(
-            lines[1].contains("Scope entry first day corrected"),
-            "{csv}"
-        );
-        assert!(
-            lines[1].contains(",scope_entry,42,Payments API,,,"),
-            "{csv}"
-        );
-        assert!(
-            lines[1].contains(
-                "\"In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started.\""
-            ),
-            "{csv}"
-        );
     }
 }

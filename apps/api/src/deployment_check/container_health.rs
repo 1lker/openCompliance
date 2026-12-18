@@ -63,6 +63,3 @@ pub(crate) async fn healthy() -> bool {
             .await
             .is_ok_and(|health| health.status == "ok")
 }
-
-#[cfg(test)]
-mod tests {}

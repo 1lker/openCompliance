@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeZone, Utc};
-use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
+use open_compliance_google_workspace::SourceError;
 use serde_json::{Value, json};
 
 use super::{ActivePack, Assembled, ConnectorState, Progress, ScopeKind, UnreadScope, assemble};
@@ -25,7 +25,6 @@ use crate::{
         self,
         rules::{BRANCH_PROTECTED, ORGANIZATION_TWO_FACTOR},
     },
-    google_routes,
     slack_connector::{rules as slack_rules, tests::contract::results_of_a_run},
     test_catalog::{
         CatalogRule, DirectMappings, RuleVersion, SHIPPED, direct,
@@ -41,10 +40,6 @@ mod frameworks;
 mod scopes;
 
 const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
-
-const ISO: (&str, &str) = ("iso-iec-27001", "2022");
-
-const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
 
 const GITHUB: &str = "github.change-approval";
 
@@ -152,16 +147,6 @@ fn assembled(
     progress: &[Progress],
 ) -> Assembled {
     assemble(rules, direct, packs, progress, BTreeMap::new())
-}
-
-/// What the shipped catalog gives the SOC 2 framework, read without a database.
-fn shipped_soc2() -> Assembled {
-    assembled(
-        SHIPPED,
-        shipped_direct(),
-        &[pack(SOC2)],
-        &progress(SHIPPED, HealthState::NotConfigured, &[]),
-    )
 }
 
 fn identifiers(codes: &[String]) -> BTreeSet<&str> {

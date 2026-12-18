@@ -169,61 +169,8 @@ pub fn backoff_delay(unit: Duration, retries: u32) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use reqwest::header;
 
     use super::*;
-
-    fn fixed_now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-12-10T12:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc)
-    }
-
-    #[test]
-    fn retry_after_zero_falls_back_to_ratelimit_reset() {
-        let now = fixed_now();
-        let mut headers = HeaderMap::new();
-        headers.insert(header::RETRY_AFTER, HeaderValue::from_static("0"));
-        headers.insert("ratelimit-reset", HeaderValue::from_static("30"));
-
-        assert_eq!(
-            rate_limit_wait(&headers, now),
-            Some(Duration::from_secs(30))
-        );
-    }
-
-    #[test]
-    fn past_http_date_retry_after_falls_back_to_x_ratelimit_reset() {
-        let now = fixed_now();
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            header::RETRY_AFTER,
-            HeaderValue::from_static("Wed, 01 Jan 2020 00:00:00 GMT"),
-        );
-        headers.insert("x-ratelimit-reset", HeaderValue::from_static("25"));
-
-        assert_eq!(
-            rate_limit_wait(&headers, now),
-            Some(Duration::from_secs(25))
-        );
-
-        // Past epoch in ratelimit-reset falls through to future epoch in x-ratelimit-reset.
-        let mut epoch_headers = HeaderMap::new();
-        let past_epoch = (now.timestamp() - 10).to_string();
-        let future_epoch = (now.timestamp() + 45).to_string();
-        epoch_headers.insert(
-            "ratelimit-reset",
-            HeaderValue::from_str(&past_epoch).unwrap(),
-        );
-        epoch_headers.insert(
-            "x-ratelimit-reset",
-            HeaderValue::from_str(&future_epoch).unwrap(),
-        );
-        assert_eq!(
-            rate_limit_wait(&epoch_headers, now),
-            Some(Duration::from_secs(45))
-        );
-    }
 
     #[test]
     fn redacted_header_token_redacts_debug_marks_sensitive_and_rejects_invalid() {

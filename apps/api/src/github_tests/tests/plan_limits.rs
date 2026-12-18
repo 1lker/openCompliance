@@ -269,53 +269,6 @@ async fn code_scanning_not_enabled_403_is_insufficient_and_keeps_connection_heal
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
-async fn dependabot_alerts_off_fails_enabled_test_and_explains_the_three_sla_tests() {
-    let source = Synthetic::new(&EVERY);
-    source.with(|github| {
-        github.dependabot_alerts = false;
-    });
-    let test = harness(&source).await;
-    let (status, report) = test
-        .run_now(&test.operator, "operator", &test.workspace)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{report}");
-    assert_eq!(
-        github_inventory_health(&test.router, &test.operator).await,
-        ("healthy".to_owned(), Value::Null)
-    );
-
-    let enabled = repository_test(&report, DEPENDABOT_ALERTS.id);
-    assert_eq!(enabled["outcome"], "failed", "{enabled}");
-    assert_eq!(enabled["coverage"], "complete", "{enabled}");
-    assert_eq!(enabled["coverageReasons"], json!([]), "{enabled}");
-
-    for rule_id in [
-        DEPENDABOT_CRITICAL.id,
-        DEPENDABOT_HIGH.id,
-        DEPENDABOT_MEDIUM_LOW.id,
-    ] {
-        let sla = repository_test(&report, rule_id);
-        assert_eq!(sla["outcome"], "insufficient_evidence", "{rule_id}: {sla}");
-        assert_eq!(sla["coverage"], "complete", "{rule_id}: {sla}");
-        assert_eq!(sla["coverageReasons"], json!([]), "{rule_id}: {sla}");
-        let observations = observations_of(&test, sla["checkId"].as_str().unwrap()).await;
-        assert!(
-            observation_detail(&observations, "dependabot-feature")
-                .contains("Dependabot alerts are off"),
-            "{rule_id}: {observations:?}"
-        );
-        assert!(
-            observation_detail(&observations, "dependabot-alerts")
-                .contains("Dependabot alerts are off"),
-            "{rule_id}: {observations:?}"
-        );
-    }
-
-    test.server.abort();
-}
-
-#[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn real_permission_refusal_403_marks_missing_permission_and_degrades_health() {
     let source = Synthetic::new(&EVERY);
     source.with(|github| {

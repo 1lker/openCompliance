@@ -2,5 +2,3 @@
 //! router's test helpers.
 
 pub(crate) use open_compliance_connectors::connector_contract::*;
-#[cfg(test)]
-mod tests;

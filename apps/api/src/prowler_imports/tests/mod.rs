@@ -54,8 +54,6 @@ const CONTROLS: &str = "/api/controls";
 
 const SOC2_PACK: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
 
-const ISO_PACK: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
-
 struct Fixture {
     _root: TempDir,
     pool: PgPool,
@@ -96,21 +94,6 @@ impl Fixture {
             .fetch_one(&self.pool)
             .await
             .unwrap()
-    }
-
-    fn router(&self, aws_account: Option<&str>) -> Router {
-        let state = AppState {
-            pool: self.pool.clone(),
-            evidence_store: Some(EvidenceStore::open(self._root.path().to_path_buf()).unwrap()),
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-            oidc: None,
-            github: None,
-        };
-        let mut app = crate::app(state, Path::new("unused"));
-        if let Some(account) = aws_account {
-            app = app.layer(Extension(aws_config(&self.workspace, account)));
-        }
-        app
     }
 }
 

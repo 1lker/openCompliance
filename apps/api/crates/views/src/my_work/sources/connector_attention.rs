@@ -89,6 +89,3 @@ fn items() -> String {
          WHERE latest.state IN ('degraded','revoked')"
     )
 }
-
-#[cfg(test)]
-mod tests {}

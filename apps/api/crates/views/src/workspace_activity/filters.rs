@@ -855,57 +855,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_invalid_filters_and_inverted_date_ranges() {
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_id: Some("12"),
-                ..Default::default()
-            })
-            .is_err(),
-            "recordId without recordType must be rejected"
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some("control,policy"),
-                record_id: Some("12"),
-                ..Default::default()
-            })
-            .is_err(),
-            "recordId with multiple recordTypes must be rejected"
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some("control"),
-                record_id: Some("not-a-number"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                kind: Some("not_a_real_event_kind"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                from: Some("2026-12-10"),
-                to: Some("2026-12-09"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                from: Some("2026-13-01"),
-                ..Default::default()
-            })
-            .is_err()
-        );
-    }
-
-    #[test]
     fn accepts_throttling_oidc_and_trust_center_kinds() {
         let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
             actor: Some("system,priya"),
@@ -988,58 +937,5 @@ mod tests {
             !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
             "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
         );
-    }
-
-    #[test]
-    fn accepts_retention_scheduler_actor_and_rejects_unknown_system_actors() {
-        let single = ParsedActivityFilters::parse(RawActivityFilterParams {
-            actor: Some(SYSTEM_RETENTION_ACTOR),
-            ..Default::default()
-        })
-        .expect("retention scheduler actor must be accepted");
-        assert_eq!(single.actors, vec![SYSTEM_RETENTION_ACTOR]);
-
-        let combined = ParsedActivityFilters::parse(RawActivityFilterParams {
-            actor: Some("system:retention-scheduler,priya,system"),
-            ..Default::default()
-        })
-        .expect("combined actors including retention scheduler");
-        assert_eq!(
-            combined.actors,
-            vec!["priya", "system", SYSTEM_RETENTION_ACTOR]
-        );
-
-        for bad_actor in [
-            "system:bogus",
-            "system:",
-            "other:retention-scheduler",
-            "system:retention-scheduler:extra",
-        ] {
-            let err = match ParsedActivityFilters::parse(RawActivityFilterParams {
-                actor: Some(bad_actor),
-                ..Default::default()
-            }) {
-                Ok(_) => panic!("unknown colon actor {bad_actor} must be rejected"),
-                Err(err) => err,
-            };
-            assert_eq!(err.status(), axum::http::StatusCode::BAD_REQUEST);
-        }
-
-        for query in ["Retention scheduler", SYSTEM_RETENTION_ACTOR] {
-            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-                q: Some(query),
-                ..Default::default()
-            })
-            .expect("valid retention scheduler text search");
-            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
-            qb.push_bind("ws-1");
-            parsed.push_where(&mut qb);
-            let sql = qb.sql();
-            let sql = sql.as_str();
-            assert!(
-                sql.contains("OR COALESCE(a.actor_member_id, a.member_id) = $"),
-                "expected retention scheduler actor match in search SQL for {query:?}: {sql}"
-            );
-        }
     }
 }

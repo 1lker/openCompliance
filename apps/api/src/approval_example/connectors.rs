@@ -322,6 +322,3 @@ async fn github_schedule(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {}

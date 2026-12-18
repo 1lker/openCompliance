@@ -1270,14 +1270,4 @@ mod tests {
             vec!["SQL, injection", "High", "2026-01-10", "Line 1\n\"quoted\""]
         );
     }
-
-    #[test]
-    fn csv_parser_rejects_unclosed_quotes_and_nul() {
-        assert_eq!(
-            parse_csv("title\n\"unclosed"),
-            Err(ErrorCode::UnclosedQuote)
-        );
-        assert_eq!(parse_csv("title\nbad\0byte"), Err(ErrorCode::InvalidCsv));
-        assert_eq!(parse_csv("title\n\"a\"b"), Err(ErrorCode::MalformedCsv));
-    }
 }

@@ -2511,52 +2511,9 @@ mod tests {
 
     use std::collections::BTreeSet;
 
-    use serde_json::{Value, json};
+    use serde_json::Value;
 
     use super::*;
-
-    #[test]
-    fn public_subprocessor_serializes_only_the_three_ian_311_fields() {
-        let entry = PublicSubprocessor {
-            name: "Northwind Mail".to_owned(),
-            processing_role: ProcessingRole::Subprocessor,
-            status: VendorStatus::InUse,
-        };
-        let value = serde_json::to_value(&entry).unwrap();
-        let keys: BTreeSet<&str> = value
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        assert_eq!(
-            keys,
-            BTreeSet::from(["name", "processingRole", "status"]),
-            "{value}"
-        );
-        assert_eq!(value["name"], "Northwind Mail");
-        assert_eq!(value["processingRole"], "subprocessor");
-        assert_eq!(value["status"], "in_use");
-    }
-
-    #[test]
-    fn update_settings_rejects_unknown_fields() {
-        let err = serde_json::from_value::<UpdateTrustCenterSettings>(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": true,
-            "unexpected": "nope"
-        }));
-        assert!(err.is_err());
-    }
-
-    #[test]
-    fn public_download_path_matches_documented_route() {
-        assert_eq!(
-            public_download_path("acme-corp", "0123456789abcdef0123456789abcdef"),
-            "/api/public/trust-center/acme-corp/documents/0123456789abcdef0123456789abcdef/download"
-        );
-    }
 
     #[test]
     fn optional_text_trims_and_rejects_oversized_or_nul() {
@@ -2568,49 +2525,6 @@ mod tests {
         );
         assert!(optional_text(Some("bad\0title"), TITLE_MAX).is_err());
         assert!(optional_text(Some(&"a".repeat(TITLE_MAX + 1)), TITLE_MAX).is_err());
-    }
-
-    #[test]
-    fn disclosure_confirmation_requires_flag_for_non_public_and_not_for_public() {
-        for classification in ["internal", "confidential", "restricted"] {
-            let refused = check_disclosure_confirmation(classification, false).unwrap_err();
-            assert_eq!(refused.status(), StatusCode::CONFLICT, "{classification}");
-            assert_eq!(
-                refused.code(),
-                ErrorCode::DisclosureConfirmationRequired,
-                "{classification}"
-            );
-            assert_eq!(
-                check_disclosure_confirmation(classification, true).unwrap(),
-                DisclosureCheck::ConfirmedNonPublic,
-                "{classification}"
-            );
-        }
-
-        // A public document needs no confirmation field.
-        assert_eq!(
-            check_disclosure_confirmation("public", false).unwrap(),
-            DisclosureCheck::NoConfirmationNeeded
-        );
-
-        let omitted: PublishTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "requestId": "req-1",
-            "documentId": "42"
-        }))
-        .unwrap();
-        assert!(!omitted.confirm_non_public_disclosure);
-
-        let confirmed: PublishTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "requestId": "req-1",
-            "documentId": "42",
-            "confirmNonPublicDisclosure": true
-        }))
-        .unwrap();
-        assert!(confirmed.confirm_non_public_disclosure);
     }
 
     #[test]

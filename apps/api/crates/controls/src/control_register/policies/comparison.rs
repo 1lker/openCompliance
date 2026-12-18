@@ -266,6 +266,3 @@ fn document(saved: &PolicyRevision) -> String {
         saved.content
     )
 }
-
-#[cfg(test)]
-mod tests {}

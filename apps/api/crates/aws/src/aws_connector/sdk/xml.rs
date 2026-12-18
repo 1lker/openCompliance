@@ -376,6 +376,3 @@ pub(super) fn parse_bool_ascii_case(raw: &str) -> Result<bool, ()> {
         Err(())
     }
 }
-
-#[cfg(test)]
-mod tests {}

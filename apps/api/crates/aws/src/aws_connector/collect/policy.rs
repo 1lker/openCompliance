@@ -527,6 +527,3 @@ pub(crate) async fn read_policies<S: Source>(
     }
     regional(test.label, test.source, verdicts)
 }
-
-#[cfg(test)]
-mod tests {}

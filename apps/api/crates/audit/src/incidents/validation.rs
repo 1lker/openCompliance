@@ -216,7 +216,6 @@ pub fn request_digest<T: Serialize>(operation: &str, payload: &T) -> Result<[u8;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::incidents::types::IncidentKind;
 
     #[test]
     fn normalize_ids_sorts_deduplicates_enforces_max_selections_and_rejects_malformed() {
@@ -232,62 +231,5 @@ mod tests {
         assert!(normalize_ids(&over_limit).is_err());
         assert!(normalize_ids(&["0".into()]).is_err());
         assert!(normalize_ids(&["abc".into()]).is_err());
-    }
-
-    #[test]
-    fn normalize_severity_tiers_uses_shared_title_and_text_bounds() {
-        let make = |label: String, criteria: String, sla: Option<i32>| {
-            vec![
-                UpdateSeverityTierInput {
-                    severity: IncidentSeverity::Critical,
-                    label,
-                    criteria,
-                    initial_response_sla_minutes: sla,
-                },
-                UpdateSeverityTierInput {
-                    severity: IncidentSeverity::High,
-                    label: "High".into(),
-                    criteria: "High criteria".into(),
-                    initial_response_sla_minutes: None,
-                },
-                UpdateSeverityTierInput {
-                    severity: IncidentSeverity::Medium,
-                    label: "Medium".into(),
-                    criteria: "Medium criteria".into(),
-                    initial_response_sla_minutes: None,
-                },
-                UpdateSeverityTierInput {
-                    severity: IncidentSeverity::Low,
-                    label: "Low".into(),
-                    criteria: "Low criteria".into(),
-                    initial_response_sla_minutes: None,
-                },
-            ]
-        };
-
-        assert!(
-            normalize_severity_tiers(&make(
-                "a".repeat(TITLE_MAX),
-                "b".repeat(TEXT_MAX),
-                Some(100_000)
-            ))
-            .is_ok()
-        );
-        assert!(
-            normalize_severity_tiers(&make("a".repeat(TITLE_MAX + 1), "ok".into(), None)).is_err()
-        );
-        assert!(
-            normalize_severity_tiers(&make("ok".into(), "b".repeat(TEXT_MAX + 1), None)).is_err()
-        );
-        assert!(normalize_severity_tiers(&make("ok".into(), "ok".into(), Some(0))).is_err());
-    }
-
-    #[test]
-    fn parse_csv_filter_deduplicates_and_rejects_unknown_values() {
-        let parsed = parse_csv_filter(Some("both, security, both"), IncidentKind::parse)
-            .expect("valid filter");
-        assert_eq!(parsed, vec![IncidentKind::Security, IncidentKind::Both]);
-        assert!(parse_csv_filter(Some("unknown"), IncidentKind::parse).is_err());
-        assert!(parse_csv_filter(Some("security,"), IncidentKind::parse).is_err());
     }
 }

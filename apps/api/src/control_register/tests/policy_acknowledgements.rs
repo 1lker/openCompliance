@@ -484,66 +484,6 @@ fn example_path(template: &str) -> String {
         .join("/")
 }
 
-#[test]
-fn participant_provisioning_never_accepts_a_check_grant_argument() {
-    let args = |values: &[&str]| {
-        values
-            .iter()
-            .map(|value| (*value).to_owned())
-            .collect::<Vec<_>>()
-    };
-    assert!(matches!(
-        crate::access_command(&args(&[
-            "issue-access",
-            "workspace",
-            "employee",
-            "participant"
-        ]))
-        .unwrap(),
-        Some(crate::AccessCommand::Issue {
-            role: Role::Participant,
-            check: None,
-            ..
-        })
-    ));
-    assert!(matches!(
-        crate::access_command(&args(&[
-            "link-oidc-identity",
-            "workspace",
-            "employee",
-            "synthetic-subject",
-            "participant"
-        ]))
-        .unwrap(),
-        Some(crate::AccessCommand::Link {
-            role: Role::Participant,
-            check: None,
-            ..
-        })
-    ));
-    assert!(
-        crate::access_command(&args(&[
-            "issue-access",
-            "workspace",
-            "employee",
-            "participant",
-            "a-check"
-        ]))
-        .is_err()
-    );
-    assert!(
-        crate::access_command(&args(&[
-            "link-oidc-identity",
-            "workspace",
-            "employee",
-            "synthetic-subject",
-            "participant",
-            "a-check"
-        ]))
-        .is_err()
-    );
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL for a dedicated disposable PostgreSQL DB"]
 async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_policy() {

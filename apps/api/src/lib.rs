@@ -132,8 +132,6 @@ pub(crate) use crates::*;
 
 pub use cli::run;
 #[cfg(test)]
-pub(crate) use cli::{AccessCommand, access_command};
-#[cfg(test)]
 pub(crate) use openapi::{Api, contract};
 pub use route_guard_app::app;
 pub(crate) use router::api_routes;

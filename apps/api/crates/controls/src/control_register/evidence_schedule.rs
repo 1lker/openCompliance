@@ -627,6 +627,3 @@ pub(crate) fn freshness_join_on(
         day = on.day,
     )
 }
-
-#[cfg(test)]
-mod tests {}

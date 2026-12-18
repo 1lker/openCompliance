@@ -2684,6 +2684,3 @@ fn closure_body(follow_ups: usize) -> String {
         count => format!("Incident closed with closing review and {count} follow-up items."),
     }
 }
-
-#[cfg(test)]
-mod timeline_wording_tests {}

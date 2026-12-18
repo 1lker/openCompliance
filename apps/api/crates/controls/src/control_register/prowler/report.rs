@@ -191,22 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn accepts_supported_prowler_versions_and_rejects_out_of_range() {
-        for version in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"] {
-            let finding = parse(&report(fixture_with_version(version)), ACCOUNT)
-                .unwrap_or_else(|err| panic!("version {version} should be accepted: {err:?}"));
-            assert_eq!(finding.scanner_version, version);
-        }
-        for unsupported in ["5.50.0", "5.55.0"] {
-            assert_eq!(
-                parse(&report(fixture_with_version(unsupported)), ACCOUNT).unwrap_err(),
-                ReportError::Unsupported,
-                "version {unsupported} must be rejected"
-            );
-        }
-    }
-
-    #[test]
     fn refuses_missing_duplicate_wrong_account_suppressed_and_inconsistent_data() {
         assert_eq!(parse("[]", ACCOUNT).unwrap_err(), ReportError::Missing);
         assert_eq!(

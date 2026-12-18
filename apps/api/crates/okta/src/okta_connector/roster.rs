@@ -157,6 +157,3 @@ pub(crate) async fn record_accounts(
     .await?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {}

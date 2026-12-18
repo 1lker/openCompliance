@@ -1402,28 +1402,6 @@ pub(crate) async fn collect_workspace_with_budget(
     .await
 }
 
-#[cfg(test)]
-pub(crate) async fn collect_workspace_at(
-    pool: &PgPool,
-    config: &Config,
-    workspace: &str,
-    trigger: Trigger<'_>,
-    explicit_window: Option<ExplicitWindow>,
-    clock_now: DateTime<Utc>,
-) -> Result<RunSummary, RunError> {
-    let budget_duration = Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()));
-    collect_workspace_with_options(
-        pool,
-        config,
-        workspace,
-        trigger,
-        explicit_window,
-        budget_duration,
-        Some(clock_now),
-    )
-    .await
-}
-
 async fn collect_workspace_with_options(
     pool: &PgPool,
     config: &Config,

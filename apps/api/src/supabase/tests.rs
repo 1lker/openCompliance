@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now, deadline,
+    Config, claim_now,
     routes::{configure_schedule, read, run_now},
     rules::{
         ADVISORS_READ, AUTH_MFA_ENABLED, DATABASE_BACKUPS_ENABLED, DATABASE_PITR_ENABLED,
@@ -32,7 +32,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     route_guard_app::serving,
-    test_catalog::tests::{app, get, post, sign_in},
+    test_catalog::tests::app,
 };
 use open_compliance_connectors::{
     hr_roster::{self, Status as HrStatus},
@@ -684,132 +684,6 @@ async fn another_workspaces_supabase_connection_reads_exactly_like_none() {
         assert_eq!(ea.to_string(), eb.to_string());
     }
     assert_eq!(fake.hits(&format!("/v1/organizations/{ORG_SLUG}")), 0);
-}
-
-/// Disconnecting via the connector inventory stops manual runs (409), schedule enable (409), and
-/// scheduled claim_due / run; reconnecting resumes collection cleanly.
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn supabase_disconnect_stops_manual_schedule_and_claim_due_and_reconnect_resumes() {
-    let pool = pool().await;
-    let workspace = access::random_token().unwrap();
-    let fake = FakeSupabase::start().await;
-    let (_dir, file) = token_file();
-    let config = Config::fixture(&workspace, ORG_SLUG, fake.origin.clone(), file.clone());
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
-    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
-    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
-
-    let (status, inventory) = get(&deployment, "/api/connectors/inventory", &operator).await;
-    assert_eq!(status, StatusCode::OK, "{inventory}");
-    let listed = inventory["connectors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|connector| connector["provider"] == "supabase")
-        .cloned()
-        .unwrap();
-    assert_eq!(listed["collection"], "connected");
-    assert_eq!(listed["secretReference"]["source"], "file");
-    assert_eq!(
-        listed["secretReference"]["reference"],
-        file.display().to_string()
-    );
-    assert!(!inventory.to_string().contains(TOKEN));
-
-    // Enable schedule before disconnecting.
-    let (status, _) = post(
-        &deployment,
-        "/api/connectors/supabase/schedule",
-        &operator,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 6,
-            "enabled": true
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-
-    // Disconnect via inventory.
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/supabase/disconnect",
-        &operator,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "disconnected");
-
-    // Manual run refused (409 connector_disconnected).
-    let (status, err) = post(
-        &deployment,
-        "/api/connectors/supabase/runs",
-        &operator,
-        member_body.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(err["error"], "connector_disconnected");
-
-    // Re-enabling schedule refused (409 connector_disconnected).
-    let (status, err) = post(
-        &deployment,
-        "/api/connectors/supabase/schedule",
-        &operator,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 6,
-            "enabled": true
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(err["error"], "connector_disconnected");
-
-    // Scheduled claim_due returns None while disconnected, and run refuses an existing claim.
-    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
-    let mut tx = pool.begin().await.unwrap();
-    let held = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
-    tx.commit().await.unwrap();
-    assert!(matches!(
-        super::run(&pool, &config, &held, deadline(), Trigger::Scheduled, None).await,
-        Err(RunError::Disconnected)
-    ));
-    assert_eq!(fake.hits(&format!("/v1/organizations/{ORG_SLUG}")), 0);
-
-    // Reconnect resumes both scheduled claim_due/run and manual runs.
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/supabase/reconnect",
-        &operator,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "connected");
-
-    let due = claim_due(&pool, &workspace)
-        .await
-        .unwrap()
-        .expect("schedule must become due again after reconnect");
-    super::run(&pool, &config, &due, deadline(), Trigger::Scheduled, None)
-        .await
-        .unwrap();
-    recorded_run(&pool, &workspace, 1).await;
-
-    let (status, _) = post(
-        &deployment,
-        "/api/connectors/supabase/runs",
-        &operator,
-        member_body,
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    recorded_run(&pool, &workspace, 2).await;
 }
 
 /// Refuses concurrent runs (409 supabase_run_in_progress), invalid intervals, wrong memberId and

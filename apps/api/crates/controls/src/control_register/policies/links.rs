@@ -1400,6 +1400,3 @@ pub(super) async fn head_revision(
     .await
     .map_err(errors::database_unavailable)
 }
-
-#[cfg(test)]
-mod tests {}

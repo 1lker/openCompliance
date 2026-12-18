@@ -182,6 +182,3 @@ pub async fn connector(
         .map(|at| at + Duration::hours(i64::from(INTERVAL_HOURS)));
     Ok(connector)
 }
-
-#[cfg(test)]
-mod tests {}

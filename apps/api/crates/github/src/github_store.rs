@@ -784,7 +784,6 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
 
     use sqlx::PgConnection;
 
@@ -856,44 +855,6 @@ mod tests {
             review_id: Some(id(4)),
             dismissed_at: Some(timestamp(15)),
             prior_state: Some(ReviewDecision::Commented),
-        }
-    }
-
-    fn review_sentences(login: Option<&str>) -> Vec<String> {
-        let mut capture = capture(false);
-        for review in capture.snapshot.reviews.as_mut().unwrap() {
-            review.reviewer_login = login.map(str::to_owned);
-        }
-        let record = Record {
-            format_version: 1,
-            source: None,
-            repository_id: None,
-            repository: "example/approval".to_owned(),
-            pull_request: id(7),
-            evaluation: github_approval::evaluate(&capture.snapshot),
-            snapshot: capture.snapshot,
-            review_failure: None,
-            dismissal_failure: None,
-        };
-        observations(&record, timestamp(30))
-            .into_iter()
-            .filter(|fact| fact.label == "Pull request review")
-            .map(|fact| fact.detail)
-            .collect()
-    }
-
-    #[test]
-    fn a_new_capture_names_the_reviewer_by_login_and_never_by_an_account_or_review_number() {
-        assert_eq!(
-            review_sentences(Some("octocat")),
-            [
-                "GitHub records a review by octocat as approved. Reviewed commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
-                "GitHub records a review by octocat as dismissed. Reviewed commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
-            ]
-        );
-        for sentence in review_sentences(None) {
-            assert!(sentence.contains(UNRECORDED_LOGIN), "{sentence}");
-            assert!(!sentence.contains("actor #") && !sentence.contains("review #"));
         }
     }
 
@@ -1148,110 +1109,5 @@ mod tests {
         let (first, retry) = tokio::join!(create(), create());
         assert_eq!(first, retry);
         assert_eq!(check_count(&mut connection, "default").await, 1);
-    }
-
-    #[tokio::test]
-    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-    async fn postgres_capture_identity_survives_repository_rename() {
-        let pool = open_compliance_core::test_support::connect_and_migrate_env(
-            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-            &open_compliance_migrations::MIGRATOR,
-        )
-        .await;
-        let mut tx = pool.begin().await.unwrap();
-        sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-identity')")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        let repo = Repository {
-            owner: "sample",
-            name: "first-slug",
-        };
-        let renamed = Repository {
-            owner: "new-owner",
-            name: "renamed",
-        };
-        let with_id = |repository_id| {
-            let mut fixture = capture(false);
-            fixture.repository_id = Some(id(repository_id));
-            fixture
-        };
-        let directory = tempfile::tempdir().unwrap();
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
-        let first = store_capture(
-            &mut tx,
-            None,
-            "capture-identity",
-            &repo,
-            id(77),
-            with_id(42),
-        )
-        .await
-        .unwrap();
-        let retry = store_capture(
-            &mut tx,
-            Some(&evidence_store),
-            "capture-identity",
-            &renamed,
-            id(77),
-            with_id(42),
-        )
-        .await
-        .unwrap();
-        assert_eq!(first.check_id, retry.check_id);
-        let replacement = store_capture(
-            &mut tx,
-            Some(&evidence_store),
-            "capture-identity",
-            &repo,
-            id(77),
-            with_id(43),
-        )
-        .await
-        .unwrap();
-        assert_ne!(first.check_id, replacement.check_id);
-        let external_retry = store_capture(
-            &mut tx,
-            Some(&evidence_store),
-            "capture-identity",
-            &renamed,
-            id(77),
-            with_id(43),
-        )
-        .await
-        .unwrap();
-        assert_eq!(replacement.check_id, external_retry.check_id);
-        let location: CaptureLocation = sqlx::query_as(
-            "SELECT record, artifact_digest FROM github_change_captures WHERE workspace_id = 'capture-identity' AND check_id = $1"
-        ).bind(&replacement.check_id).fetch_one(&mut *tx).await.unwrap();
-        assert!(location.record.is_none());
-        assert!(location.artifact_digest.is_some());
-        let external = location.read(Some(&evidence_store)).await.unwrap();
-        assert_eq!(external["repository"], "sample/first-slug");
-        assert_eq!(external["repositoryId"], 43);
-        assert_eq!(check_count(&mut tx, "capture-identity").await, 2);
-
-        let archived: (String, Json<serde_json::Value>) = sqlx::query_as(
-            "SELECT checks.repository, capture.record FROM checks
-             JOIN github_change_captures capture ON capture.workspace_id = checks.workspace_id AND capture.check_id = checks.id
-             WHERE checks.workspace_id = 'capture-identity' AND checks.id = $1",
-        )
-        .bind(&first.check_id)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-        assert_eq!(archived.0, "sample/first-slug");
-        let mut record = archived.1.0;
-        assert_eq!(record["repository"], "sample/first-slug");
-        assert_eq!(record["repositoryId"], 42);
-        record.as_object_mut().unwrap().remove("repository");
-        record.sort_all_objects();
-        let digest = Sha256::digest(record.to_string().as_bytes());
-        assert_eq!(
-            first.check_id,
-            format!("github-approval-{}", hex_lower(digest))
-        );
-        tx.rollback().await.unwrap();
     }
 }

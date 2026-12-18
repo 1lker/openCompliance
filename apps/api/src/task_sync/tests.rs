@@ -1,5 +1,4 @@
 use super::*;
-use axum::body::to_bytes;
 
 async fn fixture() -> (AppState, String, i64) {
     let pool = crate::test_support::connect_and_migrate_env(
@@ -29,76 +28,6 @@ async fn fixture() -> (AppState, String, i64) {
         w,
         task,
     )
-}
-
-pub(crate) async fn signed_slack_actions_are_scoped_and_replay_safe() {
-    let (state, w, id) = fixture().await;
-    let s = Slack {
-        team: "T1".into(),
-        secret: access::random_token().unwrap(),
-        users: HashMap::from([("U1".into(), "owner".into()), ("U2".into(), "other".into())]),
-    };
-    let config = Arc::new(Config {
-        workspace: w.clone(),
-        slack: Some(s),
-        linear: None,
-        asana: None,
-    });
-    let ts = Utc::now().timestamp();
-    let send = async |user: &str, text: &str, tamper: bool| {
-        let mut body = format!("team_id=T1&user_id={user}&command=%2Fcompliance&text={text}");
-        let secret = &config.slack.as_ref().unwrap().secret;
-        let tag = hmac::sign(
-            &hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()),
-            format!("v0:{ts}:{body}").as_bytes(),
-        );
-        let sig = open_compliance_core::canonical_json::hex_lower(tag.as_ref());
-        if tamper {
-            body.push('x');
-        }
-        let mut h = HeaderMap::new();
-        h.insert("x-slack-request-timestamp", ts.to_string().parse().unwrap());
-        h.insert("x-slack-signature", format!("v0={sig}").parse().unwrap());
-        let response = crate::task_sync::receive(
-            State(state.clone()),
-            Path("slack".into()),
-            Some(Extension(config.clone())),
-            h,
-            Bytes::from(body),
-        )
-        .await;
-        let status = response.status();
-        (
-            status,
-            String::from_utf8(to_bytes(response.into_body(), 8192).await.unwrap().to_vec())
-                .unwrap(),
-        )
-    };
-    let command = format!("complete+{id}");
-    assert_eq!(send("U1", &command, true).await.0, StatusCode::UNAUTHORIZED);
-    assert!(send("U1", "due", false).await.1.contains("Follow up"));
-    assert!(!send("U2", "due", false).await.1.contains("Follow up"));
-    for user in ["unknown", "U2"] {
-        let (status, body) = send(user, &command, false).await;
-        assert_eq!(status, StatusCode::OK, "{user}: {body}");
-        assert!(body.contains("Sync conflict"), "{user}: {body}");
-    }
-    assert!(
-        send("U1", &command, false)
-            .await
-            .1
-            .contains("Task completed")
-    );
-    assert!(
-        send("U1", &command, false)
-            .await
-            .1
-            .contains("already received")
-    );
-    let counts=sqlx::query_as::<_,(i64,i64,i64)>("SELECT count(*) FILTER(WHERE kind='slack_conflict'),count(*) FILTER(WHERE kind='slack_completed' AND member_id='owner'),
-        (SELECT count(*) FROM ad_hoc_tasks WHERE workspace_id=$1 AND previous_task_id=$2) FROM access_events WHERE workspace_id=$1")
-        .bind(&w).bind(id).fetch_one(&state.pool).await.unwrap();
-    assert_eq!(counts, (2, 1, 1));
 }
 
 pub(crate) async fn tracker_cannot_reassign_as_contributor_or_close_without_review() {

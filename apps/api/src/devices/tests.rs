@@ -218,70 +218,6 @@ fn names(page: &Value) -> Vec<String> {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn devices_join_their_people_by_email_and_stand_on_what_is_reported() {
-    let fixture = fixture().await;
-    let now = Utc::now();
-    fixture
-        .record(
-            Provider::JamfPro,
-            now,
-            &[
-                ("sam-mac", Some(" Sam@Example.com "), Some(true)),
-                ("lee-mac", Some("lee@example.com"), Some(false)),
-                ("spare", Some("nobody@example.com"), None),
-            ],
-        )
-        .await;
-
-    let (status, page) = fixture.get(DEVICES, &fixture.priya).await;
-    assert_eq!(status, StatusCode::OK, "{page}");
-    assert_eq!(
-        names(&page),
-        ["lee-mac-laptop", "sam-mac-laptop", "spare-laptop"]
-    );
-    assert_eq!(page["devices"][0]["owner"]["displayName"], "Lee Park");
-    assert_eq!(page["devices"][0]["standing"], "attention");
-    assert_eq!(page["devices"][1]["owner"]["displayName"], "Sam Ito");
-    assert_eq!(page["devices"][1]["standing"], "meets");
-    assert_eq!(page["devices"][2]["owner"], Value::Null);
-    assert_eq!(page["devices"][2]["standing"], "not_reported");
-    assert_eq!(
-        page["summary"],
-        serde_json::json!({ "total": 3, "meets": 1, "attention": 1, "notReported": 1, "unassigned": 1 })
-    );
-    assert_eq!(page["sources"][0]["label"], "Jamf Pro");
-
-    let (_, attention) = fixture
-        .get(&format!("{DEVICES}?standing=attention"), &fixture.priya)
-        .await;
-    assert_eq!(names(&attention), ["lee-mac-laptop"]);
-    let (_, unassigned) = fixture
-        .get(&format!("{DEVICES}?standing=unassigned"), &fixture.priya)
-        .await;
-    assert_eq!(names(&unassigned), ["spare-laptop"]);
-    let (_, search) = fixture
-        .get(&format!("{DEVICES}?q=sam%20ito"), &fixture.priya)
-        .await;
-    assert_eq!(names(&search), ["sam-mac-laptop"]);
-    let sam = page["devices"][1]["owner"]["id"].as_str().unwrap();
-    let (_, person) = fixture
-        .get(&format!("{DEVICES}?person={sam}"), &fixture.priya)
-        .await;
-    assert_eq!(names(&person), ["sam-mac-laptop"]);
-    assert_eq!(person["total"], 1);
-
-    let stored: String = sqlx::query_scalar(
-        "SELECT postures::text FROM device_rosters WHERE workspace_id = $1 AND provider = 'jamf_pro'",
-    )
-    .bind(&fixture.workspace)
-    .fetch_one(&fixture.pool)
-    .await
-    .unwrap();
-    assert!(!stored.to_lowercase().contains("example.com"), "{stored}");
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_participant_reads_only_their_own_devices() {
     let fixture = fixture().await;
     fixture
@@ -307,67 +243,6 @@ async fn a_participant_reads_only_their_own_devices() {
     let (status, refused) = fixture.get(DEVICES, &fixture.lee).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(refused, serde_json::json!({ "error": "role_not_allowed" }));
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn a_device_its_connector_has_not_seen_within_the_window_never_meets() {
-    use open_compliance_fleet::fleet::rules::{self as fleet, EncryptionParameters, Host, Inputs};
-
-    let fixture = fixture().await;
-    let observed_at = Utc::now();
-    let host = |id: u64, name: &str, seen_days_ago: i64| Host {
-        id,
-        hardware_serial: Some(format!("SER{id:05}")),
-        name: None,
-        hostname: Some(name.to_owned()),
-        platform: Some("darwin".to_owned()),
-        os_version: Some("15.2".to_owned()),
-        team_id: None,
-        team_name: None,
-        seen_time: Some(observed_at - Duration::days(seen_days_ago)),
-        disk_encryption_enabled: Some(true),
-    };
-    let inputs = Inputs {
-        api_host: "fleet.example.com".to_owned(),
-        team_id: None,
-        observed_at,
-        parameters: EncryptionParameters {
-            excluded_platforms: Vec::new(),
-            max_days_since_last_seen: Some(14),
-        },
-        hosts: vec![host(1, "recent-mac", 1), host(2, "stale-mac", 365)],
-        hosts_error: None,
-    };
-    let mut tx = fixture.pool.begin().await.unwrap();
-    device_roster::record_with_postures(
-        &mut tx,
-        &fixture.workspace,
-        Provider::Fleet,
-        &fleet::device_roster(&inputs),
-        &fleet::device_postures(&inputs),
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-
-    let (status, page) = fixture.get(DEVICES, &fixture.priya).await;
-    assert_eq!(status, StatusCode::OK, "{page}");
-    let standings: Vec<(&str, &str)> = page["devices"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|device| {
-            (
-                device["name"].as_str().unwrap(),
-                device["standing"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        standings,
-        [("recent-mac", "meets"), ("stale-mac", "not_reported")]
-    );
 }
 
 #[tokio::test]

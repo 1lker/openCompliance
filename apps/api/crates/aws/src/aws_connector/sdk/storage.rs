@@ -653,6 +653,3 @@ pub(super) async fn probe(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {}

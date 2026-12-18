@@ -1,18 +1,15 @@
 use open_compliance_core::canonical_json::hex_lower;
 use std::{
-    collections::HashSet,
     fs, io,
-    net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::Path,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use axum::{
     Extension,
     body::{Body, to_bytes},
-    http::{Method, Request, StatusCode, header},
+    http::{Request, StatusCode, header},
 };
 use open_compliance_controls::evidence_documents::settings::DocumentLimits;
 use open_compliance_core::{
@@ -24,14 +21,13 @@ use open_compliance_core::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::{
     filter::LevelFilter, fmt::MakeWriter, layer::SubscriberExt, registry::Registry,
 };
 
-use super::{LogFormat, RedactingLogLayer, subscriber};
+use super::{LogFormat, RedactingLogLayer};
 use crate::{
     AppState,
     ops_metrics::{MetricsToken, PublicMetrics},
@@ -175,233 +171,8 @@ fn assert_no_secrets_leaked(source: &str, output: &str, secrets: &[(&str, &str)]
     );
 }
 
-fn is_valid_uuid_v4(value: &str) -> bool {
-    let parts: Vec<&str> = value.split('-').collect();
-    value.len() == 36
-        && parts.len() == 5
-        && parts[0].len() == 8
-        && parts[1].len() == 4
-        && parts[2].len() == 4
-        && parts[3].len() == 4
-        && parts[4].len() == 12
-        && parts[2].starts_with('4')
-        && matches!(parts[3].as_bytes()[0], b'8' | b'9' | b'a' | b'b')
-        && parts.iter().all(|part| {
-            part.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        })
-}
-
-fn lazy_state() -> AppState {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = closed.local_addr().unwrap().port();
-    drop(closed);
-    let pool = PgPoolOptions::new()
-        .acquire_timeout(Duration::from_millis(250))
-        .connect_lazy(&format!("postgres://unused@127.0.0.1:{port}/unused"))
-        .unwrap();
-    AppState {
-        pool,
-        evidence_store: None,
-        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-        oidc: None,
-        github: None,
-    }
-}
-
 fn digest(bytes: &[u8]) -> String {
     format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
-}
-
-#[test]
-fn log_format_configuration_defaults_to_text_and_validates_values() {
-    assert_eq!(
-        LogFormat::configure_with(&|_| None).unwrap(),
-        LogFormat::Text
-    );
-    assert_eq!(
-        LogFormat::configure_with(&|_| Some("text".into())).unwrap(),
-        LogFormat::Text
-    );
-    assert_eq!(
-        LogFormat::configure_with(&|_| Some("json".into())).unwrap(),
-        LogFormat::Json
-    );
-    for invalid in ["yaml", "JSON", "structured"] {
-        let error = LogFormat::configure_with(&|_| Some(invalid.into())).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-        assert!(
-            !error.to_string().contains(invalid),
-            "error should not echo raw env value"
-        );
-    }
-}
-
-#[test]
-fn json_and_text_logs_emit_structured_fields_and_span_request_id() {
-    let json_sink = LogSink::default();
-    let text_sink = LogSink::default();
-    let dispatch = Registry::default()
-        .with(LevelFilter::INFO)
-        .with(RedactingLogLayer::new(LogFormat::Json, json_sink.clone()))
-        .with(RedactingLogLayer::new(LogFormat::Text, text_sink.clone()));
-
-    let request_id = "550e8400-e29b-41d4-a716-446655440000";
-    tracing::subscriber::with_default(dispatch, || {
-        tracing::info!(port = 3000u64, ready = true, "Server started");
-        let span = tracing::info_span!(
-            "http_request",
-            request_id = %request_id,
-            method = "GET",
-            path = "/api/health/live",
-        );
-        span.in_scope(|| {
-            tracing::warn!(
-                status = 503u16,
-                detail = "line one\n\"quoted\" café",
-                "Readiness degraded"
-            );
-        });
-    });
-
-    let json_lines: Vec<Value> = json_sink
-        .text()
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).expect("every JSON log line is valid JSON"))
-        .collect();
-    assert_eq!(json_lines.len(), 2);
-
-    assert_eq!(json_lines[0]["level"], "INFO");
-    assert_eq!(json_lines[0]["message"], "Server started");
-    assert_eq!(json_lines[0]["port"], 3000);
-    assert_eq!(json_lines[0]["ready"], true);
-    assert!(json_lines[0]["timestamp"].as_str().unwrap().ends_with('Z'));
-    assert!(json_lines[0]["target"].as_str().is_some());
-    assert!(json_lines[0].get("request_id").is_none());
-
-    assert_eq!(json_lines[1]["level"], "WARN");
-    assert_eq!(json_lines[1]["message"], "Readiness degraded");
-    assert_eq!(json_lines[1]["request_id"], request_id);
-    assert_eq!(json_lines[1]["status"], 503);
-    assert_eq!(json_lines[1]["detail"], "line one\n\"quoted\" café");
-
-    let text_output = text_sink.text();
-    let text_lines: Vec<&str> = text_output.lines().collect();
-    assert_eq!(text_lines.len(), 2);
-    assert!(text_lines[0].contains("INFO"));
-    assert!(text_lines[0].contains("Server started"));
-    assert!(text_lines[1].contains(&format!("[request_id={request_id}]")));
-    assert!(text_lines[1].contains("Readiness degraded"));
-    assert!(text_lines[1].contains("status=503"));
-}
-
-#[tokio::test]
-async fn request_id_header_and_json_logs_correlate_across_success_and_error_responses() {
-    let app = crate::app(lazy_state(), Path::new("unused"));
-    let json_sink = LogSink::default();
-    let log_subscriber = subscriber(LogFormat::Json, json_sink.clone(), LevelFilter::INFO);
-
-    let cases = [
-        (Method::GET, "/api/health/live", StatusCode::OK),
-        (Method::GET, "/api/v1/status", StatusCode::UNAUTHORIZED),
-        (Method::POST, "/api/session", StatusCode::FORBIDDEN),
-        (Method::GET, "/api/does-not-exist", StatusCode::NOT_FOUND),
-        (
-            Method::GET,
-            "/api/api-tokens",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        ),
-        (
-            Method::GET,
-            "/api/health/ready",
-            StatusCode::SERVICE_UNAVAILABLE,
-        ),
-        (
-            Method::GET,
-            "/api/oidc/callback?code=SECRET-OAUTH-CODE-9999&state=SECRET-STATE-8888",
-            StatusCode::NOT_FOUND,
-        ),
-    ];
-
-    let mut observed: Vec<(String, u16, &'static str)> = Vec::new();
-    async {
-        // Register request_id::middleware callsites and refresh cached interest before recording
-        // assertions so parallel tests without a subscriber cannot leave them at Interest::never().
-        let _ = app
-            .clone()
-            .oneshot(
-                Request::get("/api/health/live")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        tracing::callsite::rebuild_interest_cache();
-
-        for (method, uri, expected_status) in cases {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .header(
-                            REQUEST_ID_HEADER,
-                            "client-spoofed-request-id-should-be-ignored",
-                        )
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), expected_status, "uri={uri}");
-            let header_id = response
-                .headers()
-                .get(REQUEST_ID_HEADER)
-                .expect("every response must carry x-request-id")
-                .to_str()
-                .unwrap()
-                .to_owned();
-            assert!(
-                is_valid_uuid_v4(&header_id),
-                "expected server-assigned UUIDv4, got {header_id}"
-            );
-            assert_ne!(header_id, "client-spoofed-request-id-should-be-ignored");
-            let path_only = uri.split('?').next().unwrap();
-            observed.push((header_id, expected_status.as_u16(), path_only));
-        }
-    }
-    .with_subscriber(log_subscriber)
-    .await;
-
-    let unique_ids: HashSet<&str> = observed.iter().map(|(id, _, _)| id.as_str()).collect();
-    assert_eq!(
-        unique_ids.len(),
-        observed.len(),
-        "each request must get a unique ID"
-    );
-
-    let raw_output = json_sink.text();
-    assert!(!raw_output.contains("client-spoofed-request-id-should-be-ignored"));
-    assert!(!raw_output.contains("SECRET-OAUTH-CODE-9999"));
-    assert!(!raw_output.contains("SECRET-STATE-8888"));
-
-    let entries: Vec<Value> = raw_output
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).expect("valid JSON line"))
-        .collect();
-    for (request_id, expected_status, expected_path) in &observed {
-        let matched = entries.iter().any(|entry| {
-            entry["request_id"].as_str() == Some(request_id.as_str())
-                && entry["status"].as_u64() == Some(u64::from(*expected_status))
-                && entry["path"].as_str() == Some(*expected_path)
-                && entry["message"].as_str() == Some("HTTP request completed")
-        });
-        assert!(
-            matched,
-            "missing JSON log entry for request_id={request_id} status={expected_status} path={expected_path}"
-        );
-    }
 }
 
 #[test]

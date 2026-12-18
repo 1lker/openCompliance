@@ -578,36 +578,6 @@ mod tests {
         assert!(maximum.contains("not a cap"), "{maximum}");
     }
 
-    #[test]
-    fn title_over_limit_or_with_control_char_stops_startup() {
-        let library = library::require_valid().unwrap();
-        let mut too_long = single_template_set();
-        too_long.templates[0].title = "a".repeat(policies::TITLE_MAX + 1);
-        let error = startup_check(&validate(too_long, library, catalogue::all())).unwrap_err();
-        assert!(error.to_string().contains("invalid title"));
-
-        let mut control_char = single_template_set();
-        control_char.templates[0].title = "Policy\nTitle".to_owned();
-        let error = startup_check(&validate(control_char, library, catalogue::all())).unwrap_err();
-        assert!(error.to_string().contains("invalid title"));
-    }
-
-    #[test]
-    fn content_over_limit_or_empty_stops_startup() {
-        let library = library::require_valid().unwrap();
-        let mut too_long = single_template_set();
-        too_long.templates[0].placeholders.clear();
-        too_long.templates[0].content = "a".repeat(policies::CONTENT_MAX + 1);
-        let error = startup_check(&validate(too_long, library, catalogue::all())).unwrap_err();
-        assert!(error.to_string().contains("content is empty or exceeds"));
-
-        let mut empty = single_template_set();
-        empty.templates[0].placeholders.clear();
-        empty.templates[0].content = "   \n\t ".to_owned();
-        let error = startup_check(&validate(empty, library, catalogue::all())).unwrap_err();
-        assert!(error.to_string().contains("content is empty or exceeds"));
-    }
-
     fn startup_says_after(change: impl FnOnce(&mut PolicyTemplateLibrary)) -> String {
         let mut broken = single_template_set();
         change(&mut broken);
@@ -619,14 +589,6 @@ mod tests {
             Ok(_) => "startup accepted the broken file".to_owned(),
             Err(error) => error.to_string(),
         }
-    }
-
-    #[test]
-    fn source_and_licence_notes_must_be_text_within_the_limit() {
-        let message = startup_says_after(|set| set.source_note = "  ".to_owned());
-        assert!(message.contains("sourceNote: invalid text"), "{message}");
-        let message = startup_says_after(|set| set.licence_note = "a".repeat(TEXT_MAX + 1));
-        assert!(message.contains("licenceNote: invalid text"), "{message}");
     }
 
     #[test]

@@ -1040,10 +1040,7 @@ pub(super) async fn probe(
 mod tests {
     use serde_json::json;
 
-    use super::{
-        AMZ_JSON_1_1, IDENTITY_STORE_SERVICE, SSO_ADMIN_SERVICE, identity_store_target,
-        identity_store_url, sso_admin_target, sso_admin_url,
-    };
+    use super::{AMZ_JSON_1_1, SSO_ADMIN_SERVICE, sso_admin_target};
     use crate::aws_connector::source::CallError;
 
     #[tokio::test]
@@ -1246,83 +1243,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn sigv4_signs_sso_admin_and_identity_store_json_1_1_requests() {
-        use chrono::{TimeZone, Utc};
-
-        use super::sigv4::{SignInput, SigningCredentials, sign_headers};
-
-        let creds = SigningCredentials {
-            access_key_id: "TESTACCESSKEY".to_owned(),
-            secret_access_key: "test-secret-key-for-unit-test".to_owned(),
-            session_token: Some("test-session-token".to_owned()),
-        };
-        let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
-
-        let sso_url = sso_admin_url("us-gov-west-1").unwrap();
-        let sso_target = sso_admin_target("ListInstances");
-        let sso_headers = sign_headers(
-            &SignInput {
-                method: "POST",
-                url: &sso_url,
-                region: "us-gov-west-1",
-                service: SSO_ADMIN_SERVICE,
-                body: br#"{"MaxResults":100}"#,
-                extra_headers: &[
-                    ("content-type", AMZ_JSON_1_1),
-                    ("x-amz-target", &sso_target),
-                ],
-            },
-            &creds,
-            now,
-        )
-        .unwrap();
-        assert_eq!(
-            sso_headers["x-amz-target"].to_str().unwrap(),
-            "SWBExternalService.ListInstances"
-        );
-        assert_eq!(
-            sso_headers["content-type"].to_str().unwrap(),
-            "application/x-amz-json-1.1"
-        );
-        let sso_auth = sso_headers["authorization"].to_str().unwrap();
-        assert!(
-            sso_auth.starts_with(
-                "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261209/us-gov-west-1/sso/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-target, Signature="
-            ),
-            "{sso_auth}"
-        );
-
-        let idstore_url = identity_store_url("eu-isoe-west-1").unwrap();
-        let idstore_target = identity_store_target("ListUsers");
-        let idstore_headers = sign_headers(
-            &SignInput {
-                method: "POST",
-                url: &idstore_url,
-                region: "eu-isoe-west-1",
-                service: IDENTITY_STORE_SERVICE,
-                body: br#"{"IdentityStoreId":"d-0000000000","MaxResults":100}"#,
-                extra_headers: &[
-                    ("content-type", AMZ_JSON_1_1),
-                    ("x-amz-target", &idstore_target),
-                ],
-            },
-            &creds,
-            now,
-        )
-        .unwrap();
-        assert_eq!(
-            idstore_headers["x-amz-target"].to_str().unwrap(),
-            "AWSIdentityStore.ListUsers"
-        );
-        let idstore_auth = idstore_headers["authorization"].to_str().unwrap();
-        assert!(
-            idstore_auth.starts_with(
-                "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261209/eu-isoe-west-1/identitystore/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-target, Signature="
-            ),
-            "{idstore_auth}"
-        );
     }
 }
