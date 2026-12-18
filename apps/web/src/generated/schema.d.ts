@@ -25628,6 +25628,8 @@ export interface components {
         GitHubAppInstallations: {
             /** @description Whether an App ID and private key are saved, so the App could be asked. */
             appSaved: boolean;
+            /** @description The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it. */
+            appUrl: string | null;
             /** @description Where the saved App is installed and not suspended. Empty until it is installed. */
             installations: components["schemas"]["GitHubAppInstallation"][];
         };
