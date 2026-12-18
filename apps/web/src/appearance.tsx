@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
   DropdownMenuDivider,
@@ -32,7 +33,7 @@ const storageKey = "open-compliance.appearance.v3";
 const indigoStorageKey = "open-compliance.appearance.v2";
 const legacyStorageKeys = ["open-compliance.appearance", "portable-compliance.appearance"] as const;
 const publicThemeStorageKey = "open-compliance.public-theme";
-const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
+const modes = ["light", "dark", "system"] as const;
 /**
  * Green is the product's accent and the default (product owner, 17 Dec 2026): the logo's own green. 35 and 85 are the
  * solid in each mode, 90 and 25 the tint, 20 a selected row in dark mode.
@@ -51,18 +52,18 @@ const indigoPalette = {
   dark: { "20": "#202248", "25": "#262a65", "85": "#6562d8" },
 } as const;
 const accents = {
-  green: { label: "Green", palette: greenPalette },
-  indigo: { label: "Indigo", palette: indigoPalette },
-  monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
-  blue: { label: "Blue", palette: neutralPalettes.blue },
-  violet: { label: "Violet", palette: neutralPalettes.purple },
-  teal: { label: "Teal", palette: neutralPalettes.teal },
-  cyan: { label: "Cyan", palette: neutralPalettes.cyan },
-  pink: { label: "Pink", palette: neutralPalettes.pink },
-  orange: { label: "Orange", palette: neutralPalettes.orange },
-  amber: { label: "Amber", palette: neutralPalettes.yellow },
+  green: { palette: greenPalette },
+  indigo: { palette: indigoPalette },
+  monochrome: { palette: neutralPalettes.neutral },
+  blue: { palette: neutralPalettes.blue },
+  violet: { palette: neutralPalettes.purple },
+  teal: { palette: neutralPalettes.teal },
+  cyan: { palette: neutralPalettes.cyan },
+  pink: { palette: neutralPalettes.pink },
+  orange: { palette: neutralPalettes.orange },
+  amber: { palette: neutralPalettes.yellow },
 } as const;
-type Mode = keyof typeof modeLabels;
+type Mode = typeof modes[number];
 type Accent = keyof typeof accents;
 
 export type Appearance = { mode: Mode; accent: Accent };
@@ -75,7 +76,7 @@ const pickerAccents = ["green", "indigo", "monochrome", "blue", "cyan", "pink", 
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
-  return typeof value === "string" && Object.hasOwn(modeLabels, value);
+  return typeof value === "string" && modes.some((mode) => mode === value);
 }
 
 function isAccent(value: unknown): value is Accent {
@@ -880,23 +881,23 @@ export function useAppearance() {
   };
 }
 
-const modeCommandLabels = { light: "Light theme", dark: "Dark theme", system: "Match system theme" } as const;
 const modeCommandIcons = { light: "oc:themeLight", dark: "oc:themeDark", system: "oc:themeSystem" } as const;
 
 /** The command menu's theme commands (`ui/CommandMenu.tsx`): the three modes of the Appearance menu, current one noted. */
 export function useAppearanceCommands(): readonly ShellCommand[] {
+  const { t } = useTranslation("shell-home");
   const { appearance, setAppearance } = useAppearance();
   return useMemo(
-    () => (Object.keys(modeLabels) as Mode[]).map((mode) => ({
+    () => modes.map((mode) => ({
       id: `theme:${mode}`,
-      label: modeCommandLabels[mode],
-      group: "Theme",
+      label: t(`theme.${mode}`),
+      group: t("theme.group"),
       icon: modeCommandIcons[mode],
-      keywords: ["appearance", "mode", modeLabels[mode]],
-      hint: appearance.mode === mode ? "Current" : undefined,
+      keywords: ["appearance", "mode", mode, t("shell.appearance"), t(`theme.modes.${mode}`)],
+      hint: appearance.mode === mode ? t("theme.current") : undefined,
       run: () => setAppearance((current) => ({ ...current, mode })),
     })),
-    [appearance.mode, setAppearance],
+    [appearance.mode, setAppearance, t],
   );
 }
 
@@ -989,25 +990,26 @@ export function AppearanceMenuItems({
   /** Adds `Show previews…`, which opens the Appearance dialog (the signed-in account menu only). */
   showPreviews?: boolean;
 }) {
+  const { t } = useTranslation("shell-home");
   return (
     <>
-      <DropdownMenuGroup title="Theme">
+      <DropdownMenuGroup title={t("theme.group")}>
         <DropdownMenuRadioGroup
-          label="Theme"
+          label={t("theme.group")}
           value={appearance.mode}
           onChange={(mode) => {
             if (isMode(mode)) onChange({ ...appearance, mode });
           }}
         >
-          {Object.entries(modeLabels).map(([value, label]) => (
-            <DropdownMenuRadioItem key={value} value={value} label={label} />
+          {modes.map((value) => (
+            <DropdownMenuRadioItem key={value} value={value} label={t(`theme.modes.${value}`)} />
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
       <DropdownMenuDivider />
       <AppearanceAccentGrid
         options={pickerAccents.map((value) => {
-          const { label } = accents[value];
+          const label = t(`theme.colors.${value}`);
           const [lightColor, darkColor] = accentColors(value);
           return {
             value,
@@ -1023,7 +1025,7 @@ export function AppearanceMenuItems({
       {showPreviews && (
         <>
           <DropdownMenuDivider />
-          <DropdownMenuItem label="Show previews…" onClick={openAppearanceDialog} />
+          <DropdownMenuItem label={t("theme.previews")} onClick={openAppearanceDialog} />
         </>
       )}
     </>
@@ -1033,6 +1035,7 @@ export function AppearanceMenuItems({
 /** The Appearance dialog, opened from the account menu's Appearance. Mounted once by the workspace shell. */
 export function AppearanceDialogHost() {
   const [isOpen, close] = useAppearanceDialogOpen();
+  const { t } = useTranslation("shell-home");
   const { appearance, setAppearance } = useAppearance();
   // Mounted only while open, so a closed dialog leaves nothing in the page.
   return (
@@ -1040,13 +1043,13 @@ export function AppearanceDialogHost() {
       <AppearanceDialog
         isOpen
         onClose={close}
-        modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
+        modes={modes.map((value) => ({ value, label: t(`theme.modes.${value}`) }))}
         mode={appearance.mode}
         onModeChange={(mode) => {
           if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
         }}
         accents={pickerAccents.map((value) => {
-          const { label } = accents[value];
+          const label = t(`theme.colors.${value}`);
           const [lightColor, darkColor] = accentColors(value);
           return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
         })}
@@ -1076,6 +1079,7 @@ export function AppearanceMenu({
   showIcon?: boolean;
   isIconOnly?: boolean;
 }) {
+  const { t } = useTranslation("shell-home");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [menuMaxHeight, setMenuMaxHeight] = useState(defaultMenuMaxHeight);
@@ -1109,14 +1113,14 @@ export function AppearanceMenu({
     <DropdownMenu
       button={{
         ref: triggerRef,
-        label: "Appearance",
+        label: t("shell.appearance"),
         variant: "ghost",
         size: "sm",
         width: dockAction ? "100%" : undefined,
         className: dockAction ? "workspace-public-dock-action" : undefined,
         isIconOnly,
         icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
-        tooltip: isIconOnly ? "Appearance" : undefined,
+        tooltip: isIconOnly ? t("shell.appearance") : undefined,
         onFocus: updateMaxHeight,
         onPointerDown: updateMaxHeight,
       }}
@@ -1154,7 +1158,8 @@ export function PublicThemeMenu({
    */
   labels?: { title: string } & Record<Mode, string>;
 }) {
-  const title = labels?.title ?? "Theme";
+  const { t } = useTranslation("shell-home");
+  const title = labels?.title ?? t("theme.group");
   return (
     <DropdownMenu
       button={labels ? {
@@ -1178,8 +1183,8 @@ export function PublicThemeMenu({
             if (isMode(next)) onChange(next);
           }}
         >
-          {Object.entries(modeLabels).map(([value, label]) => (
-            <DropdownMenuRadioItem key={value} value={value} label={labels && isMode(value) ? labels[value] : label} />
+          {modes.map((value) => (
+            <DropdownMenuRadioItem key={value} value={value} label={labels?.[value] ?? t(`theme.modes.${value}`)} />
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
