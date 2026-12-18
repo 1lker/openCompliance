@@ -16,12 +16,19 @@ body {
  * Pills (product owner, 18 Dec 2026, Linear's shape; DESIGN.md "Pills"): every button, icon button, toggle and
  * segmented control has fully round ends. Astryx draws them from `--radius-element`, so it is set to the full radius on
  * the control itself; its hover layer and focus ring follow the round ends. Fields, selects in forms, rail items, menu
- * rows, list rows and cards keep their corners. A button inside a field (`--_button-radius`) keeps the field's shape.
+ * rows, list rows and cards keep their corners, and so do the controls that are a cell or a row rather than a control
+ * on its own: a risk matrix cell (`.oc-severity-cell`, below), a row title button (`TableRowButton`, `.oc-row-trigger`)
+ * and the segmented control's keyboard hint, which Astryx renders inside the track.
  */
 .astryx-button,
 .astryx-toggle-button,
 .astryx-segmented-control {
   --radius-element: var(--radius-full);
+}
+
+.astryx-button.oc-row-trigger,
+.astryx-segmented-control > :not(.astryx-segmented-control-item) {
+  --radius-element: var(--oc-radius-control);
 }
 
 /*
@@ -2893,6 +2900,7 @@ a:has(.oc-break-at-separators) {
 /* The cell is the button and its count is centred in it: with no inline padding a one- or two-digit count stays whole
  * in a cell as narrow as 28 px (two matrices side by side next to an open peek). */
 .oc-severity-cell > button {
+  --radius-element: var(--radius-inner);
   inline-size: 100%;
   min-inline-size: 0;
   padding-inline: 0;

@@ -349,6 +349,11 @@
   justify-content: flex-start;
 }
 
+/* There it keeps the corner of the selectors beside it instead of the filter row's pill. */
+.oc-filter-date[data-in-form="true"] :is(.oc-filter-date-chip, .oc-filter-date-trigger, .oc-filter-date-clear) {
+  border-radius: var(--oc-radius-control);
+}
+
 .oc-filter-date-label {
   font-weight: var(--font-weight-medium);
 }

@@ -924,12 +924,12 @@ Open Compliance uses one motion language and one corner-radius scale, driven dir
   | --- | --- |
   | `--radius-none` | `0px` |
   | `--radius-inner` | `6px` |
-  | `--radius-element` | `8px` (the scale gives 12px; `appearance.tsx` sets it to `--oc-radius-control`, the 8px claude.ai draws on controls) |
+  | `--radius-element` | `8px` (the scale gives 12px; `appearance.tsx` sets it to `--oc-radius-control`, 8px for fields, rail and menu rows; buttons, toggles and segmented controls take `--radius-full`, see "Pills") |
   | `--radius-container` | `12px` (the scale gives 18px; `foundationTokens` sets 0.75rem) |
   | `--radius-page` | `42px` |
   | `--radius-full` | `9999px` |
 
-- **Pills (product owner, 18 Dec 2026, Linear's shape).** Every pressable control has fully round ends (`--radius-full`): buttons and icon-only buttons (a round 32 px button), `ToggleButton`s, a `SegmentedControl`'s track and segments, tabs, and on the filter row the search, the facet chips, `Filters`, the date chip and the applied tokens. One rule in `ui/ui.css` points `--radius-element` at `--radius-full` on `.astryx-button`, `.astryx-toggle-button` and `.astryx-segmented-control`, so Astryx's hover layer and focus ring follow the round ends; a button inside a field keeps the field's corner. Form fields, selects in a form, rail rows, menu rows, list rows, tooltips, cards and dialogs keep their corners from the scale above. Chips were pills already.
+- **Pills (product owner, 18 Dec 2026, Linear's shape).** Every pressable control has fully round ends (`--radius-full`): buttons and icon-only buttons (round, also the clear `×` inside a field), `ToggleButton`s, a `SegmentedControl`'s track and segments, the page's tabs, and on the filter row the search, the facet chips, `Filters`, the date chip and the applied tokens. One rule in `ui/ui.css` points `--radius-element` at `--radius-full` on `.astryx-button`, `.astryx-toggle-button` and `.astryx-segmented-control`, so Astryx's hover layer and focus ring follow the round ends. Form fields, selects in a form, rail rows, menu rows, list rows, tooltips, cards and dialogs keep their corners from the scale above, and so does a button that is a cell or a row: a risk matrix cell, a row title button (`TableRowButton`) and the date range inside the `Filters` popover, which sits among the popover's selects. Chips were pills already.
 
   No corner radius is set by hand in screens or module CSS. Shared UI stylesheets (`apps/web/src/ui/shell.css`, `apps/web/src/ui/ui.css`) read Astryx radius tokens (`var(--radius-inner)`, `var(--radius-element)`, `var(--radius-full)`, `var(--radius-none)`) only, so every button, input, menu, badge, card, drawer, peek, and dialog follows the theme scale.
 
