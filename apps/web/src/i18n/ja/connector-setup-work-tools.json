@@ -2,7 +2,7 @@
   "links": {
     "atlassianTokens": "Atlassian の API トークンを開く",
     "azureDevOps": "Azure DevOps を開く",
-    "gitlabTokens": "GitLab.com のアクセストークンを開く",
+    "gitlabTokens": "GitLab.com の個人用アクセストークンを開く",
     "linearApi": "Linear の API 設定を開く",
     "notionIntegrations": "Notion のインテグレーションを開く",
     "slackApps": "Slack のアプリを開く"
@@ -15,9 +15,9 @@
     "connect": "インストール ID（GitHub で表示されたアドレス末尾の数字）をコピーします。「GitHubに接続」を選び、貼り付けて保存します。"
   },
   "gitlab": {
-    "plan": "グループとプロジェクトのアクセストークンには GitLab Premium または Ultimate と、グループの Owner ロール（プロジェクトなら Maintainer）が必要です。GitLab.com Free では専用ユーザーの個人用トークンを使います。その場合、承認ルールのチェックは証拠不十分になります。",
-    "openTokens": "グループを開き、Settings > Access tokens > Add new token を選びます。Free では Preferences > Access tokens。",
-    "create": "名前を Open Compliance にし、有効期限を設定し、Reporter ロールを選び、read_api だけにチェックします。ほかのスコープがあるトークンは拒否されます。トークンをコピーします。",
+    "plan": "GitLab.com では、グループとプロジェクトのアクセストークンに Premium または Ultimate が必要です。GitLab.com Free では、代わりに専用ユーザーの個人用アクセストークンを使います。その場合、承認ルールのチェックは証拠不十分になります。",
+    "openTokens": "読み取るグループ（またはプロジェクト）を開き、Settings > Access tokens > Add new token を選びます。グループの Owner ロール（プロジェクトなら Maintainer）が必要です。",
+    "create": "名前を Open Compliance にし、有効期限を設定し、Maintainer ロールを選び（Reporter では保護ブランチのチェックが証拠不十分になります）、read_api だけにチェックします。ほかのスコープがあるトークンは拒否されます。トークンをコピーします。",
     "connect": "「GitLabに接続」を選び、トークンを貼り付けて保存します。",
     "address": "もう一度「GitLabに接続」を選び、GitLab のアドレスが https://gitlab.com でなければ入力し、対象のプロジェクトを決めます。"
   },
@@ -29,7 +29,7 @@
     "workspace": "「ワークスペースに接続」を選び、ワークスペースのスラッグ（bitbucket.org/ の後ろ）とトークンの Atlassian アカウントのメールを入力します。"
   },
   "azureDevOps": {
-    "permissions": "組織の専用ユーザーを使います。Organization settings > Permissions で View audit log を、Advanced Security を使う場合は Advanced Security: View alerts も付与します。",
+    "permissions": "組織の専用ユーザーを使い、Organization settings > Permissions で View audit log を付与します。Advanced Security を使う場合は、Project settings > Repositories > Security で Advanced Security: View alerts も付与します。",
     "auditing": "Organization settings > Policies > Log Audit Events で監査をオンにします（組織が Microsoft Entra ID に接続されている必要があります）。GitHub Advanced Security for Azure DevOps は有料アドオンで、ない場合は該当チェックが証拠不十分になります。",
     "openTokens": "そのユーザーで dev.azure.com/<組織名> にサインインし、User settings > Personal access tokens > New Token を開きます。",
     "create": "Organization では自分の組織だけを選びます。Scopes では Custom defined を選び、Code: Read、Project and Team: Read、Graph: Read、Member Entitlement Management: Read、Auditing: Read Audit Log、Advanced Security: Read だけにチェックします。作成してトークンをコピーします。",
@@ -40,13 +40,13 @@
     "cloudId": "Cloud ID：サイト名を入れてこのアドレスを開き、cloudId をコピーします。",
     "openTokens": "変更やアクセスのチケットがあるすべてのプロジェクトを閲覧できる専用の Atlassian アカウントでサインインし、Create API token with scopes を選びます。",
     "create": "有効期限を設定し、Jira を選び、read:jira-work と read:jira-user だけにチェックします（Jira Service Management では read:servicedesk-request も追加）。トークンをコピーします。",
-    "plan": "Jira Service Management プロジェクトの承認には JSM Premium または Enterprise が必要です。ほかのプロジェクトはどのプランでもワークフローのステータスで確認します。",
+    "plan": "Jira Service Management プロジェクトは承認レコードで確認します。承認レコードは JSM Premium または Enterprise の Change Management が提供し、Free や Standard ではそのチケットが証拠不十分になることがあります。ほかのプロジェクトはどのプランでもワークフローのステータスで確認します。",
     "connect": "「Jira Cloudに接続」を選び、Cloud ID、トークン、アカウントのメール、サイトのアドレスを入力して保存します。その後、各 Jira テストの設定でプロジェクトとステータスを指定します。"
   },
   "slack": {
     "role": "Slack ワークスペースのオーナーまたは管理者である必要があります。各メンバーの二要素認証の状態は、そのトークンでしか見えません。",
     "create": "Create New App > From a manifest を選び、ワークスペースを選びます。",
-    "manifest": "このマニフェストを貼り付けて Create を選びます。リダイレクトアドレスはこの Open Compliance のものです。",
+    "manifest": "このマニフェストを貼り付けて Create を選びます。HTTPS では、この Open Compliance のリダイレクトアドレスがすでに入っています。",
     "credentials": "Slack は HTTPS にしか戻りません。このアドレスが HTTPS なら、Basic Information > App Credentials から Client ID と Client Secret をコピーします。そうでなければ Install App > Install to Workspace を選び、User OAuth Token（xoxp-…）をコピーします。",
     "teamId": "Team ID：ブラウザで Slack を開きます。アドレス app.slack.com/client/T…/ の T で始まる部分です（Enterprise 組織では E）。",
     "connect": "「Slackに接続」を選び、Team ID と手順 4 の値を入力して保存します。クライアント ID の場合は、もう一度「Slackに接続」を選んでインストールを承認します。"
@@ -82,7 +82,7 @@
     "admin": "Datadog に管理者としてサインインします。サービスアカウントとロールを作成できるのは管理者だけです。",
     "plan": "ログのチェックには Log Management が必要です。ない場合は証拠不十分になります。Cloud SIEM は任意です。",
     "serviceAccount": "Organization Settings > Service Accounts で open-compliance-read-only を作成し、logs_read_config、logs_read_archives、security_monitoring_rules_read、monitors_read だけを持つカスタムロールを付けます。",
-    "appKey": "そのサービスアカウントで Application Keys > New Key を開き、この 4 つの権限に絞ってコピーします。Datadog Read Only Role で絞っていないキーは生のログを読めます。",
+    "appKey": "そのサービスアカウントで Application Keys > New Key を開き、この 4 つの権限に絞ってコピーします。Datadog Read Only Role を持ち、権限を絞っていないキーは生のログを読めます。",
     "apiKey": "Organization Settings > API Keys で New Key を選び、コピーします。",
     "connect": "「Datadogに接続」を選びます。サイトは Datadog のアドレスのドメインです（datadoghq.com、datadoghq.eu、us5.datadoghq.com など）。2 つのキーを貼り付けて保存します。"
   },

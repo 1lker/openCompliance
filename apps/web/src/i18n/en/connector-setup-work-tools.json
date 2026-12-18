@@ -2,7 +2,7 @@
   "links": {
     "atlassianTokens": "Open Atlassian API tokens",
     "azureDevOps": "Open Azure DevOps",
-    "gitlabTokens": "Open GitLab.com access tokens",
+    "gitlabTokens": "Open GitLab.com personal access tokens",
     "linearApi": "Open Linear API settings",
     "notionIntegrations": "Open Notion integrations",
     "slackApps": "Open Slack apps"
@@ -15,9 +15,9 @@
     "connect": "Copy the installation ID, the number at the end of the GitHub address you land on. Choose Connect GitHub, paste it and save."
   },
   "gitlab": {
-    "plan": "Group and project access tokens need GitLab Premium or Ultimate and the Owner role of the group (Maintainer of a project). On GitLab.com Free, use a dedicated user's personal token: the approval rule checks then read insufficient evidence.",
-    "openTokens": "Open the group, then Settings > Access tokens > Add new token. On Free: Preferences > Access tokens.",
-    "create": "Name it Open Compliance, set an expiry, choose the Reporter role and tick only read_api: a token with any other scope is refused. Copy the token.",
+    "plan": "On GitLab.com, group and project access tokens need Premium or Ultimate. On GitLab.com Free, use a dedicated user's personal access token instead: the approval rule checks then read insufficient evidence.",
+    "openTokens": "Open the group (or project) to read, then Settings > Access tokens > Add new token. You need the Owner role of the group (Maintainer of a project).",
+    "create": "Name it Open Compliance, set an expiry, choose the Maintainer role (with Reporter the protected branch check reads insufficient evidence) and tick only read_api: a token with any other scope is refused. Copy the token.",
     "connect": "Choose Connect GitLab, paste the token and save.",
     "address": "Choose Connect GitLab once more, enter your GitLab address if it is not https://gitlab.com, and decide which projects are in scope."
   },
@@ -29,7 +29,7 @@
     "workspace": "Choose Connect workspace and enter the workspace slug (the part after bitbucket.org/) and the email of the token's Atlassian account."
   },
   "azureDevOps": {
-    "permissions": "Use a dedicated user of your organization. In Organization settings > Permissions, give it View audit log, and Advanced Security: View alerts if you use Advanced Security.",
+    "permissions": "Use a dedicated user of your organization and give it View audit log in Organization settings > Permissions. If you use Advanced Security, also give it Advanced Security: View alerts in Project settings > Repositories > Security.",
     "auditing": "Turn on auditing in Organization settings > Policies > Log Audit Events (the organization must be connected to Microsoft Entra ID). GitHub Advanced Security for Azure DevOps is a paid add-on: without it those checks read insufficient evidence.",
     "openTokens": "Signed in as that user at dev.azure.com/<your organization>, open User settings > Personal access tokens > New Token.",
     "create": "Under Organization choose only yours. Under Scopes choose Custom defined and tick only Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log and Advanced Security: Read. Create and copy the token.",
@@ -40,13 +40,13 @@
     "cloudId": "Cloud ID: open this address with your site name and copy cloudId.",
     "openTokens": "Sign in as a dedicated Atlassian account that can browse every project with change or access tickets, and choose Create API token with scopes.",
     "create": "Set an expiry, choose Jira, and tick only read:jira-work and read:jira-user (add read:servicedesk-request for Jira Service Management). Copy the token.",
-    "plan": "Approvals in Jira Service Management projects need JSM Premium or Enterprise. Other projects are checked by their workflow statuses on any plan.",
+    "plan": "Jira Service Management projects are checked by their approval records, which Change Management on JSM Premium or Enterprise provides; on Free or Standard those tickets may read insufficient evidence. Other projects are checked by their workflow statuses on any plan.",
     "connect": "Choose Connect Jira Cloud, fill Cloud ID, the token, the account's email and your site address, and save. Then name the projects and statuses in each Jira test's Settings."
   },
   "slack": {
     "role": "You need to be an owner or admin of the Slack workspace: only their token shows each member's two-factor state.",
     "create": "Choose Create New App > From a manifest and pick your workspace.",
-    "manifest": "Paste this manifest and choose Create. Its redirect address is this Open Compliance's own.",
+    "manifest": "Paste this manifest and choose Create. On HTTPS it already holds this Open Compliance's redirect address.",
     "credentials": "Slack sends people back only to HTTPS. If this address is HTTPS, copy Client ID and Client Secret from Basic Information > App Credentials. Otherwise choose Install App > Install to Workspace and copy the User OAuth Token (xoxp-…).",
     "teamId": "Team ID: open Slack in a browser. In the address app.slack.com/client/T…/, it is the part that starts with T (E for an Enterprise organization).",
     "connect": "Choose Connect Slack, fill Team ID and the values from step 4, and save. With a client ID, choose Connect Slack again and approve the install."

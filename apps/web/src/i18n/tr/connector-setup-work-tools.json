@@ -2,7 +2,7 @@
   "links": {
     "atlassianTokens": "Atlassian API belirteçlerini aç",
     "azureDevOps": "Azure DevOps'u aç",
-    "gitlabTokens": "GitLab.com erişim belirteçlerini aç",
+    "gitlabTokens": "GitLab.com kişisel erişim belirteçlerini aç",
     "linearApi": "Linear API ayarlarını aç",
     "notionIntegrations": "Notion entegrasyonlarını aç",
     "slackApps": "Slack uygulamalarını aç"
@@ -15,9 +15,9 @@
     "connect": "Kurulum kimliğini kopyalayın: GitHub'da açılan adresin sonundaki sayı. “GitHub bağlantısını kur”u seçin, yapıştırın ve kaydedin."
   },
   "gitlab": {
-    "plan": "Grup ve proje erişim belirteçleri GitLab Premium veya Ultimate ile grubun Owner rolünü (projede Maintainer) ister. GitLab.com Free'de ayrı bir kullanıcının kişisel belirtecini kullanın: onay kuralı kontrolleri o zaman yetersiz kanıt okur.",
-    "openTokens": "Grubu açın, sonra Settings > Access tokens > Add new token. Free'de: Preferences > Access tokens.",
-    "create": "Adını Open Compliance koyun, bir bitiş tarihi seçin, Reporter rolünü seçin ve yalnızca read_api'yi işaretleyin: başka kapsamı olan belirteç reddedilir. Belirteci kopyalayın.",
+    "plan": "GitLab.com'da grup ve proje erişim belirteçleri Premium veya Ultimate ister. GitLab.com Free'de bunun yerine ayrı bir kullanıcının kişisel erişim belirtecini kullanın: onay kuralı kontrolleri o zaman yetersiz kanıt okur.",
+    "openTokens": "Okunacak grubu (veya projeyi) açın, sonra Settings > Access tokens > Add new token. Grubun Owner rolüne (projede Maintainer) sahip olmanız gerekir.",
+    "create": "Adını Open Compliance koyun, bir bitiş tarihi seçin, Maintainer rolünü seçin (Reporter ile korumalı dal kontrolü yetersiz kanıt okur) ve yalnızca read_api'yi işaretleyin: başka kapsamı olan belirteç reddedilir. Belirteci kopyalayın.",
     "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
@@ -29,7 +29,7 @@
     "workspace": "“Çalışma alanını bağla”yı seçin; çalışma alanı kısa adını (bitbucket.org/ sonrası) ve belirtecin sahibi olan Atlassian hesabının e-postasını girin."
   },
   "azureDevOps": {
-    "permissions": "Kuruluşunuzda ayrı bir kullanıcı kullanın. Organization settings > Permissions'ta ona View audit log iznini, Advanced Security kullanıyorsanız Advanced Security: View alerts iznini verin.",
+    "permissions": "Kuruluşunuzda ayrı bir kullanıcı kullanın ve Organization settings > Permissions'ta ona View audit log iznini verin. Advanced Security kullanıyorsanız Project settings > Repositories > Security'de Advanced Security: View alerts iznini de verin.",
     "auditing": "Denetimi açın: Organization settings > Policies > Log Audit Events (kuruluş Microsoft Entra ID'ye bağlı olmalı). GitHub Advanced Security for Azure DevOps ücretli bir eklentidir: o olmadan ilgili kontroller yetersiz kanıt okur.",
     "openTokens": "O kullanıcıyla dev.azure.com/<kuruluşunuz> adresine girip User settings > Personal access tokens > New Token'ı açın.",
     "create": "Organization altında yalnızca kendi kuruluşunuzu seçin. Scopes altında Custom defined'ı seçip yalnızca Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log ve Advanced Security: Read'i işaretleyin. Oluşturup belirteci kopyalayın.",
@@ -40,13 +40,13 @@
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
     "openTokens": "Değişiklik veya erişim kayıtları olan her projeyi görebilen ayrı bir Atlassian hesabıyla giriş yapın ve Create API token with scopes'u seçin.",
     "create": "Bitiş tarihi verin, Jira'yı seçin ve yalnızca read:jira-work ile read:jira-user'ı işaretleyin (Jira Service Management için read:servicedesk-request'i de ekleyin). Belirteci kopyalayın.",
-    "plan": "Jira Service Management projelerindeki onaylar JSM Premium veya Enterprise ister. Diğer projeler her planda iş akışı durumlarından kontrol edilir.",
+    "plan": "Jira Service Management projeleri onay kayıtlarından kontrol edilir; bunları JSM Premium veya Enterprise'daki Change Management sağlar. Free veya Standard'da bu kayıtlar yetersiz kanıt okuyabilir. Diğer projeler her planda iş akışı durumlarından kontrol edilir.",
     "connect": "“Jira Cloud bağlantısını kur”u seçin; Cloud ID, belirteç, hesabın e-postası ve site adresinizi girip kaydedin. Sonra her Jira testinin Ayarlar'ında projeleri ve durumları belirtin."
   },
   "slack": {
     "role": "Slack çalışma alanının sahibi veya yöneticisi olmanız gerekir: her üyenin iki adımlı doğrulama durumunu yalnızca onların belirteci gösterir.",
     "create": "Create New App > From a manifest'i seçin ve çalışma alanınızı seçin.",
-    "manifest": "Bu manifesti yapıştırıp Create'i seçin. İçindeki yönlendirme adresi bu Open Compliance'ın kendi adresidir.",
+    "manifest": "Bu manifesti yapıştırıp Create'i seçin. HTTPS'te bu Open Compliance'ın yönlendirme adresi içinde hazırdır.",
     "credentials": "Slack yalnızca HTTPS adrese geri gönderir. Bu adres HTTPS ise Basic Information > App Credentials'tan Client ID ve Client Secret'ı kopyalayın. Değilse Install App > Install to Workspace'i seçip User OAuth Token'ı (xoxp-…) kopyalayın.",
     "teamId": "Team ID: Slack'i tarayıcıda açın. app.slack.com/client/T…/ adresinde T ile başlayan kısımdır (Enterprise kuruluşunda E).",
     "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki değerleri girip kaydedin. İstemci kimliğiyle bağlandıysanız “Slack bağlantısını kur”u tekrar seçip kurulumu onaylayın."

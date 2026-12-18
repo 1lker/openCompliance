@@ -17,15 +17,17 @@ function guideLink(anchor: string): SetupStep["link"] {
 }
 
 /**
- * deploy/slack/app-manifest.json cut to what Slack needs, with this Open Compliance's own callback as its redirect
- * address (the address people open it on, as the Connect form shows it), so it can be pasted as it is.
+ * deploy/slack/app-manifest.json cut to what Slack needs. On HTTPS it carries this Open Compliance's own callback as its
+ * redirect address: the page's origin is the server's, since sign-in refuses any other origin. Slack takes only HTTPS
+ * redirects, and the token path that a plain HTTP install uses needs none, so there the manifest leaves it out.
  */
 function slackManifest(): string {
+  const { origin, protocol } = window.location;
   return [
     "{",
     "  \"display_information\": { \"name\": \"Open Compliance\" },",
     "  \"oauth_config\": {",
-    `    "redirect_urls": ["${window.location.origin}/api/connectors/slack/callback"],`,
+    ...(protocol === "https:" ? [`    "redirect_urls": ["${origin}/api/connectors/slack/callback"],`] : []),
     "    \"scopes\": { \"user\": [\"users:read\", \"users:read.email\"] }",
     "  }",
     "}",
@@ -42,11 +44,11 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("github.connect") },
   ],
   gitlab: () => [
-    { text: text("gitlab.plan") },
     {
-      text: text("gitlab.openTokens"),
+      text: text("gitlab.plan"),
       link: { href: "https://gitlab.com/-/user_settings/personal_access_tokens", label: text("links.gitlabTokens") },
     },
+    { text: text("gitlab.openTokens") },
     { text: text("gitlab.create") },
     { text: text("gitlab.connect") },
     { text: text("gitlab.address") },
