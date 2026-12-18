@@ -27,7 +27,7 @@ import {
   type ConnectorSettingField,
   type ConnectorSettings,
 } from "./connectorSettings";
-import { ConnectorSetupSteps } from "./ConnectorSetupSteps";
+import { ConnectorSetupSteps, hasSetupSteps } from "./ConnectorSetupSteps";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
@@ -329,6 +329,7 @@ export function ConnectorConnect({
       <FormDrawer
         isOpen={isOpen}
         title={t("connectors.connect", { name: label })}
+        size={asDrawer && hasSetupSteps(provider) ? "wide" : "default"}
         submitLabel={t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
@@ -338,7 +339,7 @@ export function ConnectorConnect({
       >
         {asDrawer && problems}
         {/* Opened from a Connectors list row, the drawer is all a person sees, so it carries the page's steps. */}
-        {asDrawer && <ConnectorSetupSteps provider={provider} />}
+        {asDrawer && <ConnectorSetupSteps provider={provider} inDrawer />}
         {redirectAddress && (
           // The provider sends people back only to an address registered with it, so the address is here, where the
           // client ID and secret it belongs to are entered.
