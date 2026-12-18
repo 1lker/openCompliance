@@ -610,6 +610,22 @@ pub(crate) async fn save(
         .map_or((None, None, HashMap::new(), Vec::new()), |(t, s, u, l)| {
             (t, Some(s), u.0, l.0)
         });
+    // A saved secret the current encryption secret no longer opens cannot be kept: it has to be
+    // entered again, or the save would succeed and the integration would stay off.
+    let opens = |field: &str, sealed: &Vec<u8>| {
+        encryption_secret().is_some_and(|secret| {
+            secret
+                .open_for(
+                    Purpose::ConnectorSetting,
+                    &aad(&workspace, provider, field),
+                    sealed,
+                    |plain| Some(plain.len()),
+                )
+                .is_some()
+        })
+    };
+    let kept_token = kept_token.filter(|sealed| opens("token", sealed));
+    let kept_secret = kept_secret.filter(|sealed| opens("secret", sealed));
     // A secret that is not sent again stays as saved; a first save needs each one.
     if (signing.is_none() && kept_secret.is_none())
         || (tracker && token.is_none() && kept_token.is_none())

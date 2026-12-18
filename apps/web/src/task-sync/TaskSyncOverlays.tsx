@@ -33,6 +33,8 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
 }) {
   const { t } = useTranslation("evidence-connectors");
   const saved = settings[provider];
+  // Saved secrets the server can no longer open cannot be kept: both are entered again.
+  const keeps = saved !== undefined && saved.readable;
   const tracker = provider !== "slack";
   const [token, setToken] = useState("");
   const [secret, setSecret] = useState("");
@@ -48,16 +50,16 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
     (submitted && value === "" ? { type: "error", message: t("taskSync.enter", { name: label }) } : undefined);
   const secretStatus: FieldStatus = submitted && entered.secret !== "" && entered.secret.length < 16
     ? { type: "error", message: t("taskSync.secretTooShort") }
-    : saved ? undefined : required(entered.secret, t("taskSync.signingSecret"));
+    : keeps ? undefined : required(entered.secret, t("taskSync.signingSecret"));
   const sameStates: FieldStatus = submitted && entered.doneState !== "" && entered.doneState === entered.openState
     ? { type: "error", message: t("taskSync.statesMustDiffer") }
     : required(entered.doneState, t("taskSync.doneState"));
-  const kept = saved ? t("taskSync.savedLeaveEmptyToKeep") : undefined;
+  const kept = keeps ? t("taskSync.savedLeaveEmptyToKeep") : undefined;
 
   function submit() {
     setSubmitted(true);
     if (busy) return;
-    if (!saved && (entered.secret === "" || (tracker && entered.token === ""))) return;
+    if (!keeps && (entered.secret === "" || (tracker && entered.token === ""))) return;
     if (entered.secret !== "" && entered.secret.length < 16) return;
     if (provider === "linear" && (entered.openState === "" || entered.doneState === "" || entered.openState === entered.doneState)) return;
     if (provider === "slack" && entered.team === "") return;
@@ -93,9 +95,9 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
             autoComplete="off"
             value={token}
             onChange={setToken}
-            isOptional={saved !== undefined}
+            isOptional={keeps}
             isDisabled={busy}
-            status={saved ? undefined : required(entered.token, t(`taskSync.token.${provider}`))}
+            status={keeps ? undefined : required(entered.token, t(`taskSync.token.${provider}`))}
           />
         )}
         <TextInput
@@ -105,7 +107,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
           autoComplete="off"
           value={secret}
           onChange={setSecret}
-          isOptional={saved !== undefined}
+          isOptional={keeps}
           isDisabled={busy}
           status={secretStatus}
         />
