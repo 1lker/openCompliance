@@ -1109,9 +1109,14 @@ export default function MyWork({
   const renderSection = (
     { key, view }: { key: WorkGroupKey; view: GroupPageView },
     loaded: MyWorkData,
-  ) => (
+  ) => {
+    // Work with no due date waits behind dated work: its rows open on a click unless a filter is narrowing the list. The
+    // key holds the fold too, so setting a filter or emptying the dated groups opens it again.
+    const startsFolded = key === "noDate" && !hasFilters
+      && visibleGroupKeys.some((other) => other !== "noDate" && other !== "waiting");
+    return (
     <WorkGroupSection
-      key={key}
+      key={`${key}:${startsFolded}`}
       groupKey={key}
       leadingPolicies={showsProgress && !hasFilters && key === visibleGroupKeys[0] ? progress.policy?.pending : undefined}
       scope={activeScope}
@@ -1128,10 +1133,10 @@ export default function MyWork({
       onOpen={open}
       activePeekKey={activePeekKey}
       isBusy={isFetching}
-      // Work with no due date waits behind dated work: its rows open on a click unless a filter is narrowing the list.
-      startsFolded={key === "noDate" && !hasFilters && visibleGroupKeys.some((other) => other !== "noDate" && other !== "waiting")}
+      startsFolded={startsFolded}
     />
-  );
+    );
+  };
 
   const signatures = activeScope === "mine" && !hasFilters && <SignatureRequests access={access} personal />;
   if (showsProgress && data && progress.isSettled) {
