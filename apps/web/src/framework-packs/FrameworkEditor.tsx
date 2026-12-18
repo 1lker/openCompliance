@@ -23,6 +23,7 @@ import { choices, controlOptions, editorKey, itemProblems, loadVersion, newVersi
   type Document, type Item, type Version } from "./editor";
 import { packHref } from "./pack-display";
 import { packKeys } from "./queries";
+import { EmptyState } from "../ui/states";
 
 type Props = {
   access: WorkspaceAccess;
@@ -132,7 +133,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
             value: choice.framework, label: t(choice.draft ? "resumeDraft" : "newVersion", { name: choice.name }),
           }))]} hasSearch />
         {loading && <Text>{t("loadingCustomFrameworks")}</Text>}
-        {!loading && !failed && !catalogue.data?.length && <Text>{t("noCustomFrameworksYet")}</Text>}
+        {!loading && !failed && !catalogue.data?.length && <EmptyState variant="first-use">{t("noCustomFrameworksYet")}</EmptyState>}
         {failed && <Button label={t("retry")} variant="secondary" onClick={() => void failed.refetch()} />}
       </FormDrawer>
     );
