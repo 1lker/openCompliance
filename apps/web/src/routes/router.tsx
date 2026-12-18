@@ -430,6 +430,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const inboxRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.inbox,
+    validateSearch: searchParams("item"),
     ...screenOptions("inbox", () => import("./screens/InboxScreen")),
   });
   const myWorkRoute = createRoute({

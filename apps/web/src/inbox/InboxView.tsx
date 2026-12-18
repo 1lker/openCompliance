@@ -1,20 +1,26 @@
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { inboxTitle } from "./inboxTitle";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
-import { viewPaths } from "../routes/paths";
+import type { WorkspaceRouteSession } from "../routes/workspaceRouteContext";
+import { hrefForViewSearch, viewPaths } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
-import { RelativeTime } from "../ui/DateText";
+import { useIsCompact } from "../ui/breakpoints";
+import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, parseInstant } from "../ui/format";
-import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
+import {
+  ActionLink, Actions, ContentStack, DetailPane, EmptyState, InlineFacts, ListRow, Page, PageFailure,
+  PaneHeader, RowSection, Rows, SplitView,
+} from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
@@ -92,7 +98,19 @@ function inboxSection(entry: InboxEntry, now: number): InboxSection {
   return at >= startOfLocalDay(now, 1) ? "yesterday" : "older";
 }
 
-export default function InboxView({ access }: { access: WorkspaceAccess }) {
+function runTitle(entry: InboxEntry) {
+  const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
+  return t("inbox.failed", { count, value: formatCount(count) });
+}
+
+type InboxProps = Pick<WorkspaceRouteSession, "search" | "onNavigateSearch"> & { access: WorkspaceAccess };
+
+export default function InboxView({ access, search, onNavigateSearch }: InboxProps) {
+  const compact = useIsCompact();
+  const params = new URLSearchParams(search);
+  const selection = compact ? null : params.get("item");
+  const selectedId = Number(selection?.match(/^(?:run:)?([1-9]\d*)$/)?.[1]);
+  const isRun = selection?.startsWith("run:");
   const { t } = useTranslation("shell-home");
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -120,6 +138,16 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const now = Date.now();
   const entries = groupRuns(items);
+  const selectedEntry = entries.find((entry) => entry.items.some((item) => item.id === selectedId));
+  const selected = selectedEntry?.items.find((item) => item.id === selectedId);
+  // A link to a row reached through Show older must also work on a fresh load. IDs descend across pages.
+  const before = inbox.data?.pages.at(-1)?.nextBefore;
+  const needsOlder = Number.isSafeInteger(selectedId) && before != null && selectedId < before && !selected;
+  const { fetchNextPage, isFetching, isError } = inbox;
+  useEffect(() => {
+    if (needsOlder && !isFetching && !isError) void fetchNextPage();
+  }, [needsOlder, before, isFetching, isError, fetchNextPage]);
+
   const sections = SECTION_ORDER.map((section) => ({
     section,
     rows: entries.filter((entry) => inboxSection(entry, now) === section),
@@ -127,12 +155,19 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   // How many times `Show older` brought rows into each section; a section it brought rows into opens again.
   const [reopened, setReopened] = useState<Partial<Record<InboxSection, number>>>({});
 
-  function open(opened: InboxItem[], linkPath: string) {
+  function itemSearch(id: string) {
+    const next = new URLSearchParams(params);
+    next.set("item", id);
+    return `?${next}`;
+  }
+
+  function open(opened: InboxItem[], linkPath: string, nextSearch: string) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
     if (ids.length > 0) read.mutate({ ids }, {
       onError: () => toast.failed(t("inbox.couldNotMarkTheNotificationAs")),
     });
-    void router.navigate({ href: linkPath });
+    if (compact) void router.navigate({ href: linkPath });
+    else onNavigateSearch(nextSearch, { settled: true });
   }
 
   function toggleRun(key: string) {
@@ -145,11 +180,13 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
 
   function itemRow(item: InboxItem) {
     const title = inboxTitle(item);
+    const nextSearch = itemSearch(String(item.id));
     return (
       <ListRow
         key={item.id}
-        href={item.linkPath}
-        onActivate={() => open([item], item.linkPath)}
+        href={compact ? item.linkPath : hrefForViewSearch(nextSearch)}
+        isCurrent={!isRun && selected === item}
+        onActivate={() => open([item], item.linkPath, nextSearch)}
         title={item.readAt === null ? <strong>{title}</strong> : title}
         status={item.readAt === null ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(item.category)}
@@ -160,15 +197,17 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
 
   function runRows(entry: InboxEntry) {
     const { newest } = entry;
-    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
-    const title = t("inbox.failed", { count, value: formatCount(count) });
+    const title = runTitle(entry);
+    // The oldest loaded member anchors the run even when it spans two pages.
+    const nextSearch = itemSearch(`run:${entry.items.at(-1)?.id}`);
     const isUnread = entry.items.some((item) => item.readAt === null);
     const isShown = shownRuns.has(entry.key);
     return [
       <ListRow
         key={entry.key}
-        href={FAILED_CHECKS_PATH}
-        onActivate={() => open(entry.items, FAILED_CHECKS_PATH)}
+        href={compact ? FAILED_CHECKS_PATH : hrefForViewSearch(nextSearch)}
+        isCurrent={Boolean(isRun && selectedEntry === entry)}
+        onActivate={() => open(entry.items, FAILED_CHECKS_PATH, nextSearch)}
         title={isUnread ? <strong>{title}</strong> : title}
         status={isUnread ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(newest.category)}
@@ -229,14 +268,11 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
     );
   }
 
-  return (
-    <Page
-      type="register"
-      secondaryActions={markAll}
-      notice={refreshFailed ? (
-        <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
-      ) : undefined}
-    >
+  const notice = refreshFailed ? (
+    <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
+  ) : undefined;
+  const list = (
+    <>
       {items.length === 0 ? (
         <EmptyState
           variant="first-use"
@@ -248,7 +284,8 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         <ContentStack>
           {sections.map(({ section, rows }, index) => {
             // New opens, or the newest day when nothing is unread; the key folds or opens a section again when that changes.
-            const isOpen = index === 0 || reopened[section] !== undefined;
+            const isOpen = index === 0 || reopened[section] !== undefined
+              || (selectedEntry !== undefined && rows.includes(selectedEntry));
             return (
               <RowSection
                 key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
@@ -274,6 +311,53 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
           />
         </Actions>
       )}
+    </>
+  );
+
+  if (compact || !items.length) {
+    return <Page type="register" secondaryActions={markAll} notice={notice}>{list}</Page>;
+  }
+
+  const detail = selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
+    <DetailPane aria-labelledby="inbox-title">
+      <PaneHeader title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}>
+        <InlineFacts>
+          {categoryLabel(selected.category)}
+          <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
+        </InlineFacts>
+      </PaneHeader>
+      {isRun && (
+        <Rows aria-label={categoryLabel(selected.category)}>
+          {selectedEntry.items.map((item) => (
+            <ListRow key={item.id} title={inboxTitle(item)} href={item.linkPath} />
+          ))}
+        </Rows>
+      )}
+      <Actions isFlush>
+        <ActionLink
+          label={isRun ? t("inbox.viewFailedChecks") : t("inbox.openRecord")}
+          href={isRun ? FAILED_CHECKS_PATH : selected.linkPath}
+        />
+      </Actions>
+    </DetailPane>
+  ) : needsOlder && !isError ? (
+    <DividerRowsSkeleton rows={2} label={t("loading.loadingYourInbox")} />
+  ) : (
+    <EmptyState placement="region" variant="first-use">
+      {selection ? t("inbox.unavailable") : t("inbox.selectNotification")}
+    </EmptyState>
+  );
+
+  return (
+    <Page type="split" secondaryActions={markAll}>
+      <SplitView
+        list={list}
+        notice={notice}
+        detail={detail}
+        detailKey={selection ?? undefined}
+        detailLabel={t("notifications.notification")}
+        resizeLabel={t("inbox.resizePane")}
+      />
     </Page>
   );
 }
