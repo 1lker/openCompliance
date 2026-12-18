@@ -1289,7 +1289,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "Chave de API",
-        "hint": "Uma chave de API ou um token de acesso abaixo"
+        "hint": "Do menu da conta > API Keys de um usuário somente leitura; ou um token de acesso abaixo"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "Token de acesso OAuth",
@@ -1309,7 +1309,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Endereço da API",
-        "hint": "Endereço da sua nuvem, como https://api.crowdstrike.com"
+        "hint": "O endereço da API da sua nuvem: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com ou https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID do cliente",
@@ -1345,7 +1345,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID da equipe",
-        "hint": "Deixe em branco para verificar todos os hosts"
+        "hint": "O número depois de team_id= no endereço da página da equipe. Vazio verifica todos os hosts"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Token de API",
@@ -1475,15 +1475,15 @@
       },
       "KANDJI_URL": {
         "label": "Endereço da API",
-        "hint": "Por exemplo, https://example.api.kandji.io"
+        "hint": "A API URL da sua organização, em Settings > Access, como https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "Somente leitura"
+        "hint": "De Settings > Access > API Token, só com as permissões de leitura Device information e FileVault"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Endereço da API de relatórios",
-        "hint": "Endereço da sua região, como https://us.api.knowbe4.com"
+        "hint": "Por região: https://us.api.knowbe4.com ou o endereço de eu, ca, uk ou de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Chave da API de relatórios",
@@ -1611,7 +1611,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plataforma",
-        "hint": "Sua plataforma Qualys, como US1"
+        "hint": "Pelo endereço em que você entra: qualysguard.qualys.com é US1, qualysguard.qualys.eu é EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Nome de usuário",
@@ -1675,7 +1675,7 @@
       },
       "SNYK_REGION": {
         "label": "Região",
-        "hint": "Por exemplo, SNYK-US-01"
+        "hint": "SNYK-US-01 para app.snyk.io, ou SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Token da conta de serviço",
@@ -1683,7 +1683,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "ID da organização",
-        "hint": "Deixe em branco para ler todas as organizações acessíveis pelo token"
+        "hint": "De Settings > General da organização. Vazio lê todas as organizações que o token alcança"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "ID do cliente da API",
@@ -1711,7 +1711,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Implantação",
-        "hint": "Deixe em branco para cloud.tenable.com"
+        "hint": "Vazio para cloud.tenable.com, ou fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "ID da equipe",

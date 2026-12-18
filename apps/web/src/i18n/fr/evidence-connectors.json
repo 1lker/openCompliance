@@ -1289,7 +1289,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "Clé d’API",
-        "hint": "Une clé d’API ou un jeton d’accès ci-dessous"
+        "hint": "Depuis le menu du compte > API Keys d'un utilisateur en lecture seule ; ou un jeton d'accès ci-dessous"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "Jeton d’accès OAuth",
@@ -1309,7 +1309,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Adresse de l’API",
-        "hint": "Adresse de votre cloud, par exemple https://api.crowdstrike.com"
+        "hint": "L'adresse API de votre cloud : https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com ou https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID client",
@@ -1345,7 +1345,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID de l’équipe",
-        "hint": "Laissez vide pour vérifier tous les hôtes"
+        "hint": "Le nombre après team_id= dans l'adresse de la page de l'équipe. Vide contrôle tous les hôtes"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Jeton d’API",
@@ -1475,15 +1475,15 @@
       },
       "KANDJI_URL": {
         "label": "Adresse de l’API",
-        "hint": "Par exemple https://example.api.kandji.io"
+        "hint": "L'API URL de votre organisation, dans Settings > Access, par exemple https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Jeton d’API",
-        "hint": "Lecture seule"
+        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information et FileVault"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse de l’API de rapports",
-        "hint": "Adresse de votre région, par exemple https://us.api.knowbe4.com"
+        "hint": "Selon la région : https://us.api.knowbe4.com ou l'adresse eu, ca, uk ou de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Clé d’API de rapports",
@@ -1611,7 +1611,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plateforme",
-        "hint": "Votre plateforme Qualys, par exemple US1"
+        "hint": "D'après votre adresse de connexion : qualysguard.qualys.com est US1, qualysguard.qualys.eu est EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Nom d’utilisateur",
@@ -1675,7 +1675,7 @@
       },
       "SNYK_REGION": {
         "label": "Région",
-        "hint": "Par exemple SNYK-US-01"
+        "hint": "SNYK-US-01 pour app.snyk.io, ou SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Jeton du compte de service",
@@ -1683,7 +1683,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "ID de l’organisation",
-        "hint": "Laissez vide pour lire toutes les organisations accessibles avec ce jeton"
+        "hint": "Depuis Settings > General de l'organisation. Vide lit toutes les organisations que le jeton atteint"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "ID du client d’API",
@@ -1711,7 +1711,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Déploiement",
-        "hint": "Laissez vide pour cloud.tenable.com"
+        "hint": "Vide pour cloud.tenable.com, ou fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "ID de l’équipe",
