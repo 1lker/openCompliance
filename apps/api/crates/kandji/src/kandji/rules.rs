@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -1392,7 +1392,26 @@ pub fn filevault_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
+    let result = fit_check(workspace, listed.len(), keeping);
+    if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
+        return result;
+    }
+
+    // Both Prism listings identify devices, including a report absent from the roster
+    // or a roster entry missing its report. Use all failures before observation trimming.
+    let resources = listed
+        .iter()
+        .filter(|computer| computer.standing.failed())
+        .map(|computer| {
+            let id = &computer.device_id;
+            (!id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+            .then(|| FailingResource::new(format!("device/{id}"), id.as_str()))
+        })
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
 }
 
 fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
