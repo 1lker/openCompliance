@@ -369,21 +369,27 @@ async fn append(
     let category = field(&input.risk_category, ai, limits::TITLE_MAX)?;
     let data = field(&input.data_used, ai, limits::TEXT_MAX)?;
     let digest = Sha256::digest(serde_json::to_vec(&(id, &input)).map_err(|_| invalid())?).to_vec();
-    // Before the fixed scale, the category was free text. Only an unchanged value may
-    // carry forward from the same record. New classifications must use the scale.
-    let previous_category: Option<String> = if let Some(id) = id {
-        sqlx::query_scalar(
-            "SELECT risk_category FROM governance_revisions
+    // Validate a free-text category against the version the editor actually read.
+    // Revision 1 distinguishes a missing record from an invalid revision number.
+    let previous_category = if let (Some(id), Some(expected)) = (id, input.expected_revision) {
+        let (base, category): (i32, Option<String>) = sqlx::query_as(
+            "SELECT revision, risk_category FROM governance_revisions
              WHERE workspace_id = $1 AND record_id = $2 AND kind = $3
+               AND revision IN (1, $4)
              ORDER BY revision DESC LIMIT 1",
         )
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.kind)
+        .bind(expected)
         .fetch_optional(&mut *db)
         .await
         .map_err(database_unavailable)?
-        .ok_or_else(not_found)?
+        .ok_or_else(not_found)?;
+        if base != expected {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
+        category
     } else {
         None
     };
