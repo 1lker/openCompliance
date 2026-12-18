@@ -11,6 +11,7 @@ import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { serverHealthHref } from "../settings/links";
 import { testHref } from "../test-catalog/display";
+import { titleWithoutProvider } from "../connectors/ExampleConnectorSummary";
 import { DateText } from "../ui/DateText";
 import { CommaList, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -54,24 +55,23 @@ function TestCoverage({ connector, test }: { connector: CoverageConnector; test:
   );
 }
 
-function TestRequirements({ test, hasFrameworks }: { test: CoverageTest; hasFrameworks: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  if (test.requirements.length > 0) {
-    return <RequirementCodes requirements={test.requirements} />;
-  }
-  return (
-    <Text type="supporting" color="secondary">
-      {hasFrameworks ? t("connectors.noRequirementOfAnActiveFramework") : t("connectors.noFrameworkIsActive")}
-    </Text>
-  );
+/** The requirements a test supports; a test that supports none shows nothing, and the panel says so once when none does. */
+function TestRequirements({ test }: { test: CoverageTest }) {
+  return test.requirements.length > 0 ? <RequirementCodes requirements={test.requirements} /> : null;
+}
+
+/** Said once above the tests when none of them supports a requirement of an active framework (or no framework is active). */
+function noRequirementSummary(connector: CoverageConnector, hasFrameworks: boolean): string | undefined {
+  if (connector.tests.length === 0 || connector.tests.some((test) => test.requirements.length > 0)) return undefined;
+  return hasFrameworks ? connectorText("connectors.noRequirementOfAnActiveFramework") : connectorText("connectors.noFrameworkIsActive");
 }
 
 /**
- * Why none of a connector's tests counts, when the connector's own state says so and every test shares it
- * (a connector that is not set up, or that needs attention). The panel says it once above the tests.
+ * Why none of a connector's tests counts, when every test shares one reason (a connector that is not set up, needs
+ * attention, or has not completed a run). The panel says it once above the tests, and the rows leave it out.
  */
 function reasonForAllTests(connector: CoverageConnector): string | undefined {
-  if (connector.tests.length < 2 || !CONNECTOR_STATES[connector.state].notCounted) return undefined;
+  if (connector.tests.length < 2) return undefined;
   const reasons = new Set(connector.tests.map((test) => notCountedReason(connector, test)));
   const [only] = reasons;
   return reasons.size === 1 ? only : undefined;
@@ -100,10 +100,9 @@ function noControlSummary(connector: CoverageConnector): string | undefined {
  * One test summary in three ItemLines layers: lead title link, supporting coverage (with unread
  * scopes directly under partial coverage), and body mapping (controls and supported requirements).
  */
-function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownAbove }: {
+function Test({ connector, test, reasonShownAbove, controlsShownAbove }: {
   connector: CoverageConnector;
   test: CoverageTest;
-  hasFrameworks: boolean;
   /** The panel already says, once, why none of the connector's tests counts, so the row does not repeat it. */
   reasonShownAbove: boolean;
   /** The panel already says, once, which of the connector's tests no control names. */
@@ -116,7 +115,7 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
     && test.unreadScopes.length > 0;
   return (
     <ItemLines
-      lead={<Link href={testHref(test.ruleId)}>{test.title}</Link>}
+      lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(test.title, providerDisplay[connector.provider].label)}</Link>}
       supporting={showUnreadScopes ? (
         <TightStack>
           <Text type="supporting" color="secondary">
@@ -138,10 +137,10 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
               <TestControls test={test} />
             </Text>
           )}
-          <TestRequirements test={test} hasFrameworks={hasFrameworks} />
+          <TestRequirements test={test} />
         </TightStack>
       ) : (
-        <TestRequirements test={test} hasFrameworks={hasFrameworks} />
+        <TestRequirements test={test} />
       )}
     />
   );
@@ -170,7 +169,10 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   // screen and Workspace settings, so only it is offered them.
   const administers = !lacksViewCapability(access, "connectors");
   const sharedReason = reasonForAllTests(connector);
+  // A connector that has not completed a run says so in its Connection fact; the tests do not say it again.
+  const reasonAbove = sharedReason === CONNECTOR_STATES[connector.state].notRun && detail !== undefined ? undefined : sharedReason;
   const noControl = noControlSummary(connector);
+  const noRequirement = noRequirementSummary(connector, hasFrameworks);
   return (
     <PeekPanel
       title={label}
@@ -191,11 +193,14 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         <MetadataListItem label={t("connectors.reads")}>
           <Text>{resources}</Text>
         </MetadataListItem>
-        <MetadataListItem label={t("connectors.lastCompleteRun")}>
-          {connector.lastCompleteRunAt
-            ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
-            : <Text color="secondary">{t("connectors.noRuns")}</Text>}
-        </MetadataListItem>
+        {/* No complete run is already said by the Connection fact of a connector that has not run. */}
+        {(connector.lastCompleteRunAt || connector.state !== "never_run") && (
+          <MetadataListItem label={t("connectors.lastCompleteRun")}>
+            {connector.lastCompleteRunAt
+              ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
+              : <Text color="secondary">{t("connectors.noRuns")}</Text>}
+          </MetadataListItem>
+        )}
         {runFacts}
         <MetadataListItem label={t("connectors.setup")}>
           <InlineRow>
@@ -211,19 +216,19 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         title={t("connectors.testsDetail")}
         actions={(
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            {connectorText("connectors.testsTotal", { count: connector.tests.length, number: connectorCount(connector.tests.length) })}
+            {connectorCount(connector.tests.length)}
           </Text>
         )}
       >
-        {sharedReason && <Text color="secondary">{sharedReason}</Text>}
+        {reasonAbove && <Text color="secondary">{reasonAbove}</Text>}
         {noControl && <Text color="secondary">{noControl}</Text>}
+        {noRequirement && <Text color="secondary">{noRequirement}</Text>}
         <DividerRows>
           {connector.tests.map((test) => (
             <Test
               key={test.ruleId}
               connector={connector}
               test={test}
-              hasFrameworks={hasFrameworks}
               reasonShownAbove={sharedReason !== undefined}
               controlsShownAbove={noControl !== undefined}
             />

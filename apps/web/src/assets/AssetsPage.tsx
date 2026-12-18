@@ -265,7 +265,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             { key: "scope", size: hasAws ? "text" : "time", content: scope },
             { key: "date", size: "date", content: <RowDate asset={asset} /> },
           ]}
-          title={asset.provider === "aws" ? <Mark inline kind="connector" id="aws">{title}</Mark> : title}
+          // Every row leads with its source's mark (a manual system with the neutral tile), so every name starts at one x.
+          title={<Mark inline lazy kind="connector" id={asset.provider ?? "manual"}>{title}</Mark>}
           status={asset.state === "active" ? undefined : <AssetStateText state={asset.state} />}
           meta={(
             <InlineFacts
