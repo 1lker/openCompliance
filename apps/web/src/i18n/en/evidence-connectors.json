@@ -1201,7 +1201,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Of the OAuth client-credentials app you create in the 1Password admin console"
+        "hint": "Integrations > Directory > OAuth Application, grant type Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1349,19 +1349,19 @@
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Shown when the OAuth client is created"
+        "hint": "From Settings > Trust credentials > Credential > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
-        "hint": "Of an OAuth client with the devices:core:read scope"
+        "hint": "Shown once; give the credential only Devices: Core with Read"
       },
       "AUTH0_DOMAIN": {
         "label": "Tenant domain",
-        "hint": "Such as example.eu.auth0.com"
+        "hint": "Domain on the application's Settings tab, such as example.eu.auth0.com. Not a custom domain"
       },
       "AUTH0_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Of a machine-to-machine application"
+        "hint": "On the same Settings tab of the machine-to-machine application"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1449,11 +1449,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Google Admin console, Account, Account settings. Such as C01234567"
+        "hint": "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application. In the same project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs"
+        "hint": "Google Auth Platform > Clients: a client of type Web application with the redirect address above"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
@@ -1541,7 +1541,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "A client secret, or a certificate below"
+        "hint": "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1557,7 +1557,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "A client secret, or a certificate below"
+        "hint": "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1573,7 +1573,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "A client secret, or a certificate below"
+        "hint": "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1601,7 +1601,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "Org address",
-        "hint": "Such as https://example.okta.com"
+        "hint": "Such as https://example.okta.com, without -admin"
       },
       "OKTA_CLIENT_ID": {
         "label": "Service app client ID",
@@ -1609,7 +1609,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Private key",
-        "hint": "PEM, RSA or P-256"
+        "hint": "PEM private key: the one Okta generates (shown once) or your own RSA or P-256 key"
       },
       "OKTA_KEY_ID": {
         "label": "Key ID",

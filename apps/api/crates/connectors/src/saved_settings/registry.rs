@@ -101,7 +101,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID",
                 "Client ID",
-                "Of the OAuth client-credentials app you create in the 1Password admin console"
+                "Integrations > Directory > OAuth Application, grant type Client credentials"
             ),
             secret(
                 "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
@@ -187,12 +187,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_AUTH0_DOMAIN",
                 "Tenant domain",
-                "Such as example.eu.auth0.com"
+                "Domain on the application's Settings tab, such as example.eu.auth0.com. Not a custom domain"
             ),
             text(
                 "OPEN_COMPLIANCE_AUTH0_CLIENT_ID",
                 "Client ID",
-                "Of a machine-to-machine application"
+                "On the same Settings tab of the machine-to-machine application"
             ),
             secret(
                 "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",
@@ -508,12 +508,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
                 "Customer ID",
-                "Google Admin console, Account, Account settings. Such as C01234567"
+                "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
             ),
             text(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
                 "OAuth client ID",
-                "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application. In the same project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs"
+                "Google Auth Platform > Clients: a client of type Web application with the redirect address above"
             ),
             secret(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
@@ -677,7 +677,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
@@ -704,7 +704,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
@@ -731,7 +731,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
                 "Client secret",
-                "A client secret, or a certificate below"
+                "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
@@ -787,7 +787,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_OKTA_ORG_URL",
                 "Org address",
-                "Such as https://example.okta.com"
+                "Such as https://example.okta.com, without -admin"
             ),
             text(
                 "OPEN_COMPLIANCE_OKTA_CLIENT_ID",
@@ -797,7 +797,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
                 "Private key",
-                "PEM, RSA or P-256"
+                "PEM private key: the one Okta generates (shown once) or your own RSA or P-256 key"
             ),
             optional(
                 "OPEN_COMPLIANCE_OKTA_KEY_ID",
@@ -1050,12 +1050,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID",
                 "OAuth client ID",
-                "Shown when the OAuth client is created"
+                "From Settings > Trust credentials > Credential > OAuth"
             ),
             secret(
                 "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",
                 "OAuth client secret",
-                "Of an OAuth client with the devices:core:read scope"
+                "Shown once; give the credential only Devices: Core with Read"
             ),
         ]
     ),

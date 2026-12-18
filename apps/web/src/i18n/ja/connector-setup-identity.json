@@ -1,0 +1,67 @@
+{
+  "googleWorkspace": {
+    "apis": "OAuthクライアントを作成するGoogle Cloudプロジェクトで、Admin SDK、Cloud Identity、Chrome Policy、Chrome Management、Alert Centerの5つのAPIを有効にします。リンクからまとめて有効にできます。またはPROJECT_IDを置き換えて、これをCloud Shellに貼り付けます。",
+    "enableApis": "5つのAPIを有効にする",
+    "consentScreen": "Google Auth Platformで、対象をInternalにして同意画面を作成します。Data Accessで、この9つの読み取り専用スコープを追加します。",
+    "openAuthPlatform": "Google Auth Platformを開く",
+    "client": "Clientsで種類がWeb applicationのクライアントを作成します。接続フォームに表示されるリダイレクトアドレスを承認済みのリダイレクトURIに追加し、クライアントIDとシークレットをコピーします。",
+    "openClients": "Clientsを開く",
+    "customerId": "特権管理者としてGoogle管理コンソールを開き、アカウント設定 > プロファイルで顧客ID（例: C01234567）をコピーします。",
+    "openAdminConsole": "Google管理コンソールを開く",
+    "connect": "{{button}}を選び、顧客ID、クライアントID、シークレットを貼り付けて保存します。次にもう一度{{pageButton}}を選び、特権管理者としてアクセスを許可します。"
+  },
+  "microsoft": {
+    "openAdminCenter": "Microsoft Entra管理センターを開く",
+    "consent": "テナントに対してGrant admin consentを選びます。グローバル管理者か特権ロール管理者が必要です。",
+    "secret": "Certificates & secretsでクライアントシークレットを作成し、IDではなくValueをすぐにコピーします。表示は一度だけです。またはRSA証明書をアップロードし、秘密鍵を含むPEMを使います。"
+  },
+  "entra": {
+    "register": "App registrationsで、この組織のみを対象にNew registrationを選びます。Overviewからアプリケーション（クライアント）IDとディレクトリ（テナント）IDをコピーします。",
+    "permissions": "API permissionsで、これらのMicrosoft Graphアプリケーションのアクセス許可を追加します。ほかのチェックを有効にするアクセス許可はガイドに載っています。",
+    "connect": "{{button}}を選び、値を入力して保存します。次に実行して、管理者ごとに確認または除外します。"
+  },
+  "intune": {
+    "register": "App registrationsで、この組織のみを対象にNew registrationを選びます。Overviewからアプリケーション（クライアント）IDとディレクトリ（テナント）IDをコピーします。",
+    "permissions": "API permissionsで、この2つのMicrosoft Graphアプリケーションのアクセス許可を追加します。",
+    "connect": "{{button}}を選び、値を入力して保存します。"
+  },
+  "defender": {
+    "register": "App registrationsで、この組織のみを対象に別のアプリを登録します。Overviewからアプリケーション（クライアント）IDとディレクトリ（テナント）IDをコピーします。",
+    "permissions": "API permissionsで、これらのアプリケーションのアクセス許可を追加します。WindowsDefenderATPはAPIs my organization usesにあります。Machine.Read.Allは必須で、ほかはそれぞれ1つのチェックを有効にします。",
+    "connect": "{{button}}を選び、値を入力して保存します。"
+  },
+  "okta": {
+    "app": "スーパー管理者としてOkta Admin ConsoleでApplications > Create App Integrationに進み、API Servicesを選びます。Client IDをコピーします。",
+    "key": "Client authenticationをPublic key / Private keyにし、Generate new keyで鍵を追加してPEMとしてコピーします。Oktaは一度しか表示しません。DPoPの要件はオフにします。",
+    "scopes": "Okta API Scopesでこの4つを許可します。ログストリーミングのチェックにはokta.logStreams.readも追加します。",
+    "roles": "Admin rolesでRead-only Administratorと、View roles, resources, and admin assignmentsを持つカスタムロールを割り当てます。",
+    "connect": "{{button}}を選び、-adminを除いたOktaのアドレス、クライアントID、PEM鍵を入力して保存します。次に実行して、管理者ごとに確認または除外します。"
+  },
+  "auth0": {
+    "app": "Auth0ダッシュボードでApplications > Create Applicationに進み、Machine to Machine Applicationsを選びます。",
+    "openDashboard": "Auth0ダッシュボードを開く",
+    "scopes": "Auth0 Management APIに対して、この2つのアクセス許可だけで承認します。",
+    "values": "アプリのSettingsタブでDomain、Client ID、Client Secretをコピーします。カスタムドメインではなく、テナント自身のドメインを使います。",
+    "connect": "{{button}}を選び、値を入力して保存します。"
+  },
+  "jumpcloud": {
+    "admin": "JumpCloud Admin PortalでSettings > Administratorsに進み、Read Onlyロールを持ちEnable API accessをオンにした管理者を追加します。",
+    "openAdminPortal": "JumpCloud Admin Portalを開く",
+    "key": "その管理者でサインインし、左下のアカウントメニュー > My API Keyで鍵を生成します。鍵はjca_で始まり、既定では90日で期限切れになります。",
+    "connect": "{{button}}を選び、鍵を貼り付け、組織がEUかインドにある場合はRegionをeuまたはinにして保存します。",
+    "finish": "このページでもう一度{{pageButton}}を選びます。マルチテナントの管理者はそこで組織を選びます。"
+  },
+  "onepassword": {
+    "app": "1Password BusinessまたはEnterpriseでIntegrations > Directory > OAuth Applicationに進み、Client credentialsを選んで、View usersとView audit eventsだけを付与します。",
+    "openAdminConsole": "1Passwordを開く",
+    "values": "クライアントIDとシークレットをコピーし（シークレットの表示は一度だけ）、26文字のAccount IDとリージョンのAPIアドレスを控えます。",
+    "connect": "{{button}}を選び、値を入力して保存します。"
+  },
+  "tailscale": {
+    "tailnet": "Tailscale管理コンソールのSettings > Generalで、tailnet名（例: example.com）をコピーします。",
+    "openGeneral": "Settings > Generalを開く",
+    "credential": "Settings > Trust credentialsでCredential > OAuthを選び、Devices: CoreのReadだけを選んで生成します。クライアントIDとシークレットをコピーします。シークレットの表示は一度だけです。",
+    "openTrustCredentials": "Trust credentialsを開く",
+    "connect": "{{button}}を選び、値を入力して保存します。"
+  }
+}

@@ -1188,7 +1188,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "1Password 管理コンソールで作成する OAuth クライアント資格情報アプリのもの"
+        "hint": "Integrations > Directory > OAuth Application（付与タイプはClient credentials）"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1396,10 +1396,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "顧客ID",
-        "hint": "「C01234567」など"
+        "hint": "Google管理コンソール > アカウント設定 > プロファイル。例: C01234567（my_customerではありません）"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuthクライアントID"
+        "label": "OAuthクライアントID",
+        "hint": "Google Auth Platform > Clients: 上のリダイレクトアドレスを登録した、種類がWeb applicationのクライアント"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット"
@@ -1486,7 +1487,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "クライアントシークレットまたは下の証明書を使用します"
+        "hint": "Certificates & secretsのシークレットのValue（IDではありません）、または下の証明書"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1502,7 +1503,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "クライアントシークレットまたは下の証明書を使用します"
+        "hint": "Certificates & secretsのシークレットのValue（IDではありません）、または下の証明書"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1518,7 +1519,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "クライアントシークレットまたは下の証明書を使用します"
+        "hint": "Certificates & secretsのシークレットのValue（IDではありません）、または下の証明書"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1546,7 +1547,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "組織のアドレス",
-        "hint": "「https://example.okta.com」など"
+        "hint": "例: https://example.okta.com（-adminなし）"
       },
       "OKTA_CLIENT_ID": {
         "label": "サービスアプリのクライアントID",
@@ -1554,7 +1555,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
-        "hint": "PEM、RSAまたはP-256"
+        "hint": "PEM秘密鍵: Oktaが生成した鍵（表示は一度だけ）、または独自のRSAかP-256の鍵"
       },
       "OKTA_KEY_ID": {
         "label": "キーID",
@@ -1691,6 +1692,18 @@
       "VERCEL_TOKEN_FILE": {
         "label": "チームアクセストークン",
         "hint": "Vercel の Account Settings > Tokens から。そのチームにスコープを限定します"
+      },
+      "AUTH0_DOMAIN": {
+        "hint": "アプリのSettingsタブにあるDomain。例: example.eu.auth0.com。カスタムドメインは不可"
+      },
+      "AUTH0_CLIENT_ID": {
+        "hint": "Machine to Machineアプリの同じSettingsタブにあります"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "hint": "Settings > Trust credentials > Credential > OAuthで作成します"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "hint": "表示は一度だけです。Devices: CoreのReadだけを付与します"
       }
     },
     "frameworkCount": "{{name}} {{number}}件",

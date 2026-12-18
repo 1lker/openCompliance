@@ -1188,7 +1188,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Von der OAuth-App mit Client-Anmeldedaten, die Sie in der 1Password-Adminkonsole anlegen"
+        "hint": "Integrations > Directory > OAuth Application, Grant-Typ Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
@@ -1396,10 +1396,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Kunden-ID",
-        "hint": "Zum Beispiel C01234567"
+        "hint": "Google Admin-Konsole > Kontoeinstellungen > Profil. Etwa C01234567, nicht my_customer"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuth-Client-ID"
+        "label": "OAuth-Client-ID",
+        "hint": "Google Auth Platform > Clients: ein Client vom Typ Web application mit der Weiterleitungsadresse oben"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis"
@@ -1486,7 +1487,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Clientgeheimnis oder unten ein Zertifikat"
+        "hint": "Der Value des Geheimnisses (nicht seine ID) aus Certificates & secrets, oder unten ein Zertifikat"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1502,7 +1503,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Clientgeheimnis oder unten ein Zertifikat"
+        "hint": "Der Value des Geheimnisses (nicht seine ID) aus Certificates & secrets, oder unten ein Zertifikat"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1518,7 +1519,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Clientgeheimnis oder unten ein Zertifikat"
+        "hint": "Der Value des Geheimnisses (nicht seine ID) aus Certificates & secrets, oder unten ein Zertifikat"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1546,7 +1547,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "Adresse der Organisation",
-        "hint": "Zum Beispiel https://example.okta.com"
+        "hint": "Etwa https://example.okta.com, ohne -admin"
       },
       "OKTA_CLIENT_ID": {
         "label": "Client-ID der Dienst-App",
@@ -1554,7 +1555,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privater Schlüssel",
-        "hint": "PEM, RSA oder P-256"
+        "hint": "PEM-Privatschlüssel: der von Okta erzeugte (einmal angezeigt) oder Ihr eigener RSA- oder P-256-Schlüssel"
       },
       "OKTA_KEY_ID": {
         "label": "Schlüssel-ID",
@@ -1691,6 +1692,18 @@
       "VERCEL_TOKEN_FILE": {
         "label": "Zugriffstoken des Teams",
         "hint": "Unter Account Settings > Tokens in Vercel, auf dieses Team beschränkt"
+      },
+      "AUTH0_DOMAIN": {
+        "hint": "Domain auf dem Tab Settings der Anwendung, etwa example.eu.auth0.com. Keine benutzerdefinierte Domain"
+      },
+      "AUTH0_CLIENT_ID": {
+        "hint": "Auf demselben Tab Settings der Machine-to-Machine-Anwendung"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "hint": "Aus Settings > Trust credentials > Credential > OAuth"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "hint": "Wird einmal angezeigt; geben Sie nur Devices: Core mit Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",

@@ -1201,7 +1201,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "1Password yönetim konsolunda oluşturduğunuz OAuth istemci kimlik bilgileri uygulamasının kimliği"
+        "hint": "Integrations > Directory > OAuth Application, izin türü Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1349,19 +1349,19 @@
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "OAuth istemcisi oluşturulurken gösterilir"
+        "hint": "Settings > Trust credentials > Credential > OAuth bölümünden"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
-        "hint": "devices:core:read kapsamına sahip bir OAuth istemcisine ait olmalıdır"
+        "hint": "Bir kez gösterilir; kimlik bilgisine yalnızca Devices: Core için Read verin"
       },
       "AUTH0_DOMAIN": {
         "label": "Kiracı alan adı",
-        "hint": "Örneğin example.eu.auth0.com"
+        "hint": "Uygulamanın Settings sekmesindeki Domain, örneğin example.eu.auth0.com. Özel alan adı olmaz"
       },
       "AUTH0_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Makineden makineye (M2M) bir uygulamaya ait olmalıdır"
+        "hint": "Makineden makineye (M2M) uygulamanın aynı Settings sekmesinde"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1449,11 +1449,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu, Hesap, Hesap ayarları. Örneğin C01234567"
+        "hint": "Google Yönetici konsolu > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Google Cloud konsolu, API'ler ve Hizmetler, Kimlik bilgileri: Web uygulaması türünde bir OAuth istemcisi. Aynı projede Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API'lerini açın"
+        "hint": "Google Auth Platform > Clients: yukarıdaki yönlendirme adresini içeren Web application türünde bir istemci"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
@@ -1541,7 +1541,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "İstemci gizli anahtarı veya aşağıda belirtilen bir sertifika"
+        "hint": "Certificates & secrets'taki gizli anahtarın Value değeri (kimliği değil) veya aşağıda bir sertifika"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1557,7 +1557,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "İstemci gizli anahtarı veya aşağıda belirtilen bir sertifika"
+        "hint": "Certificates & secrets'taki gizli anahtarın Value değeri (kimliği değil) veya aşağıda bir sertifika"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1573,7 +1573,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "İstemci gizli anahtarı veya aşağıda belirtilen bir sertifika"
+        "hint": "Certificates & secrets'taki gizli anahtarın Value değeri (kimliği değil) veya aşağıda bir sertifika"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1601,7 +1601,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "Kuruluş adresi",
-        "hint": "Örneğin https://example.okta.com"
+        "hint": "Örneğin https://example.okta.com, -admin olmadan"
       },
       "OKTA_CLIENT_ID": {
         "label": "Hizmet uygulaması istemci kimliği",
@@ -1609,7 +1609,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
-        "hint": "PEM, RSA veya P-256"
+        "hint": "PEM özel anahtar: Okta'nın oluşturduğu (bir kez gösterilir) ya da kendi RSA veya P-256 anahtarınız"
       },
       "OKTA_KEY_ID": {
         "label": "Anahtar kimliği",
