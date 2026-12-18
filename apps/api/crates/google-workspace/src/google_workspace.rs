@@ -758,12 +758,18 @@ fn refusal_reasons(body: &[u8]) -> String {
 
 /// Says in the server log which Google read was refused and with which reason words, so an
 /// operator can tell an API that is not enabled from an account that may not read. A path part
-/// with an address in it is left out.
+/// that names a person or a group is left out.
 fn log_refusal(url: &Url, status: u16, body: Option<&[u8]>, error: &SourceError) {
+    // The part after `users` or `groups` names one person or group, also when it is a number.
+    let mut names_one = false;
     let path: String = url
         .path()
         .split('/')
-        .map(|part| if part.contains('@') { "-" } else { part })
+        .map(|part| {
+            let hidden = names_one || part.contains('@');
+            names_one = matches!(part, "users" | "groups");
+            if hidden { "-" } else { part }
+        })
         .collect::<Vec<_>>()
         .join("/");
     tracing::warn!(
