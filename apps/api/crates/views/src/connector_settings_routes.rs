@@ -2,8 +2,10 @@
 //! its settings (secrets are sealed with the server encryption secret and never sent back), and
 //! turn it off or on. A save or a switch reloads the server's connectors.
 
+use std::sync::Arc;
+
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
@@ -15,7 +17,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     connector_contract::{Provider, schedule},
-    errors,
+    digitalocean_connector, errors, heroku_connector,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -80,7 +82,7 @@ pub struct Settings {
 }
 
 /// One field of a save: a new value, or `null` to forget the saved one.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSettingChange)]
 pub struct SettingChange {
@@ -88,12 +90,15 @@ pub struct SettingChange {
     value: Option<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSettingsSave)]
 pub struct SaveRequest {
     #[schema(max_items = 16)]
     changes: Vec<SettingChange>,
+    /// Require an existing connection. Never fall back to initial setup after a disconnect.
+    #[serde(default)]
+    replace: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -192,6 +197,85 @@ pub async fn read(
     Ok(Json(settings))
 }
 
+/// These connectors read a separately sealed token on every run. Only the two fixed
+/// table names below can enter the queries. A changed fence means another writer won.
+struct Replacement {
+    table: &'static str,
+    fence: i64,
+    sealed: Vec<u8>,
+}
+
+impl Replacement {
+    async fn apply(&self, tx: &mut sqlx::PgConnection, workspace: &str) -> Result<(), AppError> {
+        let update = format!(
+            "UPDATE {0}_connections SET sealed_token = $3,
+                    claim_fence = nextval('{0}_connection_fence')
+             WHERE workspace_id = $1 AND claim_fence = $2",
+            self.table
+        );
+        let result = sqlx::query(sqlx::AssertSqlSafe(update))
+            .bind(workspace)
+            .bind(self.fence)
+            .bind(&self.sealed)
+            .execute(tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if result.rows_affected() != 1 {
+            return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+        }
+        Ok(())
+    }
+}
+
+async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    provider: Provider,
+    changes: &[(String, Change)],
+    digitalocean: &Option<Extension<Arc<digitalocean_connector::Config>>>,
+    heroku: &Option<Extension<Arc<heroku_connector::Config>>>,
+) -> Result<Option<Replacement>, AppError> {
+    let table = match provider {
+        Provider::Digitalocean => "digitalocean",
+        Provider::Heroku => "heroku",
+        _ => return Ok(None),
+    };
+    let query =
+        format!("SELECT target_id, claim_fence FROM {table}_connections WHERE workspace_id = $1");
+    let Some((target, fence)) = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(query))
+        .bind(workspace)
+        .fetch_optional(pool)
+        .await
+        .map_err(errors::database_unavailable)?
+    else {
+        return Ok(None);
+    };
+    // Both forms have exactly one field. Never validate one value and save another.
+    let [(_, Change::Set(value))] = changes else {
+        return Err(errors::invalid());
+    };
+    let unavailable = || errors::conflict(ErrorCode::ConnectorUnavailable);
+    let sealed = match provider {
+        Provider::Digitalocean => {
+            let config = digitalocean_connector::routes::configured_for(digitalocean, workspace)
+                .ok_or_else(unavailable)?;
+            digitalocean_connector::routes::replacement(&config, &target, value).await
+        }
+        Provider::Heroku => {
+            let config = heroku_connector::routes::configured_for(heroku, workspace)
+                .ok_or_else(unavailable)?;
+            heroku_connector::routes::replacement(&config, &target, value).await
+        }
+        _ => return Err(unavailable()),
+    }
+    .ok_or_else(|| errors::conflict(ErrorCode::SecretReferenceUnverified))?;
+    Ok(Some(Replacement {
+        table,
+        fence,
+        sealed,
+    }))
+}
+
 #[utoipa::path(
     put,
     path = "/api/connectors/{provider}/settings",
@@ -200,23 +284,26 @@ pub async fn read(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SaveRequest,
     responses(
-        (status = 200, description = "Saved; the server loads its connectors again, and a connector that reads on a schedule reads right after (one nobody scheduled yet gets a schedule every 24 hours; a schedule turned off stays off)", body = Settings),
+        (status = 200, description = "Saved. The server reloads its connectors. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
         (status = 400, description = "A value is empty, too long or not one line, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector, a setting outside its form, or unavailable in public demo mode", body = ApiError),
-        (status = 409, description = "The server's environment sets this setting, the server has no encryption secret for a secret, or this server cannot change connectors", body = ApiError)
+        (status = 409, description = "The setting is managed by the environment, encryption or changes are unavailable, the connection changed, or the replacement could not be verified for this account", body = ApiError)
     )
 )]
 pub async fn save(
     State(state): State<AppState>,
+    digitalocean: Option<Extension<Arc<digitalocean_connector::Config>>>,
+    heroku: Option<Extension<Arc<heroku_connector::Config>>>,
+    encryption: Option<Extension<Arc<open_compliance_core::server_secret::EncryptionSecret>>>,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SaveRequest>, JsonRejection>,
 ) -> Result<Json<Settings>, AppError> {
     state.access.require_single_workspace()?;
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let connection = connection(&provider_name)?;
     require_changeable(&state)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
@@ -234,17 +321,44 @@ pub async fn save(
     let sets_a_value = changes
         .iter()
         .any(|(_, change)| matches!(change, Change::Set(_)));
-    let secret = encryption_secret();
-    let rows = saved_settings::validate(connection, &changes, secret.as_ref()).map_err(
-        |error| match error {
-            SaveError::UnknownSetting(_) => errors::not_found(),
-            SaveError::SetByEnvironment(_) => {
-                errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
+    let secret = encryption_secret()
+        .map(Arc::new)
+        .or_else(|| encryption.map(|Extension(secret)| secret));
+    let rows =
+        saved_settings::validate(connection, &changes, secret.as_deref()).map_err(|error| {
+            match error {
+                SaveError::UnknownSetting(_) => errors::not_found(),
+                SaveError::SetByEnvironment(_) => {
+                    errors::conflict(ErrorCode::ConnectorSettingSetByEnvironment)
+                }
+                SaveError::InvalidValue(_) => errors::invalid(),
+                SaveError::NoEncryptionSecret => {
+                    errors::conflict(ErrorCode::EncryptionNotConfigured)
+                }
             }
-            SaveError::InvalidValue(_) => errors::invalid(),
-            SaveError::NoEncryptionSecret => errors::conflict(ErrorCode::EncryptionNotConfigured),
-        },
-    )?;
+        })?;
+    let replacement = prepare_replacement(
+        &state.pool,
+        &member.workspace_id,
+        connection.provider,
+        &changes,
+        &digitalocean,
+        &heroku,
+    )
+    .await?;
+    if payload.replace && replacement.is_none() {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if let Some(replacement) = &replacement {
+        replacement.apply(&mut tx, &member.workspace_id).await?;
+    }
     saved_settings::save(
         &mut tx,
         connection,
@@ -255,7 +369,7 @@ pub async fn save(
     .await
     .map_err(errors::database_input)?;
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value {
+    if sets_a_value && replacement.is_none() {
         schedule::read_after_save(
             &mut tx,
             connection.provider,
