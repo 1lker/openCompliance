@@ -389,11 +389,15 @@ struct RawStorageBucket {
     public: Option<bool>,
 }
 
-/// Non-secret MFA flags from `GET /v1/projects/{ref}/config/auth` (`v1-get-auth-service-config`).
+/// Non-secret Auth settings from `GET /v1/projects/{ref}/config/auth` (`v1-get-auth-service-config`).
 /// All MFA fields are `nullable: true` in https://api.supabase.com/api/v1-json; secret fields
 /// (`jwt_secret`, `smtp_pass`, OAuth client secrets) are intentionally never decoded.
 #[derive(Deserialize)]
 struct RawAuthConfig {
+    password_hibp_enabled: Option<bool>,
+    password_min_length: Option<i64>,
+    mailer_autoconfirm: Option<bool>,
+    refresh_token_rotation_enabled: Option<bool>,
     #[serde(default)]
     mfa_totp_enroll_enabled: Option<bool>,
     #[serde(default)]
@@ -1041,6 +1045,10 @@ impl Supabase {
         let raw: RawAuthConfig =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(AuthConfig {
+            password_hibp_enabled: raw.password_hibp_enabled,
+            password_min_length: raw.password_min_length,
+            mailer_autoconfirm: raw.mailer_autoconfirm,
+            refresh_token_rotation_enabled: raw.refresh_token_rotation_enabled,
             mfa_totp_enroll_enabled: raw.mfa_totp_enroll_enabled,
             mfa_totp_verify_enabled: raw.mfa_totp_verify_enabled,
             mfa_phone_enroll_enabled: raw.mfa_phone_enroll_enabled,

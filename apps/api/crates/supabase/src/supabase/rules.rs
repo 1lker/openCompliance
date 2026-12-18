@@ -1,6 +1,6 @@
-//! The 11 Supabase security rules, as pure functions of what one run read. A stored receipt
+//! The 15 Supabase security rules, as pure functions of what one run read. A stored receipt
 //! carries every input and the operator test settings the run used, so [`Receipt::replay`]
-//! reproduces all 11 checks offline, and every check exports and verifies through
+//! reproduces all 15 checks offline, and every check exports and verifies through
 //! `connector_contract::portable`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -261,15 +261,60 @@ pub const DATABASE_PITR_ENABLED: RuleIdentity = rule(
 
 pub const AUTH_MFA_ENABLED: RuleIdentity = rule(
     "supabase-auth-mfa-enabled",
-    "supabase-auth-mfa-enabled@1",
+    "supabase-auth-mfa-enabled@2",
     "supabase-auth-mfa",
     &[ORGANIZATION_PROJECTS_READ, AUTH_CONFIG_READ],
     "Project Supabase Auth enables MFA enrollment and verification",
     "Every active non-branch Supabase project enables both enrollment and verification for at least one Supabase Auth MFA factor with at least one allowed enrolled factor.",
 );
 
-/// All 11 Supabase rules, in canonical order.
-pub const ALL: [RuleIdentity; 11] = [
+pub const AUTH_MFA_ENABLED_V1: RuleIdentity = RuleIdentity {
+    version: "supabase-auth-mfa-enabled@1",
+    ..AUTH_MFA_ENABLED
+};
+
+pub const AUTH_LEAKED_PASSWORDS: RuleIdentity = rule(
+    "supabase-auth-leaked-passwords",
+    "supabase-auth-leaked-passwords@1",
+    "supabase-auth-leaked-passwords",
+    &[
+        ORGANIZATION_ADMIN_READ,
+        ORGANIZATION_PROJECTS_READ,
+        AUTH_CONFIG_READ,
+    ],
+    "Leaked password protection is enabled",
+    "Leaked password protection is enabled in every active non-branch Supabase project.",
+);
+
+pub const AUTH_PASSWORD_LENGTH: RuleIdentity = rule(
+    "supabase-auth-password-length",
+    "supabase-auth-password-length@1",
+    "supabase-auth-password-length",
+    &[ORGANIZATION_PROJECTS_READ, AUTH_CONFIG_READ],
+    "The minimum password length is at least eight characters",
+    "The minimum password length is at least eight characters in every active non-branch Supabase project.",
+);
+
+pub const AUTH_EMAIL_CONFIRMATION: RuleIdentity = rule(
+    "supabase-auth-email-confirmation",
+    "supabase-auth-email-confirmation@1",
+    "supabase-auth-email-confirmation",
+    &[ORGANIZATION_PROJECTS_READ, AUTH_CONFIG_READ],
+    "Automatic email confirmation is disabled",
+    "Automatic email confirmation is disabled in every active non-branch Supabase project.",
+);
+
+pub const AUTH_REFRESH_ROTATION: RuleIdentity = rule(
+    "supabase-auth-refresh-rotation",
+    "supabase-auth-refresh-rotation@1",
+    "supabase-auth-refresh-rotation",
+    &[ORGANIZATION_PROJECTS_READ, AUTH_CONFIG_READ],
+    "Refresh token rotation is enabled",
+    "Refresh token rotation is enabled in every active non-branch Supabase project.",
+);
+
+/// All 15 Supabase rules, in canonical order.
+pub const ALL: [RuleIdentity; 15] = [
     ORG_ADMINS_MFA,
     ORG_MEMBERS_MFA,
     ORG_LEAVERS_REMOVED,
@@ -281,17 +326,22 @@ pub const ALL: [RuleIdentity; 11] = [
     STORAGE_BUCKETS_NOT_PUBLIC,
     DATABASE_PITR_ENABLED,
     AUTH_MFA_ENABLED,
+    AUTH_LEAKED_PASSWORDS,
+    AUTH_PASSWORD_LENGTH,
+    AUTH_EMAIL_CONFIRMATION,
+    AUTH_REFRESH_ROTATION,
 ];
 
-/// Historical `@1` versions of bumped Supabase Security Advisor rules, kept replayable for records
+/// Historical `@1` versions of Supabase rules, kept replayable for records
 /// stored before `@2`.
-pub const V1_RULES: [RuleIdentity; 2] = [
+pub const V1_RULES: [RuleIdentity; 3] = [
+    AUTH_MFA_ENABLED_V1,
     SECURITY_ADVISOR_RLS_PROTECTED_V1,
     SECURITY_ADVISOR_NO_CRITICAL_FINDINGS_V1,
 ];
 
-/// Catalog descriptions for all 11 Supabase rules.
-pub const CATALOG: [CatalogRule; 11] = [
+/// Catalog descriptions for all 15 Supabase rules.
+pub const CATALOG: [CatalogRule; 15] = [
     CatalogRule {
         rule: ORG_ADMINS_MFA,
         resource_scope: "Every Owner and Administrator of the connected Supabase organization.",
@@ -434,12 +484,69 @@ pub const CATALOG: [CatalogRule; 11] = [
         rule: AUTH_MFA_ENABLED,
         resource_scope: "Supabase Auth configuration of every active non-branch project in the connected Supabase organization (preview branches are skipped).",
         how_to_fix: "Enable MFA enrollment and verification (TOTP, WebAuthn or Phone) under Project -> Authentication -> Multi-Factor and ensure mfa_max_enrolled_factors is at least 1. When evidence is insufficient, grant organization_projects_read and auth_config_read.",
+        versions: &[
+            RuleVersion {
+                version: AUTH_MFA_ENABLED.version,
+                checks: "Reads GET /v1/projects/{ref}/config/auth for every active non-branch project and verifies that at least one MFA factor (TOTP, WebAuthn or Phone) has both enroll and verify enabled and mfa_max_enrolled_factors is at least 1.",
+                passes_when: "Every active non-branch project has both enroll and verify enabled for at least one MFA factor and reports mfa_max_enrolled_factors of at least 1.",
+                fails_when: "An active non-branch project has MFA enrollment or verification disabled across all enabled factors, or sets mfa_max_enrolled_factors below 1.",
+                insufficient_when: "Projects or Auth configuration could not be read (missing organization_projects_read or auth_config_read), a project is not ACTIVE_HEALTHY, or MFA configuration fields are absent.",
+            },
+            RuleVersion {
+                version: AUTH_MFA_ENABLED_V1.version,
+                checks: "Reads GET /v1/projects/{ref}/config/auth for every active non-branch project and verifies that at least one MFA factor (TOTP, WebAuthn or Phone) has both enroll and verify enabled and mfa_max_enrolled_factors is at least 1.",
+                passes_when: "Every active non-branch project has both enroll and verify enabled for at least one MFA factor and does not set mfa_max_enrolled_factors below 1.",
+                fails_when: "An active non-branch project has MFA enrollment or verification disabled across all enabled factors, or sets mfa_max_enrolled_factors below 1.",
+                insufficient_when: "Projects or Auth configuration could not be read (missing organization_projects_read or auth_config_read), a project is not ACTIVE_HEALTHY, or MFA configuration fields are absent.",
+            },
+        ],
+    },
+    CatalogRule {
+        rule: AUTH_LEAKED_PASSWORDS,
+        resource_scope: "Auth configuration of every non-branch project in the connected Supabase organization.",
+        how_to_fix: "Enable leaked password protection on Pro or above.",
         versions: &[RuleVersion {
-            version: AUTH_MFA_ENABLED.version,
-            checks: "Reads GET /v1/projects/{ref}/config/auth for every active non-branch project and verifies that at least one MFA factor (TOTP, WebAuthn or Phone) has both enroll and verify enabled and mfa_max_enrolled_factors is at least 1.",
-            passes_when: "Every active non-branch project has both enroll and verify enabled for at least one MFA factor and does not set mfa_max_enrolled_factors below 1.",
-            fails_when: "An active non-branch project has MFA enrollment or verification disabled across all enabled factors, or sets mfa_max_enrolled_factors below 1.",
-            insufficient_when: "Projects or Auth configuration could not be read (missing organization_projects_read or auth_config_read), a project is not ACTIVE_HEALTHY, or MFA configuration fields are absent.",
+            version: AUTH_LEAKED_PASSWORDS.version,
+            checks: "Reads password_hibp_enabled from GET /v1/projects/{ref}/config/auth.",
+            passes_when: "Every project is active and healthy and reports password_hibp_enabled as true.",
+            fails_when: "An active project reports password_hibp_enabled as false.",
+            insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null. The organization plan is unknown or below Pro.",
+        }],
+    },
+    CatalogRule {
+        rule: AUTH_PASSWORD_LENGTH,
+        resource_scope: "Auth configuration of every non-branch project in the connected Supabase organization.",
+        how_to_fix: "Set the minimum password length to eight or more characters.",
+        versions: &[RuleVersion {
+            version: AUTH_PASSWORD_LENGTH.version,
+            checks: "Reads password_min_length from GET /v1/projects/{ref}/config/auth.",
+            passes_when: "Every project is active and healthy and reports password_min_length as at least 8.",
+            fails_when: "An active project reports password_min_length as below 8.",
+            insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null.",
+        }],
+    },
+    CatalogRule {
+        rule: AUTH_EMAIL_CONFIRMATION,
+        resource_scope: "Auth configuration of every non-branch project in the connected Supabase organization.",
+        how_to_fix: "Enable email confirmation in Auth settings.",
+        versions: &[RuleVersion {
+            version: AUTH_EMAIL_CONFIRMATION.version,
+            checks: "Reads mailer_autoconfirm from GET /v1/projects/{ref}/config/auth.",
+            passes_when: "Every project is active and healthy and reports mailer_autoconfirm as false.",
+            fails_when: "An active project reports mailer_autoconfirm as true.",
+            insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null.",
+        }],
+    },
+    CatalogRule {
+        rule: AUTH_REFRESH_ROTATION,
+        resource_scope: "Auth configuration of every non-branch project in the connected Supabase organization.",
+        how_to_fix: "Enable refresh token rotation in Auth settings.",
+        versions: &[RuleVersion {
+            version: AUTH_REFRESH_ROTATION.version,
+            checks: "Reads refresh_token_rotation_enabled from GET /v1/projects/{ref}/config/auth.",
+            passes_when: "Every project is active and healthy and reports refresh_token_rotation_enabled as true.",
+            fails_when: "An active project reports refresh_token_rotation_enabled as false.",
+            insufficient_when: "Project inventory or Auth settings are incomplete, a project is unavailable, or the field is missing or null.",
         }],
     },
 ];
@@ -735,6 +842,14 @@ pub struct StorageBucket {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AuthConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_hibp_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_min_length: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mailer_autoconfirm: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_token_rotation_enabled: Option<bool>,
     pub mfa_totp_enroll_enabled: Option<bool>,
     pub mfa_totp_verify_enabled: Option<bool>,
     pub mfa_phone_enroll_enabled: Option<bool>,
@@ -816,7 +931,7 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    /// Evaluates all 11 rules from `inputs` and builds the stored receipt alongside the 11
+    /// Evaluates all 15 rules from `inputs` and builds the stored receipt alongside the 15
     /// contract check results.
     pub fn build(workspace: &str, inputs: Inputs) -> (Self, Vec<CheckResult>) {
         let results = evaluate_all(workspace, &inputs);
@@ -852,15 +967,20 @@ impl Receipt {
         )
     }
 
-    /// Replays all 11 checks offline purely from the receipt's stored inputs. Returns `None` if
+    /// Replays all 15 checks offline purely from the receipt's stored inputs. Returns `None` if
     /// the receipt names a collector or rule version this release does not recognize.
     pub fn replay(&self, workspace: &str) -> Option<Vec<CheckResult>> {
-        if self.collector_version != COLLECTOR_VERSION || self.rule_versions.len() != ALL.len() {
+        // Receipts predating the four Auth checks contain exactly the original eleven rules.
+        let count = self.rule_versions.len();
+        if self.collector_version != COLLECTOR_VERSION
+            || (count != 11 && count != ALL.len())
+            || self.checks.len() != count
+        {
             return None;
         }
         let mut rls_v1 = None;
         let mut critical_v1 = None;
-        for item in ALL {
+        for item in &ALL[..count] {
             let recorded = self.rule_versions.get(item.id).map(String::as_str)?;
             if item.id == SECURITY_ADVISOR_RLS_PROTECTED.id {
                 if recorded == SECURITY_ADVISOR_RLS_PROTECTED.version {
@@ -878,22 +998,24 @@ impl Receipt {
                 } else {
                     return None;
                 }
+            } else if item.id == AUTH_MFA_ENABLED.id && count == 11 {
+                if recorded != AUTH_MFA_ENABLED_V1.version {
+                    return None;
+                }
             } else if recorded != item.version {
                 return None;
             }
         }
-        Some(evaluate_all_with_versions(
-            workspace,
-            &self.inputs,
-            rls_v1?,
-            critical_v1?,
-        ))
+        let mut results =
+            evaluate_all_with_versions(workspace, &self.inputs, rls_v1?, critical_v1?, count == 11);
+        results.truncate(count);
+        Some(results)
     }
 }
 
-/// Evaluates all 11 Supabase rules from `inputs` in canonical order.
+/// Evaluates all 15 Supabase rules from `inputs` in canonical order.
 pub fn evaluate_all(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
-    evaluate_all_with_versions(workspace, inputs, false, false)
+    evaluate_all_with_versions(workspace, inputs, false, false, false)
 }
 
 fn evaluate_all_with_versions(
@@ -901,6 +1023,7 @@ fn evaluate_all_with_versions(
     inputs: &Inputs,
     rls_v1: bool,
     critical_v1: bool,
+    legacy: bool,
 ) -> Vec<CheckResult> {
     let (rls_rule, rls_lints) = if rls_v1 {
         (
@@ -940,7 +1063,19 @@ fn evaluate_all_with_versions(
         evaluate_security_advisor_critical(workspace, inputs, critical_rule, plan_gated_lints),
         evaluate_storage_buckets(workspace, inputs),
         evaluate_database_pitr(workspace, inputs),
-        evaluate_auth_mfa(workspace, inputs),
+        evaluate_auth_mfa(workspace, inputs, legacy),
+        evaluate_auth_setting(workspace, inputs, AUTH_LEAKED_PASSWORDS, |auth| {
+            auth.password_hibp_enabled
+        }),
+        evaluate_auth_setting(workspace, inputs, AUTH_PASSWORD_LENGTH, |auth| {
+            auth.password_min_length.map(|length| length >= 8)
+        }),
+        evaluate_auth_setting(workspace, inputs, AUTH_EMAIL_CONFIRMATION, |auth| {
+            auth.mailer_autoconfirm.map(|auto| !auto)
+        }),
+        evaluate_auth_setting(workspace, inputs, AUTH_REFRESH_ROTATION, |auth| {
+            auth.refresh_token_rotation_enabled
+        }),
     ]
 }
 
@@ -3384,14 +3519,18 @@ fn evaluate_database_pitr(workspace: &str, inputs: &Inputs) -> CheckResult {
     )
 }
 
-fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
+fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs, legacy: bool) -> CheckResult {
     let description = format!(
         "Supabase Auth end-user MFA configuration across non-branch projects in Supabase organization {}.",
         inputs.target
     );
     aggregate_project_rule(
         workspace,
-        AUTH_MFA_ENABLED,
+        if legacy {
+            AUTH_MFA_ENABLED_V1
+        } else {
+            AUTH_MFA_ENABLED
+        },
         inputs,
         Vec::new(),
         description,
@@ -3451,6 +3590,12 @@ fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
             if phone_enabled {
                 enabled_factors.push("Phone");
             }
+            if !enabled_factors.is_empty() && !legacy && auth.mfa_max_enrolled_factors.is_none() {
+                return ProjectVerdict::Insufficient(
+                    CoverageReason::SourceUnavailable,
+                    "The MFA enrollment limit was missing or null.".to_owned(),
+                );
+            }
             if !enabled_factors.is_empty() {
                 return ProjectVerdict::Passed(format!(
                     "Auth MFA enrollment and verification enabled for: {}.",
@@ -3476,6 +3621,54 @@ fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
                     "Auth configuration response had null or missing MFA enrollment/verification flags so MFA status could not be determined."
                         .to_owned(),
                 )
+            }
+        },
+    )
+}
+
+fn evaluate_auth_setting(
+    workspace: &str,
+    inputs: &Inputs,
+    rule: RuleIdentity,
+    enabled: impl Fn(&AuthConfig) -> Option<bool>,
+) -> CheckResult {
+    let description = format!("{} in Supabase organization {}.", rule.title, inputs.target);
+    if rule.id == AUTH_LEAKED_PASSWORDS.id
+        && let Some(gated) = plan_gate_result(
+            rule,
+            inputs,
+            "leaked password protection",
+            description.clone(),
+        )
+    {
+        return gated;
+    }
+    aggregate_project_rule(
+        workspace,
+        rule,
+        inputs,
+        Vec::new(),
+        description,
+        |_, snapshot| {
+            if let Some(err) = snapshot.and_then(|s| s.auth_config_error) {
+                return ProjectVerdict::Insufficient(
+                    coverage_reason(err),
+                    error_detail(AUTH_CONFIG_READ, err, "project Auth configuration"),
+                );
+            }
+            match snapshot
+                .and_then(|s| s.auth_config.as_ref())
+                .and_then(&enabled)
+            {
+                Some(true) => ProjectVerdict::Passed(format!("{}.", rule.title)),
+                Some(false) => ProjectVerdict::Failed(format!(
+                    "Setting does not meet the check: {}.",
+                    rule.title
+                )),
+                None => ProjectVerdict::Insufficient(
+                    CoverageReason::SourceUnavailable,
+                    "The required Auth setting was missing or null.".to_owned(),
+                ),
             }
         },
     )
