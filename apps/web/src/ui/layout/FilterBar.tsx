@@ -71,10 +71,14 @@ function flattenChildren(nodes: ReactNode): ReactNode[] {
  *
  * `isScope` marks a context picker that has no unfiltered state (for example a version or a
  * distribution round): it stays inline, never folds into the `"Filters"` popover and never counts.
+ *
+ * `isViewSwitch` marks a filter that hides records by default (Active / Retired, Open / Closed): it stays on the row,
+ * or keeps the `"Filters"` button, while the list shows its first-use empty state, so the other records stay in reach.
  */
 export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionType> = SelectorProps<T> & {
   defaultValue?: string;
   isScope?: boolean;
+  isViewSwitch?: boolean;
 };
 
 /**
@@ -84,6 +88,7 @@ export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionTyp
 export function FilterSelector<T extends SelectorOptionType = SelectorOptionType>({
   defaultValue: _defaultValue,
   isScope: _isScope,
+  isViewSwitch: _isViewSwitch,
   ...props
 }: FilterSelectorProps<T>) {
   return <Selector {...(props as SelectorProps<T>)} />;
@@ -95,6 +100,10 @@ function isDateRange(node: ReactNode): node is ReactElement<DateRangeFilterProps
 
 function isSelectorElement(node: ReactNode): node is ReactElement<FilterSelectorProps> {
   return isValidElement(node) && (node.type === Selector || node.type === FilterSelector);
+}
+
+function isViewSwitch(node: ReactNode): boolean {
+  return isSelectorElement(node) && Boolean(node.props.isViewSwitch);
 }
 
 function isSortSelector(node: ReactNode): node is ReactElement<FilterSelectorProps> {
@@ -457,6 +466,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}
+        data-oc-view-switch={filters.some(isViewSwitch) ? "true" : undefined}
         endContent={<Icon icon="chevronDown" size="sm" />}
       />
     </Popover>
@@ -820,7 +830,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
                 className="oc-filter-bar-item"
                 data-oc-filter-slot="filter"
                 data-oc-filter-index={index}
-                data-oc-view-switch={isSelectorElement(item) && item.props.defaultValue !== undefined ? "true" : undefined}
+                data-oc-view-switch={isViewSwitch(item) ? "true" : undefined}
               >
                 {enhanceToolbarControl(item)}
               </div>
@@ -831,6 +841,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
               ref={overflowBtnRef}
               className="oc-filter-bar-item"
               data-oc-filter-slot="overflow"
+              data-oc-view-switch={overflowIndexes.some((index) => isViewSwitch(filterItems[index])) ? "true" : undefined}
             >
               <Popover
                 label={overflowLabels?.more ?? translate("moreFilters")}

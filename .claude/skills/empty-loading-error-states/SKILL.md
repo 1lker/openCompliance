@@ -18,7 +18,7 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
 - Look comes from the host (`placement`): on the page a blank slate in a dashed frame (1 px, 16 px radius, faint top-down wash; Linear), centred; in a titled `Region` or a record's
   section the same frame, compact; only inside a card or a floating panel (peek, drawer, dialog, popover, Home card) quiet
   and start-aligned with no frame. An empty Settings pane is framed and centred. Never a bare "No … yet" `Text`
-  (`pnpm lint` refuses it); a list with nothing yet hides its search and filters (`page.css`), `no-results` keeps them.
+  (`pnpm lint` refuses it); a list with nothing yet hides its search and filters (`page.css`) but keeps a view switch (`FilterSelector isViewSwitch`, such as Active / Retired), `no-results` keeps them all.
 - A filter that matched nothing: `No <records> match` with `Clear filters`. No illustration in a list's empty state.
 - New code does not import Astryx `EmptyState`; old sites move when their file is touched.
 

@@ -40,7 +40,9 @@ function check(path) {
   // The namespaces this file reads from; a file that names none may read any.
   const namespaces = new Set([...text.matchAll(/useTranslation\(\s*\[?([^)\]]*)/g)]
     .flatMap((m) => [...m[1].matchAll(/["'`]([\w-]+)["'`]/g)].map((n) => n[1])));
-  // Any quoted key, wherever it sits: a `t()` call, either side of a ternary, `i18nKey="..."`, a lookup table.
+  // EmptyState under any name this file imports it as (`EmptyState as OcEmptyState`, `EmptyState as EmptyLine`).
+  const hosts = ["EmptyState", ...[...text.matchAll(/\bEmptyState\s+as\s+(\w+)/g)].map((m) => m[1])];
+  // Any quoted key in a call (`t()`, either side of a ternary inside it) or an `i18nKey="..."`.
   const literal = /["'`](?:([\w-]+):)?([\w.]+)["'`]/g;
   for (const match of text.matchAll(literal)) {
     const owners = keys.get(match[2]);
@@ -50,8 +52,8 @@ function check(path) {
       : !owners.has("") && namespaces.size > 0 && ![...namespaces].some((n) => owners.has(n))) continue;
     const before = text.slice(0, match.index);
     if (!/i18nKey=\s*\{?$/.test(before.trimEnd()) && !insideTranslateCall(before)) continue;
-    const open = Math.max(before.lastIndexOf("<EmptyState"), before.lastIndexOf("<OcEmptyState"));
-    const close = Math.max(before.lastIndexOf("</EmptyState>"), before.lastIndexOf("</OcEmptyState>"), selfClosedSince(before, open));
+    const open = Math.max(...hosts.map((name) => before.lastIndexOf(`<${name}`)));
+    const close = Math.max(...hosts.map((name) => before.lastIndexOf(`</${name}>`)), selfClosedSince(before, open));
     if (open > close) continue;
     if (insideEmptyProp(before)) continue;
     const file = relative(src, path);

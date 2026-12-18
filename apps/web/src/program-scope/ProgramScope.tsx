@@ -394,6 +394,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         options={filterOptions}
         value={filter}
         defaultValue="active"
+        isViewSwitch
         onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null, query: box.takeCommittedDraft() }, { replace: true })}
       />
     </FilterBar>
@@ -517,7 +518,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}
             />
           ) : (
-            <OcEmptyState variant={filter === "active" ? "first-use" : "no-results"} headingLevel={2}
+            <OcEmptyState variant="first-use" headingLevel={2}
               hint={filter === "active" ? t("scope.emptyHint") : t("scope.emptyRetiredHint")}>
               {filter === "active" ? t("scope.empty") : t("scope.emptyRetired")}
             </OcEmptyState>

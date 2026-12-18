@@ -86,14 +86,14 @@
  * A list with nothing recorded yet has nothing to search, filter, sort or count (product owner, 18 Dec 2026): while a
  * register page (or a settings pane) shows its own first-use empty state (not one in a titled
  * region, a card, a side pane, a dialog or a floating panel), its filter row keeps only its tabs and its view
- * switches (a selector with a default, such as Active / Retired, which still leads to other records). A filter that
+ * switches (`isViewSwitch`, such as Active / Retired, which still lead to other records). A filter that
  * matched nothing shows "no results" instead and keeps them. Inside the Settings dialog only dialogs opened from the
  * pane count as "elsewhere", so the second rule repeats the first with that narrower list.
  */
 .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-detail-pane, .oc-record-properties, .astryx-card, .oc-form-section) *))
-  .oc-filter-bar :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])), .oc-filter-overflow-trigger, .oc-filter-bar-end),
+  .oc-filter-bar:not(:is(dialog, [role="dialog"], [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end),
 .oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-detail-pane, .oc-record-properties, .astryx-card, .oc-form-section) *))
-  .oc-filter-bar :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])), .oc-filter-overflow-trigger, .oc-filter-bar-end) {
+  .oc-filter-bar:not(:is(.oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end) {
   display: none;
 }
 

@@ -516,6 +516,7 @@ export default function ProcessingActivitiesPage({
         isLabelHidden
         value={route.status}
         defaultValue="active"
+        isViewSwitch
         options={[
           { value: "active", label: t(processingActivityStatusKeys.active) },
           { value: "retired", label: t(processingActivityStatusKeys.retired) },

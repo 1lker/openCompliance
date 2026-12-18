@@ -203,6 +203,7 @@ export default function PeopleList({
         options={STATUS_OPTIONS}
         value={route.status}
         defaultValue="active"
+        isViewSwitch
         onChange={(value) => onNavigate({ status: isPeopleStatus(value) ? value : "active", ...FIRST_PAGE })}
       />
       <FilterSelector

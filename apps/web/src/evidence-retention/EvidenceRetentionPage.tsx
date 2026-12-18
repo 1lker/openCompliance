@@ -330,6 +330,7 @@ export default function EvidenceRetentionPage({
         isLabelHidden
         value={route.status}
         defaultValue="active"
+        isViewSwitch
         options={HOLD_STATUSES.map((value) => ({ value, label: t(`retention.holdStatus.${value}`) }))}
         onChange={(value) => updateRoute({ status: (value ?? "active") as LegalHoldStatusFilter })}
       />

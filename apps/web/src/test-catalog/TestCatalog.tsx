@@ -847,6 +847,7 @@ function CatalogList({
           label={t("tests.testsShown")}
           isLabelHidden
           defaultValue={CAN_RUN}
+          isViewSwitch
           value={showAll ? ALL_TESTS : CAN_RUN}
           options={[
             { value: CAN_RUN, label: t("tests.runnable") },
