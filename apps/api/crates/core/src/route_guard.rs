@@ -477,13 +477,14 @@ pub fn example_read_only_error() -> AppError {
     AppError::new(StatusCode::FORBIDDEN, ErrorCode::ExampleReadOnly)
 }
 
-/// The only changes the public example accepts: switching to another example role and signing
-/// out. Paths are matched with and without the `/api` prefix the router nests them under.
+/// The only changes the public example accepts: switching to another example role, signing out
+/// and keeping the visitor's own session open while they use it. Paths are matched with and
+/// without the `/api` prefix the router nests them under.
 fn read_only_exempt(method: &Method, path: &str) -> bool {
     let path = path.strip_prefix("/api").unwrap_or(path);
     matches!(
         (method, path),
-        (&Method::POST, "/example/session") | (&Method::DELETE, "/session")
+        (&Method::POST, "/example/session" | "/session/activity") | (&Method::DELETE, "/session")
     )
 }
 

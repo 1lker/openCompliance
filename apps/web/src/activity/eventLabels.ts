@@ -128,6 +128,7 @@ const labels = new Map<string, () => string>([
   ["workspace_brand_changed", () => translate("events.workspace_brand_changed")],
   ["workspace_areas_changed", () => translate("events.workspace_areas_changed")],
   ["test_selection_changed", () => translate("events.test_selection_changed")],
+  ["session_settings_changed", () => translate("events.session_settings_changed")],
   ["workspace_logo_changed", () => translate("events.workspace_logo_changed")],
   ["policy_audience_group_updated", () => translate("events.policy_audience_group_updated")],
   [statementExported, () => translate("events.statementExported")],
