@@ -1,41 +1,21 @@
 -- SentinelOne joins the providers a connector check, connection health, and the inventory can
 -- name.
 
-ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
-ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure',
-        'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'supabase',
-        'vercel', 'cloudflare', 'netlify', 'heroku', 'render', 'digitalocean',
-        'mongodb_atlas', 'intune', 'jamf_pro', 'kandji', 'azure_devops', 'bitbucket',
-        'gitlab', 'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword',
-        'pagerduty', 'bamboohr', 'deel', 'jira', 'linear', 'snyk',
-        'people_joins', 'sophos_central', 'snowflake', 'tenable_vm', 'qualys_vmdr', 'fleet',
-        'sentinelone'
-    ));
-ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
-ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure',
-        'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'supabase',
-        'vercel', 'cloudflare', 'netlify', 'heroku', 'render', 'digitalocean',
-        'mongodb_atlas', 'intune', 'jamf_pro', 'kandji', 'azure_devops', 'bitbucket',
-        'gitlab', 'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword',
-        'pagerduty', 'bamboohr', 'deel', 'jira', 'linear', 'snyk',
-        'people_joins', 'sophos_central', 'snowflake', 'tenable_vm', 'qualys_vmdr', 'fleet',
-        'sentinelone'
-    ));
-ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
-ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra',
-        'okta', 'rippling', 'jumpcloud', 'supabase', 'vercel', 'cloudflare',
-        'netlify', 'heroku', 'render', 'digitalocean', 'mongodb_atlas', 'intune',
-        'jamf_pro', 'kandji', 'azure_devops', 'bitbucket', 'gitlab', 'crowdstrike_falcon',
-        'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword', 'pagerduty', 'bamboohr',
-        'deel', 'jira', 'linear', 'snyk', 'sophos_central', 'snowflake',
-        'tenable_vm', 'qualys_vmdr', 'fleet', 'sentinelone'
-    ));
+-- Each list is extended from the constraint as it stands, so this migration does not depend on
+-- which other connector migrations ran before it.
+DO $$
+DECLARE
+    target text;
+    previous_check text;
+BEGIN
+    FOREACH target IN ARRAY ARRAY['connector_check_records', 'connector_health_events', 'connector_inventory'] LOOP
+        SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check FROM pg_constraint
+            WHERE conrelid = target::regclass AND conname = target || '_provider_check';
+        EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', target, target || '_provider_check');
+        EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK ((%s) OR provider = %L)',
+            target, target || '_provider_check', previous_check, 'sentinelone');
+    END LOOP;
+END $$;
 
 -- The schedule of the SentinelOne agent protection check of a workspace, as an operator saved it,
 -- and the lease of the run in progress. No scheduled run starts until an operator enables the
