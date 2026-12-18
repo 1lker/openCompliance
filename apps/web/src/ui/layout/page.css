@@ -764,7 +764,7 @@
  * A list none of whose rows can show a fill keeps its text on the content line.
  */
 /* The cards and sections: a record page's and a reading pane's sections (12 px inset, `record-page.css`) and Properties, and Home's cards. */
-:is(.oc-detail-page .oc-page-regions, .oc-page-type-connection .oc-page-regions, .oc-detail-pane) .oc-region:not([data-title-hidden="true"]),
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not([data-title-hidden="true"]),
 .oc-detail-pane > :is(section, .astryx-collapsible),
 .oc-record-properties,
 .oc-home-card,

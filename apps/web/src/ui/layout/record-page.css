@@ -354,23 +354,28 @@
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header,
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
   min-block-size: var(--spacing-9);
   padding: var(--spacing-0-5) var(--spacing-3);
   border-radius: var(--radius-element);
   background: var(--color-background-muted);
+}
+/* A region's header is a block: its rows stand centred in the band. A pane's own heading row keeps its own direction. */
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
+  align-items: center;
 }
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header),
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(:first-child) {
   padding-inline: var(--spacing-3);
 }
 /* A pane section that draws its own heading (a workflow, a review) is the same section; the closed Details stays a plain card. */
-.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
+/* Its blocks keep their own gap; only the first one under the band comes up to the band's 8 px. */
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :is(:has(> .astryx-heading), :has(> * > .astryx-heading)) + * {
+  margin-block-start: calc(var(--spacing-2) - var(--spacing-4));
 }
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > .astryx-divider:first-child {
   display: none;
