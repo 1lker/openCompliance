@@ -110,7 +110,7 @@ export type GoogleExportErrorKind =
   | "request_failed";
 
 /** The in-place connection action under way, so its button shows progress and the others wait. */
-export type GoogleConnectionAction = "schedule" | "disable_schedule" | "decide" | "disconnect";
+export type GoogleConnectionAction = "schedule" | "disable_schedule" | "decide" | "disconnect" | "run";
 
 export type GoogleExportState =
   | { kind: "idle" }
