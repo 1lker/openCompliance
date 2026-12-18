@@ -1,0 +1,24 @@
+ok  home-1440-light.png  {"url":"/","h1":["Home"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-1440-light.png  {"url":"/my-work","h1":["My work"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-peek-1440-light.png  row="Automate quarterly access review reminders"  {"url":"/corrective-actions?nonconformity=1","h1":["Automate quarterly access review reminders"],"alerts":[],"empty":[],"theme":"system"}
+ok  inbox-1440-light.png  {"url":"/inbox","h1":["Inbox"],"alerts":[],"empty":[],"theme":"system"}
+ok  activity-1440-light.png  {"url":"/settings/activity","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  activity-peek-1440-light.png  row="Prowler scan imported"  {"url":"/settings/activity?peek=261","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  home-1440-dark.png  {"url":"/","h1":["Home"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-1440-dark.png  {"url":"/my-work","h1":["My work"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-peek-1440-dark.png  row="Automate quarterly access review reminders"  {"url":"/corrective-actions?nonconformity=1","h1":["Automate quarterly access review reminders"],"alerts":[],"empty":[],"theme":"system"}
+ok  inbox-1440-dark.png  {"url":"/inbox","h1":["Inbox"],"alerts":[],"empty":[],"theme":"system"}
+ok  activity-1440-dark.png  {"url":"/settings/activity","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  activity-peek-1440-dark.png  row="Prowler scan imported"  {"url":"/settings/activity?peek=261","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  home-360-light.png  {"url":"/","h1":["Home"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-360-light.png  {"url":"/my-work","h1":["My work"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-peek-360-light.png  row="Automate quarterly access review reminders"  {"url":"/corrective-actions?nonconformity=1","h1":["Automate quarterly access review reminders"],"alerts":[],"empty":[],"theme":"system"}
+ok  inbox-360-light.png  {"url":"/inbox","h1":["Inbox"],"alerts":[],"empty":[],"theme":"system"}
+ok  activity-360-light.png  {"url":"/settings/activity","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  activity-peek-360-light.png  row="Prowler scan imported"  {"url":"/settings/activity?peek=261","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  home-360-dark.png  {"url":"/","h1":["Home"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-360-dark.png  {"url":"/my-work","h1":["My work"],"alerts":[],"empty":[],"theme":"system"}
+ok  my-work-peek-360-dark.png  row="Automate quarterly access review reminders"  {"url":"/corrective-actions?nonconformity=1","h1":["Automate quarterly access review reminders"],"alerts":[],"empty":[],"theme":"system"}
+ok  inbox-360-dark.png  {"url":"/inbox","h1":["Inbox"],"alerts":[],"empty":[],"theme":"system"}
+ok  activity-360-dark.png  {"url":"/settings/activity","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
+ok  activity-peek-360-dark.png  row="Prowler scan imported"  {"url":"/settings/activity?peek=261","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system"}
