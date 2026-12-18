@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
@@ -558,6 +559,21 @@ export function FormDrawer({
       if (index >= 0) openDrawerCloseRequests.splice(index, 1);
     };
   }, [effectiveOpen]);
+
+  // A browser traversal can unmount the screen without calling the drawer's close handler.
+  // Keep the current entry and let the top drawer handle Back like Escape. Saves and
+  // link clicks use push/replace and already have their own close paths.
+  const router = useRouter({ warn: false });
+  useEffect(() => {
+    if (!router || !effectiveOpen || !isDirty || isClosing) return;
+    return router.history.block({
+      enableBeforeUnload: true,
+      blockerFn: ({ action }) => {
+        if (action === "PUSH" || action === "REPLACE") return false;
+        return requestOpenFormDrawerClose();
+      },
+    });
+  }, [router, effectiveOpen, isDirty, isClosing]);
 
   // Safety net if focus falls outside this modal FormDrawer (e.g. to document.body after a child
   // field swaps on open): Escape still requests close unless another active modal or popup is open.
