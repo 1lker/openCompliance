@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -160,6 +161,7 @@ export function FormDrawer({
   isBackDisabled?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useTranslation("shell-home");
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const isNarrow = useIsNarrow();
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
@@ -638,7 +640,10 @@ export function FormDrawer({
       <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
       {backAction && refusalHeld && (
         <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
-          {`Back is unavailable while this save is refused. ${retained.submitLabel ?? "Saving"} tries again, and ${retained.cancelLabel} closes the drawer.`}
+          {t("refusedSave.back", {
+            submit: retained.submitLabel ?? t("refusedSave.saving"),
+            cancel: retained.cancelLabel,
+          })}
         </Text>
       )}
       <div className="oc-overlay-footer-row">
@@ -690,10 +695,10 @@ export function FormDrawer({
                         status="error"
                         role="alert"
                         collapsible={false}
-                        title={authError === 401 ? "Your session ended" : "You do not have permission to save this"}
+                        title={authError === 401 ? t("refusedSave.expired") : t("refusedSave.denied")}
                         description={authError === 401
-                          ? "Copy what you need, or sign in in another tab and save again."
-                          : "Copy what you need before closing, or ask an administrator to check your role."}
+                          ? t("refusedSave.signIn")
+                          : t("refusedSave.checkRole")}
                       />
                     ) : retained.error ? (
                       <Banner status="error" role="alert" title={retained.error} />
