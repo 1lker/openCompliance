@@ -1211,6 +1211,16 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
+/*
+ * Insufficient evidence has its own loud chip (product owner, 18 Dec 2026): the blue scale's fill, border and text
+ * (steps 3, 6 and 11) with a document-and-question icon, so it never reads as the amber Needs attention.
+ */
+.oc-status-badge.oc-status-badge-gap {
+  background-color: var(--oc-blue-3);
+  box-shadow: inset 0 0 0 1px var(--oc-blue-6);
+  color: var(--oc-blue-11);
+}
+
 /* The one exception is reflow (WCAG 1.4.10): at 400% zoom a chip wider than the whole window breaks between words. */
 @media (width <= 20rem) {
   .oc-status-badge {
@@ -2764,6 +2774,11 @@ a:has(.oc-break-at-separators) {
   background-color: var(--oc-amber-9);
 }
 
+[data-tone="solid"] .oc-segment[data-variant="info"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="info"] {
+  background-color: var(--oc-blue-9);
+}
+
 [data-tone="solid"] .oc-segment[data-variant="error"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="error"] {
   background-color: var(--oc-red-9);
@@ -2787,6 +2802,11 @@ a:has(.oc-break-at-separators) {
 [data-tone="muted"] .oc-segment[data-variant="warning"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
   background-color: light-dark(var(--oc-amber-5), var(--oc-amber-9));
+}
+
+[data-tone="muted"] .oc-segment[data-variant="info"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="info"] {
+  background-color: light-dark(var(--oc-blue-5), var(--oc-blue-9));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="success"],
