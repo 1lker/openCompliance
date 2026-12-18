@@ -13,7 +13,6 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText, RelativeTime } from "../ui/DateText";
-import { protoOption } from "../ui/proto";
 import { formatDate } from "../ui/format";
 import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -501,34 +500,11 @@ export default function ConnectorTable({
           onInspect={onInspectCoverage}
         />
       ) : coveragePending ? <Pending /> : unavailable;
-      const proto = protoOption("connmeta");
-      if (proto === "a" || proto === "b") {
-        // PROTOTYPE: a connected row drops how it was connected and its requirement count; both stay on its page and peek.
-        const connected = row.kind !== "not_enabled";
-        const lead = summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined;
-        const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
-        const scope = summaryTone ? undefined : summary;
-        const ran = lastRun ?? lastImport;
-        return (
-          <RowSummary
-            title={<ConnectorTitle row={row} />}
-            status={<RowStatus row={row} />}
-            metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, scope, effort].filter(Boolean).join(" · ")}
-            meta={(
-              <InlineFacts
-                items={proto === "a"
-                  ? [lead, state ?? lastRunFact(row), detail?.note, tests, scope, connected ? undefined : effort]
-                  : [lead, state, detail?.note, tests, scope, connected ? undefined : effort,
-                    !state && ran ? <RelativeTime value={ran} isCompact /> : !state ? lastRunFact(row) : undefined]}
-              />
-            )}
-            menu={items.length > 0 && row.kind !== "file_import" ? (
-              <MoreMenu label={rowActionsLabel(row.provider)} alignment="end" items={items} />
-            ) : undefined}
-            keepsMenuSlot={anyMenu}
-          />
-        );
-      }
+      // A connected row says what needs a look, its tests and what it reads; how it was connected and the requirements
+      // its tests map to stay on its page, in its tests peek and in the line's tooltip.
+      const connected = row.kind !== "not_enabled";
+      const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
+      const ranAt = lastRun ?? lastImport;
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
@@ -544,13 +520,20 @@ export default function ConnectorTable({
           meta={(
             <InlineFacts
               // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
-              items={[
+              items={connected ? [
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
-                detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
+                state,
+                detail?.note,
+                tests,
+                summaryTone ? undefined : summary,
+                // Nothing to act on: the row ends with how long ago it last ran, and its tooltip has the date.
+                state ? undefined : ranAt ? <RelativeTime value={ranAt} isCompact /> : lastRunFact(row),
+              ] : [
+                state ?? lastRunFact(row),
                 detail?.note,
                 tests,
                 requirements,
-                summaryTone ? undefined : summary,
+                summary,
                 effort,
               ]}
             />

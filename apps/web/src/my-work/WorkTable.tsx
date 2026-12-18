@@ -6,7 +6,6 @@ import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText, RelativeTime } from "../ui/DateText";
-import { protoOption } from "../ui/proto";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
@@ -243,11 +242,8 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    const proto = protoOption("homefailed");
-    if ((proto === "b" || proto === "c") && item.waitingSince) {
-      return { status: <UrgencyText><RelativeTime value={item.waitingSince} isCompact /></UrgencyText> };
-    }
-    return item.waitingSince ? { status: <UrgencyText><WorkDate message="checkedOn" value={item.waitingSince} /></UrgencyText> } : {};
+    // How long ago, as the other lists say it; the date and time stay on the element for a tooltip and a screen reader.
+    return item.waitingSince ? { status: <UrgencyText><RelativeTime value={item.waitingSince} isCompact /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
   if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
@@ -297,11 +293,14 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
   return translate("myWork.checks.ending", { suffix: (name || account.targetId).slice(-4) });
 }
 
-/** PROTOTYPE: the last part of a source's resource path ("…:db:example-reporting-replica" reads "example-reporting-replica"). */
-function shortResource(detail: string): string {
-  const last = detail.split(" · ").at(-1) ?? detail;
-  const name = last.split(/[:/]/).filter(Boolean).at(-1) ?? last;
-  return name || detail;
+/**
+ * The resource a check's source names, without the account, Region and service in front of it: the last fact of the
+ * source's line, and of an ARN its last part ("arn:aws:rds:…:db:example-replica" reads "example-replica").
+ */
+function resourceName(detail: string): string {
+  const last = detail.split(" · ").at(-1)?.trim() || detail;
+  if (!last.startsWith("arn:")) return last;
+  return last.split(/[:/]/).filter(Boolean).at(-1) ?? last;
 }
 
 /** The selection a queue offers a member who may act on many items at once. */
@@ -423,7 +422,6 @@ export function WorkRows({
           );
         }
         const { status, date } = homeRowEnd(item, asOf, showOwner);
-        const proto = protoOption("homefailed");
         const participantStep = access.role === "participant" && participantSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
@@ -436,14 +434,9 @@ export function WorkRows({
           metaFacts.push(ownerFact(item));
           metaText.push(ownerFact(item));
         }
-        if (detailText && proto && source) {
-          // PROTOTYPE: the resource's own name only; the account, Region and service stay in the peek.
-          const short = shortResource(detailText);
-          if (proto === "c") { metaFacts.length = 0; metaText.length = 0; }
-          metaFacts.push(short);
-          metaText.push(detailText);
-        } else if (detailText) {
-          metaFacts.push(detailText);
+        if (detailText) {
+          // A check's source names its resource at the end of a path; the row shows that name and its tooltip the whole path.
+          metaFacts.push(source ? resourceName(detailText) : detailText);
           metaText.push(detailText);
         }
         if (step) {
@@ -454,7 +447,7 @@ export function WorkRows({
           <ListRow
             key={item.rowKey}
             titleId={workTitleId(item.rowKey)}
-            title={source && proto ? <span data-proto-full-title="true"><Mark inline kind="connector" id={source.provider}>{title}</Mark></span> : source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
+            title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
             date={date}

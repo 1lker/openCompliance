@@ -207,15 +207,15 @@
   }
 }
 
-/* PROTOTYPE (not for merge): a check's whole title, on up to two lines beside the date and three on a phone. */
-.oc-home-group .oc-list-row-trigger:has([data-proto-full-title]),
-.oc-home-group .oc-list-row-trigger:has([data-proto-full-title]) .oc-mark-name {
+/* A check's title with its source's mark is a sentence: it keeps two lines beside the time, and three on a phone. */
+.oc-home-group .oc-list-row-trigger:has(.oc-mark-name),
+.oc-home-group .oc-list-row-trigger .oc-mark-name {
   -webkit-line-clamp: 3;
 }
 
 @media (width >= 40rem) {
-  .oc-home-group .oc-list-row-trigger:has([data-proto-full-title]),
-  .oc-home-group .oc-list-row-trigger:has([data-proto-full-title]) .oc-mark-name {
+  .oc-home-group .oc-list-row-trigger:has(.oc-mark-name),
+  .oc-home-group .oc-list-row-trigger .oc-mark-name {
     -webkit-line-clamp: 2;
   }
 }
