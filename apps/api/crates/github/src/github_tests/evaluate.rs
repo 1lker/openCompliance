@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::rules::ORGANIZATION_ADMINISTRATION;
-use crate::connector_contract::{CoverageReason, Outcome};
+use crate::connector_contract::{CoverageReason, FailingResource, Outcome};
 
 /// Why a source has no answer: the permission the installation has not accepted, or another
 /// coverage reason.
@@ -757,6 +757,18 @@ pub fn left_out(kind: AccountKind, count: usize) -> (String, String, String) {
     )
 }
 
+/// What follows an account's login and ID in the fact that names it.
+const NAMED_FILTER: &str = ", returned by the ";
+
+/// The account a fact of [`two_factor_accounts`] names, as a resource an exception can accept:
+/// its GitHub ID, which a rename keeps, and its login. `None` for any other fact.
+pub fn named_account(fact: &(String, String, String)) -> Option<FailingResource> {
+    let (named, _) = fact.2.split_once(NAMED_FILTER)?;
+    let (login, id) = named.strip_suffix(')')?.rsplit_once(" (ID ")?;
+    (fact.0.ends_with(&format!("-{id}")) && !login.is_empty())
+        .then(|| FailingResource::new(format!("github-account/{id}"), login))
+}
+
 /// The members, or the outside collaborators, without two-factor authentication or with only an
 /// insecure method. Every listing must be read in full and the filtered listings must agree with
 /// the unfiltered one: a filtered listing that returned every account may be a filter GitHub
@@ -887,7 +899,7 @@ pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
                 &format!("{}-{filter}-{}", kind.key(), account.id),
                 &format!("{} {description}", kind.label()),
                 format!(
-                    "{} (ID {}), returned by the {filter} filter.",
+                    "{} (ID {}){NAMED_FILTER}{filter} filter.",
                     account.login, account.id
                 ),
             ));

@@ -5,6 +5,7 @@
 //! (non-internet-facing servers) using read-only metadata APIs already in AWS `SecurityAudit`
 //! without reading raw log event payloads (`logs:FilterLogEvents` is never called).
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use tokio::time::Instant;
@@ -677,7 +678,7 @@ fn evaluate_confirmed_no_server_log_groups(
                 verdicts.push((
                     region.clone(),
                     RegionVerdict::Detailed {
-                        failures: acc.failures,
+                        failures: acc.failures.into_iter().map(Failure::from).collect(),
                         unproven: acc.unproven,
                         read: acc.read_any,
                         gaps: acc.gaps,
@@ -1559,14 +1560,14 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
 
         let verdict = if acc.info.is_empty() {
             RegionVerdict::Findings {
-                failures: acc.failures,
+                failures: acc.failures.into_iter().map(Failure::from).collect(),
                 unproven: acc.unproven,
                 read: acc.read_any,
                 gaps: acc.gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures: acc.failures,
+                failures: acc.failures.into_iter().map(Failure::from).collect(),
                 unproven: acc.unproven,
                 read: acc.read_any,
                 gaps: acc.gaps,

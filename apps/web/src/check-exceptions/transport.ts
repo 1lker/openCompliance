@@ -37,7 +37,13 @@ type Proposal = {
   riskId?: string | null;
   /** The newest earlier exception this proposal renews. */
   renewsExceptionId?: string | null;
+  /** IDs of the failing resources the exception accepts; absent to accept the whole test on its target. */
+  acceptedResources?: string[] | null;
 };
+/** A resource a failed run failed on: a bucket, a function, a user. */
+export type FailingResource = { id: string; name: string };
+/** An approved exception of another run that accepts some, not all, of the resources this run failed on. */
+export type PartlyAccepted = { exceptionId: string; checkId: string; expiresAt: string; accepted: FailingResource[] };
 type RecordedDecision = {
   decision: Decision; reason: string; decidedByMemberId: string; decidedBy?: PersonRecord; decidedAt: string;
   /** The role the decider held: an internal approver, or an external reviewer before exceptions were approved internally. */
@@ -74,7 +80,9 @@ export type RetestCandidate = {
     verifiedByPerson?: PersonRecord;
   };
 };
-export type CheckException = Omit<Proposal, "reasonCode"> & {
+export type CheckException = Omit<Proposal, "reasonCode" | "acceptedResources"> & {
+  /** The resources it accepts; absent when it accepts the whole test on its target. */
+  acceptedResources?: FailingResource[] | null;
   id: string;
   /** The check the exception was recorded on: this run, or another run of the same rule and target. */
   checkId?: string | null;
@@ -131,6 +139,9 @@ export type ExceptionResponse = {
   coveredBy: CoveringException | null;
   /** The exception in `earlier`, proposed on another run, that a proposal here waits for while it can still be decided. */
   proposalWaitsFor: string | null;
+  /** The resources this run failed on, which a proposal may accept one by one. */
+  failingResources: FailingResource[];
+  partlyAccepted: PartlyAccepted | null;
   serverClockOffset: number;
 };
 export type ExceptionScope = {
@@ -268,12 +279,30 @@ function decodeWithdrawal(value: unknown): RecordedWithdrawal | null {
 }
 
 /** One exception as the API sends it; throws `ExceptionScopeError` on anything it cannot read. */
+function decodeResources(value: unknown): FailingResource[] {
+  if (!Array.isArray(value)) throw new ExceptionScopeError();
+  return value.map((item) => {
+    const { id, name } = record(item);
+    if (typeof id !== "string" || !id || typeof name !== "string" || !name) throw new ExceptionScopeError();
+    return { id, name };
+  });
+}
+
+function decodePartlyAccepted(value: unknown): PartlyAccepted | null {
+  if (value == null) return null;
+  const { exceptionId: id, checkId, expiresAt, accepted } = record(value);
+  if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !timestamp(expiresAt)) throw new ExceptionScopeError();
+  const resources = decodeResources(accepted);
+  if (!resources.length) throw new ExceptionScopeError();
+  return { exceptionId: id, checkId, expiresAt, accepted: resources };
+}
+
 export function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
   const raw = record(value);
   const {
     id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reasonCode, reason, expiresAt, state, decision, withdrawal, compensatingControl,
-    verifiedRetest, riskId, riskTitle, renewsExceptionId,
+    verifiedRetest, riskId, riskTitle, renewsExceptionId, acceptedResources,
   } = raw;
   const people = peopleOf(raw, { owner: "ownerMemberId", proposedBy: "proposedByMemberId" });
   const decodedReasonCode = decodeReasonCode(reasonCode);
@@ -307,6 +336,7 @@ export function decodeException(value: unknown): CheckException | null {
     riskId: (riskId as string | null | undefined) ?? null,
     riskTitle: (riskTitle as string | null | undefined) ?? null,
     renewsExceptionId: (renewsExceptionId as string | null | undefined) ?? null,
+    acceptedResources: acceptedResources == null ? null : decodeResources(acceptedResources),
   };
 }
 
@@ -398,7 +428,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   }
   const {
     access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], earlierNextBefore, latestExpiresAt, maximumMonths,
-    coveredBy, proposalWaitsFor,
+    coveredBy, proposalWaitsFor, failingResources = [], partlyAccepted,
   } = record(value);
   let actual: WorkspaceAccess;
   try {
@@ -425,6 +455,8 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     maximumMonths: Number.isSafeInteger(maximumMonths) && (maximumMonths as number) > 0 ? maximumMonths as number : null,
     coveredBy: decodeCoveringException(coveredBy),
     proposalWaitsFor: typeof proposalWaitsFor === "string" ? proposalWaitsFor : null,
+    failingResources: decodeResources(failingResources),
+    partlyAccepted: decodePartlyAccepted(partlyAccepted),
   };
 }
 
@@ -487,6 +519,7 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
       ...(expectedControl && { compensatingControl: { controlId: expectedControl.controlId, controlRevision: expectedControl.controlRevision } }),
       ...(draft.proposal.riskId && { riskId: draft.proposal.riskId }),
       ...(draft.proposal.renewsExceptionId && { renewsExceptionId: draft.proposal.renewsExceptionId }),
+      ...(draft.proposal.acceptedResources && { acceptedResources: draft.proposal.acceptedResources }),
     })
     : await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/decision`, signal,
       { ...binding, decision: draft.decision, reason: draft.reason, ...(draft.singleOperator && { singleOperator: true }) });
@@ -495,7 +528,8 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
   if (draft.kind === "proposal") {
     if (saved.ownerMemberId !== draft.proposal.ownerMemberId || saved.proposedByMemberId !== access.memberId
       || saved.reasonCode !== draft.proposal.reasonCode
-      || saved.reason !== draft.proposal.reason || Date.parse(saved.expiresAt) !== Date.parse(draft.proposal.expiresAt)) {
+      || saved.reason !== draft.proposal.reason || Date.parse(saved.expiresAt) !== Date.parse(draft.proposal.expiresAt)
+      || sortedIds(saved.acceptedResources?.map((resource) => resource.id)) !== sortedIds(draft.proposal.acceptedResources)) {
       throw new ExceptionScopeError();
     }
   } else if (saved.id !== draft.exceptionId || saved.decision?.decision !== draft.decision
@@ -504,4 +538,9 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
     throw new ExceptionScopeError();
   }
   return result;
+}
+
+/** The IDs, sorted and joined, or "" for none: compares what was asked with what was saved. */
+function sortedIds(ids: readonly string[] | null | undefined) {
+  return ids ? [...new Set(ids)].sort().join("\n") : "";
 }

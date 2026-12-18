@@ -1157,6 +1157,43 @@ async fn ian_219_sql_auditing_enabled_pass_secret_stripping_fail_and_gaps() {
     assert_eq!(check.outcome(), Outcome::Failed);
     assert_unique_observation_keys(check);
 
+    assert_eq!(
+        check.failing_resources()[0].id,
+        SQL_SERVER_ID.to_ascii_lowercase()
+    );
+
+    // Two servers with the same name in different groups need distinct exceptions.
+    let second = SQL_SERVER_ID.replace("nw-db", "nw-other");
+    mock.list(
+        "Microsoft.Sql/servers",
+        collect::SQL_API,
+        json!([
+            {"id": SQL_SERVER_ID, "name": "nw-sql-01"},
+            {"id": second, "name": "nw-sql-01"}
+        ]),
+    );
+    mock.set(
+        collect::sql_auditing_url(&second),
+        Ok(json!({"properties":{"state":"Disabled"}})),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let failures = find_rule(&res, critical::SQL_AUDITING_ENABLED).failing_resources();
+    assert_eq!(failures.len(), 2);
+    assert_eq!(failures[0].name, SQL_SERVER_ID);
+    assert_eq!(failures[1].id, second.to_ascii_lowercase());
+
+    // Neither an unknown state nor an unreadable sibling can be accepted by ID.
+    for response in [
+        Ok(json!({"properties":{"state":"Pending"}})),
+        Err(SourceError::PermissionDenied),
+    ] {
+        mock.set(collect::sql_auditing_url(&second), response);
+        let res = evaluate_all(&mock, &params, now).await;
+        let check = find_rule(&res, critical::SQL_AUDITING_ENABLED);
+        assert_eq!(check.outcome(), Outcome::Failed);
+        assert!(check.failing_resources().is_empty());
+    }
+
     // Missing or unknown state -> InsufficientEvidence.
     for (label, props) in [
         ("missing state", json!({})),

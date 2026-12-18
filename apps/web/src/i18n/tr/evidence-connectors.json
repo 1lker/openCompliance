@@ -4037,6 +4037,8 @@
       "rosterAccounts": "Listedeki hesaplar",
       "savesARosterDecisionKeepsItAndRecords": "Liste kararını saklar ve etkinlik kaydına işler.",
       "scheduleDisabled": "Zamanlama devre dışı bırakıldı.",
+      "runStarted": "Çalıştırma başladı. Sonuçlar yaklaşık bir dakika içinde burada görünür.",
+      "couldNotStartTheRunTryAgain": "Çalıştırma başlatılamadı. Yeniden deneyin.",
       "scheduleSaved2": "Zamanlama kaydedildi.",
       "scheduledCollection": "Zamanlanmış veri toplama",
       "scheduledCollectionIsNotSetUpOnThis": "Bu sunucuda zamanlanmış veri toplama kurulmadığı için onay yalnızca bu veri toplama işleminde kullanılır. Open Compliance belirteç saklamaz.",

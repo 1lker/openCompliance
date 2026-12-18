@@ -4,6 +4,7 @@
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -1022,6 +1023,7 @@ pub(crate) fn privileged_access_approved(
                 let via: Vec<&str> = holder.assignments.iter().map(String::as_str).collect();
                 principal_sentences.push(Sentence {
                     weight: Weight::Info,
+                    resource: None,
                     call: None,
                     text: format!(
                         "{} holds administrator access via {}.",
@@ -1069,6 +1071,7 @@ pub(crate) fn privileged_access_approved(
                 let via: Vec<&str> = holder.assignments.iter().map(String::as_str).collect();
                 principal_sentences.push(Sentence {
                     weight: Weight::Failure,
+                    resource: None,
                     call: None,
                     text: format!(
                         "{} holds unapproved administrator access via {}.",
@@ -1081,6 +1084,7 @@ pub(crate) fn privileged_access_approved(
                 let via: Vec<&str> = holder.assignments.iter().map(String::as_str).collect();
                 principal_sentences.push(Sentence {
                     weight: Weight::Info,
+                    resource: None,
                     call: None,
                     text: format!(
                         "{} holds approved administrator access via {}.",
@@ -1855,16 +1859,19 @@ pub(crate) fn leavers_deactivated(
         .into_iter()
         .map(|text| Sentence {
             weight: Weight::Failure,
+            resource: None,
             call: None,
             text,
         })
         .chain(unproven_text.into_iter().map(|text| Sentence {
             weight: Weight::Unproven,
+            resource: None,
             call: None,
             text,
         }))
         .chain(info_text.into_iter().map(|text| Sentence {
             weight: Weight::Info,
+            resource: None,
             call: None,
             text,
         }))
@@ -2106,7 +2113,7 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
             )
         } else {
             RegionVerdict::Detailed {
-                failures: region_failures,
+                failures: region_failures.into_iter().map(Failure::from).collect(),
                 unproven: region_unproven,
                 read: true,
                 gaps: region_gaps,

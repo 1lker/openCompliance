@@ -929,12 +929,14 @@ pub(super) fn build_iam_log_admin_guard_fact(
                     for policy in &analysis.unread_policies {
                         sentences.push(Sentence {
                             weight: Weight::Unproven,
+                            resource: None,
                             call: None,
                             text: format!("Unreadable IAM policy: {policy}."),
                         });
                     }
                     sentences.push(Sentence {
                         weight: Weight::Info,
+                        resource: None,
                         call: None,
                         text: format!(
                             "Observed {} IAM principal(s) holding {permission_phrase}; awaiting approved_log_admin_principals setting.",
@@ -962,6 +964,7 @@ pub(super) fn build_iam_log_admin_guard_fact(
                     for (_, label) in &unapproved_holders {
                         sentences.push(Sentence {
                             weight: Weight::Failure,
+                            resource: None,
                             call: None,
                             text: format!(
                                 "Unapproved IAM principal {label} holds {permission_phrase}."
@@ -971,6 +974,7 @@ pub(super) fn build_iam_log_admin_guard_fact(
                     for policy in &analysis.unread_policies {
                         sentences.push(Sentence {
                             weight: Weight::Unproven,
+                            resource: None,
                             call: None,
                             text: format!(
                                 "Unreadable IAM policy prevented full IAM verification: {policy}."
@@ -990,6 +994,7 @@ pub(super) fn build_iam_log_admin_guard_fact(
                     };
                     sentences.push(Sentence {
                         weight: Weight::Info,
+                        resource: None,
                         call: None,
                         text: summary,
                     });

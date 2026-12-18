@@ -4,6 +4,7 @@
 //! value its API reference does not document, is a gap that names the call and the resource,
 //! never a pass.
 
+use super::Failure;
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, redshift, regional};
@@ -31,7 +32,7 @@ pub(crate) type RegionalDomains = Vec<(
 /// reads that left a gap, and whether any read answered.
 #[derive(Default)]
 struct Found {
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     gaps: Vec<Gap>,
     read: bool,
 }
@@ -110,9 +111,11 @@ pub(crate) async fn file_systems_encrypted<S: Source>(
             let name = file_system(listed);
             match listed.encrypted {
                 Some(true) => {}
-                Some(false) => found
-                    .failures
-                    .push(format!("The {name} is not encrypted at rest.")),
+                Some(false) => found.failures.push(Failure::of(
+                    format!("efs-file-system/{region}/{}", listed.id),
+                    format!("EFS {name} ({region})"),
+                    format!("The {name} is not encrypted at rest."),
+                )),
                 None => found.unread(
                     FILE_SYSTEMS_CALL,
                     format!(
@@ -122,7 +125,10 @@ pub(crate) async fn file_systems_encrypted<S: Source>(
             }
         }
         let passes = all_encrypted(file_systems.len(), "file system");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), file_systems.is_empty()),
+        ));
     }
     regional(
         "EFS file systems",
@@ -190,7 +196,7 @@ pub(crate) async fn replication_groups_encrypted<S: Source>(
                 Ok(true) => {}
                 Ok(false) => found
                     .failures
-                    .push(format!("The {name} is not encrypted at rest.")),
+                    .push(Failure::of(format!("elasticache-replication-group/{region}/{}", group.id), format!("ElastiCache {name} ({region})"), format!("The {name} is not encrypted at rest."))),
                 Err(why) => found.unread(
                     REPLICATION_GROUPS_CALL,
                     format!(
@@ -200,7 +206,10 @@ pub(crate) async fn replication_groups_encrypted<S: Source>(
             }
         }
         let passes = all_encrypted(groups.len(), "replication group");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), groups.is_empty()),
+        ));
     }
     regional(
         "ElastiCache replication groups",
@@ -264,9 +273,11 @@ pub(crate) fn domains_encrypted_from_reads(domains: &RegionalDomains) -> Evaluat
             match details_res {
                 Ok(details) => match details.encrypted_at_rest {
                     Some(true) => {}
-                    Some(false) => found
-                        .failures
-                        .push(format!("The {name} is not encrypted at rest.")),
+                    Some(false) => found.failures.push(Failure::of(
+                        format!("opensearch-domain/{region}/{}", listed.name),
+                        format!("OpenSearch {name} ({region})"),
+                        format!("The {name} is not encrypted at rest."),
+                    )),
                     None => found.unread(
                         DOMAIN_CALL,
                         format!(
@@ -278,7 +289,10 @@ pub(crate) fn domains_encrypted_from_reads(domains: &RegionalDomains) -> Evaluat
             }
         }
         let passes = all_encrypted(entries.len(), "domain");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), entries.is_empty()),
+        ));
     }
     regional(
         "OpenSearch domains",
@@ -299,9 +313,11 @@ pub(crate) fn redshift_clusters_encrypted(clusters: &redshift::Clusters) -> Eval
             let name = format!("cluster {}", cluster.id);
             match cluster.encrypted {
                 Some(true) => {}
-                Some(false) => found
-                    .failures
-                    .push(format!("The {name} is not encrypted at rest.")),
+                Some(false) => found.failures.push(Failure::of(
+                    format!("redshift-cluster/{region}/{}", cluster.id),
+                    format!("Redshift {name} ({region})"),
+                    format!("The {name} is not encrypted at rest."),
+                )),
                 None => found.unread(
                     redshift::CLUSTERS_CALL,
                     format!(
@@ -312,7 +328,10 @@ pub(crate) fn redshift_clusters_encrypted(clusters: &redshift::Clusters) -> Eval
             }
         }
         let passes = all_encrypted(clusters.len(), "cluster");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), clusters.is_empty()),
+        ));
     }
     regional(
         "Redshift clusters",
@@ -367,9 +386,9 @@ pub(crate) async fn dax_clusters_encrypted<S: Source>(
             let name = format!("DAX cluster {}", cluster.name);
             match cluster.at_rest.as_deref().map(|status| (status, dax_at_rest(status))) {
                 Some((_, Some(true))) => {}
-                Some((status, Some(false))) => found.failures.push(format!(
+                Some((status, Some(false))) => found.failures.push(Failure::of(format!("dax-cluster/{region}/{}", cluster.name), format!("DAX cluster {} ({region})", cluster.name), format!(
                     "The {name} is not encrypted at rest: its SSEDescription status is {status}."
-                )),
+                ))),
                 Some((status, None)) => found.unread(
                     DAX_CLUSTERS_CALL,
                     format!(
@@ -385,9 +404,9 @@ pub(crate) async fn dax_clusters_encrypted<S: Source>(
             }
             match cluster.endpoint.as_deref().map(|kind| (kind, dax_endpoint(kind))) {
                 Some((_, Some(true))) => {}
-                Some((_, Some(false))) => found.failures.push(format!(
+                Some((_, Some(false))) => found.failures.push(Failure::of(format!("dax-cluster/{region}/{}", cluster.name), format!("DAX cluster {} ({region})", cluster.name), format!(
                     "The {name} endpoint does not use TLS: its ClusterEndpointEncryptionType is NONE."
-                )),
+                ))),
                 Some((kind, None)) => found.unread(
                     DAX_CLUSTERS_CALL,
                     format!(
@@ -410,7 +429,10 @@ pub(crate) async fn dax_clusters_encrypted<S: Source>(
                 counted(clusters.len(), "DAX cluster")
             )
         };
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), clusters.is_empty()),
+        ));
     }
     regional("DAX clusters", "Amazon DAX DescribeClusters", verdicts)
 }
@@ -456,9 +478,10 @@ pub(crate) async fn recovery_points_encrypted<S: Source>(
                 Ok(listed) => {
                     points += listed.len();
                     for point in listed.iter().filter(|point| !point.encrypted) {
-                        found.failures.push(format!(
-                            "The {} is not encrypted.",
-                            recovery_point(point, vault)
+                        found.failures.push(Failure::of(
+                            format!("backup-recovery-point/{region}/{}", point.id),
+                            format!("Backup recovery point {} ({region})", point.id),
+                            format!("The {} is not encrypted.", recovery_point(point, vault)),
                         ));
                     }
                 }
@@ -485,7 +508,10 @@ pub(crate) async fn recovery_points_encrypted<S: Source>(
                 counted(vaults.len(), "backup vault")
             )
         };
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), points == 0),
+        ));
     }
     regional(
         "AWS Backup recovery points",

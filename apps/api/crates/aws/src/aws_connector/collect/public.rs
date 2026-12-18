@@ -1,6 +1,7 @@
 //! The tests of resources that a resource policy or a share can open to everyone, per
 //! selected Region.
 
+use super::Failure;
 use tokio::time::Instant;
 
 use super::{
@@ -235,10 +236,10 @@ pub(crate) async fn function_urls<S: Source>(source: &S, listings: &Listings) ->
                             for url in urls {
                                 match url.auth {
                                     UrlAuth::Iam => read += 1,
-                                    UrlAuth::Open => open.push(format!(
+                                    UrlAuth::Open => open.push(Failure::of(format!("lambda-function/{region}/{}", url.name), format!("Lambda function {} ({region})", url.name), format!(
                                         "Auth type NONE, open to anyone with the URL: function {}.",
                                         url.name
-                                    )),
+                                    ))),
                                     UrlAuth::Unknown(auth) => gaps.push(Gap::unreadable_for(
                                         FUNCTION_URLS_CALL,
                                         format!(
@@ -251,7 +252,9 @@ pub(crate) async fn function_urls<S: Source>(source: &S, listings: &Listings) ->
                         }
                     }
                 }
-                if open.is_empty() && gaps.is_empty() {
+                if open.is_empty() && gaps.is_empty() && read == 0 {
+                    RegionVerdict::Empty("No function URL in this Region.".to_owned())
+                } else if open.is_empty() && gaps.is_empty() {
                     RegionVerdict::Pass(match read {
                         0 => "No function URL in this Region.".to_owned(),
                         1 => "Read 1 function URL; it requires IAM authentication.".to_owned(),
@@ -309,9 +312,9 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
             Ok(Some(value)) => {
                 read = true;
                 if value != SHARING_BLOCKED {
-                    failures.push(format!(
+                    failures.push(Failure::from(format!(
                         "Block public sharing is off: the public sharing setting is {value}."
-                    ));
+                    )));
                 }
             }
         }
@@ -334,8 +337,10 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
                                 .iter()
                                 .any(|account| account.eq_ignore_ascii_case(EVERY_ACCOUNT))
                             {
-                                failures.push(format!(
-                                    "Shared with every AWS account: document {document}."
+                                failures.push(Failure::of(
+                                    format!("ssm-document/{region}/{document}"),
+                                    format!("SSM document {document} ({region})"),
+                                    format!("Shared with every AWS account: document {document}."),
                                 ));
                             }
                         }

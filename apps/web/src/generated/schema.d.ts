@@ -3572,6 +3572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-workspace/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestGoogleWorkspaceRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/runs/{id}/export": {
         parameters: {
             query?: never;
@@ -18354,6 +18370,12 @@ export interface components {
         };
         CheckException: {
             /**
+             * @description The resources this exception accepts, named as the run it was proposed on named them;
+             *     absent when it accepts the whole rule and target. Any other resource that fails still
+             *     fails the check.
+             */
+            acceptedResources?: components["schemas"]["FailingResource"][] | null;
+            /**
              * @description The check the exception was recorded on: this check, or for a connector check another
              *     run of the same rule and target.
              */
@@ -24725,6 +24747,11 @@ export interface components {
             evidenceRevisionDigest: string;
             exception: components["schemas"]["CheckException"] | null;
             /**
+             * @description The resources this run failed on, which a proposal may accept one by one; empty when the
+             *     run names none and an exception can only accept its whole rule and target.
+             */
+            failingResources: components["schemas"]["FailingResource"][];
+            /**
              * Format: date-time
              * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
              *     on the read, not on write responses, so a replayed write returns the same body.
@@ -24736,6 +24763,7 @@ export interface components {
              *     with it.
              */
             maximumMonths?: number | null;
+            partlyAccepted: components["schemas"]["PartlyAccepted"] | null;
             /**
              * @description The exception, proposed on another run of the check's rule and target, that a proposal or
              *     renewal on this check waits for while an approver can still decide it. Set on the read, not
@@ -24863,6 +24891,16 @@ export interface components {
             extensionReason?: string | null;
             memberId: string;
             workspaceId: string;
+        };
+        /**
+         * @description One resource a failed run failed on (a bucket, a function, a user), named so an exception can
+         *     accept that resource alone.
+         */
+        FailingResource: {
+            /** @description Stable identifier at the source (an ARN, a bucket name, a user ID); at most 256 characters. */
+            id: string;
+            /** @description What people call it; at most 256 characters. */
+            name: string;
         };
         FalsePositiveDecision: {
             /** Format: date-time */
@@ -26435,6 +26473,8 @@ export interface components {
             /** @description The read-only scopes consent asks for. */
             requestedScopes: string[];
             roster: components["schemas"]["GoogleRoster"];
+            /** @description An operator asked for a run under the stored grant and it has not been recorded yet. */
+            runRequested: boolean;
             schedule: components["schemas"]["GoogleWorkspaceSchedule"] | null;
             unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
@@ -33435,6 +33475,17 @@ export interface components {
         };
         /** @enum {string} */
         ParticipantAcknowledgementState: "pending" | "overdue" | "acknowledged";
+        /** @description An approved exception that accepts some, not all, of the resources a failed run failed on. */
+        PartlyAccepted: {
+            /** @description The resources of this run the exception accepts; any other failing resource still fails. */
+            accepted: components["schemas"]["FailingResource"][];
+            /** @description The check the exception was decided on. */
+            checkId: string;
+            /** @description Exception ID. */
+            exceptionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         /** @description One account of a pasted list. */
         PastedAccount: {
             account: string;
@@ -35586,6 +35637,11 @@ export interface components {
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
+            /**
+             * @description IDs of the resources the exception accepts, each one this check failed on; omit to
+             *     accept the whole rule and target.
+             */
+            acceptedResources?: string[] | null;
             compensatingControl?: components["schemas"]["CompensatingControlInput"] | null;
             evidenceRevisionDigest: string;
             /** Format: date-time */
@@ -63187,6 +63243,62 @@ export interface operations {
                 };
             };
             /** @description No open difference for this account, and it is not an excluded account to return; or, for an exclusion, the account's roles changed since they were shown */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestGoogleWorkspaceRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run was requested; the collector starts it under the stored grant within its next poll */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleWorkspaceStatus"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required, or the connector is not set up for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unattended collection is not set up, no grant is stored, or the connector is disconnected */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -46,6 +46,42 @@ const COLLECTOR_VERSION: &str = "google-directory-collector@1";
 const ADMIN_COLLECTOR_VERSION: &str = "google-directory-admin-collector@1";
 const SOURCE: &str = "Google Admin SDK Directory API";
 
+/// Keep a bounded, all-or-nothing list. Only opaque source IDs are shown, never
+/// account names, addresses, policy queries or alert contents.
+pub(super) struct Failures(Option<Vec<super::FailingResource>>);
+
+impl Failures {
+    pub(super) fn new(complete: bool) -> Self {
+        Self(complete.then(Vec::new))
+    }
+
+    pub(super) fn invalidate(&mut self) {
+        self.0 = None;
+    }
+
+    pub(super) fn add(&mut self, kind: &str, id: &str) {
+        let Some(items) = &mut self.0 else {
+            return;
+        };
+        if items.len() >= super::FAILING_RESOURCES_MAX
+            || id.is_empty()
+            || kind.len() + 1 + id.len() > 256
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            self.invalidate();
+            return;
+        }
+        let key = format!("{kind}/{id}");
+        items.push(super::FailingResource::new(key.clone(), key));
+    }
+
+    pub(super) fn attach(self, workspace: &str, result: CheckResult) -> CheckResult {
+        super::portable::without_unfit_resources(workspace, result.with_failing_resources(self.0))
+    }
+}
+
 pub(super) fn reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
@@ -85,6 +121,7 @@ pub struct AdminAssessment {
 /// The administrator rule over one collection. Coverage is complete only when discovery and
 /// every account read finished and the roster has no open difference.
 pub fn admin_result(
+    workspace: &str,
     customer: &str,
     expected: &[String],
     collection: &admins::Collection,
@@ -230,6 +267,18 @@ pub fn admin_result(
             expected.len()
         ),
     );
+    let mut failures = Failures::new(complete && evaluation.unread.is_empty());
+    for account in accounts {
+        if account.customer_id == customer
+            && expected.contains(&account.user_id)
+            && !account.suspended
+            && !account.archived
+            && (!account.enrolled || !account.enforced)
+        {
+            failures.add("google-user", &account.user_id);
+        }
+    }
+    let result = failures.attach(workspace, result);
     AdminAssessment { result, evaluation }
 }
 
@@ -270,6 +319,12 @@ pub fn result(
             observed_at: finished_at,
         });
     }
+    let mut failures = Failures::new(error.is_none());
+    for account in observations {
+        if !account.enrolled || !account.enforced {
+            failures.add("google-user", &account.user_id);
+        }
+    }
     CheckResult::new(
         Collection {
             rule: RULE,
@@ -294,6 +349,7 @@ pub fn result(
             scope.user_ids().len()
         ),
     )
+    .with_failing_resources(failures.0)
 }
 
 fn account_detail(account: &AccountObservation) -> String {
@@ -364,6 +420,7 @@ pub async fn record_stored_runs(pool: &PgPool) -> Result<(), sqlx::Error> {
             &receipt.observations,
             receipt.source_error,
         );
+        let result = super::portable::without_unfit_resources(&workspace, result);
         let mut tx = pool.begin().await?;
         match store::record(&mut tx, &workspace, &result).await {
             Ok(check_id) => {
@@ -399,6 +456,7 @@ mod tests {
     fn response_too_large_records_deployment_limit_reason_in_google_results() {
         let now = Utc::now();
         let admin = admin_result(
+            "northwind",
             "C0123abcd",
             &["u-1".to_owned()],
             &admins::Collection {
@@ -423,6 +481,49 @@ mod tests {
         );
 
         let scope = Scope::new("C0123abcd".to_owned(), vec!["u-1".to_owned()]).unwrap();
+        let account = super::AccountObservation {
+            user_id: "u-1".to_owned(),
+            customer_id: "C0123abcd".to_owned(),
+            super_admin: true,
+            suspended: false,
+            archived: false,
+            enrolled: false,
+            enforced: false,
+            primary_email: None,
+            name: None,
+        };
+        let selected = result(&scope, now, now, std::slice::from_ref(&account), None);
+        assert_eq!(selected.failing_resources()[0].id, "google-user/u-1");
+        let mut collection = admins::Collection {
+            administrators: Err(SourceError::ResponseTooLarge),
+            accounts: Ok(vec![account]),
+        };
+        let assess = |collection: &admins::Collection| {
+            admin_result(
+                "northwind",
+                scope.customer_id(),
+                scope.user_ids(),
+                collection,
+                &[],
+                now,
+                now,
+            )
+            .result
+        };
+        let partial = assess(&collection);
+        assert_eq!(partial.outcome(), Outcome::Failed);
+        assert!(partial.failing_resources().is_empty());
+        collection.administrators = Ok(vec![admins::Administrator {
+            user_id: "u-1".to_owned(),
+            super_admin: true,
+            delegated: false,
+            via_group: false,
+        }]);
+        assert_eq!(
+            assess(&collection).failing_resources(),
+            selected.failing_resources()
+        );
+
         let selected = result(&scope, now, now, &[], Some(SourceError::ResponseTooLarge));
         assert_eq!(selected.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(

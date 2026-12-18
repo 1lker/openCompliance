@@ -7,7 +7,7 @@
 use serde_json::Value;
 
 use super::{
-    collect::Snapshot,
+    collect::{Snapshot, resources::Resources},
     essential_eight::{running_vms, vm_is_internet_facing},
     essential_eight_constants::normalize_enum_upper,
     rules::{Evaluation, Fact, coverage, gap_facts, listed, rule},
@@ -181,6 +181,7 @@ fn essential_contacts_security(snapshot: &Snapshot) -> Evaluation {
         Outcome::InsufficientEvidence
     };
     Evaluation {
+        resources: Default::default(),
         outcome,
         coverage: coverage(!listing.items.is_empty(), &gaps),
         facts,
@@ -291,6 +292,7 @@ fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
     let services = &snapshot.scc_services;
     let mut gaps = services.gaps.clone();
     let mut facts = gap_facts(SCC_SERVICES_SOURCE, &services.gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     let mut undecided = false;
 
@@ -301,7 +303,15 @@ fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
         &mut facts,
     ) {
         ServiceVerdict::Enabled => {}
-        ServiceVerdict::Off => failed = true,
+        ServiceVerdict::Off => {
+            failed = true;
+            resources.nested(
+                &snapshot.project,
+                &["locations", "securityCenterServices"],
+                service_state(snapshot, EVENT_THREAT_DETECTION)
+                    .and_then(|item| item["name"].as_str()),
+            );
+        }
         ServiceVerdict::Unknown => undecided = true,
     }
 
@@ -332,7 +342,15 @@ fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
         _ if !vms.is_empty() => {
             facts.extend(vm_facts);
             match vm_verdict {
-                ServiceVerdict::Off => failed = true,
+                ServiceVerdict::Off => {
+                    failed = true;
+                    resources.nested(
+                        &snapshot.project,
+                        &["locations", "securityCenterServices"],
+                        service_state(snapshot, VM_THREAT_DETECTION)
+                            .and_then(|item| item["name"].as_str()),
+                    );
+                }
                 _ => undecided = true,
             }
         }
@@ -365,6 +383,9 @@ fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
         }
     }
 
+    if undecided {
+        resources.unknown();
+    }
     let outcome = if failed {
         Outcome::Failed
     } else if undecided {
@@ -373,6 +394,7 @@ fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
         Outcome::Passed
     };
     Evaluation {
+        resources,
         outcome,
         coverage: coverage(!services.items.is_empty(), &gaps),
         facts,

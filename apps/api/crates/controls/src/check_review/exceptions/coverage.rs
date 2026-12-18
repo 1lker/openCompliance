@@ -17,6 +17,7 @@ use crate::{
     AppError, AppState,
     access::{Member, Role},
     checks,
+    connector_contract::FailingResource,
     control_register::{PAGE_SIZE, program_risks::acceptances::RiskAcceptanceReason},
     errors::{invalid, not_found},
     people::{self, NamesPeople, PersonRef, person_json},
@@ -243,6 +244,89 @@ pub(crate) async fn covering(
             covering
         })
         .map_err(database_error)
+}
+
+/// An approved exception that accepts some, not all, of the resources a failed run failed on.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PartlyAccepted {
+    /// Exception ID.
+    exception_id: String,
+    /// The check the exception was decided on.
+    check_id: String,
+    expires_at: DateTime<Utc>,
+    /// The resources of this run the exception accepts; any other failing resource still fails.
+    #[sqlx(json)]
+    accepted: Vec<FailingResource>,
+}
+
+/// The resources the connector run `check_id` failed on, as its record names them.
+pub(crate) async fn failing_resources(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+) -> Result<Vec<FailingResource>, AppError> {
+    let named = sqlx::query_scalar::<_, sqlx::types::Json<Vec<FailingResource>>>(
+        "SELECT record->'failingResources' FROM connector_check_records
+         WHERE (workspace_id, check_id) = ($1, $2) AND jsonb_typeof(record->'failingResources') = 'array'",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)?;
+    Ok(named.map(|named| named.0).unwrap_or_default())
+}
+
+/// For an operator or approver: the newest approved exception in force, decided on another run
+/// of the rule and target of the failed run `check_id` before it ran, that accepts some of the
+/// resources the run failed on but not every failure. `None` when the run is covered.
+pub(crate) async fn partly_accepted(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+) -> Result<Option<PartlyAccepted>, AppError> {
+    if !(member.is_operator() || member.has_approval()) {
+        return Ok(None);
+    }
+    sqlx::query_as(
+        "SELECT p.id::text AS exception_id, p.check_id, p.expires_at,
+                (SELECT jsonb_agg(resource ORDER BY resource->>'name', resource->>'id')
+                 FROM jsonb_array_elements(run_record.record->'failingResources') resource
+                 WHERE resource->>'id' = ANY(p.accepted_resources)) AS accepted
+         FROM connector_check_records run_record
+         JOIN checks run ON (run.workspace_id, run.id) = (run_record.workspace_id, run_record.check_id)
+         JOIN connector_check_records excepted_record
+           ON (excepted_record.workspace_id, excepted_record.provider, excepted_record.rule_id,
+               excepted_record.rule_version, excepted_record.target_id)
+            = (run_record.workspace_id, run_record.provider, run_record.rule_id,
+               run_record.rule_version, run_record.target_id)
+          AND excepted_record.check_id <> run_record.check_id
+         JOIN check_exception_proposals p
+           ON (p.workspace_id, p.check_id) = (excepted_record.workspace_id, excepted_record.check_id)
+         JOIN check_exception_decisions d
+           ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
+         WHERE (run_record.workspace_id, run_record.check_id) = ($1, $2)
+           AND run_record.rule_id <> 'github.change-approval'
+           AND run_record.coverage = 'complete'
+           AND run.status = 'failed' AND d.decision = 'approved'
+           AND p.accepted_resources IS NOT NULL
+           AND run.checked_at > d.decided_at AND run.checked_at < p.expires_at
+           AND connector_check_failing_resources(run_record.record) && p.accepted_resources
+           AND NOT EXISTS (
+               SELECT 1 FROM checks proof
+               WHERE (proof.workspace_id, proof.id) = ($1, connector_check_fixed_by($1, p.check_id))
+                 AND proof.checked_at < run.checked_at
+           )
+           AND connector_check_covering_exception($1, $2) IS NULL
+         ORDER BY d.decided_at DESC, p.id DESC
+         LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)
 }
 
 #[utoipa::path(

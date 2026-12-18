@@ -240,6 +240,7 @@ fn replay_rejects_tampered_outcome_unnormalized_settings_and_inconsistent_inputs
     );
     assert_eq!(failed.outcome(), Outcome::Failed);
 
+    assert_eq!(failed.failing_resources()[0].id, "policies/rule-login");
     // Flipping outcome from failed to passed must fail replay.
     let forged_pass = readdressed(&failed, |doc| {
         doc["outcome"] = json!("passed");

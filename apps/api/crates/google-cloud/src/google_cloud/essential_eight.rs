@@ -15,7 +15,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::{
-    collect::{InheritedPolicy, Project, Snapshot},
+    collect::{InheritedPolicy, Project, Snapshot, resources::Resources},
     essential_eight_constants::{
         CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
         DAILY_WEB_SCANNER_MAX_INTERVAL_DAYS, FORTNIGHTLY_SCAN_INTERVAL_DAYS,
@@ -404,7 +404,7 @@ pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS.version,
             checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles against the approved backup admin principals setting. With a list of projects inherited policies are not read, and the result says so.",
-            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup admin principals setting (including any non-service-agent principal when confirmed none) holds a backup access, restore, modify/delete, or basic role.",
             insufficient_when: "Approved backup admin principals is unset (with no unconditional failure), the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
         },
@@ -425,7 +425,7 @@ pub const CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA: CatalogRule = CatalogRule
     versions: &[RuleVersion {
         version: VM_OS_VULNERABILITY_REMEDIATION_SLA.version,
         checks: "Reads running Compute Engine VMs and their zone-scoped OS Config VulnerabilityReports, checking upgradable OS CVEs against Essential Eight remediation SLAs: 48 hours for critical (ISM-1877, ISM-1696), 14 days for non-critical on internet-facing VMs (ISM-1694), and 30 days for non-critical on internal VMs (ISM-1695, ISM-1902).",
-        passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities, or the project has no running VMs.",
+        passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM has an upgradable OS vulnerability exceeding its Essential Eight SLA.",
         insufficient_when: "Any running VM lacks an OS Config vulnerability report, a vulnerability severity or timestamp cannot be mapped/parsed, or Compute Engine / OS Config APIs are disabled or unreadable.",
     }],
@@ -465,7 +465,7 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
         RuleVersion {
             version: OSCONFIG_APP_CONTROL_POLICIES.version,
             checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an application control VM Manager OS Policy Assignment listed on this test's Settings page (ISM-1490, ISM-1656).",
-            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report, or the project has no running VMs.",
+            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
             insufficient_when: "Application control OS Policy Assignment IDs is unset or confirmed none, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
         },
@@ -486,7 +486,7 @@ pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: OSCONFIG_WINDOWS_INVENTORY.version,
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
-        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed.",
+        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
         insufficient_when: "Any running VM lacks a full OS Config inventory record, or Compute Engine / OS Config APIs are disabled or unreadable.",
     }],
@@ -500,7 +500,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
         RuleVersion {
             version: VM_OS_VERSION_AND_EOL.version,
             checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1501).",
-            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date, or the project has no running VMs.",
+            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
             insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
         },
@@ -521,7 +521,7 @@ pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: VM_OS_RELEASE_CURRENCY.version,
         checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences for latest or previous (N or N-1) OS release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so extended-support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
-        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override, or the project has no running VMs.",
+        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
         insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs a rolling OS stream without discrete N / N-1 releases (such as Fedora CoreOS unless overridden) or an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
     }],
@@ -579,7 +579,7 @@ pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
             checks: "Inspects every active Backup and DR BackupVault for a backupMinimumEnforcedRetentionDuration meeting the workspace minimum backup retention setting and an effectiveTime lock already in force (ISM-1708).",
-            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
             insufficient_when: "Minimum backup retention days is unset (with no unconditional vault lock failure), a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
@@ -601,7 +601,7 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
             checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against workspace resilience settings (ISM-1811).",
-            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
             insufficient_when: "CMEK requirement is unset or allowed BackupVault locations is unset or confirmed none (with no unconditional failure), or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
@@ -1685,6 +1685,7 @@ fn finalize_judged<T: Serialize>(
 ) -> RuleEvaluation {
     RuleEvaluation {
         evaluation: Evaluation {
+            resources: Default::default(),
             outcome,
             coverage: coverage(observed_any, gaps),
             facts,
@@ -1705,6 +1706,9 @@ fn with_setting_not_set(
         if !blocking.contains(&key) {
             blocking.push(key);
         }
+    }
+    if !blocking.is_empty() {
+        eval.evaluation.resources.unknown();
     }
     if !blocking.is_empty() && eval.evaluation.outcome == Outcome::InsufficientEvidence {
         let observed = observed_any
@@ -1969,6 +1973,7 @@ fn finalize(
         Outcome::Passed
     };
     Evaluation {
+        resources: Default::default(),
         outcome,
         coverage: coverage(observed_any, gaps),
         facts,
@@ -2010,6 +2015,31 @@ pub(crate) fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
                 == Some("RUNNING")
         })
         .collect()
+}
+
+/// The Compute Engine listing was read in full and no VM runs: a test of running VMs has nothing to judge.
+fn no_running_vms(snapshot: &Snapshot) -> bool {
+    snapshot.compute_instances.gaps.is_empty() && running_vms(snapshot).is_empty()
+}
+
+fn no_running_vms_fact(source: &'static str) -> Fact {
+    Fact {
+        key: "no-running-vms".to_owned(),
+        label: "No running VMs",
+        detail: "The project runs no Compute Engine VM, so this test does not apply.".to_owned(),
+        source,
+    }
+}
+
+/// Not applicable for a test of running VMs when none runs. Other sources' gaps do not matter then:
+/// an OS Config API left off in a project without VMs is not missing evidence.
+fn not_applicable_no_vms(snapshot: &Snapshot, source: &'static str) -> Evaluation {
+    Evaluation {
+        resources: Default::default(),
+        outcome: Outcome::NotApplicable,
+        coverage: coverage(!snapshot.compute_instances.items.is_empty(), &[]),
+        facts: vec![no_running_vms_fact(source)],
+    }
 }
 
 pub(crate) fn vm_is_internet_facing(instance: &Value) -> bool {
@@ -2295,6 +2325,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
         return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     }
 
+    let mut resources = Resources::default();
     let mut has_unrestricted_vault = false;
     for (index, vault) in vaults.iter().enumerate() {
         let name = vault["name"].as_str().unwrap_or("unnamed vault");
@@ -2305,6 +2336,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
             == Some("UNRESTRICTED")
         {
             has_unrestricted_vault = true;
+            resources.vault(&snapshot.project, name);
             facts.push(Fact {
                 key: format!("vault-unrestricted-{index}"),
                 label: "Unrestricted BackupVault",
@@ -2355,6 +2387,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
         }
         if matches!(norm_member.as_str(), "allusers" | "allauthenticatedusers") {
             has_public_backup_grant = true;
+            resources.unknown();
             facts.push(Fact {
                 key: format!("public-backup-binding-{index}"),
                 label: "Public backup access",
@@ -2367,6 +2400,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
         if let Some(approved) = &allowlist
             && !approved.contains(&norm_member)
         {
+            resources.principal(&snapshot.project, &member);
             facts.push(Fact {
                 key: format!("unapproved-backup-principal-{index}"),
                 label: "Unapproved backup principal",
@@ -2379,6 +2413,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
     }
 
     if allowlist.is_none() {
+        resources.unknown();
         facts.push(Fact {
             key: "missing-approved-backup-admins".to_owned(),
             label: "Approved backup admins unset",
@@ -2398,7 +2433,8 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
     let outcome = backupdr_vault_iam_outcome(&inputs, settings);
     facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         allowlist
             .is_none()
             .then_some(APPROVED_BACKUP_ADMIN_PRINCIPALS.key),
@@ -2428,21 +2464,17 @@ fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) 
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_vuln_reports.gaps);
     let mut facts = gap_facts(OS_CONFIG_VULN_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     let mut undecided = false;
     let vms = running_vms(snapshot);
     let observed_any = !snapshot.compute_instances.items.is_empty()
         || !snapshot.osconfig_vuln_reports.items.is_empty();
 
+    if no_running_vms(snapshot) {
+        return not_applicable_no_vms(snapshot, OS_CONFIG_VULN_SOURCE);
+    }
     if vms.is_empty() {
-        if gaps.is_empty() {
-            facts.push(Fact {
-                key: "no-running-vms".to_owned(),
-                label: "No running VMs",
-                detail: "The project has no running Compute Engine VMs.".to_owned(),
-                source: OS_CONFIG_VULN_SOURCE,
-            });
-        }
         return finalize(false, false, observed_any, &gaps, facts);
     }
 
@@ -2532,6 +2564,7 @@ fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) 
             };
             if elapsed > sla_seconds {
                 failed = true;
+                resources.vm(&snapshot.project, vm);
                 let cve = vuln["details"]["cve"].as_str().unwrap_or("unknown CVE");
                 facts.push(Fact {
                     key: format!("overdue-vm-cve-{vm_index}-{vuln_index}"),
@@ -2548,7 +2581,10 @@ fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) 
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if undecided {
+        resources.unknown();
+    }
+    finalize(failed, undecided, observed_any, &gaps, facts).with_resources(resources)
 }
 
 fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation {
@@ -2578,6 +2614,7 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
     }
 
     let mut facts = gap_facts(SCAN_CADENCE_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     let mut undecided = false;
 
@@ -2622,6 +2659,7 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
         {
             Some(TimestampRelation::ElapsedSeconds(elapsed)) if elapsed > limit_secs => {
                 failed = true;
+                resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
                     key: format!("stale-vm-scan-{vm_index}"),
                     label: "Stale VM vulnerability scan",
@@ -2650,6 +2688,7 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
         let interval = config["schedule"]["intervalDurationDays"].as_i64();
         if !interval.is_some_and(|days| (1..=DAILY_WEB_SCANNER_MAX_INTERVAL_DAYS).contains(&days)) {
             failed = true;
+            resources.nested(&snapshot.project, &["scanConfigs"], config["name"].as_str());
             facts.push(Fact {
                 key: format!("web-scan-interval-{cfg_index}"),
                 label: "Web scanner interval exceeds daily",
@@ -2710,6 +2749,7 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
             != Some("SUCCESS")
         {
             failed = true;
+            resources.nested(&snapshot.project, &["scanConfigs"], config["name"].as_str());
             facts.push(Fact {
                 key: format!("web-scan-failed-{cfg_index}"),
                 label: "Web scan run did not succeed",
@@ -2724,6 +2764,7 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
         {
             Some(TimestampRelation::ElapsedSeconds(elapsed)) if elapsed > daily_secs => {
                 failed = true;
+                resources.nested(&snapshot.project, &["scanConfigs"], config["name"].as_str());
                 facts.push(Fact {
                     key: format!("web-scan-stale-{cfg_index}"),
                     label: "Stale web vulnerability scan",
@@ -2760,6 +2801,11 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
     });
     if !snapshot.gke_clusters.items.is_empty() && !container_scanning_enabled {
         failed = true;
+        resources.child(
+            &snapshot.project,
+            "services",
+            Some("containerscanning.googleapis.com"),
+        );
         facts.push(Fact {
             key: "container-scanning-disabled".to_owned(),
             label: "Container Scanning API disabled",
@@ -2781,7 +2827,10 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
         });
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if undecided {
+        resources.unknown();
+    }
+    finalize(failed, undecided, observed_any, &gaps, facts).with_resources(resources)
 }
 
 fn scc_finding_is_online_service(finding: &Value, resource: &Value) -> bool {
@@ -2821,6 +2870,7 @@ fn scc_has_fixed_package(vulnerability: &Value) -> bool {
 fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation {
     let gaps = snapshot.scc_findings.gaps.clone();
     let mut facts = gap_facts(SCC_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     let mut undecided = false;
     let observed_any = !snapshot.scc_findings.items.is_empty();
@@ -2959,6 +3009,7 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
             let target = finding["resourceName"]
                 .as_str()
                 .unwrap_or("unknown resource");
+            resources.target(&snapshot.project, finding["resourceName"].as_str());
             facts.push(Fact {
                 key: format!("scc-overdue-{index}"),
                 label: "Overdue SCC vulnerability",
@@ -2971,7 +3022,10 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if undecided {
+        resources.unknown();
+    }
+    finalize(failed, undecided, observed_any, &gaps, facts).with_resources(resources)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
@@ -2996,6 +3050,10 @@ struct VmAppControlProfile {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OsConfigAppControlInputs {
     running_vm_count: usize,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     zone_assignments: Vec<(String, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3005,6 +3063,9 @@ struct OsConfigAppControlInputs {
 impl OsConfigAppControlInputs {
     fn consistent(&self) -> bool {
         if (self.running_vm_count == 0) != self.vm_profiles.is_empty() {
+            return false;
+        }
+        if self.no_vms && self.running_vm_count != 0 {
             return false;
         }
         if self.vm_profiles.len() > self.running_vm_count {
@@ -3043,6 +3104,9 @@ fn configured_app_control_ids(settings: &Settings) -> Option<BTreeSet<String>> {
 }
 
 fn osconfig_app_control_outcome(inputs: &OsConfigAppControlInputs, settings: &Settings) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     let Some(configured_ids) = configured_app_control_ids(settings) else {
         return Outcome::InsufficientEvidence;
     };
@@ -3109,6 +3173,23 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
 
     let configured_ids = configured_app_control_ids(settings);
     let vms = running_vms(snapshot);
+    if no_running_vms(snapshot) {
+        let inputs = OsConfigAppControlInputs {
+            running_vm_count: 0,
+            no_vms: true,
+            zone_assignments: Vec::new(),
+            vm_profiles: Vec::new(),
+        };
+        let eval = not_applicable_no_vms(snapshot, OS_CONFIG_POLICY_SOURCE);
+        return finalize_judged(
+            eval.outcome,
+            observed_any,
+            &[],
+            eval.facts,
+            settings,
+            &inputs,
+        );
+    }
 
     let mut zone_assignments = BTreeSet::new();
     for assignment in listed(&snapshot.osconfig_policy_assignments) {
@@ -3147,6 +3228,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
         })
         .collect();
 
+    let mut resources = Resources::default();
     let mut vm_profiles = BTreeSet::new();
     for (vm_index, vm) in vms.iter().enumerate() {
         let vm_name = vm["name"].as_str().unwrap_or("unnamed-vm");
@@ -3245,6 +3327,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                 .as_deref()
                 .is_some_and(|zone| zones_with_configured.contains(zone));
             if assignment_in_zone || !vm_reports.is_empty() {
+                resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
                     key: format!("missing-app-control-report-{vm_index}"),
                     label: "VM missing application control policy",
@@ -3254,6 +3337,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                     source: OS_CONFIG_POLICY_SOURCE,
                 });
             } else {
+                resources.unknown();
                 facts.push(Fact {
                     key: format!("osconfig-agent-unreported-{vm_index}"),
                     label: "OS Config not reporting",
@@ -3269,6 +3353,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
         for (report_index, report) in matching.into_iter().enumerate() {
             let compliances = report["osPolicyCompliances"].as_array();
             let Some(compliances) = compliances.filter(|list| !list.is_empty()) else {
+                resources.unknown();
                 facts.push(Fact {
                     key: format!("empty-app-control-compliances-{vm_index}-{report_index}"),
                     label: "Empty compliance report",
@@ -3287,6 +3372,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                 {
                     Some("COMPLIANT") => {}
                     Some("NON_COMPLIANT") => {
+                        resources.vm(&snapshot.project, vm);
                         facts.push(Fact {
                             key: format!(
                                 "non-compliant-app-control-{vm_index}-{report_index}-{policy_index}"
@@ -3300,6 +3386,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                         });
                     }
                     _ => {
+                        resources.unknown();
                         facts.push(Fact {
                             key: format!(
                                 "unknown-app-control-state-{vm_index}-{report_index}-{policy_index}"
@@ -3338,12 +3425,14 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
 
     let inputs = OsConfigAppControlInputs {
         running_vm_count: vms.len(),
+        no_vms: false,
         zone_assignments: zone_assignments.into_iter().collect(),
         vm_profiles: vm_profiles.into_iter().collect(),
     };
     let outcome = osconfig_app_control_outcome(&inputs, settings);
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         configured_ids
             .is_none()
             .then_some(APP_CONTROL_POLICY_ASSIGNMENT_IDS.key),
@@ -3376,12 +3465,16 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_inventories.gaps);
     let mut facts = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failed = false;
     let mut undecided = false;
     let vms = running_vms(snapshot);
     let observed_any = !snapshot.compute_instances.items.is_empty()
         || !snapshot.osconfig_inventories.items.is_empty();
 
+    if no_running_vms(snapshot) {
+        return not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
+    }
     if vms.is_empty() {
         return finalize(false, false, observed_any, &gaps, facts);
     }
@@ -3436,6 +3529,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
             let ver_lower = display_version.trim().to_ascii_lowercase();
             if is_ie11_application(&name_lower, &ver_lower) {
                 failed = true;
+                resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
                     key: format!("ie11-installed-{vm_index}-{pkg_index}"),
                     label: "Internet Explorer 11 installed",
@@ -3447,6 +3541,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
             }
             if is_legacy_dotnet_application(&name_lower, &ver_lower) {
                 failed = true;
+                resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
                     key: format!("dotnet35-installed-{vm_index}-{pkg_index}"),
                     label: ".NET Framework 3.5/3.0/2.0 installed",
@@ -3459,7 +3554,10 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    if undecided {
+        resources.unknown();
+    }
+    finalize(failed, undecided, observed_any, &gaps, facts).with_resources(resources)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Ord, PartialOrd, Serialize)]
@@ -3538,6 +3636,10 @@ impl VmOsJudgedItem {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct VmOsVersionInputs {
     catalog_version: String,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     missing_inventory_count: usize,
     unreadable_os_info_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3549,6 +3651,10 @@ impl VmOsVersionInputs {
         !self.catalog_version.is_empty()
             && is_strictly_sorted(&self.items)
             && self.items.iter().all(VmOsJudgedItem::consistent)
+            && (!self.no_vms
+                || (self.items.is_empty()
+                    && self.missing_inventory_count == 0
+                    && self.unreadable_os_info_count == 0))
     }
 }
 
@@ -3557,6 +3663,9 @@ fn vm_os_version_outcome(
     settings: &Settings,
     run_date: NaiveDate,
 ) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
     let mut failed = false;
     let mut undecided = inputs.missing_inventory_count > 0 || inputs.unreadable_os_info_count > 0;
@@ -3593,6 +3702,7 @@ fn vm_os_version_and_eol(
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_inventories.gaps);
     let gap_observations = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failure_facts = Vec::new();
     let mut indeterminate_facts = Vec::new();
     let mut supported_facts = Vec::new();
@@ -3601,6 +3711,24 @@ fn vm_os_version_and_eol(
         || !snapshot.osconfig_inventories.items.is_empty();
 
     let catalog = lifecycle_catalog::shipped();
+    if no_running_vms(snapshot) {
+        let inputs = VmOsVersionInputs {
+            catalog_version: catalog.catalog_version.clone(),
+            no_vms: true,
+            missing_inventory_count: 0,
+            unreadable_os_info_count: 0,
+            items: Vec::new(),
+        };
+        let eval = not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
+        return finalize_judged(
+            eval.outcome,
+            observed_any,
+            &[],
+            eval.facts,
+            settings,
+            &inputs,
+        );
+    }
     let run_date = now.date_naive();
     let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
     let no_overrides = BTreeMap::new();
@@ -3679,6 +3807,7 @@ fn vm_os_version_and_eol(
                 });
             }
             SupportStatus::Unsupported => {
+                resources.vm(&snapshot.project, vm);
                 failure_facts.push(Fact {
                     key: format!("unsupported-os-{vm_index}"),
                     label: "Unsupported OS release",
@@ -3711,6 +3840,9 @@ fn vm_os_version_and_eol(
         }
     }
 
+    if !indeterminate_facts.is_empty() {
+        resources.unknown();
+    }
     let mut facts = Vec::with_capacity(
         failure_facts.len()
             + indeterminate_facts.len()
@@ -3724,12 +3856,14 @@ fn vm_os_version_and_eol(
 
     let inputs = VmOsVersionInputs {
         catalog_version: catalog.catalog_version.clone(),
+        no_vms: false,
         missing_inventory_count,
         unreadable_os_info_count,
         items: judged_items.into_iter().collect(),
     };
     let outcome = vm_os_version_outcome(&inputs, settings, run_date);
     finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+        .with_resources(resources)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -3804,6 +3938,10 @@ impl VmOsCurrencyJudgedItem {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct VmOsCurrencyInputs {
     catalog_version: String,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     missing_inventory_count: usize,
     unreadable_os_info_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3815,10 +3953,17 @@ impl VmOsCurrencyInputs {
         !self.catalog_version.is_empty()
             && is_strictly_sorted(&self.items)
             && self.items.iter().all(VmOsCurrencyJudgedItem::consistent)
+            && (!self.no_vms
+                || (self.items.is_empty()
+                    && self.missing_inventory_count == 0
+                    && self.unreadable_os_info_count == 0))
     }
 }
 
 fn vm_os_currency_outcome(inputs: &VmOsCurrencyInputs, settings: &Settings) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
     let mut failed = false;
@@ -3852,6 +3997,7 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_inventories.gaps);
     let gap_observations = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failure_facts = Vec::new();
     let mut indeterminate_facts = Vec::new();
     let mut current_facts = Vec::new();
@@ -3860,6 +4006,24 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
         || !snapshot.osconfig_inventories.items.is_empty();
 
     let catalog = lifecycle_catalog::shipped();
+    if no_running_vms(snapshot) {
+        let inputs = VmOsCurrencyInputs {
+            catalog_version: catalog.catalog_version.clone(),
+            no_vms: true,
+            missing_inventory_count: 0,
+            unreadable_os_info_count: 0,
+            items: Vec::new(),
+        };
+        let eval = not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
+        return finalize_judged(
+            eval.outcome,
+            observed_any,
+            &[],
+            eval.facts,
+            settings,
+            &inputs,
+        );
+    }
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
     let no_overrides = BTreeMap::new();
@@ -3937,6 +4101,7 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
                 });
             }
             CurrencyStatus::Outdated => {
+                resources.vm(&snapshot.project, vm);
                 failure_facts.push(Fact {
                     key: format!("outdated-os-{vm_index}"),
                     label: "Older OS release",
@@ -3969,6 +4134,9 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
         }
     }
 
+    if !indeterminate_facts.is_empty() {
+        resources.unknown();
+    }
     let mut facts = Vec::with_capacity(
         failure_facts.len()
             + indeterminate_facts.len()
@@ -3982,12 +4150,14 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
 
     let inputs = VmOsCurrencyInputs {
         catalog_version: catalog.catalog_version.clone(),
+        no_vms: false,
         missing_inventory_count,
         unreadable_os_info_count,
         items: judged_items.into_iter().collect(),
     };
     let outcome = vm_os_currency_outcome(&inputs, settings);
     finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+        .with_resources(resources)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -4148,6 +4318,7 @@ fn backupdr_plan_coverage_and_jobs(
     let max_age_hours = test_settings::parse_hours_setting(settings, MAX_BACKUP_AGE_HOURS.key);
     let max_age_secs = max_age_hours.and_then(|hours| hours_to_seconds(i64::from(hours)));
 
+    let mut resources = Resources::default();
     let mut unconditional_failure = false;
     let mut has_empty_plan_rules = false;
     let mut has_plan_rule_missing_retention = false;
@@ -4166,6 +4337,7 @@ fn backupdr_plan_coverage_and_jobs(
             != Some("ACTIVE")
         {
             unconditional_failure = true;
+            resources.association(&snapshot.project, assoc_name);
             facts.push(Fact {
                 key: format!("inactive-association-{assoc_index}"),
                 label: "Inactive backup association",
@@ -4184,6 +4356,7 @@ fn backupdr_plan_coverage_and_jobs(
                     != Some("ACTIVE")
                 {
                     unconditional_failure = true;
+                    resources.association(&snapshot.project, assoc_name);
                     facts.push(Fact {
                         key: format!("inactive-plan-{assoc_index}"),
                         label: "Inactive backup plan",
@@ -4205,6 +4378,7 @@ fn backupdr_plan_coverage_and_jobs(
                         if let Some(min_days) = min_days
                             && days.is_none_or(|d| d < i64::from(min_days))
                         {
+                            resources.association(&snapshot.project, assoc_name);
                             facts.push(Fact {
                                 key: format!("short-retention-{assoc_index}-{rule_index}"),
                                 label: "Backup retention below minimum",
@@ -4220,6 +4394,7 @@ fn backupdr_plan_coverage_and_jobs(
                 } else {
                     has_empty_plan_rules = true;
                     if min_days.is_some() {
+                        resources.association(&snapshot.project, assoc_name);
                         facts.push(Fact {
                             key: format!("empty-plan-rules-{assoc_index}"),
                             label: "Backup plan has no rules",
@@ -4233,6 +4408,7 @@ fn backupdr_plan_coverage_and_jobs(
             }
             None => {
                 has_missing_plan_or_rules_config = true;
+                resources.unknown();
                 facts.push(Fact {
                     key: format!("missing-plan-{assoc_index}"),
                     label: "Referenced backup plan missing",
@@ -4247,6 +4423,7 @@ fn backupdr_plan_coverage_and_jobs(
         let rules_info = assoc["rulesConfigInfo"].as_array();
         let Some(rules_info) = rules_info.filter(|list| !list.is_empty()) else {
             has_missing_plan_or_rules_config = true;
+            resources.unknown();
             facts.push(Fact {
                 key: format!("missing-rules-config-{assoc_index}"),
                 label: "Rule backup status missing",
@@ -4263,6 +4440,7 @@ fn backupdr_plan_coverage_and_jobs(
             match state.as_deref() {
                 Some("FAILED" | "PERMISSION_DENIED") => {
                     unconditional_failure = true;
+                    resources.association(&snapshot.project, assoc_name);
                     facts.push(Fact {
                         key: format!("failed-backup-job-{assoc_index}-{rule_index}"),
                         label: "Backup job failed",
@@ -4289,6 +4467,7 @@ fn backupdr_plan_coverage_and_jobs(
                             if let Some(limit_secs) = max_age_secs
                                 && elapsed > limit_secs
                             {
+                                resources.association(&snapshot.project, assoc_name);
                                 facts.push(Fact {
                                     key: format!("overdue-backup-{assoc_index}-{rule_index}"),
                                     label: "Backup exceeds freshness target",
@@ -4302,6 +4481,7 @@ fn backupdr_plan_coverage_and_jobs(
                             }
                         }
                         _ => {
+                            resources.unknown();
                             has_invalid_succeeded_backup_time = true;
                             if max_age_secs.is_some() {
                                 facts.push(Fact {
@@ -4318,6 +4498,7 @@ fn backupdr_plan_coverage_and_jobs(
                 }
                 Some("FIRST_BACKUP_PENDING") => {
                     has_pending_or_unknown_backup_state = true;
+                    resources.unknown();
                     facts.push(Fact {
                         key: format!("first-backup-pending-{assoc_index}-{rule_index}"),
                         label: "First backup pending",
@@ -4327,6 +4508,7 @@ fn backupdr_plan_coverage_and_jobs(
                 }
                 _ => {
                     has_pending_or_unknown_backup_state = true;
+                    resources.unknown();
                     facts.push(Fact {
                         key: format!("unknown-backup-state-{assoc_index}-{rule_index}"),
                         label: "Backup state unknown",
@@ -4377,7 +4559,8 @@ fn backupdr_plan_coverage_and_jobs(
         blocking.push(MAX_BACKUP_AGE_HOURS.key);
     }
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         blocking,
         observed_any,
     )
@@ -4448,6 +4631,7 @@ fn backupdr_restore_operations(
 ) -> RuleEvaluation {
     let mut gaps = snapshot.backup_locations.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.backup_operations.gaps);
+    let mut resources = Resources::default();
     let mut facts = gap_facts(BACKUP_DR_OPS_SOURCE, &gaps);
     let observed_any =
         !snapshot.backup_locations.items.is_empty() || !snapshot.backup_operations.items.is_empty();
@@ -4478,6 +4662,7 @@ fn backupdr_restore_operations(
         let relation = ts_raw.and_then(|raw| timestamp_relation(raw, now));
         let (Some(ts), Some(TimestampRelation::ElapsedSeconds(elapsed))) = (parsed, relation)
         else {
+            resources.unknown();
             has_invalid_restore_time = true;
             if interval_days.is_some() {
                 facts.push(Fact {
@@ -4500,6 +4685,11 @@ fn backupdr_restore_operations(
             if let (Some(days), Some(limit_secs)) = (interval_days, window_secs)
                 && elapsed <= limit_secs
             {
+                resources.nested(
+                    &snapshot.project,
+                    &["locations", "operations"],
+                    op["name"].as_str(),
+                );
                 facts.push(Fact {
                     key: format!("restore-op-failed-{index}"),
                     label: "Restore operation failed",
@@ -4544,7 +4734,8 @@ fn backupdr_restore_operations(
     }
 
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         interval_days
             .is_none()
             .then_some(RESTORE_TEST_INTERVAL_DAYS.key),
@@ -4683,6 +4874,7 @@ fn backupdr_vault_immutability_lock(
     let min_days = settings.days(VAULT_MIN_BACKUP_RETENTION_DAYS.key);
     let min_retention_secs = min_days.and_then(|days| days_to_seconds(i64::from(days)));
 
+    let mut resources = Resources::default();
     let mut has_missing_or_zero_retention = false;
     let mut has_missing_effective_time = false;
     let mut has_unparseable_fields = false;
@@ -4694,6 +4886,7 @@ fn backupdr_vault_immutability_lock(
         match vault["backupMinimumEnforcedRetentionDuration"].as_str() {
             None => {
                 has_missing_or_zero_retention = true;
+                resources.vault(&snapshot.project, name);
                 facts.push(Fact {
                     key: format!("missing-enforced-retention-{index}"),
                     label: "No minimum enforced retention",
@@ -4706,6 +4899,7 @@ fn backupdr_vault_immutability_lock(
             Some(raw) => match parse_protobuf_duration_seconds(raw) {
                 None => {
                     has_unparseable_fields = true;
+                    resources.unknown();
                     facts.push(Fact {
                         key: format!("invalid-enforced-retention-{index}"),
                         label: "Unparseable retention duration",
@@ -4717,6 +4911,7 @@ fn backupdr_vault_immutability_lock(
                 }
                 Some(0) => {
                     has_missing_or_zero_retention = true;
+                    resources.vault(&snapshot.project, name);
                     facts.push(Fact {
                         key: format!("zero-enforced-retention-{index}"),
                         label: "Zero enforced retention",
@@ -4732,6 +4927,7 @@ fn backupdr_vault_immutability_lock(
                     if let Some(min_secs) = min_retention_secs
                         && secs < min_secs
                     {
+                        resources.vault(&snapshot.project, name);
                         facts.push(Fact {
                             key: format!("short-enforced-retention-{index}"),
                             label: "Enforced retention below minimum",
@@ -4751,6 +4947,7 @@ fn backupdr_vault_immutability_lock(
         {
             None => {
                 has_missing_effective_time = true;
+                resources.vault(&snapshot.project, name);
                 facts.push(Fact {
                     key: format!("vault-unlocked-{index}"),
                     label: "BackupVault lock not set",
@@ -4772,6 +4969,7 @@ fn backupdr_vault_immutability_lock(
                     (Some(eff), Some(TimestampRelation::FutureSeconds(_))) => {
                         latest_effective_time =
                             Some(latest_effective_time.map_or(eff, |cur| cur.max(eff)));
+                        resources.vault(&snapshot.project, name);
                         facts.push(Fact {
                             key: format!("vault-lock-future-{index}"),
                             label: "BackupVault lock not yet effective",
@@ -4783,6 +4981,7 @@ fn backupdr_vault_immutability_lock(
                     }
                     _ => {
                         has_unparseable_fields = true;
+                        resources.unknown();
                         facts.push(Fact {
                             key: format!("vault-lock-invalid-{index}"),
                             label: "Unparseable effectiveTime",
@@ -4798,6 +4997,7 @@ fn backupdr_vault_immutability_lock(
     }
 
     if min_days.is_none() {
+        resources.unknown();
         facts.push(Fact {
             key: "missing-min-backup-retention-days".to_owned(),
             label: "Minimum backup retention unset",
@@ -4817,7 +5017,8 @@ fn backupdr_vault_immutability_lock(
     };
     let outcome = backupdr_vault_lock_outcome(&inputs, settings, now);
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         min_days
             .is_none()
             .then_some(VAULT_MIN_BACKUP_RETENTION_DAYS.key),
@@ -4955,6 +5156,7 @@ fn backupdr_vault_security_and_resilience(
         .names(ALLOWED_BACKUP_VAULT_LOCATIONS.key)
         .filter(|list| !list.is_empty());
 
+    let mut resources = Resources::default();
     let mut unconditional_failure = false;
     let mut has_unparseable_retention = false;
     let mut any_vault_missing_cmek = false;
@@ -4970,6 +5172,7 @@ fn backupdr_vault_security_and_resilience(
             == Some("UNRESTRICTED")
         {
             unconditional_failure = true;
+            resources.vault(&snapshot.project, name);
             facts.push(Fact {
                 key: format!("vault-unrestricted-{index}"),
                 label: "Unrestricted BackupVault",
@@ -4980,6 +5183,7 @@ fn backupdr_vault_security_and_resilience(
         match vault["backupMinimumEnforcedRetentionDuration"].as_str() {
             None => {
                 unconditional_failure = true;
+                resources.vault(&snapshot.project, name);
                 facts.push(Fact {
                     key: format!("vault-no-retention-{index}"),
                     label: "No enforced retention",
@@ -4992,6 +5196,7 @@ fn backupdr_vault_security_and_resilience(
             Some(raw) => match parse_protobuf_duration_seconds(raw) {
                 Some(0) => {
                     unconditional_failure = true;
+                    resources.vault(&snapshot.project, name);
                     facts.push(Fact {
                         key: format!("vault-zero-retention-{index}"),
                         label: "Zero enforced retention",
@@ -5002,6 +5207,7 @@ fn backupdr_vault_security_and_resilience(
                 Some(_) => {}
                 None => {
                     has_unparseable_retention = true;
+                    resources.unknown();
                     facts.push(Fact {
                         key: format!("vault-bad-retention-{index}"),
                         label: "Unparseable retention duration",
@@ -5019,6 +5225,7 @@ fn backupdr_vault_security_and_resilience(
         if !has_cmek {
             any_vault_missing_cmek = true;
             if require_cmek == Some(true) {
+                resources.vault(&snapshot.project, name);
                 facts.push(Fact {
                     key: format!("vault-missing-cmek-{index}"),
                     label: "BackupVault missing CMEK",
@@ -5034,6 +5241,7 @@ fn backupdr_vault_security_and_resilience(
                 if let Some(allowed) = &allowed_locations
                     && !allowed.contains(&location)
                 {
+                    resources.vault(&snapshot.project, name);
                     facts.push(Fact {
                         key: format!("vault-disallowed-location-{index}"),
                         label: "BackupVault outside approved locations",
@@ -5046,6 +5254,7 @@ fn backupdr_vault_security_and_resilience(
                 vault_locations.insert(location);
             }
             None => {
+                resources.unknown();
                 any_vault_unknown_location = true;
                 if allowed_locations.is_some() {
                     facts.push(Fact {
@@ -5104,7 +5313,8 @@ fn backupdr_vault_security_and_resilience(
         blocking.push(ALLOWED_BACKUP_VAULT_LOCATIONS.key);
     }
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         blocking,
         observed_any,
     )
@@ -6572,9 +6782,11 @@ fn storage_bucket_lock_immutability(
         })
         .collect();
 
+    let mut resources = Resources::default();
     let mut records = Vec::with_capacity(designated.len());
     for (index, bucket_name) in designated.iter().enumerate() {
         let Some(bucket) = buckets_by_name.get(bucket_name) else {
+            resources.unknown();
             facts.push(Fact {
                 key: format!("backup-bucket-not-found-{index}"),
                 label: "Backup bucket not found",
@@ -6597,6 +6809,7 @@ fn storage_bucket_lock_immutability(
         };
         let policy = &bucket["retentionPolicy"];
         if !policy.is_object() {
+            resources.child(&snapshot.project, "buckets", bucket["name"].as_str());
             facts.push(Fact {
                 key: format!("bucket-no-retention-{index}"),
                 label: "No bucket retention policy",
@@ -6619,6 +6832,7 @@ fn storage_bucket_lock_immutability(
         }
         let is_locked = policy["isLocked"] == Value::Bool(true);
         if !is_locked {
+            resources.child(&snapshot.project, "buckets", bucket["name"].as_str());
             facts.push(Fact {
                 key: format!("bucket-unlocked-{index}"),
                 label: "Bucket Lock not enabled",
@@ -6632,6 +6846,7 @@ fn storage_bucket_lock_immutability(
             &policy["retentionPeriod"],
         ) {
             None => {
+                resources.unknown();
                 facts.push(Fact {
                     key: format!("bucket-bad-retention-{index}"),
                     label: "Unparseable retention period",
@@ -6643,6 +6858,7 @@ fn storage_bucket_lock_immutability(
                 (None, true)
             }
             Some(0) => {
+                resources.child(&snapshot.project, "buckets", bucket["name"].as_str());
                 facts.push(Fact {
                     key: format!("bucket-zero-retention-{index}"),
                     label: "Zero retention period",
@@ -6657,6 +6873,7 @@ fn storage_bucket_lock_immutability(
                 if let Some(min_secs) = min_retention_secs
                     && secs < min_secs
                 {
+                    resources.child(&snapshot.project, "buckets", bucket["name"].as_str());
                     facts.push(Fact {
                         key: format!("bucket-short-retention-{index}"),
                         label: "Retention below minimum",
@@ -6684,6 +6901,7 @@ fn storage_bucket_lock_immutability(
                 }
                 (Some(eff), Some(TimestampRelation::FutureSeconds(_))) => {
                     effective_time = Some(eff);
+                    resources.child(&snapshot.project, "buckets", bucket["name"].as_str());
                     facts.push(Fact {
                         key: format!("bucket-future-lock-{index}"),
                         label: "Bucket retention effectiveTime in future",
@@ -6695,6 +6913,7 @@ fn storage_bucket_lock_immutability(
                 }
                 _ => {
                     has_unparseable_effective_time = true;
+                    resources.unknown();
                     facts.push(Fact {
                         key: format!("bucket-invalid-effective-time-{index}"),
                         label: "Unparseable effectiveTime",
@@ -6719,6 +6938,7 @@ fn storage_bucket_lock_immutability(
     }
 
     if min_days.is_none() {
+        resources.unknown();
         facts.push(Fact {
             key: "missing-min-backup-retention-days".to_owned(),
             label: "Minimum backup retention unset",
@@ -6730,7 +6950,8 @@ fn storage_bucket_lock_immutability(
     let inputs = StorageBucketLockInputs { buckets: records };
     let outcome = storage_bucket_lock_outcome(&inputs, settings, now);
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         min_days
             .is_none()
             .then_some(BUCKET_MIN_BACKUP_RETENTION_DAYS.key),
@@ -6867,6 +7088,7 @@ fn unsupported_online_service_runtimes(
     push_unique_gaps(&mut gaps, &snapshot.app_engine_versions.gaps);
     push_unique_gaps(&mut gaps, &snapshot.gke_clusters.gaps);
     let gap_observations = gap_facts(RUNTIMES_SOURCE, &gaps);
+    let mut resources = Resources::default();
     let mut failure_facts = Vec::new();
     let mut indeterminate_facts = Vec::new();
     let mut supported_facts = Vec::new();
@@ -6887,6 +7109,7 @@ fn unsupported_online_service_runtimes(
                              key_prefix: &str,
                              index: usize,
                              resource_label: &str,
+                             record_failure: &dyn Fn(&mut Resources),
                              runtime_raw: Option<String>| {
         let Some(runtime_id) = runtime_raw
             .as_deref()
@@ -6937,6 +7160,7 @@ fn unsupported_online_service_runtimes(
                 });
             }
             SupportStatus::Unsupported => {
+                record_failure(&mut resources);
                 failure_facts.push(Fact {
                     key: format!("{key_prefix}-unsupported-{index}"),
                     label: "Unsupported online service runtime",
@@ -6983,6 +7207,13 @@ fn unsupported_online_service_runtimes(
             "cf",
             index,
             &format!("Cloud Function {name}"),
+            &|r| {
+                r.nested(
+                    &snapshot.project,
+                    &["locations", "functions"],
+                    func["name"].as_str(),
+                )
+            },
             runtime,
         );
     }
@@ -7006,6 +7237,7 @@ fn unsupported_online_service_runtimes(
             "gae",
             index,
             &format!("App Engine version {id}"),
+            &|r| r.app_version(&snapshot.project, version["name"].as_str()),
             runtime,
         );
     }
@@ -7023,7 +7255,14 @@ fn unsupported_online_service_runtimes(
         let master = cluster["currentMasterVersion"]
             .as_str()
             .and_then(normalize_token_lower);
-        judge_runtime("gke", "gke", index, &format!("GKE cluster {name}"), master);
+        judge_runtime(
+            "gke",
+            "gke",
+            index,
+            &format!("GKE cluster {name}"),
+            &|r| r.cluster(&snapshot.project, cluster, None),
+            master,
+        );
         for (pool_index, pool) in cluster["nodePools"]
             .as_array()
             .into_iter()
@@ -7045,11 +7284,15 @@ fn unsupported_online_service_runtimes(
                 &format!("gke-pool-{index}"),
                 pool_index,
                 &format!("GKE cluster {name} node pool {pool_name}"),
+                &|r| r.cluster(&snapshot.project, cluster, Some(pool)),
                 pool_version,
             );
         }
     }
 
+    if !indeterminate_facts.is_empty() {
+        resources.unknown();
+    }
     let mut facts = Vec::with_capacity(
         failure_facts.len()
             + indeterminate_facts.len()
@@ -7068,6 +7311,7 @@ fn unsupported_online_service_runtimes(
     };
     let outcome = online_runtimes_outcome(&inputs, settings, run_date);
     finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+        .with_resources(resources)
 }
 
 pub(crate) fn evaluate(

@@ -173,8 +173,16 @@ async fn incomplete_pagination_and_429_rate_limit_never_pass() {
             "@odata.nextLink": page2,
         })),
     );
+    fetch_breach_gap.set(page2.clone(), Ok(json!({"value": []})));
+    let complete = run_risk(&fetch_breach_gap, &settings).await;
+    assert_eq!(
+        complete.failing_resources()[0].id,
+        "risk-detection/rd-overdue-p1"
+    );
+    assert_eq!(replay_risk(&complete).unwrap().outcome, Outcome::Failed);
     fetch_breach_gap.set(page2, Err(SourceError::PaginationGap));
     let breach_gap = run_risk(&fetch_breach_gap, &settings).await;
+    assert!(breach_gap.failing_resources().is_empty());
     assert_eq!(breach_gap.outcome(), Outcome::Failed);
     assert_eq!(
         breach_gap.collection().coverage.reasons(),

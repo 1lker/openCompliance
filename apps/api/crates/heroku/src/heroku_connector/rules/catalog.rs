@@ -269,9 +269,9 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: CUSTOM_DOMAINS_TLS_ACTIVE.version,
             checks: "Verifies every non-exempt custom domain has either active ACM ('cert issued' with app.acm true) or an attached valid non-expired SNI endpoint.",
-            passes_when: "Every non-exempt custom domain has issued ACM or a valid non-expired SNI endpoint.",
+            passes_when: "Every non-exempt custom domain has issued ACM or a valid non-expired SNI endpoint. Not applicable when no active app has a non-exempt custom domain (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any non-exempt custom domain lacks both issued ACM and a valid SNI endpoint.",
-            insufficient_when: "No custom domains exist, or domains / SNI endpoints return 403 (SNI endpoints require Team admin or App Manage).",
+            insufficient_when: "Domains / SNI endpoints return 403 (SNI endpoints require Team admin or App Manage).",
         }],
     },
     CatalogRule {
@@ -281,9 +281,9 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING.version,
             checks: "Inspects ssl_cert metadata on GET /apps/{app}/sni-endpoints for CA-signed trust, validity window, and remaining days against minCertDaysRemaining.",
-            passes_when: "Every SNI certificate is CA-signed, not self-signed, active, and valid past minCertDaysRemaining.",
+            passes_when: "Every SNI certificate is CA-signed, not self-signed, active, and valid past minCertDaysRemaining. Not applicable when no active app has an SNI endpoint (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any SNI certificate is self-signed, not CA-signed, not yet valid, expired, or expires within minCertDaysRemaining.",
-            insufficient_when: "GET /apps/{app}/sni-endpoints returns 403 (requires Team admin or App Manage), no SNI endpoints exist, or minCertDaysRemaining is unset.",
+            insufficient_when: "GET /apps/{app}/sni-endpoints returns 403 (requires Team admin or App Manage), or minCertDaysRemaining is unset while SNI endpoints exist.",
         }],
     },
     CatalogRule {

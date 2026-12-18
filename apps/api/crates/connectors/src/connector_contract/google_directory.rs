@@ -26,7 +26,7 @@ use super::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,
     Target,
     catalog::{CatalogRule, RuleVersion},
-    google::reason,
+    google::{Failures, reason},
     portable::{self, Judge, Judged},
 };
 use crate::test_settings::{Fixed, Kind, Parameter, RuleParameters, Settings, Sourced, State};
@@ -1003,6 +1003,50 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
     }
 }
 
+fn enforcement_resources(
+    reading: &Reading,
+    evaluation: &policy::EnforcementEvaluation,
+    settings: &Settings,
+) -> Failures {
+    // Without a unit policy the tenant-wide default is itself a failure.
+    let mut failures = Failures::new(
+        reading.policies.is_ok()
+            && reading.users.is_ok()
+            && evaluation.users_evaluated > 0
+            && evaluation
+                .targets
+                .iter()
+                .any(|t| t.kind == TargetKind::OrgUnit)
+            && (evaluation.users_not_enforced.is_empty()
+                || listed(settings, EXCLUDED_ACCOUNTS.key).is_some()),
+    );
+    for user in &evaluation.users_not_enforced {
+        failures.add("google-user", &user.user_id);
+    }
+    for target in &evaluation.targets {
+        match target.enforcement {
+            Enforcement::InForce(_) => continue,
+            Enforcement::Unreadable => return Failures::new(false),
+            Enforcement::Scheduled(_) | Enforcement::Unset => {}
+        }
+        let unit = target.id.strip_prefix("orgUnits/").unwrap_or_default();
+        let group = target.id.strip_prefix("groups/").unwrap_or_default();
+        match (target.kind, &target.org_unit) {
+            (TargetKind::OrgUnit, _) => failures.add("orgUnits", unit),
+            (TargetKind::Group, None) => failures.add("groups", group),
+            (TargetKind::Group, Some(scope)) => {
+                let id = scope.strip_prefix("orgUnits/").unwrap_or_default();
+                if !directory_user_id(id) {
+                    return Failures::new(false);
+                }
+                failures.add(&format!("{scope}/groups"), group);
+            }
+            (TargetKind::Query, _) => return Failures::new(false),
+        }
+    }
+    failures
+}
+
 /// The three results of one reading, each judged with its own settings, which it records with
 /// what it judged.
 pub fn user_list_results(
@@ -1010,6 +1054,7 @@ pub fn user_list_results(
     reading: &Reading,
     settings: &UserTestSettings,
 ) -> [CheckResult; 3] {
+    let mut enrollment_failures = Failures::new(true);
     let enrollment = {
         let parameters = parameters(&settings.enrollment);
         let mut result = all_users_result(run, reading, &parameters);
@@ -1022,6 +1067,9 @@ pub fn user_list_results(
         };
         if let Ok(users) = &reading.users {
             let evaluation = users::evaluate_enrollment(users, &parameters);
+            for user in &evaluation.not_enrolled {
+                enrollment_failures.add("google-user", &user.user_id);
+            }
             inputs = EnrollmentInputs {
                 listed: users.len(),
                 enrolled: evaluation.enrolled,
@@ -1089,6 +1137,7 @@ pub fn user_list_results(
             .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
             .with_settings(settings.super_admins.clone())
     };
+    let enforcement_failures;
     let enforcement = {
         let parameters = parameters(&settings.enforcement);
         let mut result = enforcement_result(run, reading, &parameters);
@@ -1098,6 +1147,7 @@ pub fn user_list_results(
             &parameters,
             run.finished_at,
         );
+        enforcement_failures = enforcement_resources(reading, &evaluation, &settings.enforcement);
         let targets = |enforcement: fn(&Enforcement) -> bool| {
             evaluation
                 .targets
@@ -1149,7 +1199,12 @@ pub fn user_list_results(
             .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
             .with_settings(settings.enforcement.clone())
     };
-    [enrollment, super_admins, enforcement].map(|result| within_export(run, result))
+    // A range violation belongs to the count, not to any one administrator.
+    [
+        enrollment_failures.attach(run.workspace, within_export(run, enrollment)),
+        within_export(run, super_admins),
+        enforcement_failures.attach(run.workspace, within_export(run, enforcement)),
+    ]
 }
 
 const COLLECTOR_VERSION: &str = "google-directory-users-collector@1";

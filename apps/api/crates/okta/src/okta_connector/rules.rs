@@ -15,7 +15,7 @@ use crate::{
     admin_roster,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         identity_evidence::{
             AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
@@ -744,6 +744,33 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     }
 }
 
+/// A known failure can coexist with an undetermined part, even on a complete read.
+/// In that case accepting the known accounts would hide the remaining uncertainty.
+fn failing_resources(assessment: &Assessment) -> Option<Vec<FailingResource>> {
+    if assessment.coverage != CoverageState::Complete || assessment.outcome != Outcome::Failed {
+        return None;
+    }
+    let mut resources = Vec::new();
+    for account in &assessment.accounts {
+        if account.standing != Standing::Evaluated {
+            continue;
+        }
+        if account.enrollment? == Enrollment::Undetermined
+            || account.enforcement? == Enforcement::Undetermined
+        {
+            return None;
+        }
+        if account.outcome? == Outcome::Failed {
+            let id = &account.user_id;
+            if !super::collect::valid_okta_id(id) {
+                return None;
+            }
+            resources.push(FailingResource::new(format!("okta-user/{id}"), id));
+        }
+    }
+    Some(resources)
+}
+
 /// The check the connector contract records for one assessed run.
 pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc>) -> CheckResult {
     let finished_at = inputs.observed_at;
@@ -837,6 +864,7 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
             inputs.org
         ),
     )
+    .with_failing_resources(failing_resources(assessment))
 }
 
 fn account_detail(account: &AccountResult) -> String {

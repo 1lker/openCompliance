@@ -13,6 +13,7 @@
 //!
 //! Never reads or emits log event contents (`logs:FilterLogEvents` is out of scope).
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
@@ -365,7 +366,7 @@ pub(crate) fn cloudwatch_log_group_protection(
                 verdicts.push((
                     region.clone(),
                     RegionVerdict::Detailed {
-                        failures,
+                        failures: failures.into_iter().map(Failure::from).collect(),
                         unproven,
                         read: true,
                         gaps,

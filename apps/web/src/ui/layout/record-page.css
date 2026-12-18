@@ -169,6 +169,15 @@
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
+.oc-record-properties[data-frameless] {
+  padding: var(--spacing-2) 0;
+  border: none;
+  background: transparent;
+}
+.oc-record-properties[data-frameless] .oc-facts > dl > :is(dt, dd) {
+  border: none;
+  padding-block: var(--spacing-1-5);
+}
 /* Every fact blank: no empty card. */
 .oc-record-properties:not(:has(dt)) {
   display: none;

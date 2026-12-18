@@ -5,6 +5,7 @@
 //! with its exact ISM control ID; unset organisation-specific parameters return
 //! `insufficient_evidence` rather than inventing defaults.
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -147,7 +148,7 @@ pub(crate) fn settle_region(
         RegionVerdict::Pass(passes)
     } else {
         RegionVerdict::Findings {
-            failures,
+            failures: failures.into_iter().map(Failure::from).collect(),
             unproven,
             read,
             gaps,
@@ -765,14 +766,14 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             }
             if info.is_empty() {
                 RegionVerdict::Findings {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     read: true,
                     gaps,
                 }
             } else {
                 RegionVerdict::Detailed {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     read: true,
                     gaps,
@@ -982,7 +983,10 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
         };
         verdicts.push((
             region.clone(),
-            settle_region(failures, unproven, gaps, read_any, passes),
+            super::empty_or(
+                settle_region(failures, unproven, gaps, read_any, passes),
+                checked_windows == 0,
+            ),
         ));
     }
     regional(
@@ -1069,6 +1073,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         association_unproven: 0,
         server_failures: 0,
         server_unproven: 0,
+        no_servers: false,
     };
 
     let mut verdicts = Vec::with_capacity(region_count);
@@ -1152,7 +1157,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         {
             verdicts.push((
                 region.clone(),
-                RegionVerdict::Pass("No EC2 or SSM-managed servers in this Region.".to_owned()),
+                RegionVerdict::Empty("No EC2 or SSM-managed servers in this Region.".to_owned()),
             ));
             continue;
         }
@@ -1328,6 +1333,10 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             settle_region(failures, unproven, gaps, read_any, passes),
         ));
     }
+    inputs.no_servers = !verdicts.is_empty()
+        && verdicts
+            .iter()
+            .all(|(_, verdict)| matches!(verdict, RegionVerdict::Empty(_)));
     regional(
         "SSM application control compliance",
         "AWS Systems Manager ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation and EC2 DescribeInstances",
@@ -1520,12 +1529,12 @@ pub(crate) fn ssm_os_version_and_eol(
         }
         let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
             if info.is_empty() {
-                RegionVerdict::Pass(
+                RegionVerdict::Empty(
                     "No running EC2 or SSM-managed servers in this Region.".to_owned(),
                 )
             } else {
                 RegionVerdict::Detailed {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     gaps,
                     read: read_any,
@@ -1534,14 +1543,14 @@ pub(crate) fn ssm_os_version_and_eol(
             }
         } else if info.is_empty() {
             RegionVerdict::Findings {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
@@ -1551,8 +1560,13 @@ pub(crate) fn ssm_os_version_and_eol(
         verdicts.push((region.clone(), verdict));
     }
 
+    let no_servers = !verdicts.is_empty()
+        && verdicts
+            .iter()
+            .all(|(_, verdict)| matches!(verdict, RegionVerdict::Empty(_)));
     let inputs = SsmOsEolInputs {
         catalog_version: catalog.catalog_version.clone(),
+        no_servers,
         region_count,
         regions_with_gaps,
         unenrolled_or_offline_servers,
@@ -1743,12 +1757,12 @@ pub(crate) fn ssm_os_release_currency(
         }
         let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
             if info.is_empty() {
-                RegionVerdict::Pass(
+                RegionVerdict::Empty(
                     "No running EC2 or SSM-managed servers in this Region.".to_owned(),
                 )
             } else {
                 RegionVerdict::Detailed {
-                    failures,
+                    failures: failures.into_iter().map(Failure::from).collect(),
                     unproven,
                     gaps,
                     read: read_any,
@@ -1757,14 +1771,14 @@ pub(crate) fn ssm_os_release_currency(
             }
         } else if info.is_empty() {
             RegionVerdict::Findings {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
             }
         } else {
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,
@@ -1774,8 +1788,13 @@ pub(crate) fn ssm_os_release_currency(
         verdicts.push((region.clone(), verdict));
     }
 
+    let no_servers = !verdicts.is_empty()
+        && verdicts
+            .iter()
+            .all(|(_, verdict)| matches!(verdict, RegionVerdict::Empty(_)));
     let inputs = SsmOsCurrencyInputs {
         catalog_version: catalog.catalog_version.clone(),
+        no_servers,
         region_count,
         regions_with_gaps,
         unenrolled_or_offline_servers,

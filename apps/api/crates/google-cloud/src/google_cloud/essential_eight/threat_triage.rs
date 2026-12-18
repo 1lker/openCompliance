@@ -304,6 +304,7 @@ pub(super) fn scc_threat_findings_triaged(
     settings: &Settings,
     now: DateTime<Utc>,
 ) -> RuleEvaluation {
+    let mut resources = super::Resources::default();
     let findings = &snapshot.scc_threat_findings;
     let mut gaps: Vec<SourceError> = findings.gaps.clone();
     let mut facts = gap_facts(SCC_THREAT_SOURCE, &findings.gaps);
@@ -453,6 +454,7 @@ pub(super) fn scc_threat_findings_triaged(
                     .filter(|f| f.severity == severity && f.elapsed > limit)
                 {
                     let finding = overdue.finding;
+                    resources.finding(&snapshot.project, finding["name"].as_str());
                     facts.push(Fact {
                         key: format!("threat-overdue-{}", overdue.index),
                         label: "Overdue threat finding",
@@ -481,9 +483,13 @@ pub(super) fn scc_threat_findings_triaged(
         unknown_severities,
         bands,
     };
+    if detectors.is_empty() || unknown_severities > 0 || unreadable_timestamps > 0 {
+        resources.unknown();
+    }
     let outcome = threat_triage_outcome(&inputs, settings, now);
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         blocking,
         observed_any,
     )

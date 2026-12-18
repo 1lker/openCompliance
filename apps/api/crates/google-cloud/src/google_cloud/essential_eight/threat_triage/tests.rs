@@ -114,6 +114,33 @@ fn assert_replays(result: &CheckResult) {
 
 #[test]
 fn an_incomplete_or_refused_listing_never_passes() {
+    let mut failed = snapshot(
+        detector_on(),
+        vec![
+            finding("b", "HIGH", 30),
+            finding("a", "HIGH", 48),
+            finding("recent", "HIGH", 1),
+        ],
+    );
+    let result = run(&failed, &configured());
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(
+        result
+            .failing_resources()
+            .iter()
+            .map(|r| r.id.clone())
+            .collect::<Vec<_>>(),
+        ["a", "b"].map(|id| format!("projects/{PROJECT}/sources/1/locations/global/findings/{id}"))
+    );
+    assert_replays(&result);
+    failed
+        .scc_threat_findings
+        .gaps
+        .push(SourceError::PaginationGap);
+    let partial = run(&failed, &configured());
+    assert_eq!(partial.outcome(), Outcome::Failed);
+    assert!(partial.failing_resources().is_empty());
+    assert_replays(&partial);
     for gap in [
         SourceError::PaginationGap,
         SourceError::PermissionDenied,

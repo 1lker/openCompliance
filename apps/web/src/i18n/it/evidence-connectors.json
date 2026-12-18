@@ -4072,6 +4072,8 @@
       "rosterAccounts": "Account nell’elenco",
       "savesARosterDecisionKeepsItAndRecords": "Salva e conserva una decisione sull’elenco e la registra nel Registro attività.",
       "scheduleDisabled": "Pianificazione disattivata.",
+      "runStarted": "Esecuzione avviata. I risultati compariranno qui tra circa un minuto.",
+      "couldNotStartTheRunTryAgain": "Impossibile avviare l'esecuzione. Riprova.",
       "scheduleSaved2": "Pianificazione salvata.",
       "scheduledCollection": "Raccolta pianificata",
       "scheduledCollectionIsNotSetUpOnThis": "La raccolta pianificata non è configurata su questo server. L’approvazione vale solo per questa raccolta e Open Compliance non conserva alcun token.",

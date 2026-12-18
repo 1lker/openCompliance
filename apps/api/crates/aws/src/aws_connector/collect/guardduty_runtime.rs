@@ -9,6 +9,7 @@
 //! (`ISM-1906`) and non-internet-facing (`ISM-1907`) EC2 instance and every covered EKS/ECS
 //! cluster.
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::SecondsFormat;
@@ -750,7 +751,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         verdicts.push((
             region.clone(),
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: read_any,
                 gaps,

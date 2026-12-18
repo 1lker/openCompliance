@@ -10,6 +10,7 @@
 //! 4. Restricts CloudTrail and log-bucket modification/deletion IAM permissions to
 //!    `approved_log_admin_principals`.
 
+use super::Failure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use tokio::time::Instant;
@@ -684,7 +685,7 @@ pub(crate) async fn cloudtrail_log_protection<S: Source>(
         verdicts.push((
             region.clone(),
             RegionVerdict::Detailed {
-                failures,
+                failures: failures.into_iter().map(Failure::from).collect(),
                 unproven,
                 read: true,
                 gaps,
