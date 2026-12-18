@@ -1014,11 +1014,16 @@ a.oc-inset-crumb:focus-visible {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
+[role="tooltip"]:has(.oc-shortcut-label) {
+  border-radius: var(--radius-element);
+}
+
 .oc-shortcut-label {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-1);
-  font-size: var(--text-supporting-size);
+  font-size: calc(var(--text-supporting-size) - 1px);
+  line-height: var(--spacing-4);
 }
 
 .oc-shortcut-label kbd {

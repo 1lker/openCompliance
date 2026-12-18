@@ -9,8 +9,8 @@ export function ShortcutTooltip({ label, keys, children }: {
   return (
     <Tooltip placement="below" content={
       <span className="oc-shortcut-label">
-        {label}
-        {keys.split(" ").map((key) => <kbd key={key}>{key}</kbd>)}
+        {label}{" "}
+        {keys.replace("⌘", "⌘ ").split(" ").map((key) => <kbd key={key}>{key}</kbd>)}
       </span>
     }>
       {children}
