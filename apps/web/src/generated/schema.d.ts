@@ -40036,6 +40036,11 @@ export interface components {
          */
         SetupChecklistStepState: "done" | "to_do" | "not_available";
         SetupState: {
+            /**
+             * @description Whether the one-step cloud install set this server up, so the screen names its
+             *     `sudo opencompliance` commands instead of the Docker Compose ones.
+             */
+            hostInstall: boolean;
             /** @description No administrator exists yet, so the sign-in screen offers setup. */
             needed: boolean;
         };

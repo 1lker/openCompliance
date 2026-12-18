@@ -29,9 +29,11 @@ function setupFailure(failure: unknown): SetupFailure {
  * The first screen of a new deployment: whoever opens the setup link the server printed names the
  * workspace and themselves, and becomes its first administrator.
  */
-export default function FirstSetup({ setupCode, onCreated }: {
+export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
   /** The code of the setup link the page was opened with. */
   setupCode?: string;
+  /** The one-step cloud install set the server up: name its commands, not the Docker Compose ones. */
+  hostInstall: boolean;
   onCreated: (administrator: FirstAdministrator) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
@@ -51,8 +53,8 @@ export default function FirstSetup({ setupCode, onCreated }: {
         </Text>
         <Text as="p" color="secondary">
           <Trans ns="workspace-admin" i18nKey="setup.commands" components={{
-            logs: <Code>{t("setup.logs")}</Code>,
-            create: <Code>{t("setup.createLink")}</Code>,
+            logs: <Code>{t(hostInstall ? "setup.hostLogs" : "setup.logs")}</Code>,
+            create: <Code>{t(hostInstall ? "setup.hostCreateLink" : "setup.createLink")}</Code>,
           }} />
         </Text>
       </ContentStack>

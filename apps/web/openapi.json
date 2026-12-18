@@ -184880,9 +184880,14 @@
       "SetupState": {
         "type": "object",
         "required": [
-          "needed"
+          "needed",
+          "hostInstall"
         ],
         "properties": {
+          "hostInstall": {
+            "type": "boolean",
+            "description": "Whether the one-step cloud install set this server up, so the screen names its\n`sudo opencompliance` commands instead of the Docker Compose ones."
+          },
           "needed": {
             "type": "boolean",
             "description": "No administrator exists yet, so the sign-in screen offers setup."

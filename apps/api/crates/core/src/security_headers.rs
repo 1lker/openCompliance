@@ -26,7 +26,8 @@ const PERMISSIONS_POLICY: &str = "camera=(), geolocation=(), microphone=(), paym
 
 /// Default Content-Security-Policy for the built single-page application and API responses:
 /// - same-origin scripts, stylesheets (with `'unsafe-inline'` for embedded SVG brand marks and
-///   printable questionnaire styles), local bundled fonts, and same-origin images;
+///   printable questionnaire styles), local bundled fonts, and same-origin images plus
+///   `blob:` URLs, which preview a logo the browser holds before it is saved;
 /// - same-origin API calls plus `blob:` URLs used by browser exports;
 /// - framing, plugins, and `<base>` tags disallowed;
 /// - form submissions restricted to same origin and GitHub's App manifest endpoint (plus the
@@ -36,7 +37,7 @@ const BASE_CSP: &str = concat!(
     "script-src 'self'; ",
     "style-src 'self' 'unsafe-inline'; ",
     "font-src 'self'; ",
-    "img-src 'self'; ",
+    "img-src 'self' blob:; ",
     "connect-src 'self' blob:; ",
     "object-src 'none'; ",
     "base-uri 'none'; ",

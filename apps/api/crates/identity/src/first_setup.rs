@@ -91,6 +91,9 @@ pub fn announcement(link: &str) -> String {
 pub struct SetupState {
     /// No administrator exists yet, so the sign-in screen offers setup.
     needed: bool,
+    /// Whether the one-step cloud install set this server up, so the screen names its
+    /// `sudo opencompliance` commands instead of the Docker Compose ones.
+    host_install: bool,
 }
 
 #[utoipa::path(
@@ -104,7 +107,10 @@ pub struct SetupState {
 pub async fn read(State(state): State<AppState>) -> Result<Json<SetupState>, AppError> {
     state.access.require_private_mode()?;
     if state.access.approval_example || state.access.multi_workspace {
-        return Ok(Json(SetupState { needed: false }));
+        return Ok(Json(SetupState {
+            needed: false,
+            host_install: host_install(),
+        }));
     }
     let mut connection = state
         .pool
@@ -114,7 +120,15 @@ pub async fn read(State(state): State<AppState>) -> Result<Json<SetupState>, App
     let needed = needed(&mut connection)
         .await
         .map_err(errors::database_unavailable)?;
-    Ok(Json(SetupState { needed }))
+    Ok(Json(SetupState {
+        needed,
+        host_install: host_install(),
+    }))
+}
+
+/// The setting the one-step cloud install gives the app (`deploy/cloud/host/compose.host.yaml`).
+fn host_install() -> bool {
+    open_compliance_core::config::setting("OPEN_COMPLIANCE_HOST_INSTALL").as_deref() == Some("true")
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -203,7 +203,9 @@
     "create": "Create administrator",
     "commands": "Find it with <logs/>, or print a new one with <create/>.",
     "logs": "docker compose logs app",
-    "createLink": "docker compose exec app open-compliance-api setup-link"
+    "createLink": "docker compose exec app open-compliance-api setup-link",
+    "hostLogs": "sudo opencompliance logs app",
+    "hostCreateLink": "sudo opencompliance setup-link"
   },
   "unsubscribe": {
     "title": "Turn off emails",
