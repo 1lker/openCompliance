@@ -471,7 +471,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
           capability={t("destinations.title")}
           consequence={t("destinations.requiresEncryption")}
           access={access}
-          setupGuideHref={serverCapabilityGuideHref.notifications}
+          setupGuide={serverCapabilityGuideHref.notifications}
           guideAdvice={t("destinations.adminGuide")}
         />
       )}

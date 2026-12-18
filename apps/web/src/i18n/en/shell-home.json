@@ -730,6 +730,7 @@
     "memberAdvice": "Ask an operator of this workspace to have the server administrator set it up.",
     "demoSetup": "Your server administrator sets this up in a private workspace.",
     "guide": "Open setup guide",
+    "guideOnGitHub": "View on GitHub",
     "workspaceSettings": "Open Workspace settings",
     "serverSetup": "Your server administrator turns it on in the server's settings, not on this page.",
     "exampleSetup": "The example workspace cannot turn it on. Turn it on on your own server, as the guide describes.",

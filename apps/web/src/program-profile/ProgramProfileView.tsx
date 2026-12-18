@@ -11,7 +11,8 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { setupGuideHref } from "../connector-coverage/display";
+import { setupGuide } from "../connector-coverage/display";
+import { GuideLinks } from "../ui/GuideLinks";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
@@ -392,7 +393,7 @@ function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess;
   if (href && canOpenProviderSetup(access, provider)) {
     action = <ActionLink href={href} label={t("programProfileView.setup", { provider: display.label })} />;
   } else if (!href && access.role === "operator") {
-    action = <ActionLink href={setupGuideHref(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
+    action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
   }
   return (
     <DividerRow>

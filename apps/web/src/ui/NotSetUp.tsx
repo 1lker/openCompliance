@@ -11,6 +11,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 import { ActionLink } from "./layout/ActionLink";
+import { GuideLinks, type Guide } from "./GuideLinks";
 
 /** The line under a settings group whose values the viewer cannot edit because the server sets them. */
 export const SET_BY_SERVER_NOTE = i18n.t("shell-home:notifications.managed");
@@ -50,14 +51,14 @@ export type NotSetUpProps = {
    */
   operatorAdvice?: string;
 } & (
-  | { setupGuideHref?: undefined; guideAdvice?: undefined }
+  | { setupGuide?: undefined; guideAdvice?: undefined }
   | {
     /**
      * The capability's own section of the setup guide (a connector). An operator is sent there, the one
      * place that says what to set up, in place of Setup check, which lists a connector the server is not
      * set up for without saying how.
      */
-    setupGuideHref: string;
+    setupGuide: Guide;
     /** What an operator is told beside the setup guide, in place of the Setup check sentence. */
     guideAdvice: string;
   }
@@ -77,7 +78,7 @@ export type NotSetUpProps = {
 /**
  * The one state for a capability the server is not set up for: the capability's name with the plain
  * `Not connected` status (or the status alone when `labelledBy` names the page heading), what the
- * person cannot do yet, and who can change that. For a connector (`setupGuideHref`) an operator gets its
+ * person cannot do yet, and who can change that. For a connector (`setupGuide`) an operator gets its
  * section of the setup guide, where its connect steps are. Otherwise an operator gets a link to Setup check when
  * Setup check probes the capability (`inSetupCheck`, default `true`) and they are not already on
  * Setup check (otherwise `onSetupCheckAdvice` can give plain guidance instead); in the example
@@ -94,7 +95,7 @@ export function NotSetUp({
   labelledBy,
   onSetupCheckAdvice,
   operatorAdvice,
-  setupGuideHref,
+  setupGuide,
   guideAdvice,
 }: NotSetUpProps) {
   const { t } = useTranslation("shell-home");
@@ -103,7 +104,7 @@ export function NotSetUp({
   const isDemoWorkspace = access?.workspaceId === "demo";
   const canOpenSetupCheck = access !== undefined && !isRoleRestricted(access, "setup-check");
   const onSetupCheck = isOnSetupCheck();
-  const offerGuide = setupGuideHref !== undefined && canOpenSetupCheck && !isDemoWorkspace;
+  const offerGuide = setupGuide !== undefined && canOpenSetupCheck && !isDemoWorkspace;
   const offerSetupCheck = !offerGuide && inSetupCheck && canOpenSetupCheck && !onSetupCheck && operatorAdvice === undefined;
   const advice = isDemoWorkspace
     ? t("states.demoSetup")
@@ -133,7 +134,7 @@ export function NotSetUp({
         </div>
         <Text color="primary">{consequence}</Text>
         <Text color="secondary">{advice}</Text>
-        {offerGuide && <ActionLink isFlush href={setupGuideHref} label={t("states.guide")} isExternal />}
+        {offerGuide && <GuideLinks isFlush guide={setupGuide} label={t("states.guide")} />}
         {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label={t("states.workspaceSettings")} />}
       </div>
     </div>
