@@ -527,7 +527,7 @@ function DeliveryLog({
     },
     { key: "actions", header: <VisuallyHidden>{t("notifications.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
-  const search = useListSearch(t("notifications.searchLog"));
+  const search = useListSearch(t("notifications.searchLog"), "q", t("notifications.searchLogPlaceholder"));
   const visible = loaded.deliveries.filter((delivery) => search.matches(
     deliveryEventLabel(delivery.event), delivery.recipientName, delivery.destinationName,
     channelLabels[delivery.channel as LogChannel], statusFilterLabels[delivery.status as DeliveryStatus],
