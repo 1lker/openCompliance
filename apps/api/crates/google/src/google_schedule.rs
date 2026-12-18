@@ -30,28 +30,33 @@ pub(crate) struct Job {
     pub(crate) workspace: String,
     pub(crate) due_at: DateTime<Utc>,
     pub(crate) fence: i64,
+    /// The operator who asked for this run; none for a run the schedule made due.
+    pub(crate) requested_by: Option<String>,
 }
 
 pub(crate) async fn claim(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
 ) -> Result<Option<Job>, sqlx::Error> {
-    Ok(sqlx::query_as::<_, (DateTime<Utc>, i64)>(
+    Ok(sqlx::query_as::<_, (DateTime<Utc>, i64, Option<String>)>(
         "UPDATE google_workspace_schedules
          SET claim_fence = claim_fence + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $2)
-         WHERE workspace_id = $1 AND enabled AND next_due_at <= statement_timestamp()
+         WHERE workspace_id = $1
+           AND ((enabled AND next_due_at <= statement_timestamp())
+                OR run_requested_at IS NOT NULL)
            AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
-         RETURNING next_due_at, claim_fence",
+         RETURNING next_due_at, claim_fence, run_requested_by_member_id",
     )
     .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut **transaction)
     .await?
-    .map(|(due_at, fence)| Job {
+    .map(|(due_at, fence, requested_by)| Job {
         workspace: workspace.to_owned(),
         due_at,
         fence,
+        requested_by,
     }))
 }
 
@@ -61,7 +66,8 @@ pub(crate) async fn lock_claim(
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM google_workspace_schedules
-         WHERE workspace_id = $1 AND next_due_at = $2 AND claim_fence = $3 AND enabled
+         WHERE workspace_id = $1 AND next_due_at = $2 AND claim_fence = $3
+           AND (enabled OR run_requested_at IS NOT NULL)
            AND lease_expires_at > statement_timestamp()
          FOR UPDATE",
     )
@@ -76,7 +82,13 @@ pub(crate) async fn lock_claim(
 async fn finish(transaction: &mut Transaction<'_, Postgres>, job: &Job) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE google_workspace_schedules
-         SET next_due_at = next_due_at + make_interval(hours => interval_hours),
+         SET next_due_at = CASE
+                 WHEN enabled AND next_due_at <= statement_timestamp()
+                     THEN next_due_at + make_interval(hours => interval_hours)
+                 ELSE next_due_at
+             END,
+             run_requested_at = NULL,
+             run_requested_by_member_id = NULL,
              lease_expires_at = NULL
          WHERE workspace_id = $1",
     )
@@ -281,7 +293,11 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         &mut tx,
         workspace,
         config.customer(),
-        collect::Trigger::Schedule,
+        match &job.requested_by {
+            // The operator who pressed "Run again" is the run's actor; no consent took place.
+            Some(member) => collect::Trigger::Consent { member },
+            None => collect::Trigger::Schedule,
+        },
         &collection,
         &reading.users,
         &granted,

@@ -115,6 +115,8 @@ pub struct Status {
     pub(crate) health: HealthState,
     #[schema(required = true)]
     pub(crate) schedule: Option<Schedule>,
+    /// An operator asked for a run under the stored grant and it has not been recorded yet.
+    pub(crate) run_requested: bool,
     pub(crate) roster: Roster,
 }
 
@@ -197,6 +199,13 @@ async fn read_status(
         missing_scopes,
         health: health::current(&mut *connection, workspace, Provider::GoogleWorkspace).await?,
         schedule: read_schedule(&mut *connection, workspace).await?,
+        run_requested: sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM google_workspace_schedules
+                            WHERE workspace_id = $1 AND run_requested_at IS NOT NULL)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut *connection)
+        .await?,
         roster: Roster {
             entries,
             differences,
@@ -244,6 +253,69 @@ pub async fn status(
 ) -> Result<Json<Status>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured(config, &member)?;
+    let status = read_status(&mut tx, &config, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(status))
+}
+
+/// The interval a schedule row gets when a run request creates it; the row stays off.
+const REQUESTED_RUN_INTERVAL_HOURS: i32 = 24;
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/google-workspace/run",
+    operation_id = "requestGoogleWorkspaceRun",
+    responses(
+        (status = 200, description = "The run was requested; the collector starts it under the stored grant within its next poll", body = Status),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin refused", body = ApiError),
+        (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError),
+        (status = 409, description = "Unattended collection is not set up, no grant is stored, or the connector is disconnected", body = ApiError)
+    )
+)]
+pub async fn request_run(
+    State(state): State<AppState>,
+    config: GoogleConfig,
+    headers: HeaderMap,
+) -> Result<Json<Status>, AppError> {
+    let (mut tx, member, config) = operator_write(&state, config, &headers).await?;
+    if config.seal().is_none() {
+        return Err(errors::conflict(ErrorCode::UnattendedNotSetUp));
+    }
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &member.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
+    if grant::read(&mut tx, &member.workspace_id, false)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_none()
+    {
+        return Err(errors::conflict(ErrorCode::GoogleNotConnected));
+    }
+    // A workspace that never set a schedule has no row yet: the request adds one that stays off.
+    // A request already waiting keeps its first requester.
+    sqlx::query(
+        "INSERT INTO google_workspace_schedules
+             (workspace_id, interval_hours, enabled, next_due_at,
+              run_requested_at, run_requested_by_member_id)
+         VALUES ($1, $2, false, statement_timestamp() + make_interval(hours => $2),
+                 statement_timestamp(), $3)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+            run_requested_at = EXCLUDED.run_requested_at,
+            run_requested_by_member_id = EXCLUDED.run_requested_by_member_id
+         WHERE google_workspace_schedules.run_requested_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(REQUESTED_RUN_INTERVAL_HOURS)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -524,8 +596,9 @@ pub async fn begin_ending(
     }
     sqlx::query(
         "UPDATE google_workspace_schedules
-         SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
-         WHERE workspace_id = $1 AND enabled",
+         SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1,
+             run_requested_at = NULL, run_requested_by_member_id = NULL
+         WHERE workspace_id = $1 AND (enabled OR run_requested_at IS NOT NULL)",
     )
     .bind(workspace)
     .execute(&mut *connection)
