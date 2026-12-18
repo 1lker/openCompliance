@@ -229,6 +229,10 @@
     "loadingTaskSync": "Görev eşitleme yükleniyor"
   },
   "shell": {
+    "copyLink": "Bağlantıyı kopyala",
+    "linkCopied": "Bağlantı kopyalandı",
+    "copyLinkFailed": "Bağlantı kopyalanamadı. Adres çubuğundan kopyalayın.",
+    "moreActionsFor": "{{title}} için diğer işlemler",
     "failed": "Başarısız",
     "insufficientEvidence": "Yetersiz kanıt",
     "passed": "Başarılı",
