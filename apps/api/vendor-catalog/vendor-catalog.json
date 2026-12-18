@@ -1194,7 +1194,7 @@
       "securityPageUrl": "https://www.alibabacloud.com/trust-center/security-compliance-practice",
       "privacyPolicyUrl": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy",
       "dpaUrl": "https://www.alibabacloud.com/help/en/legal/latest/fe2cxg",
-      "subprocessorsUrl": "https://www.alibabacloud.com/help/legal/latest/alibaba-cloud-sub-processors",
+      "subprocessorsUrl": "https://account.alibabacloud.com/login/login.htm?oauth_callback=https%3A%2F%2Fwww.alibabacloud.com%2Fhelp%2Flegal%2Flatest%2Falibaba-cloud-sub-processors",
       "statusPageUrl": "https://status.alibabacloud.com/",
       "securityContact": null,
       "certifications": [
@@ -8328,7 +8328,7 @@
       "trustPageUrl": "https://trust.fal.ai",
       "securityPageUrl": "https://trust.fal.ai",
       "privacyPolicyUrl": "https://fal.ai/legal/privacy-policy",
-      "dpaUrl": null,
+      "dpaUrl": "https://fal.ai/legal/data-processing-addendum",
       "subprocessorsUrl": "https://trust.fal.ai/subprocessors",
       "statusPageUrl": "https://status.fal.ai/",
       "securityContact": null,
@@ -19395,7 +19395,7 @@
           "name": "Runway AI, Inc.",
           "country": "US",
           "role": null,
-          "sourceUrl": "https://runway.com/api-hackathon-terms",
+          "sourceUrl": "https://runway.com/enterprise-terms",
           "dateRead": "2026-12-18"
         }
       ],
@@ -19406,8 +19406,8 @@
       "trustPageUrl": "https://trust.runwayml.com/",
       "securityPageUrl": "https://runway.com/data-security",
       "privacyPolicyUrl": "https://runway.com/privacy-policy",
-      "dpaUrl": null,
-      "subprocessorsUrl": null,
+      "dpaUrl": "https://runway.com/customer-data-processing-addendum.pdf",
+      "subprocessorsUrl": "https://runway.com/customer-subprocessors",
       "statusPageUrl": "https://status.runwayml.com/",
       "securityContact": null,
       "certifications": [
@@ -23164,9 +23164,9 @@
       "legalEntities": [
         {
           "name": "SpaceX Super Intelligence LLC",
-          "country": null,
+          "country": "US",
           "role": null,
-          "sourceUrl": "https://x.ai/legal/privacy-policy",
+          "sourceUrl": "https://x.ai/legal/terms-of-service",
           "dateRead": "2026-12-18"
         }
       ],

@@ -604,6 +604,7 @@ mod tests {
         ("lucca", "luccasoftware.com"),
         ("mailchimp", "intuit.com"),
         ("mailgun", "sinch.com"),
+        ("moonshot-ai", "kimi.com"),
         ("neon", "databricks.com"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
