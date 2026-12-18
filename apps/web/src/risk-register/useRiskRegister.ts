@@ -22,6 +22,7 @@ import {
   reviseRisk,
   sameRiskOrigin,
   type Risk,
+  type RiskLevel,
   type RiskDefinition,
   type RiskListFilters,
   type RiskListPage,
@@ -271,7 +272,7 @@ export function useRiskRegister(
       void invalidateIso27001Readiness(queryClient, access);
     },
   });
-  const [form, setForm] = useState<"new" | Risk>();
+  const [form, setForm] = useState<"new" | RiskLevel | Risk>();
   const [busy, setBusy] = useState(false);
   const toast = useActionToast();
   const [errorKey, setErrorKey] = useState("");
@@ -280,7 +281,8 @@ export function useRiskRegister(
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
   const stale = useRef(new Set<string>());
-  const initial = form === "new" ? undefined : form;
+  const initial = typeof form === "string" ? undefined : form;
+  const initialRating = typeof form === "string" && form !== "new" ? form : undefined;
   const conflict = initial ? stale.current.has(riskPin(initial)) : false;
 
   function remember(risk: Risk) {
@@ -421,9 +423,9 @@ export function useRiskRegister(
   }
 
   return {
-    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, invalidateLists, refreshAfterBulk,
+    records, form, initial, initialRating, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, invalidateLists, refreshAfterBulk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
-    openForm: (risk: "new" | Risk) => {
+    openForm: (risk: "new" | RiskLevel | Risk) => {
       setErrorKey("");
       setForm(risk);
     },
