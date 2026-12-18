@@ -245,6 +245,16 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
         assert_eq!(check.failing_resources(), rerun.failing_resources());
     }
 
+    // A failed receipt recorded before resource lists keeps its original check ID.
+    let mut old = receipt;
+    let original = results[1].clone().with_failing_resources(None);
+    old.checks[1].check_id = portable::export(WORKSPACE, &original).unwrap().check_id;
+    let restored = old.replay(WORKSPACE).unwrap();
+    assert_eq!(
+        portable::export(WORKSPACE, &restored[1]).unwrap().check_id,
+        old.checks[1].check_id
+    );
+
     // A single unnamed failure or unread source invalidates the entire selection.
     inputs
         .project_snapshots

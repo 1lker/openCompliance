@@ -1009,6 +1009,18 @@ impl Receipt {
         let mut results =
             evaluate_all_with_versions(workspace, &self.inputs, rls_v1?, critical_v1?, count == 11);
         results.truncate(count);
+        // The optional resource list participates in the record digest. Older receipts
+        // judged the same inputs but addressed the result without that list.
+        for (result, recorded) in results.iter_mut().zip(&self.checks) {
+            if !result.failing_resources().is_empty() {
+                let original = result.clone().with_failing_resources(None);
+                if portable::export(workspace, &original)
+                    .is_ok_and(|bundle| bundle.check_id == recorded.check_id)
+                {
+                    *result = original;
+                }
+            }
+        }
         Some(results)
     }
 }
@@ -3405,6 +3417,7 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
                             let id = &bucket.id;
                             if !super::client::valid_path_segment(reference)
                                 || !valid_bucket_entry(&format!("{reference}/{id}"))
+                                || bucket.name.trim() != bucket.name
                                 || id.trim() != id
                             {
                                 resources = None;
