@@ -27,6 +27,7 @@ import {
   type ConnectorSettingField,
   type ConnectorSettings,
 } from "./connectorSettings";
+import { ConnectorSetupSteps } from "./ConnectorSetupSteps";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
@@ -336,6 +337,8 @@ export function ConnectorConnect({
         onClose={() => setIsOpen(false)}
       >
         {asDrawer && problems}
+        {/* Opened from a Connectors list row, the drawer is all a person sees, so it carries the page's steps. */}
+        {asDrawer && <ConnectorSetupSteps provider={provider} />}
         {redirectAddress && (
           // The provider sends people back only to an address registered with it, so the address is here, where the
           // client ID and secret it belongs to are entered.
