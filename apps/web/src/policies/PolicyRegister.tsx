@@ -159,8 +159,13 @@ function inForceText(policy: Policy) {
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
  */
-function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef }: {
+/** The state a group's heading already names, so its rows in that state show no status of their own. */
+const GROUP_STATE: Partial<Record<PolicySectionKey, PolicyState>> = { drafts: "draft", in_force: "in_force", retired: "retired" };
+
+function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
   openThreads: number | undefined;
+  /** The state the row's group heading names: a row in that state shows no status. */
+  groupState?: PolicyState;
   /** Whether a policy of the list has an open thread: the place for it exists only then. */
   hasThreadsColumn: boolean;
   policy: Policy;
@@ -196,7 +201,7 @@ function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent,
           ariaDescribedBy={`${statusId} ${factsId}`}
         />
       )}
-      status={<PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
+      status={policy.currentState === groupState ? undefined : <PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
       statusId={statusId}
       meta={(
         <InlineFacts
@@ -251,11 +256,12 @@ export default function PolicyRegister({
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
   // the owner, the revision in force and the next review. Wide screens open the peek; phones open the record.
-  const columns: TableColumn<Policy>[] = [
+  const columnsFor = (section?: PolicySectionKey): TableColumn<Policy>[] => [
     {
       key: "title", header: t("policies.policy"), width: proportional(1, { minWidth: 0 }),
       renderCell: (policy) => (
         <PolicyRow
+          groupState={section === undefined ? undefined : GROUP_STATE[section]}
           openThreads={openThreads?.get(policy.id)}
           hasThreadsColumn={Boolean(openThreads && openThreads.size > 0)}
           policy={policy}
@@ -267,6 +273,7 @@ export default function PolicyRegister({
       ),
     },
   ];
+  const columns = columnsFor();
 
   const hasFacetFilters = stateFilter.length > 0 || ownerFilter.length > 0 || reviewFilter.length > 0;
   const isFiltered = activeQuery.length > 0 || hasFacetFilters;
@@ -325,7 +332,7 @@ export default function PolicyRegister({
                   data={section.rows}
                   idKey="id"
                   emptyState={false}
-                  columns={columns}
+                  columns={columnsFor(section.key)}
                   isOneColumnList
                   plugins={tablePlugins}
                   hasSelectAll={false}

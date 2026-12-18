@@ -383,7 +383,10 @@ export default function PolicyLibrary({
   const [shownInFull, setShownInFull] = useState<ReadonlySet<PolicySectionKey>>(() => new Set());
   const sectionRows = useCallback(
     (section: { key: PolicySectionKey; rows: Policy[] }) => (
-      shownInFull.has(section.key) ? section.rows : section.rows.slice(0, SECTION_PREVIEW_ROWS)
+      // A group never hides a single row behind "Show all": one more row takes less room than the link.
+      shownInFull.has(section.key) || section.rows.length <= SECTION_PREVIEW_ROWS + 1
+        ? section.rows
+        : section.rows.slice(0, SECTION_PREVIEW_ROWS)
     ),
     [shownInFull],
   );
