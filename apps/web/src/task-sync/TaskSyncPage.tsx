@@ -24,12 +24,16 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { guide, SetupGuideLinks } from "../ui/GuideLinks";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AddPersonDialog, ConnectionDrawer, LinkRecordDialog, type ConnectionValues } from "./TaskSyncOverlays";
 import {
   removeTaskSync, savedOf, saveTaskSync, TASK_SYNC_PROVIDERS, taskSyncKeys, taskSyncSettingsQuery,
   type TaskSyncMappedUser, type TaskSyncProvider, type TaskSyncSave, type TaskSyncSettings,
 } from "./transport";
+
+/** The task sync guide: the tracker apps and Slack commands, set up in the app. */
+const TASK_SYNC_GUIDE = guide("task-sync");
 
 /** The provider's name, as people say it. Slack takes commands only, so its tab says so. */
 export function taskSyncProviderName(provider: TaskSyncProvider): string {
@@ -290,11 +294,14 @@ export default function TaskSyncPage({ access, search, onNavigateSearch, onAcces
             placement="region"
             hint={t(`taskSync.what.${provider}`)}
             action={canChange ? (
-              <Button
-                label={t("taskSync.connect", { name })}
-                variant="primary"
-                onClick={() => open({ kind: "connection" })}
-              />
+              <>
+                <Button
+                  label={t("taskSync.connect", { name })}
+                  variant="primary"
+                  onClick={() => open({ kind: "connection" })}
+                />
+                <SetupGuideLinks isFlush guide={TASK_SYNC_GUIDE} />
+              </>
             ) : undefined}
           >
             {t("taskSync.notConnected", { name })}

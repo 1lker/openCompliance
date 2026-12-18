@@ -55,6 +55,8 @@ import { usePeopleJoins } from "./usePeopleJoins";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { setupGuide } from "../connector-coverage/display";
+import { SetupGuideLinks } from "../ui/GuideLinks";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
 
@@ -406,7 +408,8 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         {screening ? (
           <RecordsRows label={t("peopleJoins.screeningRecords")} sources={[fileSource(screening)]} />
         ) : (
-          <EmptyState variant="first-use" placement="region" hint={t("peopleJoins.setup")}>
+          <EmptyState variant="first-use" placement="region" hint={t("peopleJoins.setup")}
+            action={<SetupGuideLinks isFlush guide={setupGuide("people_joins")} />}>
             {t("peopleJoins.noScreeningFileImportedYet")}
           </EmptyState>
         )}

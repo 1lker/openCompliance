@@ -50,6 +50,10 @@ import { ProwlerSettingsDrawer } from "./ProwlerSettingsDrawer";
 import { useProwlerImportSettings } from "./useProwlerImportSettings";
 import { useProwlerScans } from "./useProwlerScans";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { guide, SetupGuideLinks } from "../ui/GuideLinks";
+
+/** The guide section on importing full Prowler scans. */
+const PROWLER_GUIDE = guide("connector-setup", "import-full-prowler-aws-scans");
 
 type RegisterTab = "scans" | "settings";
 
@@ -496,6 +500,7 @@ export function ProwlerScansPage({
                         {canOpenAws && (
                           <ActionLink href={workspaceHref("aws")} label={t("prowler.register.openConnector")} />
                         )}
+                        <SetupGuideLinks isFlush guide={PROWLER_GUIDE} />
                       </Actions>
                     )}
                   />
