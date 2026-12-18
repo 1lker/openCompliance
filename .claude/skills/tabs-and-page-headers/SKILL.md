@@ -59,7 +59,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 - Flat pages: regions 32 px apart, no dividers. Record and connection pages: each titled region a card with a tinted
   title bar, 16 px apart (connection tint dropped below 640 px). Nothing bordered inside a card.
 - The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` cards (DESIGN.md "Reading pane of a split view").
-- `SplitView` only for the Evidence inspector, audit evidence review and the requirement tree (no `ResizeHandle` or
+- `SplitView` only for the audit evidence review and the requirement tree (no `ResizeHandle` or
   `useResizable` in screens, lint).
 - One scroller per view: the page's content at a desktop width, the shell's panel on a phone, never both. Do not put
   `overflow: auto` on a region of a page. In a split, pass `detailKey` so the reading pane returns to its top when the
