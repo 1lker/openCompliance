@@ -10,13 +10,14 @@
 //! results, evidence documents, policy links and policy states recorded later do not change it.
 //! - A requirement is **met** when it has at least one applicable mapped control, every
 //!   applicable mapped control has current evidence, every check pinned to those controls'
-//!   current revisions passed (a passed check whose custom rule is not reported does not), the
-//!   latest run of each of those controls' own tests on each target passed, and every policy it
-//!   needs is in force.
+//!   current revisions passed (a passed check whose custom rule is not reported does not), each
+//!   of those controls' own tests passes today, and every policy it needs is in force.
 //! - A control's own tests are the automated test of its definition, the connector tests of the
-//!   starter entry it was adopted from and the rule of each active evidence item. Their runs are
-//!   its evidence as they are recorded, without anyone attaching them; a test the workspace does
-//!   not count gives none.
+//!   starter entry it was adopted from and the rule of each active evidence item. A test passes
+//!   when its latest run passed on every target it read, as the Tests page reads it; a test the
+//!   workspace does not count is left out. A control without recurring manual evidence has
+//!   current evidence while one of its own tests passes, without anyone attaching a result. Own
+//!   tests are read for today only: a past day's readiness reads the attached checks alone.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -27,7 +28,7 @@
 //!   soon. It counts as met and is also counted on its own.
 //! - It is **not met** otherwise: no control is mapped, a control has never had evidence or only
 //!   stale evidence, a required document is missing or stale, a pinned check failed or lacked
-//!   evidence, the latest run of one of a control's own tests failed or lacked evidence, a pinned
+//!   evidence, one of a control's own tests fails or lacks evidence today, a pinned
 //!   check's custom rule is not reported (no result within its cadence), or a policy it needs is
 //!   not in force.
 //! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
@@ -69,7 +70,7 @@ use crate::{
             latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
-            Freshness, FreshnessState, OnDay, control_test_runs, freshness_join_on,
+            Freshness, FreshnessState, OnDay, control_test_results, freshness_join_on,
             period_answer_on,
         },
         policies::links::{self as policy_links, PolicyStanding},
@@ -818,13 +819,8 @@ async fn finish_batch(
                                                             'result', own.result, 'checkedAt', own.checked_at,
                                                             'selfReported', NULL, 'notReported', FALSE)
                                          ORDER BY own.check_id)
-                        FROM (
-                            SELECT DISTINCT ON (run.provider, run.rule_id, run.target_id)
-                                   run.check_id, run.title, run.result, run.checked_at
-                            FROM ({own_runs}) run
-                            ORDER BY run.provider, run.rule_id, run.target_id, run.checked_at DESC, run.check_id DESC
-                        ) own
-                        WHERE own.result<>'not_applicable'
+                        FROM ({own_results}) own
+                        WHERE $4::timestamptz IS NULL
                           AND NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
@@ -849,7 +845,7 @@ async fn finish_batch(
                 &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
                 on_day,
             ),
-            own_runs = control_test_runs("c.workspace_id", "c.id", Some("$4::timestamptz")),
+            own_results = control_test_results("c.workspace_id", "c.id"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",
