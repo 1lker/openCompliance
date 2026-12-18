@@ -22,6 +22,7 @@ define_openapi! {
         google_routes::export,
         google_routes::screen::status,
         google_routes::screen::configure_schedule,
+        google_routes::screen::request_run,
         google_routes::screen::decide,
         google_routes::screen::disconnect,
         slack_connector::routes::read,

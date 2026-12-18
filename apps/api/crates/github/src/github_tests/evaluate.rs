@@ -706,6 +706,16 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
     } else {
         gaps.extend(default_setup.err());
         gaps.extend(analyses.and_then(Result::err));
+        // Off because the plan lacks GitHub Advanced Security: say so as the reason, so the
+        // result does not read like a read that broke.
+        if default_setup == Ok(CodeScanningState::AdvancedSecurityDisabled)
+            || analyses == Some(Ok(CodeScanningState::AdvancedSecurityDisabled))
+        {
+            gaps.push(Gap::answered(
+                CoverageReason::OutOfLicence,
+                "GitHub Advanced Security is not enabled for this repository",
+            ));
+        }
         gaps.dedup();
         Outcome::InsufficientEvidence
     };

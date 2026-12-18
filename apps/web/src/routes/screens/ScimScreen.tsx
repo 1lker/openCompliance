@@ -147,7 +147,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
       onConfirm={() => save.mutate(dialog.token)} />}
   </>;
   return <Page type="settings" overlays={overlays}
-    primaryAction={<Button label={t("create")} variant="primary" onClick={create} />}>
+    primaryAction={<Button data-create-action="true" label={t("create")} variant="primary" onClick={create} />}>
     <ContentStack>
       <OneTimeValueField label={t("url")} value={url} copyLabel={t("copy")}
         copiedAnnouncement={t("copied")} copyFailedMessage={t("copyFailed")} />

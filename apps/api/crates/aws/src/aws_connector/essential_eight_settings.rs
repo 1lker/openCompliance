@@ -1922,6 +1922,10 @@ pub(crate) struct RecordedBackupVaultAccess {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupVaultAccessInputs {
+    /// Every listing finished and none of what this test checks exists, so it does not apply.
+    /// Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) none_exist: bool,
     pub(crate) account_id: String,
     pub(crate) region_count: usize,
     pub(crate) any_region_list_error: bool,
@@ -1935,6 +1939,15 @@ pub(crate) struct BackupVaultAccessInputs {
 
 impl BackupVaultAccessInputs {
     fn consistent(&self) -> bool {
+        if self.none_exist
+            && (self.region_count == 0
+                || self.any_region_list_error
+                || !self.iam_read
+                || self.any_iam_policy_unread
+                || !self.vaults.is_empty())
+        {
+            return false;
+        }
         if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
             return false;
         }
@@ -1976,6 +1989,9 @@ fn backup_vault_access_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     let any_public = inputs.vaults.iter().any(|v| v.public_exposure);
     let Some(approved_list) = settings.names(BACKUP_ADMIN_PRINCIPALS.key) else {
         return if any_public {
@@ -2548,6 +2564,10 @@ fn judge_backup_plan_coverage(judged: &Judged<'_>) -> Option<Outcome> {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupVaultLockInputs {
+    /// Every listing finished and none of what this test checks exists, so it does not apply.
+    /// Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) none_exist: bool,
     pub(crate) region_count: usize,
     pub(crate) total_vaults: usize,
     pub(crate) any_list_error: bool,
@@ -2562,6 +2582,14 @@ pub(crate) struct BackupVaultLockInputs {
 
 impl BackupVaultLockInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.none_exist
+            && (self.region_count == 0
+                || self.total_vaults > 0
+                || self.any_list_error
+                || self.any_gap_or_unproven)
+        {
+            return false;
+        }
         if self.total_vaults == 0 {
             return self.latest_lock_date.is_none()
                 && self.min_vault_retention_days.is_none()
@@ -2582,6 +2610,9 @@ fn backup_vault_lock_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     let min_days = settings.days(VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key);
     let in_grace = inputs.latest_lock_date.is_some_and(|d| d > finished_at);
     let short_retention = match (min_days, inputs.min_vault_retention_days) {

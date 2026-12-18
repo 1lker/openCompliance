@@ -10,8 +10,15 @@
 //! results, evidence documents, policy links and policy states recorded later do not change it.
 //! - A requirement is **met** when it has at least one applicable mapped control, every
 //!   applicable mapped control has current evidence, every check pinned to those controls'
-//!   current revisions passed (a passed check whose custom rule is not reported does not), and
-//!   every policy it needs is in force.
+//!   current revisions passed (a passed check whose custom rule is not reported does not), each
+//!   of those controls' own tests passes today, and every policy it needs is in force.
+//! - A control's own tests are the automated test of its definition, the connector tests of the
+//!   starter entry it was adopted from and the rule of each active evidence item. A test passes
+//!   when its latest run on every target it read passed, as the Tests page reads it; a test the
+//!   workspace does not count is left out. A control without recurring manual evidence has
+//!   current evidence while its own tests pass and none fails, without anyone attaching a
+//!   result. Own tests are read for today only: a past day's readiness reads the attached checks
+//!   alone.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -22,8 +29,9 @@
 //!   soon. It counts as met and is also counted on its own.
 //! - It is **not met** otherwise: no control is mapped, a control has never had evidence or only
 //!   stale evidence, a required document is missing or stale, a pinned check failed or lacked
-//!   evidence, a pinned check's custom rule is not reported (no result within its cadence), or a
-//!   policy it needs is not in force.
+//!   evidence, one of a control's own tests fails or lacks evidence today, a pinned
+//!   check's custom rule is not reported (no result within its cadence), or a policy it needs is
+//!   not in force.
 //! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
 //!   Applicability records it. It leaves the denominator.
 //!
@@ -63,7 +71,8 @@ use crate::{
             latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
-            Freshness, FreshnessState, OnDay, freshness_join_on, period_answer_on,
+            Freshness, FreshnessState, OnDay, control_test_results, freshness_join_on,
+            period_answer_on,
         },
         policies::links::{self as policy_links, PolicyStanding},
     },
@@ -805,6 +814,19 @@ async fn finish_batch(
                                                       WHEN 'passed' THEN 2 ELSE 3 END,
                                      link.checked_at DESC, link.id DESC
                         ) pinned
+                    ), '[]'::jsonb)
+                    || COALESCE((
+                        SELECT jsonb_agg(jsonb_build_object('checkId', own.check_id, 'title', own.title,
+                                                            'result', own.result, 'checkedAt', own.checked_at,
+                                                            'selfReported', NULL, 'notReported', FALSE)
+                                         ORDER BY own.check_id)
+                        FROM ({own_results}) own
+                        WHERE $4::timestamptz IS NULL
+                          AND NOT EXISTS (
+                              SELECT 1 FROM control_evidence_links linked
+                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
+                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
+                          )
                     ), '[]'::jsonb) AS checks
              FROM program_controls c
              {revision}
@@ -824,6 +846,7 @@ async fn finish_batch(
                 &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
                 on_day,
             ),
+            own_results = control_test_results("c.workspace_id", "c.id"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",

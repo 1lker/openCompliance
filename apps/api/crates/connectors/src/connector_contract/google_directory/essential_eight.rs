@@ -2921,7 +2921,7 @@ fn chrome_reports_result(
             run,
             "evidence-gap-browsers".to_owned(),
             "Evidence gap",
-            "No active managed Chrome browsers were reported. Confirm Chrome Browser Cloud Management or ChromeOS enrollment is active.".to_owned(),
+            "Google Workspace reported no managed Chrome browser. Either none is enrolled, or Managed browser reporting is off in the Admin console (Chrome browser, Settings), which hides enrolled browsers from this test.".to_owned(),
             CHROME_REPORTS_SOURCE.to_owned(),
         ));
     }

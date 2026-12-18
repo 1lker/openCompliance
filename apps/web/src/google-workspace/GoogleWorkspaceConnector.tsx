@@ -216,6 +216,7 @@ export default function GoogleWorkspaceConnector({
     startConsent,
     exportRun,
     saveSchedule,
+    requestRun,
     disableSchedule,
     decide,
     disconnect,
@@ -332,6 +333,7 @@ export default function GoogleWorkspaceConnector({
   const hasGrant = Boolean(status?.grant);
   const connected = hasGrant || hasLatest;
   const busy = action !== null;
+  const runRequested = status?.runRequested ?? false;
 
   const canEnableSchedule = canConnect && unattended && hasGrant && !scheduleEnabled;
   const canEditSchedule = canConnect && unattended && hasGrant && scheduleEnabled;
@@ -350,8 +352,9 @@ export default function GoogleWorkspaceConnector({
       <Button
         label={hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow")}
         variant="secondary"
-        isDisabled={blocked || busy}
-        onClick={openConsent}
+        isDisabled={blocked || busy || runRequested}
+        // A stored grant runs on the server; only a connection without one asks Google again.
+        onClick={hasGrant && unattended ? requestRun : openConsent}
       />
     ) : (
       <Button

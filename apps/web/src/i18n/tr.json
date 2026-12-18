@@ -37,7 +37,7 @@
     "risksHint": "Yerel mevzuatı, kamu makamlarının erişimini ve başvuru yollarını göz önünde bulundurun.",
     "safeguards": "Ek önlemler",
     "safeguardsHint": "Teknik, sözleşmeye dayalı ve idari önlemleri açıklayın.",
-    "residualRisk": "Kalan risk",
+    "residualRisk": "Artık risk",
     "residualRiskHint": "Önlemlerden sonra hangi zararlar ortaya çıkabilir ve bunların olasılığı nedir?",
     "decision": "Aktarım kararı",
     "proceed": "Aktarıma devam et",
@@ -354,7 +354,7 @@
       "participant": "Kendisine atanan politikayı okur ve okuduğunu onaylar."
     },
     "role": {
-      "operator": "Yönetici",
+      "operator": "Operatör",
       "reviewer": "Denetçi",
       "tester": "Test uzmanı",
       "participant": "Katılımcı"

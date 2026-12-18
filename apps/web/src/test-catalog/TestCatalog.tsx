@@ -957,7 +957,7 @@ function CatalogList({
   ) : undefined;
 
   const primaryAction = defineRule.canDefine && !custom.unavailable ? (
-    <Button label={t("tests.defineRule")} variant="primary" onClick={defineRule.open} />
+    <Button data-create-action="true" label={t("tests.defineRule")} variant="primary" onClick={defineRule.open} />
   ) : undefined;
 
   // The two lists are the tabs row; the shown list's search, filters and count sit at its right end (tabs.md,
