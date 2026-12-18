@@ -654,7 +654,7 @@ function CatalogList({
                   : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
                 data={sectionRows({ section, rows })}
                 idKey="ruleId"
-                columns={columnsFor(section !== NOT_NEEDED)}
+                columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"))}
                 isOneColumnList
               />
               {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (

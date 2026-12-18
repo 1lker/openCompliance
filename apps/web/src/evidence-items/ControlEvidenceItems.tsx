@@ -157,15 +157,15 @@ function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
     && POLICY_ITEM_PATTERN.test(`${item.name} ${item.libraryItemId ?? ""}`);
 }
 
+function sameName(left: string, right: string): boolean {
+  return left.trim().localeCompare(right.trim(), undefined, { sensitivity: "accent" }) === 0;
+}
+
 /**
  * What already stands behind an item, as facts for its meta line: why it is not applicable, or how many checks
  * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
  * "Pinned documents" and the item's history.
  */
-function sameName(left: string, right: string): boolean {
-  return left.trim().localeCompare(right.trim(), undefined, { sensitivity: "accent" }) === 0;
-}
-
 function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[]) {
   if (item.status === "not_applicable") {
     return [

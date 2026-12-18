@@ -1784,8 +1784,7 @@ export function EngagementDetailSheet({
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
-    // Flagged and waiting items are counted in the review summary above; a row here would say the same again.
-    ...(!locked && !accessScheduled && flaggedCount > 0 && !hasReviewSummary
+    ...(!locked && !accessScheduled && flaggedCount > 0
       ? [{
         id: "flagged-items",
         form: "attention" as const,
@@ -1823,7 +1822,7 @@ export function EngagementDetailSheet({
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
-    ...(reviewOpen && waitingForReviewCount > 0 && !hasReviewSummary
+    ...(reviewOpen && waitingForReviewCount > 0
       ? [{
         id: "waiting-for-review",
         form: "progress" as const,

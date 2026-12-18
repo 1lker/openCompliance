@@ -182,7 +182,6 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
     has: page.locator('.oc-status-badge-gap', { hasText: "Insufficient evidence" }),
   });
   await incomplete.getByRole("link").click();
-  await page.getByText("Open full record", { exact: true }).click();
   const details = page.getByRole("article", { name: "Change approval #532", exact: true });
   await expect(details.getByText("Insufficient evidence", { exact: true })).toBeVisible();
   await expect(details.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();

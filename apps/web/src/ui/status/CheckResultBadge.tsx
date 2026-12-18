@@ -31,8 +31,8 @@ export function CheckResultBadge({ result, size }: { result: CheckResult; size?:
 }
 
 /**
- * A result as its mark and word, never a chip: a list group's label ("Failed 52"), where the rows under it
- * carry the result again and a chip in the header would compete with them (Linear's group headers).
+ * A result as its mark and word, never a chip: a list group's label ("Failed 52"). The group says the result once,
+ * so the rows under it leave their own result chip out (Linear's group headers).
  */
 export function CheckResultText({ result, size }: { result: CheckResult; size?: StatusTextSize }) {
   const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);

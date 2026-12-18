@@ -31,6 +31,7 @@ export default function EvidenceWorkspace({
   detailFailed = false,
   failedCheckId,
   missingCheckId,
+  fullRecordId,
   onRetryDetail,
   followUpId,
   peekId = null,
@@ -67,6 +68,8 @@ export default function EvidenceWorkspace({
   failedCheckId?: string;
   /** The check the URL names whose detail read answered 404: the list stays and the detail says it was not found. */
   missingCheckId?: string;
+  /** The check the URL names (`?check=`): its full record replaces the list, also while it is read. */
+  fullRecordId?: string;
   /** Retries reading the failed check detail. */
   onRetryDetail?: () => void;
   /** Optional auditor follow-up ID deep-linked from My work or a shared URL. */
@@ -119,18 +122,23 @@ export default function EvidenceWorkspace({
   }
   const detailReady = revealed && !detailData.initialPending;
 
+  // Opening the full record from the list or its peek replaces the list, so focus moves to the record at every width.
+  useEffect(() => {
+    if (fullRecordId) focusDetailRef.current = true;
+  }, [fullRecordId]);
+
   useEffect(() => {
     if (!detailReady) return;
     if (detailId !== undefined && focusDetailRef.current) {
       focusDetailRef.current = false;
-      focusCompactDetail(headingRef.current);
+      headingRef.current?.focus();
     }
   }, [detailId, detailReady]);
 
   useEffect(() => {
     if (!detailFailed || !focusDetailRef.current) return;
     focusDetailRef.current = false;
-    focusCompactDetail(failedDetailRef.current);
+    failedDetailRef.current?.focus();
   }, [detailFailed, failedCheckId]);
 
   useEffect(() => {
@@ -159,7 +167,7 @@ export default function EvidenceWorkspace({
 
   // A check named in the URL (`?check=`) is its full record, a page of its own with a way back to the list. The list
   // opens a check in the standard side peek instead (`?peek=`), like every other list (Linear's peek).
-  const isFullRecord = Boolean(check || openingId || detailFailed || missingCheckId);
+  const isFullRecord = Boolean(fullRecordId || check || openingId || detailFailed || missingCheckId);
   if (isFullRecord) {
     return (
       <Page type="register" tabs={tabs?.(undefined)}>
@@ -196,8 +204,10 @@ export default function EvidenceWorkspace({
               onRetry={onRetryDetail}
             />
           </ContentStack>
-        ) : (
+        ) : missingCheckId ? (
           <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: checksHref, label: t("evidence.backToChecks") }} />
+        ) : (
+          <CheckDetailPending />
         )}
       </Page>
     );

@@ -62,7 +62,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   ];
 
   await expect(table.getByRole("link")).toHaveCount(scenarios.length);
-  for (const { number, outcome, headSha, reviewedSha, dismissals } of scenarios) {
+  for (const [index, { number, outcome, headSha, reviewedSha, dismissals }] of scenarios.entries()) {
     const title = `Change approval #${number}`;
     const row = table.getByRole("listitem").filter({
       has: page.getByRole("link", { name: `${title} ${repository}`, exact: true }),
@@ -94,7 +94,8 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
     await expect(observations.getByText(exampleSource, { exact: true })).toHaveCount(
       await observations.getByRole("listitem").count(),
     );
-    await page.goto("/?view=evidence");
+    // Back to the list for the next check; the last check's record stays open for the download below.
+    if (index < scenarios.length - 1) await page.goto("/?view=evidence");
   }
 
   await page.getByRole("button", { name: "More check actions", exact: true }).click();
