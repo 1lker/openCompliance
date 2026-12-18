@@ -34,6 +34,53 @@ async fn a_reviewer_reads_comments_only_on_vendors_their_open_engagement_selects
         let (status, _) = call(&fx.app, path, Some(&fx.operator), body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
     }
+    // A stored test comment still identifies its record in Activity, but its ID grants no access.
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO record_comments
+             (workspace_id,record_kind,record_id,author_member_id,request_id,body)
+         VALUES ($1,'test','github.change-approval','priya','old-comment','Question')
+         RETURNING id",
+    )
+    .bind(&fx.workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,record_comment_id)
+         VALUES ($1,'priya','record_comment_added',$2)",
+    )
+    .bind(&fx.workspace)
+    .bind(id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    for action in ["resolve", "reopen", "edit", "delete", "done"] {
+        let mut body = json!({"workspaceId":fx.workspace,"memberId":"priya"});
+        if action == "edit" {
+            body["body"] = json!("Changed");
+        }
+        let (status, _) = call(
+            &fx.app,
+            &format!("{COMMENTS}/{id}/{action}"),
+            Some(&fx.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{action}");
+    }
+    let (status, activity) = call(
+        &fx.app,
+        "/api/workspace/activity?kind=record_comment_added",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let record = &activity["events"][0]["recordComment"];
+    assert_eq!(record["recordKind"], "test");
+    assert_eq!(record["recordId"], "github.change-approval");
+    assert!(record["recordTitle"].is_string());
+
     let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
     let other_reviewer = sign_in(
         &fx.pool,
