@@ -13,7 +13,7 @@ use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
@@ -1009,6 +1009,18 @@ impl Receipt {
         let mut results =
             evaluate_all_with_versions(workspace, &self.inputs, rls_v1?, critical_v1?, count == 11);
         results.truncate(count);
+        // The optional resource list participates in the record digest. Older receipts
+        // judged the same inputs but addressed the result without that list.
+        for (result, recorded) in results.iter_mut().zip(&self.checks) {
+            if !result.failing_resources().is_empty() {
+                let original = result.clone().with_failing_resources(None);
+                if portable::export(workspace, &original)
+                    .is_ok_and(|bundle| bundle.check_id == recorded.check_id)
+                {
+                    *result = original;
+                }
+            }
+        }
         Some(results)
     }
 }
@@ -1292,25 +1304,35 @@ fn member_display(member: &OrgMember) -> String {
         .to_owned()
 }
 
+fn member_resource(member: &OrgMember) -> Option<FailingResource> {
+    super::client::valid_path_segment(&member.id).then(|| {
+        FailingResource::new(
+            format!("member/{}", member.id),
+            format!("Member {}", member.id),
+        )
+    })
+}
+
+fn mfa_failures(members: &[&OrgMember]) -> Option<Vec<FailingResource>> {
+    members
+        .iter()
+        .filter(|m| m.mfa_enabled == Some(false))
+        .map(|m| member_resource(m))
+        .collect()
+}
+
 fn bounded_result(
     workspace: &str,
     build: impl Fn(usize) -> CheckResult,
     item_count: usize,
+    resources: Option<Vec<FailingResource>>,
 ) -> CheckResult {
-    let whole = build(item_count);
-    if item_count == 0 || portable::fits(workspace, &whole) {
-        return whole;
+    // Fit the evidence first. Never truncate a failing list to make it fit.
+    let result = portable::fit_check(workspace, item_count, build);
+    if result.collection().coverage.state() != CoverageState::Complete {
+        return result;
     }
-    let (mut fitting, mut over) = (0usize, item_count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &build(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    build(fitting)
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
 }
 
 fn evaluate_org_admins_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
@@ -1453,6 +1475,7 @@ fn evaluate_org_admins_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
             )
         },
         admins.len(),
+        mfa_failures(&admins),
     )
 }
 
@@ -1576,6 +1599,7 @@ fn evaluate_org_members_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
             )
         },
         notable.len(),
+        mfa_failures(&notable),
     )
 }
 
@@ -2233,12 +2257,23 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             .with_settings(settings.clone())
         },
         listable_total,
+        if conflicts == 0 && undecided_count == 0 {
+            leavers
+                .iter()
+                .filter(|l| matches!(l.standing, LeaverStanding::ActiveAfterGrace))
+                .flat_map(|l| &l.matched)
+                .map(|m| member_resource(m))
+                .collect()
+        } else {
+            None
+        },
     )
 }
 
 enum ProjectVerdict {
     Passed(String),
     Failed(String),
+    FailedEntities(String, Option<Vec<FailingResource>>),
     Insufficient(CoverageReason, String),
 }
 
@@ -2292,7 +2327,7 @@ fn aggregate_project_rule(
         .collect();
     per_project.sort_by(|(a, va), (b, vb)| {
         let rank = |v: &ProjectVerdict| match v {
-            ProjectVerdict::Failed(_) => 0u8,
+            ProjectVerdict::Failed(_) | ProjectVerdict::FailedEntities(..) => 0u8,
             ProjectVerdict::Insufficient(_, _) => 1u8,
             ProjectVerdict::Passed(_) => 2u8,
         };
@@ -2305,7 +2340,12 @@ fn aggregate_project_rule(
         .count();
     let failed = per_project
         .iter()
-        .filter(|(_, v)| matches!(v, ProjectVerdict::Failed(_)))
+        .filter(|(_, v)| {
+            matches!(
+                v,
+                ProjectVerdict::Failed(_) | ProjectVerdict::FailedEntities(..)
+            )
+        })
         .count();
     let insufficient = per_project
         .iter()
@@ -2343,6 +2383,25 @@ fn aggregate_project_rule(
         SOURCE,
     ));
 
+    let resources = per_project
+        .iter()
+        .try_fold(Vec::new(), |mut list, (project, verdict)| {
+            let reference = &project.ref_id;
+            match verdict {
+                ProjectVerdict::Failed(_) if super::client::valid_path_segment(reference) => {
+                    list.push(FailingResource::new(
+                        format!("project/{reference}"),
+                        format!("Project {reference}"),
+                    ));
+                }
+                ProjectVerdict::FailedEntities(_, entities) => {
+                    list.extend_from_slice(entities.as_ref()?)
+                }
+                ProjectVerdict::Passed(_) => {}
+                _ => return None,
+            }
+            Some(list)
+        });
     bounded_result(
         workspace,
         |kept| {
@@ -2351,6 +2410,7 @@ fn aggregate_project_rule(
                 let detail = match verdict {
                     ProjectVerdict::Passed(msg)
                     | ProjectVerdict::Failed(msg)
+                    | ProjectVerdict::FailedEntities(msg, _)
                     | ProjectVerdict::Insufficient(_, msg) => msg.clone(),
                 };
                 facts.push(observation(
@@ -2381,6 +2441,7 @@ fn aggregate_project_rule(
             )
         },
         per_project.len(),
+        resources,
     )
 }
 
@@ -2807,6 +2868,28 @@ fn advisor_unavailable(report: &SecurityAdvisorReport) -> Option<&str> {
     })
 }
 
+// An unnamed finding must not expand a table exception to the entire project.
+fn add_entity(resources: &mut Option<Vec<FailingResource>>, project: &Project, lint: &AdvisorLint) {
+    let reference = &project.ref_id;
+    let Some(entity) = lint
+        .entity
+        .as_deref()
+        .filter(|s| !s.is_empty() && s.trim() == *s && !s.chars().any(char::is_control))
+    else {
+        *resources = None;
+        return;
+    };
+    if !super::client::valid_path_segment(reference) {
+        *resources = None;
+    }
+    if let Some(list) = resources {
+        list.push(FailingResource::new(
+            format!("entity/{reference}/{entity}"),
+            format!("{reference}/{entity}"),
+        ));
+    }
+}
+
 fn evaluate_security_advisor_rls(
     workspace: &str,
     inputs: &Inputs,
@@ -2824,7 +2907,7 @@ fn evaluate_security_advisor_rls(
         inputs,
         Vec::new(),
         description,
-        |_project, snapshot| {
+        |project, snapshot| {
             let Some(snapshot) = snapshot else {
                 return ProjectVerdict::Insufficient(
                     CoverageReason::SourceUnavailable,
@@ -2849,6 +2932,7 @@ fn evaluate_security_advisor_rls(
                     format!("Security Advisor reported {marker}."),
                 );
             }
+            let mut resources = Some(Vec::new());
             let findings: Vec<String> = report
                 .lints
                 .iter()
@@ -2859,11 +2943,14 @@ fn evaluate_security_advisor_rls(
                     (is_error_level(lint) && matches_lint_name(lint, rls_exposure_lints))
                         || (is_warn_level(lint) && matches_lint_name(lint, rls_warn_lints))
                 })
-                .map(|lint| match lint.entity.as_deref() {
-                    Some(entity) if !entity.trim().is_empty() => {
-                        format!("{} ({})", lint.name.trim(), entity.trim())
+                .map(|lint| {
+                    add_entity(&mut resources, project, lint);
+                    match lint.entity.as_deref() {
+                        Some(entity) if !entity.trim().is_empty() => {
+                            format!("{} ({})", lint.name.trim(), entity.trim())
+                        }
+                        _ => lint.name.trim().to_owned(),
                     }
-                    _ => lint.name.trim().to_owned(),
                 })
                 .collect();
             if findings.is_empty() {
@@ -2874,17 +2961,23 @@ fn evaluate_security_advisor_rls(
                 };
                 ProjectVerdict::Passed(detail.to_owned())
             } else if rls_warn_lints.is_empty() {
-                ProjectVerdict::Failed(format!(
-                    "{} ERROR-level RLS/Data API exposure finding(s): {}.",
-                    findings.len(),
-                    findings.join(", ")
-                ))
+                ProjectVerdict::FailedEntities(
+                    format!(
+                        "{} ERROR-level RLS/Data API exposure finding(s): {}.",
+                        findings.len(),
+                        findings.join(", ")
+                    ),
+                    resources,
+                )
             } else {
-                ProjectVerdict::Failed(format!(
-                    "{} RLS/Data API exposure finding(s): {}.",
-                    findings.len(),
-                    findings.join(", ")
-                ))
+                ProjectVerdict::FailedEntities(
+                    format!(
+                        "{} RLS/Data API exposure finding(s): {}.",
+                        findings.len(),
+                        findings.join(", ")
+                    ),
+                    resources,
+                )
             }
         },
     )
@@ -3052,7 +3145,7 @@ fn evaluate_security_advisor_critical(
         inputs,
         Vec::new(),
         description,
-        |_project, snapshot| {
+        |project, snapshot| {
             let Some(snapshot) = snapshot else {
                 return ProjectVerdict::Insufficient(
                     CoverageReason::SourceUnavailable,
@@ -3077,6 +3170,7 @@ fn evaluate_security_advisor_critical(
                     format!("Security Advisor reported {marker}."),
                 );
             }
+            let mut resources = Some(Vec::new());
             let mut active_findings = Vec::new();
             let mut unverified_findings: Vec<(String, CoverageReason, String)> = Vec::new();
             let mut gated_findings = Vec::new();
@@ -3092,7 +3186,10 @@ fn evaluate_security_advisor_critical(
                     _ => name.to_owned(),
                 };
                 match classify_advisor_lint(name, tier, inputs, snapshot, plan_gated_lints) {
-                    AdvisorLintDisposition::Active => active_findings.push(label),
+                    AdvisorLintDisposition::Active => {
+                        add_entity(&mut resources, project, lint);
+                        active_findings.push(label);
+                    }
                     AdvisorLintDisposition::OutOfLicence => gated_findings.push(label),
                     AdvisorLintDisposition::Unverified(reason, detail) => {
                         unverified_findings.push((label, reason, detail));
@@ -3100,11 +3197,18 @@ fn evaluate_security_advisor_critical(
                 }
             }
             if !active_findings.is_empty() {
-                ProjectVerdict::Failed(format!(
-                    "{} unresolved ERROR-level security finding(s): {}.",
-                    active_findings.len(),
-                    active_findings.join(", ")
-                ))
+                ProjectVerdict::FailedEntities(
+                    format!(
+                        "{} unresolved ERROR-level security finding(s): {}.",
+                        active_findings.len(),
+                        active_findings.join(", ")
+                    ),
+                    if unverified_findings.is_empty() {
+                        resources
+                    } else {
+                        None
+                    },
+                )
             } else if !unverified_findings.is_empty() {
                 let reason = unverified_findings
                     .iter()
@@ -3241,6 +3345,8 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
     }
 
     let mut active_projects = 0usize;
+    let approved = settings.names(INTENTIONALLY_PUBLIC_BUCKETS.key);
+    let mut resources = Some(Vec::new());
     let mut public_set: BTreeSet<String> = BTreeSet::new();
     let mut total_buckets = 0usize;
     let mut unread_projects: Vec<(String, CoverageReason, String)> = Vec::new();
@@ -3303,6 +3409,25 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
                         bucket.name.trim().to_ascii_lowercase()
                     );
                     if valid_bucket_entry(&key) {
+                        if approved
+                            .as_deref()
+                            .is_some_and(|list| !bucket_is_approved(list, &key))
+                        {
+                            let reference = &project.ref_id;
+                            let id = &bucket.id;
+                            if !super::client::valid_path_segment(reference)
+                                || !valid_bucket_entry(&format!("{reference}/{id}"))
+                                || bucket.name.trim() != bucket.name
+                                || id.trim() != id
+                            {
+                                resources = None;
+                            } else if let Some(list) = &mut resources {
+                                list.push(FailingResource::new(
+                                    format!("bucket/{reference}/{id}"),
+                                    format!("{reference}/{}", bucket.name),
+                                ));
+                            }
+                        }
                         public_set.insert(key);
                     } else {
                         missing_flag = true;
@@ -3337,7 +3462,6 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
         public_buckets: public_set.into_iter().collect(),
     };
     let evaluated = judged_inputs.outcome(&settings);
-    let approved = settings.names(INTENTIONALLY_PUBLIC_BUCKETS.key);
     let unapproved_count = match &approved {
         Some(list) => judged_inputs
             .public_buckets
@@ -3438,6 +3562,7 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
             .with_settings(settings.clone())
         },
         ordered_public.len(),
+        resources,
     )
 }
 

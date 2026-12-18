@@ -1302,7 +1302,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "The domain in your Datadog address, such as datadoghq.com or datadoghq.eu"
+        "hint": "Use datadoghq.com for app.datadoghq.com or datadoghq.eu for app.datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API key",
@@ -1310,7 +1310,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Application key",
-        "hint": "From the service account's Application Keys, scoped to the four read permissions"
+        "hint": "Use the service account’s application key with the four read permissions. This field does not accept service access tokens"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Organization API token",

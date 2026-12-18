@@ -15,8 +15,8 @@ use super::client::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FAILING_RESOURCES_MAX,
+        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
@@ -1722,7 +1722,38 @@ pub(crate) fn evaluate_merged_mr_approved(
         .with_judged(serde_json::to_value(&candidate_judged).expect("MergedMrJudged serializes"))
     };
 
-    fit_by_binary_search(mr_entries.len(), build_with_kept)
+    let result = fit_by_binary_search(mr_entries.len(), build_with_kept);
+    // Failures take precedence over unknowns in the outcome. Only a fully judged
+    // window can name resources, and the trimmed receipt may omit failing MRs.
+    if evaluated != Outcome::Failed
+        || result.collection().coverage != Coverage::complete()
+        || production_branch_unset
+        || judged.total_insufficient() != Some(0)
+        || judged
+            .total_failed()
+            .is_none_or(|n| n as usize > FAILING_RESOURCES_MAX)
+        || reading.project_id <= 0
+        || mrs
+            .iter()
+            .any(|mr| mr.project_id != reading.project_id || mr.mr_iid <= 0)
+    {
+        return result;
+    }
+    // GitLab IIDs are unique only within their project.
+    let resources = mr_entries
+        .iter()
+        .filter(|(_, _, mr, _)| mr.bucket.outcome() == Outcome::Failed)
+        .map(|(_, iid, _, _)| {
+            FailingResource::new(
+                format!("merge-request/{}/{iid}", reading.project_id),
+                format!("!{iid}"),
+            )
+        })
+        .collect();
+    portable::without_unfit_resources(
+        WORST_CASE_WORKSPACE_ID,
+        result.with_failing_resources(Some(resources)),
+    )
 }
 
 /// Binary-searches the largest `kept` count in `0..=total` whose exported portable bundle stays
@@ -2246,7 +2277,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
     };
     let judged_json = serde_json::to_value(&judged).expect("ApprovalRuleJudgedV2 serializes");
 
-    fit_by_binary_search(rule_observations.len(), |kept| {
+    let result = fit_by_binary_search(rule_observations.len(), |kept| {
         let mut observations = fixed_observations.clone();
         observations.extend(rule_observations.iter().take(kept).cloned());
         let omitted = rule_observations.len().saturating_sub(kept);
@@ -2271,7 +2302,29 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         .with_settings(settings.clone())
         .with_blocking_settings([REQUIRED_APPROVALS_RANGE.key])
         .with_judged(judged_json.clone())
-    })
+    });
+    // A missing matching rule can fail even when the override setting was unreadable.
+    if judged
+        .disable_overriding_approvers_per_merge_request
+        .is_none()
+    {
+        return result;
+    }
+    with_failing_project(result, reading.project_id)
+}
+
+fn with_failing_project(result: CheckResult, project_id: i64) -> CheckResult {
+    if project_id <= 0
+        || result.outcome() != Outcome::Failed
+        || result.collection().coverage != Coverage::complete()
+    {
+        return result;
+    }
+    let project = FailingResource::new(format!("project/{project_id}"), project_id.to_string());
+    portable::without_unfit_resources(
+        WORST_CASE_WORKSPACE_ID,
+        result.with_failing_resources(Some(vec![project])),
+    )
 }
 
 fn judge_approval_rule_on_production_branch(judged: &Judged<'_>) -> Option<Outcome> {
@@ -2428,8 +2481,9 @@ pub(crate) fn evaluate_author_and_committers_cannot_approve(
         coverage,
     };
 
-    CheckResult::new(collection, evaluated, vec![observation], description)
-        .with_judged(serde_json::to_value(&judged).expect("AuthorCommitterJudged serializes"))
+    let result = CheckResult::new(collection, evaluated, vec![observation], description)
+        .with_judged(serde_json::to_value(&judged).expect("AuthorCommitterJudged serializes"));
+    with_failing_project(result, reading.project_id)
 }
 
 fn judge_author_and_committers_cannot_approve(judged: &Judged<'_>) -> Option<Outcome> {
@@ -2564,8 +2618,9 @@ pub(crate) fn evaluate_approvals_reset_on_push(reading: &ProjectApprovalsReading
         coverage,
     };
 
-    CheckResult::new(collection, evaluated, vec![observation], description)
-        .with_judged(serde_json::to_value(&judged).expect("ResetOnPushJudged serializes"))
+    let result = CheckResult::new(collection, evaluated, vec![observation], description)
+        .with_judged(serde_json::to_value(&judged).expect("ResetOnPushJudged serializes"));
+    with_failing_project(result, reading.project_id)
 }
 
 fn judge_approvals_reset_on_push(judged: &Judged<'_>) -> Option<Outcome> {

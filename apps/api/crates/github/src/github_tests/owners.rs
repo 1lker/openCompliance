@@ -26,7 +26,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Target,
+        CheckResult, CoverageReason, FailingResource, Observation, Outcome, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
@@ -443,6 +443,7 @@ pub fn result(
     let mut gaps: Vec<Gap> = Vec::new();
     let mut detail: Vec<(String, String, String)> = Vec::new();
     let mut named: Vec<(String, String, String)> = Vec::new();
+    let mut failing = Vec::new();
     let mut waiting_for_setting = false;
 
     let inputs_source = match owners {
@@ -504,6 +505,10 @@ pub fn result(
                         // List unapproved owners first so export-size fitting always keeps them
                         // ahead of approved owners.
                         for owner in &unapproved {
+                            failing.push(FailingResource::new(
+                                format!("github-account/{}", owner.id),
+                                &owner.display,
+                            ));
                             named.push(fact(
                                 format!("unapproved-owner-{}", owner.id),
                                 "Unapproved organization owner",
@@ -563,6 +568,7 @@ pub fn result(
         },
     };
 
+    let failing = (!failing.is_empty()).then_some(failing);
     let full_inputs = inputs_source.full();
     let decided = outcome(&full_inputs, settings).unwrap_or(Outcome::InsufficientEvidence);
     let listed_total = full_inputs.listed_count;
@@ -606,9 +612,12 @@ pub fn result(
         result.with_judged(judged).with_settings(settings.clone())
     };
 
+    let with_resources = |result: CheckResult| {
+        portable::without_unfit_resources(workspace, result.with_failing_resources(failing))
+    };
     let whole = build(named.len());
     if portable::fits(workspace, &whole) {
-        return whole;
+        return with_resources(whole);
     }
     let smallest = build(0);
     if !portable::fits(workspace, &smallest) {
@@ -623,9 +632,9 @@ pub fn result(
             over = middle;
         }
     }
-    if fitting == 0 {
+    with_resources(if fitting == 0 {
         smallest
     } else {
         build(fitting)
-    }
+    })
 }

@@ -79,12 +79,13 @@
     "connect": "Choose Connect PagerDuty. Region is us, or eu if your PagerDuty address ends in .eu.pagerduty.com. Paste the key and save."
   },
   "datadog": {
-    "admin": "Sign in to Datadog as an administrator: only they can create service accounts and roles.",
-    "plan": "The log checks need Log Management. Without it they read insufficient evidence; Cloud SIEM is optional.",
-    "serviceAccount": "In Organization Settings > Service Accounts, create open-compliance-read-only with a custom role that holds only logs_read_config, logs_read_archives, security_monitoring_rules_read and monitors_read.",
-    "appKey": "On that service account, open Application Keys > New Key, scope it to those four permissions and copy it. An unscoped key with the Datadog Read Only Role can read raw logs.",
-    "apiKey": "In Organization Settings > API Keys, choose New Key and copy it.",
-    "connect": "Choose Connect Datadog. Site is the domain in your Datadog address, such as datadoghq.com, datadoghq.eu or us5.datadoghq.com. Paste both keys and save."
+    "admin": "Sign in to Datadog with Service Account Write. Creating a role requires User Access Manage. Creating an API key requires API Keys Write.",
+    "plan": "Log checks require Log Management. Without it, the result is Insufficient evidence. Cloud SIEM is optional.",
+    "role": "In Organization Settings > Roles > New Role, grant only logs_read_config, logs_read_archives, security_monitoring_rules_read and monitors_read. Include this role on any restricted archives you need to check.",
+    "serviceAccount": "In Organization Settings > Service Accounts > New Service Account, enter open-compliance-read-only and an email address. Select the role under Assign Roles, then choose Create Service Account.",
+    "appKey": "Select the service account. Under Application Keys, choose New Key, name it and limit it to the four read permissions. Choose Create Key and copy it before closing the dialog. An unscoped key with the Datadog Read Only Role can read raw logs.",
+    "apiKey": "In Organization Settings > API Keys, choose New Key, enter a unique name and choose Create API key. Copy the key.",
+    "connect": "Choose Connect Datadog. For Site, enter a value such as datadoghq.com, datadoghq.eu or us5.datadoghq.com. Omit the https:// and app. prefixes. Paste both keys and choose Save and connect."
   },
   "linear": {
     "create": "In Linear, open Settings > API > OAuth Applications > New OAuth application. Name it Open Compliance and turn on Client credentials.",

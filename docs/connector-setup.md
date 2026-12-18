@@ -3494,27 +3494,28 @@ Every run stores a full receipt (`deel_runs.receipt`, with no API token or perso
 
 ## Datadog setup
 
-The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) stored in regular files on the server, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. The connector is unavailable in public demo mode.
+The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) supplied through the connection form or private server files, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. The connector is unavailable in public demo mode.
 
 ### Connect Datadog step by step
 
-The **Connect Datadog** form asks for **Site**, **API key** and **Application key**.
+The **Connect Datadog** form requires **Site**, **API key** and **Application key**. A service access token cannot replace the two keys. Log checks require Log Management. Cloud SIEM is optional.
 
-1. **Site:** the domain in your Datadog address, such as `datadoghq.com`, `datadoghq.eu` or `us5.datadoghq.com`.
-2. Go to **Organization Settings** > **Service Accounts** > **New Service Account**, name it `open-compliance-read-only`, and give it a custom role with only the four permissions in [Datadog permissions](#datadog-permissions).
-3. On the service account, open **Application Keys** > **New Key**. Scope it to those four permissions. Copy the key.
-4. Go to **Organization Settings** > **API Keys** > **New Key** and copy the API key.
-5. In Open Compliance, open **Connectors** > **Datadog**, choose **Connect Datadog**, fill the values and choose **Save and connect**.
+1. Find your [Datadog site parameter](https://docs.datadoghq.com/getting_started/site/) in the table below. For example, use `datadoghq.eu` for `app.datadoghq.eu` and keep the region in `us5.datadoghq.com`.
+2. Follow [Create a read-only service account and keys](#create-a-read-only-service-account-and-keys) below.
+3. In Open Compliance, open **Connectors** > **Datadog**, choose **Connect Datadog**, enter the site and both keys, then choose **Save and connect**.
 
-Never use the built-in **Datadog Read Only Role** without scoping the Application Key: it can read raw logs. Connected looks like this: the **Datadog** row on **Connectors** reads **Connected** and the check shows a result.
+The **Datadog** row on **Connectors** shows **Connected** once connected. Check the result after the first run.
 
 ### Create a read-only service account and keys
 
-1. Sign in to Datadog as an administrator and open **Organization Settings > Service Accounts > + New Service Account** (for example `open-compliance-read-only`).
-2. Create and assign a custom read-only role granting **only** the four permissions in [Datadog permissions](#datadog-permissions) below, **or** if you assign the built-in **`Datadog Read Only Role`**, you **must** scope the Application Key in step 3 to only those four permissions. By default, **`Datadog Read Only Role`** grants `logs_read_data` and `logs_read_index_data` (raw log read access), so never use it with an unscoped Application Key; Open Compliance reads only index configuration, archive metadata, detection rule metadata, and monitor metadata, and never reads raw log payloads.
-3. Open **Organization Settings > Application Keys** (or the service account's **Application Keys** tab), create a new Application Key owned by the service account, and scope it strictly to only the four permissions in [Datadog permissions](#datadog-permissions) below (mandatory whenever using `Datadog Read Only Role` so `logs_read_data` and `logs_read_index_data` stay inaccessible).
-4. Open **Organization Settings > API Keys** and create or select an Organization API Key for Open Compliance.
-5. Save each key alone in its own private regular file on the server readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Open Compliance never accepts Datadog keys in a browser or HTTP request body, reads both files fresh at run time (so rotating either key requires no server restart), and never persists or logs key contents.
+The person setting up Datadog needs **Service Account Write** to create the account and scope its key, **User Access Manage** to create a role and **API Keys Write** to create an API key. The Datadog Admin Role includes these permissions. Keep them off the connector's role.
+
+1. In **Organization Settings > Roles**, enable custom roles from the gear menu if needed. Choose **New Role**, name it and select only the four [Datadog permissions](#datadog-permissions), removing unrelated defaults. For restricted archives in scope, include this role in each archive's access list.
+2. In **Organization Settings > Service Accounts**, choose **New Service Account**. Enter a name such as `open-compliance-read-only` and an email address. Select the role under **Assign Roles** and choose **Create Service Account**.
+3. Select the service account to open its side panel. Under **Application Keys**, choose **New Key**, name it and scope it to the same four read permissions. Choose **Create Key** and copy the key securely before closing the dialog. Datadog shows the value only once. If using the built-in **Datadog Read Only Role**, always scope the key to exclude raw log access.
+4. In **Organization Settings > API Keys**, select an existing organization API key or choose **New Key**, enter a unique name and choose **Create API key**. Copy the API key.
+
+For server configuration instead of the form, save each key alone in its own private regular file readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Each run reads both files again, so rotating either key requires no server restart.
 
 ### Datadog settings
 

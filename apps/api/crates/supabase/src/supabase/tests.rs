@@ -13,8 +13,8 @@ use super::{
         ORGANIZATION_PROJECTS_READ, Receipt, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
     },
     test_support::{
-        BRANCH_PROJECT, FakeSupabase, ORG_SLUG, TOKEN, hr_person, hr_roster_recorded, run_settings,
-        token_file,
+        BRANCH_PROJECT, FakeSupabase, ORG_SLUG, PROD_PROJECT, TOKEN, hr_person, hr_roster_recorded,
+        run_settings, token_file,
     },
 };
 use crate::{
@@ -177,8 +177,99 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
         let results = rules::evaluate_all(WORKSPACE, &inputs);
         for check in &results[10..] {
             assert_eq!(check.outcome(), outcome);
+            if outcome == Outcome::Failed {
+                assert_eq!(check.failing_resources()[0].id, "project/proj-prod-01");
+            } else {
+                assert!(check.failing_resources().is_empty());
+            }
         }
         verify_all_portable(&results);
+    }
+
+    // Two accounts for one leaver and two tables in one project must remain independently selectable.
+    let mut inputs = roundtrip.inputs.clone();
+    for member in &mut inputs.members {
+        member.mfa_enabled = Some(false);
+        member.primary_email = Some("cleo@northwind.example".into());
+    }
+    let snapshot = inputs.project_snapshots.get_mut(PROD_PROJECT).unwrap();
+    snapshot
+        .network_restrictions
+        .as_mut()
+        .unwrap()
+        .db_allowed_cidrs
+        .push("0.0.0.0/0".into());
+    snapshot.ssl_enforcement.as_mut().unwrap().database_enforced = Some(false);
+    snapshot.backups.as_mut().unwrap().walg_enabled = Some(false);
+    snapshot.storage_buckets.as_mut().unwrap()[0].public = Some(true);
+    let report = snapshot.security_advisors.as_mut().unwrap();
+    for entity in ["public.orders", "public.items"] {
+        report.lints.push(rules::AdvisorLint {
+            name: "rls_disabled_in_public".into(),
+            level: Some("ERROR".into()),
+            entity: Some(entity.into()),
+            categories: vec![],
+            title: None,
+            detail: None,
+            cache_key: None,
+            remediation: None,
+        });
+    }
+    let (receipt, results) = Receipt::build(WORKSPACE, inputs.clone());
+    verify_all_portable(&results);
+    let replay = receipt.replay(WORKSPACE).unwrap();
+    for (check, rerun) in results.iter().zip(replay).take(10) {
+        let rule = check.collection().rule.id;
+        let expected: &[&str] = match rule {
+            "supabase-org-admins-mfa" => &["member/usr-ana"],
+            "supabase-org-members-mfa" | "supabase-org-leavers-removed" => {
+                &["member/usr-ana", "member/usr-ben"]
+            }
+            "supabase-security-advisor-rls-protected"
+            | "supabase-security-advisor-no-critical-findings" => &[
+                "entity/proj-prod-01/public.items",
+                "entity/proj-prod-01/public.orders",
+            ],
+            "supabase-storage-buckets-not-public" => &["bucket/proj-prod-01/private-docs"],
+            _ => &["project/proj-prod-01"],
+        };
+        assert_eq!(
+            check
+                .failing_resources()
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            expected,
+            "{rule}"
+        );
+        assert_eq!(check.failing_resources(), rerun.failing_resources());
+    }
+
+    // A failed receipt recorded before resource lists keeps its original check ID.
+    let mut old = receipt;
+    let original = results[1].clone().with_failing_resources(None);
+    old.checks[1].check_id = portable::export(WORKSPACE, &original).unwrap().check_id;
+    let restored = old.replay(WORKSPACE).unwrap();
+    assert_eq!(
+        portable::export(WORKSPACE, &restored[1]).unwrap().check_id,
+        old.checks[1].check_id
+    );
+
+    // A single unnamed failure or unread source invalidates the entire selection.
+    inputs
+        .project_snapshots
+        .get_mut(PROD_PROJECT)
+        .unwrap()
+        .security_advisors
+        .as_mut()
+        .unwrap()
+        .lints[0]
+        .entity = None;
+    inputs.members[1].mfa_enabled = None;
+    let incomplete = rules::evaluate_all(WORKSPACE, &inputs);
+    for index in [1, 6, 7] {
+        assert_eq!(incomplete[index].outcome(), Outcome::Failed);
+        assert!(incomplete[index].failing_resources().is_empty());
     }
 
     // Unknown receipt version refuses replay.
