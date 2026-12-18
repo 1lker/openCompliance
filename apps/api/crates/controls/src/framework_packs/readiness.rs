@@ -14,8 +14,9 @@
 //!   of those controls' own tests passes today, and every policy it needs is in force.
 //! - A control's own tests are the automated test of its definition, the connector tests of the
 //!   starter entry it was adopted from and the rule of each active evidence item. A test passes
-//!   when its latest run on every target it read passed, as the Tests page reads it (a run more
-//!   than 8 days old, from a connector that stopped running, no longer counts); a test the
+//!   when its latest run on every target it read passed, as the Tests page reads it (a pass more
+//!   than 8 days old, from a connector that stopped running, no longer counts; a failure keeps
+//!   counting until a later run replaces it); a test the
 //!   workspace does not count is left out. A control without recurring manual evidence has
 //!   current evidence while its own tests pass and none fails, without anyone attaching a
 //!   result. Own tests are read for today only: a past day's readiness reads the attached checks

@@ -388,16 +388,17 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
     )
 }
 
-/// Days a target's latest run of a control's own test stays its result. The longest schedule a
-/// connector allows is 168 hours, so a target with no run for longer than a week and a day is one
-/// whose connector stopped running (disconnected, failing or removed): its old result neither
-/// evidences the control nor holds it back.
+/// Days a target's latest passing run of a control's own test keeps counting as evidence. Every
+/// enabled connector schedule runs at least every 168 hours, so an older pass means the connector
+/// stopped running (disconnected, paused or removed) or the target is never read again (a merged
+/// pull request): it no longer evidences the control. A failing or insufficient run keeps holding
+/// the control back until a later run on its target replaces it, as the Tests page shows it.
 const OWN_TEST_RESULT_DAYS: i32 = 8;
 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
-/// (`live_connector_heads`, imported Prowler findings and runs older than
-/// [`OWN_TEST_RESULT_DAYS`] left out), with that run's `check_id`, `title` and `checked_at`, and the time of
+/// (`live_connector_heads`, imported Prowler findings left out, and a pass older than
+/// [`OWN_TEST_RESULT_DAYS`] left out as no result), with that run's `check_id`, `title` and `checked_at`, and the time of
 /// its newest run as `latest_at`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
@@ -419,11 +420,12 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
              SELECT DISTINCT ON (head.target_id) head.check_id FROM live_connector_heads head
              WHERE (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
                AND head.target_id NOT LIKE 'prowler:%'
-               AND head.checked_at>=statement_timestamp()-make_interval(days=>{OWN_TEST_RESULT_DAYS})
              ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
          ) target
          JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
+           AND NOT (ch.status::text='passed'
+                    AND ch.checked_at<statement_timestamp()-make_interval(days=>{OWN_TEST_RESULT_DAYS}))
          ORDER BY counted.provider,counted.rule_id,
                   CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id"
