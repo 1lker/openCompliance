@@ -2437,6 +2437,22 @@ An administrator can connect it from **Connectors** > **Fleet** > **Connect** in
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/fleet.yaml` mounts the token file read-only at `/run/secrets/fleet_api_token`. Create a dedicated API-only user with the **Observer** role, globally or on the one team the connection reads (in Fleet under **Settings** > **Users**, or `fleetctl user create --api-only --global-role observer`); its token does not expire. Under **Tests** > **Settings**, set **Last seen window** (`max_days_since_last_seen`): until it is set the check records insufficient evidence. **Excluded platforms** (`macos`, `windows`, `linux`) leaves a whole platform out, for example Linux servers whose disks a cloud provider encrypts. Phones, tablets, and Chromebooks are out of scope because Fleet reports no disk encryption for them. When a computer is enrolled twice, only its most recently seen host record counts. Operators run checks on demand (`POST /api/connectors/fleet/runs`), configure the 1–168 hour schedule (`POST /api/connectors/fleet/schedule`), inspect recorded runs (`GET /api/connectors/fleet`), and disconnect or reconnect via **Connectors**.
 
+## SentinelOne setup
+
+The SentinelOne connector reads every agent from one SentinelOne Management Console (`GET /web/api/v2.1/agents`) through the API token of a read-only service user, and evaluates **SentinelOne agents protect and are not disabled** (`sentinelone.agent-protection-enabled@1`): every installed agent must run with its threat policy in Protect mode, must not be disabled, and must have been active within the operator's window. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to SentinelOne, and never requests passphrases, threat files or remote actions. Decommissioned and uninstalled agents are left out. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **SentinelOne** > **Connect** in the app, or with the settings below.
+
+### SentinelOne settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_SENTINELONE_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_SENTINELONE_URL` | The `https://` address of the Management Console, such as `https://usea1-example.sentinelone.net`, with no path |
+| `OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE` | Path to the regular file holding the service user's API token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/sentinelone.yaml` mounts the token file read-only at `/run/secrets/sentinelone_api_token`. Create a dedicated service user with the **Viewer** role on the account or the one site the connection reads (in the console under **Settings** > **Users** > **Service Users**) and copy its API token when it is shown; the token expires on the date chosen there, so replace the file before then. Under **Tests** > **Settings**, set **Last active window** (`max_days_since_last_active`): until it is set the check records insufficient evidence. **Excluded machine types** (for example `kubernetes node`) leaves a whole machine type out. An agent that is disabled or runs in Detect mode fails the check; an agent that was not active within the window, or that reports a state the check does not recognize, keeps the result at insufficient evidence rather than passing.
+
 ## CrowdStrike Falcon setup
 
 The CrowdStrike Falcon connector connects to one Falcon tenant through a read-only OAuth2 API client and runs six read-only checks:

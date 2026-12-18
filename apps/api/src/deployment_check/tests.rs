@@ -37,6 +37,7 @@ fn base_report() -> Report {
         jamf_pro: OptionalConfiguration::Disabled,
         kandji: OptionalConfiguration::Disabled,
         fleet: OptionalConfiguration::Disabled,
+        sentinelone: OptionalConfiguration::Disabled,
         encryption_secret: OptionalConfiguration::Disabled,
         azure_devops: OptionalConfiguration::Disabled,
         bitbucket: OptionalConfiguration::Disabled,

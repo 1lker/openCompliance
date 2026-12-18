@@ -178,6 +178,19 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn sentinelone(
+        result: io::Result<Option<Arc<crate::sentinelone::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::sentinelone::secret_readable(Path::new(&config.secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn crowdstrike_falcon(
         result: io::Result<Option<Arc<crate::crowdstrike_falcon::Config>>>,
     ) -> Self {

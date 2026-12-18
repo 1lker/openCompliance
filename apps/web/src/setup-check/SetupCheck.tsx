@@ -48,6 +48,7 @@ const connectorIds: readonly ProbeId[] = [
   "tenable_vm_connection", "tenable_vm_workspace",
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "fleet_connection", "fleet_workspace",
+  "sentinelone_connection", "sentinelone_workspace",
   "prowler_workspace",
 ];
 
@@ -129,6 +130,8 @@ const connectorMarkIds: Partial<Record<ProbeId, ConnectorProvider | "prowler">> 
   qualys_vmdr_workspace: "qualys_vmdr",
   fleet_connection: "fleet",
   fleet_workspace: "fleet",
+  sentinelone_connection: "sentinelone",
+  sentinelone_workspace: "sentinelone",
   prowler_workspace: "prowler",
 };
 

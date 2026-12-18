@@ -31,6 +31,7 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_jumpcloud::routes())
         .merge(open_compliance_kandji::routes())
         .merge(open_compliance_fleet::routes())
+        .merge(open_compliance_sentinelone::routes())
         .merge(open_compliance_knowbe4::routes())
         .merge(open_compliance_linear::routes())
         .merge(open_compliance_microsoft_defender_endpoint::routes())

@@ -720,6 +720,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ),]
     ),
     connection!(
+        Sentinelone,
+        "SentinelOne",
+        "OPEN_COMPLIANCE_SENTINELONE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SENTINELONE_URL",
+                "Console address",
+                "Such as https://example.sentinelone.net"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
+                "API token",
+                "Of a service user with the Viewer role"
+            ),
+        ]
+    ),
+    connection!(
         Slack,
         "Slack",
         "OPEN_COMPLIANCE_SLACK_WORKSPACE",

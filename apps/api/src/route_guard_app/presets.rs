@@ -434,6 +434,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/fleet"),
         (Method::POST, "/api/connectors/fleet/runs"),
         (Method::POST, "/api/connectors/fleet/schedule"),
+        (Method::GET, "/api/connectors/sentinelone"),
+        (Method::POST, "/api/connectors/sentinelone/runs"),
+        (Method::POST, "/api/connectors/sentinelone/schedule"),
         (Method::GET, "/api/connectors/azure-devops"),
         (Method::POST, "/api/connectors/azure-devops/connect"),
         (Method::POST, "/api/connectors/azure-devops/disconnect"),
@@ -1019,6 +1022,7 @@ const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const KANDJI: &str = "/api/connectors/kandji";
 const FLEET: &str = "/api/connectors/fleet";
+const SENTINELONE: &str = "/api/connectors/sentinelone";
 const ASSETS: &str = "/api/assets";
 const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
 const BITBUCKET: &str = "/api/connectors/bitbucket";
@@ -1066,7 +1070,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 186] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 189] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1215,6 +1219,15 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 186] = [
     (Preset::Administrator, "GET", FLEET, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", FLEET, Pinned::Refused),
     (Preset::Contributor, "GET", FLEET, Pinned::Refused),
+    // And SentinelOne.
+    (Preset::Administrator, "GET", SENTINELONE, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        SENTINELONE,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", SENTINELONE, Pinned::Refused),
     (Preset::Administrator, "GET", ASSETS, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", ASSETS, Pinned::Admitted),
     (Preset::Contributor, "GET", ASSETS, Pinned::Refused),

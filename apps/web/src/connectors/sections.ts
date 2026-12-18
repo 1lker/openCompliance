@@ -66,6 +66,7 @@ export const PROVIDER_VIEW = {
   linear: "linear",
   snyk: "snyk",
   fleet: "fleet",
+  sentinelone: "sentinelone",
   sophos_central: "sophos-central",
   snowflake: "snowflake",
   tenable_vm: "tenable-vm",

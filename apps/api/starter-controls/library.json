@@ -4366,7 +4366,8 @@
         "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1",
         "microsoft-defender-endpoint-sensor-coverage@1",
-        "sophos-central-sensor-coverage@1"
+        "sophos-central-sensor-coverage@1",
+        "sentinelone.agent-protection-enabled@1"
       ],
       "mappings": [
         {

@@ -706,6 +706,36 @@
     "fleetOffline": "Fleet’e ulaşılamadı",
     "fleetOfflineHint": "Hiçbir veri okunamadı. Bu sunucudan Fleet sunucu adresine erişilebildiğini doğrulayıp tekrar çalıştırın.",
     "fleetUnset": "Bu ayar yapılıncaya kadar bilgisayarlar hakkında karar verilmez ve test yetersiz kanıt kaydeder.",
+    "sentineloneEndpoints": "SentinelOne uç noktaları",
+    "sentineloneEndpointsTitle": "Uç noktalar",
+    "sentineloneSite": "Site",
+    "sentineloneNoSite": "Site yok",
+    "sentineloneProtection": "Koruma",
+    "sentineloneLastActive": "Son etkinlik",
+    "sentineloneNeverActive": "Hiç etkin olmadı",
+    "sentineloneActiveDate": "Son etkinlik: <date/>",
+    "sentineloneAgentId": "Ajan {{id}}",
+    "sentineloneWindow": "Son etkinlik penceresi",
+    "sentineloneExcluded": "Hariç tutulan makine türleri",
+    "sentineloneEndpointsFailed": "Son çalıştırmada SentinelOne uç noktaları okunamadı.",
+    "sentineloneProtectionLatest": "Son çalıştırmada ajan koruması",
+    "sentineloneProtected": "Korunuyor",
+    "sentineloneNotProtected": "Korunmuyor",
+    "sentineloneEndpointUnit": "uç nokta",
+    "sentineloneNoEndpoints": "Son çalıştırmada kapsamda uç nokta yok.",
+    "sentineloneProtectedSummary": "{{total}} uç noktadan {{number}} tanesi korunuyor",
+    "sentineloneRule": "SentinelOne ajanları koruma modunda ve devre dışı değil",
+    "sentineloneConsole": "Konsol",
+    "sentineloneSetup": "Hesapta veya bu bağlantının okuduğu tek sitede Viewer rolüyle ayrı bir hizmet kullanıcısı oluşturun ve onun API belirtecini kullanın. Belirteç yalnızca ajanları okur. İlkeleri değiştirebilen veya uç noktalarda işlem çalıştırabilen bir rol asla vermeyin.",
+    "sentineloneAccess": "Hizmet kullanıcısının belirtecinin okuyabilmesi gereken veriler ve son çalıştırmada her biri için erişim izni verilip verilmediği.",
+    "sentineloneRefused": "Hizmet kullanıcısı bu bağlantının okuduğu ajanlarda Viewer rolünü alana kadar ajan koruması testi yetersiz kanıt kaydeder.",
+    "sentineloneRequired": "Bir yönetici salt okunur API belirteciyle bir SentinelOne konsolu bağlayana kadar ajan koruması kontrolleri çalıştırılamaz.",
+    "sentineloneTokenHint": "Hiçbir veri okunamadı. Sunucudaki belirteç dosyasının, hizmet kullanıcısının API belirtecini içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
+    "sentineloneDenied": "SentinelOne API belirtecini reddetti",
+    "sentineloneDeniedHint": "Hiçbir veri okunamadı. Hizmet kullanıcısı kaldırılmış veya belirtecinin süresi dolmuş olabilir. Yeni bir belirteç oluşturun, belirteç dosyasını güncelleyin ve tekrar çalıştırın.",
+    "sentineloneOffline": "SentinelOne’a ulaşılamadı",
+    "sentineloneOfflineHint": "Hiçbir veri okunamadı. Bu sunucudan konsol adresine erişilebildiğini doğrulayıp tekrar çalıştırın.",
+    "sentineloneUnset": "Bu ayar yapılıncaya kadar uç noktalar hakkında karar verilmez ve test yetersiz kanıt kaydeder.",
     "notSet": "Ayarlanmadı",
     "none": "Yok",
     "testSettings": "Test ayarları",
@@ -977,6 +1007,15 @@
       "superseded": "Önceki kayıt",
       "out_of_scope": "Kapsam dışı"
     },
+    "sentinelone_protection": {
+      "protected": "Korunuyor",
+      "disabled": "Ajan devre dışı",
+      "detect_only": "Yalnızca algılama",
+      "not_reported": "Durum bildirilmedi",
+      "stale": "Son etkinlik çok eski",
+      "not_decided": "Karar verilmedi",
+      "out_of_scope": "Kapsam dışı"
+    },
     "sophos_central_computer": {
       "covered": "Korunuyor",
       "unhealthy": "Sorunlu",
@@ -1051,6 +1090,10 @@
     "fleet": {
       "label": "Observer",
       "purpose": "GET /api/v1/fleet/hosts üzerinden cihazları platform, seri numarası, işletim sistemi sürümü, ekip, son görülme zamanı ve disk şifreleme durumuyla birlikte listeler. Fleet’in salt okunur Observer rolünü tüm sistem için veya yalnızca bağlantının veri okuduğu ekip için verin."
+    },
+    "sentinelone": {
+      "label": "Viewer",
+      "purpose": "GET /web/api/v2.1/agents üzerinden ajanları bilgisayar adı, seri numarası, işletim sistemi, makine türü, site, çalışma durumu, koruma modu ve son etkinlik zamanıyla birlikte listeler. Viewer, SentinelOne’ın salt okunur rolüdür. Hesapta veya bağlantının okuduğu sitede verin."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

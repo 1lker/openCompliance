@@ -725,6 +725,7 @@
     "openTenableVM": "Tenable VM sayfasını aç",
     "openQualysVMDR": "Qualys VMDR sayfasını aç",
     "openFleet": "Fleet sayfasını aç",
+    "openSentinelone": "SentinelOne sayfasını aç",
     "openSnyk": "Snyk sayfasını aç",
     "sophosCentral": "Sophos Central",
     "endpoints": "Uç noktalar",
@@ -736,7 +737,9 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Ana makineler ve saptanan güvenlik açıkları",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
     "hostsAndDiskEncryption": "Ana makineler ve disk şifreleme",
+    "endpointAgentsAndProtectionMode": "Uç nokta ajanları ve koruma modu",
     "hrRosterScreeningAndTrainingImports": "İK personel listesi, içe aktarılan tarama ve eğitim kayıtları",
     "openPeopleJoins": "Personel kayıtlarını eşleştirme sayfasını aç",
     "needsHRRosterAndImports": "İK personel listesi ve içe aktarılan kayıtlar gerekiyor",
@@ -1294,6 +1297,14 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
         "hint": "Observer rolüne sahip, yalnızca API erişimi olan bir kullanıcıya ait olmalıdır"
+      },
+      "SENTINELONE_URL": {
+        "label": "Konsol adresi",
+        "hint": "Örneğin https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Viewer rolüne sahip bir hizmet kullanıcısına ait olmalıdır"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",

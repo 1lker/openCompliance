@@ -22164,6 +22164,37 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "sentinelone.agent-protection-enabled",
+      "source": {
+        "file": "tests-sentinelone.json",
+        "test": "sentinelone-agent-protection-enabled"
+      },
+      "review": "Evidences that every installed SentinelOne agent the service user can read (GET /web/api/v2.1/agents, outside excluded machine types) is not disabled, runs its threat policy in Protect mode, and was active within the operator's window. Directly evidences that deployed endpoint protection is enforcing rather than only detecting (CC6.8, A.8.7, 3.1.5.1); it does not evidence that every managed computer has an agent.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
     }
   ]
 }

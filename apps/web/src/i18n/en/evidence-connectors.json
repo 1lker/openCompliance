@@ -725,6 +725,7 @@
     "openTenableVM": "Open Tenable VM",
     "openQualysVMDR": "Open Qualys VMDR",
     "openFleet": "Open Fleet",
+    "openSentinelone": "Open SentinelOne",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -736,7 +737,9 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts and vulnerability detections",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
+    "endpointAgentsAndProtectionMode": "Endpoint agents and protection mode",
     "hrRosterScreeningAndTrainingImports": "HR roster, screening and training imports",
     "openPeopleJoins": "Open People joins",
     "needsHRRosterAndImports": "Needs HR roster and imports",
@@ -1294,6 +1297,14 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
         "hint": "Of an API-only user with the Observer role"
+      },
+      "SENTINELONE_URL": {
+        "label": "Console address",
+        "hint": "Such as https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API token",
+        "hint": "Of a service user with the Viewer role"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",

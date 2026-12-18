@@ -706,6 +706,36 @@
     "fleetOffline": "Fleet could not be reached",
     "fleetOfflineHint": "Nothing was read. Confirm the Fleet server address is reachable from this server, then run again.",
     "fleetUnset": "Computers stay undecided and the test records insufficient evidence until it is set.",
+    "sentineloneEndpoints": "SentinelOne endpoints",
+    "sentineloneEndpointsTitle": "Endpoints",
+    "sentineloneSite": "Site",
+    "sentineloneNoSite": "No site",
+    "sentineloneProtection": "Protection",
+    "sentineloneLastActive": "Last active",
+    "sentineloneNeverActive": "Never active",
+    "sentineloneActiveDate": "Active <date/>",
+    "sentineloneAgentId": "Agent {{id}}",
+    "sentineloneWindow": "Last active window",
+    "sentineloneExcluded": "Excluded machine types",
+    "sentineloneEndpointsFailed": "SentinelOne endpoints could not be read in the latest run.",
+    "sentineloneProtectionLatest": "Agent protection in the latest run",
+    "sentineloneProtected": "Protected",
+    "sentineloneNotProtected": "Not protected",
+    "sentineloneEndpointUnit": "endpoints",
+    "sentineloneNoEndpoints": "No endpoints in scope in the latest run.",
+    "sentineloneProtectedSummary": "{{number}} of {{total}} protected",
+    "sentineloneRule": "SentinelOne agents protect and are not disabled",
+    "sentineloneConsole": "Console",
+    "sentineloneSetup": "Create a dedicated service user with the Viewer role on the account or the one site this connection reads, and use its API token. The token only reads agents; never grant a role that can change policies or run actions on endpoints.",
+    "sentineloneAccess": "What the service user's token must be allowed to read, and whether the latest run was allowed under each one.",
+    "sentineloneRefused": "The agent protection test records insufficient evidence until the service user holds the Viewer role on the agents this connection reads.",
+    "sentineloneRequired": "Agent protection checks cannot run until an administrator connects a SentinelOne console with a read-only API token.",
+    "sentineloneTokenHint": "Nothing was read. Check that the token file on the server is a readable regular file holding the service user's API token, then run again.",
+    "sentineloneDenied": "SentinelOne refused the API token",
+    "sentineloneDeniedHint": "Nothing was read. The service user may have been removed or its token may have expired: create a new token, update the token file, then run again.",
+    "sentineloneOffline": "SentinelOne could not be reached",
+    "sentineloneOfflineHint": "Nothing was read. Confirm the console address is reachable from this server, then run again.",
+    "sentineloneUnset": "Endpoints stay undecided and the test records insufficient evidence until it is set.",
     "notSet": "Not set",
     "none": "None",
     "testSettings": "Test settings",
@@ -977,6 +1007,15 @@
       "superseded": "Older enrolment",
       "out_of_scope": "Out of scope"
     },
+    "sentinelone_protection": {
+      "protected": "Protected",
+      "disabled": "Agent disabled",
+      "detect_only": "Detect only",
+      "not_reported": "State not reported",
+      "stale": "Last active too old",
+      "not_decided": "Not decided",
+      "out_of_scope": "Out of scope"
+    },
     "sophos_central_computer": {
       "covered": "Covered",
       "unhealthy": "Unhealthy",
@@ -1051,6 +1090,10 @@
     "fleet": {
       "label": "Observer",
       "purpose": "List hosts (platform, serial number, OS version, team, last seen time, and disk encryption state) via GET /api/v1/fleet/hosts. Observer is Fleet's read-only role; give it globally, or on the one team the connection reads."
+    },
+    "sentinelone": {
+      "label": "Viewer",
+      "purpose": "List agents (computer name, serial number, operating system, machine type, site, operational state, mitigation mode, and last active time) via GET /web/api/v2.1/agents. Viewer is SentinelOne's read-only role; give it on the account or site the connection reads."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

@@ -264,6 +264,8 @@ const labels = new Map<string, () => string>([
   ["sophos_central_schedule_configured", () => translate("events.sophos_central_schedule_configured")],
   ["fleet_collected", () => translate("events.fleet_collected")],
   ["fleet_schedule_configured", () => translate("events.fleet_schedule_configured")],
+  ["sentinelone_collected", () => translate("events.sentinelone_collected")],
+  ["sentinelone_schedule_configured", () => translate("events.sentinelone_schedule_configured")],
   ["asset_recorded", () => translate("events.asset_recorded")],
   ["asset_updated", () => translate("events.asset_updated")],
   ["asset_retired", () => translate("events.asset_retired")],

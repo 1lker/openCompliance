@@ -1702,6 +1702,7 @@
   "tenableVMDeployment": "Tenable VM deployment",
   "qualysVMDRPlatform": "Qualys VMDR platform",
   "fleetServer": "Fleet server",
+  "sentineloneConsole": "SentinelOne console",
   "peopleJoins": "People joins",
   "openTestSettings": "Open test settings",
   "pinNewer": "Version {{latest}} is newer; this pin stays on version {{pinned}}.",

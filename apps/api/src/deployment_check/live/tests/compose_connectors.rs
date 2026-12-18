@@ -451,6 +451,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/sentinelone.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
+                "sentinelone_api_token",
+                "/run/secrets/sentinelone_api_token",
+            )],
+        ),
+        (
             "deploy/compose/snyk.yaml",
             &[(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",

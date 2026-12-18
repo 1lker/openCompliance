@@ -3290,6 +3290,7 @@ dependencies = [
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
+ "open-compliance-sentinelone",
  "open-compliance-slack",
  "open-compliance-snowflake",
  "open-compliance-snyk",
@@ -3573,6 +3574,7 @@ dependencies = [
  "open-compliance-parsers",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
+ "open-compliance-sentinelone",
  "open-compliance-slack",
  "open-compliance-snowflake",
  "open-compliance-snyk",
@@ -4317,6 +4319,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-sentinelone"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-slack"
 version = "0.1.0"
 dependencies = [
@@ -4504,6 +4525,7 @@ dependencies = [
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
+ "open-compliance-sentinelone",
  "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",

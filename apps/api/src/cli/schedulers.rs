@@ -18,8 +18,8 @@ use crate::{
     jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, offboarding, okta_connector, onepassword,
     ops_metrics, pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
-    signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
-    test_owners, vercel,
+    sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase,
+    tenable_vm, test_owners, vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -292,6 +292,13 @@ pub(super) async fn start_and_layer(
     let fleet_schedule = fleet
         .clone()
         .map(|config| tokio::spawn(fleet::schedule(state.pool.clone(), config)));
+    let sentinelone = enabled_or_off(
+        "SentinelOne",
+        sentinelone::Config::load(&state.access, oidc),
+    );
+    let sentinelone_schedule = sentinelone
+        .clone()
+        .map(|config| tokio::spawn(sentinelone::schedule(state.pool.clone(), config)));
     let azure_devops = azure_devops::Config::load(&state.access, oidc);
     let azure_devops_refused = azure_devops.is_err();
     let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
@@ -547,6 +554,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = fleet {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = sentinelone {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = azure_devops {
         router = router.layer(Extension(config));
     }
@@ -641,6 +651,7 @@ pub(super) async fn start_and_layer(
         jamf_pro_schedule,
         kandji_schedule,
         fleet_schedule,
+        sentinelone_schedule,
         azure_devops_schedule,
         bitbucket_schedule,
         gitlab_schedule,

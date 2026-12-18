@@ -336,6 +336,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "devices",
     get setup() { return connectorSetup("fleet", connectorText("connectors.openFleet"), "fleet-setup"); },
   },
+  sentinelone: {
+    get label() { return connectorText("connectors.sentinelone"); },
+    get resources() { return connectorText("connectors.endpointAgentsAndProtectionMode"); },
+    category: "security",
+    get setup() { return connectorSetup("sentinelone", connectorText("connectors.openSentinelone"), "sentinelone-setup"); },
+  },
   people_joins: {
     get label() { return connectorText("connectors.peopleJoins"); },
     get resources() { return connectorText("connectors.hrRosterScreeningAndTrainingImports"); },
