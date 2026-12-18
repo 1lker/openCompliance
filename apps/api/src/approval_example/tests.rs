@@ -758,6 +758,16 @@ async fn the_public_example_shows_everything_and_refuses_every_change() {
     // Every role can still be entered, and reads the pages the private example shows.
     let cookie = operator(&app).await;
     get(&app, &cookie, "/api/framework-packs").await;
+    // Using the example keeps the visitor's own session open, the one change besides those below.
+    let kept = send(
+        &app,
+        "POST",
+        "/api/session/activity",
+        Some(&cookie),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(kept.status(), StatusCode::OK);
 
     let members_before = workspace_count(&pool, "workspace_members").await;
     let (status, refused) = member_call(
