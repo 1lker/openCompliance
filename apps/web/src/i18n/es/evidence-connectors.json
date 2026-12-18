@@ -845,11 +845,8 @@
     "connected": "Conectado",
     "needsAttention": "Requiere atención",
     "finishConnecting": "Terminar la conexión",
-<<<<<<< HEAD
-=======
     "openToFinish": "Abrir para terminar",
     "oneStepLeftOnItsPage": "Queda un paso en su página",
->>>>>>> origin/main
     "allCategories": "Todas las categorías",
     "noNewRunStartsIncludingScheduledRuns": "No se inicia ninguna ejecución, ni siquiera las programadas. Las ejecuciones, comprobaciones y comprobantes anteriores se pueden seguir consultando y exportando.",
     "disconnectGoogle": "{{base}} Puede volver a conectarlo más adelante. Open Compliance también revoca y elimina el token de Google guardado. Al volver a conectarlo, un operador deberá aprobar de nuevo el acceso en Google.",
