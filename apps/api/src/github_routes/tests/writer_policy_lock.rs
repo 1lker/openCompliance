@@ -2765,11 +2765,26 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({"hidden":["governance","privacy"]}),
         event: Some("workspace_areas_changed"),
     };
-    for writer in writers()
-        .into_iter()
-        .chain(template_writers())
-        .chain([branding, areas])
-    {
+    let session_length = Writer {
+        name: "set how long sessions last",
+        method: Method::PUT,
+        path: "/api/workspace/session-settings",
+        body: |_, _| json!({"idleMinutes":60,"maxMinutes":1440}),
+        event: Some("session_settings_changed"),
+    };
+    let session_activity = Writer {
+        name: "record session activity",
+        method: Method::POST,
+        path: "/api/session/activity",
+        body: |_, _| json!({}),
+        event: None,
+    };
+    for writer in writers().into_iter().chain(template_writers()).chain([
+        branding,
+        areas,
+        session_length,
+        session_activity,
+    ]) {
         // Every writer starts from a signed-in operator in preview mode, the old mode.
         crate::oidc_store::activate_policy(&pool, None, true)
             .await
