@@ -1181,10 +1181,12 @@
         "hint": "英大文字と数字で26文字"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "1Password 管理コンソールで作成する OAuth クライアント資格情報アプリのもの"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "クライアントシークレット"
+        "label": "クライアントシークレット",
+        "hint": "アプリ作成時に表示されます。付与するのは users.view と audit-events.view のみです"
       },
       "AWS_ACCOUNT_ID": {
         "label": "アカウントID",
@@ -1235,7 +1237,8 @@
         "hint": "クライアントシークレットまたは証明書と併用します"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "クライアントシークレット"
+        "label": "クライアントシークレット",
+        "hint": "Microsoft Entra のアプリ登録の［証明書とシークレット］ページから"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1254,14 +1257,16 @@
         "hint": "APIキーまたは下のアクセストークンを使用します"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "OAuthアクセストークン"
+        "label": "OAuthアクセストークン",
+        "hint": "API キーの代わりに、BambooHR の OAuth アプリの Bearer トークン"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "スコープ付きAPIトークン",
         "hint": "読み取り専用"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "アカウントID"
+        "label": "アカウントID",
+        "hint": "32 文字。Cloudflare ダッシュボードのアカウント名の下に表示されます"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "アカウントAPIトークン",
@@ -1272,24 +1277,28 @@
         "hint": "クラウドのアドレス（「https://api.crowdstrike.com」など）"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "Falcon コンソールの Support and resources > API clients and keys から"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "クライアントシークレット"
+        "label": "クライアントシークレット",
+        "hint": "読み取り専用スコープで API クライアントを作成したときに一度だけ表示されます"
       },
       "DATADOG_SITE": {
         "label": "サイト",
         "hint": "「datadoghq.com」または「datadoghq.eu」など"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "APIキー"
+        "label": "APIキー",
+        "hint": "Datadog の Organization Settings > API Keys から"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "アプリケーションキー",
         "hint": "サービスアカウントのキー"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "組織APIトークン"
+        "label": "組織APIトークン",
+        "hint": "Deel の Developer Center で Read-only プリセットを選んだ Organization トークン"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "読み取り専用トークン",
@@ -1390,23 +1399,28 @@
         "label": "OAuthクライアントシークレット"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "読み取り専用OAuthトークン"
+        "label": "読み取り専用OAuthトークン",
+        "hint": "identity と read スコープのみ。例: heroku authorizations:create --scope identity,read"
       },
       "JAMF_PRO_URL": {
         "label": "サーバーアドレス",
         "hint": "「https://example.jamfcloud.com」など"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "APIクライアントID"
+        "label": "APIクライアントID",
+        "hint": "Jamf Pro の Settings > API roles and clients から"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "APIクライアントシークレット"
+        "label": "APIクライアントシークレット",
+        "hint": "クライアントシークレットの生成時に表示されます。ロールには読み取り権限のみを付与してください"
       },
       "JIRA_CLOUD_ID": {
-        "label": "クラウドID"
+        "label": "クラウドID",
+        "hint": "UUID です。https://<site>.atlassian.net/_edge/tenant_info を開くと確認できます"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "APIトークン"
+        "label": "APIトークン",
+        "hint": "id.atlassian.com > Security > API tokens のスコープ付き API トークン、または OAuth アクセストークン"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "アカウントのメールアドレス",
@@ -1417,7 +1431,8 @@
         "hint": "「https://example.atlassian.net」など"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "管理者APIキー"
+        "label": "管理者APIキー",
+        "hint": "JumpCloud Admin Portal のアカウントメニュー > My API Key から"
       },
       "JUMPCLOUD_REGION": {
         "label": "リージョン",
@@ -1436,7 +1451,8 @@
         "hint": "リージョンのアドレス（「https://us.api.knowbe4.com」など）"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Reporting APIキー"
+        "label": "Reporting APIキー",
+        "hint": "KnowBe4 の Account Settings > Account Integrations > API > Reporting API から"
       },
       "LINEAR_ORGANIZATION": {
         "label": "組織",
@@ -1447,17 +1463,20 @@
         "hint": "クライアントシークレットと併用するか、下のトークンを使用します"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "OAuthクライアントシークレット"
+        "label": "OAuthクライアントシークレット",
+        "hint": "Client credentials を有効にし、read スコープのみを持つ Linear OAuth アプリのもの"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "OAuthアクセストークン",
         "hint": "readスコープ付き"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "テナントID"
+        "label": "テナントID",
+        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1468,10 +1487,12 @@
         "hint": "秘密鍵を含むPEM"
       },
       "ENTRA_TENANT_ID": {
-        "label": "テナントID"
+        "label": "テナントID",
+        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1482,10 +1503,12 @@
         "hint": "秘密鍵を含むPEM"
       },
       "INTUNE_TENANT_ID": {
-        "label": "テナントID"
+        "label": "テナントID",
+        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1496,26 +1519,32 @@
         "hint": "秘密鍵を含むPEM"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "組織ID"
+        "label": "組織ID",
+        "hint": "16 進数 24 文字。Atlas の Organization Settings から"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "サービスアカウントのクライアントID"
+        "label": "サービスアカウントのクライアントID",
+        "hint": "Atlas の Access Manager > Applications > Service Accounts にあるサービスアカウントのもの"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "サービスアカウントのシークレット"
+        "label": "サービスアカウントのシークレット",
+        "hint": "サービスアカウント作成時に一度だけ表示されます。Organization Read Only を付与してください"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "チームのスラッグ"
+        "label": "チームのスラッグ",
+        "hint": "チームの app.netlify.com アドレスで /teams/ の後に続く名前"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "個人アクセストークン"
+        "label": "個人アクセストークン",
+        "hint": "Netlify の User settings > Applications > Personal access tokens から"
       },
       "OKTA_ORG_URL": {
         "label": "組織のアドレス",
         "hint": "「https://example.okta.com」など"
       },
       "OKTA_CLIENT_ID": {
-        "label": "サービスアプリのクライアントID"
+        "label": "サービスアプリのクライアントID",
+        "hint": "Okta Admin Console の API Services アプリの General タブ"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1538,33 +1567,40 @@
         "hint": "OAuthアプリ使用時に必要です"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "OAuthクライアントID"
+        "label": "OAuthクライアントID",
+        "hint": "PagerDuty の Integrations > App Registration にあるプライベート OAuth アプリのもの"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "OAuthクライアントシークレット"
+        "label": "OAuthクライアントシークレット",
+        "hint": "そのアプリの OAuth 資格情報を作成したときに表示されます"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "プラットフォーム",
         "hint": "Qualysプラットフォーム（US1など）"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "ユーザー名"
+        "label": "ユーザー名",
+        "hint": "Reader ロールと API アクセスを持つ専用の Qualys ユーザーのもの"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "パスワード"
+        "label": "パスワード",
+        "hint": "そのユーザーのパスワード"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "APIキー"
+        "label": "APIキー",
+        "hint": "Render Dashboard の Account Settings > API Keys から"
       },
       "RENDER_ORG_ID": {
         "label": "組織ID",
         "hint": "監査ログキーと併用します"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "監査ログAPIキー"
+        "label": "監査ログAPIキー",
+        "hint": "Render 組織の監査ログキー (Scale または Enterprise プラン)"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "APIトークン"
+        "label": "APIトークン",
+        "hint": "Rippling の Developer > API credentials > New API token から。在籍し続けるアカウントを所有者にします"
       },
       "SLACK_TEAM_ID": {
         "label": "チームID",
@@ -1595,7 +1631,8 @@
         "hint": "読み取り専用"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "ウェアハウス"
+        "label": "ウェアハウス",
+        "hint": "そのロールが使用できるウェアハウス。例: COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1606,40 +1643,48 @@
         "hint": "「SNYK-US-01」など"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "サービスアカウントトークン"
+        "label": "サービスアカウントトークン",
+        "hint": "Snyk のグループまたは組織の設定にある、読み取り専用ロールのサービスアカウントのもの"
       },
       "SNYK_ORG_ID": {
         "label": "組織ID",
         "hint": "空欄の場合はトークンでアクセスできるすべての組織を読み取ります"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "APIクライアントID"
+        "label": "APIクライアントID",
+        "hint": "Sophos Central の Global Settings > API Credentials Management から"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "APIクライアントシークレット"
+        "label": "APIクライアントシークレット",
+        "hint": "Service Principal Read-Only ロールで資格情報を追加したときに表示されます"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "組織のスラッグ"
+        "label": "組織のスラッグ",
+        "hint": "組織の Supabase ダッシュボードのアドレスで /org/ の後に続く名前"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "スコープ付きアクセストークン",
         "hint": "読み取り専用で、sbp_ で始まります"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "アクセスキー"
+        "label": "アクセスキー",
+        "hint": "Tenable Vulnerability Management の Settings > My Account > API Keys から"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "シークレットキー"
+        "label": "シークレットキー",
+        "hint": "アクセスキーと一緒に生成され、一度だけ表示されます"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "デプロイ",
         "hint": "「cloud.tenable.com」の場合は空欄にしてください"
       },
       "VERCEL_TEAM_ID": {
-        "label": "チームID"
+        "label": "チームID",
+        "hint": "team_ で始まります。Vercel の Team Settings > General から"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "チームアクセストークン"
+        "label": "チームアクセストークン",
+        "hint": "Vercel の Account Settings > Tokens から。そのチームにスコープを限定します"
       }
     },
     "frameworkCount": "{{name}} {{number}}件",
@@ -3432,6 +3477,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "GitHubでは同じ名前を使えません。使用中の場合は組織名を加えてください。",
       "nextScheduledDelivery": "次回の配信予定",
       "nextSteps": "次の手順",
+      "saveToTheConnection": "接続に保存",
+      "appSavedToTheConnection": "アプリIDと秘密鍵をGitHub接続に保存しました。次にアプリをインストールしてください。",
+      "connectStep1SaveTheAppIdAndKey": "1. アプリIDと秘密鍵をこのワークスペースのGitHub接続に保存します。サーバーは鍵を暗号化して保管します。",
+      "connectStep2InstallTheApp": "2. 対象のリポジトリにアプリをインストールします。",
+      "connectStep3EnterTheInstallationId": "3. このページに戻り、「GitHubに接続」を選んでインストールIDを入力します。インストールページのアドレス末尾の数字です。その後、リポジトリを確認して選択します。",
       "noCollectionWindowHasBeenRecorded": "収集期間はまだ記録されていません。",
       "noCollectionWindowRecorded": "収集期間はまだ記録されていません。",
       "noCompleteCheckpointRecorded": "完了したチェックポイントはまだ記録されていません。",
@@ -3453,7 +3503,7 @@
       "notSelected": "未選択",
       "notVerifiedYet": "未検証",
       "ofSelectedRepositoriesComplete": "選択したリポジトリ{{v1}}件中{{v0}}件が完了",
-      "openComplianceDoesNotKeepItAndThis": "Open Complianceには保存されず、このパネルに一度しか表示されません。GitHubのアプリ設定ページで新しい鍵を生成できます。",
+      "openComplianceDoesNotKeepItAndThis": "このパネルは一度だけ表示します。サーバーが暗号化して保管する接続に保存するか、ダウンロードしてください。GitHubではアプリの設定ページで新しい鍵を生成できます。",
       "openGitHub": "GitHubを開く",
       "openTheCheck": "{{v0}}のチェックを開く",
       "organizationAdministration": "組織の管理",

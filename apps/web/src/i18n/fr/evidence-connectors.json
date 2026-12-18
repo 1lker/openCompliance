@@ -1210,10 +1210,12 @@
         "hint": "26 caractères, lettres majuscules et chiffres"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "ID client"
+        "label": "ID client",
+        "hint": "De l’application OAuth à identifiants client créée dans la console d’administration 1Password"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "Secret client"
+        "label": "Secret client",
+        "hint": "Affiché à la création de l’application ; accordez-lui seulement users.view et audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "ID du compte",
@@ -1264,7 +1266,8 @@
         "hint": "Avec un secret ou un certificat client"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "Secret client"
+        "label": "Secret client",
+        "hint": "Depuis la page Certificats et secrets de l’inscription d’application dans Microsoft Entra"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificat client",
@@ -1283,14 +1286,16 @@
         "hint": "Une clé d’API ou un jeton d’accès ci-dessous"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "Jeton d’accès OAuth"
+        "label": "Jeton d’accès OAuth",
+        "hint": "Un jeton Bearer de votre application OAuth BambooHR, à la place d’une clé d’API"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Jeton d’API à portée limitée",
         "hint": "Lecture seule"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "ID du compte"
+        "label": "ID du compte",
+        "hint": "32 caractères, affiché dans le tableau de bord Cloudflare sous le nom de votre compte"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Jeton d’API du compte",
@@ -1301,24 +1306,28 @@
         "hint": "Adresse de votre cloud, par exemple https://api.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "ID client"
+        "label": "ID client",
+        "hint": "Dans Support and resources > API clients and keys de la console Falcon"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "Secret client"
+        "label": "Secret client",
+        "hint": "Affiché une seule fois à la création de ce client d’API, avec des portées en lecture seule"
       },
       "DATADOG_SITE": {
         "label": "Site",
         "hint": "Par exemple datadoghq.com ou datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "Clé d’API"
+        "label": "Clé d’API",
+        "hint": "Dans Organization Settings > API Keys de Datadog"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Clé d’application",
         "hint": "Clé d’un compte de service"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "Jeton d’API de l’organisation"
+        "label": "Jeton d’API de l’organisation",
+        "hint": "Un jeton Organization avec le préréglage Read-only, depuis le Developer Center de Deel"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Jeton en lecture seule",
@@ -1419,23 +1428,28 @@
         "label": "Secret client OAuth"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "Jeton OAuth en lecture seule"
+        "label": "Jeton OAuth en lecture seule",
+        "hint": "Avec les seules portées identity et read, par exemple via heroku authorizations:create --scope identity,read"
       },
       "JAMF_PRO_URL": {
         "label": "Adresse du serveur",
         "hint": "Par exemple https://example.jamfcloud.com"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "ID du client d’API"
+        "label": "ID du client d’API",
+        "hint": "Dans Settings > API roles and clients de Jamf Pro"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "Secret du client d’API"
+        "label": "Secret du client d’API",
+        "hint": "Affiché à la génération du secret de ce client ; ne donnez à son rôle que des privilèges de lecture"
       },
       "JIRA_CLOUD_ID": {
-        "label": "ID du cloud"
+        "label": "ID du cloud",
+        "hint": "Un UUID ; ouvrez https://<site>.atlassian.net/_edge/tenant_info pour le voir"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "Jeton d’API"
+        "label": "Jeton d’API",
+        "hint": "Un jeton d’API à portées depuis id.atlassian.com > Security > API tokens, ou un jeton d’accès OAuth"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Adresse e-mail du compte",
@@ -1446,7 +1460,8 @@
         "hint": "Par exemple https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "Clé d’API administrateur"
+        "label": "Clé d’API administrateur",
+        "hint": "Dans le menu de votre compte > My API Key du JumpCloud Admin Portal"
       },
       "JUMPCLOUD_REGION": {
         "label": "Région",
@@ -1465,7 +1480,8 @@
         "hint": "Adresse de votre région, par exemple https://us.api.knowbe4.com"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Clé d’API de rapports"
+        "label": "Clé d’API de rapports",
+        "hint": "Dans Account Settings > Account Integrations > API > Reporting API de KnowBe4"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisation",
@@ -1476,17 +1492,20 @@
         "hint": "Avec un secret client ou un jeton ci-dessous"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "Secret client OAuth"
+        "label": "Secret client OAuth",
+        "hint": "D’une application OAuth Linear avec Client credentials activé et la seule portée read"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "Jeton d’accès OAuth",
         "hint": "Avec l’autorisation read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "ID du locataire"
+        "label": "ID du locataire",
+        "hint": "L’ID de l’annuaire (locataire) sur la page Vue d’ensemble de l’inscription d’application dans Microsoft Entra"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "ID client"
+        "label": "ID client",
+        "hint": "L’ID d’application (client) sur la même page Vue d’ensemble"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Secret client",
@@ -1497,10 +1516,12 @@
         "hint": "PEM contenant la clé privée"
       },
       "ENTRA_TENANT_ID": {
-        "label": "ID du locataire"
+        "label": "ID du locataire",
+        "hint": "L’ID de l’annuaire (locataire) sur la page Vue d’ensemble de l’inscription d’application dans Microsoft Entra"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "ID client"
+        "label": "ID client",
+        "hint": "L’ID d’application (client) sur la même page Vue d’ensemble"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Secret client",
@@ -1511,10 +1532,12 @@
         "hint": "PEM contenant la clé privée"
       },
       "INTUNE_TENANT_ID": {
-        "label": "ID du locataire"
+        "label": "ID du locataire",
+        "hint": "L’ID de l’annuaire (locataire) sur la page Vue d’ensemble de l’inscription d’application dans Microsoft Entra"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "ID client"
+        "label": "ID client",
+        "hint": "L’ID d’application (client) sur la même page Vue d’ensemble"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Secret client",
@@ -1525,26 +1548,32 @@
         "hint": "PEM contenant la clé privée"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "ID de l’organisation"
+        "label": "ID de l’organisation",
+        "hint": "24 caractères hexadécimaux, depuis Organization Settings dans Atlas"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "ID client du compte de service"
+        "label": "ID client du compte de service",
+        "hint": "D’un compte de service, dans Access Manager > Applications > Service Accounts d’Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "Secret du compte de service"
+        "label": "Secret du compte de service",
+        "hint": "Affiché une seule fois à la création du compte de service ; donnez-lui Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "Identifiant d’URL de l’équipe"
+        "label": "Identifiant d’URL de l’équipe",
+        "hint": "Le nom après /teams/ dans l’adresse app.netlify.com de votre équipe"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "Jeton d’accès personnel"
+        "label": "Jeton d’accès personnel",
+        "hint": "Dans User settings > Applications > Personal access tokens de Netlify"
       },
       "OKTA_ORG_URL": {
         "label": "Adresse de l’organisation",
         "hint": "Par exemple https://example.okta.com"
       },
       "OKTA_CLIENT_ID": {
-        "label": "ID client de l’application de service"
+        "label": "ID client de l’application de service",
+        "hint": "Dans l’onglet General de l’application API Services de l’Okta Admin Console"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
@@ -1567,33 +1596,40 @@
         "hint": "Requis avec une application OAuth"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "ID client OAuth"
+        "label": "ID client OAuth",
+        "hint": "D’une application OAuth privée, dans Integrations > App Registration de PagerDuty"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "Secret client OAuth"
+        "label": "Secret client OAuth",
+        "hint": "Affiché à la création des identifiants OAuth de cette application"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plateforme",
         "hint": "Votre plateforme Qualys, par exemple US1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "Nom d’utilisateur"
+        "label": "Nom d’utilisateur",
+        "hint": "D’un utilisateur Qualys dédié avec le rôle Reader et l’accès API"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "Mot de passe"
+        "label": "Mot de passe",
+        "hint": "Le mot de passe de cet utilisateur"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "Clé d’API"
+        "label": "Clé d’API",
+        "hint": "Dans Account Settings > API Keys du Render Dashboard"
       },
       "RENDER_ORG_ID": {
         "label": "ID de l’organisation",
         "hint": "Avec une clé de journal d’audit"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "Clé d’API du journal d’audit"
+        "label": "Clé d’API du journal d’audit",
+        "hint": "Une clé de journal d’audit de votre organisation Render, avec les offres Scale ou Enterprise"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "Jeton d’API"
+        "label": "Jeton d’API",
+        "hint": "Dans Developer > API credentials > New API token de Rippling, détenu par un compte durable"
       },
       "SLACK_TEAM_ID": {
         "label": "ID de l’équipe",
@@ -1624,7 +1660,8 @@
         "hint": "Lecture seule"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "Entrepôt de données"
+        "label": "Entrepôt de données",
+        "hint": "Un entrepôt que ce rôle peut utiliser, comme COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
@@ -1635,40 +1672,48 @@
         "hint": "Par exemple SNYK-US-01"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "Jeton du compte de service"
+        "label": "Jeton du compte de service",
+        "hint": "D’un compte de service avec un rôle en lecture seule, depuis les paramètres du groupe ou de l’organisation Snyk"
       },
       "SNYK_ORG_ID": {
         "label": "ID de l’organisation",
         "hint": "Laissez vide pour lire toutes les organisations accessibles avec ce jeton"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "ID du client d’API"
+        "label": "ID du client d’API",
+        "hint": "Dans Global Settings > API Credentials Management de Sophos Central"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "Secret du client d’API"
+        "label": "Secret du client d’API",
+        "hint": "Affiché à l’ajout de cet identifiant avec le rôle Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "Identifiant d’URL de l’organisation"
+        "label": "Identifiant d’URL de l’organisation",
+        "hint": "Le nom après /org/ dans l’adresse du tableau de bord Supabase de votre organisation"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Jeton d’accès à portée limitée",
         "hint": "En lecture seule, commence par sbp_"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "Clé d’accès"
+        "label": "Clé d’accès",
+        "hint": "Dans Settings > My Account > API Keys de Tenable Vulnerability Management"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "Clé secrète"
+        "label": "Clé secrète",
+        "hint": "Générée avec la clé d’accès et affichée une seule fois"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Déploiement",
         "hint": "Laissez vide pour cloud.tenable.com"
       },
       "VERCEL_TEAM_ID": {
-        "label": "ID de l’équipe"
+        "label": "ID de l’équipe",
+        "hint": "Commence par team_, dans Team Settings > General de Vercel"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "Jeton d’accès de l’équipe"
+        "label": "Jeton d’accès de l’équipe",
+        "hint": "Dans Account Settings > Tokens de Vercel, limité à cette équipe"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -3501,6 +3546,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "Les noms sont uniques sur GitHub. Si ce nom est déjà pris, ajoutez celui de votre organisation.",
       "nextScheduledDelivery": "Prochaine livraison planifiée",
       "nextSteps": "Étapes suivantes",
+      "saveToTheConnection": "Enregistrer dans la connexion",
+      "appSavedToTheConnection": "L’ID de l’application et la clé privée sont enregistrés dans la connexion GitHub. Installez maintenant l’application.",
+      "connectStep1SaveTheAppIdAndKey": "1. Enregistrez l’ID de l’application et la clé privée dans la connexion GitHub de cet espace de travail. Le serveur conserve la clé chiffrée.",
+      "connectStep2InstallTheApp": "2. Installez l’application sur les dépôts du périmètre.",
+      "connectStep3EnterTheInstallationId": "3. De retour sur cette page, choisissez Connecter GitHub et saisissez l’ID d’installation : le nombre à la fin de l’adresse de la page d’installation. Vérifiez ensuite et sélectionnez les dépôts.",
       "noCollectionWindowHasBeenRecorded": "Aucune fenêtre de collecte n’a été enregistrée.",
       "noCollectionWindowRecorded": "Aucune fenêtre de collecte enregistrée.",
       "noCompleteCheckpointRecorded": "Aucun point de reprise complet enregistré.",
@@ -3522,7 +3572,7 @@
       "notSelected": "Non sélectionné",
       "notVerifiedYet": "Pas encore vérifié",
       "ofSelectedRepositoriesComplete": "Collecte complète des dépôts sélectionnés : {{v0}} sur {{v1}}",
-      "openComplianceDoesNotKeepItAndThis": "Open Compliance ne la conserve pas et ce panneau ne l’affiche qu’une fois. GitHub peut générer une nouvelle clé sur la page des paramètres de l’application.",
+      "openComplianceDoesNotKeepItAndThis": "Ce panneau ne l’affiche qu’une fois. Enregistrez-la dans la connexion, où le serveur la conserve chiffrée, ou téléchargez-la. GitHub peut générer une nouvelle clé sur la page des paramètres de l’application.",
       "openGitHub": "Ouvrir GitHub",
       "openTheCheck": "Ouvrir la vérification {{v0}}",
       "organizationAdministration": "Administration de l’organisation",

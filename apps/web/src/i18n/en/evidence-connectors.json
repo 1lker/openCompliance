@@ -1193,10 +1193,12 @@
         "hint": "26 uppercase letters and digits"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "Client ID"
+        "label": "Client ID",
+        "hint": "Of the OAuth client-credentials app you create in the 1Password admin console"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "Client secret"
+        "label": "Client secret",
+        "hint": "Shown when that app is created; give it only users.view and audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Account ID",
@@ -1247,7 +1249,8 @@
         "hint": "With a client secret or certificate"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "Client secret"
+        "label": "Client secret",
+        "hint": "From the app registration's Certificates & secrets page in Microsoft Entra"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1266,14 +1269,16 @@
         "hint": "An API key, or an access token below"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "OAuth access token"
+        "label": "OAuth access token",
+        "hint": "A Bearer token from your BambooHR OAuth app, instead of an API key"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Scoped API token",
         "hint": "Read-only"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "Account ID"
+        "label": "Account ID",
+        "hint": "32 characters, shown in the Cloudflare dashboard under your account's name"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Account API token",
@@ -1284,24 +1289,28 @@
         "hint": "Your cloud's address, such as https://api.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "Client ID"
+        "label": "Client ID",
+        "hint": "From Support and resources > API clients and keys in the Falcon console"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "Client secret"
+        "label": "Client secret",
+        "hint": "Shown once when that API client is created, with read-only scopes"
       },
       "DATADOG_SITE": {
         "label": "Site",
         "hint": "Such as datadoghq.com or datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "API key"
+        "label": "API key",
+        "hint": "From Organization Settings > API Keys in Datadog"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Application key",
         "hint": "A service account's key"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "Organization API token"
+        "label": "Organization API token",
+        "hint": "An Organization token with the Read-only preset, from Deel's Developer Center"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Read-only token",
@@ -1442,23 +1451,28 @@
         "label": "OAuth client secret"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "Read-only OAuth token"
+        "label": "Read-only OAuth token",
+        "hint": "With the identity and read scopes only, such as from heroku authorizations:create --scope identity,read"
       },
       "JAMF_PRO_URL": {
         "label": "Server address",
         "hint": "Such as https://example.jamfcloud.com"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "API client ID"
+        "label": "API client ID",
+        "hint": "From Settings > API roles and clients in Jamf Pro"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "API client secret"
+        "label": "API client secret",
+        "hint": "Shown when that client's secret is generated; give its role read privileges only"
       },
       "JIRA_CLOUD_ID": {
-        "label": "Cloud ID"
+        "label": "Cloud ID",
+        "hint": "A UUID; open https://<site>.atlassian.net/_edge/tenant_info to see it"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API token"
+        "label": "API token",
+        "hint": "A scoped API token from id.atlassian.com > Security > API tokens, or an OAuth access token"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Account email",
@@ -1469,7 +1483,8 @@
         "hint": "Such as https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "Administrator API key"
+        "label": "Administrator API key",
+        "hint": "From your account menu > My API Key in the JumpCloud Admin Portal"
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
@@ -1488,7 +1503,8 @@
         "hint": "Your region's address, such as https://us.api.knowbe4.com"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Reporting API key"
+        "label": "Reporting API key",
+        "hint": "From Account Settings > Account Integrations > API > Reporting API in KnowBe4"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organization",
@@ -1499,17 +1515,20 @@
         "hint": "With a client secret; or a token below"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "OAuth client secret"
+        "label": "OAuth client secret",
+        "hint": "Of a Linear OAuth app with Client credentials turned on and the read scope only"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "OAuth access token",
         "hint": "With the read scope"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "Tenant ID"
+        "label": "Tenant ID",
+        "hint": "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "Client ID"
+        "label": "Client ID",
+        "hint": "The Application (client) ID on the same Overview page"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1520,10 +1539,12 @@
         "hint": "PEM with the private key"
       },
       "ENTRA_TENANT_ID": {
-        "label": "Tenant ID"
+        "label": "Tenant ID",
+        "hint": "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "Client ID"
+        "label": "Client ID",
+        "hint": "The Application (client) ID on the same Overview page"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1534,10 +1555,12 @@
         "hint": "PEM with the private key"
       },
       "INTUNE_TENANT_ID": {
-        "label": "Tenant ID"
+        "label": "Tenant ID",
+        "hint": "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "Client ID"
+        "label": "Client ID",
+        "hint": "The Application (client) ID on the same Overview page"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1548,26 +1571,32 @@
         "hint": "PEM with the private key"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "Organization ID"
+        "label": "Organization ID",
+        "hint": "24 hexadecimal characters, from Organization Settings in Atlas"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "Service account client ID"
+        "label": "Service account client ID",
+        "hint": "Of a service account, from Access Manager > Applications > Service Accounts in Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "Service account secret"
+        "label": "Service account secret",
+        "hint": "Shown once when the service account is created; give it Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "Team slug"
+        "label": "Team slug",
+        "hint": "The name after /teams/ in your team's app.netlify.com address"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "Personal access token"
+        "label": "Personal access token",
+        "hint": "From User settings > Applications > Personal access tokens in Netlify"
       },
       "OKTA_ORG_URL": {
         "label": "Org address",
         "hint": "Such as https://example.okta.com"
       },
       "OKTA_CLIENT_ID": {
-        "label": "Service app client ID"
+        "label": "Service app client ID",
+        "hint": "On the General tab of the API Services app in the Okta Admin Console"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Private key",
@@ -1590,33 +1619,40 @@
         "hint": "Needed with an OAuth app"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "OAuth client ID"
+        "label": "OAuth client ID",
+        "hint": "Of a private OAuth app, from Integrations > App Registration in PagerDuty"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "OAuth client secret"
+        "label": "OAuth client secret",
+        "hint": "Shown when that app's OAuth credentials are created"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
         "hint": "Your Qualys platform, such as US1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "Username"
+        "label": "Username",
+        "hint": "Of a dedicated Qualys user with the Reader role and API access"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "Password"
+        "label": "Password",
+        "hint": "That user's password"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "API key"
+        "label": "API key",
+        "hint": "From Account Settings > API Keys in the Render Dashboard"
       },
       "RENDER_ORG_ID": {
         "label": "Organization ID",
         "hint": "With an audit log key"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "Audit log API key"
+        "label": "Audit log API key",
+        "hint": "An audit log key of your Render organization, on Scale or Enterprise plans"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "API token"
+        "label": "API token",
+        "hint": "From Developer > API credentials > New API token in Rippling, owned by an account that stays"
       },
       "SLACK_TEAM_ID": {
         "label": "Team ID",
@@ -1647,7 +1683,8 @@
         "hint": "Read-only"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "Warehouse"
+        "label": "Warehouse",
+        "hint": "A warehouse that role may use, such as COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Private key",
@@ -1658,40 +1695,48 @@
         "hint": "Such as SNYK-US-01"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "Service account token"
+        "label": "Service account token",
+        "hint": "Of a service account with a read-only role, from your Snyk group or organization settings"
       },
       "SNYK_ORG_ID": {
         "label": "Organization ID",
         "hint": "Empty reads every organization the token reaches"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "API client ID"
+        "label": "API client ID",
+        "hint": "From Global Settings > API Credentials Management in Sophos Central"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "API client secret"
+        "label": "API client secret",
+        "hint": "Shown when that credential is added with the Service Principal Read-Only role"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "Organization slug"
+        "label": "Organization slug",
+        "hint": "The name after /org/ in your organization's Supabase dashboard address"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Scoped access token",
         "hint": "Read-only, starts with sbp_"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "Access key"
+        "label": "Access key",
+        "hint": "From Settings > My Account > API Keys in Tenable Vulnerability Management"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "Secret key"
+        "label": "Secret key",
+        "hint": "Generated with the access key and shown once"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Deployment",
         "hint": "Empty for cloud.tenable.com"
       },
       "VERCEL_TEAM_ID": {
-        "label": "Team ID"
+        "label": "Team ID",
+        "hint": "Starts with team_, from Team Settings > General in Vercel"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "Team access token"
+        "label": "Team access token",
+        "hint": "From Account Settings > Tokens in Vercel, scoped to that team"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -3484,6 +3529,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "Names are unique on GitHub, so add your organization's name if this one is taken.",
       "nextScheduledDelivery": "Next scheduled delivery",
       "nextSteps": "Next steps",
+      "saveToTheConnection": "Save to the connection",
+      "appSavedToTheConnection": "App ID and private key saved to the GitHub connection. Install the App next.",
+      "connectStep1SaveTheAppIdAndKey": "1. Save the App ID and private key to this workspace's GitHub connection. The server keeps the key encrypted.",
+      "connectStep2InstallTheApp": "2. Install the App on the repositories in scope.",
+      "connectStep3EnterTheInstallationId": "3. Back on this page, choose Connect GitHub and enter the installation ID: the number at the end of the installation page address. Then verify and select repositories.",
       "noCollectionWindowHasBeenRecorded": "No collection window has been recorded.",
       "noCollectionWindowRecorded": "No collection window recorded.",
       "noCompleteCheckpointRecorded": "No complete checkpoint recorded.",
@@ -3505,7 +3555,7 @@
       "notSelected": "Not selected",
       "notVerifiedYet": "Not verified yet",
       "ofSelectedRepositoriesComplete": "{{v0}} of {{v1}} selected repositories complete",
-      "openComplianceDoesNotKeepItAndThis": "Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page.",
+      "openComplianceDoesNotKeepItAndThis": "This panel shows it only once. Save it to the connection, where the server keeps it encrypted, or download it. GitHub can generate a new key on the App's settings page.",
       "openGitHub": "Open GitHub",
       "openTheCheck": "Open the {{v0}} check",
       "organizationAdministration": "Organization administration",

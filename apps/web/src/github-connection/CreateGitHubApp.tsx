@@ -7,11 +7,16 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { connectorSettingsKey, readAgainAfterConnectorReload, saveConnectorSettings } from "../connectors/connectorSettings";
+import { connectorText } from "../connectors/connectorText";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, MachineText, PageHeaderActions, SecretCard, SettingCode, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, FoldedRows, MachineText, PageHeaderActions, SecretCard, SettingCode, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -30,16 +35,47 @@ import type { RepositoryScope } from "./repositories";
 
 const DEFAULT_NAME = "Open Compliance";
 
+/** What a refused save says, by the server's error code. */
+function saveFailure(failure: unknown): string {
+  switch (apiErrorCode(failure)) {
+    case "connector_setting_set_by_environment":
+      return connectorText("connectors.theServerSetsOneOfTheseSettings");
+    case "encryption_not_configured":
+      return connectorText("connectors.theServerHasNoEncryptionSecretSo");
+    case "connector_unavailable":
+      return connectorText("connectors.thisServerDoesNotConnectRealAccounts");
+    default:
+      return connectorText("connectors.settingsCouldNotBeSaved", { name: "GitHub" });
+  }
+}
+
 /**
- * The App's details and private key, shown once, with the settings the server administrator sets. Closing
- * before the key is downloaded or copied asks first, because the key cannot be shown again.
+ * The App's details and private key, shown once. The App ID and key are saved to the workspace's GitHub connection,
+ * where the server keeps the key encrypted; the App is then installed and its installation ID entered in the page's
+ * Connect form. The server settings stay folded below for a server that sets GitHub itself. Closing before the key
+ * is saved, downloaded or copied asks first, because the key cannot be shown again.
  */
-function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; workspaceId: string; onClose: () => void }) {
+function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: RepositoryScope; onClose: () => void }) {
   const { t } = useTranslation("evidence-connectors");
   const keyFile = `${app.slug}.private-key.pem`;
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { copy, isCopied } = useClipboard({ announce: t("providers.github.copiedPrivateKey") });
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
+  const connect = useMutation({
+    mutationFn: () => saveConnectorSettings(access, "github", [
+      { key: "OPEN_COMPLIANCE_GITHUB_APP_ID", value: app.appId },
+      { key: "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE", value: app.privateKey },
+    ]),
+    onSuccess: (next) => {
+      setSaved(true);
+      queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
+      readAgainAfterConnectorReload(queryClient);
+      toast.done(t("providers.github.appSavedToTheConnection"));
+    },
+  });
   function download() {
     const url = URL.createObjectURL(new Blob([app.privateKey], { type: "application/x-pem-file" }));
     const link = document.createElement("a");
@@ -53,6 +89,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
     void copy(app.privateKey).then((copied) => { if (copied) setSaved(true); });
   }
   const installHref = githubAppInstallUrl(app.htmlUrl);
+  const connected = connect.isSuccess;
   return (
     <>
       <InfoDrawer
@@ -60,15 +97,28 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
         mark={{ kind: "connector", id: "github" }}
         subtitle={app.name}
         isOpen
+        isBusy={connect.isPending}
         onClose={() => (saved ? onClose() : setConfirming(true))}
-        footer={<Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />}
+        footer={connected ? (
+          <Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />
+        ) : (
+          <>
+            <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref} />
+            <Button label={t("providers.github.saveToTheConnection")} variant="primary"
+              isLoading={connect.isPending} onClick={() => connect.mutate()} />
+          </>
+        )}
       >
         <ContentStack>
-          <Banner
-            status="warning"
-            title={t("providers.github.saveThePrivateKeyNow")}
-            description={t("providers.github.openComplianceDoesNotKeepItAndThis")}
-          />
+          {connect.isError
+            ? <Banner status="error" role="alert" title={saveFailure(connect.error)} />
+            : !connected && (
+              <Banner
+                status="warning"
+                title={t("providers.github.saveThePrivateKeyNow")}
+                description={t("providers.github.openComplianceDoesNotKeepItAndThis")}
+              />
+            )}
           <SecretCard>
             <Facts placement="peek">
               <MetadataListItem label={t("providers.github.appID")}><Identifier value={app.appId} label={t("providers.github.appID")} /></MetadataListItem>
@@ -89,14 +139,21 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
         </ContentStack>
         <PeekBlock title={t("providers.github.nextSteps")}>
           <TightStack>
+            <Text as="p">{t("providers.github.connectStep1SaveTheAppIdAndKey")}</Text>
+            <Text as="p">{t("providers.github.connectStep2InstallTheApp")}</Text>
+            <Text as="p">{t("providers.github.connectStep3EnterTheInstallationId")}</Text>
+          </TightStack>
+        </PeekBlock>
+        <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
+          <TightStack>
             <Text as="p">{t("providers.github.value1PutTheKeyFileOnTheServer")}</Text>
             <Text as="p"><Code size="inherit">{t("providers.github.appEnvironment", { id: app.appId })}</Code></Text>
             <Text as="p"><Code size="inherit">{t("providers.github.keyEnvironment", { file: keyFile })}</Code></Text>
             <Text as="p">{t("providers.github.value2InstallTheAppOnTheRepositoriesIn")} <SettingCode value="OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID" /> {t("providers.github.toTheNumberAtTheEndOfThe")} <SettingCode value="OPEN_COMPLIANCE_GITHUB_WORKSPACE" /> {t("providers.github.toThisWorkspace")}</Text>
-            <Identifier value={workspaceId} label={t("providers.github.workspaceID")} />
+            <Identifier value={scope.workspaceId} label={t("providers.github.workspaceID")} />
             <Text as="p">{t("providers.github.value3RestartTheAppThenVerifyAndSelect")}</Text>
           </TightStack>
-        </PeekBlock>
+        </FoldedRows>
       </InfoDrawer>
       <OverlayPresence value={confirming}>
         <ConfirmDialog
@@ -204,7 +261,7 @@ export function useCreateGitHubApp(
       </OverlayPresence>
       <OverlayPresence value={created}>
         {(activeApp) => (
-          <CreatedAppDrawer app={activeApp} workspaceId={scope.workspaceId} onClose={() => setCreated(undefined)} />
+          <CreatedAppDrawer app={activeApp} scope={scope} onClose={() => setCreated(undefined)} />
         )}
       </OverlayPresence>
     </>

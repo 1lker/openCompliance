@@ -98,11 +98,15 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Account ID",
                 "26 uppercase letters and digits"
             ),
-            text("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "Client ID", ""),
+            text(
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID",
+                "Client ID",
+                "Of the OAuth client-credentials app you create in the 1Password admin console"
+            ),
             secret(
                 "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
                 "Client secret",
-                ""
+                "Shown when that app is created; give it only users.view and audit-events.view"
             ),
         ]
     ),
@@ -210,7 +214,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE",
                 "Client secret",
-                ""
+                "From the app registration's Certificates & secrets page in Microsoft Entra"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE",
@@ -242,7 +246,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
                 "OAuth access token",
-                ""
+                "A Bearer token from your BambooHR OAuth app, instead of an API key"
             ),
         ]
     ),
@@ -261,7 +265,11 @@ pub const CONNECTIONS: &[Connection] = &[
         "Cloudflare",
         "OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID", "Account ID", ""),
+            text(
+                "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+                "Account ID",
+                "32 characters, shown in the Cloudflare dashboard under your account's name"
+            ),
             secret(
                 "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
                 "Account API token",
@@ -282,12 +290,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
                 "Client ID",
-                ""
+                "From Support and resources > API clients and keys in the Falcon console"
             ),
             secret(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
                 "Client secret",
-                ""
+                "Shown once when that API client is created, with read-only scopes"
             ),
         ]
     ),
@@ -301,7 +309,11 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Site",
                 "Such as datadoghq.com or datadoghq.eu"
             ),
-            secret("OPEN_COMPLIANCE_DATADOG_API_KEY_FILE", "API key", ""),
+            secret(
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                "API key",
+                "From Organization Settings > API Keys in Datadog"
+            ),
             secret(
                 "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
                 "Application key",
@@ -316,7 +328,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
             "Organization API token",
-            ""
+            "An Organization token with the Read-only preset, from Deel's Developer Center"
         ),]
     ),
     connection!(
@@ -513,7 +525,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
             "Read-only OAuth token",
-            ""
+            "With the identity and read scopes only, such as from heroku authorizations:create --scope identity,read"
         ),]
     ),
     connection!(
@@ -526,11 +538,15 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Server address",
                 "Such as https://example.jamfcloud.com"
             ),
-            text("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "API client ID", ""),
+            text(
+                "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID",
+                "API client ID",
+                "From Settings > API roles and clients in Jamf Pro"
+            ),
             secret(
                 "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
                 "API client secret",
-                ""
+                "Shown when that client's secret is generated; give its role read privileges only"
             ),
         ]
     ),
@@ -539,8 +555,16 @@ pub const CONNECTIONS: &[Connection] = &[
         "Jira",
         "OPEN_COMPLIANCE_JIRA_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_JIRA_CLOUD_ID", "Cloud ID", ""),
-            secret("OPEN_COMPLIANCE_JIRA_TOKEN_FILE", "API token", ""),
+            text(
+                "OPEN_COMPLIANCE_JIRA_CLOUD_ID",
+                "Cloud ID",
+                "A UUID; open https://<site>.atlassian.net/_edge/tenant_info to see it"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+                "API token",
+                "A scoped API token from id.atlassian.com > Security > API tokens, or an OAuth access token"
+            ),
             optional(
                 "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
                 "Account email",
@@ -561,7 +585,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
                 "Administrator API key",
-                ""
+                "From your account menu > My API Key in the JumpCloud Admin Portal"
             ),
             optional(
                 "OPEN_COMPLIANCE_JUMPCLOUD_REGION",
@@ -600,7 +624,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
                 "Reporting API key",
-                ""
+                "From Account Settings > Account Integrations > API > Reporting API in KnowBe4"
             ),
         ]
     ),
@@ -622,7 +646,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
                 "OAuth client secret",
-                ""
+                "Of a Linear OAuth app with Client credentials turned on and the read scope only"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
@@ -639,12 +663,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
                 "Tenant ID",
-                ""
+                "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
             ),
             text(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
                 "Client ID",
-                ""
+                "The Application (client) ID on the same Overview page"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
@@ -663,8 +687,16 @@ pub const CONNECTIONS: &[Connection] = &[
         "Microsoft Entra ID",
         "OPEN_COMPLIANCE_ENTRA_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_ENTRA_TENANT_ID", "Tenant ID", ""),
-            text("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", "Client ID", ""),
+            text(
+                "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+                "Tenant ID",
+                "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
+            ),
+            text(
+                "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+                "Client ID",
+                "The Application (client) ID on the same Overview page"
+            ),
             optional_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
                 "Client secret",
@@ -682,8 +714,16 @@ pub const CONNECTIONS: &[Connection] = &[
         "Microsoft Intune",
         "OPEN_COMPLIANCE_INTUNE_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_INTUNE_TENANT_ID", "Tenant ID", ""),
-            text("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", "Client ID", ""),
+            text(
+                "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+                "Tenant ID",
+                "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
+            ),
+            text(
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+                "Client ID",
+                "The Application (client) ID on the same Overview page"
+            ),
             optional_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
                 "Client secret",
@@ -704,17 +744,17 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID",
                 "Organization ID",
-                ""
+                "24 hexadecimal characters, from Organization Settings in Atlas"
             ),
             text(
                 "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
                 "Service account client ID",
-                ""
+                "Of a service account, from Access Manager > Applications > Service Accounts in Atlas"
             ),
             secret(
                 "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
                 "Service account secret",
-                ""
+                "Shown once when the service account is created; give it Organization Read Only"
             ),
         ]
     ),
@@ -723,11 +763,15 @@ pub const CONNECTIONS: &[Connection] = &[
         "Netlify",
         "OPEN_COMPLIANCE_NETLIFY_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "Team slug", ""),
+            text(
+                "OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG",
+                "Team slug",
+                "The name after /teams/ in your team's app.netlify.com address"
+            ),
             secret(
                 "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
                 "Personal access token",
-                ""
+                "From User settings > Applications > Personal access tokens in Netlify"
             ),
         ]
     ),
@@ -744,7 +788,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_OKTA_CLIENT_ID",
                 "Service app client ID",
-                ""
+                "On the General tab of the API Services app in the Okta Admin Console"
             ),
             secret(
                 "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
@@ -774,11 +818,15 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Subdomain",
                 "Needed with an OAuth app"
             ),
-            optional("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "OAuth client ID", ""),
+            optional(
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID",
+                "OAuth client ID",
+                "Of a private OAuth app, from Integrations > App Registration in PagerDuty"
+            ),
             optional_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
                 "OAuth client secret",
-                ""
+                "Shown when that app's OAuth credentials are created"
             ),
         ]
     ),
@@ -809,8 +857,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Platform",
                 "Your Qualys platform, such as US1"
             ),
-            secret("OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE", "Username", ""),
-            secret("OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE", "Password", ""),
+            secret(
+                "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                "Username",
+                "Of a dedicated Qualys user with the Reader role and API access"
+            ),
+            secret("OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE", "Password", "That user's password"),
         ]
     ),
     connection!(
@@ -818,7 +870,11 @@ pub const CONNECTIONS: &[Connection] = &[
         "Render",
         "OPEN_COMPLIANCE_RENDER_WORKSPACE",
         [
-            secret("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", "API key", ""),
+            secret(
+                "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+                "API key",
+                "From Account Settings > API Keys in the Render Dashboard"
+            ),
             optional(
                 "OPEN_COMPLIANCE_RENDER_ORG_ID",
                 "Organization ID",
@@ -827,7 +883,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
                 "Audit log API key",
-                ""
+                "An audit log key of your Render organization, on Scale or Enterprise plans"
             ),
         ]
     ),
@@ -838,7 +894,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
             "API token",
-            ""
+            "From Developer > API credentials > New API token in Rippling, owned by an account that stays"
         ),]
     ),
     connection!(
@@ -901,7 +957,11 @@ pub const CONNECTIONS: &[Connection] = &[
                 "A service user with key-pair sign-in"
             ),
             text("OPEN_COMPLIANCE_SNOWFLAKE_ROLE", "Role", "Read-only"),
-            text("OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE", "Warehouse", ""),
+            text(
+                "OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE",
+                "Warehouse",
+                "A warehouse that role may use, such as COMPUTE_WH"
+            ),
             secret(
                 "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
                 "Private key",
@@ -922,7 +982,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
                 "Service account token",
-                ""
+                "Of a service account with a read-only role, from your Snyk group or organization settings"
             ),
             optional(
                 "OPEN_COMPLIANCE_SNYK_ORG_ID",
@@ -939,12 +999,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID",
                 "API client ID",
-                ""
+                "From Global Settings > API Credentials Management in Sophos Central"
             ),
             secret(
                 "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
                 "API client secret",
-                ""
+                "Shown when that credential is added with the Service Principal Read-Only role"
             ),
         ]
     ),
@@ -953,7 +1013,11 @@ pub const CONNECTIONS: &[Connection] = &[
         "Supabase",
         "OPEN_COMPLIANCE_SUPABASE_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "Organization slug", ""),
+            text(
+                "OPEN_COMPLIANCE_SUPABASE_ORG_SLUG",
+                "Organization slug",
+                "The name after /org/ in your organization's Supabase dashboard address"
+            ),
             secret(
                 "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
                 "Scoped access token",
@@ -991,12 +1055,12 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
                 "Access key",
-                ""
+                "From Settings > My Account > API Keys in Tenable Vulnerability Management"
             ),
             secret(
                 "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
                 "Secret key",
-                ""
+                "Generated with the access key and shown once"
             ),
             optional(
                 "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
@@ -1010,8 +1074,16 @@ pub const CONNECTIONS: &[Connection] = &[
         "Vercel",
         "OPEN_COMPLIANCE_VERCEL_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "Team ID", ""),
-            secret("OPEN_COMPLIANCE_VERCEL_TOKEN_FILE", "Team access token", ""),
+            text(
+                "OPEN_COMPLIANCE_VERCEL_TEAM_ID",
+                "Team ID",
+                "Starts with team_, from Team Settings > General in Vercel"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
+                "Team access token",
+                "From Account Settings > Tokens in Vercel, scoped to that team"
+            ),
         ]
     ),
 ];

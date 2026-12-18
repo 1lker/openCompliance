@@ -1193,10 +1193,12 @@
         "hint": "Büyük harf ve rakamlardan oluşan 26 karakter"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "1Password yönetim konsolunda oluşturduğunuz OAuth istemci kimlik bilgileri uygulamasının kimliği"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "İstemci gizli anahtarı"
+        "label": "İstemci gizli anahtarı",
+        "hint": "Uygulama oluşturulurken gösterilir; yalnızca users.view ve audit-events.view izni verin"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Hesap kimliği",
@@ -1247,7 +1249,8 @@
         "hint": "İstemci gizli anahtarı veya sertifikasıyla birlikte kullanılır"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "İstemci gizli anahtarı"
+        "label": "İstemci gizli anahtarı",
+        "hint": "Microsoft Entra'daki uygulama kaydının Sertifikalar ve gizli diziler sayfasından"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1266,14 +1269,16 @@
         "hint": "API anahtarı veya aşağıda belirtilen bir erişim belirteci"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "OAuth erişim belirteci"
+        "label": "OAuth erişim belirteci",
+        "hint": "API anahtarı yerine BambooHR OAuth uygulamanızdan alınan bir Bearer belirteci"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Kapsamı sınırlı API belirteci",
         "hint": "Salt okunur"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "Hesap kimliği"
+        "label": "Hesap kimliği",
+        "hint": "32 karakter; Cloudflare panosunda hesap adınızın altında gösterilir"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
@@ -1284,24 +1289,28 @@
         "hint": "Bulut ortamınızın adresi, örneğin https://api.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Falcon konsolunda Support and resources > API clients and keys sayfasından"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "İstemci gizli anahtarı"
+        "label": "İstemci gizli anahtarı",
+        "hint": "Salt okunur kapsamlarla API istemcisi oluşturulurken bir kez gösterilir"
       },
       "DATADOG_SITE": {
         "label": "Site",
         "hint": "Örneğin datadoghq.com veya datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "API anahtarı"
+        "label": "API anahtarı",
+        "hint": "Datadog'da Organization Settings > API Keys sayfasından"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
         "hint": "Hizmet hesabına ait bir anahtar"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "Kuruluş API belirteci"
+        "label": "Kuruluş API belirteci",
+        "hint": "Deel Developer Center'da Read-only ön ayarıyla oluşturulan bir Organization belirteci"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Salt okunur belirteç",
@@ -1442,23 +1451,28 @@
         "label": "OAuth istemci gizli anahtarı"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "Salt okunur OAuth belirteci"
+        "label": "Salt okunur OAuth belirteci",
+        "hint": "Yalnızca identity ve read kapsamlarıyla; örneğin heroku authorizations:create --scope identity,read ile"
       },
       "JAMF_PRO_URL": {
         "label": "Sunucu adresi",
         "hint": "Örneğin https://example.jamfcloud.com"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "API istemci kimliği"
+        "label": "API istemci kimliği",
+        "hint": "Jamf Pro'da Settings > API roles and clients sayfasından"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "API istemci gizli anahtarı"
+        "label": "API istemci gizli anahtarı",
+        "hint": "İstemcinin gizli anahtarı oluşturulurken gösterilir; rolüne yalnızca okuma yetkileri verin"
       },
       "JIRA_CLOUD_ID": {
-        "label": "Bulut kimliği"
+        "label": "Bulut kimliği",
+        "hint": "Bir UUID; görmek için https://<site>.atlassian.net/_edge/tenant_info adresini açın"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API belirteci"
+        "label": "API belirteci",
+        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir API belirteci ya da OAuth erişim belirteci"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
@@ -1469,7 +1483,8 @@
         "hint": "Örneğin https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "Yönetici API anahtarı"
+        "label": "Yönetici API anahtarı",
+        "hint": "JumpCloud Admin Portal'da hesap menünüz > My API Key bölümünden"
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
@@ -1488,7 +1503,8 @@
         "hint": "Bölgenizin adresi, örneğin https://us.api.knowbe4.com"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Raporlama API anahtarı"
+        "label": "Raporlama API anahtarı",
+        "hint": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API bölümünden"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Kuruluş",
@@ -1499,17 +1515,20 @@
         "hint": "İstemci gizli anahtarıyla birlikte kullanın veya aşağıya bir belirteç girin"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "OAuth istemci gizli anahtarı"
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "Client credentials açık ve yalnızca read kapsamlı bir Linear OAuth uygulamasının gizli anahtarı"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "OAuth erişim belirteci",
         "hint": "Okuma kapsamıyla"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "Kiracı kimliği"
+        "label": "Kiracı kimliği",
+        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1520,10 +1539,12 @@
         "hint": "Özel anahtarı içeren PEM dosyası"
       },
       "ENTRA_TENANT_ID": {
-        "label": "Kiracı kimliği"
+        "label": "Kiracı kimliği",
+        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1534,10 +1555,12 @@
         "hint": "Özel anahtarı içeren PEM dosyası"
       },
       "INTUNE_TENANT_ID": {
-        "label": "Kiracı kimliği"
+        "label": "Kiracı kimliği",
+        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1548,26 +1571,32 @@
         "hint": "Özel anahtarı içeren PEM dosyası"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "Kuruluş kimliği"
+        "label": "Kuruluş kimliği",
+        "hint": "24 onaltılık karakter; Atlas'ta Organization Settings sayfasından"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "Hizmet hesabı istemci kimliği"
+        "label": "Hizmet hesabı istemci kimliği",
+        "hint": "Atlas'ta Access Manager > Applications > Service Accounts altındaki bir hizmet hesabının kimliği"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "Hizmet hesabı gizli anahtarı"
+        "label": "Hizmet hesabı gizli anahtarı",
+        "hint": "Hizmet hesabı oluşturulurken bir kez gösterilir; ona Organization Read Only rolü verin"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "Ekibin URL kısa adı"
+        "label": "Ekibin URL kısa adı",
+        "hint": "Ekibinizin app.netlify.com adresinde /teams/ sonrasındaki ad"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "Kişisel erişim belirteci"
+        "label": "Kişisel erişim belirteci",
+        "hint": "Netlify'da User settings > Applications > Personal access tokens sayfasından"
       },
       "OKTA_ORG_URL": {
         "label": "Kuruluş adresi",
         "hint": "Örneğin https://example.okta.com"
       },
       "OKTA_CLIENT_ID": {
-        "label": "Hizmet uygulaması istemci kimliği"
+        "label": "Hizmet uygulaması istemci kimliği",
+        "hint": "Okta Admin Console'daki API Services uygulamasının General sekmesinde"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -1590,33 +1619,40 @@
         "hint": "OAuth uygulamasıyla birlikte gereklidir"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "OAuth istemci kimliği"
+        "label": "OAuth istemci kimliği",
+        "hint": "PagerDuty'de Integrations > App Registration altındaki özel bir OAuth uygulamasının kimliği"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "OAuth istemci gizli anahtarı"
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "Uygulamanın OAuth kimlik bilgileri oluşturulurken gösterilir"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
         "hint": "Qualys platformunuz, örneğin US1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "Kullanıcı adı"
+        "label": "Kullanıcı adı",
+        "hint": "Reader rolü ve API erişimi olan ayrı bir Qualys kullanıcısının adı"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "Parola"
+        "label": "Parola",
+        "hint": "Bu kullanıcının parolası"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "API anahtarı"
+        "label": "API anahtarı",
+        "hint": "Render Dashboard'da Account Settings > API Keys sayfasından"
       },
       "RENDER_ORG_ID": {
         "label": "Kuruluş kimliği",
         "hint": "Denetim günlüğü anahtarıyla birlikte kullanılır"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "Denetim günlüğü API anahtarı"
+        "label": "Denetim günlüğü API anahtarı",
+        "hint": "Render organizasyonunuzun denetim günlüğü anahtarı; Scale veya Enterprise planlarında"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "API belirteci"
+        "label": "API belirteci",
+        "hint": "Rippling'de Developer > API credentials > New API token ile; şirkette kalacak bir hesaba ait olsun"
       },
       "SLACK_TEAM_ID": {
         "label": "Ekip kimliği",
@@ -1647,7 +1683,8 @@
         "hint": "Salt okunur"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "Veri ambarı"
+        "label": "Veri ambarı",
+        "hint": "Bu rolün kullanabileceği bir warehouse; örneğin COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -1658,40 +1695,48 @@
         "hint": "Örneğin SNYK-US-01"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "Hizmet hesabı belirteci"
+        "label": "Hizmet hesabı belirteci",
+        "hint": "Snyk grup ya da organizasyon ayarlarından, salt okunur rolü olan bir hizmet hesabının belirteci"
       },
       "SNYK_ORG_ID": {
         "label": "Kuruluş kimliği",
         "hint": "Boş bırakırsanız belirtecin erişebildiği tüm kuruluşlar okunur"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "API istemci kimliği"
+        "label": "API istemci kimliği",
+        "hint": "Sophos Central'da Global Settings > API Credentials Management sayfasından"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "API istemci gizli anahtarı"
+        "label": "API istemci gizli anahtarı",
+        "hint": "Kimlik bilgisi Service Principal Read-Only rolüyle eklenirken gösterilir"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "Kuruluşun URL kısa adı"
+        "label": "Kuruluşun URL kısa adı",
+        "hint": "Organizasyonunuzun Supabase pano adresinde /org/ sonrasındaki ad"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
         "hint": "Salt okunur, sbp_ ile başlar"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "Erişim anahtarı"
+        "label": "Erişim anahtarı",
+        "hint": "Tenable Vulnerability Management'ta Settings > My Account > API Keys sayfasından"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "Gizli anahtar"
+        "label": "Gizli anahtar",
+        "hint": "Erişim anahtarıyla birlikte oluşturulur ve bir kez gösterilir"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Dağıtım",
         "hint": "cloud.tenable.com için boş bırakın"
       },
       "VERCEL_TEAM_ID": {
-        "label": "Ekip kimliği"
+        "label": "Ekip kimliği",
+        "hint": "team_ ile başlar; Vercel'de Team Settings > General sayfasından"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "Ekip erişim belirteci"
+        "label": "Ekip erişim belirteci",
+        "hint": "Vercel'de Account Settings > Tokens sayfasından, o ekiple sınırlı"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -3484,6 +3529,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "GitHub üzerinde adlar benzersizdir. Bu ad alınmışsa kuruluşunuzun adını ekleyin.",
       "nextScheduledDelivery": "Sonraki planlı teslim",
       "nextSteps": "Sonraki adımlar",
+      "saveToTheConnection": "Bağlantıya kaydet",
+      "appSavedToTheConnection": "Uygulama kimliği ve özel anahtar GitHub bağlantısına kaydedildi. Sıradaki adım uygulamayı yüklemek.",
+      "connectStep1SaveTheAppIdAndKey": "1. Uygulama kimliğini ve özel anahtarı bu çalışma alanının GitHub bağlantısına kaydedin. Sunucu anahtarı şifreli saklar.",
+      "connectStep2InstallTheApp": "2. Uygulamayı kapsamdaki depolara yükleyin.",
+      "connectStep3EnterTheInstallationId": "3. Bu sayfaya dönüp GitHub bağlantısını kur'u seçin ve kurulum kimliğini girin: kurulum sayfası adresinin sonundaki sayı. Ardından depoları doğrulayıp seçin.",
       "noCollectionWindowHasBeenRecorded": "Veri toplama aralığı kaydedilmedi.",
       "noCollectionWindowRecorded": "Veri toplama aralığı kaydedilmedi.",
       "noCompleteCheckpointRecorded": "Eksiksiz kontrol noktası kaydedilmedi.",
@@ -3505,7 +3555,7 @@
       "notSelected": "Seçilmedi",
       "notVerifiedYet": "Henüz doğrulanmadı",
       "ofSelectedRepositoriesComplete": "Tamamlanan seçili depo: {{v0}} / {{v1}}",
-      "openComplianceDoesNotKeepItAndThis": "Open Compliance bu anahtarı saklamaz. Bu panel anahtarı yalnızca bir kez gösterir. GitHub üzerinden uygulamanın ayarlar sayfasında yeni anahtar oluşturabilirsiniz.",
+      "openComplianceDoesNotKeepItAndThis": "Bu panel anahtarı yalnızca bir kez gösterir. Sunucunun şifreli sakladığı bağlantıya kaydedin ya da indirin. GitHub üzerinden uygulamanın ayarlar sayfasında yeni anahtar oluşturabilirsiniz.",
       "openGitHub": "GitHub’ı aç",
       "openTheCheck": "{{v0}} testini aç",
       "organizationAdministration": "Kuruluş yönetimi",
