@@ -31,8 +31,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        RuleIdentity, Target, portable,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FailingResource,
+        Observation, Outcome, RuleIdentity, Target, portable,
     },
     hr_roster,
     test_settings::{Settings, State},
@@ -561,10 +561,44 @@ pub(crate) enum Weight {
     Info,
 }
 
+/// One failure a test found: what fails and, when it is one resource, which one, so an
+/// exception can accept that resource alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Failure {
+    resource: Option<FailingResource>,
+    text: String,
+}
+
+impl Failure {
+    /// A failure of the resource `id` (an ARN, or a name unique in the account), called `name`.
+    pub(crate) fn of(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            resource: Some(FailingResource::new(id, name)),
+            text: text.into(),
+        }
+    }
+}
+
+/// A failure that names no resource: an exception can accept it only with its whole test.
+impl From<String> for Failure {
+    fn from(text: String) -> Self {
+        Self {
+            resource: None,
+            text,
+        }
+    }
+}
+
 /// One sentence of a fact that lists what a Region held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Sentence {
     weight: Weight,
+    /// For a failure, the resource that fails, when it names one.
+    resource: Option<FailingResource>,
     /// For a read that left a gap, the call that could not be read and why: a call refused, one
     /// limited and one whose answer could not be read are three calls that failed.
     call: Option<(String, CoverageReason)>,
@@ -612,6 +646,8 @@ pub(crate) struct Evaluation {
     pub(crate) blocking_settings: Vec<&'static str>,
     /// Compact judged inputs recorded on judged `@2` rules for offline replay.
     pub(crate) judged: Option<serde_json::Value>,
+    /// Every resource a failed test failed on; `None` when any failure names no resource.
+    pub(crate) failing_resources: Option<Vec<FailingResource>>,
 }
 
 impl Evaluation {
@@ -624,6 +660,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            failing_resources: None,
         }
     }
 
@@ -664,6 +701,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            failing_resources: None,
         }
     }
 
@@ -748,7 +786,7 @@ pub(crate) enum RegionVerdict {
     /// says whether any read of the Region answered. It is [`RegionVerdict::Findings`] with
     /// nothing unproven, and `gaps` is never empty.
     Gaps {
-        failure: Option<String>,
+        failure: Option<Failure>,
         read: bool,
         gaps: Vec<Gap>,
     },
@@ -756,7 +794,7 @@ pub(crate) enum RegionVerdict {
     /// judge and the reads that left gaps, any of which can stand next to the others, each
     /// as one sentence. `read` says whether any read of the Region answered.
     Findings {
-        failures: Vec<String>,
+        failures: Vec<Failure>,
         unproven: Vec<String>,
         read: bool,
         gaps: Vec<Gap>,
@@ -764,7 +802,7 @@ pub(crate) enum RegionVerdict {
     /// Like [`RegionVerdict::Findings`], plus informational sentences (such as per-server
     /// lifecycle provenance) kept in the Region observation and trimmed first if oversized.
     Detailed {
-        failures: Vec<String>,
+        failures: Vec<Failure>,
         unproven: Vec<String>,
         read: bool,
         gaps: Vec<Gap>,
@@ -783,12 +821,21 @@ struct Listed {
 }
 
 impl Listed {
-    fn new(failures: Vec<String>, unproven: Vec<String>, gaps: Vec<Gap>) -> Self {
+    fn new(failures: Vec<Failure>, unproven: Vec<String>, gaps: Vec<Gap>) -> Self {
         Self::with_info(failures, unproven, gaps, Vec::new())
     }
 
+    /// The resources its failures name; `None` when any failure names none.
+    fn resources(&self) -> Option<Vec<FailingResource>> {
+        self.sentences
+            .iter()
+            .filter(|sentence| sentence.weight == Weight::Failure)
+            .map(|sentence| sentence.resource.clone())
+            .collect()
+    }
+
     fn with_info(
-        failures: Vec<String>,
+        failures: Vec<Failure>,
         unproven: Vec<String>,
         gaps: Vec<Gap>,
         info: Vec<String>,
@@ -799,23 +846,27 @@ impl Listed {
             gaps: gaps.iter().map(|gap| gap.reason).collect(),
             sentences: failures
                 .into_iter()
-                .map(|text| Sentence {
+                .map(|failure| Sentence {
                     weight: Weight::Failure,
+                    resource: failure.resource,
                     call: None,
-                    text,
+                    text: failure.text,
                 })
                 .chain(unproven.into_iter().map(|text| Sentence {
                     weight: Weight::Unproven,
+                    resource: None,
                     call: None,
                     text,
                 }))
                 .chain(gaps.into_iter().map(|gap| Sentence {
                     weight: Weight::Gap,
+                    resource: None,
                     call: Some((gap.call, gap.reason)),
                     text: gap.detail,
                 }))
                 .chain(info.into_iter().map(|text| Sentence {
                     weight: Weight::Info,
+                    resource: None,
                     call: None,
                     text,
                 }))
@@ -840,11 +891,14 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     };
     let mut facts = Vec::new();
     let mut unread = Vec::new();
+    // The resources every Region's failures name; `None` once a failure names none.
+    let mut resources = Some(Vec::new());
     for (region, verdict) in verdicts {
         let (detail, listed) = match verdict {
             RegionVerdict::Pass(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
                 outcome = Outcome::Failed;
+                resources = None;
                 (detail, None)
             }
             RegionVerdict::Insufficient(detail) => {
@@ -884,6 +938,10 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
             Some(listed) => {
                 if listed.failed {
                     outcome = Outcome::Failed;
+                    resources = resources.zip(listed.resources()).map(|(mut all, named)| {
+                        all.extend(named);
+                        all
+                    });
                 } else if listed.unproven && outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
@@ -913,6 +971,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         });
     }
     Evaluation {
+        failing_resources: resources.filter(|_| outcome == Outcome::Failed),
         outcome,
         coverage,
         facts,
@@ -955,7 +1014,7 @@ fn account_findings(
     label: &str,
     source: &str,
     read_any: bool,
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,
     passes: String,
@@ -980,6 +1039,7 @@ fn account_findings(
         .collect::<Vec<_>>()
         .join(" ");
     Evaluation {
+        failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
         outcome,
         coverage,
         facts: vec![Fact {
@@ -1364,6 +1424,7 @@ pub(crate) fn password_policy(
                 settings: None,
                 blocking_settings: Vec::new(),
                 judged: None,
+                failing_resources: None,
             };
         }
     }
@@ -2630,5 +2691,5 @@ fn build(
     if let Some(judged) = &evaluation.judged {
         result = result.with_judged(judged.clone());
     }
-    result
+    result.with_failing_resources(evaluation.failing_resources.clone())
 }

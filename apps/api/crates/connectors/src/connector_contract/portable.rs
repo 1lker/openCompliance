@@ -47,6 +47,9 @@ struct Record {
     overlapping_settings: Option<Vec<String>>,
     #[serde(default)]
     judged: Option<serde_json::Value>,
+    /// Read so a record that names them replays; replay judges the outcome, not the list.
+    #[serde(default, rename = "failingResources")]
+    _failing_resources: Vec<super::FailingResource>,
 }
 
 fn deserialize_present_string_vec<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>

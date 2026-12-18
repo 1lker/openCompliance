@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::{Evaluation, Fact, IamFacts, REPORT, fact, yes_no};
 use crate::{
     aws_connector::source::{Authorization, CallError, ManagedPolicy, Principal},
-    connector_contract::{Coverage, Outcome},
+    connector_contract::{Coverage, FailingResource, Outcome},
 };
 
 pub(super) const AUTHORIZATION: &str = "IAM GetAccountAuthorizationDetails";
@@ -208,7 +208,8 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 
 /// A test that read everything it needs settles as it found; one that could not read part
 /// of it is unproven unless it already found a failure.
-fn settled(failed: bool, unread: bool, facts: Vec<Fact>) -> Evaluation {
+fn settled(failing: Vec<FailingResource>, unread: bool, facts: Vec<Fact>) -> Evaluation {
+    let failed = !failing.is_empty();
     Evaluation {
         outcome: if failed {
             Outcome::Failed
@@ -227,7 +228,13 @@ fn settled(failed: bool, unread: bool, facts: Vec<Fact>) -> Evaluation {
         settings: None,
         blocking_settings: Vec::new(),
         judged: None,
+        failing_resources: Some(failing),
     }
+}
+
+/// An IAM user as a resource an exception can accept; a user name is unique in its account.
+fn user_resource(name: &str) -> FailingResource {
+    FailingResource::new(format!("iam-user/{name}"), format!("IAM user {name}"))
 }
 
 pub(crate) fn console_users_mfa(facts: &IamFacts) -> Evaluation {
@@ -272,7 +279,11 @@ pub(crate) fn console_users_mfa(facts: &IamFacts) -> Evaluation {
             REPORT,
         ));
     }
-    settled(!without.is_empty(), report.unread_rows, evidence)
+    let failing = without
+        .iter()
+        .map(|user| user_resource(&user.name))
+        .collect();
+    settled(failing, report.unread_rows, evidence)
 }
 
 pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
@@ -286,7 +297,8 @@ pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
     };
     let source = format!("{AUTHORIZATION} and {REPORT}");
     let mut evidence = Vec::new();
-    let (mut failed, mut unread, mut admins, mut unknown) = (false, false, 0, 0);
+    let mut failing = Vec::new();
+    let (mut unread, mut admins, mut unknown) = (false, 0, 0);
     for user in &authorizations.users {
         let rights = authorizations.user_rights(user);
         if rights.through.is_empty() {
@@ -315,7 +327,9 @@ pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
                 )
             }
             Some(row) => {
-                failed |= !row.mfa_active;
+                if !row.mfa_active {
+                    failing.push(user_resource(&user.name));
+                }
                 format!(
                     "Administrator through {through}. MFA active: {}.",
                     yes_no(row.mfa_active)
@@ -361,7 +375,7 @@ pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {
             source,
         ),
     );
-    settled(failed, unread, evidence)
+    settled(failing, unread, evidence)
 }
 
 pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallError>) -> Evaluation {
@@ -370,6 +384,7 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
         Ok(authorizations) => authorizations,
     };
     let mut evidence = Vec::new();
+    let mut failing = Vec::new();
     let mut unread = Vec::new();
     let (mut managed, mut inline) = (0, 0);
     for policy in authorizations.policies.values() {
@@ -398,6 +413,10 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
                 "how many principals use customer managed policy {name}"
             )),
             Some(statements) => {
+                failing.push(FailingResource::new(
+                    policy.arn.clone(),
+                    format!("Customer managed policy {name}"),
+                ));
                 evidence.push(fact(
                     policy_key(&policy.arn),
                     format!("Customer managed policy {name}"),
@@ -456,24 +475,34 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
                         policy.name, principal.name
                     )),
                     Some(statements) if statements.is_empty() => {}
-                    Some(statements) => evidence.push(fact(
-                        format!(
-                            "inline/{kind}/{}/{}",
-                            key_part(&principal.name),
-                            key_part(&policy.name)
-                        ),
-                        format!("Inline policy {} of {kind} {}", policy.name, principal.name),
-                        format!(
-                            "Statement {} allows every action on every resource.",
-                            statements.join(", ")
-                        ),
-                        AUTHORIZATION,
-                    )),
+                    Some(statements) => {
+                        let label =
+                            format!("Inline policy {} of {kind} {}", policy.name, principal.name);
+                        failing.push(FailingResource::new(
+                            format!(
+                                "iam-inline-policy/{kind}/{}/{}",
+                                principal.name, policy.name
+                            ),
+                            label.clone(),
+                        ));
+                        evidence.push(fact(
+                            format!(
+                                "inline/{kind}/{}/{}",
+                                key_part(&principal.name),
+                                key_part(&policy.name)
+                            ),
+                            label,
+                            format!(
+                                "Statement {} allows every action on every resource.",
+                                statements.join(", ")
+                            ),
+                            AUTHORIZATION,
+                        ));
+                    }
                 }
             }
         }
     }
-    let failed = !evidence.is_empty();
     let mut summary = format!(
         "Read {} in use and {}.",
         plural(
@@ -490,5 +519,5 @@ pub(crate) fn full_admin_policies(authorization: &Result<Authorizations, CallErr
         0,
         fact("policies", "Custom policies read", summary, AUTHORIZATION),
     );
-    settled(failed, !unread.is_empty(), evidence)
+    settled(failing, !unread.is_empty(), evidence)
 }

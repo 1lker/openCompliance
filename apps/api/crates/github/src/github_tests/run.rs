@@ -22,8 +22,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation,
-        RuleIdentity, Target, portable,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FailingResource,
+        Observation, RuleIdentity, Target, portable,
         store::{self, StoreError},
     },
     github_repositories::SelectedRepository,
@@ -80,6 +80,15 @@ pub fn result(
         None => (None, 0),
     };
     let listed = evaluation.facts.len() - named;
+    // Every account a failed two-factor rule names, also those the export leaves out.
+    let failing: Option<Vec<FailingResource>> = (kind.is_some() && named > 0)
+        .then(|| {
+            evaluation.facts[listed..]
+                .iter()
+                .map(evaluate::named_account)
+                .collect()
+        })
+        .flatten();
     // The result with the first `kept` named accounts.
     let keeping = |kept: usize| {
         let mut observations: Vec<Observation> = evaluation.facts[..listed + kept]
@@ -109,6 +118,7 @@ pub fn result(
             observations,
             format!("{} on {}.", rule.title, target.name),
         )
+        .with_failing_resources(failing.clone())
     };
     fitting(workspace, named, keeping)
 }

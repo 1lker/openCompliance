@@ -3,6 +3,7 @@
 //! values. A condition the reader cannot judge never makes a statement private: the resource
 //! is insufficient evidence that names the condition key.
 
+use super::Failure;
 use std::net::IpAddr;
 
 use serde_json::{Map, Value};
@@ -414,7 +415,11 @@ fn plural(count: usize, noun: (&str, &str)) -> String {
 /// failure stands next to a gap; a statement the test cannot judge is insufficient evidence
 /// that names its condition keys; a read that failed is a gap that names the call and the
 /// resource.
-pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>) -> RegionVerdict {
+pub(crate) fn region_verdict(
+    test: &PolicyTest,
+    region: &str,
+    reads: Vec<(String, PolicyRead)>,
+) -> RegionVerdict {
     let noun = test.noun.0;
     let mut failures = Vec::new();
     let mut unproven = Vec::new();
@@ -456,9 +461,13 @@ pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>
         judged += 1;
         let found = (test.judge)(&read);
         if !found.public.is_empty() {
-            failures.push(format!(
-                "Open to everyone: {noun} {name} ({}).",
-                found.public.join("; ")
+            failures.push(Failure::of(
+                format!("{noun}/{region}/{resource}"),
+                format!("{} ({region})", capitalized(&name)),
+                format!(
+                    "Open to everyone: {noun} {name} ({}).",
+                    found.public.join("; ")
+                ),
             ));
         }
         if !found.unjudged.is_empty() {
@@ -520,10 +529,18 @@ pub(crate) async fn read_policies<S: Source>(
                     let read = source.resource_policy(test.kind, region, resource).await;
                     reads.push((resource.clone(), read));
                 }
-                region_verdict(test, reads)
+                region_verdict(test, region, reads)
             }
         };
         verdicts.push((region.clone(), verdict));
     }
     regional(test.label, test.source, verdicts)
+}
+
+/// `text` with its first letter in capitals, for a name that starts a label.
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }

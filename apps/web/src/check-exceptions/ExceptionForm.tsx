@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
@@ -16,11 +17,12 @@ import CompensatingControlPicker from "./CompensatingControlPicker";
 import RiskPicker, { type RiskChoice } from "./RiskPicker";
 import {
   exceptionReasonCodes, exceptionReasons, isExceptionReasonCode, normalizeReason, parseUtcExpiry,
-  type ExceptionDraft, type ExceptionReasonCode,
+  type ExceptionDraft, type ExceptionReasonCode, type FailingResource,
 } from "./transport";
 import { TEXT_MAX } from "../shared/limits";
 
-type ProposalField = "owner" | "reasonCode" | "rationale" | "expiryDate" | "expiryTime";
+type ProposalField = "resources" | "owner" | "reasonCode" | "rationale" | "expiryDate" | "expiryTime";
+type Covers = "chosen" | "whole";
 
 /** Moves focus to the first invalid control inside the form (stepping into a radiogroup when needed). */
 function focusFirstInvalid(form: HTMLFormElement | null) {
@@ -42,10 +44,17 @@ export function beyondMaximumText(months: number | null) {
 
 /** Proposes an exception on the check, or a renewal of an earlier one. */
 export default function ExceptionForm({
-  access, checkTitle, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, expiryError = "", onOwnerAccessError, save, cancel,
+  access, checkTitle, targetName, failingResources = [], acceptedBefore, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error,
+  expiryError = "", onOwnerAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
   checkTitle?: string;
+  /** What the test ran on, such as an AWS account, for the choice that accepts the whole test. */
+  targetName?: string;
+  /** The resources this run failed on; with any, the proposal may accept only some of them. */
+  failingResources?: readonly FailingResource[];
+  /** For a renewal, the resources the renewed exception accepted: chosen again where this run still fails on them. */
+  acceptedBefore?: readonly FailingResource[] | null;
   /** Set when the form proposes a renewal of this decided or expired exception. */
   renewsExceptionId?: string;
   /** Latest expiry the server accepts for a proposal made now. */
@@ -69,6 +78,14 @@ export default function ExceptionForm({
   const [risk, setRisk] = useState<RiskChoice>();
   const [reasonCode, setReasonCode] = useState<ExceptionReasonCode>();
   const [reason, setReason] = useState("");
+  const canChoose = failingResources.length > 0;
+  const [covers, setCovers] = useState<Covers>(canChoose && acceptedBefore !== null ? "chosen" : "whole");
+  const [chosen, setChosen] = useState<string[]>(() => {
+    const failing = failingResources.map((resource) => resource.id);
+    if (!acceptedBefore) return failing;
+    const before = new Set(acceptedBefore.map((resource) => resource.id));
+    return failing.filter((id) => before.has(id));
+  });
   const [problems, setProblems] = useState<FieldProblems<ProposalField>>({});
   const [focusInvalid, setFocusInvalid] = useState(0);
   const serverError = useServerError(error, problems);
@@ -98,6 +115,7 @@ export default function ExceptionForm({
     const typed = `${expiry.date.trim()}T${expiry.time.trim()}`;
     const expiresAt = entered.kind === "valid" ? parseUtcExpiry(typed) : undefined;
     const next: FieldProblems<ProposalField> = {};
+    if (canChoose && covers === "chosen" && chosen.length === 0) next.resources = t("exceptions.chooseResources");
     if (!members.has(ownerMemberId)) next.owner = t("exceptions.chooseOwner");
     if (!reasonCode) next.reasonCode = t("exceptions.chooseReason");
     if (!rationale) next.rationale = rationaleError;
@@ -116,6 +134,7 @@ export default function ExceptionForm({
       ...(control && { compensatingControl: { controlId: control.id, controlRevision: control.revision, controlTitle: control.title } }),
       ...(risk && { riskId: risk.id }),
       ...(renewsExceptionId && { renewsExceptionId }),
+      ...(canChoose && covers === "chosen" && { acceptedResources: chosen }),
     } });
   }
 
@@ -133,6 +152,29 @@ export default function ExceptionForm({
       onSubmit={submit}
       onClose={cancel}
     >
+      {canChoose && (
+        <FormSection title={t("exceptions.covers")}>
+          <RadioList label={t("exceptions.covers")} isLabelHidden value={covers} isDisabled={busy}
+            onChange={(value) => { setCovers(value === "whole" ? "whole" : "chosen"); clear("resources"); }}>
+            <RadioListItem value="chosen" label={t("exceptions.coversChosen")}
+              description={t("exceptions.coversChosenHint")} align="first-line" />
+            <RadioListItem value="whole" label={targetName ? t("exceptions.coversWholeOn", { target: targetName }) : t("exceptions.coversWhole")}
+              description={t("exceptions.coversWholeHint")} align="first-line" />
+          </RadioList>
+          {covers === "chosen" && (
+            <CheckboxList label={t("exceptions.acceptedResources")} value={chosen} isDisabled={busy}
+              status={fieldStatus(problems, "resources")}
+              onChange={(values) => {
+                setChosen(failingResources.map((resource) => resource.id).filter((id) => values.includes(id)));
+                clear("resources");
+              }}>
+              {failingResources.map((resource) => (
+                <CheckboxListItem key={resource.id} value={resource.id} label={resource.name} />
+              ))}
+            </CheckboxList>
+          )}
+        </FormSection>
+      )}
       <FormSection title={t("risks.basics")} description={renewsExceptionId ? t("exceptions.renewHint") : t("exceptions.acceptHint")}>
       <PersonPicker access={access} role="operator" label={t("exceptions.exceptionOwner")} value={ownerMemberId}
         onChange={(value) => { setOwner(value); clear("owner"); }}
