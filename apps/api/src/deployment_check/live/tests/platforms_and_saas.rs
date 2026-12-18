@@ -99,20 +99,33 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         };
         let key = dir.path().join("oci.pem");
         std::fs::write(&key, crate::test_support::rsa_private_key_pem()).unwrap();
-        let server=serve(Router::new().fallback(|req:axum::extract::Request|async move{
-            assert_eq!(req.method(),"GET");
+        let server = serve(Router::new().fallback(|req: axum::extract::Request| async move {
+            assert_eq!(req.method(), "GET");
             assert!(req.headers()["authorization"].to_str().unwrap().starts_with("Signature "));
             assert!(req.headers().contains_key("date"));
-            let body=match req.uri().path(){
-                "/20160918/users"=>json!([{"lifecycleState":"ACTIVE","name":"Sample","id":"ocid1.user.oc1..sample","isMfaActivated":false}]),
-                "/20160918/users/ocid1.user.oc1..sample/apiKeys"=>json!([{"lifecycleState":"ACTIVE","fingerprint":"00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff","timeCreated":"2001-01-01T00:00:00Z","keyValue":"discard-me"}]),
-                "/20160918/compartments"=>json!([]),
-                "/n/"=>json!("example"),
-                "/n/example/b"=>json!([{"name":"public"}]),
-                "/n/example/b/public"=>json!({"name":"public","id":"bucket1","compartmentId":"ocid1.tenancy.oc1..example","publicAccessType":"ObjectReadWithoutList"}),
-                "/20190901/configuration"=>json!({"retentionPeriodDays":365}),
-                "/20200131/configuration"=>return StatusCode::FORBIDDEN.into_response(),
-                _=>return StatusCode::NOT_FOUND.into_response(),
+            let body = match req.uri().path() {
+                "/20160918/users" if !req.uri().query().unwrap().contains("page=second") => {
+                    return ([("opc-next-page", "second")], Json(json!([]))).into_response();
+                }
+                "/20160918/users" => json!([{
+                    "lifecycleState": "ACTIVE", "name": "Sample",
+                    "id": "ocid1.user.oc1..sample", "isMfaActivated": false
+                }]),
+                "/20160918/users/ocid1.user.oc1..sample/apiKeys" => json!([{
+                    "lifecycleState": "ACTIVE",
+                    "fingerprint": "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff",
+                    "timeCreated": "2001-01-01T00:00:00Z", "keyValue": "discard-me"
+                }]),
+                "/20160918/compartments" => json!([]),
+                "/n/" => json!("example"),
+                "/n/example/b" => json!([{"name": "public"}]),
+                "/n/example/b/public" => json!({
+                    "name": "public", "id": "bucket1", "compartmentId": "ocid1.tenancy.oc1..example",
+                    "publicAccessType": "ObjectReadWithoutList"
+                }),
+                "/20190901/configuration" => json!({"retentionPeriodDays": 365}),
+                "/20200131/configuration" => return StatusCode::FORBIDDEN.into_response(),
+                _ => return StatusCode::NOT_FOUND.into_response(),
             };
             Json(body).into_response()
         })).await;

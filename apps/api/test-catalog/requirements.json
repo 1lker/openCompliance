@@ -18457,17 +18457,9 @@
       "review": "Tenancy Audit configuration: retentionPeriodDays meets the configured minimum.",
       "mappings": [
         {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.1"
-          ]
-        },
-        {
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
-            "A.8.2",
             "A.8.15"
           ]
         },
@@ -18486,17 +18478,18 @@
           ]
         },
         {
-          "framework": "au-essential-eight",
-          "edition": "2023-11-ism-2026.09.4",
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
           "requirements": [
-            "ISM-1815"
+            "3.1.8.1",
+            "4.3.1.13"
           ]
         },
         {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
-            "CIR-11.3.2"
+            "CIR-3.2.1"
           ]
         },
         {
@@ -18504,8 +18497,6 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-12",
-            "RTS-1774-ART-21",
-            "RTS-1774-ART-33",
             "RTS-1774-ART-34"
           ]
         },

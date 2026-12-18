@@ -163,7 +163,7 @@ const NON_PERSONAL: &[&str] = &[
     "stateChangedAt", "statementId", "statementTitle", "status", "strategy", "subject",
     "submittedAt", "submittedByMemberId", "subprocessorsUrl", "summary", "supersededByScanId",
     "supersededOn", "suppressionNote", "syncRecord", "systemId", "systemKind", "systemName",
-    "systemScopeEntryId", "target", "targetEnd", "targetId", "targetKind", "targetName", "targetOn",
+    "systemScopeEntryId", "targetEnd", "targetId", "targetKind", "targetName", "targetOn",
     "targetRef", "targetStart", "testRuleId", "testSetting", "testSettingLabel", "testTitle",
     "testerMemberId", "testingGuardrails", "testingNote", "text", "thirdCountryTransfers", "thread",
     "threat", "threatKey", "tier", "tierAssessedOn", "timelineNextBefore", "timeliness", "title",
@@ -188,7 +188,7 @@ const PERSONAL: &[&str] = &[
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone",
     "removedByDisplayName", "representativeContact", "requester", "requesterEmail", "requesterName",
-    "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "userPrincipalName",
+    "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "target", "userPrincipalName",
     "visitor", "withdrawnByName",
 ];
 
