@@ -19,7 +19,7 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
 - Home: `HomeSummary` / `HomeSummaryTile` (the figure band), `HomeCard` and `HomeGroup` bands in a `HomePanel` (`home-cards.css`): hairline frames with no tinted title bar.
 - One frame level: nothing bordered inside a card. No frames inside a drawer, peek or dialog, except `SecretCard`.
-- No shadow on anything in the page: a card, tile, region card, Properties panel, notice or Home card has a 1 px
+- No shadow on anything in the page: a card, tile, section band, Properties panel, notice or Home card has a 1 px
   hairline (or a surface step) as its edge, never a shadow, and never a shadow plus a border plus a fill change. Never
   pass `elevation` to `Card`, `ClickableCard` or `Banner`; shadows belong to floating layers (`foundations-tokens`).
 

@@ -368,13 +368,13 @@
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
   align-items: center;
 }
-:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header),
-.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(:first-child) {
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header):not(.astryx-banner-frame),
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(:first-child):not(.astryx-banner-frame) {
   padding-inline: var(--spacing-3);
 }
 /* A pane section that draws its own heading (a workflow, a review) is the same section; the closed Details stays a plain card. */
 /* Its blocks keep their own gap; only the first one under the band comes up to the band's 8 px. */
-.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :is(:has(> .astryx-heading), :has(> * > .astryx-heading)) + * {
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) + * {
   margin-block-start: calc(var(--spacing-2) - var(--spacing-4));
 }
 .oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > .astryx-divider:first-child {
