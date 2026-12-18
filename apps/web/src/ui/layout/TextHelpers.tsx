@@ -1,6 +1,9 @@
 import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, Fragment, isValidElement, type MouseEvent, type ReactNode, type Ref } from "react";
@@ -288,37 +291,47 @@ export function ProseMeasure({ children }: { children?: ReactNode }) {
   return <div className="oc-prose-measure">{children}</div>;
 }
 
-/**
- * Sticky bulk-selection toolbar wrapper (DESIGN pattern 10): sits inline in `Page`'s header slot
- * while the header is pinned and sticks to the bottom edge below the table whenever `Page` unpins
- * its header (`useIsAutoHeightViewport()`, `< 40rem` wide or `< 40rem` tall / root text-zoomed).
- */
+/** Pattern 10. Astryx manages arrow keys and a single tab stop for the actions and close button. */
 export function SelectionToolbarFrame({
   "aria-label": ariaLabel,
-  children,
+  selection,
+  label,
+  clearLabel,
+  renderSelectionLabel,
+  startContent,
 }: {
   "aria-label"?: string;
-  children?: ReactNode;
+  selection: { selectedCount: number; clearSelection: () => void };
+  label: string;
+  clearLabel: string;
+  renderSelectionLabel: (count: number) => string;
+  startContent: ReactNode;
 }) {
-  const isSticky = useIsAutoHeightViewport();
   return (
-    <div
-      role={ariaLabel ? "region" : undefined}
-      aria-label={ariaLabel}
-      className={isSticky ? "oc-selection-toolbar oc-selection-toolbar-sticky" : "oc-selection-toolbar"}
-    >
-      <div className="oc-selection-toolbar-inner">{children}</div>
+    <div role={ariaLabel ? "region" : undefined} aria-label={ariaLabel} className="oc-selection-toolbar">
+      <Toolbar
+        label={label}
+        size="sm"
+        gap={2}
+        startContent={(
+          <>
+            <Text as="span" role="status" hasTabularNumbers>{renderSelectionLabel(selection.selectedCount)}</Text>
+            {startContent}
+            <IconButton
+              icon={<Icon icon="close" />}
+              label={clearLabel}
+              tooltip={clearLabel}
+              variant="ghost"
+              onClick={selection.clearSelection}
+            />
+          </>
+        )}
+      />
     </div>
   );
 }
 
-/**
- * Swaps a register's filter bar and desktop bulk-selection toolbar inside one CSS Grid cell
- * while `Page`'s header is pinned so toggling selection never changes header height or moves the
- * table (DESIGN pattern 10). Whenever `Page` unpins its header (`useIsAutoHeightViewport()`),
- * omits `selectionToolbar` (the bottom-sticky toolbar sits after the table) while keeping
- * `filterBar` in the same slot wrapper so it never remounts when crossing the breakpoint.
- */
+/** On short or narrow pages the register renders the same frame after the rows. */
 export function SelectionToolbarSlot({
   filterBar,
   selectionToolbar,
@@ -327,30 +340,11 @@ export function SelectionToolbarSlot({
   selectionToolbar?: ReactNode;
 }) {
   const isAutoHeight = useIsAutoHeightViewport();
-  const activeSelectionToolbar = isAutoHeight ? undefined : selectionToolbar;
-  if (!filterBar && !activeSelectionToolbar) return null;
-  const hasSelection = Boolean(activeSelectionToolbar);
   return (
-    <div className="oc-selection-toolbar-slot">
-      {filterBar && (
-        <div
-          className={
-            hasSelection
-              ? "oc-selection-toolbar-slot-layer oc-selection-toolbar-slot-hidden"
-              : "oc-selection-toolbar-slot-layer"
-          }
-          aria-hidden={hasSelection || undefined}
-          inert={hasSelection || undefined}
-        >
-          {filterBar}
-        </div>
-      )}
-      {activeSelectionToolbar && (
-        <div className="oc-selection-toolbar-slot-layer oc-selection-toolbar-slot-active">
-          {activeSelectionToolbar}
-        </div>
-      )}
-    </div>
+    <>
+      {filterBar && <div className="oc-selection-toolbar-slot">{filterBar}</div>}
+      {!isAutoHeight && selectionToolbar}
+    </>
   );
 }
 
