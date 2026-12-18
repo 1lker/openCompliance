@@ -7,7 +7,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { policyCount, skippedNotice, type SkippedItem } from "../policies/batchNotice";
@@ -292,6 +292,16 @@ export default function AssignedPolicies({
     }
   }
 
+  // The modal hosts Notifications until the list refresh unmounts it. Publish the
+  // result after that commit, when the viewport is back in the workspace.
+  const pendingConfirmation = useRef<string | null>(null);
+  useEffect(() => {
+    if (outstanding !== null || pendingConfirmation.current === null) return;
+    const message = pendingConfirmation.current;
+    pendingConfirmation.current = null;
+    toast.done(message);
+  }, [outstanding, toast]);
+
   function acknowledgedAll(outcome: AcknowledgeAllOutcome) {
     const titles = new Map((outstanding?.items ?? []).map((item) => [item.id, item.title]));
     const left = outstanding ? outstanding.total - outstanding.items.length : 0;
@@ -301,9 +311,9 @@ export default function AssignedPolicies({
       reason: SKIP_KEYS[reason],
     })));
     if (outcome.acknowledged.length > 0) {
-      toast.done(left > 0
+      pendingConfirmation.current = left > 0
         ? t("ack.someConfirmed", { policies: policyCount(outcome.acknowledged.length), remaining: policyCount(left) })
-        : t("ack.allConfirmed", { policies: policyCount(outcome.acknowledged.length) }));
+        : t("ack.allConfirmed", { policies: policyCount(outcome.acknowledged.length) });
     }
     model.retry();
   }
