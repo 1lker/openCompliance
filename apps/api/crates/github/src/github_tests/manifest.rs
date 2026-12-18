@@ -220,6 +220,8 @@ pub async fn installations(
     payload: Result<Json<InstallationsRequest>, JsonRejection>,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
+    // The saved App belongs to the one workspace of this server.
+    state.access.require_single_workspace()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
@@ -228,12 +230,13 @@ pub async fn installations(
     }
     let app_id = crate::config::setting("OPEN_COMPLIANCE_GITHUB_APP_ID")
         .and_then(|id| id.parse::<std::num::NonZeroU64>().ok());
-    let key = crate::config::setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY")
-        .map(String::into_bytes)
-        .or_else(|| {
-            crate::config::setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE")
-                .and_then(|file| std::fs::read(file).ok())
-        });
+    let key = match crate::config::setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY") {
+        Some(pem) => Some(pem.into_bytes()),
+        None => match crate::config::setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE") {
+            Some(file) => tokio::fs::read(file).await.ok(),
+            None => None,
+        },
+    };
     let mut app_url = None;
     let found = match (app_id, key) {
         (Some(app_id), Some(key)) => {

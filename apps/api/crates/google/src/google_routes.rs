@@ -1048,6 +1048,7 @@ pub async fn consume(
 responses((status=200,description="Most recent scoped run, with coverage separate from check outcome",body=GoogleLatestRun),(status=401,description="Sign-in required"),(status=404,description="Operator access required")))]
 pub async fn latest(
     State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<GoogleLatestRun>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -1065,7 +1066,11 @@ pub async fn latest(
     Ok(Json(GoogleLatestRun {
         latest,
         health,
-        refusals: open_compliance_google_workspace::refusals::recent(),
+        // Google's refusals belong to the workspace the connector reads for.
+        refusals: config
+            .filter(|config| config.workspace == member.workspace_id)
+            .map(|_| open_compliance_google_workspace::refusals::recent())
+            .unwrap_or_default(),
     }))
 }
 

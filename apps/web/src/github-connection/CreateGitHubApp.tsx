@@ -281,7 +281,7 @@ export function useCreateGitHubApp(
     const installed = installReturn(returnSearch.current);
     if (installed.returned) {
       navigate.current(installed.rest, { replace: true, settled: true });
-      if (installed.returned) saveInstallation.current();
+      if (!looked.current) saveInstallation.current();
       looked.current = true;
       return;
     }
