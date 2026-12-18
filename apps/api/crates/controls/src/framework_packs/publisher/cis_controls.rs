@@ -5,8 +5,9 @@
 use std::collections::BTreeMap;
 
 use super::xlsx::{Cells, Workbook};
-use super::{one_line, pack, requirement};
+use super::{fit, one_line, pack, requirement};
 use crate::framework_packs::format::{PackFile, RequirementEntry};
+use crate::limits::TEXT_MAX;
 
 /// The columns of the controls sheet, found by their header text.
 struct Columns {
@@ -50,6 +51,11 @@ fn columns(cells: &Cells) -> Option<(u32, Columns)> {
             },
         ))
     })
+}
+
+/// Whether an Implementation Group cell marks its Safeguard: any text but a written "no".
+fn marked(text: &str) -> bool {
+    !["", "no", "none", "n/a", "-", "0"].contains(&text.to_lowercase().as_str())
 }
 
 /// A Control number, `1` to `99`, also when Excel stored it as `1.0`.
@@ -105,9 +111,13 @@ fn read_sheet(cells: &Cells, header: u32, columns: &Columns) -> Vec<RequirementE
         let Some((_, minor)) = safeguard_number(&safeguard, control) else {
             continue;
         };
-        // A number cell cannot tell 1.1 from 1.10: the second `1.1` of a Control is its 1.10.
+        // A number cell cannot tell 1.1 from 1.10: a second `1.1` that follows the Control's
+        // 1.9 is its 1.10. Any other repeated number is a repeated row and is not read twice.
         let mut identifier = format!("{control}.{minor}");
-        if known(&requirements, &identifier) && minor.len() == 1 {
+        if known(&requirements, &identifier)
+            && minor.len() == 1
+            && known(&requirements, &format!("{control}.9"))
+        {
             identifier = format!("{control}.{minor}0");
         }
         if known(&requirements, &identifier) {
@@ -117,21 +127,27 @@ fn read_sheet(cells: &Cells, header: u32, columns: &Columns) -> Vec<RequirementE
             let heading = format!("CIS Control {control}");
             requirements.push(requirement(parent.clone(), &heading, None, "", true));
         }
-        let mut text = cell(row, columns.description);
+        let mut facts = String::new();
         for (column, label) in [
             (columns.asset, "Asset class"),
             (columns.function, "Security function"),
         ] {
             let value = column.map(|column| cell(row, column)).unwrap_or_default();
             if !value.is_empty() {
-                text.push_str(&format!(" {label}: {value}."));
+                facts.push_str(&format!(" {label}: {value}."));
             }
         }
+        // The description gives way to the facts, so a long one never cuts them off.
+        let room = TEXT_MAX.saturating_sub(facts.chars().count());
+        let text = format!(
+            "{}{facts}",
+            fit(&cell(row, columns.description), room, " […]")
+        );
         let mut entry = requirement(identifier, &title, Some(parent), &text, false);
         let groups: Vec<&str> = columns
             .groups
             .iter()
-            .filter(|(column, _)| !cell(row, *column).is_empty())
+            .filter(|(column, _)| marked(&cell(row, *column)))
             .map(|(_, label)| *label)
             .collect();
         if !groups.is_empty() {
@@ -170,7 +186,7 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
         .filter(|name| name.trim().to_lowercase().starts_with("controls"))
         .find_map(|name| Some((name.clone(), version(name.trim_start()[8..].trim())?)))
         .ok_or(SHEET)?;
-    let cells = workbook.cells(&sheet).ok_or(SHEET)?;
+    let cells = workbook.cells(sheet.trim()).ok_or(SHEET)?;
     let (header, columns) = columns(&cells).ok_or("header row")?;
     let requirements = read_sheet(&cells, header, &columns);
     if !requirements.iter().any(|r| r.section.is_none()) {
@@ -180,7 +196,7 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
     let notice = names
         .iter()
         .find(|name| name.to_lowercase().contains("licen"))
-        .and_then(|name| workbook.cells(name))
+        .and_then(|name| workbook.cells(name.trim()))
         .and_then(|licence| {
             licence
                 .values()
@@ -188,9 +204,11 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
                 .map(|text| one_line(text))
                 .find(|text| text.chars().count() > 40)
         })
+        .map(|text| fit(&text, 600, " […]"))
         .unwrap_or_default();
     let source_note = format!(
-        "Read from the CIS Critical Security Controls workbook, version {version}, as the operator supplied it: the {sheet} sheet. Each Control is a heading with its overview; each Safeguard is a requirement with its title, its description (cut at 2,000 characters), its asset class and security function, and the Implementation Groups it is marked for. Consult the official CIS document for the full wording."
+        "Read from the CIS Critical Security Controls workbook, version {version}, as the operator supplied it: the {} sheet. Each Control is a heading with its overview; each Safeguard is a requirement with its title, its description (cut at 2,000 characters), its asset class and security function, and the Implementation Groups it is marked for. Consult the official CIS document for the full wording.",
+        sheet.trim()
     );
     let licence_note = format!(
         "{notice} The CIS Critical Security Controls are © Center for Internet Security, Inc., published under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0), https://creativecommons.org/licenses/by-nc-nd/4.0/, and the CIS terms of use. Read from the operator's own copy of the unmodified workbook in this workspace; Open Compliance ships no CIS Controls content, and CIS does not endorse this tool."

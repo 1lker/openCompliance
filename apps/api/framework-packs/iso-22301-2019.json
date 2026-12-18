@@ -211,7 +211,7 @@
       "identifier": "8.3.4",
       "title": "Resource requirements",
       "parent": "8.3",
-      "description": "Work out what the selected solutions need: people, information and data, buildings and utilities, equipment, ICT systems, transport, finance, and partners and suppliers."
+      "description": "Work out what each selected solution depends on to function, from staff, data and technology to premises, supplies, money and outside parties, and record the amounts and timing needed."
     },
     {
       "identifier": "8.3.5",
@@ -228,7 +228,7 @@
       "identifier": "8.4.1",
       "title": "Response structure and procedures in general",
       "parent": "8.4",
-      "description": "Put in place a response structure that gives timely warning and communication, and plans and procedures to manage a disruption. Procedures are specific about immediate steps, flexible to changing conditions and focused on limiting impact."
+      "description": "Put in place a response structure that gives timely warning and communication, and plans and procedures to manage a disruption. Procedures tell people exactly what to do first, leave room to adapt as the situation develops and aim at keeping the damage small."
     },
     {
       "identifier": "8.4.2",

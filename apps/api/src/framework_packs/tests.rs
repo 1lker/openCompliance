@@ -1743,7 +1743,7 @@ async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
             "cis_controls",
             fixtures::cis_workbook(),
             "cis-controls",
-            3,
+            4,
         ),
         (
             "import-isa",

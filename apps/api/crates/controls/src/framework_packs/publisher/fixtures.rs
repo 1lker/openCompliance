@@ -162,6 +162,16 @@ pub fn cis_workbook() -> Vec<u8> {
                     4,
                     vec![
                         ("A", "1"),
+                        ("B", "1.9"),
+                        ("E", "Ninth example"),
+                        ("F", "The ninth example."),
+                        ("G", "No"),
+                    ],
+                ),
+                (
+                    6,
+                    vec![
+                        ("A", "1"),
                         ("B", "1.1"),
                         ("E", "Tenth example read from a number cell"),
                         ("F", "Read as 1.10."),
@@ -169,7 +179,7 @@ pub fn cis_workbook() -> Vec<u8> {
                     ],
                 ),
                 (
-                    5,
+                    7,
                     vec![
                         ("A", "2"),
                         ("B", "2,3"),
