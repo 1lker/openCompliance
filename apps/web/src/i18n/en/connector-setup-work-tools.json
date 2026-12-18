@@ -88,9 +88,11 @@
     "connect": "Choose Connect Datadog. For Site, enter a value such as datadoghq.com, datadoghq.eu or us5.datadoghq.com. Omit the https:// and app. prefixes. Paste both keys and choose Save and connect."
   },
   "linear": {
-    "create": "In Linear, open Settings > Account > Security & Access and, under Personal API keys, choose New API key. Name it Open Compliance. If you cannot create one, a Linear admin allows it in Settings > Administration > API > Member API keys.",
-    "scope": "Give it the Read permission only, not full access, and limit it to the teams whose issues the tests read if you like. Create the key and copy it. It reads as you, so it stops working if your Linear account is removed.",
-    "connect": "Choose Connect Linear. Organization is the part after linear.app/ in your Linear address. Paste the key into API key, leave the OAuth fields empty and save."
+    "create": "For a personal API key, open Settings > Account > Security & Access in Linear. Under Personal API keys, choose New API key and name it Open Compliance. If needed, ask an admin to enable Settings > Administration > API > Member API keys.",
+    "scope": "Select Read only. If you limit the key to specific teams, include every team the tests need. Create and copy the key. It stops working if your account is suspended or removed.",
+    "oauth": "To use an OAuth app instead, ask a workspace admin to open Settings > Administration > API > OAuth Applications > New OAuth application and enable Client credentials. Open Compliance requests only the read scope.",
+    "connect": "Choose Connect Linear. For Organization, enter the first part of the address after linear.app/. Paste the key into API key and leave the OAuth fields empty, or enter the OAuth client ID and secret and leave API key empty. Choose Save and connect.",
+    "teams": "For OAuth, the app initially has access to public teams. After the first token is issued, grant access to any required private teams on the app details page."
   },
   "confluence": {
     "site": "Site: the first part of your Confluence address, example for https://example.atlassian.net.",
