@@ -572,13 +572,18 @@ async fn read_scoped(
 
 /// My work distinguishes GitHub pull requests within a target. Home and
 /// Evidence count the latest live result across those scopes. Retention
-/// maintains these pointers independently of the webhook watermark.
+/// maintains these pointers independently of the webhook watermark. A test the
+/// workspace does not follow (`test_rule_needed`: its active frameworks do not
+/// need it) has no current result.
 fn latest_runs() -> &'static str {
     "latest_run AS MATERIALIZED (
-         SELECT DISTINCT ON (provider, rule_id, target_id) check_id
-         FROM live_connector_heads
-         WHERE workspace_id = $1
-         ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
+         SELECT head.check_id FROM (
+             SELECT DISTINCT ON (provider, rule_id, target_id) provider, rule_id, check_id
+             FROM live_connector_heads
+             WHERE workspace_id = $1
+             ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
+         ) head
+         WHERE test_rule_needed($1, head.provider, head.rule_id)
      )"
 }
 
