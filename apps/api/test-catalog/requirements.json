@@ -22219,6 +22219,39 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "auth0.mfa-required",
+      "source": {
+        "file": "tests-auth0.json",
+        "test": "auth0-mfa-required"
+      },
+      "review": "Evidences that the Auth0 tenant's multi-factor authentication policy is Always (GET /api/v2/guardian/policies) and that at least one second factor other than email and recovery codes is enabled (GET /api/v2/guardian/factors), so every sign-in through the tenant is asked for a second factor (CC6.1, A.8.5). It does not read Actions, per-user enrollment or per-organization overrides, so it is not mapped to requirements about administrators specifically.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "personio.roster-complete",
+      "source": {
+        "file": "tests-personio.json",
+        "test": "personio-roster-complete"
+      },
+      "review": "Evidences only that the Personio people listing was read in full, that every active person has an email recorded and that no person has an unspecified status; no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
     }
   ]
 }

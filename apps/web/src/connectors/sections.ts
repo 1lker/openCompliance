@@ -66,6 +66,8 @@ export const PROVIDER_VIEW = {
   linear: "linear",
   snyk: "snyk",
   fleet: "fleet",
+  personio: "personio",
+  auth0: "auth0",
   tailscale: "tailscale",
   sentinelone: "sentinelone",
   sophos_central: "sophos-central",

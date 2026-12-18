@@ -132,6 +132,8 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   tenable_vm: { get label() { return translate("tenableVMDeployment"); }, identifier: false },
   qualys_vmdr: { get label() { return translate("qualysVMDRPlatform"); }, identifier: false },
   fleet: { get label() { return translate("fleetServer"); }, identifier: false },
+  personio: { get label() { return translate("personioAccount"); }, identifier: false },
+  auth0: { get label() { return translate("auth0Tenant"); }, identifier: false },
   tailscale: { get label() { return translate("tailscaleTailnet"); }, identifier: false },
   sentinelone: { get label() { return translate("sentineloneConsole"); }, identifier: false },
   people_joins: { get label() { return translate("peopleJoins"); }, identifier: false },

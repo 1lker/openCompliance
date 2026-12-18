@@ -2470,6 +2470,41 @@ An administrator can connect it from **Connectors** > **Tailscale** > **Connect*
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/tailscale.yaml` mounts the secret file read-only at `/run/secrets/tailscale_client_secret`. In the Tailscale admin console, create an OAuth client under **Settings** > **OAuth clients** with only the **Devices: Core, Read** scope (`devices:core:read`); the secret is shown once and does not expire. Tagged devices, devices shared in from another tailnet and devices waiting for approval are out of scope: a tagged device's identity is its tag, and Tailscale turns key expiry off for it. Under **Tests** > **Settings**, **Excluded operating systems** (for example `linux`) leaves a whole operating system out. A device with key expiry turned off fails the check; a device that does not report the setting keeps the result at insufficient evidence rather than passing.
 
+## Auth0 setup
+
+The Auth0 connector reads the multi-factor authentication settings of one Auth0 tenant with a read-only machine-to-machine application, and evaluates **Auth0 tenant always requires multi-factor authentication** (`auth0.mfa-required@1`): the tenant policy must be **Always** and at least one second factor other than email and recovery codes must be enabled. Each run exchanges the application's client ID and secret for a short-lived Management API access token (`POST /oauth/token`), then sends `GET /api/v2/guardian/policies` and `GET /api/v2/guardian/factors`. Redirects are disabled and nothing is written to the tenant. It never reads users, enrollments or signing keys. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Auth0** > **Connect** in the app, or with the settings below.
+
+### Auth0 settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_AUTH0_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_AUTH0_DOMAIN` | The tenant's own Auth0 domain, such as `example.eu.auth0.com`, with no `https://` and no path. A custom domain does not work here: the Management API lives on the tenant domain |
+| `OPEN_COMPLIANCE_AUTH0_CLIENT_ID` | The client ID of the machine-to-machine application |
+| `OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE` | Path to the regular file holding the application's client secret (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/auth0.yaml` mounts the secret file read-only at `/run/secrets/auth0_client_secret`. In the Auth0 dashboard, create a **Machine to Machine** application under **Applications**, authorize it for the **Auth0 Management API**, and grant only `read:mfa_policies` and `read:guardian_factors`. The check fails when the policy is **Never** or **Adaptive** (Adaptive asks for a second factor only on sign-ins Auth0 rates as risky), and when the policy is Always but only email or recovery codes are enabled. It does not read Actions: a tenant that asks for a second factor only from a post-login Action fails this check, and a reviewer can record that as an exception on the check. A policy value the check does not recognize, a missing scope or a failed read keeps the result at insufficient evidence rather than passing.
+
+## Personio setup
+
+The Personio connector reads the people of one Personio account with a read-only API credential, and evaluates **Personio people roster is complete** (`personio.roster-complete@1`): every active person must have an email recorded, no person may have an unspecified status, and the listing must have been read in full. Each run exchanges the credential's client ID and secret for a short-lived access token (`POST https://api.personio.de/v2/auth/token`), then reads every page of `GET /v2/persons`. Redirects are disabled and nothing is written to Personio. It keeps only each person's ID, email, status, employment dates and supervisor ID: never names, salaries, absences, documents or custom attributes. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Personio** > **Connect** in the app, or with the settings below.
+
+### Personio settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_PERSONIO_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_PERSONIO_CLIENT_ID` | The client ID of the API credential |
+| `OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE` | Path to the regular file holding the credential's client secret (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/personio.yaml` mounts the secret file read-only at `/run/secrets/personio_client_secret`. In Personio, open **Settings** > **Integrations** > **API credentials**, create a credential, and give it read access to **Persons** only. People whose status is inactive are counted and left out of scope. A status the check does not recognize, a missing scope, a listing that stopped before its last page or a failed read keeps the result at insufficient evidence rather than passing.
+
+Each run also reads the latest employment of every person (`GET /v2/persons/{id}/employments`, one request per person) for its status, start date, end date and supervisor, and publishes the people roster that the leaver and account-linking tests of other connectors read, as BambooHR, Deel and Rippling do. A person Personio calls inactive is a leaver; an active person is active, also while on leave; a person with no status of their own takes the status of their latest employment (onboarding counts as not started). Where the two disagree in a way the connector cannot settle, the person is neither active nor a leaver. The employments are read six requests at a time inside the run's three-minute budget, so a very large account may need more than one run's time; the roster is then not published. When any employment cannot be read, no roster is published for that run and those tests record insufficient evidence instead of deciding on part of the people. When more than one HR system is connected, their rosters are combined and people whose records disagree are reported, not guessed.
+
 ## CrowdStrike Falcon setup
 
 The CrowdStrike Falcon connector connects to one Falcon tenant through a read-only OAuth2 API client and runs six read-only checks:

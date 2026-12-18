@@ -727,6 +727,8 @@
     "openFleet": "Fleet sayfasını aç",
     "openSentinelone": "SentinelOne sayfasını aç",
     "openTailscale": "Tailscale sayfasını aç",
+    "openAuth0": "Auth0 sayfasını aç",
+    "openPersonio": "Personio sayfasını aç",
     "openSnyk": "Snyk sayfasını aç",
     "sophosCentral": "Sophos Central",
     "endpoints": "Uç noktalar",
@@ -740,6 +742,8 @@
     "fleet": "Fleet",
     "sentinelone": "SentinelOne",
     "tailscale": "Tailscale",
+    "auth0": "Auth0",
+    "personio": "Personio",
     "hostsAndDiskEncryption": "Ana makineler ve disk şifreleme",
     "managementConsole": "Yönetim konsolu",
     "tailnet": "Tailnet",
@@ -1320,6 +1324,26 @@
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
         "hint": "devices:core:read kapsamına sahip bir OAuth istemcisine ait olmalıdır"
+      },
+      "AUTH0_DOMAIN": {
+        "label": "Kiracı alan adı",
+        "hint": "Örneğin example.eu.auth0.com"
+      },
+      "AUTH0_CLIENT_ID": {
+        "label": "İstemci kimliği",
+        "hint": "Makineden makineye (M2M) bir uygulamaya ait olmalıdır"
+      },
+      "AUTH0_CLIENT_SECRET_FILE": {
+        "label": "İstemci gizli anahtarı",
+        "hint": "read:mfa_policies ve read:guardian_factors kapsamları için yetkilendirilmiş olmalıdır"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "İstemci kimliği",
+        "hint": "Ayarlar > Entegrasyonlar > API kimlik bilgileri altındaki bir API kimlik bilgisine ait olmalıdır"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "İstemci gizli anahtarı",
+        "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",

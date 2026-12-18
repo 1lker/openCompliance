@@ -17,6 +17,8 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) jamf_pro: OptionalConfiguration,
     pub(super) kandji: OptionalConfiguration,
     pub(super) fleet: OptionalConfiguration,
+    pub(super) personio: OptionalConfiguration,
+    pub(super) auth0: OptionalConfiguration,
     pub(super) tailscale: OptionalConfiguration,
     pub(super) sentinelone: OptionalConfiguration,
     pub(super) crowdstrike_falcon: OptionalConfiguration,
@@ -51,6 +53,8 @@ impl AsyncConnectorChecks {
             jamf_pro: state,
             kandji: state,
             fleet: state,
+            personio: state,
+            auth0: state,
             tailscale: state,
             sentinelone: state,
             crowdstrike_falcon: state,
@@ -93,6 +97,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jamf_pro,
                     kandji,
                     fleet,
+                    personio,
+                    auth0,
                     tailscale,
                     sentinelone,
                     crowdstrike_falcon,
@@ -158,6 +164,13 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     )),
                     OptionalConfiguration::fleet(
                         crate::fleet::Config::load(&runtime.policy, oidc,)
+                    ),
+                    OptionalConfiguration::personio(crate::personio::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::auth0(
+                        crate::auth0::Config::load(&runtime.policy, oidc,)
                     ),
                     OptionalConfiguration::tailscale(crate::tailscale::Config::load(
                         &runtime.policy,
@@ -230,6 +243,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jamf_pro,
                     kandji,
                     fleet,
+                    personio,
+                    auth0,
                     tailscale,
                     sentinelone,
                     crowdstrike_falcon,

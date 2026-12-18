@@ -17,6 +17,7 @@ use open_compliance_hr::people_joins;
 
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
+    auth0,
     aws_connector::rules as aws,
     azure::rules as azure,
     azure_devops::rules as ado,
@@ -35,8 +36,8 @@ use crate::{
     heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
-    okta_connector, onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling,
-    sentinelone,
+    okta_connector, onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector,
+    rippling, sentinelone,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
@@ -601,6 +602,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],
     fleet::rules::CATALOG[0],
+    personio::rules::CATALOG[0],
+    auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
     ado::CATALOG[0],
@@ -718,6 +721,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(jamf_pro::rules::RULES);
     rules.extend(kandji::rules::RULES);
     rules.extend(fleet::rules::RULES);
+    rules.extend(personio::rules::RULES);
+    rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
     rules.extend(crate::crowdstrike_falcon::RULES);
@@ -805,6 +810,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
         .chain(fleet::rules::PARAMETERS)
+        .chain(personio::rules::PARAMETERS)
+        .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
@@ -915,6 +922,8 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
         .chain(fleet::rules::JUDGES)
+        .chain(personio::rules::JUDGES)
+        .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
