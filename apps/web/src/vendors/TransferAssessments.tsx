@@ -14,7 +14,7 @@ import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
-import { CursorPagination, Facts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
+import { Actions, CursorPagination, Facts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -53,9 +53,10 @@ export function TransferAssessments({ vendor, access, onAccessChange }: Props) {
   const title = t("impact.title");
   const next = data?.nextBefore;
   return (
-    <Region title={title} actions={vendor.status !== "ended" && data ? (
-      <Button variant="secondary" label={t("impact.new")} onClick={() => setEditing(vendor)} />
-    ) : undefined}>
+    <Region title={title}>
+      {vendor.status !== "ended" && data && (
+        <Actions><Button variant="secondary" label={t("impact.new")} onClick={() => setEditing(vendor)} /></Actions>
+      )}
       {query.isError && (
         <PageFailure kind={data ? "refresh" : "load"} title={t("impact.failed")}
           isRetrying={query.isFetching} onRetry={query.refetch} />
