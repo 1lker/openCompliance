@@ -59,7 +59,8 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
     let lifetime: SessionLifetime | undefined;
     let lastInput = 0;
     let lastAttempt = 0;
-    let asking = false;
+    let asking: "GET" | "POST" | undefined;
+    let reportOwed = false;
     let ended = false;
     let dismissWarning: (() => void) | undefined;
     let warnedFor = 0;
@@ -71,8 +72,13 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
     };
     /** Reports use (`POST`) or only reads the end (`GET`), then says what the fresh end calls for. */
     const ask = async (method: "GET" | "POST") => {
-      if (asking || ended || controller.signal.aborted) return;
-      asking = true;
+      if (ended || controller.signal.aborted) return;
+      if (asking) {
+        // A report asked for while the end is being read is sent right after, so a press of Stay is never lost.
+        if (method === "POST" && asking === "GET") reportOwed = true;
+        return;
+      }
+      asking = method;
       // A report that failed is not sent again at once: the next one waits its turn after a new press, key or scroll.
       if (method === "POST") lastAttempt = Date.now();
       let next: SessionLifetime | "ended" | undefined;
@@ -81,7 +87,7 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
       } catch {
         // Nothing changes: the session monitor says when the session has ended.
       } finally {
-        asking = false;
+        asking = undefined;
       }
       if (controller.signal.aborted) return;
       if (next === "ended") {
@@ -93,7 +99,12 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
       }
       if (next) lifetime = next;
       // A report that did not arrive kept nothing: the warning its button closed is owed again.
-      else if (method === "POST") clearWarning();
+      else if (method === "POST" && lifetime && lifetime.expiresAt < lifetime.signInAgainAt) clearWarning();
+      if (reportOwed) {
+        reportOwed = false;
+        void ask("POST");
+        return;
+      }
       check();
     };
     const nearEnd = () => {
@@ -127,8 +138,8 @@ export function useSessionActivity(enabled: boolean, sessionKey: string | undefi
     const tick = () => {
       if (lastInput > lastAttempt && Date.now() - lastAttempt >= REPORT_EVERY_MS) void ask("POST");
       // Near the end the end is read again each time, so a tab left beside a busy one neither warns nor keeps a warning.
-      // The same when the end is not known yet, because the first read failed.
-      else if (!lifetime || nearEnd()) void ask("GET");
+      // The same when the end is not known yet or has passed here: the first read failed, or the tab slept.
+      else if (!lifetime || lifetime.expiresAt - Date.now() <= WARN_BEFORE_MS) void ask("GET");
       else check();
     };
 
