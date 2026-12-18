@@ -5,7 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
@@ -13,7 +13,7 @@ import { Actions, ContentStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  CONNECTOR_RELOAD_WAIT_MS,
+  readAgainAfterConnectorReload,
   connectorSettingsKey,
   connectorSettingsQueryOptions,
   isMultilineSecret,
@@ -108,10 +108,6 @@ export function ConnectorConnect({
   const [drafted, setDrafted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
-  const reloadTimer = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
-
   // Opened from a row, the drawer starts from what the server holds once it has read it.
   useEffect(() => {
     if (!asDrawer || drafted || settings.status !== "success") return;
@@ -127,10 +123,7 @@ export function ConnectorConnect({
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
   function readAgainAfterReload(next: ConnectorSettings) {
     queryClient.setQueryData(connectorSettingsKey(access, provider), next);
-    window.clearTimeout(reloadTimer.current);
-    reloadTimer.current = window.setTimeout(() => {
-      void queryClient.invalidateQueries();
-    }, CONNECTOR_RELOAD_WAIT_MS);
+    readAgainAfterConnectorReload(queryClient);
   }
 
   const save = useMutation({
