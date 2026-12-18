@@ -1,3 +1,4 @@
+import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -18,6 +19,7 @@ type Reason = SkippedOwnerItem["reason"];
 
 export type OwnerBatchSelection<T extends Record<string, unknown>> = {
   /** The table's `plugins`, or `undefined` when the member cannot change owners in a batch or the screen is narrow. */
+  selectAll?: SelectAllState;
   plugins: { selection: TablePlugin<T> } | undefined;
   /** The selection toolbar with Reassign owner while rows are selected, for `SelectionToolbarSlot`. */
   selectionToolbar: ReactNode;
@@ -154,5 +156,5 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
     </OverlayPresence>
   );
 
-  return { plugins, selectionToolbar, notice, dialog };
+  return { plugins, selectAll: enabled ? selection.selectAll : undefined, selectionToolbar, notice, dialog };
 }
