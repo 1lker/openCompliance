@@ -90,6 +90,8 @@ export type WorkspaceView =
   | "linear"
   | "snyk"
   | "fleet"
+  | "tailscale"
+  | "sentinelone"
   | "sophos-central"
   | "snowflake"
   | "tenable-vm"

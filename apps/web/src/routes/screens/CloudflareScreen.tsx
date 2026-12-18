@@ -1,4 +1,5 @@
-import CloudflareConnection from "../../cloudflare-connection/CloudflareConnection";
+import ConnectorScreen from "../../connector-screen/ConnectorScreen";
+import { cloudflareScreen } from "../../connector-screen/cloudflare";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
@@ -9,6 +10,6 @@ export default function CloudflareScreen() {
   return verifyingNavigation ? (
     <WorkspacePending view="cloudflare" />
   ) : (
-    <CloudflareConnection key={sessionKey} access={access} />
+    <ConnectorScreen key={sessionKey} access={access} definition={cloudflareScreen} />
   );
 }

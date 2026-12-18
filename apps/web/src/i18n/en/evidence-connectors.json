@@ -725,6 +725,8 @@
     "openTenableVM": "Open Tenable VM",
     "openQualysVMDR": "Open Qualys VMDR",
     "openFleet": "Open Fleet",
+    "openSentinelone": "Open SentinelOne",
+    "openTailscale": "Open Tailscale",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -736,7 +738,11 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts and vulnerability detections",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
+    "managementConsole": "Management Console",
+    "tailnet": "Tailnet",
     "hrRosterScreeningAndTrainingImports": "HR roster, screening and training imports",
     "openPeopleJoins": "Open People joins",
     "needsHRRosterAndImports": "Needs HR roster and imports",
@@ -1294,6 +1300,26 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
         "hint": "Of an API-only user with the Observer role"
+      },
+      "SENTINELONE_URL": {
+        "label": "Console address",
+        "hint": "Such as https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API token",
+        "hint": "Of a service user with the Viewer role"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet name",
+        "hint": "Such as example.com, from Settings > General"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "label": "OAuth client ID",
+        "hint": "Shown when the OAuth client is created"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuth client secret",
+        "hint": "Of an OAuth client with the devices:core:read scope"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",

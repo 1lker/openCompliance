@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 78,
+  "version": 79,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2915,7 +2915,8 @@
         "onepassword-mfa-not-disabled@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
         "aws-codebuild-no-plaintext-aws-credentials@1",
-        "snowflake.users-mfa-or-sso@1"
+        "snowflake.users-mfa-or-sso@1",
+        "tailscale.device-key-expiry-enabled@1"
       ],
       "mappings": [
         {
@@ -4411,7 +4412,8 @@
         "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1",
         "microsoft-defender-endpoint-sensor-coverage@1",
-        "sophos-central-sensor-coverage@1"
+        "sophos-central-sensor-coverage@1",
+        "sentinelone.agent-protection-enabled@1"
       ],
       "mappings": [
         {
