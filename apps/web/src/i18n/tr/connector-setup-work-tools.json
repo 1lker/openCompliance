@@ -79,12 +79,13 @@
     "connect": "“PagerDuty bağlantısını kur”u seçin. Bölge us'tir; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu. Anahtarı yapıştırıp kaydedin."
   },
   "datadog": {
-    "admin": "Datadog'a yönetici olarak girin: hizmet hesabı ve rolü yalnızca yöneticiler oluşturabilir.",
-    "plan": "Günlük kontrolleri Log Management ister. O olmadan yetersiz kanıt okurlar; Cloud SIEM isteğe bağlıdır.",
-    "serviceAccount": "Organization Settings > Service Accounts'ta, yalnızca logs_read_config, logs_read_archives, security_monitoring_rules_read ve monitors_read izinlerini içeren özel bir rolle open-compliance-read-only hesabını oluşturun.",
-    "appKey": "O hizmet hesabında Application Keys > New Key'i açın, anahtarı bu dört izinle sınırlayıp kopyalayın. Datadog Read Only Role ile sınırlanmamış bir anahtar ham günlükleri okuyabilir.",
-    "apiKey": "Organization Settings > API Keys'te New Key'i seçip kopyalayın.",
-    "connect": "“Datadog bağlantısını kur”u seçin. Site, Datadog adresinizdeki alan adıdır; örneğin datadoghq.com, datadoghq.eu veya us5.datadoghq.com. İki anahtarı yapıştırıp kaydedin."
+    "admin": "Datadog’da Service Account Write iznine sahip bir hesapla oturum açın. Rol oluşturmak için User Access Manage, API anahtarı oluşturmak için API Keys Write izni gerekir.",
+    "plan": "Günlük kontrolleri için Log Management gerekir. Bu özellik etkin değilse sonuç “Yetersiz kanıt” olur. Cloud SIEM isteğe bağlıdır.",
+    "role": "Organization Settings > Roles > New Role adımında yalnızca logs_read_config, logs_read_archives, security_monitoring_rules_read ve monitors_read izinlerini verin. Kontrol edeceğiniz arşivlerde erişim kısıtlaması varsa bu role erişim verin.",
+    "serviceAccount": "Organization Settings > Service Accounts > New Service Account adımında hesap adı olarak open-compliance-read-only yazın ve bir e-posta adresi girin. Assign Roles altında rolü seçip Create Service Account seçeneğine tıklayın.",
+    "appKey": "Hizmet hesabını seçin. Application Keys altında New Key seçeneğine tıklayın. Anahtara bir ad verip kapsamını bu dört okuma izniyle sınırlayın. Create Key seçeneğine tıklayıp pencereyi kapatmadan anahtarı kopyalayın. Datadog Read Only Role ile kullanılan sınırsız bir anahtar ham günlükleri okuyabilir.",
+    "apiKey": "Organization Settings > API Keys altında New Key seçeneğine tıklayın. Benzersiz bir ad girip Create API key seçeneğine tıklayın ve anahtarı kopyalayın.",
+    "connect": "“Datadog bağlantısını kur” seçeneğine tıklayın. Site alanına https:// ve app. ön eklerini eklemeden datadoghq.com, datadoghq.eu veya us5.datadoghq.com gibi bir site değeri girin. İki anahtarı da yapıştırıp “Kaydet ve bağlan” seçeneğine tıklayın."
   },
   "linear": {
     "create": "Linear'da Settings > API > OAuth Applications > New OAuth application'ı açın. Adını Open Compliance koyun ve Client credentials'ı açın.",
