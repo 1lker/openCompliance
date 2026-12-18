@@ -428,6 +428,8 @@
     "disconnected": "{{provider}} is niet verbonden",
     "sharedEvidence": "Gedeeld bewijs",
     "openSettings": "Testinstellingen openen",
+    "openCheck": "Controle openen",
+    "proposeException": "Uitzondering voorstellen",
     "range": "{{min}} tot {{max}}",
     "overrideDate": "{{identifier}}: {{date}}",
     "unset": "Nog niet ingesteld",

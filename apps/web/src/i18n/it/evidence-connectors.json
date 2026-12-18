@@ -562,7 +562,10 @@
     "documentVersionReference": "{{documentTitle}} · Versione {{version}}",
     "theOriginalStaysUnchanged": "L’originale resta invariato.",
     "partPassed": "Superato",
-    "partDidNotPass": "Non superato"
+    "partDidNotPass": "Non superato",
+    "observationsDidNotPass_one": "{{observations}}: non superato.",
+    "observationsDidNotPass_other": "{{observations}}: non superati.",
+    "observationsDidNotPass_many": "{{observations}}: non superati."
   },
   "connectors": {
     "checked": "Data verifica",
