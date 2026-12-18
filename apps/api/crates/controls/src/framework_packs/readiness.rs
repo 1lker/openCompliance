@@ -14,10 +14,11 @@
 //!   of those controls' own tests passes today, and every policy it needs is in force.
 //! - A control's own tests are the automated test of its definition, the connector tests of the
 //!   starter entry it was adopted from and the rule of each active evidence item. A test passes
-//!   when its latest run passed on every target it read, as the Tests page reads it; a test the
+//!   when its latest run on every target it read passed, as the Tests page reads it; a test the
 //!   workspace does not count is left out. A control without recurring manual evidence has
-//!   current evidence while one of its own tests passes, without anyone attaching a result. Own
-//!   tests are read for today only: a past day's readiness reads the attached checks alone.
+//!   current evidence while its own tests pass and none fails, without anyone attaching a
+//!   result. Own tests are read for today only: a past day's readiness reads the attached checks
+//!   alone.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by

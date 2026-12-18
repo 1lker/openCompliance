@@ -389,8 +389,8 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
 }
 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
-/// the Tests page reads a test: its worst result across the latest runs on its targets
-/// (`live_connector_heads`), with that run's `check_id`, `title` and `checked_at`, and the time of
+/// the Tests page reads a test: its worst result across the latest run on each of its targets
+/// (`live_connector_heads`, imported Prowler findings left out), with that run's `check_id`, `title` and `checked_at`, and the time of
 /// its newest run as `latest_at`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
@@ -408,9 +408,13 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
              ) listed
              WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
          ) counted
-         JOIN live_connector_heads head
-           ON (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
-         JOIN checks ch ON (ch.workspace_id,ch.id)=(head.workspace_id,head.check_id)
+         CROSS JOIN LATERAL (
+             SELECT DISTINCT ON (head.target_id) head.check_id FROM live_connector_heads head
+             WHERE (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
+               AND head.target_id NOT LIKE 'prowler:%'
+             ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
+         ) target
+         JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
          ORDER BY counted.provider,counted.rule_id,
                   CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
@@ -623,8 +627,8 @@ fn period_answer_counting(
 /// the control's schedule periods, and whether each is covered is [`period_answer`], so
 /// freshness and the period list give one answer per period. That answer decides first: a
 /// current-revision record is only read when neither period gives one. A control without
-/// recurring manual evidence is also current today while each of its own tests that passes
-/// ([`control_test_results`]) does; such a test never settles a recurring period. This is the one
+/// recurring manual evidence is also current today while its own tests ([`control_test_results`])
+/// pass and none fails; such a test never settles a recurring period. This is the one
 /// rule for whether a control counts as evidenced: readiness, its counts and Needs attention all
 /// read it.
 pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition: &str) -> String {
@@ -654,18 +658,18 @@ pub(crate) fn freshness_join_on(
     let covers_current = period_answer_on(workspace, control, "period.current_period", on);
     let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
     let periods = on.schedule_periods(workspace, control, "schedule.day");
-    // A control without recurring manual evidence is evidenced today by its own tests that pass on
-    // every target they read; a past day reads only the evidence recorded for the control.
-    let own_tests = if on.recorded_before.is_none() {
-        format!(
-            "SELECT max((own.latest_at AT TIME ZONE 'UTC')::date) AS latest
-             FROM ({}) own
-             WHERE NOT schedule.periodic AND own.result='passed'",
-            control_test_results(workspace, control)
-        )
-    } else {
-        "SELECT NULL::date AS latest".to_owned()
-    };
+    // A control without recurring manual evidence is evidenced today while its own tests pass on
+    // every target they read and none fails; a past day reads only the evidence recorded for it.
+    let today = on
+        .recorded_before
+        .map_or_else(|| "TRUE".to_owned(), |before| format!("{before} IS NULL"));
+    let own_tests = format!(
+        "SELECT CASE WHEN bool_and(own.result='passed')
+                     THEN max((own.latest_at AT TIME ZONE 'UTC')::date) END AS latest
+         FROM ({}) own
+         WHERE {today} AND NOT schedule.periodic",
+        control_test_results(workspace, control)
+    );
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
