@@ -293,7 +293,7 @@ Seven kinds of fact. They are different facts and are never merged into one word
 | Family | Component | States → form |
 | --- | --- | --- |
 | Check result | `CheckResultBadge` | Failed → **Badge** error; Insufficient evidence → **Badge** warning; Passed → Done; Not applicable, Not run, Skipped → Plain |
-| Connection health | `ConnectorHealthText` | Connected → Done; Needs attention, for a degraded or revoked connection → **Badge** warning; Needs attention, for a failing one (access refused, unreachable, a failed probe) → **Badge** error; Not connected, Paused → Plain. A connection nobody set up is `Not connected`; one that was set up and stopped working is `Needs attention` |
+| Connection health | `ConnectorHealthText` | Connected → Done; Needs attention, for a degraded or revoked connection → **Badge** warning; Needs attention, for a failing one (access refused, unreachable, a failed probe) → **Badge** error; Not connected, Not checked yet, Paused → Plain. A connection nobody set up is `Not connected`; one whose settings are saved and whose source was never reached is `Not checked yet`, never `Connected`; one that was set up and stopped working is `Needs attention` |
 | Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
 | Setup stage | `SetupStageText` (new) | Done → Done; In progress → In progress; Not started → Plain. A stage of Home's setup checklist, judged from the states of its steps |
 | Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Follow-up resolved → Done; Exception noted → Plain. The reviewer's name follows as text: `Accepted · Daniel Okafor` |

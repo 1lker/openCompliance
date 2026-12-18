@@ -79,7 +79,6 @@
   "systemsHint": "Select one or more systems. Access is captured when the review starts. Stored account lists must be complete and less than seven days old.",
   "lastCollection": "Last collection",
   "expires": "Expires",
-  "notCheckedYet": "Not checked yet",
   "accountsFailed": "Could not read accounts",
   "importMethod": "Import method",
   "upload": "Upload CSV",

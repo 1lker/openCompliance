@@ -624,7 +624,6 @@
     "theSecretReferenceIsNotARegular": "La référence du secret ne désigne pas un fichier ordinaire du répertoire des secrets.",
     "theSecretFileHoldsNoValidPrivate": "Le fichier du secret ne contient aucune clé privée valide.",
     "disconnected": "Déconnecté",
-    "notCheckedYet": "Pas encore vérifié",
     "verified": "Vérifié",
     "partialRead": "Lecture partielle",
     "credentialsRefused": "Identifiants refusés",

@@ -614,7 +614,6 @@
     "theSecretReferenceIsNotARegular": "Der Verweis auf das Geheimnis zeigt auf keine reguläre Datei im Verzeichnis für Geheimnisse.",
     "theSecretFileHoldsNoValidPrivate": "Die Datei mit dem Geheimnis enthält keinen gültigen privaten Schlüssel.",
     "disconnected": "Getrennt",
-    "notCheckedYet": "Noch nicht geprüft",
     "verified": "Verifiziert",
     "partialRead": "Teilweise gelesen",
     "credentialsRefused": "Anmeldedaten abgelehnt",

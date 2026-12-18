@@ -79,7 +79,6 @@
   "systemsHint": "システムを1つ以上選択してください。レビュー開始時にアクセス権を取得します。",
   "lastCollection": "前回の収集",
   "expires": "有効期限",
-  "notCheckedYet": "未チェック",
   "accountsFailed": "アカウントを読み取れませんでした",
   "importMethod": "インポート方法",
   "upload": "CSVをアップロード",
