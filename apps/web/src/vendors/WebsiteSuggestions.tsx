@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ItemLines, PageFailure, Rows } from "../ui/layout";
+import { ItemLines, PageFailure, Rows, RowWithAction } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import { StatusMark } from "../ui/status/StatusMark";
 import { Region } from "../ui/Region";
@@ -103,20 +103,20 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
     : unavailable ? undefined
     : t(listed ? "start" : "list", { domain });
   return (
-    <Region
-      title={t("title")}
-      meta={read?.website ? <DateText value={read.readAt} withTime /> : undefined}
-    >
-      {description && <Text type="supporting" color="secondary">{description}</Text>}
-      {!full && (
-        <Button
-          label={t(read?.website ? "refresh" : "check")}
-          variant="secondary"
-          isLoading={check.isPending}
-          isDisabled={disabled || signals.isFetching}
-          onClick={() => check.mutate()}
-        />
-      )}
+    <Region title={t("title")}>
+      {read?.website && <DateText value={read.readAt} withTime />}
+      <RowWithAction
+        summary={description && <Text type="supporting" color="secondary">{description}</Text>}
+        action={!full && (
+          <Button
+            label={t(read?.website ? "refresh" : "check")}
+            variant="secondary"
+            isLoading={check.isPending}
+            isDisabled={disabled || signals.isFetching}
+            onClick={() => check.mutate()}
+          />
+        )}
+      />
       {unavailable && <PageFailure kind="refresh" title={t("failed")} onRetry={() => check.mutate()} />}
       {items.length > 0 && (
         <Rows aria-label={t("title")}>

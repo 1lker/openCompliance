@@ -1,3 +1,4 @@
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import type { ReactNode } from "react";
 import { RowWithAction } from "../RowWithAction";
 
@@ -9,6 +10,11 @@ export function DocumentSelection({ empty, summary, action }: {
 }) {
   const row = <RowWithAction summary={summary} action={action} />;
   return empty ? <div className="oc-empty-document">{row}</div> : row;
+}
+
+/** Use the form measure even when the record column has more space. */
+export function QuestionGroup({ children }: { children: ReactNode }) {
+  return <FormLayout className="oc-question-group">{children}</FormLayout>;
 }
 
 /** A single checkbox group in reading order, reflowing with the available form width. */

@@ -4,10 +4,9 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { formatInlineCount, translate } from "./labels";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Field } from "@astryxdesign/core/Field";
 import { useRecordPanel } from "../ui/layout/RecordNavigation";
-import { ChoiceGrid, CurrentSelector, DocumentSelection } from "../ui/forms/ReviewFields";
+import { ChoiceGrid, CurrentSelector, DocumentSelection, QuestionGroup } from "../ui/forms/ReviewFields";
 import { VendorNavigation, type VendorRecordProps } from "./VendorRecord";
 import { VendorStatusText } from "./VendorFacts";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -36,6 +35,7 @@ import {
   Actions,
   ContentStack,
   Facts,
+  InlineFacts,
   InlineRow,
   Page,
   PageFailure,
@@ -901,11 +901,13 @@ function LoadedQuestionnairePage({
             <Region
               title={tVendor("completedQuestionnaire")}
               headingId={documentHeadingId}
-              meta={tVendor("optional")}
             >
               <DocumentSelection
                 empty={!vm.attachedDocument}
-                summary={<DocumentVersionText value={vm.attachedDocument} />}
+                summary={<InlineFacts items={[
+                  <DocumentVersionText key="document" value={vm.attachedDocument} />,
+                  tVendor("optional"),
+                ]} />}
                 action={(
                   <>
                     <DropdownMenu
@@ -977,33 +979,30 @@ function LoadedQuestionnairePage({
               </DividerRows>
             </Region>
           )}
-          <Region
-            title={tVendor("questions")}
-            headingId={questionsHeadingId}
-            actions={(
-              <DropdownMenu
-                button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
-                alignment="end"
-                items={[
-                  { label: tVendor("print"), onClick: handlePrint },
-                  { label: tVendor("exportCSV"), onClick: handleExportCsv },
-                  { label: tVendor("exportJSON"), onClick: handleExportJson },
-                ]}
-              />
-            )}
-          >
+          <Region title={tVendor("questions")} headingId={questionsHeadingId}>
             <ContentStack aria-busy={vm.isUpdating}>
-              {domainOptions.length > 2 && (
-                <CurrentSelector>
-                  <Selector
-                    variant="ghost"
-                    label={tVendor("questionDomain")}
-                    value={vm.activeDomain}
-                    options={domainOptions}
-                    onChange={(next) => vm.setSelectedDomain(next || null)}
-                  />
-                </CurrentSelector>
-              )}
+              <InlineRow justify="between">
+                {domainOptions.length > 2 && (
+                  <CurrentSelector>
+                    <Selector
+                      variant="ghost"
+                      label={tVendor("questionDomain")}
+                      value={vm.activeDomain}
+                      options={domainOptions}
+                      onChange={(next) => vm.setSelectedDomain(next || null)}
+                    />
+                  </CurrentSelector>
+                )}
+                <DropdownMenu
+                  button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
+                  alignment="end"
+                  items={[
+                    { label: tVendor("print"), onClick: handlePrint },
+                    { label: tVendor("exportCSV"), onClick: handleExportCsv },
+                    { label: tVendor("exportJSON"), onClick: handleExportJson },
+                  ]}
+                />
+              </InlineRow>
               {vm.visibleDomains.map((domain) => {
                 const questions = vm.questionsByDomain.get(domain.id) ?? [];
                 if (questions.length === 0) return null;
@@ -1011,12 +1010,12 @@ function LoadedQuestionnairePage({
                 return (
                   <ContentStack key={domain.id} as="section" aria-label={domain.title}>
                     <InlineRow justify="between">
-                      <Heading level={3}>{domain.title}</Heading>
+                      {(vm.activeDomain === "all" || domainOptions.length <= 2) && <Heading level={3}>{domain.title}</Heading>}
                       <Text type="supporting" color="secondary" hasTabularNumbers>
                         {tVendor("domainAnswered", { done: formatInlineCount(doneInDomain), total: formatInlineCount(questions.length) })}
                       </Text>
                     </InlineRow>
-                    <FormLayout>
+                    <QuestionGroup>
                       {questions.map((question) => (
                         <QuestionField
                           key={question.id}
@@ -1031,7 +1030,7 @@ function LoadedQuestionnairePage({
                           onClear={() => vm.clearAnswer(question.id)}
                         />
                       ))}
-                    </FormLayout>
+                    </QuestionGroup>
                   </ContentStack>
                 );
               })}

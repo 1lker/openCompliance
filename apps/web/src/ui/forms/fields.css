@@ -229,6 +229,10 @@
   padding: var(--spacing-3);
 }
 
+.oc-question-group {
+  max-inline-size: 40rem;
+}
+
 .oc-choice-grid {
   container-type: inline-size;
 }

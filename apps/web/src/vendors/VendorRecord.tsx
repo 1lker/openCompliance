@@ -699,8 +699,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
         <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
         <Facts placement="pane" aria-label={tVendor("service")} items={serviceItems} />
       </DetailRegion>
-      <Region title={tVendor("risk")}
-        actions={onAssessRisk ? <Button label={tVendor("assessRisk")} variant="secondary" onClick={onAssessRisk} /> : undefined}>
+      <Region title={tVendor("risk")}>
         {vendor.risk?.inherentScores ? (
           <Facts placement="pane" aria-label={tVendor("risk")} items={[
             { label: tVendor("inherentRisk"), value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
@@ -708,6 +707,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
             { label: tVendor("treatment"), value: <VendorTreatmentText vendor={vendor} /> },
           ]} />
         ) : <Text color="secondary">{tVendor("notAssessed")}</Text>}
+        {onAssessRisk && <Actions><Button label={tVendor("assessRisk")} variant="secondary" onClick={onAssessRisk} /></Actions>}
       </Region>
       <LinkedAssessments kind="transfer" access={access} vendor={vendor.id} />
       {reachesSection(access, "manageVendors") && (
