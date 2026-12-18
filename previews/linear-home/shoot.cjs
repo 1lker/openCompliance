@@ -1,6 +1,7 @@
 // Full-page screenshots of Home, My work, Inbox and Activity (plus a row's peek on My work and Activity)
 // at 1440x900 and 360x780, light and dark, signed in as the approval example's operator.
-// Usage: node shoot.cjs <base-url> <out-dir> [--widths 1440,360] [--schemes light,dark] [--only home,my-work]
+// Usage: node shoot.cjs <base-url> <out-dir> [--widths 1440,360] [--schemes light,dark] [--only home,my-work] [--locale tr-TR]
+// --locale sets the browser language (the app follows it while the account language is automatic) and adds -<lang> to names.
 // Playwright comes from WEB_PACKAGE_JSON (default: ~/openCompliance/apps/web, whose Playwright matches the Chromium on disk).
 const { createRequire } = require("module");
 const path = require("path");
@@ -17,6 +18,8 @@ const opt = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i 
 const WIDTHS = opt("widths", "1440,360").split(",").map(Number);
 const SCHEMES = opt("schemes", "light,dark").split(",");
 const ONLY = opt("only", "").split(",").filter(Boolean);
+const LOCALE = opt("locale", "");
+const LANG_SUFFIX = LOCALE ? `-${LOCALE.split("-")[0].toLowerCase()}` : "";
 const HEIGHT = { 1440: 900, 360: 780 };
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -85,6 +88,7 @@ async function describe(page) {
       alerts: t('[role="alert"]').slice(0, 3),
       empty: t('.oc-empty-state, [data-empty], [class*="empty-state"], [class*="EmptyState"]').slice(0, 3).map((s) => s.slice(0, 120)),
       theme: document.documentElement.getAttribute("data-theme") || "system",
+      lang: document.documentElement.lang,
     };
   });
 }
@@ -95,16 +99,17 @@ async function describe(page) {
     for (const scheme of SCHEMES) {
       const ctx = await browser.newContext({
         viewport: { width, height: HEIGHT[width] || 900 }, deviceScaleFactor: 1, colorScheme: scheme, reducedMotion: "reduce",
+        ...(LOCALE ? { locale: LOCALE } : {}),
       });
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e.message).split("\n")[0]));
       await page.goto(BASE + "/");
-      await page.getByText("Operator", { exact: false }).first().click({ timeout: 20000 });
+      await page.getByText(/Operator|Yönetici/).first().click({ timeout: 20000 });
       await page.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 30000 });
       await settle(page);
       for (const s of SCREENS) {
-        const file = (suffix) => path.join(OUT, `${s.name}${suffix}-${width}-${scheme}.png`);
+        const file = (suffix) => path.join(OUT, `${s.name}${suffix}-${width}-${scheme}${LANG_SUFFIX}.png`);
         try {
           await page.goto(BASE + s.path);
           await settle(page);
@@ -127,5 +132,5 @@ async function describe(page) {
     }
   }
   await browser.close();
-  fs.writeFileSync(path.join(OUT, "shoot-report.txt"), report.join("\n") + "\n");
+  fs.writeFileSync(path.join(OUT, `shoot-report${LANG_SUFFIX}.txt`), report.join("\n") + "\n");
 })().catch((e) => { console.error(e); process.exit(1); });

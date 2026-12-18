@@ -1,0 +1,4 @@
+ok  my-work-1440-dark.png  {"url":"/my-work","h1":["My work"],"alerts":[],"empty":[],"theme":"system","lang":"en"}
+ok  my-work-peek-1440-dark.png  row="Automate quarterly access review reminders"  {"url":"/corrective-actions?nonconformity=1","h1":["Automate quarterly access review reminders"],"alerts":[],"empty":[],"theme":"system","lang":"en"}
+ok  activity-1440-dark.png  {"url":"/settings/activity","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system","lang":"en"}
+ok  activity-peek-1440-dark.png  row="Prowler scan imported"  {"url":"/settings/activity?peek=261","h1":["Activity log"],"alerts":[],"empty":["No options","No options"],"theme":"system","lang":"en"}
