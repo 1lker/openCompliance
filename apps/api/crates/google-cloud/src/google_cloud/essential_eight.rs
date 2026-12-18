@@ -425,7 +425,7 @@ pub const CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA: CatalogRule = CatalogRule
     versions: &[RuleVersion {
         version: VM_OS_VULNERABILITY_REMEDIATION_SLA.version,
         checks: "Reads running Compute Engine VMs and their zone-scoped OS Config VulnerabilityReports, checking upgradable OS CVEs against Essential Eight remediation SLAs: 48 hours for critical (ISM-1877, ISM-1696), 14 days for non-critical on internet-facing VMs (ISM-1694), and 30 days for non-critical on internal VMs (ISM-1695, ISM-1902).",
-        passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities, or the project has no running VMs.",
+        passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
         fails_when: "Any running Compute Engine VM has an upgradable OS vulnerability exceeding its Essential Eight SLA.",
         insufficient_when: "Any running VM lacks an OS Config vulnerability report, a vulnerability severity or timestamp cannot be mapped/parsed, or Compute Engine / OS Config APIs are disabled or unreadable.",
     }],
@@ -465,7 +465,7 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
         RuleVersion {
             version: OSCONFIG_APP_CONTROL_POLICIES.version,
             checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an application control VM Manager OS Policy Assignment listed on this test's Settings page (ISM-1490, ISM-1656).",
-            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report, or the project has no running VMs.",
+            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
             fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
             insufficient_when: "Application control OS Policy Assignment IDs is unset or confirmed none, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
         },
@@ -486,7 +486,7 @@ pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: OSCONFIG_WINDOWS_INVENTORY.version,
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
-        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed.",
+        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
         insufficient_when: "Any running VM lacks a full OS Config inventory record, or Compute Engine / OS Config APIs are disabled or unreadable.",
     }],
@@ -500,7 +500,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
         RuleVersion {
             version: VM_OS_VERSION_AND_EOL.version,
             checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1501).",
-            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date, or the project has no running VMs.",
+            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
             fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
             insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
         },
@@ -521,7 +521,7 @@ pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: VM_OS_RELEASE_CURRENCY.version,
         checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences for latest or previous (N or N-1) OS release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so extended-support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
-        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override, or the project has no running VMs.",
+        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
         fails_when: "Any running Compute Engine VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
         insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs a rolling OS stream without discrete N / N-1 releases (such as Fedora CoreOS unless overridden) or an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
     }],
@@ -2012,6 +2012,30 @@ pub(crate) fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
         .collect()
 }
 
+/// The Compute Engine listing was read in full and no VM runs: a test of running VMs has nothing to judge.
+fn no_running_vms(snapshot: &Snapshot) -> bool {
+    snapshot.compute_instances.gaps.is_empty() && running_vms(snapshot).is_empty()
+}
+
+fn no_running_vms_fact(source: &'static str) -> Fact {
+    Fact {
+        key: "no-running-vms".to_owned(),
+        label: "No running VMs",
+        detail: "The project runs no Compute Engine VM, so this test does not apply.".to_owned(),
+        source,
+    }
+}
+
+/// Not applicable for a test of running VMs when none runs. Other sources' gaps do not matter then:
+/// an OS Config API left off in a project without VMs is not missing evidence.
+fn not_applicable_no_vms(snapshot: &Snapshot, source: &'static str) -> Evaluation {
+    Evaluation {
+        outcome: Outcome::NotApplicable,
+        coverage: coverage(!snapshot.compute_instances.items.is_empty(), &[]),
+        facts: vec![no_running_vms_fact(source)],
+    }
+}
+
 pub(crate) fn vm_is_internet_facing(instance: &Value) -> bool {
     instance["networkInterfaces"]
         .as_array()
@@ -2434,15 +2458,10 @@ fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) 
     let observed_any = !snapshot.compute_instances.items.is_empty()
         || !snapshot.osconfig_vuln_reports.items.is_empty();
 
+    if no_running_vms(snapshot) {
+        return not_applicable_no_vms(snapshot, OS_CONFIG_VULN_SOURCE);
+    }
     if vms.is_empty() {
-        if gaps.is_empty() {
-            facts.push(Fact {
-                key: "no-running-vms".to_owned(),
-                label: "No running VMs",
-                detail: "The project has no running Compute Engine VMs.".to_owned(),
-                source: OS_CONFIG_VULN_SOURCE,
-            });
-        }
         return finalize(false, false, observed_any, &gaps, facts);
     }
 
@@ -2996,6 +3015,10 @@ struct VmAppControlProfile {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OsConfigAppControlInputs {
     running_vm_count: usize,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     zone_assignments: Vec<(String, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3005,6 +3028,9 @@ struct OsConfigAppControlInputs {
 impl OsConfigAppControlInputs {
     fn consistent(&self) -> bool {
         if (self.running_vm_count == 0) != self.vm_profiles.is_empty() {
+            return false;
+        }
+        if self.no_vms && self.running_vm_count != 0 {
             return false;
         }
         if self.vm_profiles.len() > self.running_vm_count {
@@ -3043,6 +3069,9 @@ fn configured_app_control_ids(settings: &Settings) -> Option<BTreeSet<String>> {
 }
 
 fn osconfig_app_control_outcome(inputs: &OsConfigAppControlInputs, settings: &Settings) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     let Some(configured_ids) = configured_app_control_ids(settings) else {
         return Outcome::InsufficientEvidence;
     };
@@ -3109,6 +3138,16 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
 
     let configured_ids = configured_app_control_ids(settings);
     let vms = running_vms(snapshot);
+    if no_running_vms(snapshot) {
+        let inputs = OsConfigAppControlInputs {
+            running_vm_count: 0,
+            no_vms: true,
+            zone_assignments: Vec::new(),
+            vm_profiles: Vec::new(),
+        };
+        let eval = not_applicable_no_vms(snapshot, OS_CONFIG_POLICY_SOURCE);
+        return finalize_judged(eval.outcome, observed_any, &[], eval.facts, settings, &inputs);
+    }
 
     let mut zone_assignments = BTreeSet::new();
     for assignment in listed(&snapshot.osconfig_policy_assignments) {
@@ -3338,6 +3377,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
 
     let inputs = OsConfigAppControlInputs {
         running_vm_count: vms.len(),
+        no_vms: false,
         zone_assignments: zone_assignments.into_iter().collect(),
         vm_profiles: vm_profiles.into_iter().collect(),
     };
@@ -3382,6 +3422,9 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
     let observed_any = !snapshot.compute_instances.items.is_empty()
         || !snapshot.osconfig_inventories.items.is_empty();
 
+    if no_running_vms(snapshot) {
+        return not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
+    }
     if vms.is_empty() {
         return finalize(false, false, observed_any, &gaps, facts);
     }
@@ -3538,6 +3581,10 @@ impl VmOsJudgedItem {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct VmOsVersionInputs {
     catalog_version: String,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     missing_inventory_count: usize,
     unreadable_os_info_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3549,6 +3596,10 @@ impl VmOsVersionInputs {
         !self.catalog_version.is_empty()
             && is_strictly_sorted(&self.items)
             && self.items.iter().all(VmOsJudgedItem::consistent)
+            && (!self.no_vms
+                || (self.items.is_empty()
+                    && self.missing_inventory_count == 0
+                    && self.unreadable_os_info_count == 0))
     }
 }
 
@@ -3557,6 +3608,9 @@ fn vm_os_version_outcome(
     settings: &Settings,
     run_date: NaiveDate,
 ) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
     let mut failed = false;
     let mut undecided = inputs.missing_inventory_count > 0 || inputs.unreadable_os_info_count > 0;
@@ -3601,6 +3655,17 @@ fn vm_os_version_and_eol(
         || !snapshot.osconfig_inventories.items.is_empty();
 
     let catalog = lifecycle_catalog::shipped();
+    if no_running_vms(snapshot) {
+        let inputs = VmOsVersionInputs {
+            catalog_version: catalog.catalog_version.clone(),
+            no_vms: true,
+            missing_inventory_count: 0,
+            unreadable_os_info_count: 0,
+            items: Vec::new(),
+        };
+        let eval = not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
+        return finalize_judged(eval.outcome, observed_any, &[], eval.facts, settings, &inputs);
+    }
     let run_date = now.date_naive();
     let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
     let no_overrides = BTreeMap::new();
@@ -3724,6 +3789,7 @@ fn vm_os_version_and_eol(
 
     let inputs = VmOsVersionInputs {
         catalog_version: catalog.catalog_version.clone(),
+        no_vms: false,
         missing_inventory_count,
         unreadable_os_info_count,
         items: judged_items.into_iter().collect(),
@@ -3804,6 +3870,10 @@ impl VmOsCurrencyJudgedItem {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct VmOsCurrencyInputs {
     catalog_version: String,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     missing_inventory_count: usize,
     unreadable_os_info_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3815,10 +3885,17 @@ impl VmOsCurrencyInputs {
         !self.catalog_version.is_empty()
             && is_strictly_sorted(&self.items)
             && self.items.iter().all(VmOsCurrencyJudgedItem::consistent)
+            && (!self.no_vms
+                || (self.items.is_empty()
+                    && self.missing_inventory_count == 0
+                    && self.unreadable_os_info_count == 0))
     }
 }
 
 fn vm_os_currency_outcome(inputs: &VmOsCurrencyInputs, settings: &Settings) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
     let mut failed = false;
@@ -3860,6 +3937,17 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
         || !snapshot.osconfig_inventories.items.is_empty();
 
     let catalog = lifecycle_catalog::shipped();
+    if no_running_vms(snapshot) {
+        let inputs = VmOsCurrencyInputs {
+            catalog_version: catalog.catalog_version.clone(),
+            no_vms: true,
+            missing_inventory_count: 0,
+            unreadable_os_info_count: 0,
+            items: Vec::new(),
+        };
+        let eval = not_applicable_no_vms(snapshot, OS_CONFIG_INVENTORY_SOURCE);
+        return finalize_judged(eval.outcome, observed_any, &[], eval.facts, settings, &inputs);
+    }
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
     let no_overrides = BTreeMap::new();
@@ -3982,6 +4070,7 @@ fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> RuleEvalu
 
     let inputs = VmOsCurrencyInputs {
         catalog_version: catalog.catalog_version.clone(),
+        no_vms: false,
         missing_inventory_count,
         unreadable_os_info_count,
         items: judged_items.into_iter().collect(),

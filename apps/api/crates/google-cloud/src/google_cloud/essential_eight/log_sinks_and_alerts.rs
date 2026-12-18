@@ -57,7 +57,7 @@ pub const CATALOG_LOGGING_SINKS_AND_ALERTS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: LOGGING_SINKS_AND_ALERTS.version,
         checks: "Lists Cloud Logging sinks on the project and, in organization scope, on its folders and organization (aggregated sinks with includeChildren), evaluates each approved sink's state, filter, and active exclusions against Linux syslog and Windows System and Security event logs from Compute Engine, lists Cloud Monitoring alert policies and checks each required one is enabled, log-based (a log-match condition or a logging.googleapis.com metric), and has a notification channel, and counts running VMs (ISM-1906, ISM-1907).",
-        passes_when: "The project runs no Compute Engine VM, or an enabled sink to an approved destination routes all three server log types, or every required alert policy is enabled, log-based, and notifies a channel.",
+        passes_when: "An enabled sink to an approved destination routes all three server log types, or every required alert policy is enabled, log-based, and notifies a channel. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
         fails_when: "Every configured path fails while VMs run: no enabled approved sink routes server logs (disabled, filtered out, or excluded), a required alert policy is missing, disabled, not log-based, or has no notification channel, or both settings are confirmed none.",
         insufficient_when: "Neither setting is set, a sink filter or exclusion cannot be evaluated, an alert policy's enabled state is not reported, Cloud Logging, Cloud Monitoring, or Compute Engine is unreadable or the listing is incomplete, or one path fails while the other is unset.",
     }],
@@ -198,6 +198,10 @@ struct RequiredAlert {
 struct LogAnalysisInputs {
     running_vms: usize,
     vms_read: bool,
+    /// A complete Compute Engine listing found no running VM, so the test does not apply. Left out
+    /// when false, so records written before this field replay unchanged (they passed).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_vms: bool,
     sinks_read: bool,
     #[serde(default)]
     approved_sinks: ApprovedSinks,
@@ -218,6 +222,7 @@ impl LogAnalysisInputs {
             .map(|alert| alert.name.as_str())
             .collect();
         (self.vms_read || self.running_vms == 0)
+            && (!self.no_vms || (self.vms_read && self.running_vms == 0))
             && (sinks_configured || self.approved_sinks.total() == 0)
             && recorded == required.iter().map(String::as_str).collect::<Vec<_>>()
     }
@@ -274,6 +279,9 @@ fn alert_path(inputs: &LogAnalysisInputs, settings: &Settings) -> Path {
 }
 
 fn log_analysis_outcome(inputs: &LogAnalysisInputs, settings: &Settings) -> Outcome {
+    if inputs.no_vms {
+        return Outcome::NotApplicable;
+    }
     if inputs.vms_read && inputs.running_vms == 0 {
         return Outcome::Passed;
     }
@@ -396,7 +404,7 @@ pub(super) fn logging_sinks_and_alerts(snapshot: &Snapshot, settings: &Settings)
             facts.push(Fact {
                 key: "no-running-vms".to_owned(),
                 label: "No running VMs",
-                detail: "The project runs no Compute Engine VM, so no server event logs need central analysis.".to_owned(),
+                detail: "The project runs no Compute Engine VM, so no server event logs need central analysis and this test does not apply.".to_owned(),
                 source: COMPUTE_SOURCE,
             });
         }
@@ -523,20 +531,22 @@ pub(super) fn logging_sinks_and_alerts(snapshot: &Snapshot, settings: &Settings)
     let inputs = LogAnalysisInputs {
         running_vms: vms.len(),
         vms_read,
+        no_vms: vms_read && vms.is_empty(),
         sinks_read: sink_gaps.is_empty(),
         approved_sinks,
         alerts_read: alert_gaps.is_empty(),
         required_alerts: required,
     };
     let outcome = log_analysis_outcome(&inputs, settings);
+    let decided = matches!(outcome, Outcome::Passed | Outcome::NotApplicable);
 
     // A pass rests on a sink or alert policy that was read and stands whatever an unread page
     // holds, so gaps count toward coverage only when the rule does not pass: then every
     // configured path and the VM list.
     let mut gaps = Vec::new();
     let mut blocking = Vec::new();
-    let sink_counts = outcome != Outcome::Passed && sinks_configured;
-    let alerts_count = outcome != Outcome::Passed && alerts_configured;
+    let sink_counts = !decided && sinks_configured;
+    let alerts_count = !decided && alerts_configured;
     if sink_counts {
         push_unique_gaps(&mut gaps, &sink_gaps);
         facts.extend(prefixed(gap_facts(SINKS_SOURCE, &sink_gaps), "sinks"));
@@ -545,14 +555,14 @@ pub(super) fn logging_sinks_and_alerts(snapshot: &Snapshot, settings: &Settings)
         push_unique_gaps(&mut gaps, &alert_gaps);
         facts.extend(prefixed(gap_facts(ALERTS_SOURCE, &alert_gaps), "alerts"));
     }
-    if outcome != Outcome::Passed && !vms_read {
+    if !decided && !vms_read {
         push_unique_gaps(&mut gaps, &compute_gaps);
         facts.extend(prefixed(
             gap_facts(COMPUTE_SOURCE, &compute_gaps),
             "compute",
         ));
     }
-    if outcome != Outcome::Passed {
+    if !decided {
         for (parameter, value) in [
             (&SIEM_SINK_DESTINATIONS, &destinations),
             (&LOG_ALERT_POLICIES, &required_alerts),
