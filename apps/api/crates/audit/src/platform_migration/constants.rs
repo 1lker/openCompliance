@@ -1,6 +1,6 @@
 //! Limits and bounds for platform migrations, each reusing an existing Open Compliance constant.
 
-use crate::{access, control_register, evidence_store, limits};
+use crate::{control_register, evidence_store, limits};
 
 pub use open_compliance_parsers::platform_migration::constants::{
     DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
@@ -20,8 +20,7 @@ pub(crate) const SOURCE_PLATFORM_DRATA: &str = "drata";
 pub(crate) const MAX_ARCHIVE_UPLOAD_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
 
 /// Lifetime of an idle staged chunked upload session before automatic cleanup, in seconds.
-/// Reuses `access::SESSION_MAX_AGE_SECONDS` (8 hours).
-pub(crate) const UPLOAD_SESSION_TTL_SECONDS: i64 = access::SESSION_MAX_AGE_SECONDS as i64;
+pub(crate) const UPLOAD_SESSION_TTL_SECONDS: i64 = 8 * 60 * 60;
 
 /// Default page size for `GET /api/migrations`. Reuses `control_register::PAGE_SIZE` (30).
 pub(crate) const DEFAULT_LIST_PAGE_SIZE: usize = control_register::PAGE_SIZE;
