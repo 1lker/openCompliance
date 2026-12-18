@@ -81,11 +81,11 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
       has: page.getByText(label, { exact: true }),
     });
     await expect(observation("Pull request merged")).toContainText(
-      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${truncateMiddle(headSha)}.`,
+      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${truncateMiddle(headSha)}`,
     );
     await expect(observation("Pull request merged").getByRole("button", { name: "Copy commit", exact: true })).toBeVisible();
     if (reviewedSha) {
-      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${truncateMiddle(reviewedSha)}.`);
+      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${truncateMiddle(reviewedSha)}`);
     } else {
       await expect(observation("Pull request review")).toHaveCount(0);
     }
@@ -144,6 +144,7 @@ test("enters every example role from the browser and records each switch", async
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "No checks yet" })).toHaveCount(0);
 
-  await page.goto("/?view=activity");
+  // The Activity log leaves example role switches out unless their kind is asked for.
+  await page.goto("/settings/activity?kind=example_role_switched");
   await expect(page.getByText("Example role switched").first()).toBeVisible();
 });
