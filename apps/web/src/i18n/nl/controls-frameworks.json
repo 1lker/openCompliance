@@ -139,6 +139,7 @@
   "reviewTheControlDefinitionAndTryAgain": "Controleer de definitie van de maatregel en probeer het opnieuw.",
   "couldNotSaveThisControlTryAgain": "Kan deze maatregel niet opslaan. Probeer het opnieuw.",
   "couldNotLoadTheTestsThisReleaseRuns": "Kan de tests die deze release uitvoert niet laden.",
+  "theTestThatChecksThisControlWithIts": "De test voor deze maatregel, met versienummer. Laat dit leeg als geen van de vermelde tests de maatregel controleert.",
   "chooseATest": "Test kiezen",
   "loadingTests": "Tests laden",
   "enterAValidNextReviewDate": "Voer een geldige datum in voor de volgende beoordeling.",

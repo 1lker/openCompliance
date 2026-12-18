@@ -18,9 +18,9 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { useControlSectionLevel } from "./outline";
 
 
-/** The shipped rule a control names, found by its current or an earlier version. */
+/** The shipped rule a control names, found by any version the release describes. */
 function entryOf(entries: TestCatalogEntry[], rule: string) {
-  return entries.find((entry) => entry.version === rule || entry.earlierVersions.includes(rule));
+  return entries.find((entry) => entry.versions.some((version) => version.version === rule));
 }
 
 /**

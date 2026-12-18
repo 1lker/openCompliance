@@ -1,5 +1,4 @@
 {
-  "theTestThatChecksThisControl": "The test that checks this control. Leave empty when no listed test checks it.",
   "percentage": "{{value}}%",
   "trustServicesCategory": "Trust Services Category",
   "critical": "Critical",
@@ -140,6 +139,7 @@
   "reviewTheControlDefinitionAndTryAgain": "Review the control definition and try again.",
   "couldNotSaveThisControlTryAgain": "Could not save this control. Try again.",
   "couldNotLoadTheTestsThisReleaseRuns": "Could not load the tests this release runs.",
+  "theTestThatChecksThisControlWithIts": "The test that checks this control, with its version. Leave empty when no listed test checks it.",
   "chooseATest": "Choose a test",
   "loadingTests": "Loading tests",
   "enterAValidNextReviewDate": "Enter a valid next review date.",

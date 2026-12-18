@@ -625,7 +625,7 @@ export default function TestRecord({
 
   const loadedAt = detail.data!.loadedAt;
   const { entry } = loaded;
-  const current: TestRuleVersion | undefined = entry.current;
+  const current = entry.versions[0];
   const summary = current ? firstSentence(current.checks) : "";
   const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;

@@ -154,7 +154,7 @@ export default function TestPeek({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
-  const current: TestRuleVersion | undefined = entry.current;
+  const current = entry.versions[0];
   const summary = current ? firstSentence(current.checks) : "";
   const lastComplete = lastCompleteRun(entry.scopes);
   const reviewer = access.role === "reviewer";

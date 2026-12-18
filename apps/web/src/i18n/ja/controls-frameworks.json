@@ -139,6 +139,7 @@
   "reviewTheControlDefinitionAndTryAgain": "管理策の定義を確認して再度お試しください。",
   "couldNotSaveThisControlTryAgain": "管理策を保存できませんでした。再度お試しください。",
   "couldNotLoadTheTestsThisReleaseRuns": "このリリースで実行できるテストを読み込めませんでした。",
+  "theTestThatChecksThisControlWithIts": "この管理策をチェックするテストとそのバージョンです。一覧に該当するテストがなければ空欄にしてください。",
   "chooseATest": "テストを選択",
   "loadingTests": "テストを読み込み中",
   "enterAValidNextReviewDate": "有効な次回レビュー日を入力してください。",

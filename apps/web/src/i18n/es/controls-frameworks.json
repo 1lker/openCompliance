@@ -152,6 +152,7 @@
   "reviewTheControlDefinitionAndTryAgain": "Revise la definición del control e inténtelo de nuevo.",
   "couldNotSaveThisControlTryAgain": "No se pudo guardar este control. Inténtelo de nuevo.",
   "couldNotLoadTheTestsThisReleaseRuns": "No se pudieron cargar las pruebas que ejecuta esta versión.",
+  "theTestThatChecksThisControlWithIts": "Prueba que verifica este control y versión de la prueba. Deje el campo vacío si ninguna prueba de la lista verifica el control.",
   "chooseATest": "Elegir prueba",
   "loadingTests": "Cargando pruebas",
   "enterAValidNextReviewDate": "Introduzca una fecha válida para la próxima revisión.",
