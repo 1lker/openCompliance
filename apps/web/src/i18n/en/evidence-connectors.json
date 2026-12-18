@@ -3909,6 +3909,7 @@
       "theConnectionCouldNotBeReadTryAgain": "The connection could not be read. Try again."
     },
     "googleWorkspace": {
+      "signInAndRun": "Sign in to Google and run",
       "aReadOnlyScopeWasNotGrantedOr": "Google refused a read. Check that every scope below is granted, that the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs are enabled in the Google Cloud project of the OAuth client, and that a super admin gave the consent. Then run again.",
       "googleApisAreNotEnabled": "Google APIs are not enabled",
       "enableTheseApisInProjectThenRunAgain": "Google refused the reads because these APIs are not enabled in Google Cloud project {{project}}, which holds the OAuth client. Enable each one, then run again.",

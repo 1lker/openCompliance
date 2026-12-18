@@ -1,5 +1,12 @@
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@astryxdesign/core/Button";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { isAuthError } from "../shared/apiError";
+import { changeSetting } from "../test-catalog/settings";
+import { changesSettings } from "../test-catalog/TestSettings";
+import { useActionToast } from "../ui/feedback";
 import type { components } from "../generated/schema";
 import { MachineText } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -30,9 +37,46 @@ function row(member: Member): ResultRow {
   };
 }
 
+/** The email domain most members use, offered while the allowed domains are not set: the usual answer in one press. */
+function commonDomain(members: readonly Member[]): string | null {
+  const counts = new Map<string, number>();
+  for (const member of members) {
+    const domain = member.email?.trim().toLowerCase().split("@")[1];
+    if (domain) counts.set(domain, (counts.get(domain) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  for (const [domain, count] of counts) if (best === null || count > (counts.get(best) ?? 0)) best = domain;
+  return best;
+}
+
+function UseDomain({ domain }: { domain: string }) {
+  const { t } = useTranslation("workspace-admin");
+  const { access, onAccessChange } = useWorkspaceRoute();
+  const toast = useActionToast();
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  if (!access || !changesSettings(access) || state === "done") return null;
+  const apply = async () => {
+    setState("busy");
+    try {
+      await changeSetting(access, RULE_ID, "allowed_email_domains", { state: "operator", value: { kind: "names", names: [domain] } });
+      setState("done");
+      toast.done(t("connections.domainSet", { domain }));
+    } catch (failure) {
+      setState("idle");
+      if (isAuthError(failure)) {
+        onAccessChange(failure);
+        return;
+      }
+      toast.failed(t("connections.domainSetFailed"));
+    }
+  };
+  return <Button variant="secondary" label={t("connections.useDomain", { domain })} isDisabled={state === "busy"} onClick={() => void apply()} />;
+}
+
 function Details({ connection, run }: { connection: Connection; run: NonNullable<Connection["latestRun"]> | null }) {
   const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
+  const domain = connection.parameters.allowedEmailDomains.length === 0 ? commonDomain(assessment?.members ?? []) : null;
   return (
     <ResultRegion
       provider="notion"
@@ -54,6 +98,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
       detailHeader={null}
       unreadText={t("connections.membersFailed")}
       emptyText={t("connections.noMembers")}
+      suggestion={domain ? <UseDomain domain={domain} /> : null}
     />
   );
 }

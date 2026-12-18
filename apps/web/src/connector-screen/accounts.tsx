@@ -59,7 +59,7 @@ function ResultTable({ rows, label, nameHeader, detailHeader }: {
 }
 
 /** The region of an account-listing connector: the test's settings, the latest run's figures, and the rows it judged. */
-export function ResultRegion({ provider, title, ruleId, disconnected, parameters, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText }: {
+export function ResultRegion({ provider, title, ruleId, disconnected, parameters, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText, suggestion }: {
   provider: ConnectorProvider;
   title: string;
   ruleId: string;
@@ -73,12 +73,13 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
   detailHeader: string | null;
   unreadText: string;
   emptyText: string;
+  suggestion?: ReactNode;
 }) {
   const listed = rows
     .filter((row) => row.inScope)
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "en"));
   return (
-    <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters}>
+    <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} suggestion={suggestion}>
       {assessment && (assessment.coverage === "unknown" ? (
         <Quiet>{assessment.reason.trim() || unreadText}</Quiet>
       ) : (

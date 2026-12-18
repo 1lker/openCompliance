@@ -18,22 +18,39 @@ export type DataFailure = {
   retry: () => void;
 };
 
+function missingSettingsAny<C extends BaseConnection>(definition: ConnectorScreenDefinition<C>, connection: C): boolean {
+  const run = connection.latestRun;
+  return Boolean(run && definition.tests.some((test) => (
+    definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
+  ).length > 0));
+}
+
+/** Whether a notice above the missing-settings one (a failure, a disconnection, a refusal) takes the page's notice. */
+function hasNoticeAboveMissingSettings<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
+): boolean {
+  return Boolean(
+    (dataFailure && (dataFailure.connectionRefetchFailed || dataFailure.testsRefetchFailed || dataFailure.testsLoadFailed))
+    || connection.disconnected
+    || connection.latestRun?.failure
+    || definition.access.grants(connection).some((item) => item.granted === false)
+    || connection.healthReason?.trim()
+    || (connection.health === "revoked" && definition.revoked),
+  );
+}
+
 /** Whether something more pressing than the definition's standing caution takes the page's one notice. */
 export function hasPressingNotice<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
 ): boolean {
-  const run = connection.latestRun;
-  return Boolean(
-    (dataFailure && (dataFailure.connectionRefetchFailed || dataFailure.testsRefetchFailed || dataFailure.testsLoadFailed))
-    || connection.disconnected
-    || run?.failure
-    || definition.access.grants(connection).some((item) => item.granted === false)
-    || connection.healthReason?.trim()
-    || (connection.health === "revoked" && definition.revoked)
-    || (run && definition.tests.some((test) => (
-      definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
-    ).length > 0)),
-  );
+  return hasNoticeAboveMissingSettings(definition, connection, dataFailure) || missingSettingsAny(definition, connection);
+}
+
+/** Whether the page's notice names a test setting that is not set, so a test row need not say it again. */
+export function showsMissingSettings<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
+): boolean {
+  return !hasNoticeAboveMissingSettings(definition, connection, dataFailure) && missingSettingsAny(definition, connection);
 }
 
 /**

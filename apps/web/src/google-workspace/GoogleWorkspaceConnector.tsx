@@ -350,10 +350,12 @@ export default function GoogleWorkspaceConnector({
       />
     ) : connected ? (
       <Button
-        label={hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow")}
+        // A stored grant runs on the server; only a connection without one asks Google again, and says so.
+        label={hasGrant && unattended
+          ? (hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow"))
+          : t("providers.googleWorkspace.signInAndRun")}
         variant="secondary"
         isDisabled={blocked || busy || runRequested}
-        // A stored grant runs on the server; only a connection without one asks Google again.
         onClick={hasGrant && unattended ? requestRun : openConsent}
       />
     ) : (
@@ -366,23 +368,17 @@ export default function GoogleWorkspaceConnector({
     )
   ) : null;
 
+  // One action in the header (Linear): the run. The schedule lives in the menu with the rest.
   const headerActions = (
     <>
-      {canEnableSchedule && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={busy}
-          onClick={openSchedule}
-        />
-      )}
       {runAction}
       <PageHeaderMenu
         label={t("providers.googleWorkspace.moreGoogleWorkspaceActions")}
         items={[
+          ...(canEnableSchedule ? [{ label: t("providers.common.enableSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
           ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
           ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
-          ...((canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
+          ...((canEnableSchedule || canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
           ...connectionHeaderLinks,
           ...(canDisconnect ? [
             { type: "divider" as const },

@@ -840,7 +840,6 @@ function LoadedQuestionnairePage({
       mark={vendorMark(vendor.catalogVendorId) ?? undefined}
       status={<VendorStatusText status={vendor.status} />}
       tabs={!panel && navigation}
-      framelessProperties
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
