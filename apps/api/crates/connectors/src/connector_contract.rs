@@ -74,6 +74,10 @@ pub enum Provider {
     Auth0,
     Tailscale,
     Sentinelone,
+    Sentry,
+    Notion,
+    Confluence,
+    Zendesk,
 }
 
 impl Provider {
@@ -125,6 +129,10 @@ impl Provider {
             Self::Auth0 => "auth0",
             Self::Tailscale => "tailscale",
             Self::Sentinelone => "sentinelone",
+            Self::Sentry => "sentry",
+            Self::Notion => "notion",
+            Self::Confluence => "confluence",
+            Self::Zendesk => "zendesk",
         }
     }
 

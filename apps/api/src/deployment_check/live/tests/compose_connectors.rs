@@ -483,6 +483,38 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/sentry.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
+                "sentry_auth_token",
+                "/run/secrets/sentry_auth_token",
+            )],
+        ),
+        (
+            "deploy/compose/notion.yaml",
+            &[(
+                "OPEN_COMPLIANCE_NOTION_TOKEN_FILE",
+                "notion_token",
+                "/run/secrets/notion_token",
+            )],
+        ),
+        (
+            "deploy/compose/confluence.yaml",
+            &[(
+                "OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE",
+                "confluence_api_token",
+                "/run/secrets/confluence_api_token",
+            )],
+        ),
+        (
+            "deploy/compose/zendesk.yaml",
+            &[(
+                "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
+                "zendesk_api_token",
+                "/run/secrets/zendesk_api_token",
+            )],
+        ),
+        (
             "deploy/compose/snyk.yaml",
             &[(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",

@@ -208,6 +208,10 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   auth0: "connectors",
   tailscale: "connectors",
   sentinelone: "connectors",
+  sentry: "connectors",
+  notion: "connectors",
+  confluence: "connectors",
+  zendesk: "connectors",
   people_joins: "people-joins",
 };
 

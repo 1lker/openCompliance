@@ -60,6 +60,10 @@ pub(crate) struct Report {
     auth0: OptionalConfiguration,
     tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
+    sentry: OptionalConfiguration,
+    notion: OptionalConfiguration,
+    confluence: OptionalConfiguration,
+    zendesk: OptionalConfiguration,
     encryption_secret: OptionalConfiguration,
     azure_devops: OptionalConfiguration,
     bitbucket: OptionalConfiguration,
@@ -119,6 +123,10 @@ impl Report {
             && self.auth0.valid()
             && self.tailscale.valid()
             && self.sentinelone.valid()
+            && self.sentry.valid()
+            && self.notion.valid()
+            && self.confluence.valid()
+            && self.zendesk.valid()
             && self.encryption_secret.valid()
             && self.azure_devops.valid()
             && self.bitbucket.valid()
@@ -277,6 +285,10 @@ pub(crate) async fn inspect() -> Report {
         auth0,
         tailscale,
         sentinelone,
+        sentry,
+        notion,
+        confluence,
+        zendesk,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         datadog,
@@ -419,6 +431,10 @@ pub(crate) async fn inspect() -> Report {
         auth0,
         tailscale,
         sentinelone,
+        sentry,
+        notion,
+        confluence,
+        zendesk,
         encryption_secret,
         azure_devops,
         bitbucket,

@@ -122,6 +122,7 @@ define_error_codes! {
     CollectionUnavailable => "collection_unavailable",
     CommentThreadResolved => "comment_thread_resolved",
     Conflict => "conflict",
+    ConfluenceRunInProgress => "confluence_run_in_progress",
     ConnectorConnected => "connector_connected",
     ConnectorDisconnected => "connector_disconnected",
     ConnectorExportUnavailable => "connector_export_unavailable",
@@ -507,6 +508,7 @@ define_error_codes! {
     NotificationDeliveryNotFailed => "notification_delivery_not_failed",
     NotificationDestinationNotWebhook => "notification_destination_not_webhook",
     NotificationsNotConfigured => "notifications_not_configured",
+    NotionRunInProgress => "notion_run_in_progress",
     OauthClientUnknown => "oauth_client_unknown",
     OauthRedirectUnregistered => "oauth_redirect_unregistered",
     OffboardingAlreadyConfirmed => "offboarding_already_confirmed",
@@ -667,6 +669,7 @@ define_error_codes! {
     SelectionUnavailable => "selection_unavailable",
     SelfApprovalNotAllowed => "self_approval_not_allowed",
     SelfRejectionNotAllowed => "self_rejection_not_allowed",
+    SentryRunInProgress => "sentry_run_in_progress",
     SessionBindingMismatch => "session_binding_mismatch",
     SessionChanged => "session_changed",
     SessionEnded => "session_ended",
@@ -745,6 +748,7 @@ define_error_codes! {
     VercelRunInProgress => "vercel_run_in_progress",
     VulnerabilityAlreadyOpen => "vulnerability_already_open",
     VulnerabilityNotOpen => "vulnerability_not_open",
+    ZendeskRunInProgress => "zendesk_run_in_progress",
 }
 
 impl fmt::Display for ErrorCode {

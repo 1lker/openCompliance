@@ -32,6 +32,10 @@ export const INVENTORY_PROVIDERS = [
   "auth0",
   "tailscale",
   "sentinelone",
+  "sentry",
+  "notion",
+  "confluence",
+  "zendesk",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 

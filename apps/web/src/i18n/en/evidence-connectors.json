@@ -729,6 +729,10 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openSentry": "Open Sentry",
+    "openNotion": "Open Notion",
+    "openConfluence": "Open Confluence",
+    "openZendesk": "Open Zendesk",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -744,9 +748,17 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "sentry": "Sentry",
+    "notion": "Notion",
+    "confluence": "Confluence",
+    "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
     "managementConsole": "Management Console",
     "tailnet": "Tailnet",
+    "membersAndTwoFactor": "Members and two-factor authentication",
+    "membersAndEmailDomains": "Members and email domains",
+    "spacesAndAnonymousAccess": "Spaces and anonymous access",
+    "teamMembersAndTwoFactor": "Team members and two-factor authentication",
     "hrRosterScreeningAndTrainingImports": "HR roster, screening and training imports",
     "openPeopleJoins": "Open People joins",
     "needsHRRosterAndImports": "Needs HR roster and imports",
@@ -1344,6 +1356,50 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
+      },
+      "SENTRY_URL": {
+        "label": "Sentry address",
+        "hint": "Leave empty for sentry.io; a self-hosted Sentry such as https://sentry.example.com"
+      },
+      "SENTRY_ORGANIZATION": {
+        "label": "Organization slug",
+        "hint": "The name in the address of your Sentry pages"
+      },
+      "SENTRY_AUTH_TOKEN_FILE": {
+        "label": "Auth token",
+        "hint": "Of an internal integration with read access to members"
+      },
+      "NOTION_NAME": {
+        "label": "Notion workspace name",
+        "hint": "The name of the workspace the integration belongs to"
+      },
+      "NOTION_TOKEN_FILE": {
+        "label": "Integration token",
+        "hint": "Of an internal integration that may read user information with email addresses"
+      },
+      "CONFLUENCE_SITE": {
+        "label": "Site",
+        "hint": "The first part of your atlassian.net address, such as example"
+      },
+      "CONFLUENCE_EMAIL": {
+        "label": "Account email",
+        "hint": "Of the Atlassian account the API token belongs to"
+      },
+      "CONFLUENCE_API_TOKEN_FILE": {
+        "label": "API token",
+        "hint": "Of an account that can view every space"
+      },
+      "ZENDESK_SUBDOMAIN": {
+        "label": "Subdomain",
+        "hint": "The first part of your zendesk.com address, such as example"
+      },
+      "ZENDESK_EMAIL": {
+        "label": "Admin email",
+        "hint": "Of the admin the API token belongs to"
+      },
+      "ZENDESK_API_TOKEN_FILE": {
+        "label": "API token",
+        "hint": "From Admin Center, under Apps and integrations"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",
