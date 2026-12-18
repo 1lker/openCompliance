@@ -5,13 +5,13 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome, Provider,
+        CheckResult, CoverageReason, CoverageState, FailingResource, Outcome, Provider,
         portable::{self},
     },
     hr_roster::{Person, Recorded, Roster, Status},
     slack_connector::{
         client::{AdminListing, Listing, Member, Profile},
-        rules::{Plan, REQUIRED_SCOPES, Reading, USERS_READ_EMAIL},
+        rules::{Parameters, Plan, REQUIRED_SCOPES, Reading, USERS_READ_EMAIL},
     },
     test_settings::{Settings, Value},
 };
@@ -246,4 +246,49 @@ fn missing_email_scope_or_unreadable_emails_is_insufficient_evidence_never_a_pas
     );
     assert_eq!(still_fails.outcome(), Outcome::Failed);
     assert_eq!(replayed(&still_fails), Outcome::Failed);
+    assert!(still_fails.failing_resources().is_empty());
+
+    // A complete match names the Slack account alone, even when the roster uses another ID.
+    let mut listing = with_emails;
+    listing.members.push(member(
+        "W0ANA",
+        "Ana Silva",
+        Some("ana@northwind.example"),
+        false,
+    ));
+    let ana = FailingResource::new("slack-user/W0ANA", "W0ANA");
+    let complete = check(
+        listing.members.clone(),
+        vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )],
+        Some(14),
+    );
+    assert_eq!(complete.failing_resources(), std::slice::from_ref(&ana));
+    assert_eq!(replayed(&complete), Outcome::Failed);
+
+    // Two-factor exceptions must be confined to the failing members of each rule.
+    listing.members[0].is_admin = true;
+    for user in &mut listing.members {
+        user.has_2fa = Some(false);
+    }
+    let results = |listing: &Listing| {
+        let mut read = reading(listing, None, Some(Plan::NotEnterprise), &[]);
+        read.sso_not_used = true;
+        read.results(Parameters::default())
+    };
+    let checks = results(&listing);
+    let admin = FailingResource::new("slack-user/U0PRIYA", "U0PRIYA");
+    assert_eq!(checks[0].failing_resources(), std::slice::from_ref(&admin));
+    assert_eq!(checks[1].failing_resources(), [admin, ana]);
+
+    listing.members[1].id = "W0/ANA".to_owned();
+    assert!(results(&listing)[1].failing_resources().is_empty());
+    listing.members[1].id = "W0ANA".to_owned();
+    listing.members[1].has_2fa = None;
+    let mixed = results(&listing);
+    assert_eq!(mixed[1].outcome(), Outcome::Failed);
+    assert!(mixed[1].failing_resources().is_empty());
 }
