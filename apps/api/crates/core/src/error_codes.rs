@@ -670,6 +670,7 @@ define_error_codes! {
     SelfApprovalNotAllowed => "self_approval_not_allowed",
     SelfRejectionNotAllowed => "self_rejection_not_allowed",
     SentryRunInProgress => "sentry_run_in_progress",
+    ServiceAccountResponsibleNotEligible => "service_account_responsible_not_eligible",
     SessionBindingMismatch => "session_binding_mismatch",
     SessionChanged => "session_changed",
     SessionEnded => "session_ended",

@@ -88,6 +88,7 @@ define_openapi! {
         members::routes::deactivate,
         api_tokens::service::revoke_account,
         api_tokens::service::revoke_grant,
+        api_tokens::service::reassign,
         api_tokens::service::rotate,
         api_tokens::list,
         api_tokens::create,

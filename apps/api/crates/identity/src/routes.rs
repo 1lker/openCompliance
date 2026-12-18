@@ -206,6 +206,11 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/service-accounts/{account_id}/responsible",
+            route_guard::post(DirectMembers(ADMINISTER), api_tokens::service::reassign)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/v1/service-account/tokens",
             route_guard::post(Token(Scope::RotateToken), api_tokens::service::rotate)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

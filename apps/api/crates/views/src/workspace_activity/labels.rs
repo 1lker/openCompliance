@@ -85,6 +85,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("service_grant_added", "Service account grant added"),
     ("service_grant_revoked", "Service account grant revoked"),
     (
+        "service_account_reassigned",
+        "Service account responsibility reassigned",
+    ),
+    (
         "service_rotation_replayed",
         "Service account rotation response recovered",
     ),

@@ -1007,7 +1007,7 @@ async fn service_lifecycle() {
         send(&app, Method::GET, TOKENS, bearer, None).await.status,
         StatusCode::UNAUTHORIZED
     );
-    for suffix in ["revoke", "grants/revoke"] {
+    for suffix in ["revoke", "grants/revoke", "responsible"] {
         let mut answers = vec![];
         for id in [account, "9007199254740991"] {
             let r = send(
@@ -1147,6 +1147,50 @@ async fn service_lifecycle() {
     assert_eq!(listed.body["tokens"].as_array().unwrap().len(), 1);
     assert_eq!(listed.body["tokens"][0]["createdBy"]["id"], "creator");
     assert_eq!(listed.body["tokens"][0]["serviceAccountId"], account);
+    // The creator left, so nobody in the workspace answers for the account until it is handed on.
+    assert_eq!(listed.body["tokens"][0]["responsible"]["id"], "creator");
+    assert_eq!(listed.body["tokens"][0]["responsible"]["active"], false);
+    let responsible = format!("/api/service-accounts/{account}/responsible");
+    let hand_to = |member: &str| json!({ "memberId": member });
+    let refused = send(
+        &app,
+        Method::POST,
+        &responsible,
+        Credentials::Session(&admin),
+        Some(hand_to("creator")),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.error(), "service_account_responsible_not_eligible");
+    for _ in 0..2 {
+        let handed = send(
+            &app,
+            Method::POST,
+            &responsible,
+            Credentials::Session(&admin),
+            Some(hand_to("admin")),
+        )
+        .await;
+        assert_eq!(handed.status, StatusCode::OK, "{}", handed.error());
+        assert_eq!(handed.body["token"]["responsible"]["id"], "admin");
+        assert_eq!(handed.body["token"]["responsible"]["active"], true);
+        assert_eq!(handed.body["token"]["createdBy"]["id"], "creator");
+    }
+    // Naming the member who already answers for it records nothing more.
+    let reassigned: Vec<Value> = sqlx::query_scalar(
+        "SELECT service_responsibility FROM access_events
+         WHERE workspace_id = $1 AND kind = 'service_account_reassigned' AND api_token_id = $2",
+    )
+    .bind(&workspace)
+    .bind(account.parse::<i64>().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reassigned, [json!({ "from": "creator", "to": "admin" })]);
+    assert_eq!(
+        register(&app, &admin).await.body["tokens"][0]["responsible"]["id"],
+        "admin"
+    );
     let final_request = json!({"expiresOn":expiry,"requestId":"8e38d27d811c461da37af22d1e32cb08"});
     let last = send(
         &app,
@@ -1176,6 +1220,16 @@ async fn service_lifecycle() {
     )
     .await;
     assert_eq!(revoked.status, StatusCode::OK);
+    let after_revoke = send(
+        &app,
+        Method::POST,
+        &responsible,
+        Credentials::Session(&admin),
+        Some(hand_to("admin")),
+    )
+    .await;
+    assert_eq!(after_revoke.status, StatusCode::CONFLICT);
+    assert_eq!(after_revoke.error(), "api_token_revoked");
     let recovery = send(&app, Method::POST, rotate, next, Some(final_request)).await;
     assert_eq!(recovery.status, StatusCode::UNAUTHORIZED);
     assert_eq!(recovery.error(), "api_token_revoked");

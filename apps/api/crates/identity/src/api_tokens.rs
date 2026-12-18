@@ -73,6 +73,12 @@ pub struct ApiTokenRow {
     hint: String,
     state: TokenState,
     created_by: PersonRef,
+    /// For a service account, the member who answers for it: its creator until an administrator
+    /// hands it to another member. Its `active` says whether that member still belongs to the
+    /// workspace.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    responsible: Option<PersonRef>,
     /// Original issue time, preserved when a service account rotates.
     created_at: DateTime<Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -133,6 +139,8 @@ pub(crate) struct StoredRow {
     state: TokenState,
     #[sqlx(json)]
     created_by: PersonRef,
+    #[sqlx(json(nullable))]
+    responsible: Option<PersonRef>,
     created_at: DateTime<Utc>,
     last_rotated_at: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
@@ -162,6 +170,7 @@ impl From<StoredRow> for ApiTokenRow {
             hint: api_tokens::hint(&row.public_id),
             state: row.state,
             created_by: row.created_by,
+            responsible: row.responsible,
             created_at: row.created_at,
             last_rotated_at: row.last_rotated_at,
             expires_at: row.expires_at,
@@ -287,15 +296,21 @@ pub(crate) fn row_statement(filter: &str) -> String {
                      WHEN t.expires_at <= statement_timestamp() THEN 'expired'
                      ELSE 'active' END AS state,
                 {created_by} AS created_by,
+                CASE WHEN t.service_account_id IS NOT NULL THEN {responsible} END AS responsible,
                 COALESCE(original.created_at,t.created_at) AS created_at,
                 CASE WHEN t.service_account_id <> t.id THEN t.created_at END AS last_rotated_at,
                 t.expires_at, t.last_used_at,
                 t.revoked_at, {revoked_by} AS revoked_by
          FROM api_tokens t
          LEFT JOIN api_tokens original ON (original.workspace_id,original.id)=(t.workspace_id,t.service_account_id)
+         LEFT JOIN service_accounts service ON (service.workspace_id,service.id)=(t.workspace_id,t.service_account_id)
          WHERE t.workspace_id = $1 {filter}",
         created_by = person_json("t.workspace_id", "t.created_by_member_id"),
         revoked_by = person_json("t.workspace_id", "t.revoked_by_member_id"),
+        responsible = person_json(
+            "t.workspace_id",
+            "COALESCE(service.responsible_member_id, t.created_by_member_id)"
+        ),
         control_title = current_control_title("control"),
     )
 }
