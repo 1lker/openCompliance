@@ -1984,7 +1984,7 @@ pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-ssm-windows-feature-inventory@1",
         checks: "AWS:WindowsRole and AWS:Application SSM inventory entries from ListInventoryEntries on every online Windows managed instance from DescribeInstanceInformation, cross-checked against running Windows EC2 instances from DescribeInstances (ISM-1621, ISM-1654, ISM-1655).",
-        passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed (or no Windows instances exist).",
+        passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed. Not applicable when no selected Region runs a Windows server (earlier releases recorded this as a pass).",
         fails_when: "Any SSM-managed Windows server reports PowerShell 2.0 (PowerShell-V2), Internet Explorer 11, or .NET Framework 3.5 (NET-Framework-Core) installed.",
         insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, or an SSM or EC2 call could not be read.",
     }],
@@ -1998,7 +1998,7 @@ pub const CATALOG_SSM_APP_CONTROL_COMPLIANCE: CatalogRule = catalog(
         RuleVersion {
             version: "aws-ssm-app-control-compliance@2",
             checks: "SSM ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation, and EC2 DescribeInstances in each selected Region for the application control compliance type or State Manager association configured on this test's Settings page (ISM-1490, ISM-1656).",
-            passes_when: "An application control compliance type or association is set on this test's Settings page, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT.",
+            passes_when: "An application control compliance type or association is set on this test's Settings page, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
             fails_when: "Any managed server reports NON_COMPLIANT or lacks a compliance item for the configured application control compliance type, or the configured association is missing or failed.",
             insufficient_when: "Neither app_control_compliance_type nor app_control_association is set on this test's Settings page, app_control_compliance_type is set to Association without app_control_association, a running EC2 instance is not enrolled or not Online in SSM, a compliance item has an unknown status, or an SSM or EC2 call could not be read.",
         },
@@ -2020,7 +2020,7 @@ pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
         RuleVersion {
             version: "aws-ssm-os-version-and-eol@2",
             checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the shipped versioned OS lifecycle catalog and any per-workspace support_date_overrides set on this test's Settings page (ISM-1501). Each server's observation records whether the versioned lifecycle catalog entry or a workspace override decided its status.",
-            passes_when: "Every running EC2 instance is online in SSM and every managed server's operating system has a published end-of-support date (from the shipped lifecycle catalog or a workspace override) on or after the run's UTC date.",
+            passes_when: "Every running EC2 instance is online in SSM and every managed server's operating system has a published end-of-support date (from the shipped lifecycle catalog or a workspace override) on or after the run's UTC date. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
             fails_when: "Any managed server runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
             insufficient_when: "A running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion, a server's operating system has no published vendor end-of-support date (such as macOS or Bottlerocket without a workspace override) or is unmapped in the shipped lifecycle catalog, or an SSM or EC2 call could not be read.",
         },
@@ -2041,7 +2041,7 @@ pub const CATALOG_SSM_OS_RELEASE_CURRENCY: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-ssm-os-release-currency@1",
         checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated for latest or previous (N or N-1) OS release currency against the shipped versioned lifecycle catalog and any per-workspace release_currency_overrides set on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so long-term support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
-        passes_when: "Every running EC2 instance is online in SSM and every managed server runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override.",
+        passes_when: "Every running EC2 instance is online in SSM and every managed server runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when every selected Region was read in full and runs no EC2 or SSM-managed server (earlier releases recorded this as a pass).",
         fails_when: "Any managed server runs an operating system classified as older than the vendor's latest or previous (N or N-1) release by the shipped lifecycle catalog or a workspace override.",
         insufficient_when: "A running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion, a server runs a rolling OS without discrete N / N-1 release tracks (such as Bottlerocket without an override) or an OS unmapped in the shipped lifecycle catalog, or an SSM or EC2 call could not be read.",
     }],
