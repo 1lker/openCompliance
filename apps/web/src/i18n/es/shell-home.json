@@ -320,8 +320,6 @@
   "home": {
     "short": "{{percent}} % · {{met}} de {{total}}",
     "summary": "Resumen",
-    "nothingOverdue": "Nada vencido",
-    "dueTodayCount": "{{value}} vencen hoy",
     "ofTotal": "de {{total}}",
     "waitingUnit": "en espera",
     "loadingYourWork": "Cargando su trabajo",
@@ -652,8 +650,6 @@
   "inbox": {
     "trustQuestionnaire": "Nuevo cuestionario de seguridad del Centro de confianza",
     "new": "Nuevo",
-    "earlierToday": "Hoy, más temprano",
-    "older": "Anteriores",
     "couldNotMarkTheNotificationAs": "No se pudo marcar la notificación como leída. Inténtelo de nuevo.",
     "hideChecks": "Ocultar comprobaciones",
     "showChecks": "Mostrar comprobaciones",

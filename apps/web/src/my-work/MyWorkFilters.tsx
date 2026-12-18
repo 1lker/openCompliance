@@ -1,17 +1,15 @@
 import { useTranslation } from "react-i18next";
-import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { translate } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { DebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { WorkSegments, WorkToolbar } from "../ui/MyWorkLayout";
+import { WorkToolbar } from "../ui/MyWorkLayout";
 import { useIsNarrow } from "../ui/breakpoints";
-import { formatDateTime } from "../ui/format";
 import { FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
-  groupRecords,
   workGroupKeys,
   type WorkGroupKey,
   type WorkGroups,
@@ -97,8 +95,6 @@ export function MyWorkFilterBar({
   onUrgenciesChange,
   onClearFilters,
   total,
-  dueSoonDays,
-  asOf,
   isLoaded,
   hasFilters,
 }: {
@@ -117,8 +113,6 @@ export function MyWorkFilterBar({
   onUrgenciesChange: (next: WorkGroupKey[]) => void;
   onClearFilters: () => void;
   total: number;
-  dueSoonDays?: number | null;
-  asOf?: string;
   isLoaded: boolean;
   hasFilters: boolean;
 }) {
@@ -129,32 +123,11 @@ export function MyWorkFilterBar({
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
   const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 0) && kindOptions.length > 1);
   // Every filter in the URL keeps a visible control that names it: Home's "Due today" opens this queue filtered by
-  // urgency, so the Urgency selector stays beside the urgency toggles.
+  // urgency. The group headers already count each urgency, so the Urgency selector is the one control for it.
   const showUrgencyFilter =
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
     || (canManageTeam && urgencyOptions.length > 0);
-  const showCount = total > 0 || scope !== "mine" || hasFilters;
-  const weekDetail = dueSoonDays == null
-    ? t("myWork.filters.today")
-    : t("myWork.filters.within", { count: dueSoonDays, value: formatInlineCount(dueSoonDays) });
-  const chips: { label: string; keys: WorkGroupKey[]; detail?: string }[] = [
-    { label: t("myWork.group.overdue"), keys: ["overdue"] },
-    { label: t("myWork.filters.week"), keys: ["dueToday", "dueSoon"], detail: weekDetail },
-    { label: t("myWork.group.waiting"), keys: ["waiting"] },
-    { label: t("myWork.filters.later"), keys: ["upcoming", "noDate"], detail: t("myWork.filters.laterDetail") },
-  ];
-  const countNode = groups && asOf && showCount ? chips.map(({ label, keys, detail }) => {
-    const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
-    const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
-    return {
-      label, count, active,
-      tooltip: detail
-        ? t("myWork.filters.asOfWithDetail", { detail, date: formatDateTime(asOf) })
-        : t("myWork.filters.asOf", { date: formatDateTime(asOf) }),
-      toggle: () => onUrgenciesChange(active ? [] : keys),
-    };
-  }) : undefined;
 
   const hasSecondaryControls = showKindFilter || showUrgencyFilter;
   const secondaryCount = (selectedKinds.length > 0 ? 1 : 0) + (selectedUrgencies.length > 0 ? 1 : 0);
@@ -193,10 +166,8 @@ export function MyWorkFilterBar({
           tabs={SCOPE_TABS.map((id) => ({ id, label: t(`myWork.scope.${id}`), href: scopeHref(id) }))}
           currentId={scope}
           onSelect={(id) => onScopeChange(id as WorkScope)}
-          end={countNode && <WorkSegments items={countNode} />}
         />
       )}
-      {!canManageTeam && countNode && <WorkSegments items={countNode} />}
       <FilterBar label={t("myWork.filters.queue")}>
         <TextInput
           label={t("myWork.filters.search")}

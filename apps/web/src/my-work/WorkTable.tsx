@@ -248,13 +248,14 @@ function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
   if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
   const due = item.dueOn ? <WorkDate message="dueOn" value={item.dueOn} /> : undefined;
+  // How late or near is the one phrase at the end; the due date itself is in the peek, so a row never says it twice.
   switch (item.group) {
     case "overdue": {
       const late = item.dueOn ? formatLateness(item.dueOn, asOf) : null;
-      return { status: <UrgencyText tone="danger">{late ?? translate("myWork.group.overdue")}</UrgencyText>, date: due };
+      return { status: <UrgencyText tone="danger">{late ?? translate("myWork.group.overdue")}</UrgencyText> };
     }
     case "dueToday":
-      return { status: <UrgencyText tone="attention">{translate("myWork.date.today")}</UrgencyText>, date: due };
+      return { status: <UrgencyText tone="attention">{translate("myWork.date.today")}</UrgencyText> };
     case "dueSoon":
     case "upcoming":
       return due ? { status: <UrgencyText>{due}</UrgencyText> } : {};

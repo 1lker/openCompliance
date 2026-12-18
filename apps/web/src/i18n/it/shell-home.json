@@ -320,8 +320,6 @@
   "home": {
     "short": "{{percent}}% · {{met}} di {{total}}",
     "summary": "Riepilogo",
-    "nothingOverdue": "Nessuna scadenza superata",
-    "dueTodayCount": "{{value}} in scadenza oggi",
     "ofTotal": "di {{total}}",
     "waitingUnit": "in attesa",
     "loadingYourWork": "Caricamento del lavoro personale",
@@ -652,8 +650,6 @@
   "inbox": {
     "trustQuestionnaire": "Nuovo questionario di sicurezza dal Trust Center",
     "new": "Nuove",
-    "earlierToday": "Oggi, in precedenza",
-    "older": "Precedenti",
     "couldNotMarkTheNotificationAs": "Impossibile segnare la notifica come letta. Riprovare.",
     "hideChecks": "Nascondi verifiche",
     "showChecks": "Mostra verifiche",

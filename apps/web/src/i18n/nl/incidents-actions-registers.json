@@ -1903,8 +1903,8 @@
   "activityEvents": "Activiteitsgebeurtenissen",
   "activityEventsOn": "Activiteitsgebeurtenissen op {{date}}",
   "activityCount_zero": "0 gebeurtenissen",
-  "activityCount_one": "{{total}} gebeurtenis · nieuwste eerst",
-  "activityCount_other": "{{total}} gebeurtenissen · nieuwste eerst",
+  "activityCount_one": "{{total}} gebeurtenis",
+  "activityCount_other": "{{total}} gebeurtenissen",
   "activityDayCount_one": "{{total}} gebeurtenis",
   "activityDayCount_other": "{{total}} gebeurtenissen",
   "activityRecords": {
