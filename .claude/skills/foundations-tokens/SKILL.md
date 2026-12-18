@@ -32,9 +32,9 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 - Status: `--color-{success,warning,error,info}` is step 9 (on-colour white, amber takes gray 12), `-muted` step 3,
   `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips and callouts: fill 2-3, ring 6, text 11.
 - Gray is neutral (chroma 0, Linear, 18 Dec 2026); the default accent is Indigo (`#5753c9` light, `#6562d8` dark,
-  white text on it), first in the picker; Green stays a choice. Accent only on the primary button, focus, selection
-  and progress, never for a status and never for the current tab or page. The current marker (current tab, current
-  sidebar page) is `--oc-current-bg` (neutral gray 5) with `--oc-current-ink` (primary ink); never a black pill, never
+  white text on it), first in the picker; Green stays a choice. Accent on the primary button, focus, progress and every "on" state (current, chosen,
+  applied, pressed, selected: DESIGN.md rule 17), never for a status; never grey an on state. The current marker (current tab, current
+  sidebar page) is `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink); never a black pill, never
   a hand-made tint. Sidebar page rows rest in secondary ink. Row links are primary ink. Semantic
   colours (success, warning, error) only through the status kit, notices and the severity grid.
 - Hairlines are `var(--border-width) solid var(--color-border)`: `--border-width` is 0.5 px (Linear's line). Never

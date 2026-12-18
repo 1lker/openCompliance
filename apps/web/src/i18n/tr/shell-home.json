@@ -460,6 +460,7 @@
     "nextPhase": "Sırada: {{phase}}, {{date}} tarihinden itibaren"
   },
   "notifications": {
+    "searchLog": "Bu sayfadaki iletilerde ara",
     "digest": "Özet",
     "scheduledCollectionIncomplete": "Zamanlanmış toplama tamamlanmadı",
     "policyAcknowledgementReminder": "Politika okuma hatırlatması",
@@ -659,6 +660,7 @@
     "dueHelp": "Bu süre içinde son tarihi gelecek işler özette listelenir. Boş bırakırsanız yalnızca geciken işler gösterilir."
   },
   "inbox": {
+    "searchLoaded": "Yüklenen bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
     "new": "Yeni",
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Yeniden deneyin.",
@@ -1767,6 +1769,7 @@
     "record": "{{author}} şu kayıt ile ilgili bir yorumda sizden bahsetti: {{title}}."
   },
   "destinations": {
+    "searchDestinations": "Hedeflerde ara",
     "recordEvents": "Kayıt olayları",
     "recordHint": "Kayıt içeriğini paylaşmadan çalışma alanı kimliğini, kayıt türünü, kayıt kimliğini, sürümü ve bağlantıyı gönderin.",
     "evidence_submitted": "Kanıt gönderildi",

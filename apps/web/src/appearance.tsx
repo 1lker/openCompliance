@@ -485,9 +485,8 @@ const controlContrastComponents = {
  * - `destructive` is the solid error fill with its own ink (`--color-error` / `--color-on-error`), the strongest
  *   button of a confirm dialog, instead of Neutral's pink tint that read weaker than the `Cancel` beside it.
  * - A toggle (`ToggleButton`) at rest is the outlined secondary button, so a row of choices reads as controls rather
- *   than a line of words; pressed, it takes the selected fill (gray 5) inside the strong edge (gray 8, 3:1 on the page)
- *   with primary ink, so the pressed state reads by its edge as well as its fill (the fill alone measured 1.3:1 against
- *   the button at rest).
+ *   than a line of words; pressed, it is "on", so it takes the accent's current pair (tint and strong ink) inside an
+ *   accent edge (product owner, 18 Dec 2026: an on state shows the accent), and reads by its edge as well as its fill.
  * - The outlined ring is gray alpha 7, the border of an interactive component; a hairline (alpha 6) stays for
  *   dividers and cards.
  * Hover and press stay Astryx's overlay (`background-image`, gray alpha 4 and 5), so every variant darkens the same way.
@@ -513,9 +512,9 @@ const buttonComponents = {
   "toggle-button": {
     "isPressed:false": outlinedControl,
     "isPressed:true": {
-      backgroundColor: step("gray", 5),
-      boxShadow: `inset 0 0 0 1px ${step("gray", 8)}`,
-      color: "var(--color-text-primary)",
+      backgroundColor: "var(--oc-current-bg)",
+      boxShadow: "inset 0 0 0 1px var(--color-accent)",
+      color: "var(--oc-current-ink)",
     },
   },
 } as const;
@@ -622,7 +621,7 @@ const appMotion = { tempo: 1, character: "crisp" } as const;
  * (`var(--color-accent-muted)`). In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary
  * text below 4.5:1, so selected and saved rows take the 20 stop of the same hue there. Tables that select rows turn
  * off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it. `RegisterTable` draws its own
- * selected and peek-open rows with `--color-overlay-pressed` (`src/ui/ui.css`).
+ * selected and peek-open rows with `--oc-selected-bg`, the same wash (`src/ui/ui.css`).
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
@@ -657,14 +656,37 @@ const indigoInkTokens = {
 } satisfies Record<string, [string, string]>;
 
 /**
- * The current marker (the current tab, the current page in the sidebar): neutral gray 5, the scale's selected step, with
- * primary ink, for every accent. Linear (measured 18 Dec 2026) never paints the current tab or page in its accent; the
- * accent stays for the primary button, selection, focus and progress. Primary ink on gray 5 is 13:1 light, 12:1 dark.
+ * The current marker (the current tab, the current page in the sidebar): the accent's soft fill with strong ink, one
+ * pair per accent (product owner, 18 Dec 2026: the accent shows wherever it can, so Indigo is seen; Linear greys this,
+ * we do not). Indigo: the tint with the scale's step 12 ink (7.4:1 light, 8.0:1 dark). Green: the tint with a deep
+ * green ink (8.6:1 light, 9.6:1 dark). Monochrome: the neutral step 5 with primary ink. The other accents: their tint
+ * with primary ink.
  */
-const currentMarkerTokens: Record<string, [string, string]> = {
-  "--oc-current-bg": pick(grayScale, 5),
-  "--oc-current-ink": pick(grayScale, 12),
-};
+function currentMarkerTokens(value: Accent): Record<string, string | [string, string]> {
+  const selected = value === "monochrome"
+    ? "var(--color-overlay-pressed)"
+    : `light-dark(var(--color-accent-muted), ${accents[value].palette.dark["20"]})`;
+  return { ...currentPairTokens(value), "--oc-selected-bg": selected };
+}
+
+/**
+ * The fill of a selected or peek-open row (`--oc-selected-bg`): the accent's muted fill in light mode and its 20 stop in
+ * dark mode, the same wash a checkbox-selected Astryx table row takes (`selectedRowComponents`), so secondary ink keeps
+ * 4.5:1 on it (4.8:1 or more light, 5.8:1 dark). Monochrome's muted fill would leave secondary ink at 4.2:1, so its
+ * selected row keeps the pressed overlay.
+ */
+function currentPairTokens(value: Accent): Record<string, string | [string, string]> {
+  if (value === "monochrome") {
+    return { "--oc-current-bg": pick(grayScale, 5), "--oc-current-ink": pick(grayScale, 12) };
+  }
+  if (value === "green") {
+    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#0f4a2e", "#b4e8cc"] };
+  }
+  if (value === "indigo") {
+    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#3f3c9a", "#c9c4ff"] };
+  }
+  return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": pick(grayScale, 12) };
+}
 
 function accentColors(value: Accent): [string, string] {
   if (value === "monochrome") {
@@ -684,7 +706,7 @@ const monochromeTheme = defineTheme({
     ...foundationTokens,
     ...controlRadiusTokens,
   },
-  localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens },
+  localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens("monochrome") },
   components: {
     ...appComponents,
     ...headingComponents,
@@ -712,7 +734,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       ...foundationTokens,
       ...controlRadiusTokens,
     },
-    localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens },
+    localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens(value) },
     components: { ...appComponents, ...headingComponents, ...overlayComponents, ...selectedRowComponents(palette) },
   });
 }

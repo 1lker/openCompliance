@@ -1,4 +1,5 @@
 {
+  "searchUpdates": "Search loaded updates",
   "uploads": "Security questionnaires",
   "uploadsHint": "Let visitors send CSV or XLSX files. The team receives each questionnaire in the inbox.",
   "uploadsAdmin": "Only workspace administrators can change who can send questionnaires.",

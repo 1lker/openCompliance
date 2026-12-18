@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "./SignatureRequests";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { useTranslation } from "react-i18next";
@@ -362,22 +363,16 @@ export default function PolicyLibrary({
       .filter((section) => section.rows.length > 0);
     // One group says nothing a plain list does not: the library stays one paged list.
     if (groups.length < 2) return null;
-    // The groups that ask for work open; when there is none, the first group opens. A search opens every group, so
-    // no policy it found starts hidden.
-    const asksForWork = groups.some((section) => section.isOpen);
-    return groups.map((section, index) => {
-      const startsOpen = searchingLibrary || (asksForWork ? section.isOpen : index === 0);
-      // A fold choice holds while whether the group starts open stays the same.
-      return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
-    });
+    return groups.map((section) => ({
+      ...section,
+      startsOpen: searchingLibrary || section.isOpen,
+      foldKey: searchingLibrary ? `search:${section.key}` : section.key,
+    }));
   }, [searchingLibrary, wholePolicies, t]);
-  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
-  const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
-    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
-  }, []);
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "policies");
   const openFoldKeys = useMemo(
-    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen).map(({ foldKey }) => foldKey)),
-    [foldChoices, sections],
+    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => groupOpen(foldKey, startsOpen)).map(({ foldKey }) => foldKey)),
+    [groupOpen, sections],
   );
   const firstOpenFoldKey = sections?.find(({ foldKey }) => openFoldKeys.has(foldKey))?.foldKey;
   const [shownInFull, setShownInFull] = useState<ReadonlySet<PolicySectionKey>>(() => new Set());
@@ -406,11 +401,11 @@ export default function PolicyLibrary({
   useEffect(() => {
     if (!returnSection || openedForReturn.current) return;
     openedForReturn.current = true;
-    if (!openFoldKeys.has(returnSection.foldKey)) setSectionOpen(returnSection.foldKey, true);
+    if (!openFoldKeys.has(returnSection.foldKey)) setOpen(returnSection.foldKey, true);
     if (!sectionRows(returnSection).some((policy) => policy.id === returnFocusId)) {
       setShownInFull((current) => new Set(current).add(returnSection.key));
     }
-  }, [openFoldKeys, returnFocusId, returnSection, sectionRows, setSectionOpen]);
+  }, [openFoldKeys, returnFocusId, returnSection, sectionRows, setOpen]);
   const sectionTables = useRef(new Map<PolicySectionKey, HTMLTableElement>());
   const focusAfterShowAll = useRef<PolicySectionKey | null>(null);
   useLayoutEffect(() => {
@@ -924,7 +919,7 @@ export default function PolicyLibrary({
     count: section.rows.length,
     rows: sectionRows(section),
     isOpen: openFoldKeys.has(section.foldKey),
-    onOpenChange: (open) => setSectionOpen(section.foldKey, open),
+    onOpenChange: (open) => toggleGroup(section.foldKey, open),
     onShowAll: () => {
       focusAfterShowAll.current = section.key;
       setShownInFull((current) => new Set(current).add(section.key));

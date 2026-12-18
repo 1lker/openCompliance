@@ -30,6 +30,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 - [ ] Button variants: one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
 - [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; create primaries start with New / Add / Create (the plus is automatic).
 - [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
+- [ ] Every "on" state (current tab or page, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill (DESIGN.md rule 17).
 - [ ] Every status comes from a `src/ui/status` family; no chip repeats the title, tab, filter or heading; one chip per row.
 - [ ] Titles: `PageHeader` alone draws the `h1` (24 / 32 semibold); regions come from `Region` (15 / 20 semibold); no `weight`/`size`/`type` on `Heading`.
 - [ ] Tabs use `Page tabs`, `AreaNav` or `ViewTabs`: 28 px pills, current on the current marker (`--oc-current-bg` / `--oc-current-ink`), never black, never underline-only.

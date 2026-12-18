@@ -811,7 +811,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /*
  * Register rows (tables spec, DESIGN.md 4.3). Hover and keyboard focus inside the row take
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
- * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
+ * checked row take the accent's selected wash (`--oc-selected-bg`), also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
  * Rows carry no line between them, with or without column headers.
  *
@@ -865,7 +865,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 /* More specific than the hover rule above and after it, so a selected row keeps its fill on hover. */
 .oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
-  --oc-row-fill: var(--color-overlay-pressed);
+  --oc-row-fill: var(--oc-selected-bg);
   --oc-row-radius: var(--radius-element);
   --oc-row-radius-delay: 0s;
   --oc-row-divider: transparent;

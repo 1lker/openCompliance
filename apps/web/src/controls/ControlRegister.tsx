@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { useOpenThreadCounts } from "../comments/queries";
@@ -324,22 +325,16 @@ export default function ControlRegister({
       .filter((section) => section.rows.length > 0);
     // One group says nothing a plain list does not: the register stays one paged list.
     if (groups.length < 2) return null;
-    // The groups that ask for work open; when there is none, the first group opens. A search opens every group, so
-    // no control it found starts hidden.
-    const asksForWork = groups.some((section) => section.isOpen);
-    return groups.map((section, index) => {
-      const startsOpen = searching || (asksForWork ? section.isOpen : index === 0);
-      // A fold choice holds while whether the group starts open stays the same.
-      return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
-    });
+    return groups.map((section) => ({
+      ...section,
+      startsOpen: searching || section.isOpen,
+      foldKey: searching ? `search:${section.key}` : section.key,
+    }));
   }, [searching, wholeControls, t]);
-  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
-  const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
-    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
-  }, []);
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "controls");
   const openFoldKeys = useMemo(
-    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen).map(({ foldKey }) => foldKey)),
-    [foldChoices, sections],
+    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => groupOpen(foldKey, startsOpen)).map(({ foldKey }) => foldKey)),
+    [groupOpen, sections],
   );
   const firstOpenFoldKey = sections?.find(({ foldKey }) => openFoldKeys.has(foldKey))?.foldKey;
   const [shownInFull, setShownInFull] = useState<ReadonlySet<ControlSectionKey>>(() => new Set());
@@ -368,11 +363,11 @@ export default function ControlRegister({
     }
     if (!peekSection || openedForPeek.current === peekId) return;
     openedForPeek.current = peekId;
-    if (!openFoldKeys.has(peekSection.foldKey)) setSectionOpen(peekSection.foldKey, true);
+    if (!openFoldKeys.has(peekSection.foldKey)) setOpen(peekSection.foldKey, true);
     if (!sectionRows(peekSection).some((control) => control.id === peekId)) {
       setShownInFull((current) => new Set(current).add(peekSection.key));
     }
-  }, [openFoldKeys, peekId, peekSection, sectionRows, setSectionOpen]);
+  }, [openFoldKeys, peekId, peekSection, sectionRows, setOpen]);
   const sectionTables = useRef(new Map<ControlSectionKey, HTMLTableElement>());
   const focusAfterShowAll = useRef<ControlSectionKey | null>(null);
   useLayoutEffect(() => {
@@ -1054,7 +1049,7 @@ export default function ControlRegister({
                     } : undefined}
                     count={section.rows.length}
                     isOpen={isOpen}
-                    onOpenChange={(open) => setSectionOpen(section.foldKey, open)}
+                    onOpenChange={(open) => toggleGroup(section.foldKey, open)}
                   >
                     <RegisterTable
                       kind="records"

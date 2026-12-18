@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Belgelerde ara",
+  "searchRequests": "Erişim isteklerinde ara",
+  "searchVendors": "Alt veri işleyenlerde ara",
+  "searchFaqs": "Sorularda ara",
+  "searchFrameworks": "Çerçevelerde ara",
   "embed": {
     "title": "Yayımlanan belgeleri sitenize ekleyin",
     "hint": "Herkese açık başlıkları ve özetleri listelemek için kodu web sitenize ekleyin.",

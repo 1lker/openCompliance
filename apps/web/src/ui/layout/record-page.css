@@ -117,10 +117,6 @@
 .oc-area-nav .oc-area-nav-link[aria-current="page"]:not(.oc-view-tabs[data-level="secondary"] .oc-area-nav-link)::after {
   content: none;
 }
-.oc-page-type-record .oc-page-tabs .astryx-tab[data-tab-value][data-selected="selected"]:not(:disabled),
-.oc-page-type-record .oc-area-nav .oc-area-nav-link[aria-current="page"]:not(.oc-view-tabs[data-level="secondary"] .oc-area-nav-link) {
-  background-color: var(--color-accent-muted);
-}
 @media (forced-colors: active) {
   .oc-area-nav-link[aria-current="page"] {
     outline: 1px solid CanvasText;
