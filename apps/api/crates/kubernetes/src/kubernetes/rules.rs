@@ -57,7 +57,8 @@ pub const RULES: [RuleIdentity; 5] = [
         id: "kubernetes.secrets-encryption",
         version: "kubernetes.secrets-encryption@1",
         provider: Provider::Kubernetes,
-        permissions: &[],
+        // The namespace list defines the scope. No Secret read can prove encryption.
+        permissions: &["list namespaces"],
         check_prefix: "kubernetes-secrets-encryption",
         record_addressed: true,
         title: "Kubernetes Secrets encryption at rest",
@@ -115,11 +116,11 @@ pub const CATALOG: [CatalogRule; 5] = [
     },
     CatalogRule {
         rule: RULES[4],
-        resource_scope: "Storage encryption for Secrets",
+        resource_scope: "Storage encryption for Secrets in the listed namespaces",
         how_to_fix: "Ask the control plane administrator to verify the encryption configuration and stored records outside this connector.",
         versions: &[RuleVersion {
             version: RULES[4].version,
-            checks: "Storage encryption for Secrets",
+            checks: "Storage encryption for Secrets in the listed namespaces",
             passes_when: "Only direct storage evidence could establish encryption. This API cannot return a pass.",
             fails_when: "Only direct storage evidence could establish plaintext storage.",
             insufficient_when: "Always. The API server returns decrypted objects and does not report how Secrets are stored.",
@@ -278,7 +279,7 @@ fn judge<const I: usize>(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let counts: Counts = serde_json::from_value(judged.judged.clone()).ok()?;
     (judged.settings.conforms(&[])
         && counts.failing <= counts.examined
-        && (I != 4 || counts.examined == 0))
+        && (I != 4 || counts.failing == 0))
         .then(|| counts.outcome(I).contract())
 }
 
@@ -293,7 +294,7 @@ fn assess(inputs: &Inputs, i: usize) -> Assessment {
                 outcome: Outcome::InsufficientEvidence,
                 coverage: CoverageState::Unknown,
                 coverage_reasons: vec![CoverageReason::SourceUnavailable],
-                examined: 0,
+                examined: inputs.namespaces.len() as u32,
                 failing: vec![],
             };
         }
