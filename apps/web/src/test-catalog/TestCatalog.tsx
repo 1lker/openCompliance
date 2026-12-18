@@ -63,7 +63,6 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { frameworkEditionKey, partitionRequirementGroups, useActiveFrameworks } from "./activeFrameworks";
 import {
-  cadenceText,
   COUNTED_RESULTS,
   countResults,
   disabledReason,
@@ -128,7 +127,7 @@ function ownerText(entry: TestCatalogEntry): string | undefined {
 function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
   const { t } = useTranslation("security-operations");
   const value = lastCompleteRun(entry.scopes);
-  return value ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <RelativeTime value={value} /> }} /> : <>{t("tests.noCompleteRun")}</>;
+  return value ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <RelativeTime value={value} isCompact /> }} /> : <>{t("tests.noCompleteRun")}</>;
 }
 
 /** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
@@ -495,7 +494,6 @@ function CatalogList({
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
-        const cadence = reason || disabled ? undefined : cadenceText(entry.cadence, reviewer);
         const threads = openThreadsFact(openThreads?.get(entry.ruleId));
         const supports = supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework);
         const owner = ownerText(entry);
@@ -530,13 +528,13 @@ function CatalogList({
               { key: "source", size: "text", content: source },
               { key: "owner", size: "person", content: owner },
               { key: "supports", size: "reference", content: supports },
-              { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : cadence },
+              { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined },
               ...(showThreads ? [{ key: "threads", size: "short" as const, content: threads }] : []),
               { key: "run", size: "time", content: <LastCompleteRunFact entry={entry} /> },
             ]}
             meta={<InlineFacts items={reason
               ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports, threads]
-              : [source, owner, supports, cadence, threads]} />}
+              : [source, owner, supports, threads]} />}
             date={<LastCompleteRunFact entry={entry} />}
           />
         );

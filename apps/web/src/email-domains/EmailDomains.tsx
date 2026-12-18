@@ -14,7 +14,7 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
-import { DateText } from "../ui/DateText";
+import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDateTime } from "../ui/format";
 import {
@@ -158,12 +158,10 @@ function PageNotice({
 function TestsTable({
   rows,
   multipleDomains,
-  latestRunAt,
   onOpen,
 }: {
   rows: readonly TestRow[];
   multipleDomains: boolean;
-  latestRunAt: string | null;
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -193,20 +191,15 @@ function TestsTable({
       />
     </RowHoverActions>
   );
-  const rowMeta = (row: TestRow) => {
-    const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
-    const items = [
-      multipleDomains ? row.domain : null,
-      showChecked ? <Fragment key="checked">{t("providers.common.checked")} <DateText value={row.result.checkedAt} withTime /></Fragment> : null,
-    ].filter(Boolean);
-    return items.length > 0 ? <InlineFacts items={items} /> : undefined;
-  };
+  // The description stays in the result panel a row opens; the row is the title, the result and how long ago it ran.
+  const checked = (row: TestRow) => (
+    <Text type="supporting" color="secondary" hasTabularNumbers><RelativeTime value={row.result.checkedAt} isCompact /></Text>
+  );
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
     header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
-      const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
       return (
         <TightStack>
           <InlineRow justify="between" vAlign="start">
@@ -216,14 +209,9 @@ function TestsTable({
             </TightStack>
             {rowMenu(row)}
           </InlineRow>
-          {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
           <InlineRow justify="between">
             <CheckResultBadge result={row.result.outcome as CheckResult} />
-            {showChecked && (
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                <DateText value={row.result.checkedAt} withTime />
-              </Text>
-            )}
+            {checked(row)}
           </InlineRow>
         </TightStack>
       );
@@ -237,8 +225,7 @@ function TestsTable({
       renderCell: (row) => (
         <ItemLines
           lead={titleLink(row)}
-          supporting={rowMeta(row)}
-          body={row.result.description ? <Text type="supporting" color="secondary">{row.result.description}</Text> : undefined}
+          supporting={multipleDomains ? row.domain : undefined}
         />
       ),
     },
@@ -247,6 +234,13 @@ function TestsTable({
       header: t("providers.common.result"),
       width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
+    },
+    {
+      key: "checked",
+      header: t("providers.common.checked"),
+      width: pixel(104),
+      align: "end",
+      renderCell: checked,
     },
     {
       key: "actions",
@@ -666,7 +660,6 @@ export default function EmailDomains({ access }: {
           <TestsTable
             rows={testRows}
             multipleDomains={state.domains.length > 1}
-            latestRunAt={lastRun?.finishedAt ?? null}
             onOpen={(domain, result) => setOpened({ domain, result })}
           />
         )}
