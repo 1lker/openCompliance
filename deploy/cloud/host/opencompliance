@@ -474,6 +474,10 @@ cmd_restore() {
             [ "$replace" = 1 ] || fail "this server already has an administrator and records. A restore deletes them. To go on, run it again with --replace, which backs them up first"
             log "backing up this server's own records before they are replaced"
             RESTORE_OWN_BACKUP=$(take_backup)
+        else
+            # Nothing of this server's is in the database, but an attempt that stopped right after
+            # it deleted may have backed it up: keep naming that backup.
+            RESTORE_OWN_BACKUP=$(marker_value own-backup)
         fi
     fi
     # The backup must still be whole now, after the one taken above.
