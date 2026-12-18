@@ -68,6 +68,7 @@ const labels = new Map<string, () => string>([
   ["service_request_refused", () => translate("events.service_request_refused")],
   ["service_grant_added", () => translate("events.service_grant_added")],
   ["service_grant_revoked", () => translate("events.service_grant_revoked")],
+  ["service_account_reassigned", () => translate("events.service_account_reassigned")],
   ["service_rotation_replayed", () => translate("events.service_rotation_replayed")],
   ["platform_workspace_created", () => translate("events.platform_workspace_created")],
   ["platform_workspace_suspended", () => translate("events.platform_workspace_suspended")],

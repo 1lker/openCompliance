@@ -77508,6 +77508,107 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/service-accounts/{account_id}/responsible": {
+      "post": {
+        "tags": [
+          "api_tokens::service"
+        ],
+        "operationId": "reassignServiceAccount",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignServiceAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account with the member who answers for it now. Recorded in Activity with the member it came from; naming the current member changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or a member who is not an internal member of this workspace (service_account_responsible_not_eligible)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account's credentials are revoked (api_token_revoked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reassignment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/service-accounts/{account_id}/revoke": {
       "post": {
         "tags": [
@@ -95590,7 +95691,8 @@
           "removalReference",
           "removalRecordedBy",
           "removalRecordedAt",
-          "own"
+          "own",
+          "serviceAccount"
         ],
         "properties": {
           "account": {
@@ -95756,6 +95858,17 @@
               "null"
             ]
           },
+          "serviceAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewServiceAccount",
+                "description": "A service account of the workspace, as it stood when a workspace members review started.\nNull for a member or an account of another system."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/AccessReviewAccountState"
           }
@@ -95882,6 +95995,85 @@
             "items": {
               "$ref": "#/components/schemas/AccessReview"
             }
+          }
+        }
+      },
+      "AccessReviewServiceAccount": {
+        "type": "object",
+        "description": "A service account frozen in a workspace members review. Its last use is the account's\n`lastActivity`.",
+        "required": [
+          "id",
+          "createdBy",
+          "responsible",
+          "responsibleActive",
+          "createdAt",
+          "lastRotatedAt",
+          "scopes",
+          "grants"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its first credential was issued."
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewServiceGrant"
+            },
+            "description": "The controls, evidence requests and custom rules it is granted, with their titles then."
+          },
+          "id": {
+            "type": "string",
+            "description": "The service account's ID, as Settings names it."
+          },
+          "lastRotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its credential was last rotated; null if never."
+          },
+          "responsible": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who answered for the account when the review started: its creator, unless an\nadministrator handed it to another member."
+          },
+          "responsibleActive": {
+            "type": "boolean",
+            "description": "Whether that member still belonged to the workspace when the review started."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What its credential may do."
+          }
+        }
+      },
+      "AccessReviewServiceGrant": {
+        "type": "object",
+        "description": "One object grant of a frozen service account.",
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`control`, `request` or `rule`."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -98465,6 +98657,17 @@
           },
           "name": {
             "type": "string"
+          },
+          "responsible": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "For a service account, the member who answers for it: its creator until an administrator\nhands it to another member. Its `active` says whether that member still belongs to the\nworkspace."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revokedAt": {
             "type": [
@@ -128506,6 +128709,7 @@
           "self_approval_not_allowed",
           "self_rejection_not_allowed",
           "sentry_run_in_progress",
+          "service_account_responsible_not_eligible",
           "session_binding_mismatch",
           "session_changed",
           "session_ended",
@@ -173190,6 +173394,19 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReassignServiceAccount": {
+        "type": "object",
+        "required": [
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "description": "The internal member of this workspace who answers for the account from now on."
           }
         },
         "additionalProperties": false

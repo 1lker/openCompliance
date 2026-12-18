@@ -10,7 +10,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { apiTokenKeys, apiTokenUploadTargetKeys } from "./queries";
 import {
-  createApiToken, listApiTokens, revokeApiToken, revokeServiceAccess, type GrantTarget,
+  createApiToken, listApiTokens, reassignServiceAccount, revokeApiToken, revokeServiceAccess, type GrantTarget,
   type ApiTokenRegister, type ApiTokenRow, type CreatedApiToken, type NewApiToken,
 } from "./transport";
 
@@ -177,6 +177,22 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
         async (signal) => ({ token: await revokeServiceAccess(access, account, grant, signal) })),
     revoke: (id: string) => mutate("revoke", JSON.stringify(["revoke", id]),
       async (signal) => ({ token: await revokeApiToken(access, id, signal) })),
+    /**
+     * Hands a service account to another member. It rejects when nothing was saved, so the responsible member
+     * field can say so: a refusal of the session or role goes through the field's own refusal path.
+     */
+    reassign: async (account: string, memberId: string) => {
+      const signal = lifetime.current?.signal;
+      if (!signal || signal.aborted) throw new Error("The API token register closed");
+      try {
+        const token = await reassignServiceAccount(access, account, memberId, withRequestTimeout(signal));
+        if (!signal.aborted) applyMutation(token, "revoke");
+      } catch (error) {
+        if (error instanceof ControlScopeError) withdraw();
+        else if (error instanceof ApiError && error.status === 404) refetch();
+        throw error;
+      }
+    },
   };
 }
 

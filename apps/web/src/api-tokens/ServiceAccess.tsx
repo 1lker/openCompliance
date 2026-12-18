@@ -9,16 +9,26 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { apiTokenScopes, type ApiTokenRow, type GrantTarget } from "./transport";
 import { isFailure, type ApiTokenFailure } from "./useApiTokens";
 
 type Target = GrantTarget & { title: string; context?: string };
 
-export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
+/**
+ * A service account's access in a read-only side panel: who created it and who answers for it, its scopes and its
+ * object grants. The member who answers for it is changed in place (DESIGN.md 1.6, single facts).
+ */
+export default function ServiceAccess({ access, token, busy, onClose, onRevoke, onReassign, onReload, onAccessChange }: {
+  access: WorkspaceAccess;
   token: ApiTokenRow;
   busy: boolean;
   onClose: () => void;
   onRevoke: (account: string, grant: GrantTarget) => Promise<{ token: ApiTokenRow } | ApiTokenFailure>;
+  onReassign: (account: string, memberId: string) => Promise<void>;
+  onReload: () => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("activity-tokens");
   const toast = useActionToast();
@@ -46,6 +56,29 @@ export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
       <FormSection isDescriptionShown title={t("access")} description={token.evidenceRequests.length || token.controls.length ? t("persistentGrant") : undefined}>
         <Person person={token.createdBy} secondary={t("serviceCreator")} />
         <InlineFacts items={token.scopes.map((scope) => apiTokenScopes[scope].label)} />
+      </FormSection>
+      <FormSection
+        isDescriptionShown
+        title={t("responsibleMember")}
+        description={token.responsible?.active === false ? t("responsibleLeftHint") : t("responsibleHint")}
+      >
+        <OwnerField
+          access={access}
+          owner={token.responsible ?? token.createdBy}
+          canChange={Boolean(token.serviceAccountId) && token.state !== "revoked"}
+          label={t("responsibleMember")}
+          messages={{
+            updated: t("responsibleUpdated"),
+            stale: t("responsibleStale"),
+            failed: t("responsibleFailed"),
+            current: t("responsibleCurrent"),
+          }}
+          onSave={async (memberId) => {
+            if (token.serviceAccountId) await onReassign(token.serviceAccountId, memberId);
+          }}
+          onReload={onReload}
+          onAuthFailure={onAccessChange}
+        />
       </FormSection>
       {groups.map(({ label, targets }) => targets.length > 0 && (
         <FormSection key={label} title={label}>

@@ -166,6 +166,45 @@ test("administrators revoke an API token from its menu and disambiguate duplicat
   await expect(targetMenu).toHaveCount(0);
 });
 
+test("administrators hand a service account whose creator left to another member", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const dana = { id: "dana", displayName: "Dana Lee", active: false };
+  const sam = { id: "sam", displayName: "Sam Rivera", active: true };
+  const account: Row = {
+    ...nightly, id: "11", serviceAccountId: "10", name: "Build reports", createdBy: dana, responsible: dana,
+    lastRotatedAt: "2026-12-04T09:00:00Z",
+  };
+  await mockRegister(page, [account], writes);
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator, memberIds: ["owner", "sam"], nextAfter: null,
+      members: [
+        { memberId: "owner", displayName: olivia.displayName, role: "operator" },
+        { memberId: "sam", displayName: sam.displayName, role: "operator" },
+      ],
+    },
+  }));
+  await page.route(/\/api\/service-accounts\/10\/responsible$/, (route) => {
+    writes.push({ path: "/api/service-accounts/10/responsible", body: route.request().postDataJSON() });
+    return route.fulfill({ json: { access: operator, token: { ...account, responsible: sam } } });
+  });
+  await page.goto("/?view=api-tokens");
+  const row = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Build reports" });
+  await expect(row).toContainText("Responsible: Dana Lee (left the workspace)");
+
+  await row.getByText("Manage access").click();
+  const panel = page.getByRole("dialog", { name: "Build reports" });
+  await expect(panel).toContainText("nobody answers for this account");
+  await panel.getByLabel("Responsible member: Dana Lee").click();
+  await page.getByRole("option", { name: /Sam Rivera/ }).click();
+  await expect(notifications(page)).toContainText("Responsible member changed");
+  expect(writes).toEqual([{ path: "/api/service-accounts/10/responsible", body: { memberId: "sam" } }]);
+  await expect(panel.getByLabel("Responsible member: Sam Rivera")).toBeVisible();
+  await expect(panel).not.toContainText("nobody answers for this account");
+  await expect(row).toContainText("Responsible: Sam Rivera");
+});
+
 const administratorOnly = { capability: "workspace_administration", reach: "workspace" } as const;
 const withoutAdministration: WorkspaceAccess[] = [
   { ...operator, presets: ["compliance_manager"], capabilities: [
