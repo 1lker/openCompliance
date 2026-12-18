@@ -31,11 +31,7 @@ const EXCLUSIVE_PER_RUN_DATABASES: &[&str] = &[
 
 const KNOWN_SCANNED_FILES: &[&str] = &[
     "src/evidence_documents/tests.rs",
-    "src/external_findings/report_files/tests.rs",
-    "src/control_register/tests/activity.rs",
     "src/error_contract_tests/harness.rs",
-    "src/error_contract_tests/input_constraints.rs",
-    "src/error_contract_tests/internal_errors.rs",
     "src/error_contract_tests/token_and_connectors.rs",
     "src/github_routes/tests/writer_policy_lock.rs",
     "src/test_support.rs",

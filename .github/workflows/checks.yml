@@ -208,11 +208,9 @@ jobs:
       # repeat it.
       - name: Test Rust, including database-backed permission boundaries
         run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
-      # The test run above already built the server binary (apps/api/tests/cli runs it), so print
-      # the contract with that binary instead of compiling the package a second time.
       - name: Check generated API contract
         run: |
-          target/debug/open-compliance-api --print-openapi > apps/web/openapi.json
+          cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
           pnpm --dir apps/web generate:api
           git diff --exit-code -- apps/web/openapi.json apps/web/src/generated/
 
