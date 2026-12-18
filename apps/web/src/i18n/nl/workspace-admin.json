@@ -2059,6 +2059,11 @@
       "entity": "Organisatieonderdeel",
       "environment": "Omgeving"
     },
+    "kindHint": {
+      "system": "Een product, dienst, repository of cloudaccount.",
+      "entity": "Een bedrijf, dochter of bedrijfsonderdeel.",
+      "environment": "Waar systemen draaien, zoals productie."
+    },
     "name": "Naam",
     "type": "Type",
     "inScope": "Binnen bereik",

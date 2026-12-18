@@ -2231,6 +2231,11 @@
       "entity": "Kurumsal birim",
       "environment": "Ortam"
     },
+    "kindHint": {
+      "system": "Bir ürün, hizmet, depo veya bulut hesabı.",
+      "entity": "Bir şirket, iştirak veya iş birimi.",
+      "environment": "Sistemlerin çalıştığı yer, örneğin üretim."
+    },
     "name": "Ad",
     "type": "Tür",
     "inScope": "Kapsamda olduğu dönem",

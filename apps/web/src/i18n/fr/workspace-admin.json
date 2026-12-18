@@ -2112,6 +2112,11 @@
       "entity": "Entité organisationnelle",
       "environment": "Environnement"
     },
+    "kindHint": {
+      "system": "Un produit, service, dépôt ou compte cloud.",
+      "entity": "Une société, filiale ou unité opérationnelle.",
+      "environment": "Où tournent les systèmes, comme la production."
+    },
     "name": "Nom",
     "type": "Type",
     "inScope": "Dans le périmètre",
