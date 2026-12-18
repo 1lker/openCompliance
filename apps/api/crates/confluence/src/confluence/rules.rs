@@ -315,7 +315,7 @@ fn latest_by_id(spaces: &[Space]) -> BTreeMap<&str, &Space> {
 fn excluded(space: &Space, excluded_spaces: &[String]) -> bool {
     space.key.as_deref().is_some_and(|key| {
         let key = key.trim().to_ascii_uppercase();
-        excluded_spaces.iter().any(|excluded| *excluded == key)
+        excluded_spaces.contains(&key)
     })
 }
 

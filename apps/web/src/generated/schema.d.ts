@@ -35547,7 +35547,7 @@ export interface components {
          * @description Whose file an import reads.
          * @enum {string}
          */
-        Publisher: "bsi_c5" | "vda_isa" | "iso_iec_42001";
+        Publisher: "bsi_c5" | "cis_controls" | "vda_isa" | "iso_iec_42001";
         PushResult: {
             coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];
@@ -110302,6 +110302,12 @@ export interface operations {
                 after?: string;
                 checkedAt?: string;
                 limit?: number;
+                /** @description The control of kind=evidence, and of one control's kind=evidence-requests */
+                controlId?: string;
+                /** @description For kind=tasks: mine (default), everyone or no_owner */
+                scope?: string;
+                /** @description For kind=tasks: one due date group, to continue it with after */
+                group?: string;
             };
             header?: never;
             path?: never;

@@ -12,6 +12,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   with one read-only check, connected from Connectors or with the settings in
   [Connector setup](docs/connector-setup.md). Upgrade applies migration
   `0524_sentry_notion_confluence_zendesk_connectors`.
+- Frameworks: ISO 22301 (business continuity) ships as a pack, with summaries written for this project and
+  starter controls mapped to it. The CIS Controls (version 8 and 8.1) can be imported from your own copy of
+  the CIS Excel workbook under Import custom pack; their licence does not let this project ship them.
 
 ## 0.1.3 (2026-12-18)
 

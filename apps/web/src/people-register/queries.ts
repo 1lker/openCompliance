@@ -17,6 +17,7 @@ import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "
 /** Query keys of the People page and of a member's own trainings, all scoped to the signed-in session. */
 export const peopleKeys = {
   all: (access: WorkspaceAccess) => ["people-register", ...sessionScopeKey(access)] as const,
+  chart: (access: WorkspaceAccess) => [...peopleKeys.all(access), "org-chart"] as const,
   people: (access: WorkspaceAccess) => [...peopleKeys.all(access), "people"] as const,
   peoplePage: (access: WorkspaceAccess, query: PeopleQuery) => [...peopleKeys.people(access), query] as const,
   trainings: (access: WorkspaceAccess) => [...peopleKeys.all(access), "trainings"] as const,

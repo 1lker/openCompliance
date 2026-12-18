@@ -108,6 +108,90 @@ pub fn workbook(sheets: &[(&str, Rows<'_>)]) -> Vec<u8> {
     zip(&files)
 }
 
+/// A synthetic workbook with the CIS Controls layout. None of its text is from CIS.
+pub fn cis_workbook() -> Vec<u8> {
+    let header = vec![
+        ("A", "CIS Control"),
+        ("B", "CIS Safeguard"),
+        ("C", "Asset Class"),
+        ("D", "Security Function"),
+        ("E", "Title"),
+        ("F", "Description"),
+        ("G", "IG1"),
+        ("H", "IG2"),
+        ("I", "IG3"),
+    ];
+    workbook(&[
+        (
+            "License for Use",
+            vec![(
+                1,
+                vec![(
+                    "A",
+                    "This example workbook stands in for the publisher's licence notice.",
+                )],
+            )],
+        ),
+        (
+            "Controls V8.1",
+            vec![
+                (1, header),
+                (
+                    2,
+                    vec![
+                        ("A", "1"),
+                        ("E", "Example control"),
+                        ("F", "Example overview."),
+                    ],
+                ),
+                (
+                    3,
+                    vec![
+                        ("A", "1"),
+                        ("B", "1.1"),
+                        ("C", "Devices"),
+                        ("D", "Identify"),
+                        ("E", "Keep an example list"),
+                        ("F", "The example list is kept."),
+                        ("G", "x"),
+                        ("H", "x"),
+                        ("I", "x"),
+                    ],
+                ),
+                (
+                    4,
+                    vec![
+                        ("A", "1"),
+                        ("B", "1.9"),
+                        ("E", "Ninth example"),
+                        ("F", "The ninth example."),
+                        ("G", "No"),
+                    ],
+                ),
+                (
+                    6,
+                    vec![
+                        ("A", "1"),
+                        ("B", "1.1"),
+                        ("E", "Tenth example read from a number cell"),
+                        ("F", "Read as 1.10."),
+                        ("I", "x"),
+                    ],
+                ),
+                (
+                    7,
+                    vec![
+                        ("A", "2"),
+                        ("B", "2,3"),
+                        ("E", "A safeguard without its control row"),
+                        ("F", "Kept under a plain heading."),
+                    ],
+                ),
+            ],
+        ),
+    ])
+}
+
 /// A synthetic workbook with the publisher's layout. None of its text is from the ISA.
 pub fn isa_workbook() -> Vec<u8> {
     workbook(&[

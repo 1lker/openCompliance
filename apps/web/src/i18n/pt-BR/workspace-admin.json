@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Acesso incorporado",
+    "off": "Nenhum site pode exibir este espaço de trabalho em um frame.",
+    "enabled": "Somente sites da lista permitida podem exibir este espaço de trabalho.",
+    "edit": "Gerenciar sites",
+    "loading": "Carregando sites permitidos",
+    "save": "Salvar sites",
+    "saved": "Sites permitidos salvos",
+    "failed": "Não foi possível carregar os sites permitidos.",
+    "saveFailed": "Não foi possível salvar os sites. Tente novamente.",
+    "origins": "Origens HTTPS permitidas",
+    "hint": "Informe até 16 origens, uma por linha, como https://portal.example.org. Remover um site encerra as sessões incorporadas dele. Deixe em branco para bloquear todos os sites.",
+    "invalid": "Use somente https:// seguido do host e de uma porta opcional. Remova caminhos, barras finais e curingas."
+  },
   "cancel": "Cancelar",
   "settings": {
     "drafting": "Rascunhos com IA",
@@ -1551,6 +1565,12 @@
       "limited": "Ler, comentar e criar tarefas",
       "limitedHint": "Discutir registros e atribuir novas tarefas.",
       "records": "Ler e gerenciar registros",
+      "extended": "Gerenciar registros adicionais",
+      "recordsSummary": "Criar e editar dez tipos de registros.",
+      "extendedSummary": "Inclui dados pessoais, publicação pública, e-mail e respostas a auditores.",
+      "includedRecords": "Registros incluídos",
+      "extendedDetails": "Permissões adicionais",
+      "extendedHint": "Ler e alterar dados pessoais, incluindo nomes, e-mails, endereços e telefones. Publicar publicamente avisos de cookies e atualizações da Central de Confiança. Enviar e-mails a assinantes e funcionários, atribuir ciência de políticas e treinamentos, editar a biblioteca de respostas, compartilhar populações de auditoria e responder a auditores.",
       "recordsHint": "Gerenciar também controles, políticas, riscos, fornecedores, tarefas, ações corretivas, incidentes, solicitações de evidência, auditorias e análises de acesso. Aprovações e validações finais ficam no aplicativo.",
       "manage": "Gerenciar registros",
       "comment": "Comentários e novas tarefas"
@@ -2646,5 +2666,29 @@
     "basics": "Informações básicas",
     "ownershipAndSchedule": "Responsabilidade e agendamento",
     "checks": "Verificações"
+  },
+  "branding": {
+    "title": "Identidade do espaço de trabalho",
+    "hint": "Defina o nome do produto e a cor de destaque deste espaço de trabalho.",
+    "edit": "Editar identidade",
+    "save": "Salvar identidade",
+    "saved": "Identidade do espaço de trabalho salva",
+    "name": "Nome do produto",
+    "nameHint": "Deixe em branco para usar o nome habitual na barra lateral e na aba do navegador.",
+    "accent": "Cor de destaque",
+    "accentHint": "Cada cor tem tons claros e escuros que mantêm o texto legível.",
+    "personal": "Usar a preferência de cada membro",
+    "failed": "Não foi possível salvar a identidade. Tente novamente.",
+    "nameError": "Use uma única linha com até 64 caracteres.",
+    "contrast": "Escolha uma cor da lista. O texto de destaque precisa de contraste mínimo de 4,5 para 1 nos modos claro e escuro.",
+    "green": "Verde",
+    "indigo": "Índigo",
+    "monochrome": "Monocromático",
+    "blue": "Azul",
+    "teal": "Verde-azulado",
+    "cyan": "Ciano",
+    "pink": "Rosa",
+    "orange": "Laranja",
+    "amber": "Âmbar"
   }
 }

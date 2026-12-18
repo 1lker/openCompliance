@@ -352,7 +352,7 @@ fn latest_by_id(members: &[Member]) -> BTreeMap<&str, &Member> {
 fn excluded(member: &Member, excluded_members: &[String]) -> bool {
     member.email.as_deref().is_some_and(|email| {
         let email = email.trim().to_ascii_lowercase();
-        excluded_members.iter().any(|excluded| *excluded == email)
+        excluded_members.contains(&email)
     })
 }
 

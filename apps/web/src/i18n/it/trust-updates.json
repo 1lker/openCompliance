@@ -1,4 +1,9 @@
 {
+  "uploads": "Questionari di sicurezza",
+  "uploadsHint": "Consentire ai visitatori di inviare file CSV o XLSX. Il team riceve ogni questionario nella posta in arrivo.",
+  "uploadsAdmin": "Solo gli amministratori dell’area di lavoro possono modificare chi può inviare questionari.",
+  "uploadsEnabled": "Invio di questionari attivato",
+  "uploadsDisabled": "Invio di questionari disattivato",
   "activityPublished": "Aggiornamento del Trust Center pubblicato",
   "privacyRequests": "Richieste sulla privacy",
   "privacyDescription": "Consente ai visitatori di esercitare i diritti degli interessati. Ogni richiesta avvia il termine per la risposta e viene assegnata a un membro con accesso alla privacy.",

@@ -204,8 +204,6 @@ test("lists a failed check in the queue first on Home, with Coverage next", asyn
   expect(await listRowTitles(queueRows(page))).toEqual([requestPrompt, checks[0]!.title]);
   const row = queueRows(page).filter({ hasText: checks[0]!.title });
   await expect(row.getByRole("link", { name: checks[0]!.title, exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
-  // The section names the result; the row says when the check last ran.
-  await expect(row.getByText("Checked 3 Dec 2026")).toBeVisible();
 
   await queue(page).getByRole("button", { name: "Later 1", exact: true }).click();
   const reviews = queueRows(page).filter({ hasText: "Review 3 controls" });

@@ -151,7 +151,18 @@ async fn run(args: &[&str], token: &str) -> Result<Value> {
         ["list", kind, options @ ..] => {
             return records::list(&client, &api, token, kind, options).await;
         }
+        ["get" | "show", "evidence-requests", control, id] => (
+            client.get(format!("{api}/records")).query(&[
+                ("kind", "evidence-requests"),
+                ("controlId", control),
+                ("id", id),
+            ]),
+            "read_records",
+        ),
         ["get" | "show", kind, id] => {
+            if matches!(*kind, "evidence" | "evidence-requests") {
+                return Err("usage");
+            }
             records::collection(kind)?;
             (
                 client

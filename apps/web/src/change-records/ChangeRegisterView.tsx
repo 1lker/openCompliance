@@ -681,6 +681,9 @@ export default function ChangeRegisterView({
             description={canCreate
               ? t("changes.emptyHelp")
               : t("changes.auditEmptyHelp")}
+            actions={canCreate
+              ? <Button label={t("changes.newChange")} variant="secondary" onClick={() => setCreating(true)} />
+              : undefined}
           />
         )}
       </ContentStack>

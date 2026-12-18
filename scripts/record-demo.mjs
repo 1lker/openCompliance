@@ -226,7 +226,7 @@ const SCENES = [
 
   async function frameworks() {
     await open("/frameworks", () => page.getByRole("heading", { name: "Frameworks", exact: true }));
-    await caption("29 frameworks: preview one before you add it");
+    await caption("30 frameworks: preview one before you add it");
     await hold(seconds(1.5));
     await glideTo(page.getByText("ISO/IEC 27001").first());
     await hold(seconds(1));

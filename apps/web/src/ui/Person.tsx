@@ -182,6 +182,7 @@ export function Person({
   markers,
   secondary,
   showId = false,
+  hideAvatar = false,
   operator,
   emptyLabel = NO_OWNER_LABEL,
   inline = false,
@@ -193,6 +194,7 @@ export function Person({
   markers?: PersonSecondary;
   secondary?: PersonSecondary;
   showId?: boolean;
+  hideAvatar?: boolean;
   operator?: boolean;
   emptyLabel?: string;
   inline?: boolean;
@@ -222,7 +224,7 @@ export function Person({
     personStatus(person, operator),
     showId || !displayName ? person.id : null,
   );
-  const avatar = <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />;
+  const avatar = !hideAvatar && <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />;
   if (inline) {
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">

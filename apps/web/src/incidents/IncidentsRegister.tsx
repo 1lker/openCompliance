@@ -874,6 +874,13 @@ function IncidentsList({
               : (canManage
                 ? t("startARecordToLogResponseTimelines")
                 : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
+            actions={canManage ? (
+              <Button
+                label={isExercises ? t("recordExercise") : t("recordIncident")}
+                variant="secondary"
+                onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
+              />
+            ) : undefined}
           />
         )}
       </ContentStack>

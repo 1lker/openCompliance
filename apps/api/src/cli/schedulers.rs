@@ -487,9 +487,12 @@ pub(super) async fn start_and_layer(
     match check_drafts::provider::Provider::from_env() {
         Ok(Some(provider)) => router = router.layer(Extension(provider)),
         Ok(None) => {}
-        Err(_) => tracing::warn!(
-            "Follow-up request drafting is off because the model provider configuration is incomplete or unsafe"
-        ),
+        Err(_) => {
+            tracing::warn!(
+                "Follow-up request drafting is off because the model provider configuration is incomplete or unsafe"
+            );
+            router = router.layer(Extension(check_drafts::provider::Provider::Misconfigured));
+        }
     }
     router = router.layer(Extension(startup.document_limits));
     router = router.layer(Extension(startup.migration_uploads));
