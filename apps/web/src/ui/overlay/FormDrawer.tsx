@@ -665,7 +665,7 @@ export function FormDrawer({
   const drawerWidth = isPage ? PAGE_DRAWER_WIDTH : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined;
 
   const drawerNode = (
-    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : "oc-panel oc-panel-form"} width={drawerWidth}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="info" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : "oc-panel oc-panel-form"} width={drawerWidth}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>

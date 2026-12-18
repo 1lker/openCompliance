@@ -1195,14 +1195,12 @@ textarea::placeholder {
 }
 
 /*
- * A status never truncates (DESIGN.md 2.1, 2.4). Beside other content a badge keeps its whole width and the content around
- * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
- * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
- * instead (`RegisterTable`), so there it stays on one line.
+ * A status never truncates and never wraps (DESIGN.md 2.1, 2.4; owner's review, 18 Dec 2026): a chip is one line
+ * everywhere but below. Beside other content it keeps its whole width and the content around it wraps; in a wide register a chip
+ * that does not fit stacks the register instead (`RegisterTable`).
  */
 .oc-status-text .oc-status-badge {
   flex-shrink: 0;
-  white-space: normal;
   block-size: auto;
   min-block-size: max(var(--spacing-5), 1lh);
 }
@@ -1210,10 +1208,14 @@ textarea::placeholder {
 /* A status chip always leads with its shape icon; the pill's start is one step tighter, so the icon sits centred in the curve. */
 .oc-status-badge {
   padding-inline-start: var(--spacing-1-5);
+  white-space: nowrap;
 }
 
-.oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
-  white-space: nowrap;
+/* The one exception is reflow (WCAG 1.4.10): at 400% zoom a chip wider than the whole window breaks between words. */
+@media (width <= 20rem) {
+  .oc-status-badge {
+    white-space: normal;
+  }
 }
 
 /* With lines under the name, the initials stand in a slot one line of the name tall, so they stay level with its first line. */
