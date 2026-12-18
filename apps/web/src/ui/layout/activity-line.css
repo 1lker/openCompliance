@@ -33,9 +33,9 @@
   flex: none;
 }
 
-/* Reuse the theme's contrast-adjusted selection fill for the open event and keyboard focus. */
-.oc-register-table td:has(.oc-activity-line :is([aria-current="true"], :focus-visible)) {
-  --oc-row-fill: var(--oc-row-saved-bg, var(--color-accent-muted));
+/* The open event is "on": the accent's selected wash (DESIGN.md rule 17); keyboard focus keeps the hover fill. */
+.oc-register-table td:has(.oc-activity-line [aria-current="true"]) {
+  --oc-row-fill: var(--oc-selected-bg);
 }
 
 .oc-activity-line :focus-visible {
