@@ -1,3 +1,4 @@
+import { useListSearch } from "../../routes/useListSearch";
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -8,7 +9,7 @@ import { PageUnavailable } from "../../routes/ViewUnavailable";
 import { ApiError, isAuthError, isExampleReadOnlyError } from "../../shared/apiError";
 import { useActionToast } from "../../ui/feedback";
 import { formatCount } from "../../ui/format";
-import { ActionLink, Actions, EmptyState, Notice, Page, PageFailure, Region } from "../../ui/layout";
+import { ActionLink, Actions, EmptyState, FilterBar, Notice, Page, PageFailure, Region } from "../../ui/layout";
 import { NotSetUp } from "../../ui/NotSetUp";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -35,6 +36,8 @@ export default function UpdatesPage({ access, settings, tabs, notice }: {
   const key = trustCenterKeys.updates(access);
   const feed = usePagedRecordsQuery(key, (before, signal) => loadTrustCenterUpdates(access, before, signal));
   const { page } = feed;
+  const search = useListSearch(t("searchUpdates"));
+  const visible = page?.items.filter((update) => search.matches(update.title, update.body)) ?? [];
   const audience = page && client.getQueryData<InfiniteData<UpdateFeedPage>>(key)?.pages.at(-1);
   const publish = useMutation({
     mutationFn: (input: PublishUpdateInput) => publishTrustCenterUpdate(access, input),
@@ -106,6 +109,7 @@ export default function UpdatesPage({ access, settings, tabs, notice }: {
         </OverlayPresence>
       )}
     >
+      <FilterBar>{search.input}</FilterBar>
       {!page && feed.status === "loading" && <DividerRowsSkeleton kind="log" rows={3} label={t("loading")} />}
       {page && page.items.length === 0 && (
         <EmptyState
@@ -123,7 +127,9 @@ export default function UpdatesPage({ access, settings, tabs, notice }: {
           meta={count > 0 ? t("subscribers", { count, total: formatCount(count) }) : undefined}
           actions={publicPage}
         >
-          <UpdateTimeline updates={page.items} label={t("history")} withTime />
+          {visible.length > 0
+            ? <UpdateTimeline updates={visible} label={t("history")} withTime />
+            : <EmptyState variant="no-results" />}
           {page.nextBefore && (
             <Actions>
               <Button

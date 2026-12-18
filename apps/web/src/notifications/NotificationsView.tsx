@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { i18n } from "../i18n";
 import { formatCount, formatHourUtc } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -23,6 +24,7 @@ import { DateText } from "../ui/DateText";
 import "../ui/icons";
 import {
   Facts,
+  EmptyState as SearchEmpty,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -525,10 +527,15 @@ function DeliveryLog({
     },
     { key: "actions", header: <VisuallyHidden>{t("notifications.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
+  const search = useListSearch(t("notifications.searchLog"));
+  const visible = loaded.deliveries.filter((delivery) => search.matches(
+    deliveryEventLabel(delivery.event), delivery.recipientName, delivery.destinationName,
+    channelLabels[delivery.channel as LogChannel], statusFilterLabels[delivery.status],
+  ));
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
-  const countText = count > 0
-    ? t(nextAfter ? "notifications.shown" : "notifications.messages", { count, value: formatCount(count) })
+  const countText = visible.length > 0
+    ? t(nextAfter ? "notifications.shown" : "notifications.messages", { count: visible.length, value: formatCount(visible.length) })
     : undefined;
 
   return (
@@ -537,21 +544,22 @@ function DeliveryLog({
       headingId="notifications-log"
       description={loaded.settings ? t("notifications.sendHelp", { target: testRecipientText(loaded.settings) }) : undefined}
     >
-      {(count > 0 || status !== null || after !== null) && (
-        <FilterBar count={countText}>
-          <FilterSelector
-            label={t("notifications.status")}
-            options={[
-              { value: ALL_STATUSES, label: t("notifications.allMessages") },
-              ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
-            ]}
-            value={status ?? ALL_STATUSES}
-            defaultValue={ALL_STATUSES}
-            onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
-          />
-        </FilterBar>
-      )}
-      {count === 0 && after !== null ? (
+      <FilterBar count={countText}>
+        {search.input}
+        <FilterSelector
+          label={t("notifications.status")}
+          options={[
+            { value: ALL_STATUSES, label: t("notifications.allMessages") },
+            ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
+          ]}
+          value={status ?? ALL_STATUSES}
+          defaultValue={ALL_STATUSES}
+          onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
+        />
+      </FilterBar>
+      {count > 0 && !visible.length ? (
+        <SearchEmpty variant="no-results" />
+      ) : count === 0 && after !== null ? (
         <EmptyState
           isCompact
           title={t("notifications.noMessagesOnThisPage")}
@@ -581,7 +589,7 @@ function DeliveryLog({
           kind="log"
           aria-label={t("notifications.deliveryLog")}
           aria-busy={loading}
-          data={loaded.deliveries}
+          data={visible}
           idKey="id"
           columns={columns}
           narrowColumns={narrowColumns}
@@ -725,7 +733,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
       : <WorkspacePending view="notifications" />;
   }
   const anyChannelSetUp = deliveryChannels.some((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
-  const showDeliveryLog = anyChannelSetUp || shown.destinations.length > 0 || shown.deliveries.length > 0
+  const showDeliveryLog = Boolean(controller.q) || anyChannelSetUp || shown.destinations.length > 0 || shown.deliveries.length > 0
     || status !== null || after !== null;
   const refreshNotice = state.kind === "error" ? (
     <PageFailure

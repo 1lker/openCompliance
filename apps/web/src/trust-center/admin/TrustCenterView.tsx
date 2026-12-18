@@ -1,3 +1,4 @@
+import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
@@ -15,7 +16,7 @@ import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline, Identifier } from "../../ui/Identifier";
 import { DateText } from "../../ui/DateText";
 import { TrustStatus } from "../TrustStatus";
-import { AccentSwatch, Actions, DividerRows, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows, TextLink } from "../../ui/layout";
+import { AccentSwatch, Actions, DividerRows, EmptyState, FilterBar, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows, TextLink } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -226,6 +227,7 @@ export default function TrustCenterView({
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
+  const list = useListSearch(route.section === "branding" ? tc("searchFaqs") : tc("searchDocuments"));
   const requestsVm = useAccessRequests(access, route.section === "access");
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
 
@@ -274,15 +276,15 @@ export default function TrustCenterView({
   }
 
   function openPeek(documentId: string, replace = route.documentId !== null) {
-    onNavigateSearch(trustCenterSearch({ documentId, status: route.status }), { replace, settled: true });
+    onNavigateSearch(trustCenterSearch({ ...route, documentId }), { replace, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(trustCenterSearch({ documentId: null, status: route.status }), { unwindPeek: true, settled: true });
+    onNavigateSearch(trustCenterSearch({ ...route, documentId: null }), { unwindPeek: true, settled: true });
   }
 
-  function setStatusFilter(status: TrustCenterDocumentFilter) {
-    onNavigateSearch(trustCenterSearch({ documentId: route.documentId, status }), { replace: true, settled: true });
+  function setStatusFilter(status: TrustCenterDocumentFilter, q = list.q) {
+    onNavigateSearch(trustCenterSearch({ ...route, status, q }), { replace: true, settled: true });
   }
 
   async function handlePublish(input: PublishDocumentInput) {
@@ -653,9 +655,10 @@ export default function TrustCenterView({
   const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
   const embed = '<script defer src="' + window.location.origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
   const publicSummary = overview.settings.summary?.trim() || null;
-  const filteredDocuments = route.status === "all"
-    ? overview.documents
-    : overview.documents.filter((doc) => doc.status === route.status);
+  const filteredDocuments = overview.documents.filter((doc) =>
+    (route.status === "all" || doc.status === route.status) && list.matches(doc.publicTitle, doc.fileName));
+  const faqs = overview.settings.faqs.map((faq, index) => ({ faq, index }))
+    .filter(({ faq }) => list.matches(faq.question, faq.answer));
   const openedDocument = route.documentId
     ? overview.documents.find((doc) => doc.id === route.documentId)
     : undefined;
@@ -1173,7 +1176,9 @@ export default function TrustCenterView({
         <PublishedDocumentsSection
           access={access}
           documentStorageAvailable={overview.documentStorageAvailable}
-          documents={overview.documents}
+          hasDocuments={overview.documents.length > 0}
+          filtered={filteredDocuments}
+          search={list}
           filter={route.status}
           openedId={route.documentId}
           recentlySavedRowId={recentlySavedRowId}
@@ -1447,9 +1452,12 @@ export default function TrustCenterView({
               />
             )}
           >
-            {overview.settings.faqs.length > 0 ? (
+            <FilterBar>{list.input}</FilterBar>
+            {overview.settings.faqs.length > 0 && !faqs.length ? (
+              <EmptyState variant="no-results" />
+            ) : faqs.length > 0 ? (
               <Rows aria-label={tc("faq.public")}>
-                {overview.settings.faqs.map((faq, index, all) => (
+                {faqs.map(({ faq, index }) => (
                   <ListRow
                     key={`${index}:${faq.question}`}
                     title={<bdi>{faq.question}</bdi>}
@@ -1463,7 +1471,7 @@ export default function TrustCenterView({
                         items={[
                           { label: tc("edit"), onClick: () => { setFaqsError(""); setEditingFaq(index); } },
                           ...(index > 0 ? [{ label: tc("faq.up"), onClick: () => void handleMoveFaq(index, -1) }] : []),
-                          ...(index < all.length - 1 ? [{ label: tc("faq.down"), onClick: () => void handleMoveFaq(index, 1) }] : []),
+                          ...(index < overview.settings.faqs.length - 1 ? [{ label: tc("faq.down"), onClick: () => void handleMoveFaq(index, 1) }] : []),
                           { label: tc("remove"), variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
                         ]}
                       />

@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -14,7 +15,7 @@ import { isAuthError } from "../shared/apiError";
 import { RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, parseInstant } from "../ui/format";
-import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, FilterBar, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
@@ -119,7 +120,14 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const now = Date.now();
-  const entries = groupRuns(items);
+  const search = useListSearch(t("inbox.searchLoaded"));
+  function runTitle(entry: InboxEntry) {
+    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
+    return t("inbox.failed", { count, value: formatCount(count) });
+  }
+  const entries = groupRuns(items).filter((entry) => !search.q
+    || (entry.items.length > 1 && search.matches(runTitle(entry)))
+    || entry.items.some((item) => search.matches(inboxTitle(item), categoryLabel(item.category))));
   const sections = SECTION_ORDER.map((section) => ({
     section,
     rows: entries.filter((entry) => inboxSection(entry, now) === section),
@@ -160,8 +168,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
 
   function runRows(entry: InboxEntry) {
     const { newest } = entry;
-    const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
-    const title = t("inbox.failed", { count, value: formatCount(count) });
+    const title = runTitle(entry);
     const isUnread = entry.items.some((item) => item.readAt === null);
     const isShown = shownRuns.has(entry.key);
     return [
@@ -233,6 +240,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
     <Page
       type="register"
       secondaryActions={markAll}
+      toolbar={<FilterBar>{search.input}</FilterBar>}
       notice={refreshFailed ? (
         <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
       ) : undefined}
@@ -244,6 +252,8 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         >
           {t("states.nothingHereYetEventsYouChose")}
         </EmptyState>
+      ) : !entries.length ? (
+        <EmptyState variant="no-results" headingLevel={2} />
       ) : (
         <ContentStack>
           {sections.map(({ section, rows }, index) => {
@@ -253,7 +263,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
               <RowSection
                 key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
                 label={SECTION_LABELS[section]}
-                count={section === "new" ? Math.max(unread, rows.length) : rows.length}
+                count={section === "new" && !search.q ? Math.max(unread, rows.length) : rows.length}
                 defaultIsOpen={isOpen}
               >
                 <Rows aria-label={SECTION_LABELS[section]}>

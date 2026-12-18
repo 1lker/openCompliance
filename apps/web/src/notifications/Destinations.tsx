@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { recordLabels } from "./recordLabels";
 import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
@@ -22,6 +23,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   EmptyState,
+  FilterBar,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -323,6 +325,8 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
   onChanged: () => void;
 }) {
   const { t } = useTranslation("shell-home");
+  const search = useListSearch(t("destinations.searchDestinations"), "destination");
+  const visible = destinations.filter((destination) => search.matches(destination.name, kindText[destination.kind].label));
   const toast = useActionToast();
   const [task, setTask] = useState<Task>();
   const fail = (error: unknown, message: string) => {
@@ -451,11 +455,14 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
         />
       ) : undefined}
     >
-      {destinations.length > 0 ? (
+      {(destinations.length > 0 || search.q) && <FilterBar>{search.input}</FilterBar>}
+      {destinations.length > 0 && !visible.length ? (
+        <EmptyState variant="no-results" />
+      ) : destinations.length > 0 ? (
         <RegisterTable
           kind="records"
           aria-label={t("destinations.landmark")}
-          data={[...destinations]}
+          data={visible}
           idKey="id"
           verticalAlign="middle"
           columns={columns}

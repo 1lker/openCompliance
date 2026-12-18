@@ -1,3 +1,5 @@
+import { EmptyState as SearchEmpty, FilterBar } from "../../ui/layout";
+import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -87,13 +89,19 @@ export default function AccessRequestsSection({
   onRevoke: (request: TrustCenterAccessRequest) => void;
 }) {
   const { t } = useTranslation("trust-center");
+  const search = useListSearch(t("searchRequests"));
+  const visible = requests?.filter((request) => search.matches(request.requesterName, request.organisation,
+    request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
   return (
     <Region
       title={t("requests.title")}
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
     >
-      {status === "loading" && !requests ? (
+      <FilterBar>{search.input}</FilterBar>
+      {requests?.length && !visible.length ? (
+        <SearchEmpty variant="no-results" />
+      ) : status === "loading" && !requests ? (
         <RegionSkeleton label={t("requests.loading")} rows={2} />
       ) : status === "error" && !requests ? (
         <PageFailure kind="load" headingLevel={3} title={t("requests.failed")} onRetry={onRetry} />
@@ -108,7 +116,7 @@ export default function AccessRequestsSection({
         />
       ) : (
         <DividerRows as="ul" aria-label={t("requests.title")}>
-          {requests.map((request) => (
+          {visible.map((request) => (
             <RowWithAction
               key={request.id}
               summary={(

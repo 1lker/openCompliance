@@ -1,4 +1,5 @@
 {
+  "searchReviews": "Search reviews on this page",
   "decisionRequired": "Choose what to do with this access.",
   "changeRequired": "Describe the access change.",
   "reasonRequired": "Say why the access is revoked.",

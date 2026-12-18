@@ -1,3 +1,5 @@
+import { EmptyState as SearchEmpty, FilterBar } from "../../ui/layout";
+import { useListSearch } from "../../routes/useListSearch";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -27,6 +29,9 @@ export default function FrameworksSection({
 }) {
   const { t } = useTranslation("trust-center");
   const titleOf = (id: string | null) => documents.find((doc) => doc.id === id && doc.status === "published")?.publicTitle;
+  const search = useListSearch(t("searchFrameworks"));
+  const visible = groupTrustFrameworks(frameworks).filter((group) =>
+    search.matches(group.name, ...group.parts, titleOf(group.certificateId)));
   return (
     <Region
       title={t("framework.title")}
@@ -34,7 +39,10 @@ export default function FrameworksSection({
         <Button label={t("framework.change")} variant="secondary" isDisabled={busy} onClick={onEdit} />
       ) : undefined}
     >
-      {frameworks.length === 0 ? (
+      <FilterBar>{search.input}</FilterBar>
+      {frameworks.length && !visible.length ? (
+        <SearchEmpty variant="no-results" />
+      ) : frameworks.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={3}
@@ -43,7 +51,7 @@ export default function FrameworksSection({
         />
       ) : (
         <DividerRows as="ul" aria-label={t("framework.active")}>
-          {groupTrustFrameworks(frameworks).map((framework) => {
+          {visible.map((framework) => {
             const certificate = titleOf(framework.certificateId);
             const parts = framework.parts.length > 0 ? framework.parts.join(", ") : undefined;
             return (

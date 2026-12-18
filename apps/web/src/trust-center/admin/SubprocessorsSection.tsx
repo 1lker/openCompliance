@@ -1,3 +1,5 @@
+import { EmptyState as SearchEmpty, FilterBar } from "../../ui/layout";
+import { useListSearch } from "../../routes/useListSearch";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ToggleCard } from "../../ui/layout/SettingRow";
@@ -36,6 +38,8 @@ export default function SubprocessorsSection({
     rowKey: `${index}:${item.name}`,
   }));
 
+  const search = useListSearch(t("searchVendors"));
+  const visible = rows.filter((row) => search.matches(row.name, processingRoleLabels[row.processingRole]));
   const columns: TableColumn<SubprocessorRow>[] = [
     {
       key: "name",
@@ -79,7 +83,10 @@ export default function SubprocessorsSection({
       <Region
         title={t("vendors.register")}
       >
-        {rows.length === 0 ? (
+        <FilterBar>{search.input}</FilterBar>
+        {rows.length && !visible.length ? (
+          <SearchEmpty variant="no-results" />
+        ) : rows.length === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
@@ -95,7 +102,7 @@ export default function SubprocessorsSection({
           <RegisterTable
             kind="records"
             aria-label={t("vendors.title")}
-            data={rows}
+            data={visible}
             idKey="rowKey"
             columns={columns}
             narrowColumns={narrowColumns}

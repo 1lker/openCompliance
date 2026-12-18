@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Search documents",
+  "searchRequests": "Search access requests",
+  "searchVendors": "Search subprocessors",
+  "searchFaqs": "Search questions",
+  "searchFrameworks": "Search frameworks",
   "embed": {
     "title": "Embed published documents",
     "hint": "Copy the snippet into your website to list public titles and summaries.",
