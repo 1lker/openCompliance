@@ -1,0 +1,566 @@
+{
+ "before-1494 (b0c70ee9)": {
+  "j2-control-link-check-drawer-hover-1440.png": {
+   "title": {
+    "text": "DMS replication instances are not publicly accessible",
+    "left": 758,
+    "cut": false
+   },
+   "textRight": 1378,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 287.1,
+    "bottom": 340.1,
+    "radius": "0px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 107.1,
+    "bottom": 990.9,
+    "padLeft": "20px",
+    "cls": "astryx-form-layout"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": 0,
+   "titleFromCard": 21,
+   "longTitle": {
+    "titleBoxWidth": 470.3,
+    "cut": false,
+    "visibleWidth": 628,
+    "fullWidth": 628
+   }
+  },
+  "k2-frameworks-starter-controls-drawer-hover-1440.png": {
+   "title": {
+    "text": "Checkbox",
+    "left": 757,
+    "cut": true
+   },
+   "textRight": 976.1,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 314,
+    "bottom": 366,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 140,
+    "bottom": 2006.5,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": -1,
+   "titleFromCard": 20
+  },
+  "l2-access-reviews-start-review-drawer-hover-1440.png": {
+   "title": {
+    "text": "Google Workspace",
+    "left": 757,
+    "cut": true
+   },
+   "textRight": 952.1,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 416,
+    "bottom": 457,
+    "radius": "0px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 90,
+    "bottom": 1476.8,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": -1,
+   "titleFromCard": 20
+  },
+  "j2-control-link-check-drawer-hover-360.png": {
+   "title": {
+    "text": "DMS replication instances are not publicly accessible",
+    "left": 34,
+    "cut": true
+   },
+   "textRight": 386.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 373.1,
+    "bottom": 442.1,
+    "radius": "0px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 117.3,
+    "bottom": 1292.8,
+    "padLeft": "16px",
+    "cls": "astryx-form-layout"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": 0,
+   "titleFromCard": 17,
+   "longTitle": {
+    "titleBoxWidth": 135.3,
+    "cut": true,
+    "visibleWidth": 135,
+    "fullWidth": 448
+   }
+  },
+  "k2-frameworks-starter-controls-drawer-hover-360.png": {
+   "title": {
+    "text": "Checkbox",
+    "left": 33,
+    "cut": true
+   },
+   "textRight": 252.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 317,
+    "bottom": 369,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 147,
+    "bottom": 2065.5,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": -1,
+   "titleFromCard": 16
+  },
+  "l2-access-reviews-start-review-drawer-hover-360.png": {
+   "title": {
+    "text": "Google Workspace",
+    "left": 33,
+    "cut": true
+   },
+   "textRight": 228.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 451,
+    "bottom": 492,
+    "radius": "0px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 89,
+    "bottom": 1543.8,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": -1,
+   "titleFromCard": 16
+  }
+ },
+ "main (ed3eae85)": {
+  "j2-control-link-check-drawer-hover-1440.png": {
+   "title": {
+    "text": "DMS replication instances are not publicly accessible",
+    "left": 770,
+    "cut": false
+   },
+   "textRight": 1366,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 287.1,
+    "bottom": 340.1,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 107.1,
+    "bottom": 990.9,
+    "padLeft": "20px",
+    "cls": "astryx-form-layout"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": 12,
+   "titleFromCard": 33,
+   "longTitle": {
+    "titleBoxWidth": 446.3,
+    "cut": true,
+    "visibleWidth": 446,
+    "fullWidth": 448
+   }
+  },
+  "k2-frameworks-starter-controls-drawer-hover-1440.png": {
+   "title": {
+    "text": "Checkbox",
+    "left": 757,
+    "cut": true
+   },
+   "textRight": 976.1,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 314,
+    "bottom": 366,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 140,
+    "bottom": 2006.5,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": -1,
+   "titleFromCard": 20
+  },
+  "l2-access-reviews-start-review-drawer-hover-1440.png": {
+   "title": {
+    "text": "Google Workspace",
+    "left": 757,
+    "cut": true
+   },
+   "textRight": 952.1,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 416,
+    "bottom": 456,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 90,
+    "bottom": 1496.8,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": -1,
+   "titleFromCard": 20
+  },
+  "j2-control-link-check-drawer-hover-360.png": {
+   "title": {
+    "text": "DMS replication instances are not publicly accessible",
+    "left": 46,
+    "cut": true
+   },
+   "textRight": 398.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 405.1,
+    "bottom": 474.1,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 117.3,
+    "bottom": 1324.7,
+    "padLeft": "16px",
+    "cls": "astryx-form-layout"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": 12,
+   "titleFromCard": 29,
+   "longTitle": {
+    "titleBoxWidth": 111.3,
+    "cut": true,
+    "visibleWidth": 111,
+    "fullWidth": 448
+   }
+  },
+  "k2-frameworks-starter-controls-drawer-hover-360.png": {
+   "title": {
+    "text": "Checkbox",
+    "left": 33,
+    "cut": true
+   },
+   "textRight": 252.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 317,
+    "bottom": 369,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 147,
+    "bottom": 2065.5,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": -1,
+   "titleFromCard": 16
+  },
+  "l2-access-reviews-start-review-drawer-hover-360.png": {
+   "title": {
+    "text": "Google Workspace",
+    "left": 33,
+    "cut": true
+   },
+   "textRight": 228.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 451,
+    "bottom": 491,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 89,
+    "bottom": 1563.8,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": -1,
+   "titleFromCard": 16
+  }
+ },
+ "after (aa1b5d6a)": {
+  "j2-control-link-check-drawer-hover-1440.png": {
+   "title": {
+    "text": "DMS replication instances are not publicly accessible",
+    "left": 758,
+    "cut": false
+   },
+   "textRight": 1378,
+   "fill": {
+    "left": 746,
+    "right": 1398,
+    "top": 287.1,
+    "bottom": 340.1,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 107.1,
+    "bottom": 990.9,
+    "padLeft": "20px",
+    "cls": "astryx-form-layout"
+   },
+   "fillInsideLeft": 9,
+   "fillInsideRight": 9,
+   "titleInFill": 12,
+   "titleFromCard": 21,
+   "longTitle": {
+    "titleBoxWidth": 470.3,
+    "cut": false,
+    "visibleWidth": 652,
+    "fullWidth": 652
+   }
+  },
+  "k2-frameworks-starter-controls-drawer-hover-1440.png": {
+   "title": {
+    "text": "Checkbox",
+    "left": 757,
+    "cut": true
+   },
+   "textRight": 976.1,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 314,
+    "bottom": 366,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 140,
+    "bottom": 2006.5,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": -1,
+   "titleFromCard": 20
+  },
+  "l2-access-reviews-start-review-drawer-hover-1440.png": {
+   "title": {
+    "text": "Google Workspace",
+    "left": 757,
+    "cut": true
+   },
+   "textRight": 952.1,
+   "fill": {
+    "left": 758,
+    "right": 1386,
+    "top": 416,
+    "bottom": 456,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 737,
+    "right": 1407,
+    "top": 90,
+    "bottom": 1496.8,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 21,
+   "fillInsideRight": 21,
+   "titleInFill": -1,
+   "titleFromCard": 20
+  },
+  "j2-control-link-check-drawer-hover-360.png": {
+   "title": {
+    "text": "DMS replication instances are not publicly accessible",
+    "left": 34,
+    "cut": true
+   },
+   "textRight": 386.1,
+   "fill": {
+    "left": 22,
+    "right": 339,
+    "top": 373.1,
+    "bottom": 442.1,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 117.3,
+    "bottom": 1292.8,
+    "padLeft": "16px",
+    "cls": "astryx-form-layout"
+   },
+   "fillInsideLeft": 5,
+   "fillInsideRight": 5,
+   "titleInFill": 12,
+   "titleFromCard": 17,
+   "longTitle": {
+    "titleBoxWidth": 135.3,
+    "cut": true,
+    "visibleWidth": 135,
+    "fullWidth": 448
+   }
+  },
+  "k2-frameworks-starter-controls-drawer-hover-360.png": {
+   "title": {
+    "text": "Checkbox",
+    "left": 33,
+    "cut": true
+   },
+   "textRight": 252.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 317,
+    "bottom": 369,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 147,
+    "bottom": 2065.5,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": -1,
+   "titleFromCard": 16
+  },
+  "l2-access-reviews-start-review-drawer-hover-360.png": {
+   "title": {
+    "text": "Google Workspace",
+    "left": 33,
+    "cut": true
+   },
+   "textRight": 228.1,
+   "fill": {
+    "left": 34,
+    "right": 327,
+    "top": 451,
+    "bottom": 491,
+    "radius": "8px",
+    "bg": "rgba(11, 16, 48, 0.09)",
+    "on": "li.astryx-item.astryx-list-item"
+   },
+   "card": {
+    "left": 17,
+    "right": 344,
+    "top": 89,
+    "bottom": 1563.8,
+    "padLeft": "0px",
+    "cls": "oc-form-section"
+   },
+   "fillInsideLeft": 17,
+   "fillInsideRight": 17,
+   "titleInFill": -1,
+   "titleFromCard": 16
+  }
+ }
+}
