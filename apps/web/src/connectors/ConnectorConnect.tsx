@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +26,7 @@ import {
   type ConnectorSettings,
 } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
+import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
 
 type Draft = Record<string, string>;
@@ -103,6 +106,10 @@ export function ConnectorConnect({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const settings = useQuery(connectorSettingsQueryOptions(access, provider));
+  const redirectPath = connectorRedirectPath(provider);
+  const server = useQuery({ ...serverSetupQueryOptions(access), enabled: redirectPath !== null });
+  // The server's own origin is the one it sends to the provider; until it is read, nothing is shown rather than a guess.
+  const redirectAddress = redirectPath !== null && server.data ? server.data.origin + redirectPath : undefined;
   const [isOpen, setIsOpenState] = useState(asDrawer);
   const [draft, setDraft] = useState<Draft>({});
   const [drafted, setDrafted] = useState(false);
@@ -261,6 +268,14 @@ export function ConnectorConnect({
         onClose={() => setIsOpen(false)}
       >
         {asDrawer && problems}
+        {redirectAddress && (
+          // The provider sends people back only to an address registered with it, so the address is here, where the
+          // client ID and secret it belongs to are entered.
+          <ContentStack>
+            <Text as="p" color="secondary">{t("connectors.addThisRedirectAddressToTheApp", { name: label })}</Text>
+            <Code>{redirectAddress}</Code>
+          </ContentStack>
+        )}
         <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
