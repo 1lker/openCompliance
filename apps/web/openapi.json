@@ -111915,9 +111915,14 @@
           "hint",
           "secret",
           "optional",
+          "alternative",
           "source"
         ],
         "properties": {
+          "alternative": {
+            "type": "boolean",
+            "description": "One of the form's alternatives: one of them is needed, so none is optional by itself."
+          },
           "hint": {
             "type": "string",
             "description": "One line under the field; empty when there is nothing to add."
