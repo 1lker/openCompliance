@@ -241,9 +241,10 @@ export function useCreateGitHubApp(
       // Only the step the page is waiting for: an installation the server took is never replaced.
       if (!lacksInstallation(current)) return "set" as const;
       const { appSaved, installations } = await findInstallations(scope, withRequestTimeout());
-      if (!appSaved || installations.length === 0) return "none" as const;
-      if (installations.length > 1) return "several" as const;
-      return saveConnectorSettings(access, "github", [{ key: INSTALLATION_ID, value: installations[0].id }]);
+      const [found, ...others] = installations;
+      if (!appSaved || found === undefined) return "none" as const;
+      if (others.length > 0) return "several" as const;
+      return saveConnectorSettings(access, "github", [{ key: INSTALLATION_ID, value: found.id }]);
     },
     onSuccess: (next) => {
       if (typeof next === "string") return;
