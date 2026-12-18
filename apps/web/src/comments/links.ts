@@ -22,7 +22,8 @@ export function recordCommentsHref(kind: RecordKind, recordId: string, controlId
     case "vendor":
       return vendorHref(recordId, null, "comments");
     case "test":
-      return testRecordHref(recordId, "comments");
+      // A test has no comments tab: an older comment on one opens the test.
+      return testRecordHref(recordId);
     case "evidence_request":
       return controlId ? evidenceRequestHref(controlId, recordId) : views["my-work"].href;
   }

@@ -7,7 +7,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
  */
 export const CATALOG_PAGE_SIZE = REGISTER_PAGE_SIZE;
 
-export const TEST_TABS = ["runs", "details", "settings", "mappings", "versions", "comments"] as const;
+export const TEST_TABS = ["runs", "details", "settings", "mappings"] as const;
 export type TestTab = (typeof TEST_TABS)[number];
 
 export const CATALOG_TABS = ["built-in", "custom"] as const;

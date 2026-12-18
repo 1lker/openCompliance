@@ -13,8 +13,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
-import { CommentCount } from "../comments/CommentCount";
-import RecordComments from "../comments/RecordComments";
 import { setupGuide } from "../connector-coverage/display";
 import { GuideLinks } from "../ui/GuideLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -105,16 +103,6 @@ function conditionItems(version: TestRuleVersion) {
   ];
 }
 
-function Conditions({ version }: { version: TestRuleVersion }) {
-  const { t } = useTranslation("security-operations");
-  return (
-    <Facts placement="stack">
-      <MetadataListItem label={t("tests.whatItChecks")}>{version.checks}</MetadataListItem>
-      {conditionItems(version)}
-    </Facts>
-  );
-}
-
 function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
   const detail = runInsufficientReason(run, ruleId);
   return (
@@ -123,10 +111,6 @@ function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
       {detail && <Text color="secondary">{detail}</Text>}
     </TightStack>
   );
-}
-
-function runVersion(run: TestRun) {
-  return run.versionKnown ? versionLabel(run.ruleVersion) : translate("tests.unknownVersion");
 }
 
 /** The run's receipt link: a GitHub run names its pull request, as GitHub does; any other run names its time. */
@@ -244,7 +228,6 @@ function Runs({
         <InlineFacts>
           <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
           {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-          <InlineFact>{runVersion(run)}</InlineFact>
         </InlineFacts>
       )}
     >
@@ -596,8 +579,6 @@ export default function TestRecord({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
-  // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
-  const readsComments = access.role !== "reviewer";
   useRecordTitle(detail.notFound ? t("tests.notFound") : loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -649,7 +630,7 @@ export default function TestRecord({
   const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
-  const activeTab: TestTab = (tab === "settings" && settings.length === 0) || (tab === "comments" && !readsComments) ? "runs" : tab;
+  const activeTab: TestTab = (tab === "settings" && settings.length === 0) ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
   const runsPage = pagedRuns?.page ?? 1;
@@ -744,22 +725,6 @@ export default function TestRecord({
         label={t("tests.mappings")}
         endContent={<TabCount value={mappingsTabCount} />}
       />
-      <Tab
-        id={tabId("versions")}
-        panelId={panelId("versions")}
-        value="versions"
-        label={t("tests.versions")}
-        endContent={<TabCount value={entry.versions.length} />}
-      />
-      {readsComments && (
-        <Tab
-          id={tabId("comments")}
-          panelId={panelId("comments")}
-          value="comments"
-          label={t("tests.comments")}
-          endContent={<CommentCount access={access} kind="test" recordId={ruleId} />}
-        />
-      )}
     </TabList>
   );
 
@@ -869,24 +834,6 @@ export default function TestRecord({
           activeFrameworks={activeFrameworks}
         />
       )}
-      {activeTab === "comments" && (
-        <RecordComments
-          key={`comments:${entry.ruleId}`}
-          access={access}
-          kind="test"
-          recordId={entry.ruleId}
-          onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)}
-        />
-      )}
-      {activeTab === "versions" && entry.versions.map((version, index) => (
-        <Region
-          key={version.version}
-          level={2}
-          title={index === 0 ? t("tests.currentVersion", { version: versionLabel(version.version) }) : versionLabel(version.version)}
-        >
-          <Conditions version={version} />
-        </Region>
-      ))}
     </Page>
   );
 }
