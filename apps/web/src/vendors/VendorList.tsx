@@ -222,10 +222,10 @@ export function VendorList({
   const changeSort = (sort: VendorSort) => updateListRoute({ sort, ...FIRST_PAGE });
   const sortHeaders = {
     title: sortHeader(route.sort, changeSort, tVendor("vendor"), "name_asc", "name_desc"),
-    fact: shown("review") ? {
+    facts: shown("review") ? [{
       key: "review",
       ...sortHeader(route.sort, changeSort, tVendor("nextReview"), "next_review_asc", "next_review_desc"),
-    } : undefined,
+    }] : [],
   };
   const sortControl = (
     <SortMenu

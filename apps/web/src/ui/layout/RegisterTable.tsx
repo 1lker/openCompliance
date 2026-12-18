@@ -557,7 +557,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       if (!container) return;
       const width = boxWidth(container);
       if (width <= 0) return;
-      if (sortHeaders?.fact) alignSortHeader(container);
+      if (sortHeaders?.facts.length) alignSortHeader(container);
       const wide = width >= ROW_COLUMNS_MIN_PX;
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
       // (the rows are loading, or the table is between two renders) says nothing.
@@ -725,7 +725,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words, or by
   // its row menu column.
   const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
-  const sorting = isOneColumnList && activeColumns.length === 1 && (sortHeaders?.title || sortHeaders?.fact) ? sortHeaders : undefined;
+  const sorting = isOneColumnList && activeColumns.length === 1 && (sortHeaders?.title || sortHeaders?.facts.length) ? sortHeaders : undefined;
   const hidesHeaderRow = !sorting && oneColumn && (!plugins || !hasSelectAll);
   const hidesHeaderLabel = !sorting && isOneColumnList && oneColumn && Boolean(plugins) && hasSelectAll;
   const dropsSelectAll = Boolean(plugins) && !hasSelectAll;
@@ -900,7 +900,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     const selectAllLabel = plugins && hasSelectAll ? (
       <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>{translate("selectAll")}</span>
     ) : null;
-    if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, SELECTION_COLUMN_KEY, selectAllLabel);
+    if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, showsRowColumns, SELECTION_COLUMN_KEY, selectAllLabel);
     if (hidesHeaderLabel) {
       // A one-column list's header row holds only the select-all checkbox. Its column name stays for
       // screen readers, and the row says what the checkbox does, so it does not read as an empty band.
@@ -942,7 +942,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, sorting, hasSelectAll, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
+  }, [plugins, sorting, showsRowColumns, hasSelectAll, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>

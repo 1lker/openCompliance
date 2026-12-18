@@ -582,10 +582,10 @@ export default function ChangeRegisterView({
   const changeSort = (sort: ChangeSort) => updateFilters({ sort });
   const sortHeaders = {
     title: sortHeader(route.sort, changeSort, t("changes.change"), "title_asc", "title_desc"),
-    fact: shown("schedule") ? {
+    facts: shown("schedule") ? [{
       key: "schedule",
       ...sortHeader(route.sort, changeSort, t("changeSchedule"), "date_asc", "date_desc"),
-    } : undefined,
+    }] : [],
   };
   const sortControl = (
     <SortMenu

@@ -646,11 +646,10 @@ export default function VulnerabilitiesView({
   const currentSort = sort ?? defaultSort;
   const changeSort = (next: VulnerabilitySort) => updateFilters({ sort: next === defaultSort ? undefined : next });
   const sortHeaders = {
-    title: shownProperty("severity") ? sortHeader(currentSort, changeSort, t("vulnerabilities.severity"), "severity_asc", "severity_desc") : undefined,
-    fact: shownProperty("deadline") ? {
-      key: "deadline",
-      ...sortHeader(currentSort, changeSort, t("deadlineProperty"), "due_asc", "due_desc"),
-    } : undefined,
+    facts: [
+      { key: "severity", ...sortHeader(currentSort, changeSort, t("vulnerabilities.severity"), "severity_asc", "severity_desc") },
+      { key: "deadline", ...sortHeader(currentSort, changeSort, t("deadlineProperty"), "due_asc", "due_desc") },
+    ].filter(({ key }) => shownProperty(key)),
   };
   const columns = columnsFor();
 

@@ -840,10 +840,10 @@ export default function ControlRegister({
   const changeSort = (sort: ControlSort) => updateFilters({ sort: parseControlSort(sort) });
   const sortHeaders = {
     title: sortHeader(effectiveSort, changeSort, t("control"), "title_asc", "title_desc"),
-    fact: shown("review") ? {
+    facts: shown("review") ? [{
       key: "review",
       ...sortHeader(effectiveSort, changeSort, t("nextReview"), "next_review_asc", "next_review_desc"),
-    } : undefined,
+    }] : [],
   };
   const sortControl = (
     <SortMenu

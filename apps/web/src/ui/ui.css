@@ -3126,3 +3126,18 @@ th[aria-sort] .oc-register-sort > button {
   padding-inline-start: 0;
   text-align: start;
 }
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-register-sort > button {
+    min-block-size: var(--spacing-6);
+  }
+
+  .oc-register-sort > button::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 50%;
+    block-size: var(--spacing-11);
+    transform: translateY(-50%);
+  }
+}

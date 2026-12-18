@@ -702,10 +702,10 @@ function IncidentsList({
   const filterBarLabel = isExercises ? t("filterExercises") : t("filterIncidents");
   const changeSort = (sort: IncidentSort) => updateFilters({ sort });
   const sortHeaders = {
-    fact: shown("severity") ? {
+    facts: shown("severity") ? [{
       key: "severity",
       ...sortHeader(route.sort, changeSort, t("severity"), "severity_asc", "severity_desc"),
-    } : undefined,
+    }] : [],
   };
   const sortControl = (
     <SortMenu

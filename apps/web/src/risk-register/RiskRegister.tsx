@@ -211,6 +211,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const risksTableRef = useRef<HTMLTableElement>(null);
+  const pendingSortFocus = useRef(false);
   const pendingTableFocus = useRef(false);
   const wasReceipt = useRef(false);
   const loadedScopeRef = useRef<string | null>(null);
@@ -320,6 +321,16 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       table.focus({ preventScroll: true });
     }
   }, [bulkTargets]);
+
+  // Sorting can replace the whole risk table with a skeleton. Return keyboard focus only
+  // if the user hasn't moved on while the ordered page was loading.
+  useLayoutEffect(() => {
+    if (!pendingSortFocus.current || loading) return;
+    pendingSortFocus.current = false;
+    if (document.activeElement === document.body) {
+      risksTableRef.current?.querySelector<HTMLButtonElement>("th[aria-sort] button")?.focus();
+    }
+  }, [loading, sortOrder]);
 
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: groups.visible,
@@ -744,12 +755,16 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const currentSort = sortOrder ?? "newest";
   const shown = visibleProperties(facets);
   const changeSort = (sort: RiskSort) => changeFacets({ sort: parseSortOrder(sort) });
+  const sortFromHeader = (sort: RiskSort) => {
+    pendingSortFocus.current = true;
+    changeSort(sort);
+  };
   const sortHeaders = {
-    title: sortHeader(currentSort, changeSort, t("risks.risk"), "title_asc", "title_desc"),
-    fact: shown("rating") ? {
+    title: sortHeader(currentSort, sortFromHeader, t("risks.risk"), "title_asc", "title_desc"),
+    facts: shown("rating") ? [{
       key: "rating",
-      ...sortHeader(currentSort, changeSort, t("risks.rating"), "rating_asc", "rating_desc"),
-    } : undefined,
+      ...sortHeader(currentSort, sortFromHeader, t("risks.rating"), "rating_asc", "rating_desc"),
+    }] : [],
   };
   const sortControl = (
     <SortMenu

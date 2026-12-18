@@ -502,10 +502,10 @@ function CatalogList({
     const shown = visibleProperties(filters);
     const sortHeaders = {
       title: sortHeader(filters.sort, changeSort, t("tests.test"), "title", "title_desc"),
-      fact: shown("source") ? {
+      facts: shown("source") ? [{
         key: "source",
         ...sortHeader(filters.sort, changeSort, t("tests.provider"), "provider", "provider_desc"),
-      } : undefined,
+      }] : [],
     };
     const columnsFor = (inResultGroup: boolean): TableColumn<TestCatalogEntry>[] => [{
       key: "title",
