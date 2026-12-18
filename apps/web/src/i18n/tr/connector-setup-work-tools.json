@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
-    "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",
+    "create": "Sentry'de sol üstteki kuruluş menüsünü açın ve Account settings'i değil, Organization settings'i seçin. Oradaki yan panelde Custom Integrations > Create New Integration > Internal Integration'ı açın.",
     "permissions": "Adını Open Compliance koyun, Member'ı Read yapın, diğer tüm izinleri No Access bırakıp kaydedin. Tokens altındaki belirteci kopyalayın.",
     "slug": "Kuruluş kısa adı: Sentry adresinizdeki ad; örneğin example.sentry.io içindeki example.",
     "connect": "“Sentry bağlantısını kur”u seçin, sentry.io için Sentry adresini boş bırakın, kısa adı ve belirteci girip kaydedin."

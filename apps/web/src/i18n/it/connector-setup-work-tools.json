@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "Per creare un’integrazione interna ti serve il ruolo Manager o Owner nell’organizzazione Sentry.",
-    "create": "In Sentry apri Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "create": "In Sentry apri il menu dell'organizzazione in alto a sinistra e scegli Organization settings, non Account settings. Nel pannello laterale apri Custom Integrations > Create New Integration > Internal Integration.",
     "permissions": "Chiamala Open Compliance, imposta Member su Read, lascia ogni altro permesso su No Access e salva. Copia il token sotto Tokens.",
     "slug": "Slug dell’organizzazione: il nome nel tuo indirizzo Sentry, come example in example.sentry.io.",
     "connect": "Scegli «Connetti Sentry», lascia vuoto l’indirizzo Sentry per sentry.io, compila slug e token, e salva."

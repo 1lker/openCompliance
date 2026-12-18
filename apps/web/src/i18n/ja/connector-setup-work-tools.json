@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "内部インテグレーションを作成するには、Sentry 組織の Manager または Owner ロールが必要です。",
-    "create": "Sentry で Settings > Custom Integrations > Create New Integration > Internal Integration を開きます。",
+    "create": "Sentry で左上の組織メニューを開き、Account settings ではなく Organization settings を選びます。そのサイドパネルで Custom Integrations > Create New Integration > Internal Integration を開きます。",
     "permissions": "名前を Open Compliance にし、Member を Read に、ほかの権限はすべて No Access のままにして保存します。Tokens の下のトークンをコピーします。",
     "slug": "組織のスラッグ：Sentry のアドレスにある名前です。example.sentry.io なら example。",
     "connect": "「Sentryに接続」を選び、sentry.io なら Sentry のアドレスは空欄のまま、スラッグとトークンを入力して保存します。"

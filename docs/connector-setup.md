@@ -4202,7 +4202,7 @@ An administrator can connect it from **Connectors** > **Sentry** > **Connect** i
 The **Connect Sentry** form asks for an optional **Sentry address**, **Organization slug** and **Auth token**.
 
 1. **Organization slug:** the name in your Sentry address, such as `example` in `example.sentry.io` or `sentry.io/organizations/example/`.
-2. As a **Manager** or **Owner** of the Sentry organization, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
+2. As a **Manager** or **Owner** of the Sentry organization, open the organization menu at the top left and choose **Organization settings** (not **Account settings**, whose Developer Settings hold personal tokens and OAuth applications). In its side panel go to **Custom Integrations** > **Create New Integration** > **Internal Integration**.
 3. Name it `Open Compliance`, set **Member** to **Read**, leave every other permission at **No Access**, and save.
 4. Under **Tokens**, copy the token.
 5. In Open Compliance, open **Connectors** > **Sentry**, choose **Connect Sentry**, leave **Sentry address** empty for sentry.io, fill the rest and choose **Save and connect**.

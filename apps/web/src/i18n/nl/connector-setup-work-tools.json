@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "U hebt de rol Manager of Owner in de Sentry-organisatie nodig om een interne integratie te maken.",
-    "create": "Open in Sentry Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "create": "Open in Sentry linksboven het organisatiemenu en kies Organization settings, niet Account settings. Open daar in het zijpaneel Custom Integrations > Create New Integration > Internal Integration.",
     "permissions": "Noem hem Open Compliance, zet Member op Read, laat alle andere rechten op No Access en sla op. Kopieer het token onder Tokens.",
     "slug": "Organisatie-slug: de naam in uw Sentry-adres, zoals example in example.sentry.io.",
     "connect": "Kies „Verbinding maken met Sentry”, laat het Sentry-adres leeg voor sentry.io, vul slug en token in, en sla op."
