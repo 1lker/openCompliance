@@ -50,6 +50,7 @@ import ConnectorTable, {
 import {
   CONNECTOR_CATEGORY_LABELS,
   CONNECTOR_CATEGORY_ORDER,
+  canOpenProviderSetup,
   fileImportDisplay,
   listRowDisplay,
   providerDisplay,
@@ -621,6 +622,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onAction={act}
             onTurnOff={(provider) => void turnOff(provider)}
             onConnect={access.workspaceId === "demo" ? undefined : setConnecting}
+            canOpenPage={(provider) => canOpenProviderSetup(access, provider)}
             emptyState={(
               <EmptyState
                 headingLevel={2}
