@@ -183,6 +183,7 @@ export function RosterDecisionDrawer({
       {account && (
         <FormSection title={t("providers.common.account")}>
         <GoogleAccountName
+          showsId
           userId={account.userId}
           email={account.email}
           name={account.name}

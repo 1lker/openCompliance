@@ -1011,7 +1011,10 @@
     "loginDate": "Accesso il <date/>",
     "scanDate": "Scansione il <date/>",
     "connectorLink": "Connettori",
-    "settingsLink": "impostazioni del test"
+    "settingsLink": "impostazioni del test",
+    "useDomain": "Usa {{domain}}",
+    "domainSet": "Domini email consentiti impostati su {{domain}}. Esegui di nuovo per controllare i membri.",
+    "domainSetFailed": "Impossibile impostare il dominio email consentito"
   },
   "lifecycle": {
     "scope": {

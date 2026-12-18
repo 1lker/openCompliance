@@ -1,5 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -22,7 +23,6 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
@@ -50,11 +50,12 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import ConnectorScreenNotice, { hasPressingNotice, type DataFailure } from "./ConnectorScreenNotice";
+import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, type DataFailure } from "./ConnectorScreenNotice";
 import {
+  connectorQueryKeys,
   loadConnection,
   saveSchedule as postSchedule,
   startRun as postRun,
@@ -176,21 +177,31 @@ function buildTestRows<C extends BaseConnection>(
   return rows;
 }
 
-function TestsTable({ label, rows, running }: { label: string; rows: readonly TestRow[]; running: boolean }) {
+/**
+ * Why a row's run could not read everything, as one muted line under its title. A setting that is not set is left out
+ * when the page's notice already names it (say it once).
+ */
+function rowReason(row: TestRow, settingsNamed: boolean): string | null {
+  const reasons = settingsNamed ? row.coverageReasons.filter((reason) => reason !== "setting_not_set") : row.coverageReasons;
+  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
+}
+
+function TestsTable({ label, rows, running, settingsNamedFor }: {
+  label: string;
+  rows: readonly TestRow[];
+  running: boolean;
+  /** The test whose unset settings the page's notice names. */
+  settingsNamedFor: string | null;
+}) {
   const { t } = useTranslation("workspace-admin");
   const resultCell = (row: TestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("connections.unavailable")}</Text>;
     return (
-      <TightStack>
+      <InlineRow>
         <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
-          />
-        )}
-      </TightStack>
+        {coverageBesideResult(row.result, row.coverage) && <CoverageText coverage={row.coverage} />}
+      </InlineRow>
     );
   };
 
@@ -204,15 +215,24 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
           : null
   );
 
+  // The date opens the check it recorded, so the row stays one line (Linear: the row is the way in).
   const checkedCell = (row: TestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable") return <Text color="secondary">{t("connections.unavailable")}</Text>;
-    return row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("connections.openCheck")} />}
-      </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("connections.notRun")}</Text>;
+    if (row.checkedAt && row.checkId) {
+      return (
+        <TextLink href={evidenceHref(row.checkId)}>
+          <DateText value={row.checkedAt} withTime />
+          <VisuallyHidden>{` · ${t("connections.openCheck")}`}</VisuallyHidden>
+        </TextLink>
+      );
+    }
+    return checkedTime(row) ?? <Text color="secondary">{t("connections.notRun")}</Text>;
+  };
+
+  const subline = (row: TestRow) => {
+    const reason = row.status === "ready" ? rowReason(row, row.ruleId === settingsNamedFor) : null;
+    return [row.summary, reason].filter((item): item is string => Boolean(item));
   };
 
   const narrowColumns: TableColumn<TestRow>[] = [{
@@ -224,7 +244,7 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
+          {(subline(row).length > 0 || time) && <InlineFacts items={[...subline(row), time]} />}
           <InlineRow>
             {resultCell(row)}
             {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("connections.openCheck")} />}
@@ -239,12 +259,15 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
       key: "test",
       header: t("connections.test"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
-        </TightStack>
-      ),
+      renderCell: (row) => {
+        const facts = subline(row);
+        return (
+          <TightStack>
+            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {facts.length > 0 && <InlineFacts items={facts} />}
+          </TightStack>
+        );
+      },
     },
     { key: "result", header: t("connections.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: t("connections.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
@@ -366,10 +389,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const [removeFailure, setRemoveFailure] = useState("");
 
   const queryClient = useQueryClient();
-  const keys = useMemo(() => ({
-    connection: [`${view}-connection`, ...sessionScopeKey(access)] as const,
-    tests: [`${view}-tests`, ...sessionScopeKey(access)] as const,
-  }), [view, access]);
+  const keys = useMemo(() => connectorQueryKeys(view, access), [view, access]);
   // Read again while a run holds the lease, so its result appears when it ends.
   const query = useQuery(queryOptions({
     queryKey: keys.connection,
@@ -699,6 +719,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   );
 
   const { Details } = definition;
+  const settingsNamedFor = missingSettingsNamedFor(definition, connection, dataFailure);
   const advisory = definition.advisory?.(connection) ?? null;
   const displacedAdvisory = advisory && typeof advisory.description === "string"
     && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
@@ -716,9 +737,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
         title={t("connections.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
       >
-        <TestsTable label={label} rows={testRows} running={running} />
+        <TestsTable label={label} rows={testRows} running={running} settingsNamedFor={settingsNamedFor} />
       </Region>
-      {Details && <Details connection={connection} run={run && !run.failure ? run : null} />}
+      {Details && <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />}
       {grants.length > 0 && (
         <AccessRegion
           label={label}
