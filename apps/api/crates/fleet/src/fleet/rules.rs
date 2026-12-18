@@ -15,7 +15,8 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
+        RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -967,6 +968,23 @@ pub fn encryption_result(
         Some(team) => format!("hosts?team_id={team}"),
         None => "hosts".to_owned(),
     };
+    let failing = (assessment.outcome == Outcome::Failed
+        && assessment.coverage == CoverageState::Complete
+        && assessment.undecided == 0
+        && assessment.not_encrypted as usize <= FAILING_RESOURCES_MAX)
+        .then(|| {
+            assessment
+                .hosts
+                .iter()
+                .filter(|host| host.standing == EncryptionStanding::NotEncrypted)
+                .map(|host| {
+                    let id = host.host_id;
+                    (id != 0)
+                        .then(|| FailingResource::new(format!("host/{id}"), format!("Host {id}")))
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .flatten();
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
         observations.extend(
@@ -1010,6 +1028,7 @@ pub fn encryption_result(
                 assessment.in_scope, inputs.api_host
             ),
         )
+        .with_failing_resources(failing.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
