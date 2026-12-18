@@ -1471,6 +1471,7 @@
   "ownsEveryCreatedControl": "Owns every created control.",
   "couldNotLoadTheStarterSet": "Could not load the starter set.",
   "loadingTheStarterSet": "Loading the starter set",
+  "listKeyboardHint": "J / ↓ next row · K / ↑ previous row · Enter open · X toggle selection where available · Esc clear",
   "selectAll": "Select all",
   "selectColumn": "Select",
   "everyControlIsAlreadySelected": "Every control is already selected.",
