@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "re
 import { listKeyLabel, listShortcuts } from "./layout/useListKeyboard";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
-import { commandShortcut, pageTabKeys, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
+import { commandShortcut, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
@@ -145,7 +145,7 @@ export function ShortcutsDialog({ isOpen, onClose, commands }: {
           text: keys.map(listKeyLabel).join(" / "),
         }))} />
         <ShortcutGroup title={t("shell.goTo")} rows={[
-          { label: t("shell.shortcutTab"), text: `${pageTabKeys[0]}–${pageTabKeys[8]}, ${pageTabKeys[9]}` },
+          shellRow(shortcuts.pageTab),
           ...commands.flatMap(({ label, sequence }) => sequence
             ? [{ label, text: sequence.replace(" ", ` ${t("shell.shortcutThen")} `) }]
             : []),

@@ -26,7 +26,12 @@ export const previewShortcuts = {
   close: { text: "Esc", label: "shell.closeSearchOrPreview" },
 };
 
-export const shortcuts = { ...searchShortcuts, ...previewShortcuts };
+export const pageTabKeys = "1234567890";
+export const shortcuts = {
+  ...searchShortcuts,
+  ...previewShortcuts,
+  pageTab: { label: "shell.shortcutTab", text: `${pageTabKeys[0]}–${pageTabKeys[8]}, ${pageTabKeys[9]}` },
+};
 
 export function commandShortcut(id: string) {
   return Object.hasOwn(shortcuts, id) ? shortcuts[id as keyof typeof shortcuts].text : undefined;
@@ -48,7 +53,6 @@ const destinations = new Map(Object.entries({
 }));
 
 export const goPrefix = "G";
-export const pageTabKeys = "1234567890";
 
 export function goShortcut(key: string) {
   const next = destinations.get(key);
