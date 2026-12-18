@@ -182,7 +182,7 @@ export default function PublishedDocumentsSection({
                 </Text>
               )}
             />
-            <FilterBar>{search.input}</FilterBar>
+            <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
             {filtered.length === 0 ? (
               <EmptyState
                 isCompact

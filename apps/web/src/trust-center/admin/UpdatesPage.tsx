@@ -109,7 +109,7 @@ export default function UpdatesPage({ access, settings, tabs, notice }: {
         </OverlayPresence>
       )}
     >
-      <FilterBar>{search.input}</FilterBar>
+      <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
       {!page && feed.status === "loading" && <DividerRowsSkeleton kind="log" rows={3} label={t("loading")} />}
       {page && page.items.length === 0 && (
         <EmptyState

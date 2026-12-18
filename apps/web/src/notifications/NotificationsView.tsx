@@ -544,7 +544,7 @@ function DeliveryLog({
       headingId="notifications-log"
       description={loaded.settings ? t("notifications.sendHelp", { target: testRecipientText(loaded.settings) }) : undefined}
     >
-      <FilterBar count={countText}>
+      <FilterBar committedSearch={search.q} count={countText}>
         {search.input}
         <FilterSelector
           label={t("notifications.status")}

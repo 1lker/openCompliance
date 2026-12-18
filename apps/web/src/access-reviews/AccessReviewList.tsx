@@ -149,7 +149,7 @@ export default function AccessReviewList({
       )}
     >
       <ContentStack>
-        <FilterBar>{search.input}</FilterBar>
+        <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
         {records.page && reviews.length === 0 ? (
           <EmptyState
             headingLevel={2}

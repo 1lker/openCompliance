@@ -1452,7 +1452,7 @@ export default function TrustCenterView({
               />
             )}
           >
-            <FilterBar>{list.input}</FilterBar>
+            <FilterBar committedSearch={list.q}>{list.input}</FilterBar>
             {overview.settings.faqs.length > 0 && !faqs.length ? (
               <EmptyState variant="no-results" />
             ) : faqs.length > 0 ? (

@@ -495,7 +495,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
             setCreating(true);
           }} />} />
       </SettingRows>
-      <FilterBar label={t("filterAPITokens")} count={count ? countText : undefined}>{search.input}</FilterBar>
+      <FilterBar committedSearch={search.q} label={t("filterAPITokens")} count={count ? countText : undefined}>{search.input}</FilterBar>
       {count === 0 && vm.page === 1 ? (
         <EmptyState
           title={t("noAPITokensYet")}
@@ -528,7 +528,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                 </>
               )}
               {!isPaged && <FilterFooter total={count} matching={visibleCount}
-                onClear={visibleCount ? () => setSearch("") : undefined} />}
+                onClear={visibleCount ? search.clear : undefined} />}
             </>
           ) : (
             <>

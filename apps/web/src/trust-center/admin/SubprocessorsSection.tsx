@@ -82,7 +82,7 @@ export default function SubprocessorsSection({
       <Region
         title={t("vendors.register")}
       >
-        <FilterBar>{search.input}</FilterBar>
+        <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
         {rows.length && !visible.length ? (
           <SearchEmpty variant="no-results" />
         ) : rows.length === 0 ? (

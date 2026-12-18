@@ -455,7 +455,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
         />
       ) : undefined}
     >
-      {(destinations.length > 0 || search.q) && <FilterBar>{search.input}</FilterBar>}
+      {(destinations.length > 0 || search.q) && <FilterBar committedSearch={search.q}>{search.input}</FilterBar>}
       {destinations.length > 0 && !visible.length ? (
         <EmptyState variant="no-results" />
       ) : destinations.length > 0 ? (

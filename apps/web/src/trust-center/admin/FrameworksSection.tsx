@@ -38,7 +38,7 @@ export default function FrameworksSection({
         <Button label={t("framework.change")} variant="secondary" isDisabled={busy} onClick={onEdit} />
       ) : undefined}
     >
-      <FilterBar>{search.input}</FilterBar>
+      <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
       {frameworks.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : frameworks.length === 0 ? (

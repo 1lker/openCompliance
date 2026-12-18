@@ -88,8 +88,9 @@
 }
 
 /* URL-backed list searches keep the active tab, filter and current record in the workspace accent. */
-.oc-page-layout:has(.oc-filter-bar input[type="search"][name="q"]) {
-  & .oc-area-nav-link[aria-current="page"]:is(:link, :visited, :hover, :active),
+.oc-page-layout:has(.oc-filter-bar input[type="search"]:is([name="q"], [name="destination"])) {
+  & .oc-area-nav-link[aria-current="page"]:any-link,
+  & .oc-filter-applied .oc-applied-token,
   & .oc-filter-bar-item[data-active="true"] .oc-filter-ghost-control,
   & .oc-filter-overflow-trigger[data-active="true"] {
     background-color: var(--color-accent-muted);

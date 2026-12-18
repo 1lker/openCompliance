@@ -97,7 +97,7 @@ export default function AccessRequestsSection({
       title={t("requests.title")}
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
     >
-      <FilterBar>{search.input}</FilterBar>
+      <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (

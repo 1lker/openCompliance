@@ -240,7 +240,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
     <Page
       type="register"
       secondaryActions={markAll}
-      toolbar={<FilterBar>{search.input}</FilterBar>}
+      toolbar={<FilterBar committedSearch={search.q}>{search.input}</FilterBar>}
       notice={refreshFailed ? (
         <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
       ) : undefined}
