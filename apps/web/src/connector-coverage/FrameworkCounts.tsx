@@ -49,11 +49,6 @@ function combineFamilies(frameworks: readonly CoverageFramework[]): CoverageFram
   return rows;
 }
 
-/**
- * For each active framework, one bar of its requirements in three parts: a connected test whose
- * latest run read its whole scope, an automated test (one that maps to the requirement directly)
- * without such a run, and manual evidence only. Every count stays as text, each with its total.
- */
 /** The three parts every framework's bar has, in the order the bar draws them. */
 function parts(framework?: CoverageFramework) {
   return [
@@ -63,6 +58,11 @@ function parts(framework?: CoverageFramework) {
   ];
 }
 
+/**
+ * For each active framework, one bar of its requirements in three parts: a connected test whose
+ * latest run read its whole scope, an automated test (one that maps to the requirement directly)
+ * without such a run, and manual evidence only. Every count stays as text, each with its total.
+ */
 export default function FrameworkCounts({ frameworks: packs }: { frameworks: CoverageFramework[] }) {
   const frameworks = combineFamilies(packs);
   const { t } = useTranslation("evidence-connectors");

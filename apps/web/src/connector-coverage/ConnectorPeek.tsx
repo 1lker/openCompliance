@@ -55,9 +55,16 @@ function TestCoverage({ connector, test }: { connector: CoverageConnector; test:
   );
 }
 
-/** The requirements a test supports; a test that supports none shows nothing, and the panel says so once when none does. */
-function TestRequirements({ test }: { test: CoverageTest }) {
-  return test.requirements.length > 0 ? <RequirementCodes requirements={test.requirements} /> : null;
+/** The requirements a test supports, or that it supports none, unless the panel says so once above because none does. */
+function TestRequirements({ test, hasFrameworks, isSaidAbove }: { test: CoverageTest; hasFrameworks: boolean; isSaidAbove: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
+  if (test.requirements.length > 0) return <RequirementCodes requirements={test.requirements} />;
+  if (isSaidAbove) return null;
+  return (
+    <Text type="supporting" color="secondary">
+      {hasFrameworks ? t("connectors.noRequirementOfAnActiveFramework") : t("connectors.noFrameworkIsActive")}
+    </Text>
+  );
 }
 
 /** Said once above the tests when none of them supports a requirement of an active framework (or no framework is active). */
@@ -100,9 +107,12 @@ function noControlSummary(connector: CoverageConnector): string | undefined {
  * One test summary in three ItemLines layers: lead title link, supporting coverage (with unread
  * scopes directly under partial coverage), and body mapping (controls and supported requirements).
  */
-function Test({ connector, test, reasonShownAbove, controlsShownAbove }: {
+function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownAbove, requirementsShownAbove }: {
   connector: CoverageConnector;
   test: CoverageTest;
+  hasFrameworks: boolean;
+  /** The panel already says, once, that none of the tests supports a requirement. */
+  requirementsShownAbove: boolean;
   /** The panel already says, once, why none of the connector's tests counts, so the row does not repeat it. */
   reasonShownAbove: boolean;
   /** The panel already says, once, which of the connector's tests no control names. */
@@ -118,9 +128,11 @@ function Test({ connector, test, reasonShownAbove, controlsShownAbove }: {
       lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(test.title, providerDisplay[connector.provider].label)}</Link>}
       supporting={showUnreadScopes ? (
         <TightStack>
-          <Text type="supporting" color="secondary">
-            <TestCoverage connector={connector} test={test} />
-          </Text>
+          {!reasonShownAbove && (
+            <Text type="supporting" color="secondary">
+              <TestCoverage connector={connector} test={test} />
+            </Text>
+          )}
           <UnreadScopes scopes={test.unreadScopes} />
         </TightStack>
       ) : (
@@ -137,10 +149,10 @@ function Test({ connector, test, reasonShownAbove, controlsShownAbove }: {
               <TestControls test={test} />
             </Text>
           )}
-          <TestRequirements test={test} />
+          <TestRequirements test={test} hasFrameworks={hasFrameworks} isSaidAbove={requirementsShownAbove} />
         </TightStack>
       ) : (
-        <TestRequirements test={test} />
+        <TestRequirements test={test} hasFrameworks={hasFrameworks} isSaidAbove={requirementsShownAbove} />
       )}
     />
   );
@@ -229,7 +241,9 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
               key={test.ruleId}
               connector={connector}
               test={test}
+              hasFrameworks={hasFrameworks}
               reasonShownAbove={sharedReason !== undefined}
+              requirementsShownAbove={noRequirement !== undefined}
               controlsShownAbove={noControl !== undefined}
             />
           ))}

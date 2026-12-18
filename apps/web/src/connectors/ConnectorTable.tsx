@@ -556,7 +556,7 @@ export default function ConnectorTable({
         />
       ) : coveragePending ? <Pending /> : unavailable;
       // A connected row says what needs a look, its tests and what it reads; how it was connected and the requirements
-      // its tests map to stay on its page, in its tests peek and in the line's tooltip.
+      // its tests map to stay on its page and in its tests peek (and in the two-line row's tooltip).
       const connected = row.kind !== "not_enabled";
       const state = detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact;
       const ranAt = lastRun ?? lastImport;
@@ -584,7 +584,7 @@ export default function ConnectorTable({
       ] : [
         { key: "state", size: "time" as const, content: <InlineFacts items={[state ?? lastRunFact(row), detail?.note]} /> },
         { key: "tests", size: "short" as const, content: tests },
-        { key: "reads", size: "long-time" as const, content: <InlineFacts items={[requirements, summary]} /> },
+        { key: "reads", size: "long-time" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
       ];
       return (
         <RowSummary
