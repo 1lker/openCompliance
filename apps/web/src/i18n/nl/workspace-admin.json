@@ -2052,7 +2052,7 @@
     "clearSearch": "Zoekopdracht wissen",
     "empty": "Nog geen onderdelen in het toepassingsgebied",
     "emptyRetired": "Geen uitgefaseerde vermeldingen",
-    "emptyHint": "Voeg de systemen, organisatieonderdelen en omgevingen toe die onder het programma vallen.",
+    "emptyHint": "De meeste programma’s beginnen met het bedrijf (Acme B.V.), elk product of cloudaccount (payments-api, AWS production) en productie.",
     "emptyRetiredHint": "Vermeldingen die je uitfaseert, verschijnen hier met de datums waarop ze binnen het toepassingsgebied vielen.",
     "kind": {
       "system": "Systeem",
@@ -2063,6 +2063,16 @@
       "system": "Een product, dienst, repository of cloudaccount.",
       "entity": "Een bedrijf, dochter of bedrijfsonderdeel.",
       "environment": "Waar systemen draaien, zoals productie."
+    },
+    "nameExample": {
+      "system": "payments-api of AWS production",
+      "entity": "Acme B.V.",
+      "environment": "Productie"
+    },
+    "descriptionExample": {
+      "system": "De API waarmee klanten betalen",
+      "entity": "Het bedrijf dat wordt geaudit",
+      "environment": "Waar klantgegevens staan"
     },
     "name": "Naam",
     "type": "Type",

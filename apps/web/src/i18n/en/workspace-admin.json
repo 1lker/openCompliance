@@ -2224,7 +2224,7 @@
     "clearSearch": "Clear search",
     "empty": "No scope entries yet",
     "emptyRetired": "No retired scope entries",
-    "emptyHint": "Add the systems, organizational entities and environments the program covers.",
+    "emptyHint": "Most programs start with the company (Acme Inc.), each product or cloud account (payments-api, AWS production) and Production.",
     "emptyRetiredHint": "Entries you retire appear here with their in-scope dates.",
     "kind": {
       "system": "System",
@@ -2235,6 +2235,16 @@
       "system": "A product, service, repository or cloud account.",
       "entity": "A company, subsidiary or business unit.",
       "environment": "Where systems run, such as production."
+    },
+    "nameExample": {
+      "system": "payments-api or AWS production",
+      "entity": "Acme Inc.",
+      "environment": "Production"
+    },
+    "descriptionExample": {
+      "system": "The API customers use to pay",
+      "entity": "The company being audited",
+      "environment": "Where customer data lives"
     },
     "name": "Name",
     "type": "Type",
