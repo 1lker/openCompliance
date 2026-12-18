@@ -447,7 +447,6 @@
     "readinessGap": "{{label}} hazırlık durumu: {{words}}. {{gap}}",
     "readinessLabel": "{{label}} hazırlık durumu: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "percent": "%{{value}}",
     "left_one": "gün kaldı",
     "left_other": "gün kaldı",
     "toGo_one": "gün sonra",

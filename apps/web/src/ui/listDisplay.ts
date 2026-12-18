@@ -28,3 +28,14 @@ export function visibleProperties(display: ListDisplay, groupedProperty?: string
   if (groupedProperty) hidden.add(groupedProperty);
   return (key: string) => !hidden.has(key);
 }
+
+/**
+ * Whether every row of a list (two or more) has the same value, such as one status: a status every row shares says
+ * nothing about any row, so the rows leave it out (one row still shows it). The record and its peek keep it.
+ */
+export function isSharedByAll<T>(rows: readonly T[], pick: (row: T) => unknown): boolean {
+  const [head, ...rest] = rows;
+  if (head === undefined || rest.length === 0) return false;
+  const first = pick(head);
+  return rest.every((row) => pick(row) === first);
+}

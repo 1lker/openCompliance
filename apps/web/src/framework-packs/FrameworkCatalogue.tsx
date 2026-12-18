@@ -1,10 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-import { CatalogueCard, ContentStack, EmptyState, Region, TileGrid } from "../ui/layout";
+import { CatalogueCard, ContentStack, EmptyState, Region, RowSection, RowSections, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { entryPack, entryRequirementCount, type FrameworkEntry } from "./frameworkFamilies";
 import { formatPackEdition } from "./pack-display";
@@ -135,25 +133,22 @@ export function FrameworkCatalogue({ entries, search, onClear, isSearching, fold
     <Region title={t("available")} actions={search}>
       {entries.length ? (
         <ContentStack role="group" aria-label={t("availableFrameworks")}>
-          {present.map((name) => {
-            const label = t(labels[name]);
-            const list = entries.filter((entry) => primaryCategory(entry) === name);
-            const title = t("categoryCount", { category: label, total: formatInlineCount(list.length) });
-            const grid = (
-              <TileGrid maxColumns={2} aria-label={t("frameworksInCategory", { value: label })}>
-                {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
-              </TileGrid>
-            );
-            // With frameworks already active, the catalogue is a place to come back to: names and counts until one is opened.
-            return foldCategories && !isSearching ? (
-              <Collapsible key={name} defaultIsOpen={false}
-                trigger={<Text as="span" type="label" weight="semibold">{title}</Text>}>
-                {grid}
-              </Collapsible>
-            ) : (
-              <Region key={name} level={3} title={title}>{grid}</Region>
-            );
-          })}
+          <RowSections>
+            {present.map((name) => {
+              const label = t(labels[name]);
+              const list = entries.filter((entry) => primaryCategory(entry) === name);
+              // Each category is a group band, as a list's groups are (Linear). With frameworks already active, the
+              // catalogue is a place to come back to: the bands start folded until one is opened.
+              return (
+                <RowSection key={`${name}:${foldCategories && !isSearching}`} label={label} count={list.length}
+                  defaultIsOpen={!(foldCategories && !isSearching)}>
+                  <TileGrid maxColumns={2} aria-label={t("frameworksInCategory", { value: label })}>
+                    {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
+                  </TileGrid>
+                </RowSection>
+              );
+            })}
+          </RowSections>
         </ContentStack>
       ) : isSearching ? (
         <EmptyState variant="no-results" placement="region"

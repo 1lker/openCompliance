@@ -413,7 +413,6 @@
     "readinessGap": "Preparación de {{label}}: {{words}}. {{gap}}",
     "readinessLabel": "Preparación de {{label}}: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "percent": "{{value}} %",
     "left_one": "día restante",
     "left_many": "días restantes",
     "left_other": "días restantes",

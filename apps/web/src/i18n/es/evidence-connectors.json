@@ -524,7 +524,6 @@
     "requestFallback": "Una solicitud",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Versión",
     "revisionNumber": "Revisión {{revision}}",

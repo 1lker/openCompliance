@@ -33,7 +33,7 @@ export const TEST_STATUS_VALUES = [
 ] as const;
 export type TestStatusFilter = (typeof TEST_STATUS_VALUES)[number];
 
-const catalogDisplay = listDisplay("result", ["source", "owner", "supports", "run"], true);
+const catalogDisplay = listDisplay("result", ["owner", "supports", "run"], true);
 export type CatalogSort = "catalog" | "title" | "title_desc" | "provider" | "provider_desc";
 
 export type CatalogFilters = ListDisplay & {

@@ -148,9 +148,12 @@ function formatNameList(names: readonly string[]): string {
   return translate("joinNames", { value: names.slice(0, -1).join(", "), second: names[names.length - 1] });
 }
 
-function resultCount(shown: number, total: number, active: number) {
-  const base = shown === total ? translate("frameworkCount", { count: total, value: formatInlineCount(total) }) : translate("filteredFrameworks", { count: total, value: formatInlineCount(total), shown: formatInlineCount(shown) });
-  return translate("activeFrameworkCount", { value: base, second: active });
+/**
+ * The count beside the search only while a search narrows the list: unfiltered, the Active section and the categories
+ * already show what is there, so a count would say it again.
+ */
+function resultCount(shown: number, total: number) {
+  return shown === total ? undefined : translate("filteredFrameworks", { count: total, value: formatInlineCount(total), shown: formatInlineCount(shown) });
 }
 
 function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAddStarter }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange" | "onAddStarter">) {
@@ -413,7 +416,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const filters = (
     <FilterBar
       label={t("filterFrameworks")}
-      count={resultCount(filtered ? available.length : entries.length, entries.length, activeEntries.length)}
+      count={resultCount(filtered ? available.length : entries.length, entries.length)}
     >
       <TextInput
         label={t("searchFrameworks")}

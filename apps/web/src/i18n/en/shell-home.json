@@ -447,7 +447,6 @@
     "readinessGap": "{{label}} readiness: {{words}}. {{gap}}",
     "readinessLabel": "{{label}} readiness: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "percent": "{{value}}%",
     "left_one": "day left",
     "left_other": "days left",
     "toGo_one": "day to go",

@@ -84,10 +84,9 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
   );
 }
 
-/** The two facts under a readiness bar: the percentage and the count it is made of. */
-export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode, ReactNode] {
+/** The fact under a readiness bar: the count it draws. The bar shows the share, so no percentage repeats it. */
+export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
   return [
-    <Text key="percent" type="supporting" color="secondary" hasTabularNumbers>{`${figure.percent}%`}</Text>,
     <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
   ];
 }

@@ -514,7 +514,6 @@
     "requestFallback": "Een verzoek",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Versie",
     "revisionNumber": "Versie {{revision}}",

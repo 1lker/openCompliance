@@ -94,6 +94,9 @@ const policyOwnerBatch: OwnerBatchRegister<BulkPolicyOwnerOutcome> = {
   reassign: reassignPolicyOwners,
 };
 
+
+/** Below this many rows in the groups that ask for work, the In force group starts open too. */
+const FEW_WORK_ROWS = 10;
 export default function PolicyLibrary({
   access,
   sessionKey,
@@ -363,9 +366,12 @@ export default function PolicyLibrary({
       .filter((section) => section.rows.length > 0);
     // One group says nothing a plain list does not: the library stays one paged list.
     if (groups.length < 2) return null;
+    // In force starts folded only when the groups that ask for work fill the page; under a few rows of work the page
+    // would open nearly empty, with the policies in force hidden behind one band.
+    const workRows = groups.filter((section) => section.isOpen).reduce((sum, section) => sum + section.rows.length, 0);
     return groups.map((section) => ({
       ...section,
-      startsOpen: searchingLibrary || section.isOpen,
+      startsOpen: searchingLibrary || section.isOpen || (section.key === "in_force" && workRows < FEW_WORK_ROWS),
       foldKey: searchingLibrary ? `search:${section.key}` : section.key,
     }));
   }, [searchingLibrary, wholePolicies, t]);

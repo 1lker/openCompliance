@@ -107,12 +107,8 @@ function figureLabel(figure?: ReadinessFigure | null) {
 function figureText(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
   if (!figure || !percent) return <Text type="supporting" color="secondary">{figure ? readinessWords(figure, "short") : translate("notReadYet")}</Text>;
-  return (
-    <Text hasTabularNumbers>
-      <Text weight="medium" hasTabularNumbers>{percent}</Text>
-      <Text type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotalSuffix", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>
-    </Text>
-  );
+  // The count alone: the bar beside it already draws the share, so a percentage would say it twice.
+  return <Text hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
 }
 
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {

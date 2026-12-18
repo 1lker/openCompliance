@@ -407,7 +407,6 @@
     "readinessGap": "Vorbereitungsstand für {{label}}: {{words}}. {{gap}}",
     "readinessLabel": "Vorbereitungsstand für {{label}}: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "percent": "{{value}} %",
     "left_one": "Tag übrig",
     "left_other": "Tage übrig",
     "toGo_one": "Tag verbleibend",

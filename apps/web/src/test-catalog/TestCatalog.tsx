@@ -502,12 +502,14 @@ function CatalogList({
     const shown = visibleProperties(filters);
     const sortHeaders = {
       title: sortHeader(filters.sort, changeSort, t("tests.test"), "title", "title_desc"),
-      facts: shown("source") ? [{
-        key: "source",
-        ...sortHeader(filters.sort, changeSort, t("tests.provider"), "provider", "provider_desc"),
-      }] : [],
+      // The logo before each title names the provider, so the provider is not a column of its own; Display options
+      // still sort by it.
+      facts: [],
     };
-    const columnsFor = (inResultGroup: boolean): TableColumn<TestCatalogEntry>[] => [{
+    const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
+      const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
+      const hasReasons = rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
+      return [{
       key: "title",
       header: t("tests.test"),
       width: proportional(1, { minWidth: 0 }),
@@ -515,14 +517,14 @@ function CatalogList({
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
-        const source = disabled ? disabledReason(entry) : shown("source") ? providerDisplay[entry.provider].label : undefined;
+        const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;
         const run = shown("run") ? <LastCompleteRunFact entry={entry} /> : undefined;
         return (
           <RowSummary
             title={(
-              <Mark kind="connector" id={entry.provider}>
+              <Mark kind="connector" id={entry.provider} label={providerDisplay[entry.provider].label}>
                 {narrow ? (
                   <Link href={testRecordHref(entry.ruleId, "runs", filters)} color="inherit">
                     {entry.title}
@@ -547,11 +549,13 @@ function CatalogList({
             status={inResultGroup ? undefined : <NarrowEntryState entry={entry} reviewer={reviewer} />}
             statusSize="long"
             columns={[
-              { key: "source", size: "text", content: source },
+              // The source's place holds why a disabled test waits, so only a table with disabled tests keeps it.
+              ...(hasDisabledRows ? [{ key: "source", size: "text" as const, content: source }] : []),
               { key: "owner", size: "person", content: owner },
               { key: "supports", size: "reference", content: supports },
-              { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined },
-              { key: "run", size: "time", content: run },
+              // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
+              ...(hasReasons ? [{ key: "cadence", size: "time" as const, content: reason ? <Text type="supporting" color="primary">{reason}</Text> : undefined }] : []),
+              { key: "run", size: "person", content: run },
             ]}
             meta={<InlineFacts items={reason
               ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports]
@@ -561,6 +565,7 @@ function CatalogList({
         );
       },
     }];
+    };
 
     const emptyTable = filtered.length === 0 ? (
       <EmptyState
@@ -669,7 +674,7 @@ function CatalogList({
                   : section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
                 data={sectionRows({ section, rows })}
                 idKey="ruleId"
-                columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"))}
+                columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"), sectionRows({ section, rows }))}
                 sortHeaders={sortHeaders}
                 isOneColumnList
               />
@@ -700,7 +705,7 @@ function CatalogList({
           aria-label={t("tests.tests")}
           data={pageRows}
           idKey="ruleId"
-          columns={columnsFor(false)}
+          columns={columnsFor(false, pageRows)}
           sortHeaders={sortHeaders}
           isOneColumnList
           emptyState={emptyTable}
@@ -890,7 +895,6 @@ function CatalogList({
         groupLabel: t("common.result"),
         groupingUnavailable: filters.status.length > 0,
         properties: {
-          source: t("tests.provider"),
           ...(!reviewer && { owner: t("common.owner") }),
           supports: t("tests.requirements"),
           run: t("tests.lastCompleteRun"),

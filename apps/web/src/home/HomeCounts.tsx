@@ -144,7 +144,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           {name}
         </Link>
       )}
-      figure={figure && hasPercent ? t("home.percent", { value: formatCount(figure.percent!) }) : undefined}
+      // No percentage at the end: the bar draws the share and the line under it gives the count.
       bar={figure && values
         ? (
           <SegmentedBar
