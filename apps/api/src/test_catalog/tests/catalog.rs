@@ -29,7 +29,7 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
         assert_eq!(listed.len(), 1, "{}", shipped.rule.id);
         let listed = listed[0];
         assert_eq!(listed["version"], shipped.rule.version);
-        assert_eq!(listed["current"]["version"], shipped.rule.version);
+        assert_eq!(listed["versions"][0]["version"], shipped.rule.version);
         assert_eq!(
             listed["permissions"].as_array().unwrap().len(),
             shipped.rule.permissions.len()

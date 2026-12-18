@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use url::Url;
 
-use super::{control_with_missing_evidence, rpc, sign_in, turn};
+use super::{rpc, sign_in, turn};
 use crate::{
     access::{self, Role},
     api_tokens::tests::{Answer, Credentials, app, database, send},
@@ -525,7 +525,6 @@ async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_
     )
     .await;
     assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
-    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
     let registered = send(
         &app,
         Method::POST,
@@ -627,7 +626,7 @@ async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_
         2,
         "tools/call",
         json!({"name": "add_comment", "arguments": {
-            "idempotency_key":"oauth-comment", "record_kind": "control", "record_id": control, "body": "From Claude",
+            "idempotency_key":"oauth-comment", "record_kind": "test", "record_id": "github.change-approval", "body": "From Claude",
         }}),
     )
     .await;

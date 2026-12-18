@@ -1238,11 +1238,11 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     .await;
     assert_eq!(status, StatusCode::OK, "{enrolment_cat}");
     assert_eq!(
-        enrolment_cat["entry"]["current"]["version"],
+        enrolment_cat["entry"]["versions"][0]["version"],
         "onepassword-enrolment-and-leavers@2"
     );
     assert_eq!(
-        enrolment_cat["entry"]["earlierVersions"][0],
+        enrolment_cat["entry"]["versions"][1]["version"],
         "onepassword-enrolment-and-leavers@1"
     );
     for setting in enrolment_cat["settings"].as_array().unwrap() {
@@ -1257,7 +1257,7 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     .await;
     assert_eq!(status, StatusCode::OK, "{mfa_cat}");
     assert_eq!(
-        mfa_cat["entry"]["current"]["version"],
+        mfa_cat["entry"]["versions"][0]["version"],
         "onepassword-mfa-not-disabled@1"
     );
     assert_eq!(mfa_cat["settings"][0]["key"], SSO_ENFORCED.key);

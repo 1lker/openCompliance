@@ -1545,7 +1545,7 @@ pub(crate) async fn sources(
     operation_id = "listTestCatalog",
     tag = OPENAPI_TAG,
     responses(
-        (status = 200, description = "Shipped rules with the version each runs, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules", body = Catalog),
+        (status = 200, description = "Shipped rules with their versions, permissions, cadence, the requirements each maps to directly and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules", body = Catalog),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
