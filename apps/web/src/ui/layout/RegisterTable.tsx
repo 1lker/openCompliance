@@ -178,6 +178,22 @@ function alignNarrowColumnKeys<T extends Record<string, unknown>>(
  */
 const ROW_COLUMNS_MIN_PX = 1040;
 
+/** Whether a fact of a row in columns is cut in its place. */
+function factsAreCut(container: HTMLElement): boolean {
+  const isCut = (fact: HTMLElement) => {
+    if (fact.classList.contains("oc-list-row-status")) {
+      // The status ends on the row's end, so what does not fit leaves its place at the start: measure its content.
+      const first = fact.firstElementChild?.getBoundingClientRect();
+      const last = fact.lastElementChild?.getBoundingClientRect();
+      return first !== undefined && last !== undefined
+        && Math.max(first.right, last.right) - Math.min(first.left, last.left) > fact.clientWidth + 1;
+    }
+    return fact.scrollWidth > fact.clientWidth + 1;
+  };
+  const places = ".oc-list-row-column > *, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
+  return Array.from(container.querySelectorAll<HTMLElement>(places)).some(isCut);
+}
+
 /** Content width of the box the register sits in: its parent, which the table container stretches to fill. */
 function boxWidth(container: HTMLElement): number {
   const box = container.parentElement;
@@ -520,6 +536,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const [boxFitsColumns, setBoxFitsColumns] = useState(() => typeof window !== "undefined" && window.innerWidth >= ROW_COLUMNS_MIN_PX + 320);
   const [columnsCutAt, setColumnsCutAt] = useState<number | null>(null);
   const columnsCutTitlesRef = useRef("");
+  // The box width that prompted the try in columns now on screen, or 0. Rows in columns can be taller where a fact
+  // wraps, and the scrollbar they bring takes its width from the box: a try that fails in that narrower box counts as
+  // cut at the width that prompted it, so the two layouts never take turns (the stacked table below does the same).
+  const columnsTriedAtRef = useRef(0);
   const columnsScope = useRowColumnsScope();
   const columnsScopeId = useId();
   const reportColumns = columnsScope?.report;
@@ -533,31 +553,33 @@ export function RegisterTable<T extends Record<string, unknown>>({
       const width = boxWidth(container);
       if (width <= 0) return;
       const wide = width >= ROW_COLUMNS_MIN_PX;
-      if (wide !== boxFitsColumns) setBoxFitsColumns(wide);
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
       // (the rows are loading, or the table is between two renders) says nothing.
       const titles = Array.from(container.querySelectorAll(".oc-list-row-title"), (title) => title.textContent).join("\n");
+      const triedAt = columnsTriedAtRef.current;
+      if (showsRowColumns && triedAt > width && (!wide || factsAreCut(container))) {
+        columnsTriedAtRef.current = 0;
+        columnsCutTitlesRef.current = titles;
+        setColumnsCutAt(triedAt);
+        return;
+      }
+      if (wide !== boxFitsColumns) {
+        columnsTriedAtRef.current = wide ? width : 0;
+        setBoxFitsColumns(wide);
+      }
       if (columnsCutAt !== null) {
         if (!wide || width > columnsCutAt || (titles !== "" && titles !== columnsCutTitlesRef.current)) {
+          if (wide) columnsTriedAtRef.current = width;
           setColumnsCutAt(null);
         }
         return;
       }
       if (!wide || !showsRowColumns) return;
-      const isCut = (fact: HTMLElement) => {
-        if (fact.classList.contains("oc-list-row-status")) {
-          // The status ends on the row's end, so what does not fit leaves its place at the start: measure its content.
-          const first = fact.firstElementChild?.getBoundingClientRect();
-          const last = fact.lastElementChild?.getBoundingClientRect();
-          return first !== undefined && last !== undefined
-            && Math.max(first.right, last.right) - Math.min(first.left, last.left) > fact.clientWidth + 1;
-        }
-        return fact.scrollWidth > fact.clientWidth + 1;
-      };
-      const places = ".oc-list-row-column > *, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
-      if (Array.from(container.querySelectorAll<HTMLElement>(places)).some(isCut)) {
+      if (factsAreCut(container)) {
         columnsCutTitlesRef.current = titles;
         setColumnsCutAt(width);
+      } else if (wide === boxFitsColumns) {
+        columnsTriedAtRef.current = 0;
       }
     };
     checkRowColumnsRef.current();
