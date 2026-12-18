@@ -190,35 +190,32 @@ test("lists every connector with its state, and its name opens its own page", as
   const table = connectorTables(page);
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
-  const expected: [name: string, href: string, form: "done" | "plain" | null][] = [
-    ["GitHub", "/github", "done"],
-    ["Google Workspace", "/google-workspace", null],
-    ["Google Cloud", "/google-cloud", "done"],
-    ["Slack", "/slack", null],
-    ["Email domains", "/email-domains", "plain"],
-    ["Azure", "/azure", "plain"],
-    ["AWS", "/aws", null],
-    ["Okta", "/okta", null],
-    ["Supabase", "/supabase", null],
-    ["Vercel", "/vercel", null],
-    ["Cloudflare", "/cloudflare", null],
-    ["Netlify", "/netlify", null],
-    ["Microsoft Intune", "/intune", null],
-    ["Jamf Pro", "/jamf-pro", null],
-    ["Kandji (Iru)", "/kandji", null],
+  // Each row stands in the group of its state, and the group's header says the state once: its rows do not repeat it.
+  const expected: [name: string, href: string, group: string][] = [
+    ["GitHub", "/github", "Connected"],
+    ["Google Workspace", "/google-workspace", "Not connected"],
+    ["Google Cloud", "/google-cloud", "Connected"],
+    ["Slack", "/slack", "Not connected"],
+    ["Email domains", "/email-domains", "Not connected"],
+    ["Azure", "/azure", "Not connected"],
+    ["AWS", "/aws", "Not connected"],
+    ["Okta", "/okta", "Not connected"],
+    ["Supabase", "/supabase", "Not connected"],
+    ["Vercel", "/vercel", "Not connected"],
+    ["Cloudflare", "/cloudflare", "Not connected"],
+    ["Netlify", "/netlify", "Not connected"],
+    ["Microsoft Intune", "/intune", "Not connected"],
+    ["Jamf Pro", "/jamf-pro", "Not connected"],
+    ["Kandji (Iru)", "/kandji", "Not connected"],
   ];
-  for (const [name, href, form] of expected) {
-    await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
-    if (form) {
-      await expect(state(name)).toHaveAttribute("data-status-form", form);
-    } else {
-      // A connector this server has not enabled says so quietly, with no connection status.
-      await expect(row(name).getByText(notEnabled, { exact: true })).toBeVisible();
-      await expect(state(name)).toHaveCount(0);
-    }
+  for (const [name, href, group] of expected) {
+    await expect(page.getByRole("table", { name: group, exact: true }).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+    await expect(state(name)).toHaveCount(0);
+    await expect(row(name).getByText(notEnabled, { exact: true })).toHaveCount(0);
   }
-  // Every connector with no live connection says "Not connected", whether this server has its keys or not: only GitHub and Google Cloud are connected.
-  await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 2);
+  // Only GitHub and Google Cloud are connected; every other connector, whether this server has its keys or not, is listed under Not connected.
+  await expect(page.getByRole("table", { name: "Not connected", exact: true }).getByRole("row").filter({ has: page.getByRole("cell") }))
+    .toHaveCount(contractProviders.length - 2);
   // Every connector carries its actions here: the inventory's, or Connect (in place, or a link to its own page). Only
   // email domains and people joins, which need no account and cannot be turned off, have none.
   await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(contractProviders.length - 2);
