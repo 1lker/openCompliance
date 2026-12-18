@@ -19,6 +19,7 @@ import { formatCount, formatDateTime } from "../ui/format";
 import {
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   Page,
   PageFailure,
@@ -549,6 +550,8 @@ export default function ApplicabilityStatements({
                 {pagination}
               </>
             )}
+            {!isPaged && <FilterFooter total={items.length} matching={visibleItems.length}
+              onClear={visibleItems.length ? clearSearch : undefined} />}
           </ContentStack>
         ) : (
           <EmptyState

@@ -22,6 +22,7 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  FilterFooter,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -119,6 +120,11 @@ export default function TraceabilitySection({
   }, [onNavigate]);
   const searchField = useDebouncedSearch(route.q ?? "", commitQuery);
   const breaksOnly = route.state === "breaks";
+  function clearFilters() {
+    searchField.reset("");
+    onNavigate({ section: "traceability", q: null, state: null }, true);
+  }
+
   const filteredRows = useMemo(() => {
     const needle = searchField.draft.trim().toLowerCase();
     return rows.filter((row) => {
@@ -306,6 +312,10 @@ export default function TraceabilitySection({
         {rows.length > 0 && (
           <FilterBar overflowLabels={overflowLabels}
             label={t("filterTraceabilityChains")}
+            extraFilters={breaksOnly ? [{
+              key: "breaks", facet: t("traceabilityFilter"), value: t("withBreaks"),
+              clear: () => onNavigate({ section: "traceability", state: null, q: searchField.takeCommittedDraft() || null }, true),
+            }] : undefined}
             count={filteredRows.length === rows.length
               ? t("riskCount", { count: rows.length, length: formatCount(rows.length) })
               : t("ofRisk", { count: rows.length, length: formatCount(filteredRows.length), length2: formatCount(rows.length) })}
@@ -349,10 +359,7 @@ export default function TraceabilitySection({
                 <Button
                   label={t("clearFilters")}
                   variant="secondary"
-                  onClick={() => {
-                    searchField.reset("");
-                    onNavigate({ section: "traceability", q: null, state: null }, true);
-                  }}
+                  onClick={clearFilters}
                 />
               )}
             >
@@ -373,6 +380,7 @@ export default function TraceabilitySection({
               {t("noReduceMitigateRisksRecordedYet")}</EmptyState>
           )}
         />
+        <FilterFooter total={rows.length} matching={filteredRows.length} onClear={filteredRows.length ? clearFilters : undefined} />
       </Region>
 
       <OverlayPresence value={selectedRow}>

@@ -14,9 +14,10 @@ function isDnsRecordValue(detail: string): boolean {
 }
 
 /** One result with the records it was decided from, as read, and how to fix it when failing. */
-export default function ResultDrawer({ domain, result, onClose }: {
+export default function ResultDrawer({ domain, result, exampleNoteShownInList, onClose }: {
   domain: string | undefined;
   result: EmailDomainResult | undefined;
+  exampleNoteShownInList: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -29,7 +30,7 @@ export default function ResultDrawer({ domain, result, onClose }: {
             <Text color="secondary">{result.statement}</Text>
             <TightStack>
               <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
-              <Text>{result.description}</Text>
+              {!exampleNoteShownInList && <Text>{result.description}</Text>}
               <Text type="supporting" color="secondary">{t("providers.common.checked")} <DateText value={result.checkedAt} withTime /></Text>
             </TightStack>
             {result.outcome === "insufficient_evidence" && (
