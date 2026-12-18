@@ -208,7 +208,7 @@ function RowStatus({ row, groupId }: { row: ConnectorListRow; groupId?: string }
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
-  if (health === "verified" && groupId === "connected") return null;
+  if ((health === "verified" && groupId === "connected") || (health === "not_configured" && groupId === "not_connected")) return null;
   return <ConnectorHealthText state={health} size="supporting" />;
 }
 
