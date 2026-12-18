@@ -162,15 +162,19 @@ function sectionOf(row: ConnectorListRow): SectionId {
 type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
 
 /**
- * The groups that have rows. Needs attention, Finish connecting and Connected start open; Not connected starts folded, unless it is the only
- * group, so the list never starts with every group folded.
+ * The groups that have rows. Needs attention and Finish connecting start open; Connected starts open unless one of those
+ * has rows (a search or category filter opens it); Not connected starts folded. A lone group always starts open.
  */
-function sectionGroups(rows: readonly ConnectorListRow[]): SectionGroup[] {
+function sectionGroups(rows: readonly ConnectorListRow[], searching: boolean): SectionGroup[] {
   const groups = SECTIONS
     .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
     .filter((group) => group.rows.length > 0);
+  // While some connections need attention, the working ones fold so the exceptions are what the page shows; a search
+  // or a category filter opens them again.
+  const hasProblems = groups.some((group) => group.id === "attention" || group.id === "unfinished");
   return groups.map((group) => {
-    const startsOpen = group.id !== "not_connected" || groups.length === 1;
+    const startsOpen = groups.length === 1
+      || (group.id === "connected" ? !hasProblems || searching : group.id !== "not_connected");
     // A fold choice holds while whether the group starts open stays the same, so a search that leaves a group the only
     // one opens it again.
     return { ...group, startsOpen, foldKey: `${group.id}:${startsOpen}` };
@@ -292,8 +296,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   }), [sortedRows, statusFilter, categoryFilter, needle, language]);
 
   const groups = useMemo(
-    () => (statusFilter === "all" ? sectionGroups(filteredRows) : undefined),
-    [statusFilter, filteredRows],
+    () => (statusFilter === "all" ? sectionGroups(filteredRows, needle.length > 0 || categoryFilter !== "all") : undefined),
+    [statusFilter, filteredRows, needle, categoryFilter],
   );
   const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
   const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {

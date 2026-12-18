@@ -338,6 +338,7 @@ function WorkGroupSection({
   onOpen,
   activePeekKey,
   isBusy,
+  startsFolded,
 }: {
   leadingPolicies?: Assignment[];
   groupKey: WorkGroupKey;
@@ -356,6 +357,7 @@ function WorkGroupSection({
   onOpen: OpenItem;
   activePeekKey: string | null;
   isBusy?: boolean;
+  startsFolded?: boolean;
 }) {
   const { t } = useTranslation("workspace-admin");
   const headingId = `my-work-${groupKey}`;
@@ -472,6 +474,7 @@ function WorkGroupSection({
       count={countLabel}
       meta={withinDays}
       selection={selectAll}
+      startsFolded={startsFolded}
     >
       {body}
     </WorkGroup>
@@ -1125,6 +1128,8 @@ export default function MyWork({
       onOpen={open}
       activePeekKey={activePeekKey}
       isBusy={isFetching}
+      // Work with no due date waits behind dated work: its rows open on a click unless a filter is narrowing the list.
+      startsFolded={key === "noDate" && !hasFilters && visibleGroupKeys.some((other) => other !== "noDate" && other !== "waiting")}
     />
   );
 
