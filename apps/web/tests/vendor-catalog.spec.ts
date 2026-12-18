@@ -140,7 +140,7 @@ async function answerOwnUse(page: Page, drawer: Locator) {
   await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
   await page.getByRole("option", { name: "Internal data", exact: true }).click();
   await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
-  await page.getByRole("option", { name: "Not a processor", exact: true }).click();
+  await page.getByRole("option", { name: /^Not a processor\b/ }).click();
 }
 
 test("picking a catalog vendor fills what the catalog knows, leaves the operator's answers empty, and saves what the form shows", async ({ page }) => {
@@ -178,7 +178,7 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
   await page.getByRole("option", { name: "Personal data", exact: true }).click();
   await expect(add).toBeDisabled();
   await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
-  await page.getByRole("option", { name: "Processor", exact: true }).click();
+  await page.getByRole("option", { name: /^Processor\b/ }).click();
   await expect(add).toBeEnabled();
   await add.click();
 
