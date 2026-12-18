@@ -477,7 +477,7 @@
         "findings_assessment": "Bulgu değerlendirmesi",
         "reference_control": "Referans kontrol",
         "ebios_rm_study": "EBIOS RM çalışması",
-        "processing_activity": "İşleme faaliyeti",
+        "processing_activity": "Veri işleme faaliyeti",
         "third_party_entity": "Üçüncü taraf kuruluş",
         "third_party_assessment": "Üçüncü taraf değerlendirmesi",
         "third_party_solution": "Üçüncü taraf çözümü",
@@ -1536,7 +1536,7 @@
       "connector_attention": "Bağlantı",
       "risk_acceptance_decision": "Risk kabulü",
       "risk_acceptance_review": "Risk kabulü incelemesi",
-      "risk_owner_acceptance": "Kalan riskin kabulü",
+      "risk_owner_acceptance": "Artık riskin kabulü",
       "management_review": "Yönetimin gözden geçirmesi",
       "internal_audit": "İç denetim",
       "corrective_action": "Düzeltici faaliyet",
@@ -1544,7 +1544,7 @@
       "setup_evidence": "Zorunlu kanıt",
       "setup_policy": "Zorunlu politika",
       "setup_step": "Kurulum adımı",
-      "processing_activity": "İşleme faaliyeti",
+      "processing_activity": "Veri işleme faaliyeti",
       "data_subject_request": "İlgili kişi başvurusu",
       "vulnerability": "Güvenlik açığı",
       "change_record": "Değişiklik kaydı",
@@ -1555,7 +1555,7 @@
       "training": "Eğitim",
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
-      "offboarding_overdue": "Geciken işten çıkış"
+      "offboarding_overdue": "Geciken işten ayrılma"
     },
     "scope": {
       "mine": "Benim",
@@ -2113,8 +2113,8 @@
     "matchingFailed": "Eşleşen üyeler yüklenemedi",
     "previousList": "Son yüklenen liste gösteriliyor.",
     "pages": "Üye sayfaları",
-    "retryRevoke": "İptali yeniden dene",
-    "retryDeactivate": "Devre dışı bırakmayı yeniden dene",
+    "retryRevoke": "İptali tekrar dene",
+    "retryDeactivate": "Devre dışı bırakmayı tekrar dene",
     "deactivateMember": "Üyeyi devre dışı bırak",
     "empty": "Henüz üye yok",
     "emptyHint": "Operatörlere, denetçilere, test uzmanlarına ve katılımcılara bu çalışma alanına erişim vermek için Üye ekle seçeneğini kullanın.",
@@ -2782,11 +2782,11 @@
     "hint": "Bu çalışma alanının kullanmadığı bir alanı kapatırsanız tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur.",
     "shown": "{{area}} menüye geri geldi",
     "hidden": "{{area}} menüden çıktı",
-    "failed": "Değişiklik kaydedilemedi. Yeniden deneyin.",
+    "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "about": {
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
       "governance": "Yasal ve sözleşmesel yükümlülüklerin ve yapay zekâ sistemlerinin kayıtları.",
-      "privacy": "GDPR, UK GDPR ve KVKK için veri sahibi talepleri, işleme faaliyetleri ve değerlendirmeler.",
+      "privacy": "GDPR, UK GDPR ve KVKK için ilgili kişi başvuruları, veri işleme faaliyetleri ve değerlendirmeler.",
       "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
     }
   },

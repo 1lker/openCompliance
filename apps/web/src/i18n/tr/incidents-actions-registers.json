@@ -218,9 +218,9 @@
   "showingOnPage": "{{reportPage}}. sayfada {{length}} rapor gösteriliyor",
   "findingSections": "Bulgu bölümleri",
   "reports": "Raporlar",
-  "remediation": "İyileştirme",
+  "remediation": "Düzeltme",
   "assignedTester": "Atanan test uzmanı",
-  "remediationOwner": "İyileştirme sorumlusu",
+  "remediationOwner": "Düzeltme sorumlusu",
   "assignedBy": "Atayan",
   "created": "Oluşturuldu",
   "recordRetest": "Yeniden testi kaydet",
@@ -458,7 +458,7 @@
   "someoneOtherThanTheOwnerApproves": "Tatbikatı sahibi dışında biri onaylar.",
   "waitingForApproval": "Onay bekliyor",
   "exerciseApproved": "Tatbikat onaylandı",
-  "theExerciseCouldNotBeApproved": "Tatbikat onaylanamadı. Yeniden deneyin.",
+  "theExerciseCouldNotBeApproved": "Tatbikat onaylanamadı. Tekrar deneyin.",
   "thisExerciseIsAlreadyApproved": "Bu tatbikat zaten onaylandı.",
   "thisRecordIsNotAnExercise": "Bu kayıt bir tatbikat değil.",
   "exerciseSchedule": "Tatbikat takvimi",
@@ -483,7 +483,7 @@
   "theExerciseCannotEndBeforeItStarts": "Tatbikat başlamadan önce bitemez.",
   "exerciseRecordAdded": "Tatbikat kaydı eklendi",
   "exerciseRecordSaved": "Tatbikat kaydı kaydedildi",
-  "theExerciseRecordCouldNotBeSaved": "Tatbikat kaydı kaydedilemedi. Yeniden deneyin.",
+  "theExerciseRecordCouldNotBeSaved": "Tatbikat kaydı kaydedilemedi. Tekrar deneyin.",
   "reasonNotMeasured": "Ölçülmeme nedeni",
   "neededToCloseWhenATargetHasNoResult": "Hedefin ölçülen sonucu yoksa kapatmak için gerekir.",
   "whatFailsAndWhatTheTeamMustRecover": "Ne arızalanıyor ve ekibin neyi kurtarması gerekiyor.",
@@ -1376,7 +1376,7 @@
   "treatmentPlanItems": "Risk işleme planı maddeleri",
   "riskAcceptance": "Risk kabulü",
   "withdrawnBy": "Geri çeken",
-  "riskOwnerAcceptance": "Risk sahibinin kabulü",
+  "riskOwnerAcceptance": "Risk sorumlusunun kabulü",
   "iso27001RiskAssessmentSnapshot": "ISO 27001 Risk Değerlendirmesi Anlık Görüntüsü ({{value}})",
   "couldNotFreezeTheRiskAssessmentSnapshot": "Risk değerlendirmesi anlık görüntüsü sabitlenemedi. Tekrar deneyin.",
   "freezeRiskAssessmentSnapshot": "Risk değerlendirmesi anlık görüntüsünü sabitle",
@@ -1672,7 +1672,7 @@
   "approvedImmutable": "Onaylandı (değiştirilemez)",
   "draft": "Taslak",
   "scope_system": "Sistem",
-  "scope_entity": "Kuruluş birimi",
+  "scope_entity": "Kurumsal birim",
   "scope_environment": "Ortam",
   "tag_confidential": "gizli",
   "tag_customer data": "müşteri verileri",
@@ -1974,9 +1974,9 @@
       "plural": "tedarikçiler"
     },
     "dsr": {
-      "label": "İlgili kişi talebi",
-      "singular": "ilgili kişi talebi",
-      "plural": "ilgili kişi talepleri"
+      "label": "İlgili kişi başvurusu",
+      "singular": "ilgili kişi başvurusu",
+      "plural": "ilgili kişi başvuruları"
     },
     "internal_audit": {
       "label": "İç denetim",
@@ -2009,9 +2009,9 @@
       "plural": "Güven Merkezi"
     },
     "api_token": {
-      "label": "API belirteci",
-      "singular": "API belirteci",
-      "plural": "API belirteçleri"
+      "label": "API anahtarı",
+      "singular": "API anahtarı",
+      "plural": "API anahtarları"
     },
     "custom_rule": {
       "label": "Özel kural",
