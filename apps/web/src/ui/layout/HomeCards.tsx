@@ -4,7 +4,10 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useId, useState, type ReactNode } from "react";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { Mark } from "../marks/Mark";
+import { ListRow, type ListRowProps } from "./Rows";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -399,5 +402,38 @@ export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activ
       </div>
       {activity && <div className="oc-home-focus-activity">{activity}</div>}
     </div>
+  );
+}
+
+/** Keep the source available on the link, adding the title only when the row cannot show it all. */
+export function HomeFailedCheckRow({ title, provider, source, ...row }: Pick<ListRowProps, "titleId" | "status" | "onActivate" | "isCurrent"> & {
+  href: string;
+  title: string;
+  provider?: string;
+  source: string;
+}) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const element = label.current;
+    if (!element) return;
+    const measure = () => setClipped(element.scrollWidth > element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [title, provider]);
+
+  const name = <span className="oc-home-failed-title" ref={label}>{title}</span>;
+  return (
+    <>
+      <ListRow
+        {...row}
+        triggerRef={link}
+        title={provider ? <Mark inline kind="connector" id={provider}>{name}</Mark> : name}
+      />
+      <Tooltip anchorRef={link} content={clipped ? `${title} · ${source}` : source} />
+    </>
   );
 }

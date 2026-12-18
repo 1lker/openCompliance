@@ -220,6 +220,27 @@
   }
 }
 
+/* A failed check reserves the end of its single line for the age, even on a phone. */
+.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) {
+  flex-wrap: nowrap;
+}
+
+.oc-home-group .oc-list-row-head:has(.oc-home-failed-title) > .oc-list-row-status {
+  flex: none;
+}
+
+.oc-home-group .oc-list-row-trigger:has(.oc-home-failed-title),
+.oc-home-group .oc-mark-name:has(.oc-home-failed-title) {
+  display: block;
+}
+
+.oc-home-failed-title {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* ── Figure ── */
 .oc-home-figure {
   display: flex;

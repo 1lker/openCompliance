@@ -8,6 +8,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText, DaysAgo } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
+import { HomeFailedCheckRow } from "../ui/layout/HomeCards";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -444,6 +445,21 @@ export function WorkRows({
         if (step) {
           metaFacts.push(step);
           metaText.push(step);
+        }
+        if (item.kind === "failed_check") {
+          return (
+            <HomeFailedCheckRow
+              key={item.rowKey}
+              titleId={workTitleId(item.rowKey)}
+              title={title}
+              provider={source?.provider}
+              source={metaText.join(" · ")}
+              status={status}
+              href={href}
+              onActivate={onActivate}
+              isCurrent={isCurrent}
+            />
+          );
         }
         return (
           <ListRow
