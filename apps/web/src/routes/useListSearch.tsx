@@ -29,6 +29,7 @@ export function useListSearch(label: string, key = "q") {
         label={label}
         isLabelHidden
         placeholder={label}
+        htmlName={key}
         type="search"
         enterKeyHint="search"
         startIcon="search"

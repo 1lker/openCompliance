@@ -804,6 +804,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
                 className="oc-filter-bar-item"
                 data-oc-filter-slot="filter"
                 data-oc-filter-index={index}
+                data-active={countActiveValues(item) > 0 ? "true" : undefined}
               >
                 {enhanceToolbarControl(item)}
               </div>
