@@ -5,7 +5,8 @@ import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText } from "../ui/DateText";
+import { DateText, RelativeTime } from "../ui/DateText";
+import { protoOption } from "../ui/proto";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
@@ -242,6 +243,10 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
+    const proto = protoOption("homefailed");
+    if ((proto === "b" || proto === "c") && item.waitingSince) {
+      return { status: <UrgencyText><RelativeTime value={item.waitingSince} isCompact /></UrgencyText> };
+    }
     return item.waitingSince ? { status: <UrgencyText><WorkDate message="checkedOn" value={item.waitingSince} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
@@ -290,6 +295,13 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
   if (name && !machineName.test(name) && !name.startsWith("example:")) return name;
   if (account.targetId.startsWith("example:")) return translate("myWork.checks.example");
   return translate("myWork.checks.ending", { suffix: (name || account.targetId).slice(-4) });
+}
+
+/** PROTOTYPE: the last part of a source's resource path ("…:db:example-reporting-replica" reads "example-reporting-replica"). */
+function shortResource(detail: string): string {
+  const last = detail.split(" · ").at(-1) ?? detail;
+  const name = last.split(/[:/]/).filter(Boolean).at(-1) ?? last;
+  return name || detail;
 }
 
 /** The selection a queue offers a member who may act on many items at once. */
@@ -411,6 +423,7 @@ export function WorkRows({
           );
         }
         const { status, date } = homeRowEnd(item, asOf, showOwner);
+        const proto = protoOption("homefailed");
         const participantStep = access.role === "participant" && participantSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
@@ -423,7 +436,13 @@ export function WorkRows({
           metaFacts.push(ownerFact(item));
           metaText.push(ownerFact(item));
         }
-        if (detailText) {
+        if (detailText && proto && source) {
+          // PROTOTYPE: the resource's own name only; the account, Region and service stay in the peek.
+          const short = shortResource(detailText);
+          if (proto === "c") { metaFacts.length = 0; metaText.length = 0; }
+          metaFacts.push(short);
+          metaText.push(detailText);
+        } else if (detailText) {
           metaFacts.push(detailText);
           metaText.push(detailText);
         }
@@ -435,7 +454,7 @@ export function WorkRows({
           <ListRow
             key={item.rowKey}
             titleId={workTitleId(item.rowKey)}
-            title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
+            title={source && proto ? <span data-proto-full-title="true"><Mark inline kind="connector" id={source.provider}>{title}</Mark></span> : source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
             date={date}

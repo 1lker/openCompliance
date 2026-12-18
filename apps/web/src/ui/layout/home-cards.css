@@ -207,6 +207,19 @@
   }
 }
 
+/* PROTOTYPE (not for merge): a check's whole title, on up to two lines beside the date and three on a phone. */
+.oc-home-group .oc-list-row-trigger:has([data-proto-full-title]),
+.oc-home-group .oc-list-row-trigger:has([data-proto-full-title]) .oc-mark-name {
+  -webkit-line-clamp: 3;
+}
+
+@media (width >= 40rem) {
+  .oc-home-group .oc-list-row-trigger:has([data-proto-full-title]),
+  .oc-home-group .oc-list-row-trigger:has([data-proto-full-title]) .oc-mark-name {
+    -webkit-line-clamp: 2;
+  }
+}
+
 /* ── Figure ── */
 .oc-home-figure {
   display: flex;
