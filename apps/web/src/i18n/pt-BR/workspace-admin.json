@@ -2105,7 +2105,7 @@
     "clearSearch": "Limpar busca",
     "empty": "Ainda não há itens de escopo",
     "emptyRetired": "Nenhum item de escopo desativado",
-    "emptyHint": "Adicione os sistemas, entidades organizacionais e ambientes cobertos pelo programa.",
+    "emptyHint": "A maioria dos programas começa pela empresa (Acme Ltda.), cada produto ou conta de nuvem (payments-api, conta principal da AWS) e Produção.",
     "emptyRetiredHint": "Os itens desativados aparecem aqui com as datas em que estiveram no escopo.",
     "kind": {
       "system": "Sistema",
@@ -2116,6 +2116,16 @@
       "system": "Um produto, serviço, repositório ou conta de nuvem.",
       "entity": "Uma empresa, subsidiária ou unidade de negócio.",
       "environment": "Onde os sistemas rodam, como produção."
+    },
+    "nameExample": {
+      "system": "payments-api ou conta principal da AWS",
+      "entity": "Acme Ltda.",
+      "environment": "Produção"
+    },
+    "descriptionExample": {
+      "system": "A API que os clientes usam para pagar",
+      "entity": "A empresa auditada",
+      "environment": "Onde ficam os dados dos clientes"
     },
     "name": "Nome",
     "type": "Tipo",
