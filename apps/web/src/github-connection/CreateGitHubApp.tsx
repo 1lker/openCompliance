@@ -30,6 +30,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   convertManifest,
+  findInstallations,
   forgetInstallUrl,
   githubAppInstallUrl,
   installReturn,
@@ -220,29 +221,40 @@ export function useCreateGitHubApp(
   const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
   const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
   const source = (key: string) => settings.data?.fields.find((field) => field.key === key)?.source;
-  // The App is saved here and not installed yet: the page says so and links to GitHub's install page.
-  const awaitsInstall = source(APP_ID) === "app" && source(INSTALLATION_ID) === "unset";
+  // The App is saved and no installation is: the page finds the installation itself, or asks for the install.
+  const awaitsInstall = source(APP_ID) !== undefined && source(APP_ID) !== "unset" && source(INSTALLATION_ID) === "unset";
   const installHref = awaitsInstall ? rememberedInstallUrl() : null;
   const install = useMutation({
-    mutationFn: async (installationId: string) => {
+    mutationFn: async () => {
       const current = await queryClient.fetchQuery(connectorSettingsQueryOptions(access, "github"));
       const of = (key: string) => current.fields.find((field) => field.key === key)?.source;
-      // Only the step the page is waiting for: an address never replaces an installation that is already set.
-      if (of(APP_ID) !== "app" || of(INSTALLATION_ID) !== "unset") return undefined;
-      return saveConnectorSettings(access, "github", [{ key: INSTALLATION_ID, value: installationId }]);
+      // Only the step the page is waiting for: an installation that is already set is never replaced.
+      if (of(APP_ID) === undefined || of(APP_ID) === "unset" || of(INSTALLATION_ID) !== "unset") return "set" as const;
+      const { appSaved, installations } = await findInstallations(scope, withRequestTimeout());
+      if (!appSaved || installations.length === 0) return "none" as const;
+      if (installations.length > 1) return "several" as const;
+      return saveConnectorSettings(access, "github", [{ key: INSTALLATION_ID, value: installations[0].id }]);
     },
     onSuccess: (next) => {
-      if (!next) return;
+      if (typeof next === "string") return;
       forgetInstallUrl();
       queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
       readAgainAfterConnectorReload(queryClient);
       toast.done(t("providers.github.appInstalledConnecting"));
     },
     onError: (failure) => {
-      if (!accessFailure.current(failure)) setReturnFailure(saveFailure(failure));
+      if (!accessFailure.current(failure)) setReturnFailure(t("providers.github.couldNotAskGitHubWhereTheAppIsInstalled"));
     },
   });
   const saveInstallation = useRef(install.mutate);
+  const looked = useRef(false);
+
+  // Opened while the App waits for its installation: look once, so an App installed elsewhere connects too.
+  useEffect(() => {
+    if (!awaitsInstall || looked.current) return;
+    looked.current = true;
+    saveInstallation.current();
+  }, [awaitsInstall]);
 
   useEffect(() => {
     accessFailure.current = onAccessFailure;
@@ -254,9 +266,10 @@ export function useCreateGitHubApp(
     if (handled.current) return;
     handled.current = true;
     const installed = installReturn(returnSearch.current);
-    if (installed.rest !== returnSearch.current) {
+    if (installed.returned) {
       navigate.current(installed.rest, { replace: true, settled: true });
-      if (installed.installationId) saveInstallation.current(installed.installationId);
+      if (installed.returned) saveInstallation.current();
+      looked.current = true;
       return;
     }
     const { returned, rest } = manifestReturn(returnSearch.current);
@@ -304,13 +317,23 @@ export function useCreateGitHubApp(
   const action = <Button label={t("providers.github.createGitHubApp")} variant="primary" onClick={() => setEditing(true)} />;
   const notice = returnFailure
     ? <Banner status="error" role="alert" title={returnFailure} />
-    : awaitsInstall && !install.isPending
+    : awaitsInstall && !install.isPending && typeof install.data === "string" && install.data !== "set"
       ? (
         <Banner
           status="info"
-          title={t("providers.github.installTheAppToFinish")}
-          description={t("providers.github.gitHubReturnsHereAndConnects")}
-          endContent={installHref ? <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref} /> : undefined}
+          title={install.data === "several"
+            ? t("providers.github.theAppIsInstalledOnSeveralAccounts")
+            : t("providers.github.installTheAppToFinish")}
+          description={install.data === "several"
+            ? t("providers.github.chooseConnectGitHubAndEnterTheInstallation")
+            : t("providers.github.gitHubReturnsHereAndConnects")}
+          endContent={install.data === "several" ? undefined : (
+            <Actions>
+              {installHref && <Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />}
+              <Button label={t("providers.github.iInstalledItConnect")} variant="secondary"
+                isLoading={install.isPending} onClick={() => install.mutate()} />
+            </Actions>
+          )}
         />
       )
       : undefined;

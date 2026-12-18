@@ -71,6 +71,14 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/connectors/github/app-installations",
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                github_tests::manifest::installations,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/connectors/github/capture",
             route_guard::post_collecting(DirectMembers(ADMINISTER), github_routes::capture)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

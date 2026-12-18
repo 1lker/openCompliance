@@ -110,18 +110,39 @@ export function forgetInstallUrl(): void {
 }
 
 /**
- * GitHub's return to this screen after the App was installed: the installation's ID, and the search without
- * GitHub's parameters. Anyone can write such an address, so the screen saves the ID only where none is set yet.
+ * Whether GitHub came back to this screen after the App was installed, and the search without GitHub's
+ * parameters. The installation ID in the address is not used: anyone can write such an address, so the server
+ * asks GitHub where the App is installed.
  */
-export function installReturn(search: string): { installationId: string | undefined; rest: string } {
+export function installReturn(search: string): { returned: boolean; rest: string } {
   const params = new URLSearchParams(search);
-  const id = params.get("installation_id");
-  const action = params.get("setup_action");
-  if (id === null && action === null) return { installationId: undefined, rest: search };
+  if (!params.has("installation_id") && !params.has("setup_action")) return { returned: false, rest: search };
   params.delete("installation_id");
   params.delete("setup_action");
-  const valid = id !== null && action === "install" && /^[1-9][0-9]{0,19}$/.test(id);
-  return { installationId: valid ? id : undefined, rest: `?${params.toString()}` };
+  return { returned: true, rest: `?${params.toString()}` };
+}
+
+export type AppInstallations = { appSaved: boolean; installations: { id: string; account: string | null }[] };
+
+/** Where the saved App is installed, read by the server from GitHub as the App. */
+export async function findInstallations(scope: RepositoryScope, signal: AbortSignal): Promise<AppInstallations> {
+  const payload = await connectorRequest("/api/connectors/github/app-installations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: scope.workspaceId, memberId: scope.memberId }),
+    signal,
+  });
+  if (!isRecord(payload) || typeof payload.appSaved !== "boolean" || !Array.isArray(payload.installations)) {
+    throw new Error("Invalid GitHub App installations");
+  }
+  const installations = payload.installations.map((entry: unknown) => {
+    if (!isRecord(entry) || typeof entry.id !== "string" || !/^[1-9][0-9]{0,19}$/.test(entry.id)
+      || (entry.account !== null && !isNonEmptyString(entry.account))) {
+      throw new Error("Invalid GitHub App installation");
+    }
+    return { id: entry.id, account: entry.account };
+  });
+  return { appSaved: payload.appSaved, installations };
 }
 
 /** Validates that a GitHub App page URL uses the strict `https://github.com/apps/<slug>` origin and path. */
