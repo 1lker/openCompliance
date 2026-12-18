@@ -35,7 +35,7 @@ use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CheckResult, Provider,
+        CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
@@ -592,7 +592,7 @@ async fn collect_all_with_auth(
     change_params: Option<&Parameters>,
     access_params: Option<&AccessParameters>,
     sink: &mut CollectionSink<'_>,
-) {
+) -> Result<(), Option<SourceError>> {
     let accessible = match ctx
         .config
         .client
@@ -612,7 +612,7 @@ async fn collect_all_with_auth(
                 sink.access_inputs.listing_error = Some(SourceError::Authentication);
             }
             *sink.failure = Some(Failure::TokenRefused);
-            return;
+            return Err(None);
         }
         Err(TeamsError::Source(error)) => {
             if change_params.is_some() {
@@ -644,7 +644,7 @@ async fn collect_all_with_auth(
                 | SourceError::InvalidResponse
                 | SourceError::ResponseTooLarge => {}
             }
-            return;
+            return Err(Some(error));
         }
     };
 
@@ -709,6 +709,7 @@ async fn collect_all_with_auth(
             .await;
         }
     }
+    Ok(())
 }
 
 /// Performs one Linear GraphQL collection without database access for the change-approval rule
@@ -759,6 +760,7 @@ pub async fn observe_all(
     };
 
     let mut failure = None;
+    let mut reached = None;
     let change_params = Parameters::from_settings(&settings.change).normalized();
     let access_params = AccessParameters::from_settings(&settings.access).normalized();
     let change_ready =
@@ -773,7 +775,9 @@ pub async fn observe_all(
             failure = Some(Failure::TokenUnreadable);
         }
         Some(credential) => {
-            if change_ready || access_ready {
+            // With no test set up yet the run still lists the teams once: that one read proves the
+            // credential and the organization, so the connection is not left unchecked.
+            {
                 let active_change = change_ready.then_some(&change_params);
                 let active_access = access_ready.then_some(&access_params);
                 let ctx = CollectContext {
@@ -795,14 +799,16 @@ pub async fn observe_all(
                                 access_inputs: &mut access_inputs,
                                 failure: &mut failure,
                             };
-                            collect_all_with_auth(
-                                &ctx,
-                                &mut auth,
-                                active_change,
-                                active_access,
-                                &mut sink,
-                            )
-                            .await;
+                            reached = Some(
+                                collect_all_with_auth(
+                                    &ctx,
+                                    &mut auth,
+                                    active_change,
+                                    active_access,
+                                    &mut sink,
+                                )
+                                .await,
+                            );
                         }
                     },
                     LoadedCredential::Oauth { client_id, secret } => {
@@ -819,14 +825,16 @@ pub async fn observe_all(
                                     access_inputs: &mut access_inputs,
                                     failure: &mut failure,
                                 };
-                                collect_all_with_auth(
-                                    &ctx,
-                                    &mut auth,
-                                    active_change,
-                                    active_access,
-                                    &mut sink,
-                                )
-                                .await;
+                                reached = Some(
+                                    collect_all_with_auth(
+                                        &ctx,
+                                        &mut auth,
+                                        active_change,
+                                        active_access,
+                                        &mut sink,
+                                    )
+                                    .await,
+                                );
                             }
                             Err(TokenFailure::Refused) => {
                                 if change_ready {
@@ -838,6 +846,7 @@ pub async fn observe_all(
                                 failure = Some(Failure::TokenRefused);
                             }
                             Err(TokenFailure::ScopeDenied) => {
+                                reached = Some(Err(Some(SourceError::ScopeDenied)));
                                 if change_ready {
                                     change_inputs.queried = true;
                                     change_inputs.listing_error = Some(SourceError::ScopeDenied);
@@ -900,7 +909,26 @@ pub async fn observe_all(
     let observed_at = Utc::now().max(started_at);
     change_inputs.observed_at = observed_at;
     access_inputs.observed_at = observed_at;
-    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), failure);
+    let mut health = rules::run_health_all(&change_inputs, Some(&access_inputs), failure);
+    // Neither test was ready, so the inputs say nothing about the connection: the one team listing does.
+    if health.state == HealthState::Configured {
+        match reached {
+            Some(Ok(())) => health.state = HealthState::Verified,
+            Some(Err(Some(SourceError::ScopeDenied))) => {
+                health = HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(CoverageReason::MissingPermission),
+                };
+            }
+            Some(Err(Some(_))) => {
+                health = HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(CoverageReason::SourceUnavailable),
+                };
+            }
+            Some(Err(None)) | None => {}
+        }
+    }
     let (receipt, judged, access_judged) = Receipt::build_with_access(
         change_inputs,
         &settings.change,
