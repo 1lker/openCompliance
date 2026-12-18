@@ -95,21 +95,52 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
     )
     .await;
 
-    let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
-    let mon_json = serde_json::to_string(
-        &portable::export(
+    let projects = monitored_result(
+        "northwind",
+        &collected.receipt.inputs,
+        &collected.receipt.monitored,
+        &collected.monitored_settings,
+        collected.started_at,
+    );
+    assert_eq!(projects.failing_resources().len(), 1);
+    assert_eq!(
+        projects.failing_resources()[0].id,
+        format!("project/{}", super::test_support::PROJECT_INACTIVE_ID)
+    );
+
+    let mut inputs = collected.receipt.inputs.clone();
+    inputs
+        .targets
+        .retain(|target| target.id != super::test_support::TARGET_INACTIVE_ID);
+    let issues = |inputs: &super::model::Inputs| {
+        sla_result(
             "northwind",
-            &monitored_result(
-                "northwind",
-                &collected.receipt.inputs,
-                &collected.receipt.monitored,
-                &collected.monitored_settings,
-                collected.started_at,
-            ),
+            inputs,
+            &super::rules::assess_sla(inputs),
+            &collected.sla_settings,
+            collected.started_at,
         )
-        .unwrap(),
-    )
-    .unwrap();
+    };
+    assert_eq!(
+        issues(&inputs)
+            .failing_resources()
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect::<Vec<_>>(),
+        [
+            super::test_support::ISSUE_CRIT_OVERDUE_ID,
+            super::test_support::ISSUE_HIGH_OVERDUE_ID,
+            super::test_support::ISSUE_CRIT_IGNORED_ID
+        ]
+    );
+    inputs
+        .missing_permissions
+        .push(super::model::PERM_VIEW_PROJECTS.to_owned());
+    assert!(issues(&inputs).failing_resources().is_empty());
+
+    let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
+    let mon_json =
+        serde_json::to_string(&portable::export("northwind", &projects).unwrap()).unwrap();
     let sla_json = serde_json::to_string(
         &portable::export(
             "northwind",

@@ -228,6 +228,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let openai = match &target.openai {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let sentry = match &target.sentry {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -343,6 +347,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::TailscaleWorkspace, tailscale),
         (ProbeId::SentineloneWorkspace, sentinelone),
         (ProbeId::AnthropicWorkspace, anthropic),
+        (ProbeId::OpenaiWorkspace, openai),
         (ProbeId::SentryWorkspace, sentry),
         (ProbeId::NotionWorkspace, notion),
         (ProbeId::ConfluenceWorkspace, confluence),
