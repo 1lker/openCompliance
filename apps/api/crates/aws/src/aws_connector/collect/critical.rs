@@ -468,7 +468,7 @@ pub(crate) async fn bedrock_agentcore_runtime_vpc<S: Source>(
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_RUNTIMES_CALL.to_owned()),
             Ok(RegionalService::NotAvailableInRegion) => {
-                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+                RegionVerdict::Empty(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
             }
             Ok(RegionalService::Available(runtimes)) => {
                 let mut failures = Vec::new();
@@ -562,7 +562,7 @@ pub(crate) async fn bedrock_agentcore_gateway_authorizer<S: Source>(
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_GATEWAYS_CALL.to_owned()),
             Ok(RegionalService::NotAvailableInRegion) => {
-                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+                RegionVerdict::Empty(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
             }
             Ok(RegionalService::Available(gateways)) => {
                 let mut failures = Vec::new();
@@ -638,7 +638,7 @@ pub(crate) async fn bedrock_agentcore_browser_vpc<S: Source>(
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_BROWSERS_CALL.to_owned()),
             Ok(RegionalService::NotAvailableInRegion) => {
-                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+                RegionVerdict::Empty(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
             }
             Ok(RegionalService::Available(browsers)) => {
                 let mut failures = Vec::new();
@@ -714,7 +714,7 @@ pub(crate) async fn bedrock_agentcore_code_interpreter_private<S: Source>(
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_CODE_INTERPRETERS_CALL.to_owned()),
             Ok(RegionalService::NotAvailableInRegion) => {
-                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+                RegionVerdict::Empty(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
             }
             Ok(RegionalService::Available(interpreters)) => {
                 let mut failures = Vec::new();
