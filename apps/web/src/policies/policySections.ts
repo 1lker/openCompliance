@@ -14,7 +14,7 @@ export function policySections(t: TFunction<"policies-risks-checks">): readonly 
     { key: "needs_decision", label: t("policies.needsADecision"), isOpen: true },
     { key: "review_overdue", label: t("policies.reviewOverdue"), isOpen: true },
     { key: "drafts", label: t("policies.drafts"), isOpen: true },
-    { key: "in_force", label: t("policies.inForce"), isOpen: true },
+    { key: "in_force", label: t("policies.inForce"), isOpen: false },
     { key: "retired", label: t("policies.retired"), isOpen: false },
   ];
 }
