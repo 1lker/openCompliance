@@ -8,7 +8,7 @@ export type BarSegment = {
   /** What the segment counts, as its legend entry says it. */
   label: string;
   count: number;
-  variant: "accent" | "success" | "warning" | "error" | "neutral";
+  variant: "accent" | "success" | "info" | "warning" | "error" | "neutral";
 };
 
 /**

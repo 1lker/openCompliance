@@ -152,7 +152,6 @@
   "reviewTheControlDefinitionAndTryAgain": "Vérifiez la définition de la mesure et réessayez.",
   "couldNotSaveThisControlTryAgain": "Impossible d’enregistrer cette mesure. Réessayez.",
   "couldNotLoadTheTestsThisReleaseRuns": "Impossible de charger les tests exécutés par cette version.",
-  "theTestThatChecksThisControlWithIts": "Test associé à cette mesure et numéro de version du test. Laissez ce champ vide si aucun test de la liste ne vérifie cette mesure.",
   "chooseATest": "Choisir un test",
   "loadingTests": "Chargement des tests",
   "enterAValidNextReviewDate": "Saisissez une date valide pour le prochain examen.",

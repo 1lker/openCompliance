@@ -21,5 +21,5 @@ pub(crate) use open_compliance_identity::{first_setup, oidc_routes};
 pub(crate) use open_compliance_views::{
     check_routes, connector_inventory_routes, connector_settings_routes, isms_suggestions,
     iso27001_isms, needs_attention, policy_reminders, test_catalog_routes, test_owners,
-    test_settings_routes,
+    test_selection_routes, test_settings_routes,
 };

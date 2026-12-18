@@ -873,7 +873,6 @@
     "deleteWithoutReplies": "El texto y los archivos se eliminarán para todos. Se cancelarán las solicitudes a las personas mencionadas.",
     "deleteComment": "Eliminar comentario",
     "risk": "riesgo",
-    "test": "prueba",
     "policy": "política",
     "vendor": "proveedor",
     "control": "control"

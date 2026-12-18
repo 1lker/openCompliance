@@ -492,7 +492,9 @@
       "range": "intervalo de inteiros com mínimo <= máximo",
       "label": "rótulo não vazio sem caracteres de controle"
     },
-    "versionLabel": "Versão"
+    "versionLabel": "Versão",
+    "notNeeded": "Não exigidos pelos seus frameworks",
+    "notCounted": "Não conta"
   },
   "scope": {
     "noChecks": "Nenhuma verificação fixada",

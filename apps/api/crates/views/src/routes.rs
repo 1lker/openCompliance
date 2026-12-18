@@ -14,7 +14,7 @@ use crate::{
     connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email,
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     policy_reminders, record_comments, setup_checklist, test_catalog_routes, test_owners,
-    test_settings, test_settings_routes, workspace_activity,
+    test_selection_routes, test_settings, test_settings_routes, workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -270,6 +270,17 @@ pub fn routes() -> ApiRoutes {
             "/test-catalog/{ruleId}/settings/{parameter}",
             route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change)
                 .layer(DefaultBodyLimit::max(test_settings::BODY_LIMIT)),
+        )
+        .route(
+            "/test-selection",
+            route_guard::get(Members(ADMINISTER), test_selection_routes::show)
+                .put(DirectMembers(ADMINISTER), test_selection_routes::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/test-selection/connectors/{provider}",
+            route_guard::put(DirectMembers(ADMINISTER), test_selection_routes::change_connector)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/test-catalog/{ruleId}/owner",

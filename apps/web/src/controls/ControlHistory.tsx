@@ -14,7 +14,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 import { versionLabel } from "../test-catalog/display";
-import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
+import { readCatalog, testForRule, type TestCatalogEntry } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
@@ -91,9 +91,7 @@ function absentAfterLabel(field: string): string {
 }
 
 function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
-  return entries?.find(
-    (entry) => entry.ruleId === rule || entry.versions.some((version) => version.version === rule),
-  )?.title;
+  return entries && testForRule(entries, rule)?.title;
 }
 
 function AutomatedRuleValue({

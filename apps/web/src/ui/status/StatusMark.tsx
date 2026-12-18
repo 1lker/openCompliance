@@ -20,14 +20,15 @@ import { keepWholeUnitsInNode, splitTrailingUnit, useInWideRegister, WHOLE_UNIT_
  * - `plain`: `neutral` for state values (Draft, Not active, Superseded, Retired, Ended, Withdrawn,
  *   Disabled, Not connected), or plain non-badge text for non-state values (`appearance="plain"`,
  *   `UNKNOWN_STATUS`, `"Not set"`, `"Unknown member"`, or `"Former member"`);
- * - `badge`: explicit badge tone (`success` | `info` | `warning` | `error` | `neutral`).
+ * - `badge`: explicit badge tone (`success` | `info` | `warning` | `error` | `neutral` | `gap`). `gap` is a check
+ *   with insufficient evidence: blue tinted with a document-and-question icon, so it never reads as `warning`.
  *
  * Governing dates paired with a lifecycle label (`<>{label} <DateText ... /></>`) render outside
  * the tinted badge as plain supporting text.
  */
 export type StatusForm = "on" | "plain" | "done" | "progress" | "attention" | "failure" | "badge";
 
-export type BadgeTone = "success" | "info" | "warning" | "error" | "neutral";
+export type BadgeTone = "success" | "info" | "warning" | "error" | "neutral" | "gap";
 
 export type StatusTextSize = "body" | "supporting";
 
@@ -129,6 +130,8 @@ function badgeIconOf(props: StatusMarkProps): ReactNode {
         return <Icon icon="error" size="xsm" />;
       case "neutral":
         return <Icon icon="oc:notRun" size="xsm" color="secondary" />;
+      case "gap":
+        return <Icon icon="oc:evidenceGap" size="xsm" />;
     }
   }
   switch (props.form) {
@@ -225,8 +228,8 @@ export function StatusMark(props: StatusMarkProps) {
     const splitDate = splitDateFragmentLabel(props.label);
     const badge = (
       <Badge
-        variant={tone}
-        className={STATUS_BADGE_CLASS}
+        variant={tone === "gap" ? "neutral" : tone}
+        className={tone === "gap" ? `${STATUS_BADGE_CLASS} oc-status-badge-gap` : STATUS_BADGE_CLASS}
         icon={badgeIconOf(props)}
         label={splitDate ? splitDate.badgeLabel : props.label}
       />

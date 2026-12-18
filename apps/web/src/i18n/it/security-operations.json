@@ -492,7 +492,9 @@
       "range": "intervallo di interi con minimo <= massimo",
       "label": "etichetta non vuota senza caratteri di controllo"
     },
-    "versionLabel": "Versione"
+    "versionLabel": "Versione",
+    "notNeeded": "Non richiesti dai tuoi framework",
+    "notCounted": "Non conta"
   },
   "scope": {
     "noChecks": "Nessuna verifica fissata",

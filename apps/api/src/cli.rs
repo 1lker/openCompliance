@@ -232,6 +232,9 @@ async fn migrate(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     .execute(pool)
     .await
     .map_err(|_| io::Error::other("Could not record this release in the database"))?;
+    test_catalog::direct::sync_rule_frameworks(pool)
+        .await
+        .map_err(|_| io::Error::other("Could not record which frameworks each test supports"))?;
     Ok(())
 }
 

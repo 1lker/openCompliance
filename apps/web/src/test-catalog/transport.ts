@@ -21,6 +21,12 @@ export type TestRuleVersion = components["schemas"]["TestRuleVersion"];
 export type TestRequirement = components["schemas"]["TestRequirement"];
 export type CoverageReason = components["schemas"]["ConnectorCoverageReason"];
 
+/** Stored controls identify a test by its rule ID and a version suffix, e.g. github.change-approval@1. */
+export function testForRule(entries: readonly TestCatalogEntry[], rule: string) {
+  const id = rule.split("@", 1)[0];
+  return entries.find((entry) => entry.ruleId === id || entry.version === rule);
+}
+
 const catalogPath = "/api/test-catalog";
 
 async function read(path: string, access: WorkspaceAccess, signal: AbortSignal) {

@@ -297,9 +297,21 @@ export function testEntryWaitsForSource(entry: TestCatalogEntry, reviewer = fals
   return !reviewer && testEntryDisabled(entry) && testEntryResult(entry) === null;
 }
 
-/** Whether a test is among the chosen Status values: by its result, or by Disabled while its source is not connected. */
+/**
+ * Whether the workspace does not count a connected test: it follows only the tests its active frameworks need and
+ * none needs this one (Settings › Workspace). Its runs are kept, but no result of it counts. A reviewer sees results.
+ */
+export function testEntryNotNeeded(entry: TestCatalogEntry, reviewer = false): boolean {
+  return !reviewer && entry.needed === false && entry.state !== "disabled";
+}
+
+/**
+ * Whether a test is among the chosen Status values: by its result, or by Disabled while its source is not connected.
+ * A test that does not count matches no result.
+ */
 export function matchesTestStatus(entry: TestCatalogEntry, statuses: readonly TestStatusFilter[], reviewer = false): boolean {
   if (statuses.length === 0) return true;
+  if (testEntryNotNeeded(entry, reviewer)) return false;
   if (statuses.includes("disabled") && testEntryDisabled(entry, reviewer)) return true;
   const result = testEntryResult(entry, reviewer);
   return result !== null && statuses.includes(result);
@@ -313,6 +325,7 @@ export type CountedResult = (typeof COUNTED_RESULTS)[number];
 export function countResults(entries: readonly TestCatalogEntry[], reviewer = false): Record<CountedResult, number> {
   const counts: Record<CountedResult, number> = { failed: 0, insufficient_evidence: 0, passed: 0, not_run: 0 };
   for (const entry of entries) {
+    if (testEntryNotNeeded(entry, reviewer)) continue;
     const result = testEntryResult(entry, reviewer);
     if (result !== null && result !== "not_applicable") counts[result] += 1;
   }
@@ -331,6 +344,7 @@ export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: str
 /** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
 export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
   const { t } = useTranslation("security-operations");
+  if (testEntryNotNeeded(entry, reviewer)) return <Text color="secondary">{t("tests.notCounted")}</Text>;
   const result = testEntryResult(entry, reviewer);
   if (result) return <CheckResultBadge result={result} />;
   return reviewer

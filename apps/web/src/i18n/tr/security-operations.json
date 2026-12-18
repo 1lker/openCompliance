@@ -481,7 +481,9 @@
       "label": "kontrol karakteri içermeyen, boş olmayan bir etiket"
     },
     "versionLabel": "Sürüm",
-    "openConnector": "Bağlayıcıyı aç"
+    "openConnector": "Bağlayıcıyı aç",
+    "notNeeded": "Framework'lerinizin gerektirmedikleri",
+    "notCounted": "Sayılmıyor"
   },
   "scope": {
     "noChecks": "Sabitlenen test yok",

@@ -8,6 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
+import { myWorkKeys } from "../my-work/queries";
+import { testSelectionKeys } from "../settings/testSelection";
 import GdprOverview from "../gdpr/GdprOverview";
 import { gdprKeys } from "../gdpr/queries";
 import { isGdprFramework } from "../gdpr/transport";
@@ -223,6 +225,8 @@ export default function FrameworkPageShell({
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
       if (isIso27001Pack(updated)) {
         void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
       }

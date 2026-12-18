@@ -852,7 +852,6 @@
     "deleteWithoutReplies": "全員に対して本文とファイルが削除されます。メンションされた人への依頼もなくなります。",
     "deleteComment": "コメントを削除",
     "risk": "リスク",
-    "test": "テスト",
     "policy": "方針",
     "vendor": "ベンダー",
     "control": "管理策"

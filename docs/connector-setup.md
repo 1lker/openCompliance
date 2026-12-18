@@ -3244,7 +3244,7 @@ The Azure DevOps Services connector reads one cloud organisation (`https://dev.a
 
 The **Connect Azure DevOps** form takes a **Personal access token**, or an app's **Client ID** with a **Client secret** or **Client certificate**. A personal access token is the quickest.
 
-1. Open `https://dev.azure.com/<your organisation>` as a dedicated read-only user. The organisation name is the part after `dev.azure.com/`.
+1. Use a dedicated user of your organisation. In **Organization settings** > **Permissions**, give it **View audit log**. If you use Advanced Security, also give it **Advanced Security: View alerts** in **Project settings** > **Repositories** > **Security**. Turn on auditing in **Organization settings** > **Policies** > **Log Audit Events** (the organisation must be connected to Microsoft Entra ID). Open `https://dev.azure.com/<your organisation>` as that user; the organisation name is the part after `dev.azure.com/`.
 2. Open **User settings** (top right) > **Personal access tokens** > **New Token**.
 3. Under **Organization**, choose only your organisation (never **All accessible organizations**). Set an expiry. Under **Scopes**, choose **Custom defined** and tick only the read scopes in [Azure DevOps permissions and scopes](#azure-devops-permissions-and-scopes): **Code: Read**, **Project and Team: Read**, **Graph: Read**, **Member Entitlement Management: Read**, **Auditing: Read Audit Log** and **Advanced Security: Read**.
 4. Choose **Create** and copy the token (shown once).
@@ -3347,8 +3347,8 @@ The GitLab connector reads GitLab.com, GitLab Self-Managed, and GitLab Dedicated
 
 The **Connect GitLab** form asks for one value: **Access token**, with the `read_api` scope only. Open Compliance refuses a token with any other scope.
 
-1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. On GitLab.com Free, use a dedicated user's **Preferences** > **Access tokens** instead.
-2. Name it `Open Compliance`, set an expiry, choose the **Reporter** role for a group or project token, and tick only `read_api`.
+1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. You need the **Owner** role of the group (or **Maintainer** of the project). On GitLab.com Free, group and project tokens are not offered: use a dedicated user's **Preferences** > **Access tokens** instead, and the approval rule checks then read insufficient evidence.
+2. Name it `Open Compliance`, set an expiry, choose the **Maintainer** role for a group or project token, and tick only `read_api`. Reading protected branches needs **Maintainer**: with **Reporter** or **Developer**, the production branch approval rule check reads insufficient evidence.
 3. Choose **Create** and copy the token (shown once).
 4. In Open Compliance, open **Connectors** > **GitLab**, choose **Connect GitLab**, paste the token and choose **Save and connect**.
 5. On the **GitLab** page, choose **Connect GitLab** once more and enter your GitLab address if it is not `https://gitlab.com`. Then decide which projects are in scope.
@@ -3726,7 +3726,7 @@ It sends only read-only `GET` requests to the PagerDuty REST API v2 and writes n
 The **Connect PagerDuty** form asks for **Region** and a **Read-only API key** (or an OAuth app's **Subdomain**, **OAuth client ID** and **OAuth client secret**).
 
 1. **Region:** `us`, or `eu` if your PagerDuty address ends in `.eu.pagerduty.com`.
-2. In PagerDuty, go to **Integrations** > **API Access Keys** > **Create New API Key**.
+2. As an **Admin** or **Account Owner** in PagerDuty, go to **Integrations** > **API Access Keys** > **Create New API Key**. The audit trail check needs the Business or Enterprise plan and post-incident reviews need Professional or above; on other plans those checks read insufficient evidence.
 3. Tick **Read-only API Key**, name it `Open Compliance`, and copy the key (shown once).
 4. In Open Compliance, open **Connectors** > **PagerDuty**, choose **Connect PagerDuty**, fill **Region** and the key, and choose **Save and connect**.
 
@@ -4225,7 +4225,7 @@ An administrator can connect it from **Connectors** > **Sentry** > **Connect** i
 The **Connect Sentry** form asks for an optional **Sentry address**, **Organization slug** and **Auth token**.
 
 1. **Organization slug:** the name in your Sentry address, such as `example` in `example.sentry.io` or `sentry.io/organizations/example/`.
-2. In Sentry, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
+2. As a **Manager** or **Owner** of the Sentry organization, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
 3. Name it `Open Compliance`, set **Member** to **Read**, leave every other permission at **No Access**, and save.
 4. Under **Tokens**, copy the token.
 5. In Open Compliance, open **Connectors** > **Sentry**, choose **Connect Sentry**, leave **Sentry address** empty for sentry.io, fill the rest and choose **Save and connect**.
@@ -4253,7 +4253,7 @@ An administrator can connect it from **Connectors** > **Notion** > **Connect** i
 
 The **Connect Notion** form asks for **Notion workspace name** and **Integration token**.
 
-1. In Notion, go to **Settings** > **Connections** > **Develop or manage integrations** > **New integration**. Choose your workspace, name it `Open Compliance`, type **Internal**, and save.
+1. As a **Workspace Owner** in Notion, go to **Settings** > **Connections** > **Develop or manage integrations** > **New integration**. Choose your workspace, name it `Open Compliance`, type **Internal**, and save.
 2. Under **Capabilities**, clear every content capability you can, and under **User capabilities** choose **Read user information including email addresses**. Save.
 3. Copy the **Internal Integration Secret**. No page needs to be shared with it.
 4. In Open Compliance, open **Connectors** > **Notion**, choose **Connect Notion**, enter your Notion workspace name and the secret, and choose **Save and connect**.

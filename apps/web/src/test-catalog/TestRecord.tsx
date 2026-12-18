@@ -458,7 +458,7 @@ function TestDetails({
   setupNote,
 }: {
   entry: TestCatalogEntry;
-  current: TestRuleVersion | undefined;
+  current: TestRuleVersion;
   extraChecks: string;
   setupNote?: string;
 }) {
@@ -469,7 +469,7 @@ function TestDetails({
     <>
       <DetailRegion title={t("tests.howDecided")}>
         {extraChecks && <Text>{extraChecks}</Text>}
-        {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
+        <Facts placement="stack">{conditionItems(current)}</Facts>
       </DetailRegion>
       <DetailRegion title={t("tests.howToFix")}>
         <Text>{entry.howToFix}</Text>
@@ -625,9 +625,9 @@ export default function TestRecord({
 
   const loadedAt = detail.data!.loadedAt;
   const { entry } = loaded;
-  const current = entry.versions[0];
-  const summary = current ? firstSentence(current.checks) : "";
-  const extraChecks = current ? restOfChecks(current.checks) : "";
+  const { current } = entry;
+  const summary = firstSentence(current.checks);
+  const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
   const activeTab: TestTab = (tab === "settings" && settings.length === 0) ? "runs" : tab;

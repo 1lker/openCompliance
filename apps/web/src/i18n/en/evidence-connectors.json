@@ -1265,7 +1265,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Personal access token",
-        "hint": "Read-only, one organization; instead of an app"
+        "hint": "From User settings > Personal access tokens; read-only, one organization; instead of an app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Company subdomain",
@@ -1281,7 +1281,7 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Scoped API token",
-        "hint": "Read-only"
+        "hint": "A scoped Bitbucket token from id.atlassian.com > Security > API tokens, read scopes only"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Account ID",
@@ -1305,7 +1305,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Such as datadoghq.com or datadoghq.eu"
+        "hint": "The domain in your Datadog address, such as datadoghq.com or datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API key",
@@ -1313,7 +1313,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Application key",
-        "hint": "A service account's key"
+        "hint": "From the service account's Application Keys, scoped to the four read permissions"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Organization API token",
@@ -1381,11 +1381,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organization slug",
-        "hint": "The name in the address of your Sentry pages"
+        "hint": "The name in your Sentry address, such as example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth token",
-        "hint": "Of an internal integration with read access to members"
+        "hint": "From Settings > Custom Integrations: an internal integration with Member set to Read"
       },
       "NOTION_NAME": {
         "label": "Notion workspace name",
@@ -1393,7 +1393,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integration token",
-        "hint": "Of an internal integration that may read user information with email addresses"
+        "hint": "The Internal Integration Secret of an integration that may read user information with email addresses"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1405,7 +1405,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "Of an account that can view every space"
+        "hint": "A classic token from id.atlassian.com > Security > API tokens, of an account that can view every space"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1417,15 +1417,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Admin Center, under Apps and integrations"
+        "hint": "From Admin Center > Apps and integrations > APIs > Zendesk API"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",
-        "hint": "The numeric GitHub App ID"
+        "hint": "On the App's settings page on GitHub, under About"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Installation ID",
-        "hint": "The numeric ID of the App's installation"
+        "hint": "The number at the end of the App's installation page address"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Private key",
@@ -1433,7 +1433,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
-        "hint": "With read_api only"
+        "hint": "From Settings > Access tokens, with read_api only"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
@@ -1485,7 +1485,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Account email",
-        "hint": "With a personal API token"
+        "hint": "Of the Atlassian account the API token belongs to"
       },
       "JIRA_SITE_URL": {
         "label": "Site address",
@@ -1517,11 +1517,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organization",
-        "hint": "Your Linear organization's URL key"
+        "hint": "The part after linear.app/ in your Linear address"
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "With a client secret; or a token below"
+        "hint": "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
@@ -1617,11 +1617,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Region",
-        "hint": "us or eu"
+        "hint": "us, or eu if your PagerDuty address ends in .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Read-only API key",
-        "hint": "An API key, or an OAuth app below"
+        "hint": "From Integrations > API Access Keys, read-only; or an OAuth app below"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1665,11 +1665,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "Team ID",
-        "hint": "Starts with T, or E for an Enterprise organization"
+        "hint": "The part of app.slack.com/client/… that starts with T, or E for an Enterprise organization"
       },
       "SLACK_CLIENT_ID": {
         "label": "App client ID",
-        "hint": "With a client secret; or a token below"
+        "hint": "From the app's Basic Information > App Credentials, with a client secret; or a token below"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "App client secret",
@@ -1677,7 +1677,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "User OAuth token",
-        "hint": "Starts with xoxp-"
+        "hint": "From the app's Install App page; starts with xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",
@@ -1846,7 +1846,8 @@
       "unset": "Checkpoint remains unset.",
       "coverageHint": "Collection status describes source coverage. Check outcomes are evaluated separately.",
       "useCheckpoint": "Use checkpoint as start"
-    }
+    },
+    "whichTestsCount": "Which tests count"
   },
   "providers": {
     "aws": {

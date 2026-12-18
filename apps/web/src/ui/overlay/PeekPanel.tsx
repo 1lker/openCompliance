@@ -45,6 +45,7 @@ import {
   isElementVisible,
   isUsableFallbackTarget,
 } from "./useRestoreOverlayFocus";
+import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_PEEK_WIDTH } from "./widths";
 
@@ -709,6 +710,8 @@ export function PeekPanel({
       onClose();
     }
   };
+  // A press on a quiet spot of the page beside the peek closes it; a covering peek has no page beside it.
+  useCloseOnOutsidePress(effectiveOpen && !isBusy && !compact && !inPane, dialogElRef, () => close(false));
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before `Drawer`'s non-modal
   // `showPopover()` runs so focus lands on the heading directly (not an inner span or close button
   // whose tooltip would absorb the next Escape keypress).

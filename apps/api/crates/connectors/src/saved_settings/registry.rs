@@ -224,7 +224,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
                 "Personal access token",
-                "Read-only, one organization; instead of an app"
+                "From User settings > Personal access tokens; read-only, one organization; instead of an app"
             ),
         ]
     ),
@@ -257,7 +257,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
             "Scoped API token",
-            "Read-only"
+            "A scoped Bitbucket token from id.atlassian.com > Security > API tokens, read scopes only"
         ),]
     ),
     connection!(
@@ -307,7 +307,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_DATADOG_SITE",
                 "Site",
-                "Such as datadoghq.com or datadoghq.eu"
+                "The domain in your Datadog address, such as datadoghq.com or datadoghq.eu"
             ),
             secret(
                 "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
@@ -317,7 +317,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
                 "Application key",
-                "A service account's key"
+                "From the service account's Application Keys, scoped to the four read permissions"
             ),
         ]
     ),
@@ -376,12 +376,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SENTRY_ORGANIZATION",
                 "Organization slug",
-                "The name in the address of your Sentry pages"
+                "The name in your Sentry address, such as example in example.sentry.io"
             ),
             secret(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
                 "Auth token",
-                "Of an internal integration with read access to members"
+                "From Settings > Custom Integrations: an internal integration with Member set to Read"
             ),
         ]
     ),
@@ -398,7 +398,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_NOTION_TOKEN_FILE",
                 "Integration token",
-                "Of an internal integration that may read user information with email addresses"
+                "The Internal Integration Secret of an integration that may read user information with email addresses"
             ),
         ]
     ),
@@ -420,7 +420,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE",
                 "API token",
-                "Of an account that can view every space"
+                "A classic token from id.atlassian.com > Security > API tokens, of an account that can view every space"
             ),
         ]
     ),
@@ -442,7 +442,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
                 "API token",
-                "From Admin Center, under Apps and integrations"
+                "From Admin Center > Apps and integrations > APIs > Zendesk API"
             ),
         ]
     ),
@@ -454,12 +454,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_GITHUB_APP_ID",
                 "App ID",
-                "The numeric GitHub App ID"
+                "On the App's settings page on GitHub, under About"
             ),
             text(
                 "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID",
                 "Installation ID",
-                "The numeric ID of the App's installation"
+                "The number at the end of the App's installation page address"
             ),
             secret(
                 "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
@@ -475,7 +475,7 @@ pub const CONNECTIONS: &[Connection] = &[
         [secret(
             "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
             "Access token",
-            "With read_api only"
+            "From Settings > Access tokens, with read_api only"
         ),]
     ),
     connection!(
@@ -572,7 +572,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
                 "Account email",
-                "With a personal API token"
+                "Of the Atlassian account the API token belongs to"
             ),
             optional(
                 "OPEN_COMPLIANCE_JIRA_SITE_URL",
@@ -640,12 +640,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
                 "Organization",
-                "Your Linear organization's URL key"
+                "The part after linear.app/ in your Linear address"
             ),
             optional(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
                 "OAuth client ID",
-                "With a client secret; or a token below"
+                "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
@@ -811,11 +811,15 @@ pub const CONNECTIONS: &[Connection] = &[
         "PagerDuty",
         "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE",
         [
-            text("OPEN_COMPLIANCE_PAGERDUTY_REGION", "Region", "us or eu"),
+            text(
+                "OPEN_COMPLIANCE_PAGERDUTY_REGION",
+                "Region",
+                "us, or eu if your PagerDuty address ends in .eu.pagerduty.com"
+            ),
             optional_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
                 "Read-only API key",
-                "An API key, or an OAuth app below"
+                "From Integrations > API Access Keys, read-only; or an OAuth app below"
             ),
             optional(
                 "OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN",
@@ -930,12 +934,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SLACK_TEAM_ID",
                 "Team ID",
-                "Starts with T, or E for an Enterprise organization"
+                "The part of app.slack.com/client/… that starts with T, or E for an Enterprise organization"
             ),
             optional(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_ID",
                 "App client ID",
-                "With a client secret; or a token below"
+                "From the app's Basic Information > App Credentials, with a client secret; or a token below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
@@ -945,7 +949,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
                 "User OAuth token",
-                "Starts with xoxp-"
+                "From the app's Install App page; starts with xoxp-"
             ),
         ]
     ),

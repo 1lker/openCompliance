@@ -222,7 +222,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               tone="muted"
               segments={([
                 ["failed", "error"],
-                ["insufficient_evidence", "warning"],
+                ["insufficient_evidence", "info"],
                 ["passed", "success"],
                 ["not_run", "neutral"],
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))

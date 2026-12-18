@@ -256,6 +256,22 @@ pub async fn emit_check_failed_if_eligible(
     }
     let status = outcome.as_str();
 
+    // A test the workspace does not follow (its active frameworks do not need it) raises no alert.
+    if let CheckAlertSubject::Connector {
+        provider, rule_id, ..
+    } = subject
+    {
+        let followed: bool = sqlx::query_scalar("SELECT test_rule_needed($1, $2, $3)")
+            .bind(workspace)
+            .bind(provider.as_str())
+            .bind(rule_id)
+            .fetch_one(&mut *connection)
+            .await?;
+        if !followed {
+            return Ok(false);
+        }
+    }
+
     let suppressed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT
              EXISTS (

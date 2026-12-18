@@ -2817,5 +2817,19 @@
     "pink": "Pembe",
     "orange": "Turuncu",
     "amber": "Kehribar"
+  },
+  "testSelection": {
+    "title": "Hangi testler sayılır",
+    "workspace": "Tüm connector'lar",
+    "needed": "Framework'lerimin istedikleri",
+    "every": "Tüm testler",
+    "followWorkspace": "Tüm connector'larla aynı",
+    "saved": "Hangi testlerin sayılacağı kaydedildi",
+    "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
+    "loading": "Hangi testlerin sayılacağı yükleniyor",
+    "unavailable": "Kullanılamıyor",
+    "part": "Hangi testler sayılır",
+    "loadError": "Hangi testlerin sayılacağı yüklenemedi",
+    "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
   }
 }

@@ -1265,7 +1265,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Kişisel erişim belirteci",
-        "hint": "Uygulama yerine kullanılır. Tek kuruluş için salt okunur erişim sağlar"
+        "hint": "User settings > Personal access tokens sayfasından; salt okunur, tek kuruluş; uygulama yerine kullanılır"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Şirket alt alan adı",
@@ -1281,7 +1281,7 @@
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Kapsamı sınırlı API belirteci",
-        "hint": "Salt okunur"
+        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir Bitbucket belirteci, yalnızca okuma kapsamlarıyla"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Hesap kimliği",
@@ -1305,7 +1305,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Örneğin datadoghq.com veya datadoghq.eu"
+        "hint": "Datadog adresinizdeki alan adı, örneğin datadoghq.com veya datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API anahtarı",
@@ -1313,7 +1313,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
-        "hint": "Hizmet hesabına ait bir anahtar"
+        "hint": "Hizmet hesabının Application Keys bölümünden, dört okuma izniyle sınırlı"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Kuruluş API belirteci",
@@ -1381,11 +1381,11 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Kuruluş kısa adı",
-        "hint": "Sentry sayfalarınızın adresindeki ad"
+        "hint": "Sentry adresinizdeki ad, örneğin example.sentry.io içindeki example"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Kimlik doğrulama belirteci",
-        "hint": "Üyeleri okuma erişimi olan bir dahili entegrasyonun"
+        "hint": "Settings > Custom Integrations'tan: Member izni Read olan bir dahili entegrasyon"
       },
       "NOTION_NAME": {
         "label": "Notion çalışma alanı adı",
@@ -1393,7 +1393,7 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Entegrasyon belirteci",
-        "hint": "E-posta adresleriyle kullanıcı bilgilerini okuyabilen bir dahili entegrasyonun"
+        "hint": "E-posta adresleriyle kullanıcı bilgilerini okuyabilen bir entegrasyonun Internal Integration Secret değeri"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1405,7 +1405,7 @@
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Tüm alanları görebilen bir hesabın"
+        "hint": "id.atlassian.com > Security > API tokens sayfasından klasik bir belirteç; her alanı görebilen bir hesabın"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Alt alan adı",
@@ -1417,15 +1417,15 @@
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Yönetim Merkezi'nde, Uygulamalar ve entegrasyonlar altından"
+        "hint": "Admin Center > Apps and integrations > APIs > Zendesk API sayfasından"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",
-        "hint": "Sayısal GitHub uygulama kimliği"
+        "hint": "GitHub'da uygulamanın ayarlar sayfasında, About altında"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Kurulum kimliği",
-        "hint": "Uygulama kurulumunun sayısal kimliği"
+        "hint": "Uygulamanın kurulum sayfası adresinin sonundaki sayı"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -1433,7 +1433,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Erişim belirteci",
-        "hint": "Yalnızca read_api izniyle"
+        "hint": "Settings > Access tokens sayfasından, yalnızca read_api izniyle"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",
@@ -1485,7 +1485,7 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
-        "hint": "Kişisel API belirteciyle birlikte kullanılır"
+        "hint": "API belirtecinin ait olduğu Atlassian hesabının"
       },
       "JIRA_SITE_URL": {
         "label": "Site adresi",
@@ -1517,11 +1517,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Kuruluş",
-        "hint": "Linear kuruluşunuzun URL anahtarı"
+        "hint": "Linear adresinizde linear.app/ sonrasındaki kısım"
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "İstemci gizli anahtarıyla birlikte kullanın veya aşağıya bir belirteç girin"
+        "hint": "Linear'da Settings > API > OAuth Applications'tan, istemci gizli anahtarıyla; veya aşağıya bir belirteç"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
@@ -1617,11 +1617,11 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Bölge",
-        "hint": "us veya eu"
+        "hint": "us; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Salt okunur API anahtarı",
-        "hint": "API anahtarı veya aşağıda belirtilen bir OAuth uygulaması"
+        "hint": "Integrations > API Access Keys'ten, salt okunur; veya aşağıda bir OAuth uygulaması"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Alt alan adı",
@@ -1665,11 +1665,11 @@
       },
       "SLACK_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "T ile başlar, Enterprise kuruluşlarında E ile başlar"
+        "hint": "app.slack.com/client/… adresinde T ile başlayan kısım; Enterprise kuruluşunda E"
       },
       "SLACK_CLIENT_ID": {
         "label": "Uygulama istemci kimliği",
-        "hint": "İstemci gizli anahtarıyla birlikte kullanın veya aşağıya bir belirteç girin"
+        "hint": "Uygulamanın Basic Information > App Credentials bölümünden, istemci gizli anahtarıyla; veya aşağıya bir belirteç"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Uygulama istemci gizli anahtarı",
@@ -1677,7 +1677,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Kullanıcı OAuth belirteci",
-        "hint": "xoxp- ile başlar"
+        "hint": "Uygulamanın Install App sayfasından; xoxp- ile başlar"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
@@ -1846,7 +1846,8 @@
       "unset": "Kontrol noktası hâlâ belirlenmedi.",
       "coverageHint": "Veri toplama durumu kaynak kapsamını gösterir. Test sonuçları ayrı değerlendirilir.",
       "useCheckpoint": "Kontrol noktasını başlangıç olarak kullan"
-    }
+    },
+    "whichTestsCount": "Hangi testler sayılır"
   },
   "providers": {
     "aws": {

@@ -139,7 +139,6 @@
   "reviewTheControlDefinitionAndTryAgain": "Überprüfen Sie die Definition der Maßnahme und versuchen Sie es erneut.",
   "couldNotSaveThisControlTryAgain": "Die Maßnahme konnte nicht gespeichert werden. Versuchen Sie es erneut.",
   "couldNotLoadTheTestsThisReleaseRuns": "Die in dieser Version ausführbaren Tests konnten nicht geladen werden.",
-  "theTestThatChecksThisControlWithIts": "Test, der diese Maßnahme prüft, einschließlich Version. Lassen Sie das Feld leer, wenn keiner der aufgeführten Tests die Maßnahme prüft.",
   "chooseATest": "Test auswählen",
   "loadingTests": "Tests werden geladen",
   "enterAValidNextReviewDate": "Geben Sie ein gültiges Datum für die nächste Überprüfung ein.",

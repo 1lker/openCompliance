@@ -1,4 +1,5 @@
 {
+  "theTestThatChecksThisControl": "Bu kontrolü doğrulayan test. Listedeki testlerden hiçbiri bu kontrolü doğrulamıyorsa boş bırakın.",
   "percentage": "%{{value}}",
   "trustServicesCategory": "Güven Hizmetleri Kategorisi",
   "critical": "Kritik",
@@ -139,7 +140,6 @@
   "reviewTheControlDefinitionAndTryAgain": "Kontrol tanımını gözden geçirip tekrar deneyin.",
   "couldNotSaveThisControlTryAgain": "Kontrol kaydedilemedi. Tekrar deneyin.",
   "couldNotLoadTheTestsThisReleaseRuns": "Bu sürümde çalışan testler yüklenemedi.",
-  "theTestThatChecksThisControlWithIts": "Bu kontrolü doğrulayan test ve sürümü. Listedeki testlerden hiçbiri bu kontrolü doğrulamıyorsa boş bırakın.",
   "chooseATest": "Test seçin",
   "loadingTests": "Testler yükleniyor",
   "enterAValidNextReviewDate": "Geçerli bir sonraki inceleme tarihi girin.",

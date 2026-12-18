@@ -179,7 +179,7 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
   const checks = page.getByRole("list", { name: "Checks", exact: true });
   await expect(checks.getByRole("link")).toHaveCount(3);
   const incomplete = checks.getByRole("listitem").filter({
-    has: page.locator('[data-variant="warning"]', { hasText: "Insufficient evidence" }),
+    has: page.locator('.oc-status-badge-gap', { hasText: "Insufficient evidence" }),
   });
   await incomplete.getByRole("link").click();
   const details = page.getByRole("article", { name: "Change approval #532", exact: true });

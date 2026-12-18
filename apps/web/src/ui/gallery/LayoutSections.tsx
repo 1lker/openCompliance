@@ -263,7 +263,7 @@ export function PageLayoutGroups() {
             tone="muted"
             segments={[
               { label: "Failed", count: 5, variant: "error" },
-              { label: "Insufficient evidence", count: 2, variant: "warning" },
+              { label: "Insufficient evidence", count: 2, variant: "info" },
               { label: "Passed", count: 41, variant: "success" },
             ]}
           />

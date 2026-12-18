@@ -366,7 +366,8 @@ const progressBarComponents = {
  * - Quiet (`success`, `info`, `neutral`: On, Done, In progress, Plain): no fill, a gray alpha 7 ring (the border of an
  *   interactive component), primary text (secondary for `neutral`); only the icon carries the hue in step 11
  *   (`StatusMark` colours it). A list of normal states reads calm, as in shadcn's dashboard table and Linear's status column.
- * - Loud (`warning`, `error`: Attention, Failure, a failed check): the hue's component background (step 3), its
+ * - Loud (`warning`, `error`: Attention, Failure, a failed check; Insufficient evidence takes the same treatment in the
+ *   blue scale, set in `ui/ui.css` on `.oc-status-badge-gap`): the hue's component background (step 3), its
  *   subtle border (step 6) as the ring and its low-contrast text (step 11, 4.6:1 or more on step 3), Radix Themes'
  *   soft badge, so the rows someone must act on are the only coloured ones.
  * Fills never take the Appearance accent. Text keeps 4.5:1 and icons 3:1 on the surface, the muted fill and a current
