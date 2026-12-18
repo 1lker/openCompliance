@@ -1495,7 +1495,7 @@
       "extendedSummary": "Inclui dados pessoais, publicação pública, e-mail e respostas a auditores.",
       "includedRecords": "Registros incluídos",
       "extendedDetails": "Permissões adicionais",
-      "extendedHint": "Ler e alterar dados pessoais, incluindo nomes, e-mails, endereços e telefones. Publicar avisos de cookies e atualizações da Central de Confiança. Enviar e-mails a assinantes e funcionários, atribuir ciência de políticas e treinamentos, editar a biblioteca de respostas, compartilhar populações de auditoria e responder a auditores.",
+      "extendedHint": "Ler e alterar dados pessoais, incluindo nomes, e-mails, endereços e telefones. Publicar publicamente avisos de cookies e atualizações da Central de Confiança. Enviar e-mails a assinantes e funcionários, atribuir ciência de políticas e treinamentos, editar a biblioteca de respostas, compartilhar populações de auditoria e responder a auditores.",
       "recordsHint": "Gerenciar também controles, políticas, riscos, fornecedores, tarefas, ações corretivas, incidentes, solicitações de evidência, auditorias e análises de acesso. Aprovações e validações finais ficam no aplicativo.",
       "manage": "Gerenciar registros",
       "comment": "Comentários e novas tarefas"

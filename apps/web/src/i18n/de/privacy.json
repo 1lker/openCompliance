@@ -16,7 +16,7 @@
     "openExisting": "Bestehende DSFA öffnen",
     "proposedApprover": "Vorgeschlagene genehmigende Person",
     "stale": "Der Quelldatensatz wurde geändert. Öffnen Sie die neueste Version erneut, bevor Sie speichern.",
-    "screenFirst": "Für die Haupttätigkeit ist vor der Freigabe eine Vorprüfung erforderlich, die eine DSFA verlangt.",
+    "screenFirst": "Für die Haupttätigkeit ist vor der Genehmigung eine Vorprüfung erforderlich, die eine DSFA verlangt.",
     "required": "Füllen Sie die Pflichtfelder und jedes Risiko aus. Für die Genehmigung sind außerdem eine Risikobeurteilung, eine genehmigende Person und Überprüfungstermine erforderlich.",
     "denied": "Sie haben keinen Zugriff auf diese Bewertungen",
     "missing": "Bewertung nicht gefunden",

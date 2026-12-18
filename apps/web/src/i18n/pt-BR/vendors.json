@@ -46,7 +46,7 @@
     "file": "Arquivo do contrato",
     "pin": "O contrato aponta para esta versão exata do documento.",
     "dpa": "Acordo de tratamento de dados (DPA)",
-    "msa": "Contrato-quadro de serviços (MSA)",
+    "msa": "Contrato principal de serviços (MSA)",
     "nda": "Acordo de confidencialidade (NDA)",
     "other": "Outro",
     "dates": "Datas",

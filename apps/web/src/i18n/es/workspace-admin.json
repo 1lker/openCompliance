@@ -1495,7 +1495,7 @@
       "extendedSummary": "Incluye datos personales, publicación pública, correo y respuestas a auditores.",
       "includedRecords": "Registros incluidos",
       "extendedDetails": "Permisos adicionales",
-      "extendedHint": "Leer y cambiar datos personales, incluidos nombres, correos, direcciones y números de teléfono. Publicar avisos de cookies y novedades del Centro de confianza. Enviar correos a suscriptores y empleados, asignar acuses de recibo de políticas y formaciones, editar la biblioteca de respuestas, compartir poblaciones de auditoría y responder a los auditores.",
+      "extendedHint": "Leer y cambiar datos personales, incluidos nombres, correos, direcciones y números de teléfono. Publicar públicamente avisos de cookies y novedades del Centro de confianza. Enviar correos a suscriptores y empleados, asignar acuses de recibo de políticas y formaciones, editar la biblioteca de respuestas, compartir poblaciones de auditoría y responder a los auditores.",
       "recordsHint": "También permite gestionar controles, políticas, riesgos, proveedores, tareas, acciones correctivas, incidentes, solicitudes de evidencia, auditorías y revisiones de accesos. Las aprobaciones y firmas se realizan en la aplicación.",
       "manage": "Gestionar registros",
       "comment": "Comentarios y tareas nuevas"
