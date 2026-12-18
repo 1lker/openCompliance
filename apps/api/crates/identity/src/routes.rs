@@ -149,6 +149,11 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
+            "/workspace/areas",
+            route_guard::put(DirectMembers(ADMINISTER), workspace_brand::set_areas)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
             "/workspace/website",
             route_guard::put(DirectMembers(ADMINISTER), workspace_brand::set_website)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),

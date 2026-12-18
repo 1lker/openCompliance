@@ -24,6 +24,8 @@ use crate::{
 pub(crate) const EVENT_WEBSITE_CHANGED: &str = "workspace_website_changed";
 /// The activity event a new or removed logo records.
 pub(crate) const EVENT_LOGO_CHANGED: &str = "workspace_logo_changed";
+/// The activity event a change of the areas left out of the navigation records.
+pub(crate) const EVENT_AREAS_CHANGED: &str = "workspace_areas_changed";
 /// The largest logo the server keeps, in bytes.
 pub const LOGO_MAX_BYTES: usize = 256 * 1024;
 
@@ -47,6 +49,9 @@ pub struct WorkspaceBrand {
     website: Option<String>,
     /// The logo, or null while none is uploaded. Its image is read from `GET /api/workspace/logo`.
     logo: Option<WorkspaceLogo>,
+    /// The areas this workspace does not use. They are left out of the navigation only: their
+    /// pages still open by address and their records are kept.
+    hidden_areas: Vec<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -118,16 +123,18 @@ async fn read_brand(
             Option<DateTime<Utc>>,
             Option<String>,
             Option<String>,
+            Vec<String>,
         ),
     >(
-        "SELECT website, logo_media_type, logo_updated_at, product_name, brand_accent
+        "SELECT website, logo_media_type, logo_updated_at, product_name, brand_accent, hidden_areas
          FROM workspaces WHERE id = $1",
     )
     .bind(workspace)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let (website, media_type, updated_at, product_name, brand_accent) = row.unwrap_or_default();
+    let (website, media_type, updated_at, product_name, brand_accent, hidden_areas) =
+        row.unwrap_or_default();
     Ok(WorkspaceBrand {
         product_name,
         brand_accent,
@@ -138,6 +145,7 @@ async fn read_brand(
                 media_type,
                 updated_at,
             }),
+        hidden_areas,
     })
 }
 
@@ -500,6 +508,84 @@ pub async fn set_brand(
             &member.workspace_id,
             &member.member_id,
             "workspace_brand_changed",
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let brand = read_brand(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(WorkspaceBrandSaved {
+        access: member,
+        brand,
+    }))
+}
+
+/// The optional areas a workspace may switch off, in the navigation's order. Every other area
+/// (controls, frameworks, policies, risks, vendors, incidents, changes, access reviews, evidence,
+/// tests, connectors, audits) is part of every program and always stays in the navigation.
+pub(crate) const HIDEABLE_AREAS: &[&str] =
+    &["vulnerabilities", "governance", "privacy", "trust-center"];
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceAreas {
+    /// The areas to leave out of the navigation; an empty list shows every area.
+    hidden: Vec<String>,
+}
+
+/// The hidden areas as stored: known names only, once each, in the navigation's order.
+pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppError> {
+    if hidden.len() > HIDEABLE_AREAS.len()
+        || hidden
+            .iter()
+            .any(|area| !HIDEABLE_AREAS.contains(&area.as_str()))
+    {
+        return Err(errors::invalid());
+    }
+    Ok(HIDEABLE_AREAS
+        .iter()
+        .filter(|area| hidden.iter().any(|chosen| chosen == *area))
+        .map(|area| (*area).to_owned())
+        .collect())
+}
+
+#[utoipa::path(
+    put, path = "/api/workspace/areas", operation_id = "setWorkspaceAreas",
+    request_body = WorkspaceAreas,
+    responses(
+        (status = 200, description = "The areas left out of the navigation saved. Their pages and records stay. Saving the list the workspace already has changes nothing and records no activity.", body = WorkspaceBrandSaved),
+        (status = 400, description = "The list names an area that cannot be hidden", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only workspace administrators choose the areas, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Unavailable in this mode", body = ApiError),
+        (status = 500, description = "The areas could not be saved", body = ApiError)
+    )
+)]
+pub async fn set_areas(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<WorkspaceAreas>, JsonRejection>,
+) -> Result<Json<WorkspaceBrandSaved>, AppError> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let hidden = hidden_areas_value(&input.hidden)?;
+    let changed = sqlx::query(
+        "UPDATE workspaces SET hidden_areas = $2 WHERE id = $1 AND hidden_areas IS DISTINCT FROM $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&hidden)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected()
+        > 0;
+    if changed {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            EVENT_AREAS_CHANGED,
             None,
         )
         .await

@@ -97,6 +97,8 @@ function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAcc
 type RememberedRail = {
   /** The Privacy item showed once the framework packs and privacy records were read. */
   privacy?: boolean;
+  /** The areas the workspace left out of its navigation, as the last read of its settings gave them. */
+  hiddenAreas?: string[];
   /** The account row as the example roster settled it. */
   account?: { isExampleWorkspace: boolean; displayName: string | null };
 };
@@ -109,9 +111,12 @@ function readRememberedRail(access: WorkspaceAccess): RememberedRail {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(railMemoryKey(access)) ?? "{}");
     if (typeof value !== "object" || value === null) return {};
-    const { privacy, account } = value as Record<string, unknown>;
+    const { privacy, account, hiddenAreas } = value as Record<string, unknown>;
     const remembered: RememberedRail = {};
     if (typeof privacy === "boolean") remembered.privacy = privacy;
+    if (Array.isArray(hiddenAreas) && hiddenAreas.every((area) => typeof area === "string")) {
+      remembered.hiddenAreas = hiddenAreas as string[];
+    }
     if (typeof account === "object" && account !== null) {
       const { isExampleWorkspace, displayName } = account as Record<string, unknown>;
       if (typeof isExampleWorkspace === "boolean" && (displayName === null || typeof displayName === "string")) {
@@ -401,8 +406,24 @@ export default function WorkspaceShell({
     ),
   );
   const inboxUnread = useInboxUnread(access, Boolean(access) && !isRoleRestricted(access!, "inbox"));
+  // The areas the workspace does not use leave the rail; until its settings are read, the rail keeps what this
+  // device last saw, so a full load does not draw them and take them away again.
+  const areas = useQuery(workspaceBrandQuery(access));
+  const readHiddenAreas = access && access.workspaceId !== "demo" ? areas.data?.hiddenAreas : undefined;
+  const readHiddenAreasKey = readHiddenAreas?.join(",");
+  useEffect(() => {
+    if (access && readHiddenAreasKey !== undefined) {
+      rememberRail(access, { hiddenAreas: readHiddenAreasKey ? readHiddenAreasKey.split(",") : [] });
+    }
+  }, [access, readHiddenAreasKey]);
+  const hiddenAreas = readHiddenAreas ?? rememberedRail.hiddenAreas;
   const navGroups = access
-    ? resolveWorkflowNavGroups(access, view, { search, privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
+    ? resolveWorkflowNavGroups(access, view, {
+      search,
+      privacyActive: privacyActive || rememberedPrivacy,
+      hasPrivacyRecords,
+      hiddenAreas,
+    })
     : [];
   const inbox = access && !isRoleRestricted(access, "inbox") ? {
     key: "inbox",

@@ -342,6 +342,13 @@ export const workflowNavGroups = [
   items: readonly ViewKey[];
 }[];
 
+/**
+ * The optional areas a workspace may switch off (Settings, Workspace, "Optional areas"), in the rail's order; the
+ * server keeps the same list (`HIDEABLE_AREAS`). Every other area is part of every program and always stays. An area
+ * switched off only leaves the rail: its pages still open by address, and its records stay.
+ */
+export const HIDEABLE_AREAS = ["vulnerabilities", "governance", "privacy", "trust-center"] as const satisfies readonly ViewKey[];
+
 /** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
@@ -507,6 +514,8 @@ export type ResolveWorkflowNavOptions = {
   privacyActive?: boolean;
   /** True when the workspace has at least one data subject request or processing activity. */
   hasPrivacyRecords?: boolean;
+  /** The areas the workspace chose not to use; the one being viewed stays in the rail. */
+  hiddenAreas?: readonly string[];
 };
 
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
@@ -548,6 +557,7 @@ export function resolveWorkflowNavGroups(
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
+        if (selectedKey !== itemKey && options?.hiddenAreas?.includes(itemKey)) continue;
         let href: string = views[itemKey].href;
         if (itemKey === "privacy") {
           if (!showPrivacy) continue;

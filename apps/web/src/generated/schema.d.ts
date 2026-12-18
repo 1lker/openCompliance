@@ -13933,6 +13933,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setWorkspaceAreas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/brand": {
         parameters: {
             query?: never;
@@ -45260,8 +45276,17 @@ export interface components {
         WorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting" | "no_date";
         /** @enum {string} */
         Workflow: "draft" | "in_review" | "approved" | "needs_update";
+        WorkspaceAreas: {
+            /** @description The areas to leave out of the navigation; an empty list shows every area. */
+            hidden: string[];
+        };
         WorkspaceBrand: {
             brandAccent?: string | null;
+            /**
+             * @description The areas this workspace does not use. They are left out of the navigation only: their
+             *     pages still open by address and their records are kept.
+             */
+            hiddenAreas: string[];
             logo?: components["schemas"]["WorkspaceLogo"] | null;
             productName?: string | null;
             /** @description The workspace's public website, an `https` address, or null while none is set. */
@@ -119335,6 +119360,75 @@ export interface operations {
                 };
             };
             /** @description Records could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setWorkspaceAreas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceAreas"];
+            };
+        };
+        responses: {
+            /** @description The areas left out of the navigation saved. Their pages and records stay. Saving the list the workspace already has changes nothing and records no activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceBrandSaved"];
+                };
+            };
+            /** @description The list names an area that cannot be hidden */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only workspace administrators choose the areas, or the request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The areas could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

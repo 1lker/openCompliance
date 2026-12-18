@@ -2771,6 +2771,19 @@
     "ownershipAndSchedule": "Sahiplik ve takvim",
     "checks": "Doğrulamalar"
   },
+  "areas": {
+    "title": "İsteğe bağlı alanlar",
+    "hint": "Bu çalışma alanının kullanmadığı bir alanı kapatırsanız tüm üyelerin menüsünden çıkar. Sayfaları ve kayıtları durur.",
+    "shown": "{{area}} menüye geri geldi",
+    "hidden": "{{area}} menüden çıktı",
+    "failed": "Değişiklik kaydedilemedi. Yeniden deneyin.",
+    "about": {
+      "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
+      "governance": "Yasal ve sözleşmesel yükümlülüklerin ve yapay zekâ sistemlerinin kayıtları.",
+      "privacy": "GDPR, UK GDPR ve KVKK için veri sahibi talepleri, işleme faaliyetleri ve değerlendirmeler.",
+      "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
+    }
+  },
   "branding": {
     "title": "Çalışma alanı markası",
     "hint": "Bu çalışma alanının ürün adını ve vurgu rengini belirleyin.",
