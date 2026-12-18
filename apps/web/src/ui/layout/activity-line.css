@@ -32,3 +32,12 @@
 .oc-activity-line > :last-child {
   flex: none;
 }
+
+/* Reuse the theme's contrast-adjusted selection fill for the open event and keyboard focus. */
+.oc-register-table td:has(.oc-activity-line :is([aria-current="true"], :focus-visible)) {
+  --oc-row-fill: var(--oc-row-saved-bg, var(--color-accent-muted));
+}
+
+.oc-activity-line :focus-visible {
+  outline-color: var(--color-accent);
+}
