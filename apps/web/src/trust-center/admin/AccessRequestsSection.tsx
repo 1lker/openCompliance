@@ -6,7 +6,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../../ui/DateText";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { DividerRows, EmptyState as SearchEmpty, FilterBar, InlineFact, InlineFacts, ItemLines, PageFailure, RowWithAction } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
@@ -14,6 +13,7 @@ import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { ndaRecordPath } from "../transport";
 import type { TrustCenterAccessRequest } from "../types";
+import { EmptyState as OcEmptyState } from "../../ui/states";
 
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
@@ -97,7 +97,7 @@ export default function AccessRequestsSection({
       title={t("requests.title")}
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
     >
-      <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
+      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (
@@ -105,14 +105,12 @@ export default function AccessRequestsSection({
       ) : status === "error" && !requests ? (
         <PageFailure kind="load" headingLevel={3} title={t("requests.failed")} onRetry={onRetry} />
       ) : !requests || requests.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("requests.empty")}
-          description={hasOnRequestDocuments
-            ? t("requests.hint")
-            : t("requests.publish")}
-        />
+        <OcEmptyState variant="first-use" headingLevel={3}
+          hint={hasOnRequestDocuments
+                    ? t("requests.hint")
+                    : t("requests.publish")}>
+          {t("requests.empty")}
+        </OcEmptyState>
       ) : (
         <DividerRows as="ul" aria-label={t("requests.title")}>
           {visible.map((request) => (

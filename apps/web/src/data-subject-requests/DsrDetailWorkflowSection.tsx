@@ -17,7 +17,6 @@ import { type ApiError, isAuthError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import {
-  Actions,
   ContentStack,
   Facts,
   InlineFact,
@@ -40,6 +39,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { meets } from "../workspace-session/capabilities";
 import { dsrErrorKey, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
+import { EmptyState } from "../ui/states";
 import {
   scopeKindLabel,
   formatDate,
@@ -505,18 +505,12 @@ export function DsrDetailWorkflowSection({
           )}
           {acceptanceHint && <Text color="secondary">{acceptanceHint}</Text>}
           {request.affectedSystems.length === 0 ? (
-            <ContentStack>
-              <Text color="secondary">
-                {!closed && canManage
-                  ? t("dsr.noneLinked")
-                  : t("dsr.noSystems")}
-              </Text>
-              {!closed && canManage && onEditRequest && (
-                <Actions>
-                  <Button label={t("dsr.linkSystems")} variant="secondary" onClick={onEditRequest} />
-                </Actions>
-              )}
-            </ContentStack>
+            <EmptyState variant="first-use"
+              action={!closed && canManage && onEditRequest
+                ? <Button label={t("dsr.linkSystems")} variant="secondary" onClick={onEditRequest} />
+                : undefined}>
+              {!closed && canManage ? t("dsr.noneLinked") : t("dsr.noSystems")}
+            </EmptyState>
           ) : (
             <Rows aria-label={t("dsr.systems")}>
               {request.affectedSystems.map((system) => {

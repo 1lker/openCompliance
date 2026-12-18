@@ -478,7 +478,7 @@
     "openTests": "Open Tests"
   },
   "notifications": {
-    "searchLog": "Search messages on this page",
+    "searchLog": "Search messages",
     "digest": "Digest",
     "scheduledCollectionIncomplete": "Scheduled collection incomplete",
     "policyAcknowledgementReminder": "Policy acknowledgement reminder",
@@ -683,7 +683,7 @@
     "resizePane": "Resize notification pane",
     "openRecord": "Open record",
     "viewFailedChecks": "View failed checks",
-    "searchLoaded": "Search loaded notifications",
+    "searchLoaded": "Search notifications",
     "trustQuestionnaire": "New security questionnaire from the Trust Center",
     "new": "New",
     "couldNotMarkTheNotificationAs": "Could not mark the notification as read. Try again.",

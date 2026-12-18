@@ -149,7 +149,7 @@ export default function PublishedDocumentsSection({
   };
 
   return (
-    <Region title={t("documents.title")}>
+    <Region title={t("documents.title")} isTitleHidden>
       <ContentStack>
         {!documentStorageAvailable && (
           <ServerCapabilityNotSetUp

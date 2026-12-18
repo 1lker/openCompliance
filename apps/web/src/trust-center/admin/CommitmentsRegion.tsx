@@ -13,6 +13,7 @@ import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
 import { COMMITMENT_ICON_NAMES, COMMITMENT_ICONS } from "../public/commitmentIcons";
+import { EmptyState } from "../../ui/states";
 import {
   TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS,
   TRUST_CENTER_COMMITMENT_GROUP_MAX_CHARS,
@@ -233,7 +234,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
               />
             ))}
           </Rows>
-        ) : <Text color="secondary">{t("commitment.empty")}</Text>}
+        ) : <EmptyState variant="first-use">{t("commitment.empty")}</EmptyState>}
       </Region>
 
       <OverlayPresence value={editing === undefined ? null : { at: editing }}>

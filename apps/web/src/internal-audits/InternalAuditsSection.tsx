@@ -45,7 +45,7 @@ import { auditDateFact } from "./rowFacts";
 import { AuditStatusText } from "./StatusBadges";
 import { listInternalAudits } from "./transport";
 import type { InternalAudit, InternalAuditStatus } from "./types";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(AUDIT_STATUS_LABELS) as InternalAuditStatus[]).map((value) => ({
   value,
@@ -423,14 +423,13 @@ export default function InternalAuditsSection({
                 }
               />
             ) : list.loaded ? (
-              <EmptyState
-                headingLevel={2}
-                title={t("noInternalAuditsRecorded")}
-                description={operator
-                  ? t("planYourFirstInternalAuditToRecordScope")
-                  : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
-                actions={operator ? <Button label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}
-              />
+              <OcEmptyState variant="first-use" headingLevel={2}
+                hint={operator
+                                ? t("planYourFirstInternalAuditToRecordScope")
+                                : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
+                action={operator ? <Button label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}>
+                {t("noInternalAuditsRecorded")}
+              </OcEmptyState>
             ) : null}
           </>
         )}

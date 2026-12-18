@@ -52,7 +52,7 @@ import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(NONCONFORMITY_STATUS_LABELS) as NonconformityStatus[]).map((value) => ({
   value,
@@ -477,16 +477,15 @@ export default function NonconformitiesSection({
                 }
               />
             ) : list.loaded ? (
-              <EmptyState
-                headingLevel={2}
-                title={t("noCorrectiveActionsRecorded")}
-                description={canManageProgram
-                  ? t("recordACorrectiveActionFromAnAudit")
-                  : canReadProgramRecords
-                    ? t("correctiveActionsSelectedInYourAuditEngagements")
-                    : t("correctiveActionsAssignedToYouAppearHere")}
-                actions={canManageProgram ? <Button label={t("newCorrectiveAction")} variant="secondary" onClick={onRecordNonconformity} /> : undefined}
-              />
+              <OcEmptyState variant="first-use" headingLevel={2}
+                hint={canManageProgram
+                                ? t("recordACorrectiveActionFromAnAudit")
+                                : canReadProgramRecords
+                                  ? t("correctiveActionsSelectedInYourAuditEngagements")
+                                  : t("correctiveActionsAssignedToYouAppearHere")}
+                action={canManageProgram ? <Button label={t("newCorrectiveAction")} variant="secondary" onClick={onRecordNonconformity} /> : undefined}>
+                {t("noCorrectiveActionsRecorded")}
+              </OcEmptyState>
             ) : null}
           </>
         )}

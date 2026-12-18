@@ -82,6 +82,16 @@
   background-color: transparent;
 }
 
+/*
+ * A list with nothing recorded yet has nothing to search, filter, sort or count (product owner, 18 Dec 2026): while a
+ * register page (or a settings pane) shows its own first-use empty state (one on the page, not one in a titled region,
+ * a card or a floating panel), its filter row keeps only its tabs. A filter that matched nothing shows "no results" instead and keeps them.
+ */
+.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), :is(dialog, [role="dialog"]):not(:has(.oc-settings-dialog-pane)), [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel) *))
+  .oc-filter-bar :is([data-oc-filter-slot="filter"], .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])), .oc-filter-overflow-trigger, .oc-filter-bar-end) {
+  display: none;
+}
+
 .oc-filter-overflow-trigger[data-active="true"] {
   color: var(--oc-current-ink);
   background-color: var(--oc-current-bg);
@@ -155,12 +165,13 @@
   /* Only the bar's own search counts: on a touch screen the pickers inside a closed "Filters" popover carry
    * `enterkeyhint="search"` too, and their slot must stay as wide as its button. A bar inside a side panel, itself a
    * popover, keeps its search: only a popover inside the controls is left out. */
-  /* The search is 192 px wide where it does not grow (the longest placeholders, "Title, ticket or system" and
-   * "Search engagements", were cut at 176): a text field's own width follows the typeface's average
-   * character width, so the row would change with the font and fold filters into "Filters" sooner. */
+  /* The search is 224 px wide where it does not grow, so a list's placeholder ("Search corrective actions",
+   * "Search evidence documents") is never cut (product owner, 18 Dec 2026; 192 px cut "Search reviews on this page"):
+   * a text field's own width follows the typeface's average character width, so the row would change with the font
+   * and fold filters into "Filters" sooner. Keep placeholders to about 25 characters. */
   .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)),
   .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) input {
-    inline-size: calc(var(--spacing-12) * 4);
+    inline-size: calc(var(--spacing-12) * 4 + var(--spacing-8));
   }
 
   /*

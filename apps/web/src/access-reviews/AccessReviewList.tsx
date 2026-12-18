@@ -124,13 +124,13 @@ export default function AccessReviewList({
       toolbar={(
         <ViewTabs
           label={t("status")}
-          level="secondary"
           tabs={tabs.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id, q }) }))}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(
             accessReviewsSearch({ q, status: id === "completed" ? "completed" : "in_review" }),
             { replace: true, settled: true },
           )}
+          end={!records.page || reviews.length > 0 || search.q ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : undefined}
         />
       )}
       overlays={(
@@ -149,7 +149,6 @@ export default function AccessReviewList({
       )}
     >
       <ContentStack>
-        <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
         {records.page && reviews.length === 0 ? (
           <EmptyState
             headingLevel={2}

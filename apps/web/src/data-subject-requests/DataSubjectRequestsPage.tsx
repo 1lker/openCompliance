@@ -36,7 +36,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PersonFact } from "../ui/Person";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
@@ -730,23 +730,21 @@ export function DataSubjectRequestsPage({
                 actions={<Button label={t("dsr.clearFilters")} variant="secondary" onClick={clearFilters} />}
               />
             ) : (
-              <EmptyState
-                headingLevel={2}
-                isCompact
-                title={t("dsr.empty")}
-                description={
-                  canManage
-                    ? t("dsr.emptyHint")
-                    : access.role === "reviewer"
-                      ? t("dsr.emptyReviewer")
-                      : t("dsr.emptyOperator")
-                }
-                actions={
-                  canManage ? (
-                    <Button label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
-                  ) : undefined
-                }
-              />
+              <OcEmptyState variant="first-use" headingLevel={2}
+                hint={
+                                canManage
+                                  ? t("dsr.emptyHint")
+                                  : access.role === "reviewer"
+                                    ? t("dsr.emptyReviewer")
+                                    : t("dsr.emptyOperator")
+                              }
+                action={
+                                canManage ? (
+                                  <Button label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
+                                ) : undefined
+                              }>
+                {t("dsr.empty")}
+              </OcEmptyState>
             )}
             {showFooter && <FilterFooter total={page.counts.total} matching={page.total} onClear={page.total ? clearFilters : undefined} />}
           </ContentStack>

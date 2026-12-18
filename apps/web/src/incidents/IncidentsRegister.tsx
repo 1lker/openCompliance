@@ -48,7 +48,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
-import { Pager, PeekNotFound } from "../ui/states";
+import { Pager, PeekNotFound, EmptyState as OcEmptyState } from "../ui/states";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
@@ -895,25 +895,23 @@ function IncidentsList({
             actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : page && (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title={isExercises ? t("noExercisesRecordedYet") : t("noIncidentsRecordedYet")}
-            description={isExercises
-              ? (canManage
-                ? t("recordATabletopDrillOrRecoveryExercise")
-                : t("exercisesSharedThroughYourAuditEngagementsAppear"))
-              : (canManage
-                ? t("startARecordToLogResponseTimelines")
-                : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
-            actions={canManage ? (
-              <Button
-                label={isExercises ? t("recordExercise") : t("recordIncident")}
-                variant="secondary"
-                onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
-              />
-            ) : undefined}
-          />
+          <OcEmptyState variant="first-use" headingLevel={2}
+            hint={isExercises
+                        ? (canManage
+                          ? t("recordATabletopDrillOrRecoveryExercise")
+                          : t("exercisesSharedThroughYourAuditEngagementsAppear"))
+                        : (canManage
+                          ? t("startARecordToLogResponseTimelines")
+                          : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
+            action={canManage ? (
+                        <Button
+                          label={isExercises ? t("recordExercise") : t("recordIncident")}
+                          variant="secondary"
+                          onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
+                        />
+                      ) : undefined}>
+            {isExercises ? t("noExercisesRecordedYet") : t("noIncidentsRecordedYet")}
+          </OcEmptyState>
         )}
         {page && filtered && !list.isFetching && !list.isError && (
           <FilterFooter total={modeTotal} matching={page.total} onClear={page.total ? clearFilters : undefined} />

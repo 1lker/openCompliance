@@ -13,6 +13,7 @@ import type { WorkspaceAccess } from "../../api";
 import { ControlScopeError } from "../../controls/transport";
 import { usePagedRecordsQuery } from "../../data/usePagedRecordsQuery";
 import { sameMemberScope } from "../../shared/access";
+import { EmptyState } from "../states/EmptyState";
 import { Notice } from "../states/Notice";
 import { useDebouncedSearch } from "../forms/useDebouncedSearch";
 import { FormDialog } from "../overlay/Dialogs";
@@ -83,7 +84,7 @@ function RecordSwitcher({ source, close }: { source: RecordSource; close: () => 
         <Notice status="error" title={t("failed")}
           action={<Button variant="secondary" label={t("retry")} onClick={() => query.load()} />} />
       )}
-      {query.status === "ready" && records.length === 0 && <Text color="secondary">{t("empty")}</Text>}
+      {query.status === "ready" && records.length === 0 && <EmptyState variant="first-use">{t("empty")}</EmptyState>}
       {records.length > 0 && (
         <Rows kind="links" aria-label={source.switchLabel}>
           {records.map((record) => record.id === source.id ? (

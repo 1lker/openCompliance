@@ -1520,7 +1520,7 @@
   "filterAnnexAControls": "Filter Annex A controls",
   "ofControls": "{{length}} of {{length2}} controls",
   "searchAnnexAControls": "Search Annex A controls",
-  "searchCodeTitleOrControl": "Search code, title, or control",
+  "searchCodeTitleOrControl": "Code, title or control",
   "applicabilityFilter": "Applicability filter",
   "loadingAnnexAEntries": "Loading Annex A entries",
   "couldNotLoadStatementOfApplicabilityEntries": "Could not load Statement of Applicability entries",

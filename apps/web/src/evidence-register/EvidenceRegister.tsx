@@ -3,7 +3,6 @@ import { formatNumber } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import { Calendar, Upload, UserRound } from "lucide-react";
@@ -53,7 +52,6 @@ import {
   FilterBar,
   FilterFooter,
   InlineFacts,
-  InlineRow,
   Page,
   PageFailure,
   RegisterTable,
@@ -100,7 +98,8 @@ import {
   type RequestKey,
   type RunCursor,
 } from "./transport";
-import { Pager } from "../ui/states";
+import { EmptyState, Pager } from "../ui/states";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const SKIP_REASONS = {
   get not_open() { return evidenceText("evidence.itNoLongerWaitsForEvidence"); },
@@ -861,22 +860,26 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         <ContentStack>
           {rows.length === 0 ? (
             !onFirstPage && page.matching > 0 ? (
-              <InlineRow role="status">
-                <Text color="secondary">{t("evidence.noRequestsOnThisPage")}</Text>
-                <Link href={hrefForViewSearch(registerSearch(filters))}>{t("evidence.goToTheFirstPage")}</Link>
-              </InlineRow>
+              <EmptyState variant="no-results"
+                action={<ActionLink href={hrefForViewSearch(registerSearch(filters))} label={t("evidence.goToTheFirstPage")} />}>
+                {t("evidence.noRequestsOnThisPage")}
+              </EmptyState>
             ) : narrowed ? (
-              <InlineRow role="status">
-                <Text color="secondary">{t("evidence.noRequestsMatch")}</Text>
-                <Button
-                  label={t("evidence.clearFilters")}
-                  variant="ghost"
-                  icon={<Icon icon="close" />}
-                  onClick={() => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true })}
-                />
-              </InlineRow>
+              <EmptyState variant="no-results"
+                action={(
+                  <Button
+                    label={t("evidence.clearFilters")}
+                    variant="secondary"
+                    onClick={() => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true })}
+                  />
+                )}>
+                {t("evidence.noRequestsMatch")}
+              </EmptyState>
             ) : (
-              <Text as="p" role="status" color="secondary">{t("evidence.noEvidenceRequestsYet")}</Text>
+              <EmptyState variant="first-use"
+                action={canManage ? <Button label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
+                {t("evidence.noEvidenceRequestsYet")}
+              </EmptyState>
             )
           ) : (
             <RegisterTable

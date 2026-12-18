@@ -16,6 +16,7 @@ import { feedbackEntryLabel, FeedbackKindText } from "./FeedbackKindText";
 import { FeedbackAttachments, FollowUpTurnStateText } from "./FollowUpThreadPanel";
 import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection, FollowUpTurnState } from "./types";
+import { EmptyState } from "../ui/states";
 
 function feedbackAuthorLabel(entry: AuditFeedbackEvent): string {
   if (entry.author) return personName(entry.author);
@@ -79,7 +80,7 @@ export function EngagementFeedbackSection({
           />
         )}
         {!loading && !error && entries.length === 0 && (
-          <Text as="p" color="secondary">{auditT("noFeedbackEventsHaveBeenRecordedForThisEngagement")}</Text>
+          <EmptyState variant="first-use">{auditT("noFeedbackEventsHaveBeenRecordedForThisEngagement")}</EmptyState>
         )}
         {entries.length > 0 && (
           <Rows aria-label={auditT("feedbackEntries")}>

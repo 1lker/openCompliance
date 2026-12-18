@@ -66,14 +66,17 @@
 }
 
 /* ── Empty state ───────────────────────────────────────────────────────────────────────────────────────────────
- * Two placements, chosen by where the state stands, so the 350 call sites need no prop:
- * - On the page (a register with no records, a search that matched nothing, a tab with nothing in it): a blank
- *   slate in Linear's frame (product owner, 18 Dec 2026): a 1 px dashed edge in the interactive border step, the
- *   dialog radius (16 px) and a faint top-down wash, the text centred in a 26rem column, the title at the large step in medium weight, the description in
- *   secondary ink, the one action under it.
- * - Inside a region, a peek, a drawer or a dialog: no frame and no centring. The title in body size at medium
- *   weight and the description start on the region's content line, the action under them, as Linear and Carbon
- *   draw a small empty area.
+ * One look wherever nothing is recorded yet (product owner, 18 Dec 2026, "everywhere there is no data"): Linear's
+ * blank slate, a 1 px dashed edge in the interactive border step, the dialog radius (16 px) and a faint top-down wash,
+ * the text centred in a 26rem column, the title at the large step in medium weight, the description in secondary ink,
+ * the one action under it. Chosen by where the state stands, so the call sites need no prop:
+ * - On the page (a register with no records, a search that matched nothing, a tab with nothing in it, a titled-off
+ *   region that is the tab's one list): the full frame.
+ * - In a titled region or section on a page (a record's section, an overview's group), in a reading pane, or asked
+ *   for (`placement="region"`): the same frame, compact, the title at the body step.
+ * - Inside a card or a floating panel (a peek, a drawer, a dialog, a popover, a Home card, Properties): no frame and
+ *   no centring, the text on the card's content line, since nothing bordered sits inside a card (§4.1). A settings
+ *   pane is a page inside the settings dialog and takes the frame again.
  * `EmptyState` (ours, `.oc-empty-state`) and Astryx's `EmptyState` (`.astryx-empty-state`) read the same. */
 :is(.astryx-empty-state, .oc-empty-state) {
   display: flex;
@@ -124,9 +127,23 @@
   gap: var(--spacing-2);
 }
 
-/* The quiet placement: inside a region, a peek, a drawer, a dialog or a popover, or asked for (`placement="region"`). */
-:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state, .oc-empty-state),
+/* The compact frame: in a titled region or a reading pane, or asked for. */
+:where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane) :is(.astryx-empty-state, .oc-empty-state),
 .oc-empty-state[data-placement="region"] {
+  gap: var(--spacing-2);
+  padding: var(--spacing-6) var(--spacing-5);
+  border-radius: var(--oc-radius-menu);
+}
+
+:where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane) :is(.astryx-empty-state-title, .oc-empty-state-title),
+.oc-empty-state[data-placement="region"] .oc-empty-state-title {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+/* The quiet placement: inside a card or a floating panel. */
+:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
+  :is(.astryx-empty-state, .oc-empty-state) {
   align-items: flex-start;
   gap: var(--spacing-2);
   padding: var(--spacing-1) 0;
@@ -137,37 +154,37 @@
 }
 
 /* The title and description fill their column, so a short title starts on the description's edge. */
-:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description),
-.oc-empty-state[data-placement="region"] :is(.oc-empty-state-title, .oc-empty-state-description) {
+:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
+  :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description) {
   align-self: stretch;
 }
 
-:is(.oc-region, dialog, [role="dialog"], [popover]) .oc-empty-state :is(.oc-empty-state-text, .oc-empty-state-actions),
-.oc-empty-state[data-placement="region"] :is(.oc-empty-state-text, .oc-empty-state-actions) {
+:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
+  .oc-empty-state :is(.oc-empty-state-text, .oc-empty-state-actions) {
   align-items: flex-start;
   justify-content: flex-start;
   max-inline-size: 40rem;
 }
 
-:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state-title, .oc-empty-state-title),
-.oc-empty-state[data-placement="region"] .oc-empty-state-title {
+:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
+  :is(.astryx-empty-state-title, .oc-empty-state-title) {
   font-size: var(--text-body-size);
   line-height: var(--text-body-leading);
 }
 
-/* A region's empty state that is one line and nothing else reads as a muted line, not as a heading. */
-:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state, .oc-empty-state):not(:has(:is(.astryx-empty-state-description, .oc-empty-state-description))) :is(.astryx-empty-state-title, .oc-empty-state-title),
-.oc-empty-state[data-placement="region"]:not(:has(.oc-empty-state-description)) .oc-empty-state-title {
+/* A quiet empty state that is one line and nothing else reads as a muted line, not as a heading. */
+:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
+  :is(.astryx-empty-state, .oc-empty-state):not(:has(:is(.astryx-empty-state-description, .oc-empty-state-description)))
+  :is(.astryx-empty-state-title, .oc-empty-state-title) {
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-normal);
 }
 
 /*
  * A settings pane is a page inside the settings dialog: an empty pane, or an empty group on it (API tokens, Message
- * templates), takes the page's blank slate again (the dashed frame with its wash, the text centred), not the quiet inline
- * line of a dialog. The frame is a little shorter than on a page.
+ * templates), takes the page's frame again, not the quiet line of a dialog. The frame is a little shorter than on a page.
  */
-.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state) {
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-8) var(--spacing-6);
@@ -177,21 +194,19 @@
   text-align: center;
 }
 
-.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region)
   :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description) {
   align-self: center;
   max-inline-size: 26rem;
 }
 
-.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) .oc-empty-state:not([data-placement="region"])
-  :is(.oc-empty-state-text, .oc-empty-state-actions) {
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) .oc-empty-state :is(.oc-empty-state-text, .oc-empty-state-actions) {
   align-items: center;
   justify-content: center;
   max-inline-size: 26rem;
 }
 
-.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
-  :is(.astryx-empty-state-title, .oc-empty-state-title) {
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state-title, .oc-empty-state-title) {
   color: var(--color-text-primary);
   font-size: var(--text-large-size);
   line-height: var(--text-large-leading);
@@ -199,7 +214,7 @@
 }
 
 @media (width < 40rem) {
-  .oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+  .oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state) {
     padding: var(--spacing-6) var(--spacing-4);
   }
 }
@@ -214,6 +229,12 @@
 @media (width < 40rem) {
   :is(.astryx-empty-state, .oc-empty-state) {
     padding: var(--spacing-8) var(--spacing-4);
+  }
+
+  /* (0,1,0), so the quiet placement in a card or panel still wins. */
+  :where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane) :is(.astryx-empty-state, .oc-empty-state),
+  .oc-empty-state:where([data-placement="region"]) {
+    padding: var(--spacing-5) var(--spacing-4);
   }
 }
 

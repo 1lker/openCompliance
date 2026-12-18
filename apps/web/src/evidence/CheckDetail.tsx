@@ -61,6 +61,7 @@ import { observationIdentifierItems } from "./observationIdentifiers";
 import { downloadCheckRedactionFile, formatRedactedFieldList } from "./redactionTransport";
 import type { CheckDetailData } from "./useCheckDetailData";
 import { ViewCheckRedactionDrawer } from "./ViewCheckRedactionDrawer";
+import { EmptyState } from "../ui/states";
 
 type ExportAction = "export" | "bundle" | "record";
 
@@ -236,7 +237,7 @@ function CheckRedactionsRegion({
               : undefined} />
         </ContentStack>
       ) : (
-        <Text color="secondary">{t("evidence.noRedactedCopiesForThisRevisionYet")}</Text>
+        <EmptyState variant="first-use">{t("evidence.noRedactedCopiesForThisRevisionYet")}</EmptyState>
       )}
     </Region>
   );
