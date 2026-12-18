@@ -65,6 +65,7 @@ use open_compliance_jira::jira;
 use open_compliance_jumpcloud::jumpcloud_connector;
 use open_compliance_kandji::kandji;
 use open_compliance_knowbe4::knowbe4;
+use open_compliance_kubernetes::kubernetes;
 use open_compliance_linear::linear;
 use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 use open_compliance_mongodb_atlas::mongodb_atlas_connector;

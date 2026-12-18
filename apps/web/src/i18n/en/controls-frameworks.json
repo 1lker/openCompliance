@@ -1728,6 +1728,7 @@
   "tailscaleTailnet": "Tailscale tailnet",
   "auth0Tenant": "Auth0 tenant",
   "personioAccount": "Personio account",
+    "kubernetesCluster": "Kubernetes cluster",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

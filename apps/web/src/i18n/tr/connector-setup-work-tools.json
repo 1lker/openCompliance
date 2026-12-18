@@ -64,6 +64,13 @@
     "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
     "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
   },
+    "kubernetes": {
+      "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
+      "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Bağlayıcı ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
+      "permissions": "cluster-admin bağlamaları için rbac.authorization.k8s.io grubundaki clusterrolebindings kaynağına yalnızca list izni veren ek bir ClusterRole atayın. Secret erişimi gerekmez.",
+      "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
+      "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. Kubernetes bağlantısını açıp sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
+    },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
     "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",

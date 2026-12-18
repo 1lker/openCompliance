@@ -15508,6 +15508,181 @@
       ]
     },
     {
+      "rule": "kubernetes.cluster-admin-bindings",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-cluster-admin-bindings"
+      },
+      "review": "Identifies cluster-wide bindings to the unrestricted cluster-admin role.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.network-policies",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-network-policies"
+      },
+      "review": "Tests for a policy object in each namespace. Policy selection, allowed traffic and CNI enforcement require separate review.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.pod-security",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-pod-security"
+      },
+      "review": "Checks explicit namespace enforcement labels against the baseline and restricted profiles, without asserting the admission plugin is active.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.privileged-pods",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-privileged-pods"
+      },
+      "review": "Detects privileged mode in regular, init and ephemeral containers. This measures elevated workload privileges, not administrator account hygiene.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "kubernetes.secrets-encryption",
+      "source": {
+        "file": "docs/connector-setup.md",
+        "test": "kubernetes-secrets-encryption"
+      },
+      "review": "Records the encryption evidence gap for Secrets at rest. The resource API alone cannot establish the storage state.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "linear.access-request-approvals",
       "source": {
         "file": "tests-linear.json",

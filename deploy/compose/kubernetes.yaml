@@ -1,0 +1,15 @@
+# connector-overlay: an installed server adds this file when OC_CONNECTORS names it
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_KUBERNETES_CA_FILE: /run/secrets/kubernetes_ca
+      OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE: /run/secrets/kubernetes_auth_token
+    secrets:
+      - kubernetes_ca
+      - kubernetes_auth_token
+
+secrets:
+  kubernetes_ca:
+    file: "${OPEN_COMPLIANCE_KUBERNETES_CA_FILE:?Set the host path to the Kubernetes CA}"
+  kubernetes_auth_token:
+    file: "${OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE:?Set the host path to the Kubernetes auth token}"

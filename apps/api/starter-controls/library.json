@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 81,
+  "version": 82,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2545,6 +2545,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "kubernetes.cluster-admin-bindings@1",
+        "kubernetes.privileged-pods@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "slack.admins-2fa-or-sso@1",
         "slack.owner-admin-count@1",
@@ -4878,6 +4880,7 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "kubernetes.pod-security@1",
         "google-cloud.no-default-network@1",
         "email-domain-spf-record-published@1",
         "email-domain-spf-fails-unapproved-senders@1",
@@ -5396,6 +5399,7 @@
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "kubernetes.secrets-encryption@1",
         "google-cloud.sql-ssl-enforced@1",
         "azure-storage-secure-transfer@1",
         "azure-storage-min-tls@1",
@@ -6806,6 +6810,7 @@
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "connectorTests": [
+        "kubernetes.network-policies@1",
         "google-cloud.no-default-network@1",
         "google-cloud.fw-no-public-ssh@1",
         "google-cloud.fw-no-public-rdp@1",

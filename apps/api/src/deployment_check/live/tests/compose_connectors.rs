@@ -483,6 +483,21 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/kubernetes.yaml",
+            &[
+                (
+                    "OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE",
+                    "kubernetes_auth_token",
+                    "/run/secrets/kubernetes_auth_token",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+                    "kubernetes_ca",
+                    "/run/secrets/kubernetes_ca",
+                ),
+            ],
+        ),
+        (
             "deploy/compose/sentry.yaml",
             &[(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",

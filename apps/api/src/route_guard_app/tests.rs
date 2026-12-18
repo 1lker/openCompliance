@@ -1456,6 +1456,7 @@ const KNOWN_FILES: [&str; 59] = [
     "crates/auth0/src/auth0.rs",
     "crates/tailscale/src/tailscale.rs",
     "crates/sentinelone/src/sentinelone.rs",
+    "crates/kubernetes/src/kubernetes.rs",
     "crates/sentry/src/sentry.rs",
     "crates/notion/src/notion.rs",
     "crates/confluence/src/confluence.rs",

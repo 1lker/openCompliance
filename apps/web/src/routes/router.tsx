@@ -744,6 +744,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
   });
+  const kubernetesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.kubernetes,
+    validateSearch: searchParams(),
+    ...screenOptions("kubernetes", () => import("./screens/KubernetesScreen")),
+  });
   const sentryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.sentry,
@@ -1164,6 +1170,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       auth0Route,
       tailscaleRoute,
       sentineloneRoute,
+      kubernetesRoute,
       sentryRoute,
       notionRoute,
       confluenceRoute,

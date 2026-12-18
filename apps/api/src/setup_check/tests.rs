@@ -330,6 +330,56 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let mut headers = HeaderMap::new();
     headers.insert(header::COOKIE, cookie.parse().unwrap());
 
+    let cluster = crate::kubernetes::Config::from_settings(&state.access, true, |key| {
+        Some(match key {
+            "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE" => other_workspace.clone(),
+            "OPEN_COMPLIANCE_KUBERNETES_URL" => "https://api.example.com".into(),
+            _ => "unused".into(),
+        })
+    })
+    .unwrap()
+    .unwrap();
+    for path in [
+        "/api/connectors/kubernetes",
+        "/api/connectors/kubernetes/runs",
+        "/api/connectors/kubernetes/schedule",
+    ] {
+        let mut answers = Vec::new();
+        for router in [
+            app.clone(),
+            app.clone().layer(axum::Extension(cluster.clone())),
+        ] {
+            let request = if path.ends_with("kubernetes") {
+                Request::get(path).body(Body::empty()).unwrap()
+            } else {
+                let mut body = serde_json::json!({"workspaceId":workspace,"memberId":"owner"});
+                if path.ends_with("schedule") {
+                    body["enabled"] = true.into();
+                    body["intervalHours"] = 24.into();
+                }
+                Request::post(path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap()
+            };
+            let mut request = request;
+            request
+                .headers_mut()
+                .insert(header::COOKIE, cookie.parse().unwrap());
+            let response = router.oneshot(request).await.unwrap();
+            assert_eq!(
+                response.status(),
+                if path.ends_with("kubernetes") {
+                    StatusCode::OK
+                } else {
+                    StatusCode::NOT_FOUND
+                }
+            );
+            answers.push(to_bytes(response.into_body(), 65536).await.unwrap());
+        }
+        assert_eq!(answers[0], answers[1]);
+    }
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
@@ -373,6 +423,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -630,6 +681,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -686,6 +738,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1037,6 +1090,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1093,6 +1147,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1296,6 +1351,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1355,6 +1411,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1520,6 +1577,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1576,6 +1634,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1739,6 +1798,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -1795,6 +1855,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1954,6 +2015,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2010,6 +2072,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -2184,6 +2247,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2240,6 +2304,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -2403,6 +2468,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2588,6 +2654,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2752,6 +2819,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
@@ -2959,6 +3027,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            kubernetes: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,

@@ -21,7 +21,7 @@ use crate::{
     rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central,
     supabase, tailscale, tenable_vm, test_owners, vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
+use crate::{confluence, kubernetes, notion, sentry, zendesk};
 
 pub(super) struct StartupExtensions {
     pub(super) prowler: Option<control_register::prowler::ImportScope>,
@@ -316,6 +316,10 @@ pub(super) async fn start_and_layer(
     let sentinelone_schedule = sentinelone
         .clone()
         .map(|config| tokio::spawn(sentinelone::schedule(state.pool.clone(), config)));
+    let kubernetes = enabled_or_off("Kubernetes", kubernetes::Config::load(&state.access, oidc));
+    let kubernetes_schedule = kubernetes
+        .clone()
+        .map(|config| tokio::spawn(kubernetes::schedule(state.pool.clone(), config)));
     let sentry = enabled_or_off("Sentry", sentry::Config::load(&state.access, oidc));
     let sentry_schedule = sentry
         .clone()
@@ -602,6 +606,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = sentinelone {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = kubernetes {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = sentry {
         router = router.layer(Extension(config));
     }
@@ -712,6 +719,7 @@ pub(super) async fn start_and_layer(
         auth0_schedule,
         tailscale_schedule,
         sentinelone_schedule,
+        kubernetes_schedule,
         sentry_schedule,
         notion_schedule,
         confluence_schedule,

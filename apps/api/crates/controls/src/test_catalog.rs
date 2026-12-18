@@ -34,8 +34,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector,
+    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, okta_connector, onepassword, pagerduty_connector, personio, qualys_vmdr,
     render_connector, rippling, sentinelone, sentry,
@@ -612,6 +612,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
+    kubernetes::rules::CATALOG[0],
+    kubernetes::rules::CATALOG[1],
+    kubernetes::rules::CATALOG[2],
+    kubernetes::rules::CATALOG[3],
+    kubernetes::rules::CATALOG[4],
     sentry::rules::CATALOG[0],
     notion::rules::CATALOG[0],
     confluence::rules::CATALOG[0],
@@ -735,6 +740,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
+    rules.extend(kubernetes::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(notion::rules::RULES);
     rules.extend(confluence::rules::RULES);
@@ -945,6 +951,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
+        .chain(kubernetes::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(notion::rules::JUDGES)
         .chain(confluence::rules::JUDGES)

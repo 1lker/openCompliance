@@ -42,6 +42,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("auth0", "Auth0"),
     ("tailscale", "Tailscale"),
     ("sentinelone", "SentinelOne"),
+    ("kubernetes", "Kubernetes"),
     ("sentry", "Sentry"),
     ("notion", "Notion"),
     ("confluence", "Confluence"),

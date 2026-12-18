@@ -52,6 +52,7 @@ pub(crate) mod jira;
 pub(crate) mod jumpcloud;
 pub(crate) mod kandji;
 pub(crate) mod knowbe4;
+pub(crate) mod kubernetes;
 pub(crate) mod linear;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
@@ -147,7 +148,9 @@ pub(crate) enum ProbeId {
     TailscaleWorkspace,
     SentineloneConnection,
     SentineloneWorkspace,
+    KubernetesConnection,
     SentryConnection,
+    KubernetesWorkspace,
     SentryWorkspace,
     NotionConnection,
     NotionWorkspace,
@@ -407,6 +410,7 @@ pub(crate) struct Target {
     pub(crate) auth0: ConnectorSetup<Arc<crate::auth0::Config>, auth0::Issue>,
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
+    pub(crate) kubernetes: ConnectorSetup<Arc<crate::kubernetes::Config>, kubernetes::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
     pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
@@ -478,6 +482,7 @@ impl Target {
             auth0: auth0::load(policy),
             tailscale: tailscale::load(policy),
             sentinelone: sentinelone::load(policy),
+            kubernetes: kubernetes::load(policy),
             sentry: sentry::load(policy),
             notion: notion::load(policy),
             confluence: confluence::load(policy),
@@ -635,6 +640,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         auth0,
         tailscale,
         sentinelone,
+        kubernetes,
         sentry,
         notion,
         confluence,
@@ -655,6 +661,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         auth0::probes(&target.auth0, scope),
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
+        kubernetes::probes(&target.kubernetes, scope),
         sentry::probes(&target.sentry, scope),
         notion::probes(&target.notion, scope),
         confluence::probes(&target.confluence, scope),
@@ -676,6 +683,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(auth0);
     probes.extend(tailscale);
     probes.extend(sentinelone);
+    probes.extend(kubernetes);
     probes.extend(sentry);
     probes.extend(notion);
     probes.extend(confluence);

@@ -38,7 +38,7 @@ const NON_PERSONAL: &[&str] = &[
     "certificateExpiresOn", "certificateId",
     "certificateName", "certificateState", "change", "changeRecordId", "changeRecordTitle",
     "changeRecordedAt", "changeReference", "changeType", "changedAt", "changedByMemberId",
-    "changedFields", "changedOn", "checkId", "checkTitle", "checkedAt", "checks", "chosenAt",
+    "changedFields", "changedOn", "checkId", "checkIds", "checkTitle", "checkedAt", "checks", "chosenAt",
     "citation", "class", "classification", "clauseRef", "clockState", "closedAt", "closedBy",
     "closedByMemberId", "closedConnectorDisconnectedAt", "closedReason", "closedTimeliness",
     "closureEvidenceDocumentId", "closureEvidenceDocumentTitle", "closureEvidenceNote",
@@ -183,7 +183,7 @@ const NON_PERSONAL: &[&str] = &[
 const PERSONAL: &[&str] = &[
     "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "createdByDisplayName", "department",
-    "displayName", "dpoContact", "email", "entraAdministrator", "fullName", "googleAdministrator",
+    "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator",
     "identifyingNotes", "invitedByDisplayName", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone",

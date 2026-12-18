@@ -64,6 +64,13 @@
     "token": "Choose Add API token and copy it (shown once).",
     "connect": "Choose Connect Zendesk, fill the subdomain, your admin email and the token, and save."
   },
+    "kubernetes": {
+      "role": "Ask a cluster administrator to create a dedicated ServiceAccount in a namespace you manage.",
+      "create": "Use a ClusterRoleBinding to grant the built-in view ClusterRole across all namespaces. The connector lists namespaces, pods and NetworkPolicies.",
+      "permissions": "For cluster-admin bindings, bind one additional ClusterRole granting only list on clusterrolebindings in rbac.authorization.k8s.io. No Secret access is needed.",
+      "slug": "From the trusted kubeconfig cluster entry, take the HTTPS server address and the PEM CA certificate. Decode certificate-authority-data from base64 if embedded.",
+      "connect": "Run kubectl -n NAMESPACE create token NAME for the account. Choose Connect Kubernetes and enter the server, CA and token. Replace the token before it expires."
+    },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",
     "create": "In Sentry, open Settings > Custom Integrations > Create New Integration > Internal Integration.",

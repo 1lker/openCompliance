@@ -364,6 +364,28 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Kubernetes,
+        "Kubernetes",
+        "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_KUBERNETES_URL",
+                "API server",
+                "HTTPS address with a DNS name and optional port"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+                "Cluster CA",
+                "PEM certificate for the API server"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE",
+                "ServiceAccount token",
+                "Bound to the view ClusterRole and the additional binding list rule"
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",

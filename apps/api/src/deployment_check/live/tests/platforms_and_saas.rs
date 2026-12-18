@@ -86,6 +86,66 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     use std::sync::atomic::{AtomicU16, Ordering};
 
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    {
+        use crate::kubernetes::{
+            Config as Cluster,
+            rules::{Outcome, SourceError},
+        };
+        for address in [
+            "http://api.example.com",
+            "https://169.254.169.254",
+            "https://localhost",
+            "https://user@api.example.com",
+            "https://api.example.com/path",
+        ] {
+            assert!(
+                Cluster::from_settings(&policy, true, |key| Some(
+                    match key {
+                        "OPEN_COMPLIANCE_KUBERNETES_URL" => address,
+                        _ => "synthetic",
+                    }
+                    .to_owned()
+                ))
+                .is_err()
+            );
+        }
+        let server=serve(Router::new().fallback(|req:axum::extract::Request|async move {
+            assert_eq!(req.method(),axum::http::Method::GET);
+            assert!(req.headers().contains_key("authorization"));
+            let body=match req.uri().path(){
+            "/api/v1/namespaces" if req.uri().query().unwrap().contains("continue=more")=>json!({"kind":"NamespaceList","metadata":{},"items":[{"metadata":{"name":"second"}}]}),
+            "/api/v1/namespaces"=>json!({"kind":"NamespaceList","metadata":{"continue":"more"},"items":[{"metadata":{"name":"first","labels":{"pod-security.kubernetes.io/enforce":"baseline"}}}]}),
+            "/api/v1/pods"=>json!({"kind":"PodList","metadata":{},"items":[{"metadata":{"name":"debug","namespace":"first"},"spec":{"containers":[{"name":"worker","env":[{"value":"unrelated-private-value"}]}],"ephemeralContainers":[{"name":"debug","securityContext":{"privileged":true}}]}}]}),
+            "/apis/networking.k8s.io/v1/networkpolicies"=>json!({"kind":"NetworkPolicyList","metadata":{},"items":[{"metadata":{"name":"deny","namespace":"first"}}]}),
+            "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings"=>return StatusCode::FORBIDDEN.into_response(),
+            _=>panic!("unexpected Kubernetes request")
+            };
+            Json(body).into_response()
+        })).await;
+        let token = crate::access::random_token().unwrap();
+        let mut receipt = crate::kubernetes::client::fixture(
+            server
+                .address
+                .parse::<std::net::SocketAddr>()
+                .unwrap()
+                .port(),
+            &token,
+        )
+        .await;
+        let stored = serde_json::to_string(&receipt).unwrap();
+        assert!(!stored.contains(&token) && !stored.contains("unrelated-private-value"));
+        let results = receipt.replay().unwrap();
+        assert_eq!(results[0].outcome, Outcome::InsufficientEvidence);
+        assert_eq!(results[1].failing, ["second"]);
+        assert_eq!(results[2].failing, ["first/debug"]);
+        assert_eq!(results[3].failing, ["second"]);
+        assert_eq!(results[4].outcome, Outcome::InsufficientEvidence);
+        receipt.inputs.errors[2] = Some(SourceError::PaginationGap);
+        assert_eq!(
+            receipt.replay().unwrap()[1].outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -921,6 +981,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,
@@ -1321,6 +1382,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        kubernetes: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
         notion: ConnectorSetup::Disabled,
         confluence: ConnectorSetup::Disabled,

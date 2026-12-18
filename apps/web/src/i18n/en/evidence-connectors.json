@@ -731,6 +731,9 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+      "openKubernetes": "Open Kubernetes",
+      "kubernetes": "Kubernetes",
+      "kubernetesResources": "Cluster access, namespaces and pods",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -1372,6 +1375,18 @@
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
       },
+        "KUBERNETES_URL": {
+          "label": "API server",
+          "hint": "HTTPS address with a DNS name and optional port"
+        },
+        "KUBERNETES_CA_FILE": {
+          "label": "Cluster CA",
+          "hint": "PEM certificate for the API server"
+        },
+        "KUBERNETES_AUTH_TOKEN_FILE": {
+          "label": "ServiceAccount token",
+          "hint": "Bound to the view ClusterRole and the additional binding list rule"
+        },
       "SENTRY_URL": {
         "label": "Sentry address",
         "hint": "Leave empty for sentry.io; a self-hosted Sentry such as https://sentry.example.com"

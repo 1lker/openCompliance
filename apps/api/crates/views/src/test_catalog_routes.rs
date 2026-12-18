@@ -31,7 +31,7 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
+use crate::{confluence, kubernetes, notion, sentry, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -66,6 +66,7 @@ pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
 pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
+pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
@@ -111,6 +112,7 @@ pub struct PlatformConfigs {
     pub auth0: Auth0Config,
     pub tailscale: TailscaleConfig,
     pub sentinelone: SentineloneConfig,
+    pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
     pub notion: NotionConfig,
     pub confluence: ConfluenceConfig,
@@ -223,6 +225,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             sentinelone: parts
                 .extensions
                 .get::<Arc<sentinelone::Config>>()
+                .cloned()
+                .map(Extension),
+            kubernetes: parts
+                .extensions
+                .get::<Arc<kubernetes::Config>>()
                 .cloned()
                 .map(Extension),
             sentry: parts
@@ -848,6 +855,14 @@ pub(crate) async fn sources(
         "sentinelone_check_schedules",
     )
     .await?;
+    let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Kubernetes,
+        kubernetes::routes::configured_for(&platforms.kubernetes, workspace).is_some(),
+        "kubernetes_check_schedules",
+    )
+    .await?;
     let (sentry, sentry_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1470,6 +1485,7 @@ pub(crate) async fn sources(
             (Provider::Auth0, auth0),
             (Provider::Tailscale, tailscale),
             (Provider::Sentinelone, sentinelone),
+            (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
             (Provider::Notion, notion),
             (Provider::Confluence, confluence),
@@ -1519,6 +1535,7 @@ pub(crate) async fn sources(
         auth0_interval_hours,
         tailscale_interval_hours,
         sentinelone_interval_hours,
+        kubernetes_interval_hours,
         sentry_interval_hours,
         notion_interval_hours,
         confluence_interval_hours,

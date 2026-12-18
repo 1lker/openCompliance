@@ -731,6 +731,9 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+      "openKubernetes": "Kubernetes’i aç",
+      "kubernetes": "Kubernetes",
+      "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -1372,6 +1375,18 @@
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
       },
+        "KUBERNETES_URL": {
+          "label": "API sunucusu",
+          "hint": "DNS adı ve isteğe bağlı bağlantı noktası içeren HTTPS adresi"
+        },
+        "KUBERNETES_CA_FILE": {
+          "label": "Küme sertifika yetkilisi",
+          "hint": "API sunucusunun PEM biçimindeki sertifika yetkilisi sertifikası"
+        },
+        "KUBERNETES_AUTH_TOKEN_FILE": {
+          "label": "ServiceAccount belirteci",
+          "hint": "view küme rolüne ve bağlamaları listeleme kuralına sahip hesap için"
+        },
       "SENTRY_URL": {
         "label": "Sentry adresi",
         "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"

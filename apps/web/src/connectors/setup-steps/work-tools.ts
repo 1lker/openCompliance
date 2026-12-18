@@ -109,6 +109,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
   ],
+  kubernetes: () => [
+    { text: text("kubernetes.role") },
+    { text: text("kubernetes.create") },
+    { text: text("kubernetes.permissions") },
+    { text: text("kubernetes.slug") },
+    { text: text("kubernetes.connect") },
+  ],
   sentry: () => [
     { text: text("sentry.role") },
     { text: text("sentry.create") },
