@@ -59,12 +59,13 @@ function ResultTable({ rows, label, nameHeader, detailHeader }: {
 }
 
 /** The region of an account-listing connector: the test's settings, the latest run's figures, and the rows it judged. */
-export function ResultRegion({ provider, title, ruleId, disconnected, parameters, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText, suggestion }: {
+export function ResultRegion({ provider, title, ruleId, disconnected, parameters, unsetNamed, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText, suggestion }: {
   provider: ConnectorProvider;
   title: string;
   ruleId: string;
   disconnected: boolean;
-  parameters: readonly { label: string; value: string }[];
+  parameters: readonly { label: string; value: string; isUnset?: boolean }[];
+  unsetNamed?: boolean;
   assessment: { coverage: string; reason: string } | null;
   rows: readonly ResultRow[];
   figuresLabel: string;
@@ -79,7 +80,7 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
     .filter((row) => row.inScope)
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "en"));
   return (
-    <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} suggestion={suggestion}>
+    <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} unsetNamed={unsetNamed} suggestion={suggestion}>
       {assessment && (assessment.coverage === "unknown" ? (
         <Quiet>{assessment.reason.trim() || unreadText}</Quiet>
       ) : (

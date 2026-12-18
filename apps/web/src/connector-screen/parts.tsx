@@ -74,26 +74,27 @@ export function Quiet({ children }: { children: ReactNode }) {
 }
 
 /**
- * One region of what the latest run read: the test's settings that are set as facts, then the run's figures and rows, or one muted
+ * One region of what the latest run read: the test's settings as facts, then the run's figures and rows, or one muted
  * line while there is no run to show. `Test settings` opens the test's Settings tab, where the parameters are set.
  */
-export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconnected, suggestion, children }: {
+export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconnected, unsetNamed = false, suggestion, children }: {
   provider: ConnectorProvider;
   title: string;
   /** The test whose settings the parameters belong to. */
   ruleId: string;
-  parameters: readonly { label: string; value: string }[];
+  /** `isUnset` marks a required setting the run reported as not set. */
+  parameters: readonly { label: string; value: string; isUnset?: boolean }[];
   hasRun: boolean;
   disconnected: boolean;
+  /** The run reported this region's unset settings, so the page's notice or the test row names them: not again here. */
+  unsetNamed?: boolean;
   /** A one-press way to set a setting the run needs, shown before `Test settings`. */
   suggestion?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
   const label = providerDisplay[provider].label;
-  // A setting that is not set is named once, by the page's notice and the test's Settings tab, not again here.
-  const notSet = translate("connections.notSet");
-  const setParameters = parameters.filter((item) => item.value !== notSet);
+  const setParameters = unsetNamed ? parameters.filter((item) => !item.isUnset) : parameters;
   return (
     <Region
       title={title}

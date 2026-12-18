@@ -4,6 +4,7 @@ import type { RunCoverageState } from "../connectors/runCoverage";
 import type { ConnectorProvider } from "../connectors/transport";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { sessionScopeKey } from "../shared/access";
 import { isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -149,6 +150,14 @@ function post(access: WorkspaceAccess, path: string, body: object) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
   });
+}
+
+/** The query keys of a connector screen: its connection and the test catalogue it shows. */
+export function connectorQueryKeys(view: WorkspaceView, access: WorkspaceAccess) {
+  return {
+    connection: [`${view}-connection`, ...sessionScopeKey(access)] as const,
+    tests: [`${view}-tests`, ...sessionScopeKey(access)] as const,
+  };
 }
 
 export async function loadConnection<C extends BaseConnection>(

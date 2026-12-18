@@ -1005,7 +1005,10 @@
     "loginDate": "Connexion le <date/>",
     "scanDate": "Analyse le <date/>",
     "connectorLink": "Connecteurs",
-    "settingsLink": "paramètres du test"
+    "settingsLink": "paramètres du test",
+    "useDomain": "Utiliser {{domain}}",
+    "domainSet": "Domaines e-mail autorisés définis sur {{domain}}. Relancez pour vérifier les membres.",
+    "domainSetFailed": "Impossible de définir le domaine e-mail autorisé"
   },
   "lifecycle": {
     "scope": {

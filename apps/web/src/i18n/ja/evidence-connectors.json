@@ -3906,7 +3906,6 @@
       "differenceAccepted": "差異を承認しました。",
       "disconnectGoogleWorkspace": "Google Workspaceとの接続を解除しますか？",
       "eachCollectionNeedsAnOperatorToApproveRead": "収集のたびに運用担当者がGoogleで読み取り専用アクセスを承認する必要があります。Open ComplianceはGoogleトークンを保持しません。",
-      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "収集のたびに、委任されたロールやグループ経由のロールを含むロールの割り当てを読み取り、運用担当者が確認した名簿と照合します。",
       "earlierDecisions": "過去の判断",
       "enrolledIn2StepVerification": "2段階認証プロセスに登録済み",
       "enterWhyAsActivityWillRecordIt": "理由を入力してください。アクティビティに記録されます。",
@@ -4041,7 +4040,8 @@
       "unexpected": "想定外",
       "value2StepVerification": "2段階認証プロセス",
       "value2StepVerificationEnforced": "2段階認証プロセスを強制",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。"
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。",
+      "signInAndRun": "Google にログインして実行"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Herokuはすでに実行中です。",

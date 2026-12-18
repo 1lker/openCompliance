@@ -989,7 +989,10 @@
     "loginDate": "サインイン日時 <date/>",
     "scanDate": "スキャン日 <date/>",
     "connectorLink": "コネクタ",
-    "settingsLink": "テストの設定"
+    "settingsLink": "テストの設定",
+    "useDomain": "{{domain}} を使用",
+    "domainSet": "許可するメールドメインを {{domain}} に設定しました。もう一度実行してメンバーを確認してください。",
+    "domainSetFailed": "許可するメールドメインを設定できませんでした"
   },
   "lifecycle": {
     "scope": {

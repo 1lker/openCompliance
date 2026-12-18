@@ -3983,7 +3983,6 @@
       "differenceAccepted": "Écart accepté.",
       "disconnectGoogleWorkspace": "Déconnecter Google Workspace ?",
       "eachCollectionNeedsAnOperatorToApproveRead": "Pour chaque collecte, un opérateur doit approuver l’accès en lecture seule dans Google. Open Compliance ne conserve aucun jeton Google.",
-      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Chaque collecte lit les attributions de rôles, y compris les rôles délégués et ceux détenus via des groupes, et les compare à la liste confirmée par un opérateur.",
       "earlierDecisions": "Décisions antérieures",
       "enrolledIn2StepVerification": "Inscrit à la validation en deux étapes",
       "enterWhyAsActivityWillRecordIt": "Indiquez le motif. Il sera enregistré dans le journal d’activité.",
@@ -4119,7 +4118,8 @@
       "unexpected": "Inattendu",
       "value2StepVerification": "Validation en deux étapes",
       "value2StepVerificationEnforced": "Validation en deux étapes imposée",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Était déjà administrateur lors de la première lecture des rôles par cette installation, mais ne figure pas dans la liste."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Était déjà administrateur lors de la première lecture des rôles par cette installation, mais ne figure pas dans la liste.",
+      "signInAndRun": "Se connecter à Google et lancer"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Une exécution Heroku est déjà en cours.",

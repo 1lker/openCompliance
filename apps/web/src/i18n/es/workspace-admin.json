@@ -1005,7 +1005,10 @@
     "loginDate": "Sesión iniciada el <date/>",
     "scanDate": "Análisis del <date/>",
     "connectorLink": "Conectores",
-    "settingsLink": "ajustes de la prueba"
+    "settingsLink": "ajustes de la prueba",
+    "useDomain": "Usar {{domain}}",
+    "domainSet": "Dominios de correo permitidos: {{domain}}. Vuelve a ejecutar para comprobar los miembros.",
+    "domainSetFailed": "No se pudo configurar el dominio de correo permitido"
   },
   "lifecycle": {
     "scope": {

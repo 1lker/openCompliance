@@ -100,7 +100,8 @@ function Differences({
     {
       key: "review",
       header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
-      width: pixel(96),
+      width: pixel(120),
+      align: "end",
       renderCell: reviewButton,
     },
   ];

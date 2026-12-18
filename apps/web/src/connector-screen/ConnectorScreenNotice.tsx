@@ -18,11 +18,13 @@ export type DataFailure = {
   retry: () => void;
 };
 
-function missingSettingsAny<C extends BaseConnection>(definition: ConnectorScreenDefinition<C>, connection: C): boolean {
+/** The first test whose run reports a required setting not set: the one the notice names. */
+function firstMissingSettingsRule<C extends BaseConnection>(definition: ConnectorScreenDefinition<C>, connection: C): string | null {
   const run = connection.latestRun;
-  return Boolean(run && definition.tests.some((test) => (
+  if (!run) return null;
+  return definition.tests.find((test) => (
     definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
-  ).length > 0));
+  ).length > 0)?.ruleId ?? null;
 }
 
 /** Whether a notice above the missing-settings one (a failure, a disconnection, a refusal) takes the page's notice. */
@@ -43,14 +45,18 @@ function hasNoticeAboveMissingSettings<C extends BaseConnection>(
 export function hasPressingNotice<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
 ): boolean {
-  return hasNoticeAboveMissingSettings(definition, connection, dataFailure) || missingSettingsAny(definition, connection);
+  return hasNoticeAboveMissingSettings(definition, connection, dataFailure)
+    || firstMissingSettingsRule(definition, connection) !== null;
 }
 
-/** Whether the page's notice names a test setting that is not set, so a test row need not say it again. */
-export function showsMissingSettings<C extends BaseConnection>(
+/**
+ * The test whose unset settings the page's notice names, so that test's row need not say them again; `null` when the
+ * notice says something else. The notice names one test's settings, so every other test's row still names its own.
+ */
+export function missingSettingsNamedFor<C extends BaseConnection>(
   definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
-): boolean {
-  return !hasNoticeAboveMissingSettings(definition, connection, dataFailure) && missingSettingsAny(definition, connection);
+): string | null {
+  return hasNoticeAboveMissingSettings(definition, connection, dataFailure) ? null : firstMissingSettingsRule(definition, connection);
 }
 
 /**

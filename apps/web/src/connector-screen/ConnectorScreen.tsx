@@ -1,5 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -20,7 +21,6 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
@@ -48,11 +48,12 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { COVERAGE_FORMS, CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import ConnectorScreenNotice, { hasPressingNotice, showsMissingSettings, type DataFailure } from "./ConnectorScreenNotice";
+import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, type DataFailure } from "./ConnectorScreenNotice";
 import {
+  connectorQueryKeys,
   loadConnection,
   saveSchedule as postSchedule,
   startRun as postRun,
@@ -183,22 +184,12 @@ function rowReason(row: TestRow, settingsNamed: boolean): string | null {
   return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
 }
 
-/**
- * Coverage beside the result only when it tells something the result does not: a decided result (passed or failed)
- * on a partial read. "Insufficient evidence" already says the read was not enough, and full coverage is the default.
- */
-function coverageWorthShowing(row: TestRow): boolean {
-  return row.coverage !== null
-    && (row.result === "passed" || row.result === "failed")
-    && COVERAGE_FORMS[row.coverage].form === "attention";
-}
-
-function TestsTable({ label, rows, running, settingsNamed }: {
+function TestsTable({ label, rows, running, settingsNamedFor }: {
   label: string;
   rows: readonly TestRow[];
   running: boolean;
-  /** The page's notice names a test setting that is not set. */
-  settingsNamed: boolean;
+  /** The test whose unset settings the page's notice names. */
+  settingsNamedFor: string | null;
 }) {
   const { t } = useTranslation("workspace-admin");
   const resultCell = (row: TestRow) => {
@@ -207,7 +198,7 @@ function TestsTable({ label, rows, running, settingsNamed }: {
     return (
       <InlineRow>
         <CheckResultBadge result={row.result} />
-        {coverageWorthShowing(row) && row.coverage && <CoverageText coverage={row.coverage} />}
+        {coverageBesideResult(row.result, row.coverage) && <CoverageText coverage={row.coverage} />}
       </InlineRow>
     );
   };
@@ -230,6 +221,7 @@ function TestsTable({ label, rows, running, settingsNamed }: {
       return (
         <TextLink href={evidenceHref(row.checkId)}>
           <DateText value={row.checkedAt} withTime />
+          <VisuallyHidden>{` · ${t("connections.openCheck")}`}</VisuallyHidden>
         </TextLink>
       );
     }
@@ -237,7 +229,7 @@ function TestsTable({ label, rows, running, settingsNamed }: {
   };
 
   const subline = (row: TestRow) => {
-    const reason = row.status === "ready" ? rowReason(row, settingsNamed) : null;
+    const reason = row.status === "ready" ? rowReason(row, row.ruleId === settingsNamedFor) : null;
     return [row.summary, reason].filter((item): item is string => Boolean(item));
   };
 
@@ -393,10 +385,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const [disconnectFailed, setDisconnectFailed] = useState(false);
 
   const queryClient = useQueryClient();
-  const keys = useMemo(() => ({
-    connection: [`${view}-connection`, ...sessionScopeKey(access)] as const,
-    tests: [`${view}-tests`, ...sessionScopeKey(access)] as const,
-  }), [view, access]);
+  const keys = useMemo(() => connectorQueryKeys(view, access), [view, access]);
   // Read again while a run holds the lease, so its result appears when it ends.
   const query = useQuery(queryOptions({
     queryKey: keys.connection,
@@ -700,7 +689,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
         title={t("connections.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
       >
-        <TestsTable label={label} rows={testRows} running={running} settingsNamed={showsMissingSettings(definition, connection, dataFailure)} />
+        <TestsTable label={label} rows={testRows} running={running} settingsNamedFor={missingSettingsNamedFor(definition, connection, dataFailure)} />
       </Region>
       {Details && <Details connection={connection} run={run && !run.failure ? run : null} />}
       {grants.length > 0 && (

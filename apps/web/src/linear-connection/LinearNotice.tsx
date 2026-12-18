@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { testRecordHref } from "../test-catalog/route";
+import type { CoverageReason } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
 import {
@@ -162,6 +163,33 @@ function settingsState(assessment: LinearAssessment | null, overlapping: string[
     overlapping,
     missingParameters: assessment.missingParameters,
   };
+}
+
+/**
+ * The tests whose settings the page's one notice names (unset or overlapping), so the rows and regions below say it
+ * no more. Follows the notice's own order: a failure, a disconnection, a refused scope or an incomplete read is
+ * shown in its place, and then no test's settings are named.
+ */
+export function linearSettingsNamed(connection: LinearConnection, dataFailure: DataFailure | null): ReadonlySet<string> {
+  const none = new Set<string>();
+  if (dataFailure || connection.disconnected) return none;
+  const run = connection.latestRun;
+  if (run?.failure) return none;
+  if (connection.scopes.some((scope) => scope.granted === false)) return none;
+  const changeAssessment = run?.assessment ?? null;
+  const accessAssessment = run?.accessRequests?.assessment ?? null;
+  const incomplete = [changeAssessment, accessAssessment].filter(
+    (item): item is LinearAssessment => item !== null && item.coverage !== "complete",
+  );
+  const shownFirst: readonly CoverageReason[] = ["rate_limit", "pagination_gap", "missing_permission", "source_unavailable"];
+  if (incomplete.some((item) => item.coverageReasons.some((reason) => shownFirst.includes(reason)))) return none;
+  if (incomplete.length > 0 && connection.health === "revoked") return none;
+  const named = new Set<string>();
+  if (settingsState(changeAssessment, overlappingLinearStates(connection.parameters))) named.add(LINEAR_RULE_ID);
+  if (settingsState(accessAssessment, overlappingLinearAccessStates(connection.accessRequestParameters))) {
+    named.add(LINEAR_ACCESS_RULE_ID);
+  }
+  return named;
 }
 
 /**

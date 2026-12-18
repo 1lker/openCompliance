@@ -3950,7 +3950,6 @@
       "differenceAccepted": "Difference accepted.",
       "disconnectGoogleWorkspace": "Disconnect Google Workspace?",
       "eachCollectionNeedsAnOperatorToApproveRead": "Each collection needs an operator to approve read-only access in Google. Open Compliance keeps no Google token.",
-      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Each collection reads role assignments, including delegated roles and roles held through groups, and compares them with the roster an operator confirmed.",
       "earlierDecisions": "Earlier decisions",
       "enrolledIn2StepVerification": "Enrolled in 2-Step Verification",
       "enterWhyAsActivityWillRecordIt": "Enter why, as Activity will record it.",

@@ -3906,7 +3906,6 @@
       "differenceAccepted": "Abweichung akzeptiert.",
       "disconnectGoogleWorkspace": "Verbindung zu Google Workspace trennen?",
       "eachCollectionNeedsAnOperatorToApproveRead": "Für jede Erfassung muss ein Operator den Lesezugriff bei Google genehmigen. Open Compliance speichert kein Google-Token.",
-      "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "Jede Erfassung liest die Rollenzuweisungen einschließlich delegierter und über Gruppen zugewiesener Rollen und gleicht sie mit der von einem Operator bestätigten Liste ab.",
       "earlierDecisions": "Frühere Entscheidungen",
       "enrolledIn2StepVerification": "Für die Bestätigung in zwei Schritten registriert",
       "enterWhyAsActivityWillRecordIt": "Geben Sie eine Begründung ein. Sie wird im Aktivitätsprotokoll erfasst.",
@@ -4041,7 +4040,8 @@
       "unexpected": "Unerwartet",
       "value2StepVerification": "Bestätigung in zwei Schritten",
       "value2StepVerificationEnforced": "Bestätigung in zwei Schritten erzwungen",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "War bereits Administrator, als diese Installation die Rollen zum ersten Mal auslas, steht aber nicht in der Liste."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "War bereits Administrator, als diese Installation die Rollen zum ersten Mal auslas, steht aber nicht in der Liste.",
+      "signInAndRun": "Bei Google anmelden und ausführen"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Ein Heroku-Lauf ist bereits aktiv.",

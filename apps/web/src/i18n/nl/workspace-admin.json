@@ -989,7 +989,10 @@
     "loginDate": "Aangemeld op <date/>",
     "scanDate": "Gescand op <date/>",
     "connectorLink": "Connectors",
-    "settingsLink": "testinstellingen"
+    "settingsLink": "testinstellingen",
+    "useDomain": "{{domain}} gebruiken",
+    "domainSet": "Toegestane e-maildomeinen ingesteld op {{domain}}. Voer opnieuw uit om de leden te controleren.",
+    "domainSetFailed": "Het toegestane e-maildomein kon niet worden ingesteld"
   },
   "lifecycle": {
     "scope": {

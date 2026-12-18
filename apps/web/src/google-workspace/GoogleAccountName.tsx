@@ -2,23 +2,26 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { Identifier } from "../ui/Identifier";
 import { InlineRow, TightStack } from "../ui/layout";
 import { truncateMiddle } from "../ui/truncate";
 
 /**
  * A Google administrator by name and primary email on one line, as the latest account read returned them. The
- * permanent Google user ID shows only when Google returned neither; the review drawer names it.
+ * permanent Google user ID stands in when Google returned neither; `showsId` (the review drawer) adds it under them.
  */
 export default function GoogleAccountName({
   userId,
   email,
   name,
   supporting,
+  showsId = false,
 }: {
   userId: string;
   email: string | null;
   name: string | null;
   supporting?: ReactNode;
+  showsId?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const id = t("providers.common.id2", { v0: truncateMiddle(userId) });
@@ -32,6 +35,11 @@ export default function GoogleAccountName({
           <Text as="span" type="supporting" color="secondary"><BreakAtSeparators value={secondary} /></Text>
         )}
       </InlineRow>
+      {showsId && primary !== id && (
+        <Text as="span" type="supporting" color="secondary">
+          <Identifier value={userId} label={t("taskSync.userId", { name: "Google" })} />
+        </Text>
+      )}
       {supporting}
     </TightStack>
   );
