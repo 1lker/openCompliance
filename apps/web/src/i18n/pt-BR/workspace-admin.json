@@ -1337,9 +1337,6 @@
     "within_other": "Em até {{value}} dias",
     "within_many": "Em até {{value}} dias",
     "range": {
-      "empty": "0 de {{total}}",
-      "single": "Exibindo {{start}} de {{total}}",
-      "multiple": "Exibindo {{start}}–{{end}} de {{total}}",
       "pages": "Páginas de {{title}}",
       "selectAll": "Selecionar todos os itens de {{title}}",
       "loading": "Carregando {{title}}",
@@ -1352,21 +1349,12 @@
     "refreshFailed": "Não foi possível atualizar seu trabalho",
     "filters": {
       "clear": "Limpar filtros",
-      "within_one": "Vence hoje ou em até {{value}} dia",
-      "within_other": "Vence hoje ou em até {{value}} dias",
       "within_many": "Vence hoje ou em até {{value}} dias",
-      "asOf": "Em {{date}}",
-      "asOfWithDetail": "{{detail}}. Em {{date}}",
-      "today": "Somente com prazo hoje",
-      "week": "Esta semana",
-      "later": "Mais tarde",
-      "laterDetail": "Próximos ou sem prazo",
       "kind": "Tipo",
       "urgency": "Urgência",
       "scope": "Escopo da fila",
       "queue": "Filtrar fila de trabalho",
-      "search": "Pesquisar trabalho",
-      "byUrgency": "Filtrar por urgência"
+      "search": "Pesquisar trabalho"
     },
     "title": "Meu trabalho",
     "toDo": "A fazer",

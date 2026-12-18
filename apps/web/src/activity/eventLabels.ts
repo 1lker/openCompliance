@@ -708,6 +708,8 @@ export function restoreDrillSummary(event: ActivityEvent): string | null {
 export type NamedTarget = {
   label: string;
   value: string;
+  /** The event's own name already says what kind of record this is ("Change record created"), so only the value shows. */
+  isKindSaid?: boolean;
   supporting?: boolean;
   machine?: boolean;
   link?: ActivityRecordLink | null;
@@ -718,6 +720,22 @@ const trustCenterChangedFieldLabels = {
   get summary() { return translate("publicSummary"); },
   get version() { return translate("versionLower"); },
 } as const;
+
+/**
+ * The event's records with the label of the one record the event's name already starts with marked as said, so a row
+ * reads "Change record created  Restrict forwarding…" and not "Change record created  Change record: Restrict…".
+ */
+export function namedTargetsOnce(event: ActivityEvent): NamedTarget[] {
+  const named = namedTargets(event);
+  const action = actionLabel(event).toLocaleLowerCase(i18n.language);
+  const primary = named.filter((target) => !target.supporting);
+  if (primary.length !== 1) return named;
+  return named.map((target) => (
+    target === primary[0] && action.startsWith(`${target.label.toLocaleLowerCase(i18n.language)} `)
+      ? { ...target, isKindSaid: true }
+      : target
+  ));
+}
 
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {

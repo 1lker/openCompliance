@@ -3098,3 +3098,20 @@ a:has(.oc-break-at-separators) {
 #oc-portal-main:focus {
   outline: none;
 }
+
+/* An unread notification's title: a small accent dot before it, as Linear's inbox marks one (UnreadTitle). */
+.oc-unread-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-unread-dot {
+  flex: none;
+  align-self: center;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}

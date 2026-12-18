@@ -1337,9 +1337,6 @@
     "within_many": "En {{value}} días",
     "within_other": "En {{value}} días",
     "range": {
-      "empty": "0 de {{total}}",
-      "single": "Se muestran {{start}} de {{total}}",
-      "multiple": "Se muestran {{start}}–{{end}} de {{total}}",
       "pages": "{{title}} páginas",
       "selectAll": "Seleccionar todos los elementos de {{title}}",
       "loading": "Cargando {{title}}",
@@ -1352,21 +1349,12 @@
     "refreshFailed": "No se pudo actualizar su trabajo",
     "filters": {
       "clear": "Borrar filtros",
-      "within_one": "Vence hoy o en {{value}} día",
       "within_many": "Vence hoy o en {{value}} días",
-      "within_other": "Vence hoy o en {{value}} días",
-      "asOf": "A fecha de {{date}}",
-      "asOfWithDetail": "{{detail}}. A fecha de {{date}}",
-      "today": "Solo lo que vence hoy",
-      "week": "Esta semana",
-      "later": "Más adelante",
-      "laterDetail": "Próximos o sin vencimiento",
       "kind": "Tipo",
       "urgency": "Urgencia",
       "scope": "Alcance de la cola",
       "queue": "Filtrar cola de trabajo",
-      "search": "Buscar trabajo",
-      "byUrgency": "Filtrar por urgencia"
+      "search": "Buscar trabajo"
     },
     "title": "Mi trabajo",
     "toDo": "Por hacer",

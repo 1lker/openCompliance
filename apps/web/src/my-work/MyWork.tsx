@@ -274,21 +274,13 @@ function itemCount(count: number): string {
   return translate("myWork.items", { count, value: formatInlineCount(count) });
 }
 
+/** The group's count: every record when the whole group is loaded, else its total; the pager under the rows says which page is shown. */
 function groupCountLabel(view: GroupPageView): string {
-  const { page, startIndex, group } = view;
-  const shown = group.items.length;
-  if (page === 1 && group.nextCursor === null && shown === group.total) {
+  const { page, group } = view;
+  if (page === 1 && group.nextCursor === null && group.items.length === group.total) {
     return formatCount(groupRecords(group));
   }
-  if (shown === 0) {
-    return translate("myWork.range.empty", { total: formatInlineCount(group.total) });
-  }
-  const endIndex = startIndex + shown - 1;
-  return startIndex === endIndex
-    ? translate("myWork.range.single", { start: formatInlineCount(startIndex), total: formatInlineCount(group.total) })
-    : translate("myWork.range.multiple", {
-      start: formatInlineCount(startIndex), end: formatInlineCount(endIndex), total: formatInlineCount(group.total),
-    });
+  return formatCount(group.total);
 }
 
 function bulkFailureKey(failure: unknown): string {
@@ -1002,8 +994,6 @@ export default function MyWork({
           onUrgenciesChange={changeUrgencies}
           onClearFilters={clearFilters}
           total={total}
-          dueSoonDays={data?.dueSoonDays}
-          asOf={showsProgress ? undefined : data?.asOf}
           isLoaded={Boolean(data)}
           hasFilters={hasFilters}
         />

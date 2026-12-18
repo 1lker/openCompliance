@@ -1337,9 +1337,6 @@
     "within_other": "D’ici {{value}} jours",
     "within_many": "D’ici {{value}} jours",
     "range": {
-      "empty": "0 sur {{total}}",
-      "single": "{{start}} sur {{total}}",
-      "multiple": "{{start}}–{{end}} sur {{total}}",
       "pages": "Pages de {{title}}",
       "selectAll": "Tout sélectionner dans {{title}}",
       "loading": "Chargement de {{title}}",
@@ -1352,21 +1349,12 @@
     "refreshFailed": "Impossible d’actualiser votre travail",
     "filters": {
       "clear": "Effacer les filtres",
-      "within_one": "Échéance aujourd’hui ou d’ici {{value}} jour",
-      "within_other": "Échéance aujourd’hui ou d’ici {{value}} jours",
       "within_many": "Échéance aujourd’hui ou d’ici {{value}} jours",
-      "asOf": "Au {{date}}",
-      "asOfWithDetail": "{{detail}}. Au {{date}}",
-      "today": "Échéance aujourd’hui uniquement",
-      "week": "Cette semaine",
-      "later": "Plus tard",
-      "laterDetail": "À venir ou sans échéance",
       "kind": "Type",
       "urgency": "Urgence",
       "scope": "Périmètre de la file",
       "queue": "Filtrer la file de travail",
-      "search": "Rechercher dans le travail",
-      "byUrgency": "Filtrer par urgence"
+      "search": "Rechercher dans le travail"
     },
     "title": "Mon travail",
     "toDo": "À faire",
