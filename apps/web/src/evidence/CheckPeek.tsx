@@ -5,13 +5,11 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { loadCheckDetail, type ApiError, type WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
-import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
@@ -22,15 +20,9 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
+import { checkDetailQuery, CheckScopeError } from "./checkFinding";
 import { CompactObservations } from "./CompactObservations";
 import { PeekNotFound } from "../ui/states";
-
-class CheckScopeError extends Error {
-  constructor() {
-    super("Check response does not match the signed-in workspace scope");
-    this.name = "CheckScopeError";
-  }
-}
 
 export type CheckPeekProps = {
   access: WorkspaceAccess;
@@ -87,17 +79,7 @@ export default function CheckPeek({
     setAssignOpen(false);
   }, [checkId]);
 
-  const query = useQuery({
-    queryKey: ["check-detail", ...sessionScopeKey(access), checkId],
-    queryFn: async ({ signal }) => {
-      const detail = await loadCheckDetail(checkId, withRequestTimeout(signal));
-      if (detail.access != null && !sameMemberScope(detail.access, access)) {
-        throw new CheckScopeError();
-      }
-      return detail.check;
-    },
-    retry: false,
-  });
+  const query = useQuery(checkDetailQuery(access, checkId));
 
   const notFound = query.isError && isNotFoundError(query.error);
   const unavailable = notFound
