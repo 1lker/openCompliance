@@ -80,7 +80,7 @@ import type {
   ChangeState,
   ChangeType,
   CsvImportResult,
-  type ChangeSort,
+  ChangeSort,
 } from "./types";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";

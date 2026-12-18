@@ -105,7 +105,7 @@ import type {
   VulnerabilitySource,
   VulnerabilityStatus,
   VulnerabilityTimeliness,
-  type VulnerabilitySort,
+  VulnerabilitySort,
 } from "./types";
 import { useVulnerabilityList, useVulnerabilityPolicy } from "./useVulnerabilities";
 import { useVulnerabilityMutations } from "./useVulnerabilityMutations";
