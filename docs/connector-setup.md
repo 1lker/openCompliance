@@ -3877,7 +3877,7 @@ It issues strictly read-only GraphQL queries (zero mutations), reads metadata fi
 The **Connect Linear** form asks for **Organization** and an **API key**. An OAuth app's **OAuth client ID** and **OAuth client secret** work instead of the key; fill in one or the other, never both.
 
 1. **Organization:** the part after `linear.app/` in your Linear address.
-2. In Linear, go to **Settings** > **Account** > **Security & Access** and, under **Personal API keys**, choose **New API key**. Name it `Open Compliance`. If you cannot create one, a Linear admin allows it in **Settings** > **Administration** > **API** > **Member API keys**.
+2. In Linear, go to **Settings** > **Account** > **Security & access** (your own account's settings, at the bottom of the settings list, not the workspace's Administration; the address is `linear.app/<workspace>/settings/account/security`) and, under **Personal API keys**, choose **New API key**. Name it `Open Compliance`. If you cannot create one, a Linear admin allows it in **Settings** > **Administration** > **API** > **Member API keys**.
 3. Give it the **Read** permission only, not full access. You can limit it to the teams whose issues the tests read.
 4. Create the key and copy it. The key reads as you. It stops working if your account is suspended or removed and works again if the suspension is lifted.
 5. In Open Compliance, open **Connectors** > **Linear**, choose **Connect Linear**, paste the key into **API key**, leave the OAuth fields empty and choose **Save and connect**.
