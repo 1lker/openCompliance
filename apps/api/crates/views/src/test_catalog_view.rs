@@ -364,8 +364,8 @@ pub(crate) struct CatalogEntry {
     cadence: Cadence,
     requirements: Vec<Requirement>,
     how_to_fix: &'static str,
-    /// Newest first; the first is the version this release runs.
-    versions: Vec<RuleVersion>,
+    /// What the version this release runs checks and how its outcomes are decided.
+    current: RuleVersion,
     /// The latest recorded health of the source connection, separate from any result.
     pub(crate) connector_health: HealthState,
     state: RuleState,
@@ -818,7 +818,7 @@ fn entry(
             })
             .collect(),
         how_to_fix: catalog_rule.how_to_fix,
-        versions: catalog_rule.versions.to_vec(),
+        current: catalog_rule.versions[0],
         connector_health,
         state,
         needed: true,
