@@ -19,7 +19,7 @@
     "connect": "Choisissez Connecter Personio, collez le Client ID et le Client secret et choisissez Enregistrer et connecter."
   },
   "rippling": {
-    "owner": "Il vous faut la permission Create and manage API Tokens, sur un compte qui restera dans l'entreprise (idéalement un administrateur de service dédié) et dont le profil de permissions voit chaque salarié, service et appareil. Rippling révoque un jeton quand son propriétaire part.",
+    "owner": "Il vous faut la permission Create and manage API Tokens, sur un compte qui restera dans l'entreprise (idéalement un administrateur de service dédié) et dont le profil de permissions voit chaque salarié, service et appareil. Rippling révoque un jeton quand son propriétaire part. Le contrôle des appareils nécessite Rippling IT.",
     "token": "Ouvrez Developer > API credentials > New API token et sélectionnez seulement ces portées, aucune portée read-write :",
     "connect": "Copiez le jeton, choisissez Connecter Rippling, collez-le et choisissez Enregistrer et connecter. Gardez la planification active : un jeton inutilisé pendant 30 jours expire."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Connectez-vous à Kandji (Iru) avec un administrateur de service dédié : supprimer un administrateur supprime ses jetons.",
-    "api": "L'accès à l'API doit être activé pour votre tenant. Si vous ne voyez pas de section API Token, ou si la première lecture répond 404, demandez au support Kandji (Iru) de l'activer.",
+    "api": "L'accès à l'API doit être activé pour votre tenant. Si la première lecture répond 404, demandez au support Kandji (Iru) de l'activer.",
     "token": "Ouvrez Settings > Access. Copiez Your organization's API URL, puis sous API Token choisissez Add Token, nommez-le Open Compliance et copiez le jeton (affiché une fois).",
     "permissions": "Choisissez Manage API Permissions et accordez seulement les droits de lecture Device information et FileVault. N'accordez jamais de droits sur les clés de récupération, les codes de contournement ou l'écriture.",
     "connect": "Choisissez Connecter Kandji (Iru), collez l'URL de l'API et le jeton et choisissez Enregistrer et connecter."

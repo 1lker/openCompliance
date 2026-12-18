@@ -19,7 +19,7 @@
     "connect": "Personio bağlantısını kur'u seçin, Client ID ve Client secret'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "rippling": {
-    "owner": "Create and manage API Tokens izni gerekir; hesap şirkette kalacak biri olmalı (tercihen ayrı bir hizmet yöneticisi) ve izin profili her çalışanı, departmanı ve cihazı görebilmeli. Sahibi ayrılınca Rippling token'ı iptal eder.",
+    "owner": "Create and manage API Tokens izni gerekir; hesap şirkette kalacak biri olmalı (tercihen ayrı bir hizmet yöneticisi) ve izin profili her çalışanı, departmanı ve cihazı görebilmeli. Sahibi ayrılınca Rippling token'ı iptal eder. Cihaz kontrolü için Rippling IT gerekir.",
     "token": "Developer > API credentials > New API token'ı açın ve yalnızca şu kapsamları seçin, hiçbir read-write kapsamı seçmeyin:",
     "connect": "Token'ı kopyalayın, Rippling bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Zamanlamayı açık tutun: 30 gün kullanılmayan token sona erer."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",
-    "api": "Kiracınızda API erişimi açık olmalı. API Token bölümünü görmüyorsanız veya ilk okuma 404 dönerse Kandji (Iru) desteğinden açmasını isteyin.",
+    "api": "Kiracınızda API erişimi açık olmalı. İlk okuma 404 dönerse Kandji (Iru) desteğinden açmasını isteyin.",
     "token": "Settings > Access'i açın. Your organization's API URL'yi kopyalayın, sonra API Token altında Add Token'ı seçin, adını Open Compliance koyun ve token'ı kopyalayın (bir kez gösterilir).",
     "permissions": "Manage API Permissions'ı seçin ve yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, bypass kodu veya yazma izni asla vermeyin.",
     "connect": "Kandji (Iru) bağlantısını kur'u seçin, API URL'yi ve token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."

@@ -19,7 +19,7 @@
     "connect": "Elija Conectar Personio, pegue el Client ID y el Client secret y elija Guardar y conectar."
   },
   "rippling": {
-    "owner": "Necesita el permiso Create and manage API Tokens, en una cuenta que seguirá en la empresa (idealmente un administrador de servicio dedicado) y cuyo perfil de permisos vea a todos los trabajadores, departamentos y dispositivos. Rippling revoca un token cuando su propietario se va.",
+    "owner": "Necesita el permiso Create and manage API Tokens, en una cuenta que seguirá en la empresa (idealmente un administrador de servicio dedicado) y cuyo perfil de permisos vea a todos los trabajadores, departamentos y dispositivos. Rippling revoca un token cuando su propietario se va. La comprobación de dispositivos necesita Rippling IT.",
     "token": "Abra Developer > API credentials > New API token y seleccione solo estos ámbitos, ningún ámbito read-write:",
     "connect": "Copie el token, elija Conectar Rippling, péguelo y elija Guardar y conectar. Mantenga la programación activa: un token sin usar durante 30 días caduca."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Inicie sesión en Kandji (Iru) como administrador de servicio dedicado: al eliminar un administrador se eliminan sus tokens.",
-    "api": "El acceso a la API debe estar activado en su tenant. Si no ve la sección API Token, o la primera lectura responde 404, pida al soporte de Kandji (Iru) que lo active.",
+    "api": "El acceso a la API debe estar activado en su tenant. Si la primera lectura responde 404, pida al soporte de Kandji (Iru) que lo active.",
     "token": "Abra Settings > Access. Copie Your organization's API URL; después, en API Token, elija Add Token, llámelo Open Compliance y copie el token (se muestra una vez).",
     "permissions": "Elija Manage API Permissions y conceda solo los permisos de lectura Device information y FileVault. No conceda nunca permisos de claves de recuperación, códigos de omisión ni escritura.",
     "connect": "Elija Conectar Kandji (Iru), pegue la URL de la API y el token y elija Guardar y conectar."

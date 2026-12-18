@@ -19,7 +19,7 @@
     "connect": "Wählen Sie Personio verbinden, fügen Sie Client ID und Client secret ein und wählen Sie Speichern und verbinden."
   },
   "rippling": {
-    "owner": "Sie brauchen die Berechtigung Create and manage API Tokens, auf einem Konto, das im Unternehmen bleibt (am besten ein eigener Service-Admin) und dessen Berechtigungsprofil alle Mitarbeitenden, Abteilungen und Geräte sieht. Rippling widerruft ein Token, wenn sein Inhaber geht.",
+    "owner": "Sie brauchen die Berechtigung Create and manage API Tokens, auf einem Konto, das im Unternehmen bleibt (am besten ein eigener Service-Admin) und dessen Berechtigungsprofil alle Mitarbeitenden, Abteilungen und Geräte sieht. Rippling widerruft ein Token, wenn sein Inhaber geht. Die Geräteprüfung braucht Rippling IT.",
     "token": "Öffnen Sie Developer > API credentials > New API token und wählen Sie nur diese Scopes, keinen read-write-Scope:",
     "connect": "Kopieren Sie das Token, wählen Sie Rippling verbinden, fügen Sie es ein und wählen Sie Speichern und verbinden. Lassen Sie den Zeitplan an: Ein 30 Tage unbenutztes Token läuft ab."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Melden Sie sich in Kandji (Iru) als eigener Service-Admin an: Wird ein Admin gelöscht, werden seine Tokens gelöscht.",
-    "api": "Der API-Zugriff muss für Ihren Tenant eingeschaltet sein. Sehen Sie keinen Abschnitt API Token oder antwortet der erste Abruf mit 404, bitten Sie den Kandji-(Iru)-Support, ihn einzuschalten.",
+    "api": "Der API-Zugriff muss für Ihren Tenant eingeschaltet sein. Antwortet der erste Abruf mit 404, bitten Sie den Kandji-(Iru)-Support, ihn einzuschalten.",
     "token": "Öffnen Sie Settings > Access. Kopieren Sie Your organization's API URL, wählen Sie dann unter API Token Add Token, nennen Sie es Open Compliance und kopieren Sie das Token (wird einmal angezeigt).",
     "permissions": "Wählen Sie Manage API Permissions und geben Sie nur die Leserechte Device information und FileVault. Geben Sie nie Rechte für Wiederherstellungsschlüssel, Bypass-Codes oder Schreibzugriff.",
     "connect": "Wählen Sie Kandji (Iru) verbinden, fügen Sie API-URL und Token ein und wählen Sie Speichern und verbinden."

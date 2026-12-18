@@ -19,7 +19,7 @@
     "connect": "Scegliete Connetti Personio, incollate Client ID e Client secret e scegliete Salva e connetti."
   },
   "rippling": {
-    "owner": "Serve il permesso Create and manage API Tokens, su un account che resterà in azienda (meglio un amministratore di servizio dedicato) e il cui profilo di permessi veda ogni dipendente, reparto e dispositivo. Rippling revoca un token quando il proprietario lascia l'azienda.",
+    "owner": "Serve il permesso Create and manage API Tokens, su un account che resterà in azienda (meglio un amministratore di servizio dedicato) e il cui profilo di permessi veda ogni dipendente, reparto e dispositivo. Rippling revoca un token quando il proprietario lascia l'azienda. Il controllo dei dispositivi richiede Rippling IT.",
     "token": "Aprite Developer > API credentials > New API token e selezionate solo questi ambiti, nessun ambito read-write:",
     "connect": "Copiate il token, scegliete Connetti Rippling, incollatelo e scegliete Salva e connetti. Lasciate attiva la pianificazione: un token non usato per 30 giorni scade."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Accedete a Kandji (Iru) come amministratore di servizio dedicato: eliminando un amministratore si eliminano i suoi token.",
-    "api": "L'accesso API deve essere attivo per il vostro tenant. Se non vedete la sezione API Token, o la prima lettura risponde 404, chiedete al supporto di Kandji (Iru) di attivarlo.",
+    "api": "L'accesso API deve essere attivo per il vostro tenant. Se la prima lettura risponde 404, chiedete al supporto di Kandji (Iru) di attivarlo.",
     "token": "Aprite Settings > Access. Copiate Your organization's API URL, poi in API Token scegliete Add Token, chiamatelo Open Compliance e copiate il token (mostrato una volta).",
     "permissions": "Scegliete Manage API Permissions e concedete solo i permessi di lettura Device information e FileVault. Non concedete mai permessi su chiavi di ripristino, codici di bypass o scrittura.",
     "connect": "Scegliete Connetti Kandji (Iru), incollate l'URL dell'API e il token e scegliete Salva e connetti."

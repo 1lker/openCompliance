@@ -19,7 +19,7 @@
     "connect": "Personioに接続 を選び、Client ID と Client secret を貼り付けて 保存して接続 を選びます。"
   },
   "rippling": {
-    "owner": "Create and manage API Tokens 権限が必要です。会社に残るアカウント（できれば専用のサービス管理者）で、権限プロファイルがすべての従業員、部署、デバイスを閲覧できるものにしてください。所有者が退職すると Rippling はトークンを無効にします。",
+    "owner": "Create and manage API Tokens 権限が必要です。会社に残るアカウント（できれば専用のサービス管理者）で、権限プロファイルがすべての従業員、部署、デバイスを閲覧できるものにしてください。所有者が退職すると Rippling はトークンを無効にします。デバイスのチェックには Rippling IT が必要です。",
     "token": "Developer > API credentials > New API token を開き、次のスコープだけを選びます。read-write スコープは選びません:",
     "connect": "トークンをコピーし、Ripplingに接続 を選んで貼り付け、保存して接続 を選びます。スケジュールはオンのままにしてください。30 日使われないトークンは期限切れになります。"
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "専用のサービス管理者で Kandji (Iru) にサインインします。管理者を削除するとそのトークンも削除されます。",
-    "api": "テナントで API アクセスが有効である必要があります。API Token の項目が見当たらない、または最初の読み取りが 404 を返す場合は、Kandji (Iru) サポートに有効化を依頼してください。",
+    "api": "テナントで API アクセスが有効である必要があります。最初の読み取りが 404 を返す場合は、Kandji (Iru) サポートに有効化を依頼してください。",
     "token": "Settings > Access を開きます。Your organization's API URL をコピーし、API Token で Add Token を選び、名前を Open Compliance にしてトークンをコピーします（一度だけ表示）。",
     "permissions": "Manage API Permissions を選び、読み取り権限 Device information と FileVault だけを付与します。リカバリキー、バイパスコード、書き込みの権限は決して付与しないでください。",
     "connect": "Kandji (Iru)に接続 を選び、API URL とトークンを貼り付けて 保存して接続 を選びます。"

@@ -19,7 +19,7 @@
     "connect": "Kies Verbinding maken met Personio, plak de Client ID en het Client secret en kies Opslaan en verbinden."
   },
   "rippling": {
-    "owner": "U hebt het recht Create and manage API Tokens nodig, op een account dat bij het bedrijf blijft (liefst een aparte servicebeheerder) en waarvan het rechtenprofiel elke medewerker, afdeling en elk apparaat ziet. Rippling trekt een token in wanneer de eigenaar vertrekt.",
+    "owner": "U hebt het recht Create and manage API Tokens nodig, op een account dat bij het bedrijf blijft (liefst een aparte servicebeheerder) en waarvan het rechtenprofiel elke medewerker, afdeling en elk apparaat ziet. Rippling trekt een token in wanneer de eigenaar vertrekt. De apparaatcontrole vereist Rippling IT.",
     "token": "Open Developer > API credentials > New API token en kies alleen deze scopes, geen read-write-scope:",
     "connect": "Kopieer het token, kies Verbinding maken met Rippling, plak het en kies Opslaan en verbinden. Laat het schema aan: een token dat 30 dagen niet wordt gebruikt, verloopt."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Meld u in Kandji (Iru) aan als aparte servicebeheerder: wie een beheerder verwijdert, verwijdert ook diens tokens.",
-    "api": "API-toegang moet aan staan voor uw tenant. Ziet u geen onderdeel API Token, of antwoordt de eerste leesactie met 404, vraag dan de support van Kandji (Iru) om het aan te zetten.",
+    "api": "API-toegang moet aan staan voor uw tenant. Antwoordt de eerste leesactie met 404, vraag dan de support van Kandji (Iru) om het aan te zetten.",
     "token": "Open Settings > Access. Kopieer Your organization's API URL, kies dan bij API Token Add Token, noem het Open Compliance en kopieer het token (wordt één keer getoond).",
     "permissions": "Kies Manage API Permissions en geef alleen de leesrechten Device information en FileVault. Geef nooit rechten voor herstelsleutels, bypasscodes of schrijven.",
     "connect": "Kies Verbinding maken met Kandji (Iru), plak de API-URL en het token en kies Opslaan en verbinden."

@@ -19,7 +19,7 @@
     "connect": "Choose Connect Personio, paste the Client ID and Client secret and choose Save and connect."
   },
   "rippling": {
-    "owner": "You need the Create and manage API Tokens permission, on an account that will stay with the company (ideally a dedicated service admin) and whose permission profile can view every worker, department and device. Rippling revokes a token when its owner leaves.",
+    "owner": "You need the Create and manage API Tokens permission, on an account that will stay with the company (ideally a dedicated service admin) and whose permission profile can view every worker, department and device. Rippling revokes a token when its owner leaves. The device check needs Rippling IT.",
     "token": "Open Developer > API credentials > New API token and select only these scopes, no read-write scope:",
     "connect": "Copy the token, choose Connect Rippling, paste it and choose Save and connect. Keep the schedule on: a token unused for 30 days expires."
   },
@@ -37,7 +37,7 @@
   },
   "kandji": {
     "admin": "Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.",
-    "api": "API access must be on for your tenant. If you see no API Token section, or the first read answers 404, ask Kandji (Iru) support to turn it on.",
+    "api": "API access must be on for your tenant. If the first read answers 404, ask Kandji (Iru) support to turn it on.",
     "token": "Open Settings > Access. Copy Your organization's API URL, then under API Token choose Add Token, name it Open Compliance and copy the token (shown once).",
     "permissions": "Choose Manage API Permissions and grant only the read permissions Device information and FileVault. Never grant recovery key, bypass code or write permissions.",
     "connect": "Choose Connect Kandji (Iru), paste the API URL and the token and choose Save and connect."
