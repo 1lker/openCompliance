@@ -112,6 +112,7 @@ struct Inner {
     route_hits: HashMap<(String, Option<String>), usize>,
     hits: HashMap<String, usize>,
     gates: HashMap<String, (Arc<Notify>, Arc<Notify>)>,
+    accepted_token: Option<String>,
     revoked: bool,
 }
 
@@ -852,6 +853,10 @@ impl FakeHeroku {
             .insert((path_and_query.to_owned(), range.map(str::to_owned)), pages);
     }
 
+    pub fn accept_only(&self, token: &str) {
+        self.inner.lock().unwrap().accepted_token = Some(token.to_owned());
+    }
+
     pub fn revoke(&self) {
         self.inner.lock().unwrap().revoked = true;
     }
@@ -1356,7 +1361,13 @@ async fn handle(
             && headers
                 .get(header::AUTHORIZATION)
                 .and_then(|value| value.to_str().ok())
-                == Some(format!("Bearer {TOKEN}").as_str());
+                == Some(
+                    format!(
+                        "Bearer {}",
+                        guard.accepted_token.as_deref().unwrap_or(TOKEN)
+                    )
+                    .as_str(),
+                );
         if !authorized {
             return (
                 StatusCode::UNAUTHORIZED,

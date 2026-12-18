@@ -600,6 +600,11 @@
     "accessKeySecretKey": "Erişim anahtarı, gizli anahtar",
     "teamAccessToken": "Ekip erişim belirteci",
     "noCredentialsRequired": "Kimlik bilgisi gerekmiyor",
+    "changeCredentials": "Kimlik bilgilerini değiştir",
+    "saveCredentials": "Kimlik bilgilerini kaydet",
+    "credentialsChanged": "Kimlik bilgileri değiştirildi.",
+    "replacementUnverified": "Bu kimlik bilgileri bağlı hesap için doğrulanamadı. Mevcut kimlik bilgileri kullanılmaya devam ediyor.",
+    "connectionChanged": "Bağlantı değişti. Sayfayı yenileyip tekrar deneyin.",
     "openWorkspaceSettings": "Çalışma alanı ayarlarını aç",
     "accessRefusedOrRevoked": "Erişim reddedildi veya iptal edildi",
     "aPermissionIsMissing": "Bir izin eksik",
@@ -751,6 +756,9 @@
     "auth0": "Auth0",
     "personio": "Personio",
     "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
+    "openOpenai": "OpenAI bağlantısını aç",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1386,6 +1394,14 @@
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Yönetici API anahtarı",
         "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "General sayfasındaki org- ile başlayan kimlik"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Yönetici anahtarı",
+        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

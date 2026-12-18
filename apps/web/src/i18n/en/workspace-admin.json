@@ -874,6 +874,15 @@
     "anthropicFailed_one": "{{count}} resource failed",
     "anthropicFailed_other": "{{count}} resources failed",
     "anthropicAge": "Maximum API key age (days)",
+    "openaiLeavers": "OpenAI access after departure",
+    "openaiKeys": "OpenAI project API key age and ownership",
+    "openaiOwners": "OpenAI organization owner count",
+    "openaiSetup": "Use a read-only organization admin key to read OpenAI users, invitations, projects and active API key metadata.",
+    "openaiRefused": "Grant the admin key Read access to Organization Administration.",
+    "openaiRequired": "Connect an organization to run the OpenAI access and key checks.",
+    "openaiAge": "Maximum key age in days",
+    "openaiCount": "Maximum owners",
+    "openaiGrace": "Leaver grace days",
     "sentryRule": "Sentry member two-factor authentication",
     "sentrySetup": "Create an internal integration in Sentry with the Member: Read permission only. Its token only lists members; never grant a write or admin permission.",
     "sentryRefused": "The two-factor test records insufficient evidence until the token holds the member:read scope.",
@@ -1298,6 +1307,10 @@
     }
   },
   "grants": {
+    "openai": {
+      "label": "Organization Administration: Read",
+      "purpose": "Read users, invitations, projects and active project API key metadata."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "List hosts (platform, serial number, OS version, team, last seen time, and disk encryption state) via GET /api/v1/fleet/hosts. Observer is Fleet's read-only role; give it globally, or on the one team the connection reads."
