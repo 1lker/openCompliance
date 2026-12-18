@@ -407,7 +407,6 @@
     "readinessGap": "{{label}}の準備状況：{{words}}。{{gap}}",
     "readinessLabel": "{{label}}の準備状況：{{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "percent": "{{value}}%",
     "left_one": "日で終了",
     "left_other": "日で終了",
     "toGo_one": "日で開始",
