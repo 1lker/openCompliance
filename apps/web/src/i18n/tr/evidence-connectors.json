@@ -1302,7 +1302,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Datadog adresinizdeki alan adı, örneğin datadoghq.com veya datadoghq.eu"
+        "hint": "app.datadoghq.com için datadoghq.com, app.datadoghq.eu için datadoghq.eu girin"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API anahtarı",
@@ -1310,7 +1310,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
-        "hint": "Hizmet hesabının Application Keys bölümünden, dört okuma izniyle sınırlı"
+        "hint": "Hizmet hesabının dört okuma izniyle sınırlı uygulama anahtarını kullanın. Hizmet erişim belirteci bu alanda geçerli değildir"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Kuruluş API belirteci",
