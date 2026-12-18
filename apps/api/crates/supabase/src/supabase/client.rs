@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
 
@@ -84,15 +84,6 @@ pub(crate) fn rate_limit_reset(value: &str, now: DateTime<Utc>) -> Option<Durati
         return Some(Duration::from_secs(number));
     }
     retry_after(value, now)
-}
-
-/// Decodes an optional JSON array where both omitted keys and explicit `null` map to an empty `Vec`.
-fn null_as_empty_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Option::<Vec<T>>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 /// Error body envelope returned by Supabase Management API 400 responses.
@@ -346,32 +337,10 @@ struct RawBackups {
 }
 
 #[derive(Deserialize)]
-struct RawAdvisorMetadata {
-    #[serde(default)]
-    entity: Option<String>,
-    #[serde(default)]
-    schema: Option<String>,
-    #[serde(default)]
-    name: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct RawAdvisorLint {
     name: String,
-    #[serde(default)]
-    title: Option<String>,
-    #[serde(default)]
-    level: Option<String>,
-    #[serde(default, deserialize_with = "null_as_empty_vec")]
+    level: String,
     categories: Vec<String>,
-    #[serde(default)]
-    detail: Option<String>,
-    #[serde(default)]
-    metadata: Option<RawAdvisorMetadata>,
-    #[serde(default)]
-    cache_key: Option<String>,
-    #[serde(default)]
-    remediation: Option<String>,
 }
 
 /// Response from `GET /v1/projects/{ref}/advisors/security` (`v1-get-security-advisors`).
@@ -389,11 +358,15 @@ struct RawStorageBucket {
     public: Option<bool>,
 }
 
-/// Non-secret MFA flags from `GET /v1/projects/{ref}/config/auth` (`v1-get-auth-service-config`).
+/// Non-secret Auth settings from `GET /v1/projects/{ref}/config/auth` (`v1-get-auth-service-config`).
 /// All MFA fields are `nullable: true` in https://api.supabase.com/api/v1-json; secret fields
 /// (`jwt_secret`, `smtp_pass`, OAuth client secrets) are intentionally never decoded.
 #[derive(Deserialize)]
 struct RawAuthConfig {
+    password_hibp_enabled: Option<bool>,
+    password_min_length: Option<i64>,
+    mailer_autoconfirm: Option<bool>,
+    refresh_token_rotation_enabled: Option<bool>,
     #[serde(default)]
     mfa_totp_enroll_enabled: Option<bool>,
     #[serde(default)]
@@ -971,31 +944,32 @@ impl Supabase {
             .map_err(FetchError::into_source)?;
         let raw: RawSecurityAdvisorReport =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
-        Ok(SecurityAdvisorReport {
-            lints: raw
-                .lints
-                .into_iter()
-                .map(|lint| {
-                    let entity = lint.metadata.and_then(|meta| {
-                        meta.entity.or_else(|| match (meta.schema, meta.name) {
-                            (Some(schema), Some(name)) => Some(format!("{schema}.{name}")),
-                            (None, Some(name)) => Some(name),
-                            _ => None,
-                        })
-                    });
-                    AdvisorLint {
-                        name: lint.name,
-                        title: lint.title,
-                        level: lint.level,
-                        categories: lint.categories,
-                        detail: lint.detail,
-                        entity,
-                        cache_key: lint.cache_key,
-                        remediation: lint.remediation,
-                    }
-                })
-                .collect(),
-        })
+        // Keep only classifications used by the rules. Details, object names, links and other
+        // provider-controlled text may contain sensitive values and never belong in a receipt.
+        let mut lints = Vec::with_capacity(raw.lints.len());
+        for lint in raw.lints {
+            if !matches!(lint.level.as_str(), "ERROR" | "WARN" | "INFO")
+                || lint.categories.is_empty()
+                || lint
+                    .categories
+                    .iter()
+                    .any(|c| !matches!(c.as_str(), "SECURITY" | "HEALTH" | "PERFORMANCE"))
+                || lint.name.trim().is_empty()
+            {
+                return Err(SourceError::InvalidResponse);
+            }
+            lints.push(AdvisorLint {
+                name: super::rules::advisor_name(&lint.name).to_owned(),
+                level: Some(lint.level),
+                categories: lint.categories,
+                title: None,
+                detail: None,
+                entity: None,
+                cache_key: None,
+                remediation: None,
+            });
+        }
+        Ok(SecurityAdvisorReport { lints })
     }
 
     pub async fn storage_buckets(
@@ -1041,6 +1015,10 @@ impl Supabase {
         let raw: RawAuthConfig =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(AuthConfig {
+            password_hibp_enabled: raw.password_hibp_enabled,
+            password_min_length: raw.password_min_length,
+            mailer_autoconfirm: raw.mailer_autoconfirm,
+            refresh_token_rotation_enabled: raw.refresh_token_rotation_enabled,
             mfa_totp_enroll_enabled: raw.mfa_totp_enroll_enabled,
             mfa_totp_verify_enabled: raw.mfa_totp_verify_enabled,
             mfa_phone_enroll_enabled: raw.mfa_phone_enroll_enabled,

@@ -2888,7 +2888,7 @@
         "aws-iam-console-users-mfa@1",
         "github.secret-alerts-resolved@1",
         "jumpcloud.users-mfa-configured@2",
-        "supabase-auth-mfa-enabled@1",
+        "supabase-auth-mfa-enabled@2",
         "supabase-org-members-mfa@1",
         "vercel-saml-sso-enforced@1",
         "cloudflare-account-2fa-enforced@1",
