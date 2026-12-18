@@ -893,7 +893,7 @@ export function useWorkspaceNavigation(
       return;
     }
     setRestoreSelectionFocus(true);
-    visit(hrefForViewSearch(nextSearch), true, { kind: "clear" });
+    visit(hrefForViewSearch(nextSearch), false, { kind: "clear" });
   }, [bumpNavRevision, visit]);
 
   return {
