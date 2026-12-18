@@ -120,6 +120,24 @@
     flex: none;
   }
 
+  /* Applied filters the row had no room for: one more line under it. The controls give way instead of the end slot
+   * wrapping, so the row above stays the single line it was. */
+  .oc-filter-bar[data-overflow-managed="true"][data-applied-line="true"] {
+    flex-wrap: wrap;
+  }
+
+  .oc-filter-bar[data-applied-line="true"] > .oc-filter-bar-controls {
+    flex: 1 1 0%;
+  }
+
+  .oc-filter-bar[data-applied-line="true"] > .oc-filter-bar-end {
+    flex: none;
+  }
+
+  .oc-filter-bar[data-applied-line="true"] > .oc-filter-applied {
+    flex: 0 0 100%;
+  }
+
   .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
@@ -317,6 +335,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-2);
+}
+
+/* A chip's remove button is a 44 px touch target on a 24 px chip: it hangs over the chip's own padding instead of
+ * widening the chip, so two short chips share a phone's line. */
+@media (width < 40rem), (pointer: coarse) {
+  .oc-filter-applied > * > button {
+    margin-inline: calc(var(--spacing-3) * -1);
+  }
 }
 
 /*

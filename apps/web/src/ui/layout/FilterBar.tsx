@@ -386,6 +386,14 @@ function appliedFilters(filters: readonly ReactNode[]): AppliedFilter[] {
   return applied;
 }
 
+function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
+  return (
+    <div className="oc-filter-applied" role="group" aria-label={translate("appliedFilters")}>
+      {applied.map((item) => <Token key={item.key} label={item.text} onRemove={item.clear} />)}
+    </div>
+  );
+}
+
 /**
  * A narrow register's secondary filters (below 40rem): the same quiet "Filters" button the wide row shows when filters
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
@@ -440,11 +448,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
         endContent={<Icon icon="chevronDown" size="sm" />}
       />
     </Popover>
-    {applied.length > 0 && (
-      <div className="oc-filter-applied" role="group" aria-label={translate("appliedFilters")}>
-        {applied.map((item) => <Token key={item.key} label={item.text} onRemove={item.clear} />)}
-      </div>
-    )}
+    {applied.length > 0 && <AppliedFilters applied={applied} />}
     </>
   );
 }
@@ -472,7 +476,8 @@ export type FilterBarProps = {
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  * - When the row has no room for every filter, the applied ones keep their place and the unapplied
- *   ones fold into `"Filters"` first, so a filter that narrows the list is read in the row.
+ *   ones fold into `"Filters"` first, so a filter that narrows the list is read in the row. An applied
+ *   filter the row still has no room for is a removable chip on a line under the row.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
 export function FilterBar({ label, count, endContent, children, overflowLabels }: FilterBarProps) {
@@ -567,6 +572,11 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
   const activeOverflowCount = overflowIndexes
     .reduce<number>((sum, index) => sum + (filterActiveCounts[index] ?? 0), 0);
   const overflowWidthTier = activeOverflowCount === 0 ? 0 : activeOverflowCount < 10 ? 1 : 2;
+  // Where the row has no room even for the applied filters, the ones folded into "Filters" are named on a line under
+  // the row, as on a phone, so what narrows the list is always read without opening anything.
+  const foldedApplied = manageOverflow && activeOverflowCount > 0
+    ? appliedFilters(overflowIndexes.map((index) => filterItems[index]))
+    : [];
 
   useEffect(() => {
     if (overflowIndexes.length === 0 && filtersOpen) {
@@ -731,6 +741,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
         className="oc-filter-bar"
         data-overflow-managed={manageOverflow ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
+        data-applied-line={foldedApplied.length > 0 ? "true" : undefined}
       >
         <div ref={controlsRef} className="oc-filter-bar-controls">
           {leadingItems.map((item, index) => (
@@ -820,6 +831,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
             {endContent}
           </div>
         )}
+        {foldedApplied.length > 0 && <AppliedFilters applied={foldedApplied} />}
       </div>
     </InsideFilterBarContext.Provider>
   );
