@@ -30,6 +30,36 @@ async fn every_computer_in_scope_encrypted_and_recently_synced_passes() {
     let receipt = collect(&fake, parameters()).await.receipt;
     assert_eq!(receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(receipt.assessment.coverage, CoverageState::Complete);
+
+    let mut inputs = receipt.inputs;
+    let check = |inputs: &super::rules::Inputs| {
+        super::rules::result(
+            WORKSPACE,
+            inputs,
+            &super::rules::assess(inputs),
+            &settings_from(&inputs.parameters),
+            inputs.observed_at,
+        )
+    };
+    inputs.devices[0].is_encrypted = Some(false);
+    let mut second = inputs.devices[0].clone();
+    second.id = "second".to_owned();
+    inputs.devices.push(second);
+    let failed = check(&inputs);
+    assert_eq!(failed.failing_resources().len(), 2);
+    assert_eq!(failed.failing_resources()[0].id, format!("device/{ENCRYPTED}"));
+    assert_eq!(failed.failing_resources()[1].id, "device/second");
+    inputs.devices[1].is_encrypted = None;
+    let mixed = check(&inputs);
+    assert_eq!(mixed.outcome(), crate::connector_contract::Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
+
+    for worker in &mut inputs.workers {
+        worker.end_date = None;
+    }
+    let leavers = super::leavers::end_date_result(WORKSPACE, &inputs, inputs.observed_at);
+    assert_eq!(leavers.failing_resources().len(), 1);
+    assert_eq!(leavers.failing_resources()[0].id, "worker/wkr-cleo");
 }
 
 #[tokio::test]

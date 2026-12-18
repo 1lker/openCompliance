@@ -182,6 +182,15 @@ async fn redaction_sentinels_and_population_wide_omission_trigger_fields_redacte
     let active_omitted = collect(&fake).await;
     assert_eq!(active_omitted.receipt.inputs.people_error, None);
     assert_eq!(active_omitted.receipt.assessment.outcome, Outcome::Failed);
+    let check = rules::result(
+        WORKSPACE,
+        &active_omitted.receipt.inputs,
+        &active_omitted.receipt.assessment,
+        active_omitted.started_at,
+    );
+    assert_eq!(check.failing_resources().len(), 1);
+    assert_eq!(check.failing_resources()[0].id, format!("person/{BEN}"));
+    assert_eq!(check.failing_resources()[0].name, BEN);
     let ben = active_omitted
         .receipt
         .assessment

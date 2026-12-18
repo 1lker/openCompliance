@@ -729,9 +729,16 @@ pub fn result(
         )
     };
 
+    let finish = |result| {
+        let ids = listed
+            .iter()
+            .filter(|p| !p.missing_fields.is_empty())
+            .map(|p| p.id.as_str());
+        crate::with_failures(workspace, result, "employee", ids)
+    };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
+        return finish(whole);
     }
     let (mut fitting, mut over) = (0, listed.len());
     while over - fitting > 1 {
@@ -742,7 +749,7 @@ pub fn result(
             over = middle;
         }
     }
-    keeping(fitting)
+    finish(keeping(fitting))
 }
 
 /// Stored record of one BambooHR run: rule version, full inputs (no secrets, no personal PII),

@@ -1046,9 +1046,19 @@ pub fn result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
+    let finish = |result| {
+        if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
+            return result;
+        }
+        let ids = listed
+            .iter()
+            .filter(|device| device.standing == Standing::NotEncrypted)
+            .map(|device| device.device_id.as_str());
+        crate::with_failures(workspace, result, "device", ids)
+    };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
+        return finish(whole);
     }
     let (mut fitting, mut over) = (0, listed.len());
     while over - fitting > 1 {
@@ -1059,7 +1069,7 @@ pub fn result(
             over = middle;
         }
     }
-    keeping(fitting)
+    finish(keeping(fitting))
 }
 
 /// The stored record of one run: its inputs, what the rule established and the version.

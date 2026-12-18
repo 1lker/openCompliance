@@ -308,6 +308,23 @@ async fn offline_replay_and_64kib_portable_trimming_and_no_secret_or_pii_leakage
         job_title: Some("Engineer".to_owned()),
         manager_id: None,
     });
+    let small = Inputs {
+        observed_at: now,
+        employees: employees.clone(),
+        employees_error: None,
+        missing_scopes: Vec::new(),
+        restricted_fields: Vec::new(),
+    };
+    let check = rules::result(
+        WORKSPACE,
+        SUBDOMAIN,
+        "BambooHR (northwind)",
+        &small,
+        &rules::assess(&small),
+        now,
+    );
+    assert_eq!(check.failing_resources()[0].id, "employee/emp-0000");
+    assert_eq!(check.failing_resources()[0].name, "emp-0000");
     for i in 1..=350 {
         employees.push(Employee {
             id: format!("emp-roster-trim-padding-{i:04}"),
