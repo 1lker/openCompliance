@@ -2718,14 +2718,13 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
             .bind(workspace).bind(&id).bind(day == 4).execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();
     }
-    let runs: Vec<Value> = sqlx::query_scalar(
-        "SELECT message FROM notification_deliveries
-         WHERE workspace_id=$1 AND event='check.result_changed' ORDER BY id",
-    )
-    .bind(workspace)
-    .fetch_all(pool)
-    .await
-    .unwrap();
+    let delivery_query = "SELECT message FROM notification_deliveries
+         WHERE workspace_id=$1 AND event='check.result_changed' ORDER BY id";
+    let runs: Vec<Value> = sqlx::query_scalar(delivery_query)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
     assert_eq!(runs.len(), 3);
     for (i, run) in runs.iter().enumerate() {
         assert_eq!(run["id"], runs[0]["id"]);
@@ -2748,7 +2747,7 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     .fetch_one(pool)
     .await
     .unwrap();
-    // The subscription alone does not authorize engagement work.
+    // The subscription alone does not authorize retention or engagement work.
     sqlx::query(
         "UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1 AND member_id='admin'",
     )
@@ -2757,6 +2756,54 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     .execute(pool)
     .await
     .unwrap();
+
+    // Retiring the latest pass exposes the earlier insufficient result only
+    // to live reads. Neither the webhook watermark nor its deliveries rewind.
+    let watermark = "SELECT to_jsonb(h) FROM check_result_heads h
+                     WHERE workspace_id=$1 AND check_id='run-5'";
+    let before: Value = sqlx::query_scalar(watermark)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE checks SET retention_due_at=now() WHERE workspace_id=$1 AND id='run-5'")
+        .bind(workspace)
+        .execute(pool)
+        .await
+        .unwrap();
+    let retired = send(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        Credentials::Session(admin),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"admin","requestId":"retire-pass",
+                    "evidenceClass":"connector_receipts"}),
+        ),
+    )
+    .await;
+    assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
+    let live: String = sqlx::query_scalar(
+        "SELECT check_id FROM live_connector_heads WHERE workspace_id=$1 AND target_id='private'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(live, "run-4");
+    let after: Value = sqlx::query_scalar(watermark)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    let deliveries: Vec<Value> = sqlx::query_scalar(delivery_query)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(deliveries, runs);
+
     let release = send(
         &app,
         Method::POST,
