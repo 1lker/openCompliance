@@ -739,6 +739,11 @@
     "group": "Tema",
     "current": "Geçerli"
   },
+  "clipboard": {
+    "copy": "Kopyala ({{label}})",
+    "announcement": "Kopyalandı ({{label}})",
+    "copied": "Kopyalandı"
+  },
   "time": {
     "min": "{{value}} dk önce",
     "h": "{{value}} sa. önce",

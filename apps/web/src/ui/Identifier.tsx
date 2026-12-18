@@ -3,6 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { useClipboard } from "@astryxdesign/core/hooks";
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { BreakAtSeparators } from "./BreakAtSeparators";
 import { truncateMiddle } from "./truncate";
@@ -29,14 +30,15 @@ function InlineCopy({
   onCopyFailed?: () => void;
   children: ReactNode;
 }) {
-  const copyLabel = `Copy ${label}`;
-  const { copy, isCopied } = useClipboard({ announce: announce ?? `Copied ${label}` });
+  const { t } = useTranslation("shell-home");
+  const copyLabel = t("clipboard.copy", { label });
+  const { copy, isCopied } = useClipboard({ announce: announce ?? t("clipboard.announcement", { label }) });
   return (
     <HStack as="span" gap={1} vAlign="center" className={className}>
       {children}
       <IconButton
         label={copyLabel}
-        tooltip={isCopied ? "Copied" : copyLabel}
+        tooltip={isCopied ? t("clipboard.copied") : copyLabel}
         icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" color={isCopied ? "success" : "secondary"} />}
         variant="ghost"
         size="sm"

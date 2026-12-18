@@ -739,6 +739,11 @@
     "group": "Theme",
     "current": "Current"
   },
+  "clipboard": {
+    "copy": "Copy {{label}}",
+    "announcement": "Copied {{label}}",
+    "copied": "Copied"
+  },
   "time": {
     "min": "{{value}} min ago",
     "h": "{{value}} h ago",
