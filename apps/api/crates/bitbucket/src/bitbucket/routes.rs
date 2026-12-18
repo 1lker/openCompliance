@@ -5,6 +5,7 @@
 //! (`access::current_member` before HTTP calls, `access::require_same_member` as the first
 //! statement in the recording transaction).
 
+use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -58,6 +59,62 @@ pub fn configured_for(bitbucket: &BitbucketConfig, workspace: &str) -> Option<Ar
         .as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
+}
+
+/// Verify the proposed credentials against the existing target. Drop the pool lease
+/// before calling the provider and leave all writes to the guarded settings transaction.
+pub async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    ext: &Option<Extension<Arc<Config>>>,
+    candidate: &Candidate<'_>,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let stored = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        store::connection(&mut conn, workspace, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let Some(stored) = stored.filter(|row| row.disconnected_at.is_none()) else {
+        return Ok(None);
+    };
+    let config = configured_for(ext, workspace)
+        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
+    let field = "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE";
+    if !candidate.only(&[field]) {
+        return Err(errors::invalid());
+    }
+    let token = candidate
+        .get(field)
+        .and_then(ApiToken::parse)
+        .ok_or_else(refused)?;
+    let origin =
+        validate_api_base_url(Some(&stored.api_base_url), config.secure()).ok_or_else(refused)?;
+    let client = BitbucketClient::new(origin).map_err(|_| refused())?;
+    let until = Instant::now() + schedule::budget();
+    let email = stored.account_email.as_deref();
+    let target = &stored.bb_workspace;
+    let ws = client
+        .workspace(&token, email, target, until)
+        .await
+        .map_err(|_| refused())?;
+    if normalize_id(&ws.slug) != normalize_id(target)
+        || client
+            .repositories(&token, email, target, until)
+            .await
+            .failure
+            .is_some()
+    {
+        return Err(refused());
+    }
+    let sealed = config
+        .seal()
+        .seal(workspace, target, &token)
+        .ok_or_else(refused)?;
+    Ok(Some(sqlx::query("UPDATE bitbucket_connections SET sealed_token = $3,
+        claim_fence = claim_fence + 1 WHERE workspace_id = $1 AND claim_fence = $2 AND disconnected_at IS NULL")
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed)))
 }
 
 fn bad_bitbucket_request() -> AppError {

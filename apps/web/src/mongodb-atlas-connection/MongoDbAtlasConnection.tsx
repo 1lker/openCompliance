@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -139,6 +140,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
 
   const queryClient = useQueryClient();
   const query = useQuery(mongodbAtlasConnectionQuery(access));
+  const credentials = useCredentialChange(access, "mongodb_atlas", Boolean(query.data?.connection && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
@@ -356,7 +358,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             { type: "divider" as const },
           ] : []),
           { label: t("providers.common.editConnection"), isDisabled: anyBusy, onClick: () => openConnect("update") },
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           {
             label: t("providers.common.disconnect"),
@@ -458,6 +460,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="mongodb_atlas" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connectMode}>
         {(activeMode) => (
           <ConnectDrawer
