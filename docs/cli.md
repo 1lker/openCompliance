@@ -46,9 +46,9 @@ oc list documents --all
 oc show documents 5
 ```
 
-- `list tasks` returns every open task in one `tasks` array, each with its due date `group`. It reads your own tasks unless you pass `--scope everyone` or `--scope no_owner`, which need program management. `--limit N` stops after N tasks. Completed tasks are not listed. Use `show tasks ID` for one.
+- `list tasks` returns every open task in one `tasks` array, each with its due date `group`. It reads the tasks owned by the token's member unless you pass `--scope everyone` or `--scope no_owner`, which need program management. A service account owns no task, so pass `--scope everyone` with one. `--limit N` stops after N tasks. Completed tasks are not listed. Use `show tasks ID` for one.
 - `list evidence` needs `--control ID` and returns the manual evidence recorded on that control. There is no `show evidence`.
-- `list evidence-requests` returns the workspace's requests, 30 a page, earliest due first, and needs program management. Continue with `--page N` or `--all`. With `--control ID` it returns that control's requests and continues with `--after`. `show evidence-requests CONTROL_ID ID` returns one request with its submissions and reviews.
+- `list evidence-requests` returns the workspace's requests, 30 a page, earliest due first, and needs program management. Continue with `--page N` or `--all`. A `--limit` that stops inside a page leaves no cursor. With `--control ID` it returns that control's requests and continues with `--after`. `show evidence-requests CONTROL_ID ID` returns one request with its submissions and reviews.
 - `list documents` and `show documents ID` return a document's title, classification, owner and versions, never the file. They follow the same access as the document library, which records a refused attempt.
 
 By default, a list returns one page. Use `--all` to follow the cursors to the end. For registers, `--limit N` caps the total number of records, even with `--all`. The client fetches additional pages as needed and sets the continuation to the last ID displayed when it stops inside a page. For checks only, `--limit` sets the API page size, so `--all --limit 25` reads all checks in batches of 25.

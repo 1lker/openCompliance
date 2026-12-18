@@ -234,9 +234,12 @@ async fn pages(
             && rows.len() > max
         {
             rows.truncate(max);
-            if !register {
-                page[cursor] = rows[max - 1]["id"].as_str().ok_or("response")?.into();
-            }
+            // The register continues by page number, so a cut inside a page has no cursor.
+            page[cursor] = if register {
+                Value::Null
+            } else {
+                rows[max - 1]["id"].as_str().ok_or("response")?.into()
+            };
             if page.get("hasMore").is_some() {
                 page["hasMore"] = true.into();
             }
