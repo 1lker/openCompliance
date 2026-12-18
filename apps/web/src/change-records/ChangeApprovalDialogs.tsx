@@ -334,7 +334,6 @@ function ReturnToDraftDialogContent({
       <FormLayout defaultOptionality="required">
         <TextArea
           label={t("changes.reason")}
-          labelTooltip={t("changes.recordedInHistory")}
           isOptional
           value={note}
           rows={3}
@@ -525,7 +524,6 @@ function ApproveChangeDialogContent({
       <FormLayout defaultOptionality="required">
         <TextArea
           label={t("changes.approvalNote")}
-          labelTooltip={t("changes.recordedInHistory")}
           isOptional
           value={note}
           rows={3}

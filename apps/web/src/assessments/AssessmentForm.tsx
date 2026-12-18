@@ -303,7 +303,6 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 <FormSection key={index} title={t("assessment.riskNumber", { number: index + 1 })}>
                   <TextArea
                     label={t("assessment.harm")}
-                    labelTooltip={t("assessment.harmHelp")}
                     value={h.harm}
                     onChange={(harm) => update(index, { harm })}
                   />

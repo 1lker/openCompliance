@@ -242,7 +242,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
             {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />
           <TextInput label={t("title")} value={item.title} isDisabled={busy}
             {...check("title" + index, problems[index]?.title)} onChange={(title) => update({ title })} />
-          <TextArea label={t("description")} labelTooltip={t("describeItInYourOwnWords")} value={item.description ?? ""}
+          <TextArea label={t("description")} value={item.description ?? ""}
             {...check("description" + index, problems[index]?.description)} isOptional isDisabled={busy}
             onChange={(description) => update({ description: description || null })} />
           {!item.section && <>

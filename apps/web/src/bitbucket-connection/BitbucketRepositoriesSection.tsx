@@ -335,7 +335,7 @@ export function RepositoryDecisionDrawer({
         )}
       </Facts>
       </FormSection>
-      <FormSection title={t("providers.common.decision")} description={t("providers.bitbucket.savesYourScopeDecisionForDecisionsAreRecorded", { v0: repository.fullName })}>
+      <FormSection title={t("providers.common.decision")}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}

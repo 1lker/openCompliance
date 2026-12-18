@@ -452,7 +452,6 @@ function DraftEntryFormDrawer({
         <MultiSelector
           triggerDisplay="labels"
           label={t("linkedWorkspaceControls")}
-          labelTooltip={t("workspaceControlsImplementingThisAnnexAControl")}
           placeholder={controlsQuery.isLoading ? t("loadingControls") : t("chooseControls")}
           options={controlOptions}
           value={linkedControlIds}

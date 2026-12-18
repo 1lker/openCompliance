@@ -77,7 +77,6 @@ export function SendBackFixDialog({
     >
       <TextArea
         label={t("common.reason")}
-        labelTooltip={t("remediation.explainChanges")}
         value={reason}
         onChange={setReason}
         onBlur={() => setTouched(true)}

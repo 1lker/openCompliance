@@ -289,7 +289,6 @@ function FollowUpCard({
                 maxLength={API_LIMITS.reviewMessageMax}
                 label={t("resolutionNote")}
                 isOptional
-                labelTooltip={t("optionalNoteConfirmingHowTheFollowUpWas")}
                 value={resolutionNote}
                 onChange={setResolutionNote}
                 isDisabled={busy}

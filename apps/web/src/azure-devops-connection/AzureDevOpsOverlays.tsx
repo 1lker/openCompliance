@@ -337,7 +337,7 @@ export function RepositoryDecisionDrawer({
       </Facts>
 
       </FormSection>
-      <FormSection title={t("providers.common.decision")} description={t("providers.azureDevops.savesYourScopeDecisionForItIsRecorded", { v0: repoFullName(repository) })}>
+      <FormSection title={t("providers.common.decision")}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}
@@ -492,7 +492,6 @@ export function RetrospectiveApprovalDrawer({
       <FormSection title={t("providers.common.pullRequest2")}>
       <Selector
         label={t("providers.common.repository")}
-        labelTooltip={t("providers.azureDevops.discoveredRepositoryContainingTheEmergencyPullRequest")}
         value={repositoryId || undefined}
         isRequired
         isDisabled={busy}

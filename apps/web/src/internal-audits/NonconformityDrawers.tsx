@@ -452,7 +452,6 @@ export function NonconformityFormDrawer({
       <FormSection title={t("correctiveAction")}>
         <TextArea
           label={t("immediateCorrectionContainment")}
-          labelTooltip={t("actionTakenToContainOrFixThe")}
           value={correction}
           onChange={setCorrection}
           rows={2}

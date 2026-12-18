@@ -213,7 +213,6 @@ export function BitbucketEmergencySettingsSection({
     return (
       <Region
         title={t("providers.common.emergencyChangeSettings2")}
-        description={t("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval")}
       >
         <RegionSkeleton label={t("providers.common.loadingEmergencyChangeSettings")} rows={2} />
       </Region>
@@ -224,7 +223,6 @@ export function BitbucketEmergencySettingsSection({
     return (
       <Region
         title={t("providers.common.emergencyChangeSettings2")}
-        description={t("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval")}
       >
         <PageFailure
           kind="load"
