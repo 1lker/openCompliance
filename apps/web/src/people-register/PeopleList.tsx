@@ -235,6 +235,10 @@ export default function PeopleList({
   const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
   const showRole = people.some((person) => person.memberRole);
   const showAsked = people.some((person) => askedText(person.policies, "policy") || askedText(person.trainings, "training"));
+  // A row names where a person comes from only when it is not the plain case: a member's role already says they are a
+  // member, and most people are added by hand. The peek names every source.
+  const rowSource = (person: RegisterPerson) => (person.source === "hr_roster" ? sourceLabels.hr_roster : null);
+  const showSource = people.some((person) => rowSource(person) !== null);
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
     header: t("peopleList.person"),
@@ -262,13 +266,13 @@ export default function PeopleList({
           columns={[
             { key: "department", size: "text", content: person.department ?? person.email },
             ...(showRole ? [{ key: "role", size: "short" as const, content: person.memberRole ? roleLabels[person.memberRole] : null }] : []),
-            { key: "source", size: "text", content: sourceLabels[person.source] },
+            ...(showSource ? [{ key: "source", size: "text" as const, content: rowSource(person) }] : []),
             ...(showAsked ? [{ key: "asked", size: "text" as const, content: askedFact }] : []),
           ]}
           meta={<InlineFacts items={[
             person.department ?? person.email,
             person.memberRole ? roleLabels[person.memberRole] : null,
-            sourceLabels[person.source],
+            rowSource(person),
           ]} />}
           metaTitle={[person.email, person.department].filter(Boolean).join(" · ")}
           date={askedFact}
