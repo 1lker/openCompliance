@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { WorkspaceAccess } from "../../api";
 import { RegisterTable, type RegisterTableProps } from "./RegisterTable";
 import { type GroupAddAction, RowSection, RowSections } from "./Rows";
 import { SelectAllRow } from "./SelectAllRow";
@@ -10,12 +11,54 @@ export type PageGroups<T> = {
   toggle: (key: string, open: boolean) => void;
 };
 
-/** Group only the page returned by the server, retaining server order within each group. */
-export function usePageGroups<T>(rows: readonly T[], keyOf: ((row: T) => string) | undefined): PageGroups<T> {
-  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+type Choices = Readonly<Record<string, boolean>>;
+
+function readChoices(key: string): Choices {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return Object.fromEntries(Object.entries(value).filter(([, open]) => typeof open === "boolean"));
+    }
+  } catch {
+    // Storage can be blocked, or contain a damaged preference.
+  }
+  return {};
+}
+
+/**
+ * Lists with their own section order and totals use groupOpen and toggle directly.
+ * For a server page, also group its rows in order and expose only open rows to selection and peek.
+ */
+export function usePageGroups<T extends { id: string }>(
+  { workspaceId, memberId }: WorkspaceAccess,
+  list: string,
+  page?: { rows: readonly T[]; keyOf: ((row: T) => string) | undefined; peekId: string | null },
+) {
+  const key = `open-compliance.groups:${JSON.stringify([workspaceId, memberId, list])}`;
+  const [state, setState] = useState(() => ({ key, choices: readChoices(key) }));
+  if (state.key !== key) setState({ key, choices: readChoices(key) });
+
+  const setOpen = useCallback((group: string, open: boolean) => {
+    setState((current) => current.key === key ? { key, choices: { ...current.choices, [group]: open } } : current);
+  }, [key]);
+
+  const toggle = useCallback((group: string, open: boolean) => {
+    setOpen(group, open);
+    try {
+      localStorage.setItem(key, JSON.stringify({ ...readChoices(key), [group]: open }));
+    } catch {
+      // Keep the in-memory choice even when storage is full or disabled.
+    }
+  }, [key, setOpen]);
+
+  // Only explicit toggles are durable. Revealing a linked row leaves the saved choice alone.
+  const groupOpen = useCallback((group: string, startsOpen = true) =>
+    state.choices[group] ?? startsOpen, [state.choices]);
+
+  const { rows, keyOf, peekId } = page ?? {};
   const sections = useMemo(() => {
     const groups = new Map<string, T[]>();
-    if (keyOf) {
+    if (rows && keyOf) {
       for (const row of rows) {
         const key = keyOf(row);
         const group = groups.get(key);
@@ -23,21 +66,16 @@ export function usePageGroups<T>(rows: readonly T[], keyOf: ((row: T) => string)
         else groups.set(key, [row]);
       }
     }
-    return Array.from(groups, ([key, rows]) => ({ key, rows, open: !folded.has(key) }));
-  }, [rows, keyOf, folded]);
+    return Array.from(groups, ([key, rows]) => ({
+      key,
+      rows,
+      open: groupOpen(key) || rows.some((row) => row.id === peekId),
+    }));
+  }, [rows, keyOf, groupOpen, peekId]);
   const visible = useMemo(() => sections.length
     ? sections.flatMap((section) => section.open ? section.rows : [])
-    : [...rows], [sections, rows]);
-  return {
-    sections,
-    visible,
-    toggle: (key, open) => setFolded((previous) => {
-      const next = new Set(previous);
-      if (open) next.delete(key);
-      else next.add(key);
-      return next;
-    }),
-  };
+    : [...(rows ?? [])], [sections, rows]);
+  return { sections, visible, toggle, groupOpen, setOpen };
 }
 
 export function GroupedRegister<T extends Record<string, unknown>>({

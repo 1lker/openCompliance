@@ -722,7 +722,7 @@ export default function MembersView({
               members={directory.members}
               totals={directory.totals}
               method={directory.signInMethod}
-              selfId={access.memberId}
+              access={access}
               isFetching={vm.isFetching}
               pagination={pagination}
               activePeekId={activePeekId}

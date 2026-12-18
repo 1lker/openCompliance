@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
@@ -234,25 +235,15 @@ export default function VulnerabilitiesView({
   const currentData = shown.current;
   const rows = pageData?.vulnerabilities ?? [];
 
-  // The sections with rows, in need order. Past due and Open start open and the closed states folded; when neither is
-  // drawn, the first section opens, so the list never starts with every section folded. A fold choice holds while
-  // whether the section starts open stays the same.
   const drawnSections = (sectioned ? sectionList.sections : [])
-    .filter((section) => (section.count ?? section.rows.length) > 0)
-    .map((section, index, drawn) => {
-      const startsOpen = drawn.some((other) => other.needsAction) ? section.needsAction : index === 0;
-      return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
-    });
-  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
-  const setSectionOpen = (foldKey: string, isOpen: boolean) => {
-    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
-  };
-  const openSections = drawnSections.filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen);
+    .filter((section) => (section.count ?? section.rows.length) > 0);
+  const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "vulnerabilities");
+  const openSections = drawnSections.filter(({ key, needsAction }) => groupOpen(key, needsAction));
   // The rows on screen, in order: what select-all, a Shift-click range and the peek's previous and next go through.
   const shownRows = sectioned ? openSections.flatMap((section) => section.rows) : rows;
   // A peek opened on a row of a folded section (a link, Back) opens that section once, so the row it shows is in view.
   const peekSection = route.peekId ? drawnSections.find((section) => section.rows.some((item) => item.id === route.peekId)) : undefined;
-  const peekFoldKey = peekSection?.foldKey;
+  const peekFoldKey = peekSection?.key;
   const peekSectionFolded = peekSection !== undefined && !openSections.some((section) => section.key === peekSection.key);
   const openedForPeek = useRef<string | null>(null);
   useEffect(() => {
@@ -262,8 +253,8 @@ export default function VulnerabilitiesView({
     }
     if (peekFoldKey === undefined || openedForPeek.current === route.peekId) return;
     openedForPeek.current = route.peekId;
-    if (peekSectionFolded) setFoldChoices((choices) => ({ ...choices, [peekFoldKey]: true }));
-  }, [peekFoldKey, peekSectionFolded, route.peekId]);
+    if (peekSectionFolded) setOpen(peekFoldKey, true);
+  }, [peekFoldKey, peekSectionFolded, route.peekId, setOpen]);
 
   const bulkSelection = useBulkSelection({
     rows: shownRows,
@@ -653,7 +644,7 @@ export default function VulnerabilitiesView({
 
   // One table for each section, under the list's one select-all, which selects the rows of the open sections only. A
   // section cut short at its first page ends with a link to the filter that lists all of it.
-  const sectionView = (section: VulnerabilitySection & { startsOpen: boolean; foldKey: string }) => {
+  const sectionView = (section: VulnerabilitySection) => {
     const isFirstOpen = openSections[0]?.key === section.key;
     return (
       <RowSection
@@ -661,7 +652,7 @@ export default function VulnerabilitiesView({
         label={section.label}
         count={section.count ?? undefined}
         isOpen={openSections.some((open) => open.key === section.key)}
-        onOpenChange={(isOpen) => setSectionOpen(section.foldKey, isOpen)}
+        onOpenChange={(isOpen) => toggleGroup(section.key, isOpen)}
       >
         {section.rows.length > 0 ? (
           <RegisterTable

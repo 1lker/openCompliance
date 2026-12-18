@@ -1,3 +1,4 @@
+import type { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
 import { i18n } from "../../i18n";
 import { useTranslation } from "react-i18next";
@@ -10,7 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../../api";
 import { useIsCompact } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
-import { ContentStack, InlineFacts, RegisterTable, RowSummary, ViewTabs } from "../../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary, ViewTabs } from "../../ui/layout";
 import { ServerCapabilityNotSetUp } from "../../server-setup/ServerCapabilityNotSetUp";
 import { Region } from "../../ui/Region";
 import { TrustStatus } from "../TrustStatus";
@@ -43,7 +44,9 @@ function countText(filter: TrustCenterDocumentFilter, shown: number): string {
 export default function PublishedDocumentsSection({
   access,
   documentStorageAvailable,
-  documents,
+  hasDocuments,
+  filtered,
+  search,
   filter,
   openedId,
   recentlySavedRowId,
@@ -56,12 +59,14 @@ export default function PublishedDocumentsSection({
 }: {
   access: WorkspaceAccess;
   documentStorageAvailable: boolean;
-  documents: readonly TrustCenterDocument[];
+  hasDocuments: boolean;
+  filtered: TrustCenterDocument[];
+  search: ReturnType<typeof useListSearch>;
   filter: TrustCenterDocumentFilter;
   openedId: string | null;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
-  onFilterChange: (next: TrustCenterDocumentFilter) => void;
+  onFilterChange: (next: TrustCenterDocumentFilter, q?: string) => void;
   onOpenPeek: (id: string) => void;
   onRequestEdit: (document: TrustCenterDocument) => void;
   onRequestNewerVersion: (document: TrustCenterDocument) => void;
@@ -69,9 +74,6 @@ export default function PublishedDocumentsSection({
 }) {
   const { t } = useTranslation("trust-center");
   const compact = useIsCompact();
-  const filtered = filter === "all"
-    ? [...documents]
-    : documents.filter((item) => item.status === filter);
 
   const showAccess = filtered.some((item) => item.access === "on_request");
   const showDownloads = filtered.some((item) => item.downloadCount > 0);
@@ -83,7 +85,7 @@ export default function PublishedDocumentsSection({
       <RowSummary
         title={(
           <Link
-            href={trustCenterHref({ documentId: item.id, status: filter })}
+            href={trustCenterHref({ q: search.q, documentId: item.id, status: filter })}
             aria-current={openedId === item.id ? "true" : undefined}
             onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -157,7 +159,7 @@ export default function PublishedDocumentsSection({
             headingLevel={3}
           />
         )}
-        {documents.length === 0 ? (
+        {!hasDocuments ? (
           documentStorageAvailable ? (
             <EmptyState
               isCompact
@@ -171,7 +173,7 @@ export default function PublishedDocumentsSection({
             <ViewTabs
               level="secondary"
               label={t("documents.status")}
-              tabs={STATUS_TABS.map((tab) => ({ ...tab, label: t(tab.label), href: trustCenterHref({ status: tab.id }) }))}
+              tabs={STATUS_TABS.map((tab) => ({ ...tab, label: t(tab.label), href: trustCenterHref({ q: search.q, status: tab.id }) }))}
               currentId={filter}
               onSelect={(id) => { if (isFilter(id)) onFilterChange(id); }}
               end={(
@@ -180,13 +182,14 @@ export default function PublishedDocumentsSection({
                 </Text>
               )}
             />
+            <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
             {filtered.length === 0 ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
                 title={t("documents.noMatch")}
-                description={t("documents.filtered")}
-                actions={<Button label={t("documents.show")} variant="secondary" onClick={() => onFilterChange("all")} />}
+                description={search.q ? undefined : t("documents.filtered")}
+                actions={<Button label={t("documents.show")} variant="secondary" onClick={() => onFilterChange("all", "")} />}
               />
             ) : (
               <RegisterTable

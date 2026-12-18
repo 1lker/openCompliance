@@ -76,7 +76,7 @@
 }
 
 .oc-outline button.oc-outline-line[aria-current] {
-  background-color: var(--color-overlay-pressed);
+  background-color: var(--oc-selected-bg);
 }
 
 .oc-outline-status {
@@ -121,7 +121,7 @@
 }
 
 .oc-outline-head[data-current] {
-  background-color: var(--color-overlay-pressed);
+  background-color: var(--oc-selected-bg);
 }
 
 .oc-outline button.oc-outline-head-main {

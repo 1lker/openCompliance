@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -18,7 +19,7 @@ import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import {
-  ActionLink, Actions, DetailPane, EmptyState, InlineFacts, ListRow, Page, PageFailure,
+  ActionLink, Actions, DetailPane, EmptyState, FilterBar, InlineFacts, ListRow, Page, PageFailure,
   PaneHeader, Rows, SplitView,
 } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
@@ -77,9 +78,9 @@ function runTitle(entry: InboxEntry) {
 
 type InboxProps = Pick<WorkspaceRouteSession, "search" | "onNavigateSearch"> & { access: WorkspaceAccess };
 
-export default function InboxView({ access, search, onNavigateSearch }: InboxProps) {
+export default function InboxView({ access, search: routeSearch, onNavigateSearch }: InboxProps) {
   const compact = useIsCompact();
-  const params = new URLSearchParams(search);
+  const params = new URLSearchParams(routeSearch);
   const selection = compact ? null : params.get("item");
   const selectedId = Number(selection?.match(/^(?:run:)?([1-9]\d*)$/)?.[1]);
   const isRun = selection?.startsWith("run:");
@@ -109,8 +110,8 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const now = Date.now();
-  const entries = groupRuns(items);
-  const selectedEntry = entries.find((entry) => entry.items.some((item) => item.id === selectedId));
+  const allEntries = groupRuns(items);
+  const selectedEntry = allEntries.find((entry) => entry.items.some((item) => item.id === selectedId));
   const selected = selectedEntry?.items.find((item) => item.id === selectedId);
   // A link to a row reached through Show older must also work on a fresh load. IDs descend across pages.
   const before = inbox.data?.pages.at(-1)?.nextBefore;
@@ -119,6 +120,10 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   useEffect(() => {
     if (needsOlder && !isFetching && !isError) void fetchNextPage();
   }, [needsOlder, before, isFetching, isError, fetchNextPage]);
+  const search = useListSearch(t("inbox.searchLoaded"));
+  const entries = allEntries.filter((entry) => !search.q
+    || (entry.items.length > 1 && search.matches(runTitle(entry)))
+    || entry.items.some((item) => search.matches(inboxTitle(item), categoryLabel(item.category))));
 
   function itemSearch(id: string) {
     const next = new URLSearchParams(params);
@@ -217,6 +222,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
     );
   }
 
+  const toolbar = <FilterBar committedSearch={search.q}>{search.input}</FilterBar>;
   const notice = refreshFailed ? (
     <PageFailure kind="refresh" title={t("inbox.yourInboxCouldNotBeRefreshed")} onRetry={retry} />
   ) : undefined;
@@ -229,6 +235,8 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
         >
           {t("states.nothingHereYetEventsYouChose")}
         </EmptyState>
+      ) : !entries.length ? (
+        <EmptyState variant="no-results" headingLevel={2} />
       ) : (
         // One list, newest first, as Linear's inbox: an unread row carries its dot, so no "New" heading repeats it.
         <Rows aria-label={t("nav.inbox")}>
@@ -249,11 +257,11 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   );
 
   if (compact || !items.length) {
-    return <Page type="overview" secondaryActions={markAll} notice={notice}>{list}</Page>;
+    return <Page type="overview" secondaryActions={markAll} toolbar={toolbar} notice={notice}>{list}</Page>;
   }
 
   const detail = selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
-    <DetailPane id="inbox-detail" aria-labelledby="inbox-title">
+    <DetailPane aria-labelledby="inbox-title">
       <PaneHeader title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}>
         <InlineFacts>
           {categoryLabel(selected.category)}
@@ -283,7 +291,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   );
 
   return (
-    <Page type="split" secondaryActions={markAll}>
+    <Page type="split" secondaryActions={markAll} toolbar={toolbar}>
       <SplitView
         list={list}
         notice={notice}

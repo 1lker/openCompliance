@@ -292,7 +292,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const accessReviewsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["access-reviews"],
-    validateSearch: searchParams("review", "status", "page"),
+    validateSearch: searchParams("review", "status", "page", "q"),
     ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
   });
   const questionnairesRoute = createRoute({
@@ -403,7 +403,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["api-tokens"],
-    validateSearch: searchParams("create", "rule"),
+    validateSearch: searchParams("create", "rule", "q"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
   });
   const aiAssistantsRoute = createRoute({
@@ -430,7 +430,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const inboxRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.inbox,
-    validateSearch: searchParams("item"),
+    validateSearch: searchParams("q", "item"),
     ...screenOptions("inbox", () => import("./screens/InboxScreen")),
   });
   const myWorkRoute = createRoute({
@@ -819,7 +819,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const notificationsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.notifications,
-    validateSearch: searchParams("status", "after"),
+    validateSearch: searchParams("status", "after", "q", "destination"),
     ...screenOptions("notifications", () => import("./screens/NotificationsScreen")),
   });
   const testsRoute = createRoute({
@@ -965,7 +965,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const trustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["trust-center"],
-    validateSearch: searchParams("document", "status", "section"),
+    validateSearch: searchParams("document", "status", "section", "q"),
     ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
   });
   // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.

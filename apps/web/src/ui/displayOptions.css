@@ -35,7 +35,8 @@
   color: var(--color-text-gray);
 }
 
+/* A shown property is an "on" state: the accent's current pair (product owner, 18 Dec 2026). */
 .oc-display-options button[aria-pressed="true"] {
-  color: var(--color-text-primary);
-  background-color: var(--color-overlay-pressed);
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
 }

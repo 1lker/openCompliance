@@ -82,6 +82,11 @@
   background-color: transparent;
 }
 
+.oc-filter-overflow-trigger[data-active="true"] {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}
+
 .oc-filter-bar,
 .oc-filter-popover,
 .oc-filter-footer {
@@ -226,6 +231,29 @@
   color: var(--color-text-primary);
 }
 
+/* An applied filter is an "on" state, so it takes the accent's current pair (product owner, 18 Dec 2026). */
+.oc-filter-bar .oc-filter-chip-active {
+  border-color: transparent;
+  background-color: var(--oc-current-bg);
+}
+
+/* As specific as the primary-ink rule above (its `:has()` branch sets the specificity of all three), so it wins, open too. */
+:is(.oc-filter-bar .oc-filter-chip-active, .oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"])).oc-filter-chip-active {
+  color: var(--oc-current-ink);
+}
+
+.oc-filter-bar .oc-filter-chip-active:hover {
+  background-color: var(--oc-current-bg);
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+.oc-filter-bar .oc-filter-chip-active .oc-filter-chip-facet,
+.oc-filter-bar .oc-filter-chip-active .oc-filter-chip-value::before {
+  color: inherit;
+  border-inline-end-color: currentColor;
+  opacity: 0.85;
+}
+
 /* A chosen clearable filter shows its clear button where the chevron was. */
 .oc-filter-bar .oc-filter-chip-clearable.oc-filter-chip-active > span[aria-hidden="true"][data-state] {
   display: none;
@@ -270,6 +298,12 @@
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
+.oc-filter-date-chip[data-active="true"] {
+  box-shadow: none;
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
 .oc-filter-date-chip .oc-filter-date-trigger,
 .oc-filter-date-chip .oc-filter-date-clear {
   color: inherit;
@@ -287,6 +321,13 @@
   padding-inline-end: var(--spacing-2);
   margin-inline-end: var(--spacing-2);
   border-inline-end: 1px solid var(--oc-filter-edge);
+}
+
+/* The chosen quick range in the date panel is "on": the accent's current pair. */
+.oc-filter-date-presets [aria-pressed="true"] {
+  background-color: var(--oc-current-bg);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  color: var(--oc-current-ink);
 }
 
 .oc-filter-date-chip[data-active="true"] .oc-filter-date-value {
@@ -324,7 +365,8 @@
   gap: var(--spacing-1);
 }
 
-/* Applied filters under the controls: removable tokens that wrap, never a column. */
+/* Applied filters under the controls: removable tokens that wrap, never a column. Each is an applied filter, so it
+ * takes the accent's current pair (DESIGN.md rule 17). */
 .oc-filter-applied {
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -353,19 +395,19 @@
   min-inline-size: 0;
   height: var(--spacing-6);
   border-radius: var(--radius-element);
-  box-shadow: inset 0 0 0 0.5px var(--oc-filter-edge);
+  box-shadow: none;
+  background: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-normal);
 }
 
-/* Keep the same accent when a facet folds into Filters or moves into a date popover. */
+/* The separators inside an applied filter take the accent too (DESIGN.md rule 17). */
 .oc-filter-bar .oc-filter-chip-active,
 .oc-filter-overflow-trigger[data-active="true"],
 .oc-filter-date-chip[data-active="true"],
 .oc-filter-applied .oc-applied-token {
-  --oc-filter-edge: color-mix(in srgb, var(--color-text-accent) 40%, transparent);
-  color: var(--color-text-accent);
-  background-color: var(--color-accent-muted);
+  --oc-filter-edge: var(--color-accent);
 }
 
 .oc-applied-parts {
@@ -379,7 +421,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   padding-inline: var(--spacing-2);
-  border-inline-end: 0.5px solid var(--oc-filter-edge);
+  border-inline-end: var(--border-width) solid var(--color-accent);
 }
 
 .oc-applied-parts > :first-child {
@@ -388,6 +430,7 @@
 
 .oc-applied-parts > :nth-child(2) {
   flex: none;
+  opacity: 0.75;
 }
 
 .oc-filter-footer {
@@ -486,8 +529,8 @@
 }
 
 .oc-page-tabs .astryx-tab[data-selected="selected"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -563,8 +606,8 @@
 }
 
 .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab[data-selected="selected"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -1006,16 +1049,7 @@ ol.oc-rows {
 
 .oc-list-row-item[data-current="true"],
 .oc-list-row-item[data-interactive="true"][data-current="true"]:is(:hover, :focus-within:has(:focus-visible)) {
-  --oc-row-fill: var(--color-overlay-pressed);
-}
-
-/* Keep the selected notification distinct from hover while reading it beside the list. */
-.oc-split-surface:has(#inbox-detail) .oc-split-list-pane .oc-list-row-item[data-current="true"] {
-  --oc-row-fill: var(--color-accent-muted);
-}
-
-.oc-split-surface:has(#inbox-detail) .oc-list-row-trigger[aria-current="true"] {
-  color: var(--color-text-accent);
+  --oc-row-fill: var(--oc-selected-bg);
 }
 
 /* A filled row hides the hairline above and below it, so its rounded box reads as one shape. */
@@ -1699,17 +1733,10 @@ button.oc-list-row-trigger {
     --oc-filter-search-basis: 6rem;
   }
 
-  /* Keep the selected scope and applied facets distinct from resting controls when filters fold. */
-  .oc-page-layout:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav {
-    --oc-current-bg: var(--color-accent-muted);
-    --oc-current-ink: var(--color-text-accent);
-  }
-
-  .oc-filter-bar[data-fold-facets="true"] .oc-filter-overflow-trigger:is([data-active="true"], [aria-expanded="true"]),
-  .oc-filter-bar[data-fold-facets="true"] .oc-filter-applied > *,
+  /* A chosen scope in a folded phone filter bar is "on" too: the accent's current pair (DESIGN.md rule 17). */
   .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
-    background-color: var(--color-accent-muted);
-    color: var(--color-text-accent);
+    background-color: var(--oc-current-bg);
+    color: var(--oc-current-ink);
   }
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is

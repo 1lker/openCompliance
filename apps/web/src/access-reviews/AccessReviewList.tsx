@@ -1,3 +1,4 @@
+import { useListSearch } from "../routes/useListSearch";
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/accessReviews";
@@ -12,7 +13,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { personFact } from "../ui/Person";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -64,10 +65,11 @@ export default function AccessReviewList({
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const canStart = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
-  const { status } = route;
+  const { status, q } = route;
+  const search = useListSearch(t("searchReviews"));
   const toPage = useCallback((page: number) => {
-    onNavigateSearch(accessReviewsSearch({ status, page }), { replace: true, settled: true });
-  }, [onNavigateSearch, status]);
+    onNavigateSearch(accessReviewsSearch({ status, page, q }), { replace: true, settled: true });
+  }, [onNavigateSearch, status, q]);
   const records = usePagedRecordsQuery(
     accessReviewKeys.list(access, status),
     (before, signal) => listAccessReviews(access, status, before, signal),
@@ -76,6 +78,7 @@ export default function AccessReviewList({
   );
   const reviews = records.page?.items ?? [];
 
+  const visible = reviews.filter((review) => search.matches(review.systemName, personFact(review.reviewer)));
   const open = (id: string) => onNavigateSearch(accessReviewsSearch({ reviewId: id }), { settled: true });
 
   const columns: TableColumn<AccessReview>[] = [{
@@ -122,10 +125,10 @@ export default function AccessReviewList({
         <ViewTabs
           label={t("status")}
           level="secondary"
-          tabs={tabs.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id }) }))}
+          tabs={tabs.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id, q }) }))}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(
-            accessReviewsSearch({ status: id === "completed" ? "completed" : "in_review" }),
+            accessReviewsSearch({ q, status: id === "completed" ? "completed" : "in_review" }),
             { replace: true, settled: true },
           )}
         />
@@ -146,6 +149,7 @@ export default function AccessReviewList({
       )}
     >
       <ContentStack>
+        <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
         {records.page && reviews.length === 0 ? (
           <EmptyState
             headingLevel={2}
@@ -156,24 +160,26 @@ export default function AccessReviewList({
           >
             {route.status === "completed" ? t("noSigned") : t("noOpen")}
           </EmptyState>
+        ) : reviews.length > 0 && !visible.length ? (
+          <EmptyState variant="no-results" headingLevel={2} />
         ) : reviews.length > 0 ? (
           <RegisterTable
             kind="records"
             aria-label={t("reviews")}
-            data={reviews}
+            data={visible}
             idKey="id"
             columns={columns}
             isOneColumnList
-            pagination={(
-              <RecordPages label={t("pages")} page={records.pageNumber} hasMore={records.hasNext}
-                pageSize={REGISTER_PAGE_SIZE} itemCount={reviews.length}
-                isDisabled={records.busy} onChange={records.goTo}
-                failure={records.pageFailed
-                  ? { title: t("pageFailed"), onRetry: records.retryPage, isRetrying: records.busy }
-                  : undefined} />
-            )}
           />
         ) : null}
+        {reviews.length > 0 && (
+          <RecordPages label={t("pages")} page={records.pageNumber} hasMore={records.hasNext}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={reviews.length}
+            isDisabled={records.busy} onChange={records.goTo}
+            failure={records.pageFailed
+              ? { title: t("pageFailed"), onRetry: records.retryPage, isRetrying: records.busy }
+              : undefined} />
+        )}
         <ScopePageActions
           label={t("listLabel")}
           status={records.status}
