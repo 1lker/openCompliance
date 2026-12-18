@@ -39,12 +39,20 @@ function markRowsThatWillWrap(frame: HTMLElement, roomForColumn: number): void {
   }
 }
 
+/** The page's own scroller (`routes/scrollRestoration.ts` names the same two). */
+const PAGE_SCROLLER_SELECTOR = '[data-oc-page-scroller="true"], .astryx-layout-content';
+
+/**
+ * The nearest ancestor that can scroll the row up or down now. An ancestor that only scrolls sideways (a table's
+ * wrapper computes `overflow-y: auto` too) has no range and is passed over; the page's own scroller is taken even
+ * before it has a range, because the page may be about to grow.
+ */
 function findScroller(element: HTMLElement): HTMLElement | null {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (parent === document.body || parent === document.documentElement) break;
     const overflow = getComputedStyle(parent).overflowY;
-    if ((overflow === "auto" || overflow === "scroll") && parent !== document.body && parent !== document.documentElement) {
-      return parent;
-    }
+    if (overflow !== "auto" && overflow !== "scroll") continue;
+    if (parent.scrollHeight > parent.clientHeight + 1 || parent.matches(PAGE_SCROLLER_SELECTOR)) return parent;
   }
   return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null;
 }
@@ -56,33 +64,40 @@ function findScroller(element: HTMLElement): HTMLElement | null {
  * once when the reader scrolls. Returns the function that stops it.
  */
 function holdRowInPlace(row: HTMLElement, top: number): () => void {
-  const scroller = findScroller(row);
-  if (!scroller) return () => {};
   let frame = 0;
   let stopped = false;
+  let isFirst = true;
   const started = performance.now();
-  const startScroll = scroller.scrollTop;
   const stop = () => {
     stopped = true;
     cancelAnimationFrame(frame);
     window.removeEventListener("wheel", stop);
     window.removeEventListener("touchmove", stop);
     window.removeEventListener("keydown", stop);
+    window.removeEventListener("pointerdown", stop);
   };
   const hold = () => {
     if (!row.isConnected) {
       stop();
       return;
     }
+    const wasFirst = isFirst;
+    isFirst = false;
     const moved = row.getBoundingClientRect().top - top;
     if (Math.abs(moved) < 1) return;
-    scroller.scrollTop += moved;
-    // A list too short to scroll that far cannot hold its row: it moves once, whole, instead of part of the way and
-    // back as the room to scroll comes and goes.
-    if (Math.abs(row.getBoundingClientRect().top - top) > 2) {
-      scroller.scrollTop = startScroll;
+    const scroller = findScroller(row);
+    if (!scroller) {
       stop();
+      return;
     }
+    const before = scroller.scrollTop;
+    scroller.scrollTop += moved;
+    if (Math.abs(row.getBoundingClientRect().top - top) <= 2) return;
+    // The list cannot scroll that far. A change that landed at once (the filters' own line) is then shown whole, in
+    // one step, not part of the way; later the row is left where the scroll got it. Either way the hold ends, so the
+    // row does not go part of the way and back as the room to scroll comes and goes.
+    if (wasFirst) scroller.scrollTop = before;
+    stop();
   };
   const tick = () => {
     hold();
@@ -93,6 +108,7 @@ function holdRowInPlace(row: HTMLElement, top: number): () => void {
   window.addEventListener("wheel", stop, { passive: true });
   window.addEventListener("touchmove", stop, { passive: true });
   window.addEventListener("keydown", stop);
+  window.addEventListener("pointerdown", stop);
   // Once now, before the next paint: a change that lands at once (a line of filters under the tabs) is never seen.
   hold();
   if (!stopped) frame = requestAnimationFrame(tick);
@@ -109,11 +125,19 @@ let unfoldTimer = 0;
 function setFold(root: HTMLElement, isFolded: boolean): void {
   window.clearTimeout(unfoldTimer);
   if (isFolded) root.dataset.ocPeekFold = "true";
-  else unfoldTimer = window.setTimeout(() => delete root.dataset.ocPeekFold, SETTLE_MS);
+  else {
+    unfoldTimer = window.setTimeout(() => {
+      delete root.dataset.ocPeekFold;
+      window.dispatchEvent(new Event("oc:peek-fold-end"));
+    }, SETTLE_MS);
+  }
 }
 
+/** The row a peek was opened from, as `PeekPanel` finds it to give focus back; other `aria-current` marks are not rows. */
 function findOpenedRow(): HTMLElement | null {
-  return findPageFrame()?.querySelector<HTMLElement>('[aria-current="true"]') ?? null;
+  return (
+    findPageFrame()?.querySelector<HTMLElement>('.oc-register-table [aria-current="true"]:not(.oc-row-trigger)') ?? null
+  );
 }
 
 /**
@@ -171,9 +195,10 @@ export function usePeekReservesPage(isActive: boolean, dialogRef: RefObject<HTML
       measure(dialog);
       observer = new ResizeObserver(() => measure(dialog));
       observer.observe(dialog);
-      // The frame's own box does not change with its end padding, so watching it starts no loop.
+      // The frame's border box does not change with its end padding (its content box does), so watching that box
+      // starts no loop.
       const page = findPageFrame();
-      if (page) observer.observe(page);
+      if (page) observer.observe(page, { box: "border-box" });
     };
     attach();
     return () => {
