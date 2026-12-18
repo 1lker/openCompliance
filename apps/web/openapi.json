@@ -188274,6 +188274,7 @@
           "enterpriseInstall",
           "enterpriseScopeMissing",
           "ssoEnforcesMfa",
+          "ssoNotUsed",
           "intervalHours",
           "maxOwnersAndAdmins",
           "nextRunAt",
@@ -188330,6 +188331,10 @@
           "ssoEnforcesMfa": {
             "type": "boolean",
             "description": "The operator confirmed that the identity provider behind Slack SSO enforces MFA."
+          },
+          "ssoNotUsed": {
+            "type": "boolean",
+            "description": "The operator confirmed that nobody signs in to this workspace through SSO. Off an\nEnterprise install, a member with two-factor authentication off then fails the test."
           },
           "teamId": {
             "type": "string"
@@ -188438,6 +188443,10 @@
           "ssoEnforcesMfa": {
             "type": "boolean",
             "description": "The identity provider behind Slack SSO enforces multi-factor authentication, so SSO\nsign-in counts for the two-factor tests on the Enterprise path."
+          },
+          "ssoNotUsed": {
+            "type": "boolean",
+            "description": "Nobody signs in to this workspace through SSO. Slack shows SSO sign-in only on the\nEnterprise path; with this confirmed, two-factor authentication being off fails the\ntwo-factor tests on every other plan. Not accepted together with `ssoEnforcesMfa`."
           }
         },
         "additionalProperties": false
