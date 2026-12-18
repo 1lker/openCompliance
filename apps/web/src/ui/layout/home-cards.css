@@ -428,7 +428,7 @@
 }
 
 :is(.oc-home-swatch, .oc-home-stacked-part)[data-swatch="insufficient"] {
-  --oc-home-fill: var(--color-warning);
+  --oc-home-fill: var(--oc-blue-9);
 }
 
 :is(.oc-home-swatch, .oc-home-stacked-part)[data-swatch="passed"] {
