@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { hasOpenMenuOrListbox } from "../overlay/OverlayPresence";
+import { listShortcuts } from "../shortcuts";
 import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "./rowClick";
 
 const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
@@ -14,19 +15,11 @@ const KEY_OWNER = [
   ].map((role) => `[role="${role}"]`),
 ].join(", ");
 
-export const listShortcuts = [
-  { action: "next", keys: ["j", "ArrowDown"], label: "listNextRow" },
-  { action: "previous", keys: ["k", "ArrowUp"], label: "listPreviousRow" },
-  { action: "open", keys: ["Enter"], label: "listOpenRow" },
-  { action: "select", keys: ["x"], label: "listToggleRow" },
-  { action: "clear", keys: ["Escape"], label: "listClear" },
-] as const;
-
-export function listKeyLabel(key: string) {
-  if (key === "ArrowDown") return "↓";
-  if (key === "ArrowUp") return "↑";
-  return key.length === 1 ? key.toUpperCase() : key;
-}
+const pageControls = {
+  create: '.oc-page-header [data-create-action="true"]',
+  filter: '[data-oc-filter-slot="filter"] [aria-haspopup="listbox"], .oc-filter-overflow-trigger',
+  search: '.oc-filter-bar input[type="search"]',
+};
 
 function visible(element: HTMLElement) {
   return !element.closest('[hidden], [inert], [aria-hidden="true"]') && element.checkVisibility({ visibilityProperty: true });
@@ -48,10 +41,22 @@ function handleListKey(event: KeyboardEvent) {
   if (!shortcut) return;
   const { action } = shortcut;
   const target = event.target;
-  if (!(target instanceof HTMLElement) || target.closest(KEY_OWNER) || hasActiveTextSelection()) return;
+  if (!(target instanceof HTMLElement) || target.isContentEditable || hasActiveTextSelection()) return;
   if (target.closest("dialog") || document.documentElement.hasAttribute("data-oc-peek-open")) return;
   if (hasOpenMenuOrListbox() || Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).some(visible)) return;
 
+  if (action === "create" || action === "filter" || action === "search") {
+    if (event.repeat || target.closest('input, textarea, select, [role="textbox"], [role="searchbox"], [contenteditable]')) return;
+    const control = Array.from(document.querySelectorAll<HTMLElement>(pageControls[action]))
+      .find((element) => visible(element) && !element.matches(':disabled, [aria-disabled="true"]'));
+    if (!control) return;
+    event.preventDefault();
+    control.focus();
+    if (action !== "search") control.click();
+    return;
+  }
+
+  if (target.closest(KEY_OWNER)) return;
   const current = target.closest<HTMLElement>(ROW);
   // A dismissed peek restores focus to the row title. Let navigation resume there,
   // while Enter still follows the link natively.
@@ -86,6 +91,9 @@ function handleListKey(event: KeyboardEvent) {
     if (!checkbox) return;
     event.preventDefault();
     checkbox.click();
+  } else if (action === "peek" && title) {
+    event.preventDefault();
+    target.click();
   } else if (target === current) {
     // Leave Enter on nested controls alone. ListRow and RegisterTable already delegate row clicks.
     event.preventDefault();
