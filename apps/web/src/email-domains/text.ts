@@ -32,5 +32,10 @@ export function emailDomainsSummary(state: EmailDomains): string {
   const insufficient = results.filter((result) => result.outcome === "insufficient_evidence").length;
   const domains = connectorText("providers.emailDomains.domainsCount", { count: state.domains.length, amount: connectorCount(state.domains.length) });
   if (results.length === 0) return connectorText("providers.emailDomains.notCheckedYet3", { v0: domains });
-  return connectorText("providers.emailDomains.failedInsufficientEvidence", { v0: domains, v1: connectorCount(failed), v2: connectorCount(insufficient) });
+  // A count of zero is no fact: only what was found is named (`1 domain, 3 failed`).
+  return [
+    domains,
+    failed > 0 ? connectorText("providers.common.failed2", { v0: connectorCount(failed) }) : undefined,
+    insufficient > 0 ? connectorText("providers.common.insufficient", { v0: connectorCount(insufficient) }) : undefined,
+  ].filter(Boolean).join(", ");
 }
