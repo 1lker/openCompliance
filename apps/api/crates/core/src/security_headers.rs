@@ -106,6 +106,7 @@ impl FrameOrigins {
                     | "auth0"
                     | "tailscale"
                     | "sentinelone"
+                    | "anthropic"
                     | "kubernetes"
                     | "sentry"
                     | "notion"

@@ -698,8 +698,13 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "sentinelone_schedule_configured",
         "SentinelOne schedule updated",
     ),
+    ("anthropic_collected", "Anthropic check run"),
     ("kubernetes_collected", "Kubernetes check run"),
     ("sentry_collected", "Sentry check run"),
+    (
+        "anthropic_schedule_configured",
+        "Anthropic schedule updated",
+    ),
     (
         "kubernetes_schedule_configured",
         "Kubernetes schedule updated",

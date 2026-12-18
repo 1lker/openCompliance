@@ -111,6 +111,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
   ],
+  anthropic: () => [
+    { text: text("anthropic.role") },
+    { text: text("anthropic.create") },
+    { text: text("anthropic.permissions") },
+    { text: text("anthropic.organization") },
+    { text: text("anthropic.connect") },
+  ],
   kubernetes: () => [
     { text: text("kubernetes.role") },
     { text: text("kubernetes.create") },

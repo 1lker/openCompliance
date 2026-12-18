@@ -224,6 +224,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let anthropic = match &target.anthropic {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let kubernetes = match &target.kubernetes {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -342,6 +346,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::Auth0Workspace, auth0),
         (ProbeId::TailscaleWorkspace, tailscale),
         (ProbeId::SentineloneWorkspace, sentinelone),
+        (ProbeId::AnthropicWorkspace, anthropic),
         (ProbeId::KubernetesWorkspace, kubernetes),
         (ProbeId::SentryWorkspace, sentry),
         (ProbeId::NotionWorkspace, notion),
