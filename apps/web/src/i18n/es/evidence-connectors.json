@@ -561,7 +561,9 @@
     "answers": "Respuestas",
     "revisions": "Revisiones",
     "documentVersionReference": "{{documentTitle}} · Versión {{version}}",
-    "theOriginalStaysUnchanged": "El original se conserva sin cambios."
+    "theOriginalStaysUnchanged": "El original se conserva sin cambios.",
+    "partPassed": "Superado",
+    "partDidNotPass": "No superado"
   },
   "connectors": {
     "checked": "Comprobado el",

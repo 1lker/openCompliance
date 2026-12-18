@@ -1,13 +1,11 @@
 import { formatInlineCount } from "../i18n/securityOperations";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { setupGuide } from "../connector-coverage/display";
 import { GuideLinks } from "../ui/GuideLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -17,21 +15,13 @@ import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
   Facts,
-  FoldedRows,
-  InlineFact,
-  InlineFacts,
-  InlineRow,
-  MachineText,
   PageFailure,
   RequirementCode,
-  Rows,
   TightStack,
 } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RecordSections } from "../ui/overlay/RecordSections";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -41,19 +31,15 @@ import {
   EntryState,
   firstSentence,
   lastCompleteRun,
-  runInsufficientReason,
   setupActionLabel,
   versionLabel,
 } from "./display";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
 import { changesSettings } from "./TestSettings";
-import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRun } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
+import { readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PeekNotFound } from "../ui/states";
 
-/** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
-const RECENT_RUNS_LIMIT = 5;
 
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
   const { href } = providerDisplay[entry.provider].setup;
@@ -72,32 +58,6 @@ export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): nu
   return controlIds.size + detail.entry.requirements.length;
 }
 
-function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleId?: string }) {
-  const { t } = useTranslation("security-operations");
-  const text = run.pullRequest != null
-    ? t("tests.pullRequest", { number: run.pullRequest })
-    : <DateText value={run.checkedAt} withTime />;
-  const label = href ? <TextLink href={href}>{text}</TextLink> : <Text>{text}</Text>;
-  const detail = runInsufficientReason(run, ruleId);
-  return (
-    <ListItem
-      label={label}
-      description={(
-        <TightStack>
-          <InlineFacts>
-            <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
-            {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-          </InlineFacts>
-          <InlineRow>
-            <CheckResultBadge result={run.result} />
-            {detail && <Text color="secondary">{detail}</Text>}
-          </InlineRow>
-        </TightStack>
-      )}
-    />
-  );
-}
-
 function PeekRequirementGroup({ group }: { group: RequirementGroup }) {
   return (
     <Text type="supporting">
@@ -114,7 +74,7 @@ function PeekRequirementGroup({ group }: { group: RequirementGroup }) {
 
 /**
  * Heavy-record side peek for a shipped test (DESIGN.md 1.2, 1.3 and 1.9): lifecycle state, key
- * facts, one-sentence summary, latest runs, one link per record tab with its count, and an
+ * facts (the frameworks it supports, active ones only), one-sentence summary, one link per record tab with its count, and an
  * `Open full record` link in the footer.
  */
 export default function TestPeek({
@@ -145,8 +105,6 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
-  const recentRuns = loaded ? loaded.runs.slice(0, RECENT_RUNS_LIMIT) : [];
-  const runHref = useRunHref(access, onAccessChange, recentRuns.length > 0);
   const peopleJoinsStatus = useQuery({
     ...peopleJoinsQuery(access),
     enabled: entry.provider === "people_joins"
@@ -159,12 +117,11 @@ export default function TestPeek({
   const lastComplete = lastCompleteRun(entry.scopes);
   const reviewer = access.role === "reviewer";
   const provider = providerDisplay[entry.provider];
-  const { shown: shownRequirements, inactive: inactiveRequirements } = partitionRequirementGroups(
+  const { shown: shownRequirements } = partitionRequirementGroups(
     entry.requirements,
     activeFrameworks,
     filters.framework,
   );
-  const hasRequirements = shownRequirements.length > 0 || inactiveRequirements.length > 0;
   const fullRecordHref = testRecordHref(entry.ruleId, "runs", filters);
   const connects = opensSetup(access, entry);
 
@@ -245,32 +202,22 @@ export default function TestPeek({
               <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("tests.lastCompleteRun")}>
-            {lastComplete ? <DateText value={lastComplete} withTime /> : t("tests.noCompleteRun")}
+          <MetadataListItem label={t("tests.schedule")}>
+            <TightStack>
+              <Text>{cadenceText(entry.cadence, reviewer)}</Text>
+              <Text type="supporting" color="secondary">
+                {lastComplete
+                  ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+                  : t("tests.noCompleteRun")}
+              </Text>
+            </TightStack>
           </MetadataListItem>
-          <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
-          {hasRequirements && (
+          {shownRequirements.length > 0 && (
             <MetadataListItem label={t("tests.supports")}>
               <TightStack>
                 {shownRequirements.map((group) => (
                   <PeekRequirementGroup key={group.key} group={group} />
                 ))}
-                {shownRequirements.length === 0 && (
-                  <Text type="supporting" color="secondary">{t("tests.noActiveFramework")}</Text>
-                )}
-                {inactiveRequirements.length > 0 && (
-                  <FoldedRows
-                    label={t(shownRequirements.length > 0 ? "tests.showOther" : "tests.showInactive", {
-                      count: inactiveRequirements.length, number: formatInlineCount(inactiveRequirements.length),
-                    })}
-                  >
-                    <TightStack>
-                      {inactiveRequirements.map((group) => (
-                        <PeekRequirementGroup key={group.key} group={group} />
-                      ))}
-                    </TightStack>
-                  </FoldedRows>
-                )}
               </TightStack>
             </MetadataListItem>
           )}
@@ -280,48 +227,21 @@ export default function TestPeek({
           <Text color="secondary">{summary}</Text>
         </PeekBlock>
       )}
-      <PeekBlock title={t("tests.latestRuns")}>
-        {!loaded && detail.status === "loading" && (
-          <RegionSkeleton label={t("tests.loadingRuns")} rows={2} />
-        )}
-        {!loaded && detail.status === "error" && (
-          <PageFailure
-            kind="load"
-            title={t("tests.loadRunsError")}
-            onRetry={() => void detail.load()}
-          />
-        )}
-        {loaded && recentRuns.length === 0 && (
-          entry.provider === "people_joins" ? (
-            <TightStack>
-              <Text color="secondary">
-                {peopleJoinsStatus.data?.setupNote || t("tests.rosterSetup")}
-              </Text>
-              {/* A disabled test's Connection fact already links the screen. */}
-              {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
-                <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
-              ) : (
-                <GuideLinks isFlush guide={setupGuide("people_joins")} label={t("tests.setupGuide")} />
-              )}
-            </TightStack>
-          ) : (
+      {loaded && loaded.runs.length === 0 && entry.provider === "people_joins" && (
+        <PeekBlock title={t("tests.latestRuns")}>
+          <TightStack>
             <Text color="secondary">
-              {reviewer
-                ? t("tests.noSharedRuns")
-                : entry.state === "disabled"
-                  ? t("tests.waitingForProvider", { provider: provider.label })
-                  : t("tests.noRunsYet")}
+              {peopleJoinsStatus.data?.setupNote || t("tests.rosterSetup")}
             </Text>
-          )
-        )}
-        {loaded && recentRuns.length > 0 && (
-          <Rows kind="log" aria-label={t("tests.latestRuns")}>
-            {recentRuns.map((run) => (
-              <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} ruleId={entry.ruleId} />
-            ))}
-          </Rows>
-        )}
-      </PeekBlock>
+            {/* A disabled test's Connection fact already links the screen. */}
+            {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
+              <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
+            ) : (
+              <GuideLinks isFlush guide={setupGuide("people_joins")} label={t("tests.setupGuide")} />
+            )}
+          </TightStack>
+        </PeekBlock>
+      )}
       <RecordSections
         title={t("tests.recordSections")}
         label={t("tests.testSections")}

@@ -551,7 +551,9 @@
     "answers": "Yanıtlar",
     "revisions": "Sürümler",
     "documentVersionReference": "{{documentTitle}} · Sürüm {{version}}",
-    "theOriginalStaysUnchanged": "Asıl sürüm değişmez."
+    "theOriginalStaysUnchanged": "Asıl sürüm değişmez.",
+    "partPassed": "Geçti",
+    "partDidNotPass": "Geçmedi"
   },
   "connectors": {
     "checked": "Kontrol edildi",

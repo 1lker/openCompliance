@@ -561,7 +561,9 @@
     "answers": "Risposte",
     "revisions": "Revisioni",
     "documentVersionReference": "{{documentTitle}} · Versione {{version}}",
-    "theOriginalStaysUnchanged": "L’originale resta invariato."
+    "theOriginalStaysUnchanged": "L’originale resta invariato.",
+    "partPassed": "Superato",
+    "partDidNotPass": "Non superato"
   },
   "connectors": {
     "checked": "Data verifica",

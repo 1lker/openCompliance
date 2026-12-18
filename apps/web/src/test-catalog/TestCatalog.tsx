@@ -104,15 +104,12 @@ function supportsFact(
   allFrameworks: boolean,
   explicitFrameworks: readonly string[],
 ): string | undefined {
-  const { shown, inactive, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
+  const { shown, ordered } = partitionRequirementGroups(entry.requirements, activeFrameworks, explicitFrameworks);
   const groups = allFrameworks ? ordered : shown;
   const codes = [...new Set(groups.flatMap((group) => group.codes.map((requirement) => requirement.identifier)))];
   if (codes.length > 0) {
     const lead = codes.slice(0, 2).join(", ");
     return codes.length > 2 ? translate("tests.moreCodes", { lead, number: formatInlineCount(codes.length - 2) }) : lead;
-  }
-  if (!allFrameworks && inactive.length > 0) {
-    return translate("tests.inactive", { count: inactive.length, number: formatInlineCount(inactive.length) });
   }
   return undefined;
 }
