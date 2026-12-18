@@ -61,7 +61,8 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
     },
   ];
 
-  await expect(table.getByRole("link")).toHaveCount(scenarios.length);
+  // The example workspace holds other connectors' checks too; these are its GitHub change approvals.
+  await expect(table.getByRole("link", { name: /^Change approval #/ })).toHaveCount(scenarios.length);
   for (const [index, { number, outcome, headSha, reviewedSha, dismissals }] of scenarios.entries()) {
     const title = `Change approval #${number}`;
     const row = table.getByRole("listitem").filter({
@@ -111,7 +112,8 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
 test("enters every example role from the browser and records each switch", async ({ page }) => {
   const navigation = () => page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   const switchFromAccountArea = async (role: string) => {
-    await navigation().getByRole("button", { name: /Example workspace/ }).click();
+    // The account row, not the workspace switcher above it ("Open Compliance Example workspace").
+    await navigation().getByRole("button", { name: /^(?!Open Compliance Example workspace$).+Example workspace$/ }).click();
     await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
     // A roster item is named by the person, with the role after it ("Penetration tester Tester").
     await page.getByRole("menuitemradio", { name: new RegExp(`${role}$`) }).click();

@@ -52,7 +52,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
 
   await expect(accessCode).toBeVisible();
   const nextFocus = "Tab";
-  for (let step = 0; step < 3; step += 1) {
+  // The example roster's role buttons come before the field, so the field is a few Tab presses in.
+  for (let step = 0; step < 20; step += 1) {
     if (await accessCode.evaluate((input) => input === document.activeElement)) break;
     await page.keyboard.press(nextFocus);
   }
