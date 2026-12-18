@@ -221,7 +221,6 @@ function formatProbeHint(probe: SetupProbe, isExampleWorkspace: boolean): string
   text = text
     .replace(/Shared installs need OIDC sign-in\./g, translate("setup.requireSso"))
     .replace(/Shared installs\b/g, translate("setup.sharedWorkspaces"))
-    .replace(/shared OIDC sign-in/g, translate("setup.sharedSignIn"))
     .replace(/\bOIDC sign-in\b/g, translate("setup.singleSignOn"))
     .replace(/\bOIDC\b/g, translate("setup.singleSignOn"));
   return text || undefined;

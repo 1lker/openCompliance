@@ -845,6 +845,11 @@
     "connected": "Conectado",
     "needsAttention": "Requer atenção",
     "finishConnecting": "Concluir a conexão",
+<<<<<<< HEAD
+=======
+    "openToFinish": "Abrir para concluir",
+    "oneStepLeftOnItsPage": "Falta uma etapa na página dele",
+>>>>>>> origin/main
     "allCategories": "Todas as categorias",
     "noNewRunStartsIncludingScheduledRuns": "Nenhuma execução será iniciada, nem mesmo as agendadas. Todas as execuções, verificações e comprovantes anteriores continuarão disponíveis para consulta e exportação.",
     "disconnectGoogle": "{{base}} Você pode reconectar mais tarde. O Open Compliance também revoga e exclui o token do Google armazenado. Para reconectar, um operador precisará aprovar o acesso no Google novamente.",
@@ -1210,10 +1215,12 @@
         "hint": "26 caracteres entre letras maiúsculas e dígitos"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "ID do cliente"
+        "label": "ID do cliente",
+        "hint": "Do aplicativo OAuth de credenciais de cliente criado no console de administração do 1Password"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente"
+        "label": "Segredo do cliente",
+        "hint": "Mostrado ao criar o aplicativo; conceda apenas users.view e audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "ID da conta",
@@ -1264,7 +1271,8 @@
         "hint": "Com segredo ou certificado do cliente"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente"
+        "label": "Segredo do cliente",
+        "hint": "Da página Certificados e segredos do registro de aplicativo no Microsoft Entra"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificado do cliente",
@@ -1283,14 +1291,16 @@
         "hint": "Uma chave de API ou um token de acesso abaixo"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "Token de acesso OAuth"
+        "label": "Token de acesso OAuth",
+        "hint": "Um token Bearer do seu aplicativo OAuth do BambooHR, em vez de uma chave de API"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Token de API com escopo definido",
         "hint": "Somente leitura"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "ID da conta"
+        "label": "ID da conta",
+        "hint": "32 caracteres, exibido no painel da Cloudflare sob o nome da sua conta"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Token de API da conta",
@@ -1301,24 +1311,28 @@
         "hint": "Endereço da sua nuvem, como https://api.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "ID do cliente"
+        "label": "ID do cliente",
+        "hint": "Em Support and resources > API clients and keys no console do Falcon"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente"
+        "label": "Segredo do cliente",
+        "hint": "Mostrado uma vez ao criar esse cliente de API, com escopos somente leitura"
       },
       "DATADOG_SITE": {
         "label": "Site",
         "hint": "Por exemplo, datadoghq.com ou datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "Chave de API"
+        "label": "Chave de API",
+        "hint": "Em Organization Settings > API Keys no Datadog"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Chave do aplicativo",
         "hint": "Chave de uma conta de serviço"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "Token de API da organização"
+        "label": "Token de API da organização",
+        "hint": "Um token Organization com a predefinição Read-only, do Developer Center do Deel"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token somente para leitura",
@@ -1419,23 +1433,28 @@
         "label": "Segredo do cliente OAuth"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "Token OAuth somente para leitura"
+        "label": "Token OAuth somente para leitura",
+        "hint": "Só com os escopos identity e read, por exemplo com heroku authorizations:create --scope identity,read"
       },
       "JAMF_PRO_URL": {
         "label": "Endereço do servidor",
         "hint": "Por exemplo, https://example.jamfcloud.com"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "ID do cliente da API"
+        "label": "ID do cliente da API",
+        "hint": "Em Settings > API roles and clients no Jamf Pro"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente da API"
+        "label": "Segredo do cliente da API",
+        "hint": "Mostrado ao gerar o segredo desse cliente; dê à função apenas privilégios de leitura"
       },
       "JIRA_CLOUD_ID": {
-        "label": "ID da nuvem"
+        "label": "ID da nuvem",
+        "hint": "Um UUID; abra https://<site>.atlassian.net/_edge/tenant_info para vê-lo"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "Token de API"
+        "label": "Token de API",
+        "hint": "Um token de API com escopos de id.atlassian.com > Security > API tokens, ou um token de acesso OAuth"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mail da conta",
@@ -1446,7 +1465,8 @@
         "hint": "Por exemplo, https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "Chave de API de administrador"
+        "label": "Chave de API de administrador",
+        "hint": "No menu da sua conta > My API Key no JumpCloud Admin Portal"
       },
       "JUMPCLOUD_REGION": {
         "label": "Região",
@@ -1465,7 +1485,8 @@
         "hint": "Endereço da sua região, como https://us.api.knowbe4.com"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Chave da API de relatórios"
+        "label": "Chave da API de relatórios",
+        "hint": "Em Account Settings > Account Integrations > API > Reporting API no KnowBe4"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organização",
@@ -1476,17 +1497,20 @@
         "hint": "Com um segredo do cliente ou um token abaixo"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente OAuth"
+        "label": "Segredo do cliente OAuth",
+        "hint": "De um aplicativo OAuth do Linear com Client credentials ativado e só o escopo read"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "Token de acesso OAuth",
         "hint": "Com o escopo read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "ID do locatário"
+        "label": "ID do locatário",
+        "hint": "O ID do diretório (locatário) na página Visão geral do registro de aplicativo no Microsoft Entra"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "ID do cliente"
+        "label": "ID do cliente",
+        "hint": "O ID do aplicativo (cliente) na mesma página Visão geral"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente",
@@ -1497,10 +1521,12 @@
         "hint": "PEM com a chave privada"
       },
       "ENTRA_TENANT_ID": {
-        "label": "ID do locatário"
+        "label": "ID do locatário",
+        "hint": "O ID do diretório (locatário) na página Visão geral do registro de aplicativo no Microsoft Entra"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "ID do cliente"
+        "label": "ID do cliente",
+        "hint": "O ID do aplicativo (cliente) na mesma página Visão geral"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente",
@@ -1511,10 +1537,12 @@
         "hint": "PEM com a chave privada"
       },
       "INTUNE_TENANT_ID": {
-        "label": "ID do locatário"
+        "label": "ID do locatário",
+        "hint": "O ID do diretório (locatário) na página Visão geral do registro de aplicativo no Microsoft Entra"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "ID do cliente"
+        "label": "ID do cliente",
+        "hint": "O ID do aplicativo (cliente) na mesma página Visão geral"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente",
@@ -1525,26 +1553,32 @@
         "hint": "PEM com a chave privada"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "ID da organização"
+        "label": "ID da organização",
+        "hint": "24 caracteres hexadecimais, de Organization Settings no Atlas"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "ID do cliente da conta de serviço"
+        "label": "ID do cliente da conta de serviço",
+        "hint": "De uma conta de serviço, em Access Manager > Applications > Service Accounts no Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "Segredo da conta de serviço"
+        "label": "Segredo da conta de serviço",
+        "hint": "Mostrado uma vez ao criar a conta de serviço; atribua Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "Slug da equipe"
+        "label": "Slug da equipe",
+        "hint": "O nome depois de /teams/ no endereço app.netlify.com da sua equipe"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "Token de acesso pessoal"
+        "label": "Token de acesso pessoal",
+        "hint": "Em User settings > Applications > Personal access tokens no Netlify"
       },
       "OKTA_ORG_URL": {
         "label": "Endereço da organização",
         "hint": "Por exemplo, https://example.okta.com"
       },
       "OKTA_CLIENT_ID": {
-        "label": "ID do cliente do aplicativo de serviço"
+        "label": "ID do cliente do aplicativo de serviço",
+        "hint": "Na guia General do aplicativo API Services no Okta Admin Console"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Chave privada",
@@ -1567,33 +1601,40 @@
         "hint": "Obrigatório com um aplicativo OAuth"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "ID do cliente OAuth"
+        "label": "ID do cliente OAuth",
+        "hint": "De um aplicativo OAuth privado, em Integrations > App Registration no PagerDuty"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente OAuth"
+        "label": "Segredo do cliente OAuth",
+        "hint": "Mostrado ao criar as credenciais OAuth desse aplicativo"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plataforma",
         "hint": "Sua plataforma Qualys, como US1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "Nome de usuário"
+        "label": "Nome de usuário",
+        "hint": "De um usuário dedicado do Qualys com a função Reader e acesso à API"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "Senha"
+        "label": "Senha",
+        "hint": "A senha desse usuário"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "Chave de API"
+        "label": "Chave de API",
+        "hint": "Em Account Settings > API Keys no Render Dashboard"
       },
       "RENDER_ORG_ID": {
         "label": "ID da organização",
         "hint": "Com uma chave do log de auditoria"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "Chave da API do log de auditoria"
+        "label": "Chave da API do log de auditoria",
+        "hint": "Uma chave de log de auditoria da sua organização no Render, nos planos Scale ou Enterprise"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "Token de API"
+        "label": "Token de API",
+        "hint": "Em Developer > API credentials > New API token no Rippling, de uma conta que permaneça"
       },
       "SLACK_TEAM_ID": {
         "label": "ID da equipe",
@@ -1624,7 +1665,8 @@
         "hint": "Somente leitura"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "Warehouse"
+        "label": "Warehouse",
+        "hint": "Um warehouse que essa função possa usar, como COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Chave privada",
@@ -1635,40 +1677,48 @@
         "hint": "Por exemplo, SNYK-US-01"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "Token da conta de serviço"
+        "label": "Token da conta de serviço",
+        "hint": "De uma conta de serviço com função somente leitura, nas configurações do grupo ou da organização no Snyk"
       },
       "SNYK_ORG_ID": {
         "label": "ID da organização",
         "hint": "Deixe em branco para ler todas as organizações acessíveis pelo token"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "ID do cliente da API"
+        "label": "ID do cliente da API",
+        "hint": "Em Global Settings > API Credentials Management no Sophos Central"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "Segredo do cliente da API"
+        "label": "Segredo do cliente da API",
+        "hint": "Mostrado ao adicionar essa credencial com a função Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "Slug da organização"
+        "label": "Slug da organização",
+        "hint": "O nome depois de /org/ no endereço do painel do Supabase da sua organização"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token de acesso com escopo definido",
         "hint": "Somente leitura, começa com sbp_"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "Chave de acesso"
+        "label": "Chave de acesso",
+        "hint": "Em Settings > My Account > API Keys no Tenable Vulnerability Management"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "Chave secreta"
+        "label": "Chave secreta",
+        "hint": "Gerada com a chave de acesso e mostrada uma vez"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Implantação",
         "hint": "Deixe em branco para cloud.tenable.com"
       },
       "VERCEL_TEAM_ID": {
-        "label": "ID da equipe"
+        "label": "ID da equipe",
+        "hint": "Começa com team_, em Team Settings > General no Vercel"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "Token de acesso da equipe"
+        "label": "Token de acesso da equipe",
+        "hint": "Em Account Settings > Tokens no Vercel, limitado a essa equipe"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -1887,7 +1937,7 @@
       "testsIn": "Testes em {{v0}}",
       "testsThatRunOnceAzureIsConnected": "Testes executados após conectar o Azure",
       "theAzureConnectionCouldNotBeVerified": "Não foi possível verificar a conexão com o Azure",
-      "theAzureSecurityTestsDoNotRunUntil": "Os testes de segurança do Azure só serão executados quando o servidor tiver as configurações do Azure para este espaço de trabalho.",
+      "theAzureSecurityTestsDoNotRunUntil": "Os testes de segurança do Azure só serão executados quando um administrador conectar o Azure.",
       "theCredentialCannotBeReadOnTheServer": "Não foi possível ler a credencial no servidor",
       "theFirstRunIsInProgress": "Primeira execução em andamento",
       "theFirstScheduledRunRecordsAResultFor": "A primeira execução agendada registra um resultado por teste e assinatura.",
@@ -1907,14 +1957,14 @@
       "azureDevOpsAccess": "Acesso ao Azure DevOps",
       "azureDevOpsCannotBeConnectedInThisWorkspace": "Não é possível conectar o Azure DevOps neste espaço de trabalho.",
       "azureDevOpsCannotDistinguishDisabledAuditingFromAn": "O Azure DevOps não distingue uma auditoria desativada de um log de auditoria vazio. Confirme apenas se a auditoria da organização estiver desativada.",
-      "azureDevOpsChecksCannotRunUntilAnAdministrator": "As verificações do Azure DevOps só serão executadas quando um administrador configurar um arquivo de credenciais ou uma identidade gerenciada para este espaço de trabalho.",
+      "azureDevOpsChecksCannotRunUntilAnAdministrator": "As verificações do Azure DevOps só serão executadas quando um administrador conectá-lo.",
       "azureDevOpsConnected": "Azure DevOps conectado",
       "azureDevOpsConnectionActions": "Ações da conexão com o Azure DevOps",
       "azureDevOpsCouldNotBeConnectedTryAgain": "Não foi possível conectar o Azure DevOps. Tente novamente.",
       "azureDevOpsCouldNotBeDisconnectedTryAgain": "Não foi possível desconectar o Azure DevOps. Tente novamente.",
       "azureDevOpsCouldNotBeReached": "Não foi possível acessar o Azure DevOps",
       "azureDevOpsCouldNotBeReachedTryAgain": "Não foi possível acessar o Azure DevOps. Tente novamente.",
-      "azureDevOpsCredentialsAreNotConfiguredOnThis": "As credenciais do Azure DevOps não estão configuradas neste servidor.",
+      "azureDevOpsCredentialsAreNotConfiguredOnThis": "Este espaço de trabalho ainda não tem credenciais do Azure DevOps. Primeiro, um administrador precisa conectá-lo.",
       "azureDevOpsDataCouldNotBeRefreshed": "Não foi possível atualizar os dados do Azure DevOps",
       "azureDevOpsDisconnected": "Azure DevOps desconectado",
       "azureDevOpsIdentityGUIDOrEmail": "Identidade do Azure DevOps (GUID ou e-mail)",
@@ -1923,7 +1973,7 @@
       "azureDevOpsIsDisconnected2": "Azure DevOps desconectado",
       "azureDevOpsIsDisconnectedReconnectBeforeChangingRepository": "O Azure DevOps está desconectado. Reconecte-o antes de alterar as decisões sobre os repositórios.",
       "azureDevOpsIsDisconnectedReconnectBeforeRecordingRetrospective": "O Azure DevOps está desconectado. Reconecte-o antes de registrar aprovações retroativas.",
-      "azureDevOpsIsNotConfiguredOnThisServer": "O Azure DevOps não está configurado neste servidor.",
+      "azureDevOpsIsNotConfiguredOnThisServer": "O Azure DevOps ainda não está configurado para este espaço de trabalho.",
       "azureDevOpsIsUnavailableInThisWorkspace": "O Azure DevOps está indisponível neste espaço de trabalho.",
       "azureDevOpsNoLongerListsThisRepositorySo": "O Azure DevOps não lista mais este repositório. Você só pode marcá-lo como fora do escopo.",
       "azureDevOpsRateLimitedTheRun": "A execução atingiu o limite de solicitações do Azure DevOps",
@@ -1946,8 +1996,8 @@
       "connectAzureDevOps": "Conectar o Azure DevOps",
       "couldNotLoadTheAzureDevOpsConnection": "Não foi possível carregar a conexão com o Azure DevOps",
       "couldNotSaveTheSetting": "Não foi possível salvar a configuração.",
-      "credentialsAreReadFromTheServerConfigurationNo": "As credenciais são lidas da configuração do servidor. Nenhum segredo é informado no navegador.",
-      "credentialsAreReadOnTheServerViaNo": "As credenciais são lidas no servidor via {{v0}}. Nenhum segredo é informado no navegador.",
+      "credentialsAreReadFromTheServerConfigurationNo": "Faz login com as credenciais guardadas no servidor. Este formulário não pede nenhum segredo.",
+      "credentialsAreReadOnTheServerViaNo": "Faz login com {{v0}}, que fica no servidor. Este formulário não pede nenhum segredo.",
       "deadline": "Prazo",
       "decideUndecidedRepositoriesAndSetAProductionBranch": "Defina o escopo dos repositórios pendentes e indique a branch de produção de cada repositório selecionado para que as verificações de cobertura possam ser aprovadas.",
       "disabled": "Desativado",
@@ -2118,12 +2168,12 @@
       "theBambooHRCheckCouldNotStartRightNow": "Não foi possível iniciar a verificação do BambooHR agora.",
       "theBambooHRCredentialFileCouldNotBeRead": "Não foi possível ler o arquivo de credenciais do BambooHR",
       "theBambooHREmployeeListingEndedEarly": "A listagem de funcionários do BambooHR terminou antes do esperado",
-      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "A verificação da lista de pessoas do BambooHR e as verificações de desligamento que dependem dela só podem ler os dados dos funcionários após um administrador conectar uma empresa do BambooHR com um arquivo de chave de API ou token de acesso OAuth.",
+      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "A verificação da lista de pessoas do BambooHR e as verificações de desligamento que dependem dela só podem ler os dados dos funcionários após um administrador conectar uma empresa do BambooHR com uma chave de API ou um token de acesso OAuth.",
       "theBambooHRPeopleRosterIsIncomplete": "A lista de pessoas do BambooHR está incompleta",
       "theBambooHRRosterTestAndRelatedOffboardingTests": "Teste da lista de pessoas do BambooHR e testes de desligamento relacionados que leem a lista de pessoas do espaço de trabalho. Abra um teste para consultar o histórico e os detalhes.",
       "theBambooHRScopesDocumentedForThisConnectorShowing": "Escopos do BambooHR documentados para este conector, com indicação dos obrigatórios hoje e dos opcionais para verificações futuras.",
       "theRunStoppedBeforeEveryEmployeeCouldBe": "A execução parou antes de listar todos os funcionários e registrou evidência insuficiente. Execute novamente mais tarde.",
-      "theServerAdministratorConfiguresOneCredentialFileOn": "O administrador do servidor configura um único arquivo de credenciais no servidor com uma chave de API ou um token de acesso Bearer do OAuth 2.0. Nenhuma credencial é informada ou armazenada no Open Compliance."
+      "theServerAdministratorConfiguresOneCredentialFileOn": "Um administrador conecta o BambooHR com uma única credencial: uma chave de API ou um token de acesso Bearer do OAuth 2.0. O servidor a criptografa e não volta a exibi-la."
     },
     "bitbucket": {
       "aBitbucketCloudRunIsAlreadyInProgress": "Já há uma execução do Bitbucket Cloud em andamento.",
@@ -2136,7 +2186,7 @@
       "bitbucketAccountsLinkedToCurrentPeople": "Contas do Bitbucket vinculadas a pessoas ativas",
       "bitbucketApprovalsRequiredToMerge": "Aprovações obrigatórias para merge no Bitbucket",
       "bitbucketCloudAccess": "Acesso ao Bitbucket Cloud",
-      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "As verificações do Bitbucket Cloud só serão executadas quando um administrador configurar no servidor o espaço de trabalho do Bitbucket Cloud e o arquivo de token de API com escopo definido.",
+      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "As verificações do Bitbucket Cloud só serão executadas quando um administrador conectar um espaço de trabalho do Bitbucket Cloud com um token de API com escopo definido.",
       "bitbucketCloudCollectionRunCompleted": "Coleta do Bitbucket Cloud concluída",
       "bitbucketCloudConnectionActions": "Ações da conexão com o Bitbucket Cloud",
       "bitbucketCloudCouldNotBeConnectedBecauseThe": "Não foi possível conectar o Bitbucket Cloud porque o estado da conexão mudou. Atualize e tente novamente.",
@@ -2149,8 +2199,8 @@
       "bitbucketCloudIsDisconnected": "O Bitbucket Cloud está desconectado.",
       "bitbucketCloudIsDisconnected2": "Bitbucket Cloud desconectado",
       "bitbucketCloudIsNotAvailable": "Bitbucket Cloud indisponível",
-      "bitbucketCloudIsNotConfiguredOnThisServer": "O Bitbucket Cloud não está configurado neste servidor. Consulte as configurações pendentes do servidor em Verificação da configuração.",
-      "bitbucketCloudIsNotConfiguredOnThisServer2": "O Bitbucket Cloud não está configurado neste servidor.",
+      "bitbucketCloudIsNotConfiguredOnThisServer": "O Bitbucket Cloud ainda não está configurado para este espaço de trabalho. Primeiro, um administrador precisa conectá-lo.",
+      "bitbucketCloudIsNotConfiguredOnThisServer2": "O Bitbucket Cloud ainda não está configurado para este espaço de trabalho.",
       "bitbucketCloudIsNotConnected": "O Bitbucket Cloud não está conectado.",
       "bitbucketCloudRateLimitedTheCollectionRun": "A coleta atingiu o limite de solicitações do Bitbucket Cloud",
       "bitbucketCloudRateLimitedTheRequestWaitAnd": "O Bitbucket Cloud atingiu o limite de solicitações. Aguarde e tente novamente.",
@@ -2179,7 +2229,7 @@
       "checkTheProductionBranchNameOrOutOf": "Confira o nome da branch de produção ou o motivo da exclusão do escopo e tente novamente.",
       "checkTheRepositoryPullRequestNumberApproverUUID": "Confira o repositório, o número do pull request, o UUID do aprovador e o motivo.",
       "chooseAScopeDecision": "Escolha uma decisão de escopo.",
-      "chooseConnectWorkspaceAboveToVerifyTheServer": "Selecione Conectar espaço de trabalho acima para verificar o arquivo de token do servidor e sincronizar os repositórios.",
+      "chooseConnectWorkspaceAboveToVerifyTheServer": "Selecione Conectar espaço de trabalho acima para verificar o token de API e sincronizar os repositórios.",
       "chooseTheDateTheEvidenceWasCaptured": "Escolha a data da captura da evidência.",
       "chooseTheOutcomeThisEvidenceShows": "Escolha o resultado que esta evidência demonstra.",
       "collectPullRequestApprovalsVisibilityAndManualBranch": "Coletar aprovações de pull requests, visibilidade e evidências manuais da branch deste repositório.",
@@ -2313,7 +2363,7 @@
       "useABitbucketBracedUUIDXxxxxxxxXxxxXxxx": "Use um UUID do Bitbucket entre chaves ({xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}).",
       "useLowercaseLettersDigitsHyphensUnderscoresOrA": "Use letras minúsculas, dígitos, hífens, sublinhados ou o UUID de um espaço de trabalho.",
       "useSha256FollowedBy64LowercaseHexadecimalCharacters": "Use sha256: seguido de 64 caracteres hexadecimais minúsculos.",
-      "verifiesYourServerCredentialAndConnectsThisBitbucket": "Verifica a credencial do servidor e conecta este espaço de trabalho do Bitbucket Cloud. Os tokens nunca são informados no navegador.",
+      "verifiesYourServerCredentialAndConnectsThisBitbucket": "Verifica o token de API guardado no servidor e conecta este espaço de trabalho do Bitbucket Cloud. Este formulário não pede nenhum token.",
       "visibility": "Visibilidade",
       "visibilityUnknown": "Visibilidade desconhecida",
       "waitForTheRollingOneHourRateLimit": "Aguarde a liberação do limite móvel de solicitações de uma hora e execute novamente.",
@@ -2736,7 +2786,7 @@
       "covered": "Coberto",
       "crowdStrikeThresholds": "A CrowdStrike não informa limites padrão. Configure esses parâmetros em <part0/> e execute novamente.",
       "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Triagem de alertas do CrowdStrike Falcon dentro do SLA do operador",
-      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "As verificações do CrowdStrike Falcon só serão executadas quando um administrador conectar um locatário com um arquivo de segredo no servidor.",
+      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "As verificações do CrowdStrike Falcon só serão executadas quando um administrador conectar um locatário com um cliente de API somente leitura.",
       "crowdstrikeFalconConnectionActions": "Ações da conexão com o CrowdStrike Falcon",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "Os detalhes da conexão com o CrowdStrike Falcon aparecem abaixo, mas não foi possível ler os links do catálogo de testes. Tente novamente.",
       "crowdstrikeFalconCouldNotBeDisconnectedTryAgain": "Não foi possível desconectar o CrowdStrike Falcon. Tente novamente.",
@@ -2805,7 +2855,7 @@
       "ofCovered": "{{v0}} de {{v1}} com cobertura",
       "other": "Outro",
       "readOnNextRun": "Leitura na próxima execução",
-      "readOnlyScopesForTheFalconAPIClient": "Escopos somente leitura do cliente da API do Falcon. As credenciais ficam no arquivo de segredo do servidor e nunca no Open Compliance.",
+      "readOnlyScopesForTheFalconAPIClient": "Escopos somente leitura do cliente da API do Falcon. O segredo fica guardado no servidor e não volta a ser exibido.",
       "readOnlyScopesGrantedToTheFalconAPI": "Escopos somente leitura concedidos ao cliente da API do Falcon.",
       "scheduledRunsReadCrowdStrikeFalconAtThisInterval": "As execuções agendadas leem os dados do CrowdStrike Falcon neste intervalo, em UTC, até você desativar o agendamento.",
       "seen": "Visto",
@@ -2920,7 +2970,7 @@
       "logIndexes": "Índices de logs",
       "logIndexesCouldNotBeReadInThe": "Não foi possível ler os índices de logs na última execução.",
       "logManagementIndexesOrArchivesAreNotEnabled": "Os índices ou arquivos do Log Management não estão habilitados nesta organização, impedindo a avaliação completa da configuração de logs.",
-      "logRetentionArchiveAndDetectionRuleChecksCannot": "As verificações de retenção de logs, arquivamento e regras de detecção só serão executadas quando um administrador conectar um site do Datadog com arquivos de chave de API e de aplicativo gerenciados pelo operador.",
+      "logRetentionArchiveAndDetectionRuleChecksCannot": "As verificações de retenção de logs, arquivamento e regras de detecção só serão executadas quando um administrador conectar um site do Datadog com uma chave de API e uma chave de aplicativo.",
       "monitor": "Monitor",
       "noDatadogLogArchivesAreConfigured": "Nenhum arquivo de logs do Datadog configurado.",
       "noDatadogLogIndexesWereReturnedByThe": "A última execução não retornou índices de logs do Datadog.",
@@ -2982,7 +3032,7 @@
       "aDeelRunIsAlreadyInProgress": "Já há uma execução da Deel em andamento.",
       "aPaginationGapOrTruncatedResponsePreventedReading2": "Uma falha na paginação ou uma resposta truncada impediu a leitura de todas as pessoas. A verificação registrou evidência insuficiente e omitiu a lista. Execute novamente.",
       "couldNotLoadTheDeelConnection": "Não foi possível carregar a conexão com a Deel",
-      "createADeelOrganizationTokenWithTheRead": "Crie um token de organização da Deel com a predefinição Read-only (continua válido em caso de troca de pessoal e usa escopos imutáveis) e peça ao administrador do servidor para salvá-lo no arquivo de token da Deel no servidor. Nenhum token é informado ou armazenado no Open Compliance.",
+      "createADeelOrganizationTokenWithTheRead": "Crie um token de organização da Deel com a predefinição Read-only (continua válido em caso de troca de pessoal e usa escopos imutáveis); um administrador o informa ao conectar a Deel. O servidor o criptografa e não volta a exibi-lo.",
       "deelAPITokenWasRefused": "Token de API da Deel recusado",
       "deelCheckStarted": "Verificação da Deel iniciada",
       "deelConnectionActions": "Ações da conexão com a Deel",
@@ -3029,7 +3079,7 @@
       "theDeelCheckCouldNotStartRightNow": "Não foi possível iniciar a verificação da Deel agora.",
       "theDeelOrganizationAPITokenReadOnlyPreset": "Escopos da predefinição Read-only do token de API de organização da Deel, com indicação dos obrigatórios hoje e dos incluídos para verificações futuras.",
       "theDeelPeopleListingEndedEarly": "A listagem de pessoas da Deel terminou antes do esperado",
-      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "A verificação da lista de pessoas da Deel e as verificações de desligamento que dependem dela só podem ler os dados das pessoas após um administrador conectar uma organização da Deel com um arquivo de token de API da organização.",
+      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "A verificação da lista de pessoas da Deel e as verificações de desligamento que dependem dela só podem ler os dados das pessoas após um administrador conectar uma organização da Deel com um token de API da organização.",
       "theDeelPeopleRosterIsIncomplete": "A lista de pessoas da Deel está incompleta",
       "theDeelRosterTestAndRelatedOffboardingTests": "Teste da lista de pessoas da Deel e testes de desligamento relacionados que leem a lista de pessoas do espaço de trabalho. Abra um teste para consultar o histórico e os detalhes.",
       "theRunStoppedBeforeEveryPersonCouldBe": "A execução parou antes de listar todas as pessoas e registrou evidência insuficiente. Execute novamente mais tarde.",
@@ -3067,11 +3117,11 @@
       "digitaloceanIsAlreadyDisconnected": "A DigitalOcean já está desconectada.",
       "digitaloceanIsDisconnected": "DigitalOcean desconectada",
       "digitaloceanIsDisconnected2": "A DigitalOcean está desconectada.",
-      "digitaloceanIsNotConfiguredForThisWorkspaceOn": "A DigitalOcean não está configurada no servidor para este espaço de trabalho.",
+      "digitaloceanIsNotConfiguredForThisWorkspaceOn": "A DigitalOcean ainda não está configurada para este espaço de trabalho.",
       "digitaloceanIsNotConnected": "DigitalOcean sem conexão",
       "digitaloceanIsNotConnected2": "A DigitalOcean não está conectada.",
       "digitaloceanPostureTestsAreUnavailableInThisWorkspace": "Os testes de postura de segurança da DigitalOcean estão indisponíveis neste espaço de trabalho.",
-      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "Os testes de postura de segurança da DigitalOcean só serão executados quando um administrador configurar um arquivo de token de acesso pessoal somente leitura com escopo personalizado para este espaço de trabalho.",
+      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "Os testes de postura de segurança da DigitalOcean só serão executados quando um administrador conectar a DigitalOcean com um token de acesso pessoal somente leitura com escopo personalizado.",
       "digitaloceanReconnected": "DigitalOcean reconectada",
       "digitaloceanRefusedIdentityVerificationBecauseAccountReadIs": "A DigitalOcean recusou a verificação de identidade por falta de account:read. Emita um token com account:read e reconecte.",
       "digitaloceanRefusedThePersonalAccessToken": "A DigitalOcean recusou o token de acesso pessoal",
@@ -3115,8 +3165,8 @@
       "nothingWasReadTheTokenMayHaveExpired": "Nenhum dado foi lido. O token pode ter expirado, sido revogado ou pertencer a outra equipe. Atualize o arquivo de token e reconecte.",
       "nothingWasReadTryRunningAgainConnectionHealth": "Nenhum dado foi lido. Tente executar novamente. O estado da conexão será atualizado quando a DigitalOcean responder.",
       "onlyOperatorApprovedSSHPublicKeysAreRegistered": "Apenas chaves públicas SSH aprovadas pelo operador estão registradas na equipe",
-      "openComplianceReadsDigitalOceanThroughACustomScoped": "O Open Compliance lê os dados da DigitalOcean por meio de um arquivo de token de acesso pessoal somente leitura com escopo personalizado no servidor e não grava nada na sua conta.",
-      "openComplianceReadsTheCustomScopedReadOnly": "O Open Compliance lê o token de acesso pessoal somente leitura com escopo personalizado do arquivo no servidor e verifica a identidade da sua equipe.",
+      "openComplianceReadsDigitalOceanThroughACustomScoped": "O Open Compliance lê os dados da DigitalOcean por meio de um token de acesso pessoal somente leitura com escopo personalizado guardado no servidor e não grava nada na sua conta.",
+      "openComplianceReadsTheCustomScopedReadOnly": "O Open Compliance lê o token de acesso pessoal somente leitura com escopo personalizado guardado no servidor e verifica a identidade da sua equipe.",
       "plan": "Plano",
       "planSaved": "Plano salvo",
       "productionDOKSClustersEnableHighAvailabilityControlPlane": "Clusters DOKS de produção com plano de controle de alta disponibilidade e atualizações com capacidade extra ativados",
@@ -3294,7 +3344,7 @@
       "microsoftEntraIDPermissions": "Permissões do Microsoft Entra ID",
       "microsoftEntraIDRefusedTheAppSCredential": "O Microsoft Entra ID recusou a credencial do aplicativo",
       "microsoftEntraIDTests": "Testes do Microsoft Entra ID",
-      "microsoftEntraIDTestsDoNotRunUntil": "Os testes do Microsoft Entra ID só serão executados quando o servidor tiver as configurações do Microsoft Entra ID para este espaço de trabalho.",
+      "microsoftEntraIDTestsDoNotRunUntil": "Os testes do Microsoft Entra ID só serão executados quando um administrador conectar o Microsoft Entra ID.",
       "microsoftGraphDidNotAnswerInFull": "O Microsoft Graph retornou uma resposta incompleta",
       "microsoftRefused": "A Microsoft recusou {{v0}}.",
       "microsoftRefusedTheReadThePermissionOrThe": "A Microsoft negou a leitura por falta de permissão ou licença",
@@ -3396,8 +3446,8 @@
       "collectItAsPartOfAProgramScope": "Coletar como parte de um item de escopo do programa.",
       "collectionCadence": "Frequência de coleta",
       "complete": "Completo",
-      "configureAGitHubAppInstallationOnThisServer": "Configure uma instalação do GitHub App neste servidor para listar os repositórios.",
-      "configureAGitHubAppInstallationOnThisServer2": "Configure uma instalação do GitHub App neste servidor para testar os repositórios.",
+      "configureAGitHubAppInstallationOnThisServer": "Conecte uma instalação do GitHub App para listar os repositórios.",
+      "configureAGitHubAppInstallationOnThisServer2": "Conecte uma instalação do GitHub App para testar os repositórios.",
       "connectionScope": "Escopo da conexão",
       "connectionVerification": "Verificação da conexão",
       "connectionVerified": "Conexão verificada.",
@@ -3501,6 +3551,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "Os nomes são únicos no GitHub. Adicione o nome da organização se este já estiver em uso.",
       "nextScheduledDelivery": "Próxima entrega agendada",
       "nextSteps": "Próximas etapas",
+      "saveToTheConnection": "Salvar na conexão",
+      "appSavedToTheConnection": "ID do aplicativo e chave privada salvos na conexão do GitHub. Agora instale o aplicativo.",
+      "connectStep1SaveTheAppIdAndKey": "1. Salve o ID do aplicativo e a chave privada na conexão do GitHub deste espaço de trabalho. O servidor guarda a chave criptografada.",
+      "connectStep2InstallTheApp": "2. Instale o aplicativo nos repositórios do escopo.",
+      "connectStep3EnterTheInstallationId": "3. De volta a esta página, escolha Conectar GitHub e informe o ID de instalação: o número no fim do endereço da página de instalação. Depois verifique e selecione os repositórios.",
       "noCollectionWindowHasBeenRecorded": "Nenhuma janela de coleta foi registrada.",
       "noCollectionWindowRecorded": "Nenhuma janela de coleta registrada.",
       "noCompleteCheckpointRecorded": "Nenhum ponto de controle completo registrado.",
@@ -3522,7 +3577,7 @@
       "notSelected": "Não selecionado",
       "notVerifiedYet": "Ainda sem verificação",
       "ofSelectedRepositoriesComplete": "{{v0}} de {{v1}} repositórios selecionados completos",
-      "openComplianceDoesNotKeepItAndThis": "O Open Compliance não armazena a chave e este painel só a exibe uma vez. O GitHub pode gerar outra chave na página de configurações do aplicativo.",
+      "openComplianceDoesNotKeepItAndThis": "Este painel a mostra só uma vez. Salve-a na conexão, onde o servidor a guarda criptografada, ou baixe-a. O GitHub pode gerar uma nova chave na página de configurações do aplicativo.",
       "openGitHub": "Abrir GitHub",
       "openTheCheck": "Abrir a verificação {{v0}}",
       "organizationAdministration": "Administração da organização",
@@ -3618,7 +3673,7 @@
       "checkTheProjectMergeRequestIIDApproverUsername": "Confira o projeto, o IID do merge request, o nome de usuário do aprovador e o motivo.",
       "checkTheProjectSelectionDetailsAndTryAgain": "Confira os detalhes da seleção do projeto e tente novamente.",
       "chooseAGitLabProject": "Escolha um projeto do GitLab.",
-      "chooseConnectGitLabAboveToVerifyTheServer": "Selecione Conectar o GitLab acima para verificar o arquivo de token read_api do servidor e detectar grupos e projetos acessíveis.",
+      "chooseConnectGitLabAboveToVerifyTheServer": "Selecione Conectar o GitLab acima para verificar o token read_api e detectar grupos e projetos acessíveis.",
       "chooseWhetherThisProjectIsSelectedOrOut": "Escolha se o projeto está selecionado ou fora do escopo.",
       "chooseWhichDiscoveredGitLabProjectsAreInScope": "Escolha quais projetos detectados do GitLab estão no escopo e qual branch verificar como produção. Projetos fora do escopo têm o motivo registrado e são ignorados na coleta.",
       "collectMergeRequestApprovalAndBranchRuleEvidence": "Coletar evidências de aprovação de merge requests e regras de branch para este projeto.",
@@ -3690,8 +3745,8 @@
       "gitlabIsDisconnectedReconnectBeforeRecordingRetrospectiveApprovals": "O GitLab está desconectado. Reconecte-o antes de registrar aprovações retroativas.",
       "gitlabIsDisconnectedReconnectBeforeStartingARun": "O GitLab está desconectado. Reconecte-o antes de iniciar uma execução.",
       "gitlabIsNotConnected": "O GitLab não está conectado.",
-      "gitlabIsNotSetUpOnTheServer": "O GitLab não está configurado no servidor para este espaço de trabalho.",
-      "gitlabMergeRequestAndApprovalTestsCannotRun": "Os testes de merge requests e aprovações do GitLab só serão executados quando um administrador configurar um arquivo de token de acesso somente leitura do GitLab para este espaço de trabalho.",
+      "gitlabIsNotSetUpOnTheServer": "O GitLab ainda não está configurado para este espaço de trabalho.",
+      "gitlabMergeRequestAndApprovalTestsCannotRun": "Os testes de merge requests e aprovações do GitLab só serão executados quando um administrador conectar o GitLab com um token de acesso somente leitura.",
       "gitlabMergedMergeRequestsApproved": "Merge requests integrados no GitLab com aprovação",
       "gitlabPaginatedListingDidNotFinish": "A listagem paginada do GitLab não foi concluída",
       "gitlabProject": "Projeto do GitLab",
@@ -3734,7 +3789,7 @@
       "notSetYet2": "{{v0}} ainda não definido",
       "numericMergeRequestIIDShownAs42In": "IID numérico do merge request exibido como !42 no GitLab.",
       "onExpiryDay": "No dia do vencimento",
-      "openComplianceReadsGitLabUsingTheServerManaged": "O Open Compliance lê os dados do GitLab usando o arquivo de token read_api gerenciado pelo servidor e não grava nada no GitLab.",
+      "openComplianceReadsGitLabUsingTheServerManaged": "O Open Compliance lê os dados do GitLab com um token read_api guardado no servidor e não grava nada no GitLab.",
       "optionalDaysBeforeTokenExpiry0ToTo": "Número opcional de dias antes do vencimento do token (de 0 a {{v0}}) para exibir um aviso sobre a conexão sem alterar os resultados das verificações.",
       "optionalPEMEncodedCABundleForSelfManaged": "Pacote opcional de certificados de AC em formato PEM para verificação de TLS no GitLab autogerenciado.",
       "outOfScopeReason": "Motivo da exclusão do escopo",
@@ -3815,7 +3870,7 @@
       "useCharactersOrFewer": "Use até {{v0}} caracteres.",
       "verifiedApprover": "Aprovador verificado",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Verifica o acesso atual do token e salva sua decisão sobre {{v0}}.",
-      "verifiesTheServerManagedReadApiTokenAnd": "Verifica o token read_api gerenciado pelo servidor e detecta os projetos acessíveis. Nenhum token é informado no navegador.",
+      "verifiesTheServerManagedReadApiTokenAnd": "Verifica o token read_api guardado no servidor e detecta os projetos acessíveis. Este formulário não pede nenhum token.",
       "verifyGitLabConnection": "Verificar conexão com o GitLab",
       "verifyTheGitLabConnectionFromTheConnectionMenu": "Verifique a conexão com o GitLab no menu da conexão para listar os projetos visíveis para o token do servidor.",
       "verifyTheServerTokenAndProjectPermissionsThen": "{{v0}}. Confira o token do servidor e as permissões do projeto e execute novamente.",
@@ -3942,8 +3997,6 @@
       "googleWorkspacePermissions": "Permissões do Google Workspace",
       "googleWorkspaceTests": "Testes do Google Workspace",
       "googleWorkspaceTestsCannotRunUntilTheServer": "Os testes do Google Workspace só serão executados quando o servidor tiver as configurações do Google Workspace para este espaço de trabalho.",
-      "googleWorkspaceTestsCannotRunUntilThisServer": "Os testes do Google Workspace só serão executados quando este servidor usar login único compartilhado com autenticação multifator e tiver as configurações do Google Workspace para este espaço de trabalho.",
-      "googleWorkspaceTestsCannotRunUntilThisServer2": "Os testes do Google Workspace só serão executados quando este servidor usar login único compartilhado com autenticação multifator.",
       "googleWorkspaceWasDisconnectedBeforeApprovalFinished": "O Google Workspace foi desconectado antes do fim da aprovação",
       "holdsARoleItDidNotHoldWhen": "Tem uma função que não tinha quando foi excluída.",
       "inTheRosterButNoLongerHoldsAn": "Está na lista, mas não tem mais função de administrador.",
@@ -3955,7 +4008,6 @@
       "newAdministratorNotYetInRoster": "Novo administrador ainda fora da lista",
       "newCollections": "Novas coletas",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "As novas coletas do Google Workspace só poderão começar quando o servidor tiver as configurações do Google Workspace para este espaço de trabalho. Você ainda poderá consultar e exportar as coletas anteriores.",
-      "newGoogleWorkspaceCollectionsCannotStartUntilThis": "As novas coletas do Google Workspace só poderão começar quando este servidor usar login único compartilhado com autenticação multifator. Você ainda poderá consultar e exportar as coletas anteriores.",
       "noAccountSettingsWereRecordedTheCollectionStopped": "Nenhuma configuração de conta foi registrada. A coleta parou antes de ler todas as contas selecionadas e nenhuma leitura foi mantida.",
       "noAdministratorRole": "Sem função de administrador",
       "noAdministratorsConfirmedYet": "Ainda não há administradores confirmados",
@@ -4008,7 +4060,6 @@
       "scheduledCollectionsWithoutABrowserCannotRunYet": "Ainda não é possível executar coletas agendadas sem navegador.",
       "scheduledRunsCollectWithTheStoredRefreshToken": "As execuções agendadas coletam dados com o token de atualização armazenado, sem navegador.",
       "seededAtUpgrade": "Lista inicial da atualização ·",
-      "sharedSignIn": "Login compartilhado",
       "signInWithAGoogleWorkspaceAdministratorAccount": "Entre com uma conta de administrador do Google Workspace. O Google exibirá estas permissões somente leitura:",
       "sourceCoverage": "Cobertura da fonte",
       "startedThisRosterFromTheRetiredServerAccount": "criou esta lista com base na antiga lista de contas do servidor.",
@@ -4067,8 +4118,8 @@
       "connectHeroku": "Conectar o Heroku",
       "connectHerokuFirstThenVerifyTheConnection": "Primeiro conecte o Heroku e depois verifique a conexão.",
       "connectHerokuToSealAFreshTokenBefore": "Conecte o Heroku para selar um novo token antes de verificar a conexão.",
-      "connectHerokuToVerifyTheServerTokenFile": "Conecte o Heroku para verificar o arquivo de token do servidor e iniciar os testes de conformidade somente leitura.",
-      "connectVerifiesTheReadOnlyOAuthTokenFile": "Ao conectar, o sistema verifica o arquivo de token OAuth somente leitura no servidor, identifica seu plano do Heroku e sela o token para executar os testes.",
+      "connectHerokuToVerifyTheServerTokenFile": "Conecte o Heroku para verificar o token OAuth somente leitura e iniciar os testes de conformidade somente leitura.",
+      "connectVerifiesTheReadOnlyOAuthTokenFile": "Ao conectar, o sistema verifica o token OAuth somente leitura, identifica seu plano do Heroku e sela o token para executar os testes.",
       "connectedOn": "Conectado em",
       "couldNotLoadTheHerokuConnection": "Não foi possível carregar a conexão com o Heroku",
       "dataAddOnsOnPrivateSpaceAppsUse": "Os complementos de dados dos aplicativos em Private Spaces usam planos isolados da categoria Private ou Shield",
@@ -4090,7 +4141,7 @@
       "failWhenATeamRunsActiveAddOns": "Falhar se uma equipe executar complementos ativos fora da lista de serviços de complementos permitidos.",
       "failWhenAnyCallingAccountOAuthAuthorizationHas": "Falhar se alguma autorização OAuth da conta que faz a chamada não tiver data de expiração.",
       "herokuAccess": "Acesso ao Heroku",
-      "herokuComplianceTestsCannotRunUntilAnAdministrator": "Os testes de conformidade do Heroku só podem ser executados depois que um administrador configurar um arquivo de token OAuth somente leitura do Heroku para este espaço de trabalho.",
+      "herokuComplianceTestsCannotRunUntilAnAdministrator": "Os testes de conformidade do Heroku só podem ser executados depois que um administrador conectar o Heroku com um token OAuth somente leitura.",
       "herokuConnected": "Heroku conectado",
       "herokuConnectionActions": "Ações da conexão com o Heroku",
       "herokuConnectionVerified": "Conexão com o Heroku verificada",
@@ -4110,7 +4161,7 @@
       "herokuIsDisconnectedConnectHerokuBeforeEnablingScheduled": "Heroku desconectado. Conecte o Heroku antes de ativar as execuções agendadas.",
       "herokuIsDisconnectedConnectHerokuBeforeUpdatingRule": "Heroku desconectado. Conecte o Heroku antes de atualizar os parâmetros da regra.",
       "herokuIsNotAvailable": "Heroku indisponível",
-      "herokuIsNotConfiguredForThisWorkspaceOn": "O Heroku não está configurado no servidor para este espaço de trabalho. Abra as configurações do espaço de trabalho para conferir.",
+      "herokuIsNotConfiguredForThisWorkspaceOn": "O Heroku ainda não está configurado para este espaço de trabalho.",
       "herokuReconnected": "Heroku reconectado",
       "herokuRefusedTheOAuthToken": "O Heroku recusou o token OAuth",
       "herokuRefusedTheOAuthTokenFromTheServer": "O Heroku recusou o token OAuth do arquivo de token do servidor. Confirme se o token está ativo e tente novamente.",
@@ -4179,7 +4230,7 @@
       "nothingWasReadCheckTheServerTokenFile": "Nenhum dado foi lido. Verifique o arquivo de token do servidor e a chave de criptografia, reconecte o Heroku e execute novamente.",
       "nothingWasReadMintAHerokuOAuthToken": "Nenhum dado foi lido. Gere um token OAuth do Heroku com os escopos identity e read, atualize o arquivo de token do servidor e reconecte.",
       "nothingWasReadTheTokenMayHaveBeen": "Nenhum dado foi lido. O token pode ter sido revogado ou expirado. Atualize o arquivo de token do servidor e reconecte o Heroku.",
-      "openComplianceReadsHerokuThroughAServerSide": "O Open Compliance lê dados do Heroku por meio de um arquivo de token OAuth no servidor, com escopos exclusivamente de leitura, e não grava nada no Heroku.",
+      "openComplianceReadsHerokuThroughAServerSide": "O Open Compliance lê dados do Heroku por meio de um token OAuth guardado no servidor, com escopos exclusivamente de leitura, e não grava nada no Heroku.",
       "optionalOrganisationThresholdsAndAllowlistsCopiedIntoEvery": "Limites e listas de permissões opcionais da organização copiados para o comprovante de cada execução. Limites não definidos continuam com evidência insuficiente.",
       "optionalThresholdsAndAllowlistsStoredOnThisConnection": "Limites e listas de permissões opcionais salvos nesta conexão e copiados para o comprovante de cada execução.",
       "organisationDomainsAllowedForEnterpriseAndTeamMembers": "Domínios da organização permitidos para membros de Enterprise e Team.",
@@ -4197,7 +4248,7 @@
       "productionHerokuPostgresDatabasesRunOnStandardTier": "Os bancos de dados de produção do Heroku Postgres usam a categoria Standard ou superior para Rollback",
       "productionHerokuTeamAppsAreLockedToRequire": "Os aplicativos de produção do Heroku Team são bloqueados para exigir permissões explícitas por aplicativo",
       "publicFacingPrivateSpaces": "Private Spaces expostos ao público",
-      "readsTheServerSReadOnlyHerokuOAuth": "Lê o arquivo de token OAuth somente leitura do Heroku no servidor, verifica o acesso à conta e sela o token para a coleta.",
+      "readsTheServerSReadOnlyHerokuOAuth": "Lê o token OAuth somente leitura do Heroku guardado no servidor, verifica o acesso à conta e sela o token para a coleta.",
       "reconnectHeroku": "Reconectar o Heroku",
       "reconnectHerokuSoTheServerSealsTheCurrent": "Reconecte o Heroku para que o servidor sele novamente o arquivo de token atual.",
       "requireOAuthTokenExpiry": "Exigir expiração do token OAuth",
@@ -4560,7 +4611,7 @@
       "jumpcloudRefusedTheAPIKey2": "O JumpCloud recusou a chave de API.",
       "jumpcloudRefusedTheAPIKeyCheckTheKey": "O JumpCloud recusou a chave de API. Verifique o arquivo da chave no servidor.",
       "jumpcloudTests": "Testes do JumpCloud",
-      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "Os testes do JumpCloud só podem ser executados depois que um administrador configurar um arquivo de chave de API do JumpCloud para este espaço de trabalho.",
+      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "Os testes do JumpCloud só podem ser executados depois que um administrador conectar o JumpCloud com uma chave de API.",
       "jumpcloudTestsCouldNotRun": "Não foi possível executar os testes do JumpCloud.",
       "jumpcloudTestsRan": "Testes do JumpCloud executados",
       "jumpcloudWasUpdatedAfterTheLatestFailedRun": "O JumpCloud foi atualizado após a última execução com falha",
@@ -4621,7 +4672,7 @@
       "escrowed2": "Sob custódia ({{v0}})",
       "everyTestThatRunsOnKandjiIruOpen": "Todos os testes executados no Kandji (Iru). Abra um teste para ver o histórico e as configurações.",
       "excludedBlueprints": "Blueprints excluídos",
-      "filevaultDiskEncryptionChecksAndTheSharedKandji": "As verificações de criptografia de disco do FileVault e a lista compartilhada de dispositivos do Kandji (Iru) só podem ser executadas depois que um administrador conectar um locatário do Kandji (Iru) com um arquivo de token Bearer de API somente leitura.",
+      "filevaultDiskEncryptionChecksAndTheSharedKandji": "As verificações de criptografia de disco do FileVault e a lista compartilhada de dispositivos do Kandji (Iru) só podem ser executadas depois que um administrador conectar um locatário do Kandji (Iru) com um token Bearer de API somente leitura.",
       "filevaultDiskEncryptionEnabledOnManagedMacs": "Criptografia de disco do FileVault ativada nos Macs gerenciados",
       "kandjiIruAPITokenWasRefused": "Token de API do Kandji (Iru) recusado",
       "kandjiIruConnectionActions": "Ações da conexão com o Kandji (Iru)",
@@ -4678,7 +4729,7 @@
       "couldNotLoadTheKnowBe4Connection": "Não foi possível carregar a conexão com o KnowBe4",
       "deDeApiKnowbe4Com": "DE (de.api.knowbe4.com)",
       "disconnectKnowBe4": "Desconectar o KnowBe4?",
-      "eachRunReadsTheServerManagedReportingAPI": "Cada execução relê o arquivo de token Bearer da Reporting API gerenciado pelo servidor e chama apenas estes endpoints GET de somente leitura.",
+      "eachRunReadsTheServerManagedReportingAPI": "Cada execução relê do servidor o token Bearer da Reporting API e chama apenas estes endpoints GET de somente leitura.",
       "endpoints_one": "{{amount}} endpoint",
       "endpoints_other": "{{amount}} endpoints",
       "endpoints_many": "{{amount}} endpoints",
@@ -4744,7 +4795,7 @@
       "replaceTheReadOnlyReportingAPIBearerToken": "Substitua o token Bearer somente leitura da Reporting API em",
       "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "O acesso à Reporting API exige o KnowBe4 Platinum, Diamond, SAT Foundation ou SAT Advanced. A conclusão do treinamento permanece com evidência insuficiente até a ativação do acesso à Reporting API.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "As execuções agendadas consultam o KnowBe4 neste intervalo, em UTC, até você desativar o agendamento.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "As verificações de conclusão do treinamento de conscientização em segurança só podem ser executadas depois que um administrador conectar uma conta do KnowBe4 (plano Platinum, Diamond, SAT Foundation ou SAT Advanced) com um arquivo de token Bearer somente leitura da Reporting API.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "As verificações de conclusão do treinamento de conscientização em segurança só podem ser executadas depois que um administrador conectar uma conta do KnowBe4 (plano Platinum, Diamond, SAT Foundation ou SAT Advanced) com um token Bearer somente leitura da Reporting API.",
       "setBeforeDecidingTrainingCompletion": "Defina {{v0}} antes de avaliar a conclusão do treinamento",
       "startDateNotReported": "Data de início não informada",
       "started": "Iniciado",
@@ -4930,7 +4981,7 @@
       "checkThat": ". Verifique se",
       "checkThatDevicesAreOnboardedAndReportingTo": "Verifique se os dispositivos estão integrados e enviando dados ao Defender e execute novamente.",
       "couldNotLoadTheMicrosoftDefenderForEndpoint": "Não foi possível carregar a conexão com o Microsoft Defender for Endpoint",
-      "defenderChecksCannotRunUntilAnAdministratorConfigures": "As verificações do Defender só podem ser executadas depois que um administrador configurar as credenciais do locatário no servidor.",
+      "defenderChecksCannotRunUntilAnAdministratorConfigures": "As verificações do Defender só podem ser executadas depois que um administrador conectar o locatário.",
       "defenderMachine": "Máquina do Defender",
       "deviceRoster": "Lista de dispositivos",
       "disconnectMicrosoftDefenderForEndpoint": "Desconectar o Microsoft Defender for Endpoint?",
@@ -5099,7 +5150,7 @@
       "mongodbAtlasIsAlreadyDisconnected": "O MongoDB Atlas já está desconectado.",
       "mongodbAtlasIsDisconnected": "MongoDB Atlas desconectado",
       "mongodbAtlasIsDisconnected2": "MongoDB Atlas desconectado.",
-      "mongodbAtlasIsNotConfiguredOnThisServer": "O MongoDB Atlas não está configurado neste servidor para este espaço de trabalho.",
+      "mongodbAtlasIsNotConfiguredOnThisServer": "O MongoDB Atlas ainda não está configurado para este espaço de trabalho.",
       "mongodbAtlasIsNotConnected": "O MongoDB Atlas não está conectado",
       "mongodbAtlasIsNotConnected2": "O MongoDB Atlas não está conectado.",
       "mongodbAtlasOrganizationID": "ID da organização no MongoDB Atlas",
@@ -5111,7 +5162,7 @@
       "mongodbAtlasRefusedTheServiceAccountPermissions": "O MongoDB Atlas recusou as permissões da conta de serviço",
       "mongodbAtlasReportedThatTheTargetOrganizationPlan": "O MongoDB Atlas informou que o plano da organização de destino não permite esta solicitação.",
       "mongodbAtlasTests": "Testes do MongoDB Atlas",
-      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "Os testes do MongoDB Atlas só podem ser executados depois que um administrador configurar um arquivo de segredo do cliente de uma conta de serviço OAuth 2.0 somente leitura para este espaço de trabalho.",
+      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "Os testes do MongoDB Atlas só podem ser executados depois que um administrador conectar o MongoDB Atlas com uma conta de serviço OAuth 2.0 somente leitura.",
       "mongodbAtlasTestsRan": "Testes do MongoDB Atlas executados",
       "noActiveAtlasUserIsDormantPastThe": "Nenhum usuário ativo do Atlas ultrapassou o limite de inatividade e nenhum convite pendente da organização está vencido",
       "noMongoDBAtlasProjectIPAccessListAllows": "Nenhuma lista de IPs permitidos dos projetos do MongoDB Atlas permite acesso irrestrito pela internet",
@@ -5449,7 +5500,7 @@
       "theLatestRunDidNotRead1PasswordUsers": "A última execução não leu todos os usuários e eventos de auditoria do 1Password. Os eventos de desativação de MFA não foram avaliados.",
       "theLatestRunDidNotRead1PasswordUsers2": "A última execução não leu todos os usuários e eventos de auditoria do 1Password. O cadastro da equipe e os desligamentos não foram avaliados.",
       "theMFATestAposSSettingsPage": "a página de configurações do teste de MFA",
-      "theReadOnlyOAuthAppUsesAnOperator": "O aplicativo OAuth somente leitura usa um arquivo de segredo do cliente gerenciado pelo operador no servidor para acessar um dos endpoints regionais oficiais do 1Password (api.1password.com, api.1password.ca, api.1password.eu ou api.ent.1password.com). Nenhuma credencial é inserida ou armazenada no Open Compliance.",
+      "theReadOnlyOAuthAppUsesAnOperator": "O aplicativo OAuth somente leitura faz login em um dos endpoints regionais oficiais do 1Password (api.1password.com, api.1password.ca, api.1password.eu ou api.ent.1password.com). O segredo do cliente fica guardado no servidor e não volta a ser exibido.",
       "theRunStoppedBeforeEveryUserAndAudit": "A execução parou antes de ler todos os usuários e eventos de auditoria e registrou evidência insuficiente. Execute novamente mais tarde.",
       "unapprovedUnmatchedAccounts_one": "{{amount}} conta sem correspondência nem aprovação",
       "unapprovedUnmatchedAccounts_other": "{{amount}} contas sem correspondência nem aprovação",
@@ -5465,7 +5516,7 @@
       "vaultStateUnknown": "Estado do cofre desconhecido",
       "workforceEnrollmentAndLeaverSuspensionStayUndecidedUntil": "O cadastro da equipe e a suspensão das contas de pessoas desligadas ficam sem decisão até que uma lista completa de pessoas do RH seja registrada. Verifique",
       "workforceEnrollmentAndLeavers": "Cadastro da equipe e desligamentos",
-      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "As verificações de cadastro da equipe, suspensão das contas de pessoas desligadas e desativação de MFA só podem ser executadas depois que um administrador conectar uma conta Business ou Enterprise com um arquivo de segredo do cliente OAuth no servidor. O plano Teams não é aceito."
+      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "As verificações de cadastro da equipe, suspensão das contas de pessoas desligadas e desativação de MFA só podem ser executadas depois que um administrador conectar uma conta Business ou Enterprise com um aplicativo OAuth somente leitura. O plano Teams não é aceito."
     },
     "pagerduty": {
       "aPagerDutyListingEndedBeforeAllPagesWere": "Uma listagem do PagerDuty terminou antes da leitura de todas as páginas",
@@ -5476,7 +5527,7 @@
       "auditTrailSummary": "Resumo da trilha de auditoria",
       "authentication": "Autenticação",
       "checksWhetherPagerDutySAdminAuditRecordsAPI": "Verifica se o plano desta conta inclui a Admin Audit Records API do PagerDuty e se é possível consultá-la.",
-      "configureEitherAReadOnlyGeneralAccessREST": "Configure no servidor um arquivo de chave de API REST de acesso geral somente leitura ou um aplicativo privado OAuth 2.0 com escopo. Todas as solicitações são GET de somente leitura. Nenhum segredo é inserido no navegador.",
+      "configureEitherAReadOnlyGeneralAccessREST": "Um administrador conecta uma chave de API REST de acesso geral somente leitura ou um aplicativo privado OAuth 2.0 com escopo. Todas as solicitações são GET de somente leitura; o segredo fica guardado no servidor e não volta a ser exibido.",
       "couldNotLoadThePagerDutyConnection": "Não foi possível carregar a conexão com o PagerDuty",
       "coverage": "Cobertura",
       "credentialSource": "Origem da credencial",
@@ -5536,7 +5587,7 @@
       "nothingWasReadFromPagerDutyTheCredentialMay": "Nenhum dado foi lido do PagerDuty. A credencial pode ter sido trocada ou revogada. Substitua o arquivo de segredo do servidor em",
       "oauthClientSecret": "segredo do cliente OAuth",
       "ofCovered": "{{v0}} de {{v1}} com cobertura",
-      "onCallCoverageIncidentLifecyclePostIncidentReview": "As verificações de cobertura de plantão, ciclo de vida de incidentes, análise pós-incidente e trilha de auditoria só podem ser executadas depois que um administrador conectar uma conta do PagerDuty com um arquivo de chave de API ou de segredo do cliente OAuth gerenciado pelo operador.",
+      "onCallCoverageIncidentLifecyclePostIncidentReview": "As verificações de cobertura de plantão, ciclo de vida de incidentes, análise pós-incidente e trilha de auditoria só podem ser executadas depois que um administrador conectar uma conta do PagerDuty com uma chave de API somente leitura ou um aplicativo OAuth.",
       "oneOrMorePagerDutyEndpointsReturnedAnError": "Um ou mais endpoints do PagerDuty retornaram erro ou dados incompletos na última execução, que registrou evidência insuficiente. Execute novamente.",
       "oneOrMorePagerDutyListingsStoppedAfterHitting": "Uma ou mais listagens do PagerDuty pararam ao atingir o limite de solicitações e registraram evidência insuficiente. Execute novamente mais tarde.",
       "pagerduty": "PagerDuty ({{v0}})",
@@ -5578,7 +5629,7 @@
       "postIncidentReviewsAreNotOnThisPagerDuty": "Este plano do PagerDuty não inclui análises pós-incidente. A verificação de análises pós-incidente registra evidência insuficiente.",
       "readOnlyAPIKey": "chave de API somente para leitura",
       "readOnlyAPIKeyFile": "Arquivo de chave de API somente leitura",
-      "readOnlyPagerDutyRESTAPIV2ScopesChecked": "Escopos de somente leitura da API REST v2 do PagerDuty verificados pelo Open Compliance. A cada execução, as credenciais são lidas de um arquivo de segredo do servidor e nunca são inseridas no navegador.",
+      "readOnlyPagerDutyRESTAPIV2ScopesChecked": "Escopos de somente leitura da API REST v2 do PagerDuty verificados pelo Open Compliance. A cada execução, as credenciais são lidas novamente do servidor e nunca são exibidas no navegador.",
       "recordsRead": "Registros lidos",
       "replaceTheCredentialIn": "Substitua a credencial em",
       "resolved": "Resolvido",
@@ -5614,7 +5665,7 @@
       "allCustomDomainsAttachedToActiveRenderServices": "Todos os domínios personalizados vinculados a serviços ativos do Render foram verificados via DNS para TLS gerenciado",
       "apiKeyFilePath": "Caminho do arquivo da chave de API",
       "checkOutboundAccessToRenderAndVerifyAgain": "Verifique o acesso de saída ao Render e repita a verificação.",
-      "configureTheOrganizationAuditLogAPIKeyFile": "Configure o arquivo da chave de API do log de auditoria da organização no servidor antes de definir o ID da organização.",
+      "configureTheOrganizationAuditLogAPIKeyFile": "Adicione a chave de API do log de auditoria da organização antes de definir o ID da organização.",
       "confirmTheReadOnlyRenderAPIKeyFile": "Antes de conectar, confirme se o arquivo da chave de API somente leitura do Render está configurado e legível no servidor.",
       "confirmTheWorkspacePlanInRenderOrUpdate": "Confirme o plano do espaço de trabalho no Render ou atualize as configurações da conexão.",
       "connectARenderWorkspaceToRunAutomatedSecurity": "Conecte um espaço de trabalho do Render para executar testes automáticos de segurança.",
@@ -5703,7 +5754,7 @@
       "renderWorkspaceAuditLogsAreAvailableAndRecording": "Os logs de auditoria do espaço de trabalho do Render estão disponíveis e registram a atividade do espaço de trabalho",
       "renderWorkspaceID": "ID do espaço de trabalho do Render",
       "scale": "Scale",
-      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "ID da organização Scale ou Enterprise para logs de auditoria da organização. Exige uma chave de auditoria da organização configurada no servidor.",
+      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "ID da organização Scale ou Enterprise para logs de auditoria da organização. Exige uma chave de API do log de auditoria da organização.",
       "scheduledRunsAreStoppedAndEarlierResultsStay9": "As execuções agendadas foram interrompidas e os resultados anteriores foram mantidos. Conecte o Render novamente para retomar os testes.",
       "scheduledRunsReadTheRenderWorkspaceAtThis": "As execuções agendadas consultam o espaço de trabalho do Render neste intervalo, em UTC, até você desativar o agendamento.",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "As instâncias do Render Key Value com estado têm persistência em disco ativada",
@@ -5841,7 +5892,7 @@
       "slackRefusedTheInstallConnectAgain": "O Slack recusou a instalação. Conecte novamente",
       "slackShowsSSOSignInOnlyToAn": "O Slack só mostra o login via SSO nas instalações em toda a organização Enterprise. Aqui, os testes de dois fatores podem passar ou registrar evidência insuficiente, mas não detectar falhas.",
       "slackTests": "Testes do Slack",
-      "slackTestsCannotRunUntilTheServerHas": "Os testes do Slack só podem ser executados depois que o servidor tiver um aplicativo do Slack configurado para este espaço de trabalho.",
+      "slackTestsCannotRunUntilTheServerHas": "Os testes do Slack só podem ser executados depois que um administrador conectar o Slack.",
       "slackTestsDidNotRunTryAgain": "Os testes do Slack não foram executados. Tente novamente",
       "slackTestsRan": "Testes do Slack executados",
       "testsRead": "Dados lidos pelos testes",

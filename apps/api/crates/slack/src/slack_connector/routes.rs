@@ -6,10 +6,11 @@ use std::sync::Arc;
 use axum::{
     Extension, Form, Json,
     extract::{Query, State, rejection::JsonRejection},
-    http::{HeaderMap, header},
-    response::{Html, IntoResponse, Redirect, Response},
+    http::HeaderMap,
+    response::{IntoResponse, Redirect, Response},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::oauth_return_page::ReturnPage;
 use open_compliance_core::route_guard::{Cause, Refusal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -533,21 +534,15 @@ pub async fn callback(
     if !valid_callback(&input) {
         return install_refused("invalid_slack_connection");
     }
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Slack connection</title><main><h1>Slack</h1><form method="post" action="/api/connectors/slack/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Finish connecting Slack</button></form></main></html>"#,
-        input.state, input.code
-    );
-    (
-        [
-            (header::REFERRER_POLICY, "origin"),
-            (
-                header::CONTENT_SECURITY_POLICY,
-                "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-            ),
-        ],
-        Html(html),
-    )
-        .into_response()
+    ReturnPage {
+        title: "Slack connection",
+        heading: "Finish connecting Slack",
+        next: "Slack approved the installation. Choose the button to return to Slack in Open Compliance and save the connection.",
+        button: "Finish connecting Slack",
+        action: "/api/connectors/slack/complete",
+        screen: SCREEN,
+    }
+    .response(&input.state, &input.code)
 }
 
 #[utoipa::path(post, path = "/api/connectors/slack/complete", operation_id = "completeSlackInstall",

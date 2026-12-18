@@ -1,4 +1,7 @@
 {
+  "openAtExport": "Dışa aktarıldığında açıktı",
+  "completedAtExport": "Dışa aktarıldığında tamamlanmıştı",
+  "revokedAtExport": "Dışa aktarıldığında erişim kaldırılmıştı",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Değişiklikler ve görüntüleme olayları",

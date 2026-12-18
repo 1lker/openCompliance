@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
@@ -25,12 +25,39 @@ export type ConnectorSettings = {
   turnedOff: boolean;
   refusal?: string;
   canSaveSecrets: boolean;
-  singleSignOn: boolean;
   unreadable: string[];
 };
 
-/** How long the server takes to load its connectors again after a change, before a page reads them again. */
-export const CONNECTOR_RELOAD_WAIT_MS = 2500;
+/**
+ * When a page reads again after a change to a connector's settings: the server loads every connector again, which
+ * usually takes a moment, so the second read covers a server that took longer.
+ */
+const CONNECTOR_RELOAD_READS_MS = [2500, 8000] as const;
+
+const reloadListeners = new Set<() => void>();
+
+/**
+ * For a screen that keeps a connector's state outside the query cache (the Connectors list, the GitHub and Google
+ * Workspace pages): runs `listener` each time the server has loaded its connectors again. Returns the unsubscribe.
+ */
+export function onConnectorsReloaded(listener: () => void): () => void {
+  reloadListeners.add(listener);
+  return () => { reloadListeners.delete(listener); };
+}
+
+/**
+ * Call after a connector's settings or switch changed. Every read of the workspace is made again once the server has
+ * loaded its connectors: the query cache is invalidated and the screens above are told. The timers belong to the page,
+ * not to the drawer that saved, so closing the drawer does not cancel them.
+ */
+export function readAgainAfterConnectorReload(queryClient: QueryClient): void {
+  for (const wait of CONNECTOR_RELOAD_READS_MS) {
+    window.setTimeout(() => {
+      void queryClient.invalidateQueries();
+      for (const listener of [...reloadListeners]) listener();
+    }, wait);
+  }
+}
 
 /** One field of a save: a new value, or null to forget the saved one. */
 export type ConnectorSettingChange = { key: string; value: string | null };
@@ -59,7 +86,6 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     || typeof payload.turnedOff !== "boolean"
     || (payload.refusal !== undefined && typeof payload.refusal !== "string")
     || typeof payload.canSaveSecrets !== "boolean"
-    || typeof payload.singleSignOn !== "boolean"
     || !Array.isArray(payload.unreadable) || !payload.unreadable.every((key) => typeof key === "string")
   ) {
     throw new Error("Invalid connector settings");
@@ -69,7 +95,6 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     turnedOff: payload.turnedOff,
     ...(payload.refusal === undefined ? {} : { refusal: payload.refusal }),
     canSaveSecrets: payload.canSaveSecrets,
-    singleSignOn: payload.singleSignOn,
     unreadable: payload.unreadable,
   };
 }

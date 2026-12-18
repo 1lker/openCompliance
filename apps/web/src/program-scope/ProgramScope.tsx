@@ -7,10 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { formatDate } from "../ui/format";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -32,19 +33,11 @@ import { usePagedScopeRecords } from "./useScopeRecords";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
 function sameRoute(left: ScopeRoute | null, right: ScopeRoute) {
-  return left?.filter === right.filter && left.entryId === right.entryId;
-}
-
-function sanitizeScopeSearchInput(value: string): string {
-  return value.replace(/\0/g, "").slice(0, SCOPE_DESCRIPTION_MAX);
-}
-
-function normalizeScopeSearch(value: string): string {
-  return sanitizeScopeSearchInput(value).trim();
+  return left?.filter === right.filter && left.entryId === right.entryId && left.query === right.query;
 }
 
 function entryMatchesSearch(entry: ScopeRegisterEntry, query: string): boolean {
-  const needle = normalizeScopeSearch(query).toLowerCase();
+  const needle = query.trim().toLowerCase();
   if (!needle) return true;
   return entry.name.toLowerCase().includes(needle) || entry.description.toLowerCase().includes(needle);
 }
@@ -68,43 +61,15 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const filter: ScopeFilter = route?.filter ?? requested.filter;
   const selectedId = route?.entryId ?? null;
   const listFilter = route?.filter ?? null;
-  const [searchDraft, setSearchDraft] = useState("");
-  const [committedSearch, setCommittedSearch] = useState("");
-  const debounceTimerRef = useRef<number | null>(null);
-  const cancelPendingSearch = useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }, []);
+  const committedSearch = route?.query ?? "";
+  const box = useDebouncedSearch(
+    committedSearch,
+    (query) => navigate({ filter, entryId: selectedId, query }, { replace: true, settled: true }),
+    { maxLength: SCOPE_DESCRIPTION_MAX, discardOn: selectedId ?? "" },
+  );
   const searchInputRef = useCallback((input: HTMLInputElement | null) => {
     if (input) input.maxLength = SCOPE_DESCRIPTION_MAX;
   }, []);
-  useEffect(() => () => {
-    cancelPendingSearch();
-  }, [cancelPendingSearch]);
-
-  function handleSearchChange(value: string) {
-    const next = sanitizeScopeSearchInput(value);
-    setSearchDraft(next);
-    cancelPendingSearch();
-    const trimmed = next.trim();
-    if (trimmed === "") {
-      setCommittedSearch("");
-      return;
-    }
-    debounceTimerRef.current = window.setTimeout(() => {
-      debounceTimerRef.current = null;
-      setCommittedSearch(trimmed);
-    }, SEARCH_DEBOUNCE_MS);
-  }
-
-  function clearSearch() {
-    cancelPendingSearch();
-    setSearchDraft("");
-    setCommittedSearch("");
-  }
-
   const read = useMemo(() => listFilter
     ? (before: string | null, signal: AbortSignal) => listScopeRegister(
       access,
@@ -177,12 +142,12 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }, []);
 
   function navigate(next: ScopeRoute, options?: NavigateSearchOptions) {
-    onNavigateSearch(buildScopeSearch(next), options);
+    onNavigateSearch(buildScopeSearch({ query: committedSearch, ...next }), options);
   }
 
-  function openEntry(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
+  function openEntry(entry: ScopeRegisterEntry, nextFilter: ScopeFilter, query: string) {
     if (entry.id === selectedId && nextFilter === filter) void loadDetail(entry.id);
-    else navigate({ filter: nextFilter, entryId: entry.id }, { replace: selectedId !== null, settled: true });
+    else navigate({ filter: nextFilter, query, entryId: entry.id }, { replace: selectedId !== null, settled: true });
   }
 
   function stepEntry(entryId: string) {
@@ -265,10 +230,10 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         (entry) => {
           const hadCommittedSearch = Boolean(committedSearch);
           const willClearSearch = Boolean(
-            (committedSearch || searchDraft.trim()) && !entryMatchesSearch(entry, committedSearch || searchDraft),
+            (committedSearch || box.draft.trim()) && !entryMatchesSearch(entry, committedSearch || box.draft),
           );
           if (willClearSearch) {
-            clearSearch();
+            box.reset();
           }
           if (filter === "active" && !(willClearSearch && hadCommittedSearch)) {
             if (records.pageNumber > 1) {
@@ -279,7 +244,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
           }
           markSaved(entry.id, "active");
           setForm(null);
-          openEntry(entry, "active");
+          openEntry(entry, "active", willClearSearch ? "" : committedSearch);
           toast.done(t("scope.entrySaved"));
         });
     }
@@ -419,15 +384,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         enterKeyHint="search"
         startIcon="search"
         hasClear
-        value={searchDraft}
-        onChange={handleSearchChange}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            cancelPendingSearch();
-            setCommittedSearch(normalizeScopeSearch(searchDraft));
-          }
-        }}
+        value={box.draft}
+        onChange={box.onChange}
+        onKeyDown={box.onKeyDown}
       />
       <FilterSelector
         label={t("scope.show")}
@@ -435,7 +394,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         options={filterOptions}
         value={filter}
         defaultValue="active"
-        onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })}
+        onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null, query: box.takeCommittedDraft() }, { replace: true })}
       />
     </FilterBar>
   );
@@ -534,6 +493,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         <ScopeTable
           entries={items}
           filter={filter}
+          query={committedSearch}
           selectedId={selectedId}
           pagination={pageActions}
           recentlySavedRowId={recentlySavedRowId}
@@ -554,7 +514,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               headingLevel={2}
               title={t("scope.noMatches")}
               description={t("scope.noMatchesHint")}
-              actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={clearSearch} />}
+              actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}
             />
           ) : (
             <EmptyState headingLevel={2}

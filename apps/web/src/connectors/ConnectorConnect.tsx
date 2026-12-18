@@ -2,10 +2,12 @@ import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
@@ -13,7 +15,7 @@ import { Actions, ContentStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  CONNECTOR_RELOAD_WAIT_MS,
+  readAgainAfterConnectorReload,
   connectorSettingsKey,
   connectorSettingsQueryOptions,
   isMultilineSecret,
@@ -24,6 +26,7 @@ import {
   type ConnectorSettings,
 } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
+import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
 
 type Draft = Record<string, string>;
@@ -103,15 +106,15 @@ export function ConnectorConnect({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const settings = useQuery(connectorSettingsQueryOptions(access, provider));
+  const redirectPath = connectorRedirectPath(provider);
+  const server = useQuery({ ...serverSetupQueryOptions(access), enabled: redirectPath !== null });
+  // The server's own origin is the one it sends to the provider; until it is read, nothing is shown rather than a guess.
+  const redirectAddress = redirectPath !== null && server.data ? server.data.origin + redirectPath : undefined;
   const [isOpen, setIsOpenState] = useState(asDrawer);
   const [draft, setDraft] = useState<Draft>({});
   const [drafted, setDrafted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
-  const reloadTimer = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
-
   // Opened from a row, the drawer starts from what the server holds once it has read it.
   useEffect(() => {
     if (!asDrawer || drafted || settings.status !== "success") return;
@@ -127,10 +130,7 @@ export function ConnectorConnect({
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
   function readAgainAfterReload(next: ConnectorSettings) {
     queryClient.setQueryData(connectorSettingsKey(access, provider), next);
-    window.clearTimeout(reloadTimer.current);
-    reloadTimer.current = window.setTimeout(() => {
-      void queryClient.invalidateQueries();
-    }, CONNECTOR_RELOAD_WAIT_MS);
+    readAgainAfterConnectorReload(queryClient);
   }
 
   const save = useMutation({
@@ -268,6 +268,14 @@ export function ConnectorConnect({
         onClose={() => setIsOpen(false)}
       >
         {asDrawer && problems}
+        {redirectAddress && (
+          // The provider sends people back only to an address registered with it, so the address is here, where the
+          // client ID and secret it belongs to are entered.
+          <ContentStack>
+            <Text as="p" color="secondary">{t("connectors.addThisRedirectAddressToTheApp", { name: label })}</Text>
+            <Code>{redirectAddress}</Code>
+          </ContentStack>
+        )}
         <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** The groups of the Connectors list without a Status filter, in the order the list shows them. */
-export const CONNECTOR_GROUPS = ["Needs attention", "Connected", "Not connected"] as const;
+export const CONNECTOR_GROUPS = ["Needs attention", "Finish connecting", "Connected", "Not connected"] as const;
 
 export type ConnectorGroup = (typeof CONNECTOR_GROUPS)[number];
 
@@ -10,7 +10,7 @@ export type ConnectorGroup = (typeof CONNECTOR_GROUPS)[number];
  * of a folded group are not visible until `openConnectorGroups` opens it.
  */
 export function connectorTables(page: Page): Locator {
-  return page.getByRole("table", { name: /^(Connectors|Needs attention|Connected|Not connected)$/ });
+  return page.getByRole("table", { name: /^(Connectors|Needs attention|Finish connecting|Connected|Not connected)$/ });
 }
 
 /** The list's connector rows, without the header row of each table. */

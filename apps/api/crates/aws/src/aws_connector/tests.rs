@@ -3005,12 +3005,10 @@ mod settings {
     fn load(
         values: &HashMap<&'static str, &'static str>,
         public_demo: bool,
-        shared_oidc: bool,
     ) -> Result<bool, ConfigError> {
         Config::from_settings(
             |key| values.get(key).map(|value| (*value).to_owned()),
             public_demo,
-            shared_oidc,
         )
         .map(|config| config.is_some())
     }
@@ -3033,7 +3031,7 @@ mod settings {
             .chain(pairs)
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
-            Config::from_settings(|key| values.get(key).cloned(), false, true)
+            Config::from_settings(|key| values.get(key).cloned(), false)
         };
 
         let config = load_with(&[
@@ -3087,7 +3085,7 @@ mod settings {
         let mut values = complete();
         values.remove("OPEN_COMPLIANCE_AWS_EXTERNAL_ID");
         assert_eq!(
-            load(&values, false, true),
+            load(&values, false),
             Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_EXTERNAL_ID"))
         );
         let mut values = complete();
@@ -3096,13 +3094,13 @@ mod settings {
             "arn:aws:iam::444455556666:role/OpenComplianceReadOnly",
         );
         assert_eq!(
-            load(&values, false, true),
+            load(&values, false),
             Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ROLE_ARN"))
         );
         let mut values = complete();
         values.insert("OPEN_COMPLIANCE_AWS_REGIONS", "eu-west-1, not a region");
         assert_eq!(
-            load(&values, false, true),
+            load(&values, false),
             Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_REGIONS"))
         );
     }
@@ -3249,7 +3247,7 @@ mod lease {
                 "eu-west-1,us-east-1".to_owned(),
             ),
         ]);
-        Config::from_settings(|key| values.get(key).cloned(), false, true)
+        Config::from_settings(|key| values.get(key).cloned(), false)
             .unwrap()
             .unwrap()
     }

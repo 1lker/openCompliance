@@ -329,6 +329,8 @@ test(
           && response.status() === 200,
       );
       await signInUi(page, "/", operatorCode);
+      // A new workspace opens the first sign-in setup over Home; leave it to reach the checklist.
+      await page.getByRole("button", { name: "Set up later", exact: true }).click();
       await expect(checklistRegion(page)).toBeVisible();
       const fresh = (await (await initialChecklistRead).json()) as SetupChecklist;
       const todayUtc = fresh.asOf.slice(0, 10);

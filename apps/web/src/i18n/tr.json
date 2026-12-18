@@ -1,4 +1,9 @@
 {
+  "inlineCopy": {
+    "action": "Kopyala · {{label}}",
+    "announcement": "Kopyalandı · {{label}}",
+    "copied": "Kopyalandı"
+  },
   "taskSync": {
     "linear_sync": "Linear’dan güncellendi",
     "asana_sync": "Asana’dan güncellendi",

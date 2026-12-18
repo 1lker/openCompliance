@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { setupGuideHref } from "../connector-coverage/display";
+import { setupGuide } from "../connector-coverage/display";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, FoldedRows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -46,7 +46,7 @@ export function ConnectorNotSetUp({
         labelledBy={labelledBy}
         access={access}
         consequence={consequence}
-        setupGuideHref={setupGuideHref(provider)}
+        setupGuide={setupGuide(provider)}
         guideAdvice={isExampleWorkspace ? t("connectors.theExampleWorkspaceCannotConnectAReal") : t("connectors.adminConnect")}
       />
       {isOperator && settled && !isExampleWorkspace && (

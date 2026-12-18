@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { setupGuideHref } from "../connector-coverage/display";
+import { setupGuide } from "../connector-coverage/display";
+import { GuideLinks } from "../ui/GuideLinks";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { PagerdutyAuthMode, PagerdutyScope } from "./transport";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 function authModeLabel(authMode: PagerdutyAuthMode | null): string {
   if (authMode === "api_key") return connectorText("providers.pagerduty.readOnlyAPIKeyFile");
@@ -44,7 +44,7 @@ export default function PagerDutyAccessRegion({
         ? t("providers.pagerduty.readOnlyPagerDutyRESTAPIV2ScopesChecked")
         : t("providers.pagerduty.configureEitherAReadOnlyGeneralAccessREST")}
       actions={(
-        <ActionLink href={setupGuideHref("pagerduty")} label={t("providers.pagerduty.setupGuide")} isExternal />
+        <GuideLinks guide={setupGuide("pagerduty")} label={t("providers.pagerduty.setupGuide")} />
       )}
     >
       {configured && (

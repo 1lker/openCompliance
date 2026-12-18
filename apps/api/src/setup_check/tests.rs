@@ -610,14 +610,14 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
             azure: ConnectorSetup::Disabled,
-            entra: live::entra::load_with(&policy, true, find(&entra_entries)),
-            okta: live::okta::load_with(&policy, true, find(&okta_entries)),
-            rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
-            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), enc),
-            supabase: live::supabase::load_with(&policy, true, find(&supabase_entries)),
-            vercel: live::vercel::load_with(&policy, true, find(&vercel_entries)),
-            cloudflare: live::cloudflare::load_with(&policy, true, find(&cloudflare_entries)),
-            netlify: live::netlify::load_with(&policy, true, find(&netlify_entries)),
+            entra: live::entra::load_with(&policy, find(&entra_entries)),
+            okta: live::okta::load_with(&policy, find(&okta_entries)),
+            rippling: live::rippling::load_with(&policy, find(&rippling_entries)),
+            jumpcloud: live::jumpcloud::load_with(&policy, find(&jumpcloud_entries), enc),
+            supabase: live::supabase::load_with(&policy, find(&supabase_entries)),
+            vercel: live::vercel::load_with(&policy, find(&vercel_entries)),
+            cloudflare: live::cloudflare::load_with(&policy, find(&cloudflare_entries)),
+            netlify: live::netlify::load_with(&policy, find(&netlify_entries)),
             heroku: ConnectorSetup::Disabled,
             render: ConnectorSetup::Disabled,
             digitalocean: ConnectorSetup::Disabled,
@@ -634,9 +634,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             notion: ConnectorSetup::Disabled,
             confluence: ConnectorSetup::Disabled,
             zendesk: ConnectorSetup::Disabled,
-            azure_devops: live::azure_devops::load_with(&policy, true, find(&ado_entries), enc),
-            bitbucket: live::bitbucket::load_with(&policy, true, find(&bb_entries), enc),
-            gitlab: live::gitlab::load_with(&policy, true, find(&gl_entries), enc),
+            azure_devops: live::azure_devops::load_with(&policy, find(&ado_entries), enc),
+            bitbucket: live::bitbucket::load_with(&policy, find(&bb_entries), enc),
+            gitlab: live::gitlab::load_with(&policy, find(&gl_entries), enc),
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: ConnectorSetup::Disabled,
@@ -882,7 +882,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         }
     };
     let mut own_retired = configured_target(&workspace);
-    own_retired.entra = live::entra::load_with(&policy, true, retired_entries(Some(&workspace)));
+    own_retired.entra = live::entra::load_with(&policy, retired_entries(Some(&workspace)));
     let Ok(with_retired) = serve(&own_retired).await else {
         panic!("the operator reads the setup check with retired Entra accounts setting");
     };
@@ -898,8 +898,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     );
 
     let mut other_retired = configured_target(&other_workspace);
-    other_retired.entra =
-        live::entra::load_with(&policy, true, retired_entries(Some(&other_workspace)));
+    other_retired.entra = live::entra::load_with(&policy, retired_entries(Some(&other_workspace)));
     let Ok(with_other_retired) = serve(&other_retired).await else {
         panic!("the operator reads the setup check when another workspace sets retired accounts");
     };
@@ -912,7 +911,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     );
 
     let mut standalone_retired = configured_target(&other_workspace);
-    standalone_retired.entra = live::entra::load_with(&policy, true, retired_entries(None));
+    standalone_retired.entra = live::entra::load_with(&policy, retired_entries(None));
     let Ok(with_standalone_retired) = serve(&standalone_retired).await else {
         panic!("the operator reads the setup check with standalone retired Entra accounts");
     };
@@ -1030,9 +1029,9 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             render: ConnectorSetup::Disabled,
             digitalocean: ConnectorSetup::Disabled,
             mongodb_atlas: ConnectorSetup::Disabled,
-            intune: live::intune::load_with(&policy, true, find(&intune_entries)),
-            jamf_pro: live::jamf_pro::load_with(&policy, true, find(&jamf_entries)),
-            kandji: live::kandji::load_with(&policy, true, find(&kandji_entries)),
+            intune: live::intune::load_with(&policy, find(&intune_entries)),
+            jamf_pro: live::jamf_pro::load_with(&policy, find(&jamf_entries)),
+            kandji: live::kandji::load_with(&policy, find(&kandji_entries)),
             fleet: ConnectorSetup::Disabled,
             personio: ConnectorSetup::Disabled,
             auth0: ConnectorSetup::Disabled,
@@ -1304,14 +1303,9 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             azure_devops: ConnectorSetup::Disabled,
             bitbucket: ConnectorSetup::Disabled,
             gitlab: ConnectorSetup::Disabled,
-            crowdstrike_falcon: live::crowdstrike_falcon::load_with(
-                &policy,
-                true,
-                find(&falcon_entries),
-            ),
+            crowdstrike_falcon: live::crowdstrike_falcon::load_with(&policy, find(&falcon_entries)),
             microsoft_defender_endpoint: live::microsoft_defender_endpoint::load_with(
                 &policy,
-                true,
                 find(&defender_entries),
             ),
             datadog: ConnectorSetup::Disabled,
@@ -1535,7 +1529,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
-            datadog: live::datadog::load_with(&policy, true, read),
+            datadog: live::datadog::load_with(&policy, read),
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
             pagerduty: ConnectorSetup::Disabled,
@@ -1755,7 +1749,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: ConnectorSetup::Disabled,
-            knowbe4: live::knowbe4::load_with(&policy, true, find(&knowbe4_entries)),
+            knowbe4: live::knowbe4::load_with(&policy, find(&knowbe4_entries)),
             onepassword: ConnectorSetup::Disabled,
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
@@ -1971,7 +1965,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: ConnectorSetup::Disabled,
             knowbe4: ConnectorSetup::Disabled,
-            onepassword: live::onepassword::load_with(&policy, true, find),
+            onepassword: live::onepassword::load_with(&policy, find),
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
@@ -2205,8 +2199,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
-            jira: live::jira::load_with(&policy, true, find(&jira_entries)),
-            linear: live::linear::load_with(&policy, true, find(&linear_entries)),
+            jira: live::jira::load_with(&policy, find(&jira_entries)),
+            linear: live::linear::load_with(&policy, find(&linear_entries)),
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
             snowflake: ConnectorSetup::Disabled,
@@ -2425,7 +2419,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
-            linear: live::linear::load_with(&policy, true, |key| {
+            linear: live::linear::load_with(&policy, |key| {
                 entries
                     .iter()
                     .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
@@ -2556,7 +2550,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
                     .iter()
                     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
                     .collect();
-                live::snyk::load_with(&policy, true, move |key| {
+                live::snyk::load_with(&policy, move |key| {
                     owned
                         .iter()
                         .find_map(|(name, value)| (name == key).then(|| value.clone()))
@@ -2720,7 +2714,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
                         secret_file.to_str().unwrap().to_owned(),
                     ),
                 ];
-                live::sophos_central::load_with(&policy, true, move |key| {
+                live::sophos_central::load_with(&policy, move |key| {
                     entries
                         .iter()
                         .find_map(|(name, value)| (*name == key).then(|| value.clone()))
@@ -2899,7 +2893,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
                         tenable_secret_file.to_str().unwrap().to_owned(),
                     ),
                 ];
-                live::tenable_vm::load_with(&policy, true, move |key| {
+                live::tenable_vm::load_with(&policy, move |key| {
                     owned
                         .iter()
                         .find_map(|(name, value)| (name == key).then(|| value.clone()))
@@ -2927,7 +2921,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
                         qualys_pass_file.to_str().unwrap().to_owned(),
                     ),
                 ];
-                live::qualys_vmdr::load_with(&policy, true, move |key| {
+                live::qualys_vmdr::load_with(&policy, move |key| {
                     owned
                         .iter()
                         .find_map(|(name, value)| (name == key).then(|| value.clone()))

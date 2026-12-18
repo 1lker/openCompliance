@@ -12,7 +12,7 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
     let secret_file = secret_path.to_str().unwrap();
     let cert_file = cert_path.to_str().unwrap();
 
-    let disabled = intune::load_with(&policy, true, lookup(&[]));
+    let disabled = intune::load_with(&policy, lookup(&[]));
     assert_probe(
         &intune::probes(&disabled, Scope::Installation).await[0],
         ProbeId::IntuneConnection,
@@ -22,7 +22,6 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
 
     let public_demo = intune::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -30,18 +29,6 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
         ProbeId::IntuneConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = intune::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &intune::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::IntuneConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code, expected_setting) in [
@@ -120,7 +107,7 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
             "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
         ),
     ] {
-        let setup = intune::load_with(&policy, true, lookup(&settings));
+        let setup = intune::load_with(&policy, lookup(&settings));
         let probes = intune::probes(&setup, Scope::Installation).await;
         assert_probe(
             &probes[0],
@@ -137,7 +124,6 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
 
     let other_workspace_invalid = intune::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -149,7 +135,6 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
 
     let secret_setup = intune::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
@@ -205,7 +190,6 @@ async fn intune_probe_reports_configured_missing_setting_unreadable_and_workspac
 
     let cert_setup = intune::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_INTUNE_TENANT_ID", tenant),
@@ -264,7 +248,7 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
     let secret_path = directory.path().join("jamf-pro-secret");
     let secret_file = secret_path.to_str().unwrap();
 
-    let disabled = jamf_pro::load_with(&policy, true, lookup(&[]));
+    let disabled = jamf_pro::load_with(&policy, lookup(&[]));
     assert_probe(
         &jamf_pro::probes(&disabled, Scope::Installation).await[0],
         ProbeId::JamfProConnection,
@@ -274,7 +258,6 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let public_demo = jamf_pro::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -282,18 +265,6 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
         ProbeId::JamfProConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = jamf_pro::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &jamf_pro::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::JamfProConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code, expected_setting) in [
@@ -375,7 +346,7 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
             "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
         ),
     ] {
-        let setup = jamf_pro::load_with(&policy, true, lookup(&settings));
+        let setup = jamf_pro::load_with(&policy, lookup(&settings));
         let probes = jamf_pro::probes(&setup, Scope::Installation).await;
         assert_probe(
             &probes[0],
@@ -392,7 +363,6 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let other_workspace_invalid = jamf_pro::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -404,7 +374,6 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let configured = jamf_pro::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
             (
@@ -501,7 +470,6 @@ async fn intune_and_jamf_pro_probes_never_leak_secrets_to_output_or_logs() {
         let mut all = Vec::new();
         let intune_secret_setup = intune::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
                 (
@@ -522,7 +490,6 @@ async fn intune_and_jamf_pro_probes_never_leak_secrets_to_output_or_logs() {
 
         let intune_cert_setup = intune::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
                 (
@@ -543,7 +510,6 @@ async fn intune_and_jamf_pro_probes_never_leak_secrets_to_output_or_logs() {
 
         let jamf_setup = jamf_pro::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
                 (
@@ -608,7 +574,6 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: intune::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", workspace),
                 (
@@ -627,7 +592,6 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         ),
         jamf_pro: jamf_pro::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", workspace),
                 (
@@ -813,7 +777,7 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
     let secret_file = secret_path.to_str().unwrap();
 
     // Disabled -> skipped not_enabled.
-    let disabled = crowdstrike_falcon::load_with(&policy, true, lookup(&[]));
+    let disabled = crowdstrike_falcon::load_with(&policy, lookup(&[]));
     assert_probe(
         &crowdstrike_falcon::probes(&disabled, Scope::Installation).await[0],
         ProbeId::CrowdstrikeFalconConnection,
@@ -821,10 +785,9 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
         "not_enabled",
     );
 
-    // Public demo and missing shared OIDC fail with clear codes.
+    // Public demo fails with a clear code.
     let public_demo = crowdstrike_falcon::load_with(
         &demo_policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -832,18 +795,6 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
         ProbeId::CrowdstrikeFalconConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = crowdstrike_falcon::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &crowdstrike_falcon::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::CrowdstrikeFalconConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code) in [
@@ -895,7 +846,7 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
             "client_secret_file_missing",
         ),
     ] {
-        let setup = crowdstrike_falcon::load_with(&policy, true, lookup(&settings));
+        let setup = crowdstrike_falcon::load_with(&policy, lookup(&settings));
         assert_probe(
             &crowdstrike_falcon::probes(&setup, Scope::Installation).await[0],
             ProbeId::CrowdstrikeFalconConnection,
@@ -907,7 +858,6 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
     // Invalid configuration bound to another workspace reads as not_enabled.
     let other_invalid = crowdstrike_falcon::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -919,7 +869,6 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
 
     let configured = crowdstrike_falcon::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
             (
@@ -993,7 +942,7 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
     let tenant = "11111111-1111-1111-1111-111111111111";
     let client = "22222222-2222-2222-2222-222222222222";
 
-    let disabled = microsoft_defender_endpoint::load_with(&policy, true, lookup(&[]));
+    let disabled = microsoft_defender_endpoint::load_with(&policy, lookup(&[]));
     assert_probe(
         &microsoft_defender_endpoint::probes(&disabled, Scope::Installation).await[0],
         ProbeId::MicrosoftDefenderEndpointConnection,
@@ -1003,7 +952,6 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
 
     let public_demo = microsoft_defender_endpoint::load_with(
         &demo_policy,
-        true,
         lookup(&[(
             "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
             "northwind",
@@ -1014,21 +962,6 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
         ProbeId::MicrosoftDefenderEndpointConnection,
         Status::Failed,
         "public_demo",
-    );
-
-    let no_oidc = microsoft_defender_endpoint::load_with(
-        &policy,
-        false,
-        lookup(&[(
-            "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
-            "northwind",
-        )]),
-    );
-    assert_probe(
-        &microsoft_defender_endpoint::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::MicrosoftDefenderEndpointConnection,
-        Status::Failed,
-        "shared_sign_in_required",
     );
 
     for (settings, expected_code) in [
@@ -1102,7 +1035,7 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
             "multiple_credential_files",
         ),
     ] {
-        let setup = microsoft_defender_endpoint::load_with(&policy, true, lookup(&settings));
+        let setup = microsoft_defender_endpoint::load_with(&policy, lookup(&settings));
         assert_probe(
             &microsoft_defender_endpoint::probes(&setup, Scope::Installation).await[0],
             ProbeId::MicrosoftDefenderEndpointConnection,
@@ -1113,7 +1046,6 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
 
     let secret_setup = microsoft_defender_endpoint::load_with(
         &policy,
-        true,
         lookup(&[
             (
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
@@ -1155,7 +1087,6 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
 
     let cert_setup = microsoft_defender_endpoint::load_with(
         &policy,
-        true,
         lookup(&[
             (
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
@@ -1235,7 +1166,6 @@ async fn crowdstrike_falcon_and_defender_probes_never_leak_secrets_to_output_or_
         let mut all = Vec::new();
         let falcon_setup = crowdstrike_falcon::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", "northwind"),
                 (
@@ -1253,7 +1183,6 @@ async fn crowdstrike_falcon_and_defender_probes_never_leak_secrets_to_output_or_
 
         let defender_secret_setup = microsoft_defender_endpoint::load_with(
             &policy,
-            true,
             lookup(&[
                 (
                     "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
@@ -1279,7 +1208,6 @@ async fn crowdstrike_falcon_and_defender_probes_never_leak_secrets_to_output_or_
 
         let defender_cert_setup = microsoft_defender_endpoint::load_with(
             &policy,
-            true,
             lookup(&[
                 (
                     "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
@@ -1376,7 +1304,6 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: crowdstrike_falcon::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE", workspace),
                 (
@@ -1392,7 +1319,6 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         ),
         microsoft_defender_endpoint: microsoft_defender_endpoint::load_with(
             &policy,
-            true,
             lookup(&[
                 (
                     "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
@@ -1490,7 +1416,7 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
     let token_path = dir.path().join("kandji-token");
     let token_sentinel = "kandji-live-probe-secret-sentinel-do-not-print";
 
-    let disabled = kandji::load_with(&policy, true, lookup(&[]));
+    let disabled = kandji::load_with(&policy, lookup(&[]));
     assert_probe(
         &kandji::probes(&disabled, Scope::Installation).await[0],
         ProbeId::KandjiConnection,
@@ -1500,7 +1426,6 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
 
     let public_demo = kandji::load_with(
         &demo,
-        true,
         lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1510,21 +1435,8 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
         "public_demo",
     );
 
-    let no_oidc = kandji::load_with(
-        &policy,
-        false,
-        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
-    );
-    assert_probe(
-        &kandji::probes(&no_oidc, Scope::Installation).await[0],
-        ProbeId::KandjiConnection,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
-
     let missing_url = kandji::load_with(
         &policy,
-        true,
         lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
     );
     assert_probe(
@@ -1536,7 +1448,6 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
 
     let configured = kandji::load_with(
         &policy,
-        true,
         lookup(&[
             ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
             (
@@ -1627,7 +1538,6 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         jamf_pro: ConnectorSetup::Disabled,
         kandji: kandji::load_with(
             &policy,
-            true,
             lookup(&[
                 ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", workspace),
                 (

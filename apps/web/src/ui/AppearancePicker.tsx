@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
@@ -132,12 +133,13 @@ export function AppearanceDialog({
   accent: string;
   onAccentChange: (accent: string) => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const accentColor = accents.find((choice) => choice.value === accent)?.color;
   return (
-    <InfoDialog isOpen={isOpen} onClose={onClose} title="Appearance" subtitle="Only you see this choice, on this device.">
-      <PeekBlock title="Mode">
+    <InfoDialog isOpen={isOpen} onClose={onClose} title={t("shell.appearance")} subtitle={t("theme.private")}>
+      <PeekBlock title={t("theme.mode")}>
         <CardGroup
-          label="Mode"
+          label={t("theme.mode")}
           size="md"
           choices={modes}
           value={mode}
@@ -145,9 +147,9 @@ export function AppearanceDialog({
           render={(choice) => <Thumb scheme={choice.value as "light" | "dark" | "system"} accent={accentColor} />}
         />
       </PeekBlock>
-      <PeekBlock title="Accent">
+      <PeekBlock title={t("theme.accent")}>
         <CardGroup
-          label="Accent"
+          label={t("theme.accent")}
           size="sm"
           choices={accents}
           value={accent}

@@ -782,7 +782,7 @@ export function useWorkspaceNavigation(
     const target = resolveInternalNavigationTarget(event, window.location.origin);
     if (!target) return;
     event.preventDefault();
-    const isRailClick = target.link.closest('[data-oc-nav="rail"]') !== null;
+    const isRailClick = target.link.closest('[data-oc-nav="rail"], [data-oc-nav="top"]') !== null;
     const currentHref = `${router.history.location.pathname}${router.history.location.search}`;
     const targetCanonical = canonicalViewSearch(target.search);
     const targetView = parseView(targetCanonical);
@@ -893,7 +893,7 @@ export function useWorkspaceNavigation(
       return;
     }
     setRestoreSelectionFocus(true);
-    visit(hrefForViewSearch(nextSearch), true, { kind: "clear" });
+    visit(hrefForViewSearch(nextSearch), false, { kind: "clear" });
   }, [bumpNavRevision, visit]);
 
   return {

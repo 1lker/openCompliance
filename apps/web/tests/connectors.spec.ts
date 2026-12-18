@@ -22,7 +22,6 @@ const peopleJoinsPath = /\/api\/people-joins$/;
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
 }).components.schemas.ConnectorProvider.enum;
-const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet", "sentry", "notion", "confluence", "zendesk"]);
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
 const github: Connector = {
@@ -220,8 +219,9 @@ test("lists every connector with its state, and its name opens its own page", as
   }
   // Every connector with no live connection says "Not connected", whether this server has its keys or not: only GitHub and Google Cloud are connected.
   await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 2);
-  // A connector the inventory reports on carries its actions here, and one without its own page its Connect; the others are set up on their own page.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3 + screenlessProviders.size);
+  // Every connector carries its actions here: the inventory's, or Connect (in place, or a link to its own page). Only
+  // email domains and people joins, which need no account and cannot be turned off, have none.
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(contractProviders.length - 2);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();

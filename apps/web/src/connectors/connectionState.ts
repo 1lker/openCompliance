@@ -37,12 +37,19 @@ const secretProblemTexts: Record<SecretProblem, string> = {
  * GitHub and Google Workspace pages):
  * - not connected: nobody set it up, or an operator disconnected it;
  * - not checked yet: its settings are present and no validation, consent or run has reached the source, so it is
+<<<<<<< HEAD
  *   not called connected and is listed under Finish connecting;
+=======
+ *   not called connected and is listed under Finish connecting. The inventory lists a connector whose settings are
+ *   saved and whose own page still asks for a step (choosing the account, app or repositories it reads) as not
+ *   collecting: that is this state too, with the phrase that the step is on its page;
+>>>>>>> origin/main
  * - connected and verified: the latest validation or run reached the source;
  * - needs attention: the latest attempt was refused, unreachable or partial, with the provider's reason category.
  */
 export function connectionState({
   collection,
+  disconnected,
   health,
   healthReason,
   lastRunCoverage,
@@ -50,7 +57,11 @@ export function connectionState({
 }: Connector): ConnectionState {
   switch (collection) {
     case "not_configured":
-      return { state: "not_configured" };
+      // A disconnect that left no server settings behind (an HR provider whose settings were removed) answers
+      // with the disconnection and this state: nothing is left to finish.
+      if (disconnected) return { state: "not_configured" };
+      // Otherwise the inventory lists it because its settings are saved: its page still asks for the account it reads.
+      return { state: "configured", detail: connectorText("connectors.oneStepLeftOnItsPage") };
     case "disconnected":
       return { state: "not_configured", detail: connectorText("connectors.disconnected") };
     case "connected":
@@ -83,10 +94,11 @@ export function connectorRowHealth(row: ConnectorListRow): ConnectorRowHealth {
   // Task sync is connected once one of its providers is; it has no connection of its own to check.
   if (row.kind === "task_sync") return row.connected.length > 0 ? "verified" : "not_configured";
   if (row.kind === "file_import") {
-    // A file-import source has no connection to check and nothing to connect: it is ready as soon as the member may open
-    // it, so it is listed with the connected ones (never folded away under Not connected), and the row shows
-    // "File import" in place of a health mark.
-    return row.read.status === "ready" ? "verified" : row.read.status;
+    // A file-import source has no connection to check: it is in use once a file was imported, and listed with the
+    // connected ones from then on; before a first import it is listed with the ones not connected. The row shows
+    // "File import" in place of a health mark either way.
+    if (row.read.status !== "ready") return row.read.status;
+    return row.read.lastImportAt !== null ? "verified" : "not_configured";
   }
   if (row.kind === "inventory") return connectionState(row.connector).state;
   if (row.read.status === "loading") return "loading";

@@ -742,6 +742,7 @@
     "memberAdvice": "Demandez à un opérateur de cet espace de travail de faire intervenir l’administrateur du serveur pour la configuration.",
     "demoSetup": "L’administrateur du serveur effectue cette configuration dans un espace de travail privé.",
     "guide": "Ouvrir le guide de configuration",
+    "guideOnGitHub": "Voir sur GitHub",
     "workspaceSettings": "Ouvrir les paramètres de l’espace de travail",
     "serverSetup": "Cette page ne permet pas d’activer cette fonction. L’administrateur du serveur l’active dans les paramètres du serveur.",
     "exampleSetup": "L’activation est indisponible dans l’espace de démonstration. Suivez le guide pour activer cette fonction sur votre serveur.",

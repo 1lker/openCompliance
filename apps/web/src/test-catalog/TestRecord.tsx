@@ -15,7 +15,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
 import { CommentCount } from "../comments/CommentCount";
 import RecordComments from "../comments/RecordComments";
-import { setupGuideHref } from "../connector-coverage/display";
+import { setupGuide } from "../connector-coverage/display";
+import { GuideLinks } from "../ui/GuideLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
 import { controlHref } from "../controls/links";
@@ -172,7 +173,7 @@ function NoRuns({
         description={setupNote || t("tests.rosterSetup")}
         actions={screenHref
           ? <ActionLink href={screenHref} label={providerDisplay.people_joins.setup.label} />
-          : <ActionLink href={setupGuideHref("people_joins")} label={t("tests.setupGuide")} isExternal />}
+          : <GuideLinks guide={setupGuide("people_joins")} label={t("tests.setupGuide")} />}
       />
     );
   }

@@ -1,6 +1,14 @@
 {
   "formErrors_one": "1 alanı kontrol edin",
   "formErrors_other": "{{count}} alanı kontrol edin",
+  "refusedSave": {
+    "expired": "Oturumunuz sona erdi",
+    "denied": "Bu değişikliği kaydetme yetkiniz yok",
+    "signIn": "Gerekli bilgileri kopyalayın veya başka bir sekmede giriş yapıp yeniden kaydedin.",
+    "checkRole": "Kapatmadan önce gerekli bilgileri kopyalayın veya yöneticinizden rolünüzü kontrol etmesini isteyin.",
+    "back": "Kayıt reddedildiği için geri dönemezsiniz. Yeniden denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
+    "saving": "Kaydet"
+  },
   "nav": {
     "operator": "Yönetici",
     "reviewer": "Denetçi",
@@ -254,6 +262,11 @@
     "workspaceNavigation": "Çalışma alanında gezinme",
     "sections": "Bölümler",
     "pages": "Sayfalar",
+    "peekPrevious": "Önceki",
+    "peekNext": "Sonraki",
+    "peekClose": "Kapat",
+    "peekPreviousShortcut": "Önceki (K)",
+    "peekNextShortcut": "Sonraki (J)",
     "properties": "Özellikler",
     "undo": "Geri al",
     "view": "Görüntüle",
@@ -730,6 +743,7 @@
     "memberAdvice": "Çalışma alanındaki bir yöneticiden kurulumu sunucu yöneticisine yaptırmasını isteyin.",
     "demoSetup": "Sunucu yöneticiniz bu kurulumu özel bir çalışma alanında yapar.",
     "guide": "Kurulum kılavuzunu aç",
+    "guideOnGitHub": "GitHub'da görüntüle",
     "workspaceSettings": "Çalışma alanı ayarlarını aç",
     "serverSetup": "Bu özelliği sunucu yöneticiniz sunucu ayarlarından etkinleştirir.",
     "exampleSetup": "Bu özellik örnek çalışma alanında etkinleştirilemez. Kılavuzdaki adımları izleyerek kendi sunucunuzda etkinleştirin.",
@@ -750,7 +764,34 @@
     "send": "Sayfayı yenileyip test mesajı gönderin.",
     "interval": "{{from}}–{{to}}"
   },
+  "dialog": {
+    "cancel": "İptal",
+    "close": "Kapat",
+    "discardTitle": "Değişiklikler silinsin mi?",
+    "discardBody": "“{{subject}}” formuna girdiğiniz bilgiler silinecek.",
+    "discard": "Değişiklikleri sil",
+    "keep": "Düzenlemeye devam et"
+  },
   "theme": {
+    "mode": "Mod",
+    "accent": "Vurgu rengi",
+    "previews": "Önizlemeleri göster…",
+    "private": "Bu seçimi yalnızca siz, bu cihazda görürsünüz.",
+    "modes": {
+      "light": "Açık",
+      "dark": "Koyu",
+      "system": "Sistem"
+    },
+    "colors": {
+      "green": "Yeşil",
+      "indigo": "Çivit mavisi",
+      "monochrome": "Tek renk",
+      "blue": "Mavi",
+      "cyan": "Camgöbeği",
+      "pink": "Pembe",
+      "orange": "Turuncu",
+      "amber": "Kehribar"
+    },
     "light": "Açık tema",
     "dark": "Koyu tema",
     "system": "Sistem temasını kullan",

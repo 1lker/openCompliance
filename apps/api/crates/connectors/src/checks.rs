@@ -570,32 +570,15 @@ async fn read_scoped(
     .await
 }
 
-/// Webhook heads (0494) already break ties by check ID. A GitHub approval head
-/// can also distinguish pull requests within a target, so collapse the heads
-/// again by the list's key. Retention can erase the connector record and leave
-/// its head pointing at a tombstone. In that case use the original live history
-/// for this workspace. The two branches are gated once per statement.
+/// My work distinguishes GitHub pull requests within a target. Home and
+/// Evidence count the latest live result across those scopes. Retention
+/// maintains these pointers independently of the webhook watermark.
 fn latest_runs() -> &'static str {
-    "heads AS MATERIALIZED (
-         SELECT h.check_id, h.checked_at, c.tombstoned_at
-         FROM check_result_heads h
-         JOIN checks c ON (c.workspace_id, c.id) = (h.workspace_id, h.check_id)
-         WHERE h.workspace_id = $1
-     ), stale AS (
-         SELECT 1 FROM heads WHERE tombstoned_at IS NOT NULL
-     ), candidates AS (
-         SELECT check_id, checked_at FROM heads WHERE NOT EXISTS (SELECT FROM stale)
-         UNION ALL
-         SELECT id, checked_at FROM checks
-         WHERE workspace_id = $1 AND tombstoned_at IS NULL AND EXISTS (SELECT FROM stale)
-     ), latest_run AS MATERIALIZED (
-         SELECT DISTINCT ON (subject.provider, subject.rule_id, subject.target_id)
-                subject.check_id
-         FROM candidates run
-         JOIN connector_check_records subject
-           ON subject.workspace_id = $1 AND subject.check_id = run.check_id
-         ORDER BY subject.provider, subject.rule_id, subject.target_id,
-                  run.checked_at DESC, run.check_id DESC
+    "latest_run AS MATERIALIZED (
+         SELECT DISTINCT ON (provider, rule_id, target_id) check_id
+         FROM live_connector_heads
+         WHERE workspace_id = $1
+         ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
      )"
 }
 

@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { featureOffReason, partialReadReason, requirementsByFramework } from "../test-catalog/display";
 import { MachineText, RequirementCode, TightStack } from "../ui/layout";
+import { guide, type Guide } from "../ui/GuideLinks";
 import { Mark } from "../ui/marks/Mark";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
@@ -16,13 +17,14 @@ import type {
   CoverageUnreadScope,
 } from "./transport";
 
-/** The connector setup guide in the repository: the steps to connect each connector, step by step. */
-export const CONNECTOR_SETUP_GUIDE_URL = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md";
+/** The connector setup guide (the steps to connect each connector), on one of its headings or at its top. */
+export function connectorSetupGuide(anchor?: string | null): Guide {
+  return guide("connector-setup", anchor);
+}
 
 /** The guide opened on the connector's own section, or at its top while the guide has none for it. */
-export function setupGuideHref(provider: CoverageConnector["provider"]) {
-  const anchor = providerDisplay[provider].setup.guideAnchor;
-  return anchor ? `${CONNECTOR_SETUP_GUIDE_URL}#${anchor}` : CONNECTOR_SETUP_GUIDE_URL;
+export function setupGuide(provider: CoverageConnector["provider"]): Guide {
+  return connectorSetupGuide(providerDisplay[provider].setup.guideAnchor);
 }
 
 type ConnectorState = {

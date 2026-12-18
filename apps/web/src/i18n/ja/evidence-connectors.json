@@ -835,6 +835,11 @@
     "connected": "接続済み",
     "needsAttention": "要確認",
     "finishConnecting": "接続を完了",
+<<<<<<< HEAD
+=======
+    "openToFinish": "開いて完了する",
+    "oneStepLeftOnItsPage": "専用ページで残り1ステップ",
+>>>>>>> origin/main
     "allCategories": "すべてのカテゴリー",
     "noNewRunStartsIncludingScheduledRuns": "定期実行を含む新たな実行を停止します。過去の実行、チェック、受領証はすべて引き続き閲覧・エクスポートできます。",
     "disconnectGoogle": "{{base}}後で再接続できます。Open Complianceは保存済みのGoogleトークンも取り消して削除します。再接続時に運用担当者がGoogleで再度アクセスを承認する必要があります。",
@@ -1181,10 +1186,12 @@
         "hint": "英大文字と数字で26文字"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "1Password 管理コンソールで作成する OAuth クライアント資格情報アプリのもの"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "クライアントシークレット"
+        "label": "クライアントシークレット",
+        "hint": "アプリ作成時に表示されます。付与するのは users.view と audit-events.view のみです"
       },
       "AWS_ACCOUNT_ID": {
         "label": "アカウントID",
@@ -1235,7 +1242,8 @@
         "hint": "クライアントシークレットまたは証明書と併用します"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "クライアントシークレット"
+        "label": "クライアントシークレット",
+        "hint": "Microsoft Entra のアプリ登録の［証明書とシークレット］ページから"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1254,14 +1262,16 @@
         "hint": "APIキーまたは下のアクセストークンを使用します"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "OAuthアクセストークン"
+        "label": "OAuthアクセストークン",
+        "hint": "API キーの代わりに、BambooHR の OAuth アプリの Bearer トークン"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "スコープ付きAPIトークン",
         "hint": "読み取り専用"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "アカウントID"
+        "label": "アカウントID",
+        "hint": "32 文字。Cloudflare ダッシュボードのアカウント名の下に表示されます"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "アカウントAPIトークン",
@@ -1272,24 +1282,28 @@
         "hint": "クラウドのアドレス（「https://api.crowdstrike.com」など）"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "Falcon コンソールの Support and resources > API clients and keys から"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "クライアントシークレット"
+        "label": "クライアントシークレット",
+        "hint": "読み取り専用スコープで API クライアントを作成したときに一度だけ表示されます"
       },
       "DATADOG_SITE": {
         "label": "サイト",
         "hint": "「datadoghq.com」または「datadoghq.eu」など"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "APIキー"
+        "label": "APIキー",
+        "hint": "Datadog の Organization Settings > API Keys から"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "アプリケーションキー",
         "hint": "サービスアカウントのキー"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "組織APIトークン"
+        "label": "組織APIトークン",
+        "hint": "Deel の Developer Center で Read-only プリセットを選んだ Organization トークン"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "読み取り専用トークン",
@@ -1390,23 +1404,28 @@
         "label": "OAuthクライアントシークレット"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "読み取り専用OAuthトークン"
+        "label": "読み取り専用OAuthトークン",
+        "hint": "identity と read スコープのみ。例: heroku authorizations:create --scope identity,read"
       },
       "JAMF_PRO_URL": {
         "label": "サーバーアドレス",
         "hint": "「https://example.jamfcloud.com」など"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "APIクライアントID"
+        "label": "APIクライアントID",
+        "hint": "Jamf Pro の Settings > API roles and clients から"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "APIクライアントシークレット"
+        "label": "APIクライアントシークレット",
+        "hint": "クライアントシークレットの生成時に表示されます。ロールには読み取り権限のみを付与してください"
       },
       "JIRA_CLOUD_ID": {
-        "label": "クラウドID"
+        "label": "クラウドID",
+        "hint": "UUID です。https://<site>.atlassian.net/_edge/tenant_info を開くと確認できます"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "APIトークン"
+        "label": "APIトークン",
+        "hint": "id.atlassian.com > Security > API tokens のスコープ付き API トークン、または OAuth アクセストークン"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "アカウントのメールアドレス",
@@ -1417,7 +1436,8 @@
         "hint": "「https://example.atlassian.net」など"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "管理者APIキー"
+        "label": "管理者APIキー",
+        "hint": "JumpCloud Admin Portal のアカウントメニュー > My API Key から"
       },
       "JUMPCLOUD_REGION": {
         "label": "リージョン",
@@ -1436,7 +1456,8 @@
         "hint": "リージョンのアドレス（「https://us.api.knowbe4.com」など）"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Reporting APIキー"
+        "label": "Reporting APIキー",
+        "hint": "KnowBe4 の Account Settings > Account Integrations > API > Reporting API から"
       },
       "LINEAR_ORGANIZATION": {
         "label": "組織",
@@ -1447,17 +1468,20 @@
         "hint": "クライアントシークレットと併用するか、下のトークンを使用します"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "OAuthクライアントシークレット"
+        "label": "OAuthクライアントシークレット",
+        "hint": "Client credentials を有効にし、read スコープのみを持つ Linear OAuth アプリのもの"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "OAuthアクセストークン",
         "hint": "readスコープ付き"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "テナントID"
+        "label": "テナントID",
+        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1468,10 +1492,12 @@
         "hint": "秘密鍵を含むPEM"
       },
       "ENTRA_TENANT_ID": {
-        "label": "テナントID"
+        "label": "テナントID",
+        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1482,10 +1508,12 @@
         "hint": "秘密鍵を含むPEM"
       },
       "INTUNE_TENANT_ID": {
-        "label": "テナントID"
+        "label": "テナントID",
+        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "クライアントID"
+        "label": "クライアントID",
+        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1496,26 +1524,32 @@
         "hint": "秘密鍵を含むPEM"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "組織ID"
+        "label": "組織ID",
+        "hint": "16 進数 24 文字。Atlas の Organization Settings から"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "サービスアカウントのクライアントID"
+        "label": "サービスアカウントのクライアントID",
+        "hint": "Atlas の Access Manager > Applications > Service Accounts にあるサービスアカウントのもの"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "サービスアカウントのシークレット"
+        "label": "サービスアカウントのシークレット",
+        "hint": "サービスアカウント作成時に一度だけ表示されます。Organization Read Only を付与してください"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "チームのスラッグ"
+        "label": "チームのスラッグ",
+        "hint": "チームの app.netlify.com アドレスで /teams/ の後に続く名前"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "個人アクセストークン"
+        "label": "個人アクセストークン",
+        "hint": "Netlify の User settings > Applications > Personal access tokens から"
       },
       "OKTA_ORG_URL": {
         "label": "組織のアドレス",
         "hint": "「https://example.okta.com」など"
       },
       "OKTA_CLIENT_ID": {
-        "label": "サービスアプリのクライアントID"
+        "label": "サービスアプリのクライアントID",
+        "hint": "Okta Admin Console の API Services アプリの General タブ"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1538,33 +1572,40 @@
         "hint": "OAuthアプリ使用時に必要です"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "OAuthクライアントID"
+        "label": "OAuthクライアントID",
+        "hint": "PagerDuty の Integrations > App Registration にあるプライベート OAuth アプリのもの"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "OAuthクライアントシークレット"
+        "label": "OAuthクライアントシークレット",
+        "hint": "そのアプリの OAuth 資格情報を作成したときに表示されます"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "プラットフォーム",
         "hint": "Qualysプラットフォーム（US1など）"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "ユーザー名"
+        "label": "ユーザー名",
+        "hint": "Reader ロールと API アクセスを持つ専用の Qualys ユーザーのもの"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "パスワード"
+        "label": "パスワード",
+        "hint": "そのユーザーのパスワード"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "APIキー"
+        "label": "APIキー",
+        "hint": "Render Dashboard の Account Settings > API Keys から"
       },
       "RENDER_ORG_ID": {
         "label": "組織ID",
         "hint": "監査ログキーと併用します"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "監査ログAPIキー"
+        "label": "監査ログAPIキー",
+        "hint": "Render 組織の監査ログキー (Scale または Enterprise プラン)"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "APIトークン"
+        "label": "APIトークン",
+        "hint": "Rippling の Developer > API credentials > New API token から。在籍し続けるアカウントを所有者にします"
       },
       "SLACK_TEAM_ID": {
         "label": "チームID",
@@ -1595,7 +1636,8 @@
         "hint": "読み取り専用"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "ウェアハウス"
+        "label": "ウェアハウス",
+        "hint": "そのロールが使用できるウェアハウス。例: COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1606,40 +1648,48 @@
         "hint": "「SNYK-US-01」など"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "サービスアカウントトークン"
+        "label": "サービスアカウントトークン",
+        "hint": "Snyk のグループまたは組織の設定にある、読み取り専用ロールのサービスアカウントのもの"
       },
       "SNYK_ORG_ID": {
         "label": "組織ID",
         "hint": "空欄の場合はトークンでアクセスできるすべての組織を読み取ります"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "APIクライアントID"
+        "label": "APIクライアントID",
+        "hint": "Sophos Central の Global Settings > API Credentials Management から"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "APIクライアントシークレット"
+        "label": "APIクライアントシークレット",
+        "hint": "Service Principal Read-Only ロールで資格情報を追加したときに表示されます"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "組織のスラッグ"
+        "label": "組織のスラッグ",
+        "hint": "組織の Supabase ダッシュボードのアドレスで /org/ の後に続く名前"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "スコープ付きアクセストークン",
         "hint": "読み取り専用で、sbp_ で始まります"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "アクセスキー"
+        "label": "アクセスキー",
+        "hint": "Tenable Vulnerability Management の Settings > My Account > API Keys から"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "シークレットキー"
+        "label": "シークレットキー",
+        "hint": "アクセスキーと一緒に生成され、一度だけ表示されます"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "デプロイ",
         "hint": "「cloud.tenable.com」の場合は空欄にしてください"
       },
       "VERCEL_TEAM_ID": {
-        "label": "チームID"
+        "label": "チームID",
+        "hint": "team_ で始まります。Vercel の Team Settings > General から"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "チームアクセストークン"
+        "label": "チームアクセストークン",
+        "hint": "Vercel の Account Settings > Tokens から。そのチームにスコープを限定します"
       }
     },
     "frameworkCount": "{{name}} {{number}}件",
@@ -1848,7 +1898,7 @@
       "testsIn": "{{v0}}のテスト",
       "testsThatRunOnceAzureIsConnected": "Azureに接続すると実行されるテスト",
       "theAzureConnectionCouldNotBeVerified": "Azure接続を検証できませんでした",
-      "theAzureSecurityTestsDoNotRunUntil": "このワークスペースのAzure設定をサーバーで行うまで、Azureのセキュリティテストは実行されません。",
+      "theAzureSecurityTestsDoNotRunUntil": "管理者がAzureを接続するまで、Azureのセキュリティテストは実行されません。",
       "theCredentialCannotBeReadOnTheServer": "サーバーで認証情報を読み取れません",
       "theFirstRunIsInProgress": "初回実行中です",
       "theFirstScheduledRunRecordsAResultFor": "初回の定期実行でテストとサブスクリプションごとに結果を記録します。",
@@ -1868,14 +1918,14 @@
       "azureDevOpsAccess": "Azure DevOpsへのアクセス",
       "azureDevOpsCannotBeConnectedInThisWorkspace": "このワークスペースではAzure DevOpsに接続できません。",
       "azureDevOpsCannotDistinguishDisabledAuditingFromAn": "Azure DevOpsでは監査が無効な場合と監査ログが空の場合を区別できません。組織の監査が無効な場合のみ確認してください。",
-      "azureDevOpsChecksCannotRunUntilAnAdministrator": "管理者がこのワークスペースの認証情報ファイルまたはマネージドIDを設定するまで、Azure DevOpsのチェックは実行できません。",
+      "azureDevOpsChecksCannotRunUntilAnAdministrator": "管理者がAzure DevOpsを接続するまで、Azure DevOpsのチェックは実行できません。",
       "azureDevOpsConnected": "Azure DevOpsに接続しました",
       "azureDevOpsConnectionActions": "Azure DevOps接続の操作",
       "azureDevOpsCouldNotBeConnectedTryAgain": "Azure DevOpsに接続できませんでした。もう一度お試しください。",
       "azureDevOpsCouldNotBeDisconnectedTryAgain": "Azure DevOpsを切断できませんでした。もう一度お試しください。",
       "azureDevOpsCouldNotBeReached": "Azure DevOpsと通信できませんでした",
       "azureDevOpsCouldNotBeReachedTryAgain": "Azure DevOpsと通信できませんでした。もう一度お試しください。",
-      "azureDevOpsCredentialsAreNotConfiguredOnThis": "このサーバーにはAzure DevOpsの認証情報が設定されていません。",
+      "azureDevOpsCredentialsAreNotConfiguredOnThis": "このワークスペースにはまだAzure DevOpsの認証情報がありません。先に管理者が接続する必要があります。",
       "azureDevOpsDataCouldNotBeRefreshed": "Azure DevOpsのデータを更新できませんでした",
       "azureDevOpsDisconnected": "Azure DevOpsを切断しました",
       "azureDevOpsIdentityGUIDOrEmail": "Azure DevOpsのID（GUIDまたはメールアドレス）",
@@ -1884,7 +1934,7 @@
       "azureDevOpsIsDisconnected2": "Azure DevOpsは切断されています",
       "azureDevOpsIsDisconnectedReconnectBeforeChangingRepository": "Azure DevOpsは切断されています。リポジトリの判定を変更する前に再接続してください。",
       "azureDevOpsIsDisconnectedReconnectBeforeRecordingRetrospective": "Azure DevOpsは切断されています。事後承認を記録する前に再接続してください。",
-      "azureDevOpsIsNotConfiguredOnThisServer": "このサーバーにはAzure DevOpsが設定されていません。",
+      "azureDevOpsIsNotConfiguredOnThisServer": "このワークスペースではAzure DevOpsがまだ設定されていません。",
       "azureDevOpsIsUnavailableInThisWorkspace": "このワークスペースではAzure DevOpsを利用できません。",
       "azureDevOpsNoLongerListsThisRepositorySo": "このリポジトリはAzure DevOpsの一覧にないため、適用範囲外にのみ設定できます。",
       "azureDevOpsRateLimitedTheRun": "実行中にAzure DevOpsのレート制限に達しました",
@@ -1907,8 +1957,8 @@
       "connectAzureDevOps": "Azure DevOpsに接続",
       "couldNotLoadTheAzureDevOpsConnection": "Azure DevOpsの接続情報を読み込めませんでした",
       "couldNotSaveTheSetting": "設定を保存できませんでした。",
-      "credentialsAreReadFromTheServerConfigurationNo": "認証情報はサーバーの設定から読み取ります。ブラウザーでのシークレットの入力は不要です。",
-      "credentialsAreReadOnTheServerViaNo": "サーバーで{{v0}}を使って認証情報を読み取ります。ブラウザーでのシークレットの入力は不要です。",
+      "credentialsAreReadFromTheServerConfigurationNo": "サーバーに保管されている認証情報でサインインします。このフォームではシークレットを入力しません。",
+      "credentialsAreReadOnTheServerViaNo": "サーバーに保管されている{{v0}}でサインインします。このフォームではシークレットを入力しません。",
       "deadline": "期限",
       "decideUndecidedRepositoriesAndSetAProductionBranch": "網羅範囲のチェックに合格するには、未決定のリポジトリの適用可否を決め、選択した各リポジトリに本番ブランチを設定してください。",
       "disabled": "無効",
@@ -2077,12 +2127,12 @@
       "theBambooHRCheckCouldNotStartRightNow": "現在、BambooHRのチェックを開始できません。",
       "theBambooHRCredentialFileCouldNotBeRead": "BambooHRの認証情報ファイルを読み取れませんでした",
       "theBambooHREmployeeListingEndedEarly": "BambooHRの従業員一覧の取得が途中で終了しました",
-      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "管理者がAPIキーまたはOAuthアクセストークンのファイルを使ってBambooHRの会社に接続するまで、BambooHRの従業員名簿チェックと後続の退職処理チェックではBambooHRの従業員情報を取得できません。",
+      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "管理者がAPIキーまたはOAuthアクセストークンでBambooHRの会社に接続するまで、BambooHRの従業員名簿チェックと後続の退職処理チェックではBambooHRの従業員を読み取れません。",
       "theBambooHRPeopleRosterIsIncomplete": "BambooHRの従業員名簿が不完全です",
       "theBambooHRRosterTestAndRelatedOffboardingTests": "ワークスペースの従業員名簿を読み取るBambooHRの名簿テストと関連する退職処理テストです。テストを開くと履歴と詳細を確認できます。",
       "theBambooHRScopesDocumentedForThisConnectorShowing": "このコネクタの文書に記載されたBambooHRのスコープです。現在必須のものと今後のチェック用に任意で追加できるものを示します。",
       "theRunStoppedBeforeEveryEmployeeCouldBe": "全従業員を取得する前に実行が停止し、証拠不足と記録されました。後でもう一度実行してください。",
-      "theServerAdministratorConfiguresOneCredentialFileOn": "サーバー管理者がAPIキーまたはOAuth 2.0 Bearerアクセストークンのどちらか一方の認証情報ファイルをサーバーに設定します。Open Complianceで認証情報を入力・保存することはありません。"
+      "theServerAdministratorConfiguresOneCredentialFileOn": "管理者が1つの認証情報（APIキーまたはOAuth 2.0 Bearerアクセストークン）でBambooHRを接続します。認証情報はサーバーで暗号化され、再表示されません。"
     },
     "bitbucket": {
       "aBitbucketCloudRunIsAlreadyInProgress": "Bitbucket Cloudはすでに実行中です。",
@@ -2095,7 +2145,7 @@
       "bitbucketAccountsLinkedToCurrentPeople": "Bitbucketアカウントと在職者の紐付け",
       "bitbucketApprovalsRequiredToMerge": "Bitbucketでのマージに必要な承認",
       "bitbucketCloudAccess": "Bitbucket Cloudへのアクセス",
-      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "管理者がサーバーでBitbucket Cloudワークスペースとスコープ付きAPIトークンファイルを設定するまで、Bitbucket Cloudのチェックは実行できません。",
+      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "管理者がスコープ付きAPIトークンでBitbucket Cloudワークスペースに接続するまで、Bitbucket Cloudのチェックは実行できません。",
       "bitbucketCloudCollectionRunCompleted": "Bitbucket Cloudの収集が完了しました",
       "bitbucketCloudConnectionActions": "Bitbucket Cloud接続の操作",
       "bitbucketCloudCouldNotBeConnectedBecauseThe": "接続状態が変わったため、Bitbucket Cloudに接続できませんでした。更新してもう一度お試しください。",
@@ -2108,8 +2158,8 @@
       "bitbucketCloudIsDisconnected": "Bitbucket Cloudは切断されています。",
       "bitbucketCloudIsDisconnected2": "Bitbucket Cloudは切断されています",
       "bitbucketCloudIsNotAvailable": "Bitbucket Cloudを利用できません",
-      "bitbucketCloudIsNotConfiguredOnThisServer": "このサーバーにはBitbucket Cloudが設定されていません。「設定チェック」で未設定のサーバー項目を確認してください。",
-      "bitbucketCloudIsNotConfiguredOnThisServer2": "このサーバーにはBitbucket Cloudが設定されていません。",
+      "bitbucketCloudIsNotConfiguredOnThisServer": "このワークスペースではBitbucket Cloudがまだ設定されていません。先に管理者が接続する必要があります。",
+      "bitbucketCloudIsNotConfiguredOnThisServer2": "このワークスペースではBitbucket Cloudがまだ設定されていません。",
       "bitbucketCloudIsNotConnected": "Bitbucket Cloudに接続していません。",
       "bitbucketCloudRateLimitedTheCollectionRun": "収集中にBitbucket Cloudのレート制限に達しました",
       "bitbucketCloudRateLimitedTheRequestWaitAnd": "リクエストがBitbucket Cloudのレート制限に達しました。しばらくしてからもう一度お試しください。",
@@ -2138,7 +2188,7 @@
       "checkTheProductionBranchNameOrOutOf": "本番ブランチ名または適用範囲外とする理由を確認し、もう一度お試しください。",
       "checkTheRepositoryPullRequestNumberApproverUUID": "リポジトリ、プルリクエスト番号、承認者のUUID、理由を確認してください。",
       "chooseAScopeDecision": "適用可否を選択してください。",
-      "chooseConnectWorkspaceAboveToVerifyTheServer": "サーバーのトークンファイルを検証してリポジトリを同期するには、上の「ワークスペースに接続」を選択してください。",
+      "chooseConnectWorkspaceAboveToVerifyTheServer": "APIトークンを検証してリポジトリを同期するには、上の「ワークスペースに接続」を選択してください。",
       "chooseTheDateTheEvidenceWasCaptured": "証拠を取得した日付を選択してください。",
       "chooseTheOutcomeThisEvidenceShows": "この証拠が示す結果を選択してください。",
       "collectPullRequestApprovalsVisibilityAndManualBranch": "このリポジトリのプルリクエストの承認、公開範囲、手動で取得したブランチの証拠を収集します。",
@@ -2271,7 +2321,7 @@
       "useABitbucketBracedUUIDXxxxxxxxXxxxXxxx": "波かっこで囲んだBitbucket UUID（{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}）を使用してください。",
       "useLowercaseLettersDigitsHyphensUnderscoresOrA": "英小文字、数字、ハイフン、アンダースコアを使うか、ワークスペースのUUIDを指定してください。",
       "useSha256FollowedBy64LowercaseHexadecimalCharacters": "sha256:に続けて小文字の16進数を64桁入力してください。",
-      "verifiesYourServerCredentialAndConnectsThisBitbucket": "サーバーの認証情報を検証し、このBitbucket Cloudワークスペースに接続します。ブラウザーでトークンを入力することはありません。",
+      "verifiesYourServerCredentialAndConnectsThisBitbucket": "サーバーに保管されているAPIトークンを検証し、このBitbucket Cloudワークスペースに接続します。このフォームではトークンを入力しません。",
       "visibility": "公開範囲",
       "visibilityUnknown": "公開範囲が不明",
       "waitForTheRollingOneHourRateLimit": "直近1時間のレート制限が解除されるまで待ち、もう一度実行してください。",
@@ -2683,7 +2733,7 @@
       "covered": "対象内",
       "crowdStrikeThresholds": "CrowdStrikeはしきい値の既定値を示していません。<part0/>でこれらのパラメータを設定し、もう一度実行してください。",
       "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falconのアラートを運用担当者のSLA内にトリアージ",
-      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "管理者がサーバーのシークレットファイルを使ってテナントに接続するまで、CrowdStrike Falconのチェックは実行できません。",
+      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "管理者が読み取り専用のAPIクライアントでテナントに接続するまで、CrowdStrike Falconのチェックは実行できません。",
       "crowdstrikeFalconConnectionActions": "CrowdStrike Falcon接続の操作",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "CrowdStrike Falconの接続詳細は以下のとおりですが、テストカタログへのリンクを取得できませんでした。もう一度お試しください。",
       "crowdstrikeFalconCouldNotBeDisconnectedTryAgain": "CrowdStrike Falconを切断できませんでした。もう一度お試しください。",
@@ -2751,7 +2801,7 @@
       "ofCovered": "{{v1}}台中{{v0}}台が対象",
       "other": "その他",
       "readOnNextRun": "次回実行時に取得",
-      "readOnlyScopesForTheFalconAPIClient": "Falcon APIクライアント用の読み取り専用スコープです。認証情報はサーバーのシークレットファイルにのみ保持し、Open Complianceには保存しません。",
+      "readOnlyScopesForTheFalconAPIClient": "Falcon APIクライアント用の読み取り専用スコープです。シークレットはサーバーに保管され、再表示されません。",
       "readOnlyScopesGrantedToTheFalconAPI": "Falcon APIクライアントに付与された読み取り専用スコープです。",
       "scheduledRunsReadCrowdStrikeFalconAtThisInterval": "スケジュールを無効にするまで、この間隔でCrowdStrike Falconのデータを読み取ります（UTC）。",
       "seen": "確認済み",
@@ -2863,7 +2913,7 @@
       "logIndexes": "ログインデックス",
       "logIndexesCouldNotBeReadInThe": "直近の実行でログインデックスを読み取れませんでした。",
       "logManagementIndexesOrArchivesAreNotEnabled": "この組織ではLog Managementのインデックスまたはアーカイブが有効でないため、ログの管理状況を完全には評価できませんでした。",
-      "logRetentionArchiveAndDetectionRuleChecksCannot": "管理者が運用担当者の管理するAPIキーとアプリケーションキーのファイルでDatadogサイトに接続するまで、ログ保存、アーカイブ、検知ルールのチェックは実行できません。",
+      "logRetentionArchiveAndDetectionRuleChecksCannot": "管理者がAPIキーとアプリケーションキーでDatadogサイトに接続するまで、ログ保存、アーカイブ、検知ルールのチェックは実行できません。",
       "monitor": "モニター",
       "noDatadogLogArchivesAreConfigured": "Datadogのログアーカイブは設定されていません。",
       "noDatadogLogIndexesWereReturnedByThe": "直近の実行でDatadogのログインデックスは返されませんでした。",
@@ -2922,7 +2972,7 @@
       "aDeelRunIsAlreadyInProgress": "Deelはすでに実行中です。",
       "aPaginationGapOrTruncatedResponsePreventedReading2": "ページの欠落または応答の途切れにより全員の情報を取得できず、チェックでは証拠不足と記録し、名簿の提供を保留しました。もう一度実行してください。",
       "couldNotLoadTheDeelConnection": "Deelの接続情報を読み込めませんでした",
-      "createADeelOrganizationTokenWithTheRead": "Read-onlyプリセットでDeelの組織トークンを作成し、サーバー管理者に依頼してサーバー上のDeelトークンファイルに保存してください。このトークンは担当者が交代しても使え、スコープは変更できません。Open Complianceでトークンを入力・保存することはありません。",
+      "createADeelOrganizationTokenWithTheRead": "Read-onlyプリセットでDeelの組織トークンを作成してください。このトークンは担当者が交代しても有効で、変更できないスコープを使います。管理者がDeelを接続するときに入力します。トークンはサーバーで暗号化され、再表示されません。",
       "deelAPITokenWasRefused": "DeelのAPIトークンが拒否されました",
       "deelCheckStarted": "Deelのチェックを開始しました",
       "deelConnectionActions": "Deel接続の操作",
@@ -2969,7 +3019,7 @@
       "theDeelCheckCouldNotStartRightNow": "現在、Deelのチェックを開始できません。",
       "theDeelOrganizationAPITokenReadOnlyPreset": "Deelの組織のAPIトークンのRead-onlyプリセットに含まれるスコープです。現在必須のものと今後のチェック用に含まれるものを示します。",
       "theDeelPeopleListingEndedEarly": "Deelの従業員一覧の取得が途中で終了しました",
-      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "管理者が組織のAPIトークンファイルを使ってDeelの組織に接続するまで、Deelの従業員名簿チェックと後続の退職処理チェックではDeelから従業員情報を取得できません。",
+      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "管理者が組織のAPIトークンでDeelの組織に接続するまで、Deelの従業員名簿チェックと後続の退職処理チェックではDeelから従業員情報を取得できません。",
       "theDeelPeopleRosterIsIncomplete": "Deelの従業員名簿が不完全です",
       "theDeelRosterTestAndRelatedOffboardingTests": "ワークスペースの従業員名簿を読み取るDeelの名簿テストと関連する退職処理テストです。テストを開くと履歴と詳細を確認できます。",
       "theRunStoppedBeforeEveryPersonCouldBe": "全員の一覧を取得する前に実行が停止し、証拠不足と記録されました。後でもう一度実行してください。",
@@ -3007,11 +3057,11 @@
       "digitaloceanIsAlreadyDisconnected": "DigitalOceanはすでに切断されています。",
       "digitaloceanIsDisconnected": "DigitalOceanは切断されています",
       "digitaloceanIsDisconnected2": "DigitalOceanは切断されています。",
-      "digitaloceanIsNotConfiguredForThisWorkspaceOn": "サーバーにこのワークスペースのDigitalOcean設定がありません。",
+      "digitaloceanIsNotConfiguredForThisWorkspaceOn": "このワークスペースではDigitalOceanがまだ設定されていません。",
       "digitaloceanIsNotConnected": "DigitalOceanは未接続です",
       "digitaloceanIsNotConnected2": "DigitalOceanに接続していません。",
       "digitaloceanPostureTestsAreUnavailableInThisWorkspace": "このワークスペースではDigitalOceanのセキュリティ態勢テストを利用できません。",
-      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "管理者がこのワークスペースに読み取り専用の個人用アクセストークンファイル（カスタムスコープ付き）を設定するまで、DigitalOceanのセキュリティ態勢テストは実行できません。",
+      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "管理者が読み取り専用の個人用アクセストークン（カスタムスコープ付き）でDigitalOceanを接続するまで、DigitalOceanのセキュリティ態勢テストは実行できません。",
       "digitaloceanReconnected": "DigitalOceanに再接続しました",
       "digitaloceanRefusedIdentityVerificationBecauseAccountReadIs": "account:readがないため、DigitalOceanがIDの検証を拒否しました。account:readを含むトークンを発行して再接続してください。",
       "digitaloceanRefusedThePersonalAccessToken": "DigitalOceanが個人用アクセストークンを拒否しました",
@@ -3054,8 +3104,8 @@
       "nothingWasReadTheTokenMayHaveExpired": "何も取得できませんでした。トークンが期限切れになったか取り消されたか、別のチームのものである可能性があります。トークンファイルを更新し、再接続してください。",
       "nothingWasReadTryRunningAgainConnectionHealth": "何も取得できませんでした。もう一度実行してください。DigitalOceanから応答があると接続状態が更新されます。",
       "onlyOperatorApprovedSSHPublicKeysAreRegistered": "運用担当者が承認したSSH公開鍵のみをチームに登録",
-      "openComplianceReadsDigitalOceanThroughACustomScoped": "Open Complianceはサーバー上の読み取り専用の個人用アクセストークンファイル（カスタムスコープ付き）を使ってDigitalOceanのデータを読み取ります。アカウントへの書き込みは行いません。",
-      "openComplianceReadsTheCustomScopedReadOnly": "Open Complianceはサーバーのトークンファイルから読み取り専用の個人用アクセストークン（カスタムスコープ付き）を読み取り、チームのIDを検証します。",
+      "openComplianceReadsDigitalOceanThroughACustomScoped": "Open Complianceはサーバーに保管されている読み取り専用の個人用アクセストークン（カスタムスコープ付き）を使ってDigitalOceanのデータを読み取ります。アカウントへの書き込みは行いません。",
+      "openComplianceReadsTheCustomScopedReadOnly": "Open Complianceはサーバーに保管されている読み取り専用の個人用アクセストークン（カスタムスコープ付き）を読み取り、チームのIDを検証します。",
       "plan": "プラン",
       "planSaved": "プランを保存しました",
       "productionDOKSClustersEnableHighAvailabilityControlPlane": "本番DOKSクラスターで高可用性コントロールプレーンとサージアップグレードを有効化",
@@ -3227,7 +3277,7 @@
       "microsoftEntraIDPermissions": "Microsoft Entra IDの権限",
       "microsoftEntraIDRefusedTheAppSCredential": "Microsoft Entra IDがアプリの認証情報を拒否しました",
       "microsoftEntraIDTests": "Microsoft Entra IDのテスト",
-      "microsoftEntraIDTestsDoNotRunUntil": "このワークスペースのMicrosoft Entra ID設定をサーバーで行うまで、Microsoft Entra IDのテストは実行されません。",
+      "microsoftEntraIDTestsDoNotRunUntil": "管理者がMicrosoft Entra IDを接続するまで、Microsoft Entra IDのテストは実行されません。",
       "microsoftGraphDidNotAnswerInFull": "Microsoft Graphから完全な応答が得られませんでした",
       "microsoftRefused": "Microsoftが{{v0}}を拒否しました。",
       "microsoftRefusedTheReadThePermissionOrThe": "権限またはライセンスがないため、Microsoftが読み取りを拒否しました",
@@ -3328,8 +3378,8 @@
       "collectItAsPartOfAProgramScope": "プログラムの適用範囲の項目に含めて収集します。",
       "collectionCadence": "収集間隔",
       "complete": "完了",
-      "configureAGitHubAppInstallationOnThisServer": "リポジトリを一覧表示するには、このサーバーでGitHub Appのインストール情報を設定してください。",
-      "configureAGitHubAppInstallationOnThisServer2": "リポジトリをテストするには、このサーバーでGitHub Appのインストール情報を設定してください。",
+      "configureAGitHubAppInstallationOnThisServer": "リポジトリを一覧表示するには、GitHub Appのインストールを接続してください。",
+      "configureAGitHubAppInstallationOnThisServer2": "リポジトリをテストするには、GitHub Appのインストールを接続してください。",
       "connectionScope": "接続範囲",
       "connectionVerification": "接続の検証",
       "connectionVerified": "接続を検証しました。",
@@ -3432,6 +3482,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "GitHubでは同じ名前を使えません。使用中の場合は組織名を加えてください。",
       "nextScheduledDelivery": "次回の配信予定",
       "nextSteps": "次の手順",
+      "saveToTheConnection": "接続に保存",
+      "appSavedToTheConnection": "アプリIDと秘密鍵をGitHub接続に保存しました。次にアプリをインストールしてください。",
+      "connectStep1SaveTheAppIdAndKey": "1. アプリIDと秘密鍵をこのワークスペースのGitHub接続に保存します。サーバーは鍵を暗号化して保管します。",
+      "connectStep2InstallTheApp": "2. 対象のリポジトリにアプリをインストールします。",
+      "connectStep3EnterTheInstallationId": "3. このページに戻り、「GitHubに接続」を選んでインストールIDを入力します。インストールページのアドレス末尾の数字です。その後、リポジトリを確認して選択します。",
       "noCollectionWindowHasBeenRecorded": "収集期間はまだ記録されていません。",
       "noCollectionWindowRecorded": "収集期間はまだ記録されていません。",
       "noCompleteCheckpointRecorded": "完了したチェックポイントはまだ記録されていません。",
@@ -3453,7 +3508,7 @@
       "notSelected": "未選択",
       "notVerifiedYet": "未検証",
       "ofSelectedRepositoriesComplete": "選択したリポジトリ{{v1}}件中{{v0}}件が完了",
-      "openComplianceDoesNotKeepItAndThis": "Open Complianceには保存されず、このパネルに一度しか表示されません。GitHubのアプリ設定ページで新しい鍵を生成できます。",
+      "openComplianceDoesNotKeepItAndThis": "このパネルは一度だけ表示します。サーバーが暗号化して保管する接続に保存するか、ダウンロードしてください。GitHubではアプリの設定ページで新しい鍵を生成できます。",
       "openGitHub": "GitHubを開く",
       "openTheCheck": "{{v0}}のチェックを開く",
       "organizationAdministration": "組織の管理",
@@ -3548,7 +3603,7 @@
       "checkTheProjectMergeRequestIIDApproverUsername": "プロジェクト、マージリクエストのIID、承認者のユーザー名、理由を確認してください。",
       "checkTheProjectSelectionDetailsAndTryAgain": "プロジェクトの選択内容を確認してもう一度お試しください。",
       "chooseAGitLabProject": "GitLabプロジェクトを選択してください。",
-      "chooseConnectGitLabAboveToVerifyTheServer": "上の「GitLabに接続」を選択すると、サーバーのread_apiトークンファイルを検証し、アクセス可能なグループとプロジェクトを検出します。",
+      "chooseConnectGitLabAboveToVerifyTheServer": "上の「GitLabに接続」を選択すると、read_apiトークンを検証し、アクセス可能なグループとプロジェクトを検出します。",
       "chooseWhetherThisProjectIsSelectedOrOut": "このプロジェクトを選択するか、適用範囲外にするかを決めてください。",
       "chooseWhichDiscoveredGitLabProjectsAreInScope": "検出されたGitLabプロジェクトのうち適用範囲に含めるものと、本番用としてチェックするブランチを選択してください。適用範囲外のプロジェクトは理由を記録し、収集時にスキップします。",
       "collectMergeRequestApprovalAndBranchRuleEvidence": "このプロジェクトのマージリクエスト承認とブランチルールの証拠を収集します。",
@@ -3619,8 +3674,8 @@
       "gitlabIsDisconnectedReconnectBeforeRecordingRetrospectiveApprovals": "GitLabとの接続は解除されています。事後承認を記録する前に再接続してください。",
       "gitlabIsDisconnectedReconnectBeforeStartingARun": "GitLabとの接続は解除されています。実行を開始する前に再接続してください。",
       "gitlabIsNotConnected": "GitLabは未接続です。",
-      "gitlabIsNotSetUpOnTheServer": "このワークスペース用のGitLabがサーバーで設定されていません。",
-      "gitlabMergeRequestAndApprovalTestsCannotRun": "GitLabのマージリクエストと承認のテストには、管理者がこのワークスペース用の読み取り専用GitLabアクセストークンファイルを設定する必要があります。",
+      "gitlabIsNotSetUpOnTheServer": "このワークスペースではGitLabがまだ設定されていません。",
+      "gitlabMergeRequestAndApprovalTestsCannotRun": "GitLabのマージリクエストと承認のテストには、管理者が読み取り専用のアクセストークンでGitLabを接続する必要があります。",
       "gitlabMergedMergeRequestsApproved": "GitLabでマージ済みのマージリクエストが承認されている",
       "gitlabPaginatedListingDidNotFinish": "GitLabの一覧の全ページを取得できませんでした",
       "gitlabProject": "GitLabプロジェクト",
@@ -3663,7 +3718,7 @@
       "notSetYet2": "{{v0}}は未設定です",
       "numericMergeRequestIIDShownAs42In": "GitLabで !42のように表示されるマージリクエストの数値IIDです。",
       "onExpiryDay": "有効期限当日",
-      "openComplianceReadsGitLabUsingTheServerManaged": "Open Complianceはサーバー管理のread_apiトークンファイルでGitLabを読み取ります。GitLabへの書き込みは行いません。",
+      "openComplianceReadsGitLabUsingTheServerManaged": "Open Complianceはサーバーに保管されているread_apiトークンでGitLabを読み取ります。GitLabへの書き込みは行いません。",
       "optionalDaysBeforeTokenExpiry0ToTo": "トークンの有効期限の何日前に稼働状況の警告を表示するかを指定します（任意、0～{{v0}}日）。チェック結果には影響しません。",
       "optionalPEMEncodedCABundleForSelfManaged": "自己管理型GitLabのTLS検証に使うPEM形式のCAバンドルです（任意）。",
       "outOfScopeReason": "適用範囲外とする理由",
@@ -3741,7 +3796,7 @@
       "useCharactersOrFewer": "{{v0}}文字以内で入力してください。",
       "verifiedApprover": "検証済みの承認者",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "現在のトークンでアクセスできるかを検証し、{{v0}}の判断を保存します。",
-      "verifiesTheServerManagedReadApiTokenAnd": "サーバー管理のread_apiトークンを検証し、アクセス可能なプロジェクトを検出します。ブラウザでトークンを入力する必要はありません。",
+      "verifiesTheServerManagedReadApiTokenAnd": "サーバーに保管されているread_apiトークンを検証し、アクセス可能なプロジェクトを検出します。このフォームではトークンを入力しません。",
       "verifyGitLabConnection": "GitLab接続を検証",
       "verifyTheGitLabConnectionFromTheConnectionMenu": "サーバートークンで参照できるプロジェクトを一覧表示するには、接続メニューからGitLab接続を検証してください。",
       "verifyTheServerTokenAndProjectPermissionsThen": "{{v0}}。サーバートークンとプロジェクトの権限を確認して再実行してください。",
@@ -3866,8 +3921,6 @@
       "googleWorkspacePermissions": "Google Workspaceの権限",
       "googleWorkspaceTests": "Google Workspaceテスト",
       "googleWorkspaceTestsCannotRunUntilTheServer": "Google Workspaceテストを実行するには、このワークスペース用のGoogle Workspace設定がサーバーに必要です。",
-      "googleWorkspaceTestsCannotRunUntilThisServer": "Google Workspaceテストを実行するには、このサーバーで多要素認証付きの共有シングルサインオンを使用し、このワークスペース用にGoogle Workspaceを設定する必要があります。",
-      "googleWorkspaceTestsCannotRunUntilThisServer2": "Google Workspaceテストを実行するには、このサーバーで多要素認証付きの共有シングルサインオンを使用する必要があります。",
       "googleWorkspaceWasDisconnectedBeforeApprovalFinished": "承認が完了する前にGoogle Workspaceとの接続が解除されました",
       "holdsARoleItDidNotHoldWhen": "除外時にはなかったロールを持っています。",
       "inTheRosterButNoLongerHoldsAn": "名簿にありますが、現在は管理者ロールを持っていません。",
@@ -3879,7 +3932,6 @@
       "newAdministratorNotYetInRoster": "名簿未登録の新しい管理者",
       "newCollections": "新規収集",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "新たに収集を開始するには、このワークスペース用にサーバーでGoogle Workspaceを設定する必要があります。過去の収集記録は引き続き閲覧、エクスポートできます。",
-      "newGoogleWorkspaceCollectionsCannotStartUntilThis": "新たにGoogle Workspaceの収集を開始するには、このサーバーで多要素認証付きの共有シングルサインオンを使用する必要があります。過去の収集記録は引き続き閲覧、エクスポートできます。",
       "noAccountSettingsWereRecordedTheCollectionStopped": "アカウント設定は記録されませんでした。選択した全アカウントの読み取りが完了する前に収集が停止したため、読み取った内容はすべて破棄されました。",
       "noAdministratorRole": "管理者ロールなし",
       "noAdministratorsConfirmedYet": "確認済みの管理者はまだいません",
@@ -3931,7 +3983,6 @@
       "scheduledCollectionsWithoutABrowserCannotRunYet": "ブラウザなしの定期収集はまだ実行できません。",
       "scheduledRunsCollectWithTheStoredRefreshToken": "定期実行では、ブラウザを使わずに保存済みの更新トークンで収集します。",
       "seededAtUpgrade": "アップグレード時に登録・",
-      "sharedSignIn": "共有サインイン",
       "signInWithAGoogleWorkspaceAdministratorAccount": "Google Workspaceの管理者アカウントでサインインしてください。Googleに次の読み取り専用権限が表示されます。",
       "sourceCoverage": "取得元の網羅範囲",
       "startedThisRosterFromTheRetiredServerAccount": "のアップグレード時に、廃止されたサーバーのアカウント一覧から作成されました。",
@@ -3990,8 +4041,8 @@
       "connectHeroku": "Herokuに接続",
       "connectHerokuFirstThenVerifyTheConnection": "先にHerokuに接続してから接続を検証してください。",
       "connectHerokuToSealAFreshTokenBefore": "接続を検証する前に、Herokuに接続して新しいトークンを暗号化してください。",
-      "connectHerokuToVerifyTheServerTokenFile": "Herokuに接続すると、サーバーのトークンファイルを検証し、読み取り専用のコンプライアンステストを開始できます。",
-      "connectVerifiesTheReadOnlyOAuthTokenFile": "接続時にサーバーの読み取り専用OAuthトークンファイルを検証し、Herokuプランを検出して、テスト実行用にトークンを暗号化します。",
+      "connectHerokuToVerifyTheServerTokenFile": "Herokuに接続すると、読み取り専用のOAuthトークンを検証し、読み取り専用のコンプライアンステストを開始できます。",
+      "connectVerifiesTheReadOnlyOAuthTokenFile": "接続時に読み取り専用のOAuthトークンを検証し、Herokuプランを検出して、テスト実行用にトークンを暗号化します。",
       "connectedOn": "接続日時",
       "couldNotLoadTheHerokuConnection": "Herokuの接続情報を読み込めませんでした",
       "dataAddOnsOnPrivateSpaceAppsUse": "Private Spaceのアプリのデータアドオンが、PrivateまたはShieldレベルの分離プランを使用している",
@@ -4013,7 +4064,7 @@
       "failWhenATeamRunsActiveAddOns": "チームが許可リストにないアドオンサービスを実行している場合は不合格とします。",
       "failWhenAnyCallingAccountOAuthAuthorizationHas": "呼び出し元アカウントのOAuth認可に有効期限のないものがあれば不合格とします。",
       "herokuAccess": "Herokuへのアクセス",
-      "herokuComplianceTestsCannotRunUntilAnAdministrator": "Herokuのコンプライアンステストには、管理者がこのワークスペース用の読み取り専用Heroku OAuthトークンファイルを設定する必要があります。",
+      "herokuComplianceTestsCannotRunUntilAnAdministrator": "Herokuのコンプライアンステストには、管理者が読み取り専用のOAuthトークンでHerokuを接続する必要があります。",
       "herokuConnected": "Herokuに接続しました",
       "herokuConnectionActions": "Heroku接続の操作",
       "herokuConnectionVerified": "Heroku接続を検証しました",
@@ -4033,7 +4084,7 @@
       "herokuIsDisconnectedConnectHerokuBeforeEnablingScheduled": "Herokuとの接続は解除されています。定期実行を有効にする前にHerokuに接続してください。",
       "herokuIsDisconnectedConnectHerokuBeforeUpdatingRule": "Herokuとの接続は解除されています。ルールのパラメーターを更新する前にHerokuに接続してください。",
       "herokuIsNotAvailable": "Herokuを利用できません",
-      "herokuIsNotConfiguredForThisWorkspaceOn": "このワークスペース用のHerokuがサーバーで設定されていません。ワークスペース設定を開いて確認してください。",
+      "herokuIsNotConfiguredForThisWorkspaceOn": "このワークスペースではHerokuがまだ設定されていません。",
       "herokuReconnected": "Herokuに再接続しました",
       "herokuRefusedTheOAuthToken": "HerokuがOAuthトークンを拒否しました",
       "herokuRefusedTheOAuthTokenFromTheServer": "HerokuがサーバーのトークンファイルのOAuthトークンを拒否しました。トークンが有効か確認してもう一度お試しください。",
@@ -4101,7 +4152,7 @@
       "nothingWasReadCheckTheServerTokenFile": "何も読み取れませんでした。サーバーのトークンファイルと暗号鍵を確認し、Herokuに再接続して再実行してください。",
       "nothingWasReadMintAHerokuOAuthToken": "何も読み取れませんでした。identityとreadのスコープを持つHeroku OAuthトークンを発行し、サーバーのトークンファイルを更新して再接続してください。",
       "nothingWasReadTheTokenMayHaveBeen": "何も読み取れませんでした。トークンが取り消しまたは期限切れの可能性があります。サーバーのトークンファイルを更新してHerokuに再接続してください。",
-      "openComplianceReadsHerokuThroughAServerSide": "Open Complianceは読み取り専用スコープのみを持つサーバー上のOAuthトークンファイルでHerokuを読み取ります。Herokuへの書き込みは行いません。",
+      "openComplianceReadsHerokuThroughAServerSide": "Open Complianceはサーバーに保管されている、読み取り専用スコープのみを持つOAuthトークンでHerokuを読み取ります。Herokuへの書き込みは行いません。",
       "optionalOrganisationThresholdsAndAllowlistsCopiedIntoEvery": "実行のたびに受領証にコピーされる組織のしきい値と許可リストです（任意）。しきい値が未設定の場合は証拠不足のままです。",
       "optionalThresholdsAndAllowlistsStoredOnThisConnection": "この接続に保存され、実行のたびに受領証にコピーされるしきい値と許可リストです（任意）。",
       "organisationDomainsAllowedForEnterpriseAndTeamMembers": "EnterpriseとTeamのメンバーに許可する組織のドメインです。",
@@ -4119,7 +4170,7 @@
       "productionHerokuPostgresDatabasesRunOnStandardTier": "本番Heroku PostgresデータベースがRollbackに対応するStandard以上のプランで稼働している",
       "productionHerokuTeamAppsAreLockedToRequire": "本番Heroku Teamアプリがロックされ、アプリごとの明示的な権限が必要になっている",
       "publicFacingPrivateSpaces": "外部公開のPrivate Spaces",
-      "readsTheServerSReadOnlyHerokuOAuth": "サーバーの読み取り専用Heroku OAuthトークンファイルを読み取り、アカウントへのアクセスを検証して収集用にトークンを暗号化します。",
+      "readsTheServerSReadOnlyHerokuOAuth": "サーバーに保管されている読み取り専用のHeroku OAuthトークンを読み取り、アカウントへのアクセスを検証して収集用にトークンを暗号化します。",
       "reconnectHeroku": "Herokuに再接続",
       "reconnectHerokuSoTheServerSealsTheCurrent": "Herokuに再接続して、サーバーで現在のトークンファイルを再度暗号化してください。",
       "requireOAuthTokenExpiry": "OAuthトークンの有効期限を必須にする",
@@ -4478,7 +4529,7 @@
       "jumpcloudRefusedTheAPIKey2": "JumpCloudがAPIキーを拒否しました。",
       "jumpcloudRefusedTheAPIKeyCheckTheKey": "JumpCloudがAPIキーを拒否しました。サーバーのキーファイルを確認してください。",
       "jumpcloudTests": "JumpCloudテスト",
-      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "JumpCloudテストを実行するには、管理者がこのワークスペース用のJumpCloud APIキーファイルを設定する必要があります。",
+      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "JumpCloudテストを実行するには、管理者がAPIキーでJumpCloudを接続する必要があります。",
       "jumpcloudTestsCouldNotRun": "JumpCloudテストを実行できませんでした。",
       "jumpcloudTestsRan": "JumpCloudテストを実行しました",
       "jumpcloudWasUpdatedAfterTheLatestFailedRun": "直近の実行に失敗した後にJumpCloudが更新されました",
@@ -4539,7 +4590,7 @@
       "escrowed2": "預託済み（{{v0}}）",
       "everyTestThatRunsOnKandjiIruOpen": "Kandji (Iru)で実行するすべてのテストです。テストを開くと履歴と設定を確認できます。",
       "excludedBlueprints": "除外するブループリント",
-      "filevaultDiskEncryptionChecksAndTheSharedKandji": "FileVaultのディスク暗号化チェックとKandji (Iru)の共有デバイス名簿の取得には、管理者が読み取り専用のBearer APIトークンファイルでKandji (Iru)テナントに接続する必要があります。",
+      "filevaultDiskEncryptionChecksAndTheSharedKandji": "FileVaultのディスク暗号化チェックとKandji (Iru)の共有デバイス名簿の取得には、管理者が読み取り専用のBearer APIトークンでKandji (Iru)テナントに接続する必要があります。",
       "filevaultDiskEncryptionEnabledOnManagedMacs": "管理対象のMacでFileVaultのディスク暗号化が有効になっている",
       "kandjiIruAPITokenWasRefused": "Kandji (Iru)のAPIトークンが拒否されました",
       "kandjiIruConnectionActions": "Kandji (Iru)接続の操作",
@@ -4596,7 +4647,7 @@
       "couldNotLoadTheKnowBe4Connection": "KnowBe4の接続情報を読み込めませんでした",
       "deDeApiKnowbe4Com": "DE (de.api.knowbe4.com)",
       "disconnectKnowBe4": "KnowBe4との接続を解除しますか？",
-      "eachRunReadsTheServerManagedReportingAPI": "実行のたびにサーバー管理のReporting APIのBearerトークンファイルを読み直し、以下の読み取り専用GETエンドポイントだけを呼び出します。",
+      "eachRunReadsTheServerManagedReportingAPI": "実行のたびにReporting APIのBearerトークンをサーバーから読み直し、以下の読み取り専用GETエンドポイントだけを呼び出します。",
       "endpoints_one": "エンドポイント{{amount}}件",
       "endpoints_other": "エンドポイント{{amount}}件",
       "euEuApiKnowbe4Com": "EU (eu.api.knowbe4.com)",
@@ -4661,7 +4712,7 @@
       "replaceTheReadOnlyReportingAPIBearerToken": "Reporting APIの読み取り専用Bearerトークンをサーバーの",
       "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting APIへのアクセスにはKnowBe4 Platinum、Diamond、SAT Foundation、SAT Advancedのいずれかが必要です。Reporting APIへのアクセスが有効になるまで、研修の修了状況は証拠不足のままです。",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "スケジュールを無効にするまで、UTC基準のこの間隔でKnowBe4を読み取ります。",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "セキュリティ意識向上研修の修了状況をチェックするには、管理者がReporting APIの読み取り専用BearerトークンファイルでKnowBe4アカウント（Platinum、Diamond、SAT Foundation、SAT Advancedのいずれかのプラン）に接続する必要があります。",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "セキュリティ意識向上研修の修了状況をチェックするには、管理者がReporting APIの読み取り専用BearerトークンでKnowBe4アカウント（Platinum、Diamond、SAT Foundation、SAT Advancedプラン）に接続する必要があります。",
       "setBeforeDecidingTrainingCompletion": "研修の修了を判定する前に{{v0}}を設定してください",
       "startDateNotReported": "開始日の報告なし",
       "started": "開始済み",
@@ -4844,7 +4895,7 @@
       "checkThat": "。次の指定を確認してください。",
       "checkThatDevicesAreOnboardedAndReportingTo": "デバイスがDefenderにオンボードされ、報告していることを確認してから、もう一度実行してください。",
       "couldNotLoadTheMicrosoftDefenderForEndpoint": "Microsoft Defender for Endpointの接続を読み込めませんでした",
-      "defenderChecksCannotRunUntilAnAdministratorConfigures": "管理者がサーバーでテナントの認証情報を設定するまで、Defenderのチェックは実行できません。",
+      "defenderChecksCannotRunUntilAnAdministratorConfigures": "管理者がテナントを接続するまで、Defenderのチェックは実行できません。",
       "defenderMachine": "Defenderのマシン",
       "deviceRoster": "デバイス一覧",
       "disconnectMicrosoftDefenderForEndpoint": "Microsoft Defender for Endpointとの接続を解除しますか？",
@@ -5011,7 +5062,7 @@
       "mongodbAtlasIsAlreadyDisconnected": "MongoDB Atlasとの接続はすでに解除されています。",
       "mongodbAtlasIsDisconnected": "MongoDB Atlasは未接続です",
       "mongodbAtlasIsDisconnected2": "MongoDB Atlasとの接続を解除しました。",
-      "mongodbAtlasIsNotConfiguredOnThisServer": "このサーバーには、このワークスペース用のMongoDB Atlasが設定されていません。",
+      "mongodbAtlasIsNotConfiguredOnThisServer": "このワークスペースではMongoDB Atlasがまだ設定されていません。",
       "mongodbAtlasIsNotConnected": "MongoDB Atlasに接続していません",
       "mongodbAtlasIsNotConnected2": "MongoDB Atlasに接続していません。",
       "mongodbAtlasOrganizationID": "MongoDB Atlasの組織ID",
@@ -5023,7 +5074,7 @@
       "mongodbAtlasRefusedTheServiceAccountPermissions": "MongoDB Atlasがサービスアカウントの権限を拒否しました",
       "mongodbAtlasReportedThatTheTargetOrganizationPlan": "MongoDB Atlasによると、対象組織のプランではこのリクエストが許可されていません。",
       "mongodbAtlasTests": "MongoDB Atlasのテスト",
-      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "管理者がこのワークスペースに読み取り専用のOAuth 2.0サービスアカウント用クライアントシークレットファイルを設定するまで、MongoDB Atlasのテストは実行できません。",
+      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "管理者が読み取り専用のOAuth 2.0サービスアカウントでMongoDB Atlasを接続するまで、MongoDB Atlasのテストは実行できません。",
       "mongodbAtlasTestsRan": "MongoDB Atlasのテストを実行しました",
       "noActiveAtlasUserIsDormantPastThe": "有効なAtlasユーザーに非アクティブ期間の上限を超えた人がなく、組織への招待で長期間保留中のものがない",
       "noMongoDBAtlasProjectIPAccessListAllows": "どのMongoDB AtlasプロジェクトのIPアクセスリストでもインターネットからの無制限なアクセスを許可していない",
@@ -5352,7 +5403,7 @@
       "theLatestRunDidNotRead1PasswordUsers": "前回の実行時に1Passwordのユーザーと監査イベントをすべて読み取れず、MFA無効化イベントは評価されませんでした。",
       "theLatestRunDidNotRead1PasswordUsers2": "前回の実行時に1Passwordのユーザーと監査イベントをすべて読み取れず、従業員の登録状況と退職者は評価されませんでした。",
       "theMFATestAposSSettingsPage": "MFAテストの設定ページ",
-      "theReadOnlyOAuthAppUsesAnOperator": "読み取り専用のOAuthアプリは、運用担当者がサーバー上で管理するクライアントシークレットファイルを使い、1Passwordの公式リージョン別エンドポイント（api.1password.com、api.1password.ca、api.1password.eu、api.ent.1password.comのいずれか）に接続します。Open Complianceに認証情報を入力したり保存したりすることはありません。",
+      "theReadOnlyOAuthAppUsesAnOperator": "読み取り専用のOAuthアプリは、1Passwordの公式リージョン別エンドポイント（api.1password.com、api.1password.ca、api.1password.eu、api.ent.1password.com）のいずれかでサインインします。クライアントシークレットはサーバーに保管され、再表示されません。",
       "theRunStoppedBeforeEveryUserAndAudit": "すべてのユーザーと監査イベントを読み取る前に実行が停止し、「証拠不足」と記録されました。しばらくしてからもう一度実行してください。",
       "unapprovedUnmatchedAccounts_one": "不一致の未承認アカウント{{amount}}件",
       "unapprovedUnmatchedAccounts_other": "不一致の未承認アカウント{{amount}}件",
@@ -5366,7 +5417,7 @@
       "vaultStateUnknown": "保管庫の状態不明",
       "workforceEnrollmentAndLeaverSuspensionStayUndecidedUntil": "完全な人事名簿が記録されるまで、従業員登録と退職者のアカウント停止は未判定のままです。確認箇所：",
       "workforceEnrollmentAndLeavers": "従業員登録と退職者",
-      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "管理者がサーバー上のOAuthクライアントシークレットファイルでBusinessまたはEnterpriseアカウント（Teamsは対象外）に接続するまで、従業員登録、退職者のアカウント停止、MFA無効化のチェックは実行できません。"
+      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "管理者が読み取り専用のOAuthアプリでBusinessまたはEnterpriseアカウント（Teamsは対象外）に接続するまで、従業員登録、退職者のアカウント停止、MFA無効化のチェックは実行できません。"
     },
     "pagerduty": {
       "aPagerDutyListingEndedBeforeAllPagesWere": "すべてのページを読み取る前にPagerDutyの一覧の取得が終了しました",
@@ -5377,7 +5428,7 @@
       "auditTrailSummary": "監査証跡の概要",
       "authentication": "認証",
       "checksWhetherPagerDutySAdminAuditRecordsAPI": "このアカウントのプランにPagerDutyのAdmin Audit Records APIが含まれ、読み取り可能かを確認します。",
-      "configureEitherAReadOnlyGeneralAccessREST": "サーバーに読み取り専用のGeneral Access REST APIキーファイルまたはScoped OAuth 2.0 Private Appを設定してください。すべてのリクエストは読み取り専用のGETです。ブラウザーにシークレットを入力することはありません。",
+      "configureEitherAReadOnlyGeneralAccessREST": "管理者が読み取り専用のGeneral Access REST APIキーまたはScoped OAuth 2.0 Private Appで接続します。すべてのリクエストは読み取り専用のGETです。シークレットはサーバーに保管され、再表示されません。",
       "couldNotLoadThePagerDutyConnection": "PagerDutyの接続を読み込めませんでした",
       "coverage": "網羅範囲",
       "credentialSource": "認証情報の取得元",
@@ -5433,7 +5484,7 @@
       "nothingWasReadFromPagerDutyTheCredentialMay": "PagerDutyから何も読み取れませんでした。認証情報が更新または取り消された可能性があります。次のサーバー上のシークレットファイルを置き換えてください。",
       "oauthClientSecret": "OAuthクライアントシークレット",
       "ofCovered": "{{v1}}件中{{v0}}件を網羅",
-      "onCallCoverageIncidentLifecyclePostIncidentReview": "管理者が運用担当者の管理するAPIキーまたはOAuthクライアントシークレットのファイルでPagerDutyアカウントに接続するまで、オンコールの網羅範囲、インシデントのライフサイクル、事後レビュー、監査証跡のチェックは実行できません。",
+      "onCallCoverageIncidentLifecyclePostIncidentReview": "管理者が読み取り専用のAPIキーまたはOAuthアプリでPagerDutyアカウントに接続するまで、オンコールの網羅範囲、インシデントのライフサイクル、インシデント後のレビュー、監査証跡のチェックは実行できません。",
       "oneOrMorePagerDutyEndpointsReturnedAnError": "前回の実行時にPagerDutyの一部のエンドポイントがエラーまたは不完全なデータを返し、「証拠不足」と記録されました。もう一度実行してください。",
       "oneOrMorePagerDutyListingsStoppedAfterHitting": "PagerDutyの一覧の一部でレート制限に達して取得が停止し、「証拠不足」と記録されました。しばらくしてからもう一度実行してください。",
       "pagerduty": "PagerDuty（{{v0}}）",
@@ -5475,7 +5526,7 @@
       "postIncidentReviewsAreNotOnThisPagerDuty": "このPagerDutyプランにはインシデントの事後レビューが含まれないため、事後レビューのチェックは「証拠不足」と記録されます。",
       "readOnlyAPIKey": "読み取り専用のAPIキー",
       "readOnlyAPIKeyFile": "読み取り専用のAPIキーファイル",
-      "readOnlyPagerDutyRESTAPIV2ScopesChecked": "Open Complianceで確認するPagerDuty REST API v2の読み取り専用スコープです。実行のたびにサーバーのシークレットファイルから最新の認証情報を読み取ります。ブラウザーで入力することはありません。",
+      "readOnlyPagerDutyRESTAPIV2ScopesChecked": "Open Complianceで確認するPagerDuty REST API v2の読み取り専用スコープです。実行のたびにサーバーから最新の認証情報を読み取ります。認証情報がブラウザーに表示されることはありません。",
       "recordsRead": "読み取った記録",
       "replaceTheCredentialIn": "認証情報を置き換えるため、",
       "resolved": "解決済み",
@@ -5511,7 +5562,7 @@
       "allCustomDomainsAttachedToActiveRenderServices": "有効なRenderサービスの全カスタムドメインでマネージドTLS用のDNS検証が済んでいる",
       "apiKeyFilePath": "APIキーファイルのパス",
       "checkOutboundAccessToRenderAndVerifyAgain": "Renderへの送信アクセスを確認し、もう一度検証してください。",
-      "configureTheOrganizationAuditLogAPIKeyFile": "組織IDを設定する前に、サーバーで組織の監査ログ用APIキーファイルを設定してください。",
+      "configureTheOrganizationAuditLogAPIKeyFile": "組織IDを設定する前に、組織の監査ログ用APIキーを追加してください。",
       "confirmTheReadOnlyRenderAPIKeyFile": "接続する前に、サーバーにRenderの読み取り専用APIキーファイルが設定され、読み取り可能なことを確認してください。",
       "confirmTheWorkspacePlanInRenderOrUpdate": "Renderでワークスペースのプランを確認するか、接続設定を更新してください。",
       "connectARenderWorkspaceToRunAutomatedSecurity": "セキュリティテストを自動実行するには、Renderワークスペースに接続してください。",
@@ -5599,7 +5650,7 @@
       "renderWorkspaceAuditLogsAreAvailableAndRecording": "Renderのワークスペース監査ログが利用可能で、ワークスペースのアクティビティを記録している",
       "renderWorkspaceID": "RenderのワークスペースID",
       "scale": "Scale",
-      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "組織の監査ログ用のScaleまたはEnterpriseの組織IDです。サーバーに組織の監査用キーの設定が必要です。",
+      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "組織の監査ログ用のScaleまたはEnterpriseの組織IDです。組織の監査ログ用APIキーが必要です。",
       "scheduledRunsAreStoppedAndEarlierResultsStay9": "定期実行は停止中です。過去の結果は保持されます。テストを再開するにはRenderに再接続してください。",
       "scheduledRunsReadTheRenderWorkspaceAtThis": "定期実行をオフにするまで、この間隔でRenderワークスペースを読み取ります（UTC基準）。",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "ステートフルなRender Key Valueインスタンスでディスクへの永続化が有効である",
@@ -5737,7 +5788,7 @@
       "slackRefusedTheInstallConnectAgain": "Slackがインストールを拒否しました。再接続してください。",
       "slackShowsSSOSignInOnlyToAn": "SlackでSSOサインインを確認できるのはEnterprise組織全体にインストールした場合のみです。ここでの2要素認証テストの結果は「合格」または「証拠不足」で、「不合格」にはなりません。",
       "slackTests": "Slackのテスト",
-      "slackTestsCannotRunUntilTheServerHas": "このワークスペース用のSlackアプリをサーバーに設定するまで、Slackのテストは実行できません。",
+      "slackTestsCannotRunUntilTheServerHas": "管理者がSlackを接続するまで、Slackのテストは実行できません。",
       "slackTestsDidNotRunTryAgain": "Slackのテストを実行できませんでした。もう一度お試しください。",
       "slackTestsRan": "Slackのテストを実行しました",
       "testsRead": "テストの読み取り対象",

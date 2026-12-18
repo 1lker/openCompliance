@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
@@ -9,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
@@ -108,7 +111,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  * while the document scrolls. Below 640 px it keeps the footer every drawer has there.
  */
 export function FormDrawer({
-  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
+  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = "Back", isBackDisabled = false, children,
 }: {
@@ -158,6 +161,7 @@ export function FormDrawer({
   isBackDisabled?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useTranslation("shell-home");
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const isNarrow = useIsNarrow();
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
@@ -559,6 +563,21 @@ export function FormDrawer({
     };
   }, [effectiveOpen]);
 
+  // A browser traversal can unmount the screen without calling the drawer's close handler.
+  // Keep the current entry and let the top drawer handle Back like Escape. Saves and
+  // link clicks use push/replace and already have their own close paths.
+  const router = useRouter({ warn: false });
+  useEffect(() => {
+    if (!router || !effectiveOpen || !isDirty || isClosing) return;
+    return router.history.block({
+      enableBeforeUnload: true,
+      blockerFn: ({ action }) => {
+        if (action === "PUSH" || action === "REPLACE") return false;
+        return requestOpenFormDrawerClose();
+      },
+    });
+  }, [router, effectiveOpen, isDirty, isClosing]);
+
   // Safety net if focus falls outside this modal FormDrawer (e.g. to document.body after a child
   // field swaps on open): Escape still requests close unless another active modal or popup is open.
   useEffect(() => {
@@ -621,7 +640,10 @@ export function FormDrawer({
       <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
       {backAction && refusalHeld && (
         <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
-          {`Back is unavailable while this save is refused. ${retained.submitLabel ?? "Saving"} tries again, and ${retained.cancelLabel} closes the drawer.`}
+          {t("refusedSave.back", {
+            submit: retained.submitLabel ?? t("refusedSave.saving"),
+            cancel: retained.cancelLabel,
+          })}
         </Text>
       )}
       <div className="oc-overlay-footer-row">
@@ -673,10 +695,10 @@ export function FormDrawer({
                         status="error"
                         role="alert"
                         collapsible={false}
-                        title={authError === 401 ? "Your session ended" : "You do not have permission to save this"}
+                        title={authError === 401 ? t("refusedSave.expired") : t("refusedSave.denied")}
                         description={authError === 401
-                          ? "Copy what you need, or sign in in another tab and save again."
-                          : "Copy what you need before closing, or ask an administrator to check your role."}
+                          ? t("refusedSave.signIn")
+                          : t("refusedSave.checkRole")}
                       />
                     ) : retained.error ? (
                       <Banner status="error" role="alert" title={retained.error} />

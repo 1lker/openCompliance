@@ -1,8 +1,10 @@
+import { onConnectorsReloaded } from "../connectors/connectorSettings";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadAuthentication, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { loadInventory, type Connector } from "../connectors/transport";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import {
@@ -86,6 +88,7 @@ export function useGoogleWorkspaceConnector(
   onAccessChange: (error?: ApiError) => void,
 ) {
   const { t } = useTranslation("evidence-connectors");
+  const { isExampleWorkspace, settled } = useExampleIdentity(access);
   const isDemo = access.workspaceId === "demo";
   const [viewState, setViewState] = useState<GoogleWorkspaceViewState>(() =>
     isDemo ? { kind: "demo_disabled" } : { kind: "loading" },
@@ -140,6 +143,8 @@ export function useGoogleWorkspaceConnector(
       return;
     }
 
+    if (!settled) return;
+
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let checking = false;
@@ -160,20 +165,19 @@ export function useGoogleWorkspaceConnector(
       const boundedSignal = withRequestTimeout(AbortSignal.any([controller.signal, read.signal]));
       const superseded = () => controller.signal.aborted || read.signal.aborted;
       try {
-        const [oidc, latestResult, { connector, listed }] = await Promise.all([
-          loadAuthentication(boundedSignal),
+        const [latestResult, { connector, listed }] = await Promise.all([
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
           loadGoogleConnector(access, boundedSignal, shownConnectorRef.current),
         ]);
         // Read after the latest run, which refuses anyone who is not an operator here. A connector the
         // inventory does not list has no status to read: the server answers that request with 404.
-        const status = listed === false ? null : await loadStatus(access, boundedSignal);
+        // The example inventory lists a synthetic account without live Google settings.
+        const status = isExampleWorkspace || listed === false ? null : await loadStatus(access, boundedSignal);
         if (superseded()) return;
         shownConnectorRef.current = connector;
         const loadedAt = new Date().toISOString();
         setViewState({
           kind: "ready",
-          oidc,
           connector,
           latest: latestResult.latest,
           health: latestResult.health,
@@ -223,6 +227,8 @@ export function useGoogleWorkspaceConnector(
     const interval = window.setInterval(onFocus, REVALIDATE_INTERVAL_MS);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    // Settings saved in the Connect form reach the server's connectors a moment later.
+    const stopReloads = onConnectorsReloaded(onFocus);
     onFocus();
 
     return () => {
@@ -230,10 +236,11 @@ export function useGoogleWorkspaceConnector(
       if (lifetimeRef.current === controller) lifetimeRef.current = null;
       cancelMutations();
       window.clearInterval(interval);
+      stopReloads();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [access, attempt, cancelMutations, refuse]);
+  }, [access, attempt, cancelMutations, isExampleWorkspace, refuse, settled]);
 
   const refresh = useCallback(() => {
     if (access.workspaceId === "demo") return;
@@ -248,7 +255,6 @@ export function useGoogleWorkspaceConnector(
       || lifetime.signal.aborted
       || consentControllerRef.current !== null
       || viewState.kind !== "ready"
-      || !viewState.oidc
     ) {
       return;
     }

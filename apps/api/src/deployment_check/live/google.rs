@@ -16,16 +16,15 @@ use super::{
 /// for a failure that is not a setting, such as an unreadable encryption secret.
 pub(crate) type Issue = Option<ConfigError>;
 
-pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
-    load_with(policy, shared_oidc, &crate::config::setting)
+pub(crate) fn load(policy: &AccessPolicy) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, &crate::config::setting)
 }
 
 pub(crate) fn load_with(
     policy: &AccessPolicy,
-    shared_oidc: bool,
     read: crate::config::Lookup<'_>,
 ) -> ConnectorSetup<Arc<Config>, Issue> {
-    match Config::from_settings(policy, shared_oidc, read) {
+    match Config::from_settings(policy, super::SHARED_OIDC, read) {
         Ok(None) => ConnectorSetup::Disabled,
         Ok(Some(config)) => ConnectorSetup::Ready(config),
         Err(error) => ConnectorSetup::Invalid {
@@ -77,15 +76,12 @@ pub(super) fn refusal(issue: Issue) -> Probe {
                 "The public demo cannot read Google Workspace. Remove the OPEN_COMPLIANCE_GOOGLE_* settings or turn the public demo off.",
             );
         }
-        Some(ConfigError::SignInRequired) => {
-            return Probe::failed(
-                id,
-                "shared_sign_in_required",
-                "Configure shared OIDC sign-in before enabling the Google Workspace connector.",
-            );
-        }
         Some(ConfigError::Setting { setting, .. }) => setting,
-        None => return Probe::failed(id, "invalid_configuration", FIX_CONFIGURATION),
+        // The check loads Google Workspace as the server does, without the shared sign-in gate,
+        // so it never reads `SignInRequired`.
+        Some(ConfigError::SignInRequired) | None => {
+            return Probe::failed(id, "invalid_configuration", FIX_CONFIGURATION);
+        }
     };
     let (code, hint) = match setting {
         "OPEN_COMPLIANCE_GOOGLE_WORKSPACE" => (

@@ -75,7 +75,7 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   });
   await page.goto(`/github?code=a1b2c3&state=${state}`);
   const created = page.getByRole("dialog", { name: "GitHub App created" });
-  await expect(created.getByText("OPEN_COMPLIANCE_GITHUB_APP_ID=31337")).toBeVisible();
+  await expect(created.getByRole("button", { name: "Save to the connection" })).toBeVisible();
   await expect(created.getByRole("button", { name: "Download key" })).toBeVisible();
   await expect(created.getByRole("link", { name: "Install the App" }))
     .toHaveAttribute("href", "https://github.com/apps/open-compliance-northwind/installations/new");
@@ -84,6 +84,9 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   // The key is downloaded or copied, never shown; the workspace value is there to copy.
   await expect(created.getByText(/BEGIN RSA PRIVATE KEY|-----/)).toHaveCount(0);
   await expect(created.getByRole("button", { name: "Copy key" })).toBeVisible();
+  // The server settings stay folded, for a server that sets GitHub itself.
+  await created.getByRole("button", { name: "Set it up on the server instead" }).click();
+  await expect(created.getByText("OPEN_COMPLIANCE_GITHUB_APP_ID=31337")).toBeVisible();
   await expect(created.getByRole("button", { name: "Copy workspace ID" })).toBeVisible();
 
   // Closing before the key is saved asks first; Cancel keeps the panel and the key.

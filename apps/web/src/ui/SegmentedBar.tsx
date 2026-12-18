@@ -1,5 +1,6 @@
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useTranslation } from "react-i18next";
 import { formatCount } from "./format";
 import "./ui.css";
 
@@ -35,6 +36,7 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, valueLab
   /** With no legend, what the bar says in words (`9% · 3 of 33`), so the picture has a name. */
   valueLabel?: string;
 }) {
+  const { t } = useTranslation("shell-home");
   const drawn = segments.filter((segment) => segment.count > 0);
   const rest = Math.max(0, total - drawn.reduce((sum, segment) => sum + segment.count, 0));
   return (
@@ -60,8 +62,10 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, valueLab
               <span className="oc-segment-swatch" data-variant={segment.variant} aria-hidden="true" />
               <span className="oc-segment-legend-label">{segment.label}</span>
               <span className="oc-segment-legend-count">
-                {formatCount(segment.count)}
-                <VisuallyHidden>{` of ${formatCount(total)}`}</VisuallyHidden>
+                <span aria-hidden="true">{formatCount(segment.count)}</span>
+                <VisuallyHidden>
+                  {t("states.range", { span: formatCount(segment.count), total: formatCount(total) })}
+                </VisuallyHidden>
               </span>
             </li>
           ))}

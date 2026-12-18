@@ -652,11 +652,6 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
 fn the_aws_probe_names_why_the_connector_was_refused() {
     use crate::aws_connector::ConfigError;
 
-    let sign_in = super::super::aws::refusal(ConfigError::SignInRequired);
-    assert_eq!(
-        (sign_in.status, sign_in.code),
-        (Status::Failed, "shared_sign_in_required")
-    );
     let demo = super::super::aws::refusal(ConfigError::PublicDemo);
     assert_eq!((demo.status, demo.code), (Status::Failed, "public_demo"));
     for (setting, code) in [
@@ -712,7 +707,7 @@ async fn a_refused_google_workspace_setting_is_named_in_the_setup_check() {
             .find(|(candidate, _)| *candidate == key)
             .map(|(_, value)| (*value).to_owned())
     };
-    let setup = google::load_with(&policy, true, &read);
+    let setup = google::load_with(&policy, &read);
     let [probe] = google::probes(&setup, Scope::Workspace("northwind"), false)
         .await
         .try_into()
@@ -740,18 +735,6 @@ async fn a_refused_google_workspace_setting_is_named_in_the_setup_check() {
         Status::Skipped,
         "not_enabled",
     );
-
-    let unshared = google::load_with(&policy, false, &read);
-    let [probe] = google::probes(&unshared, Scope::Installation, false)
-        .await
-        .try_into()
-        .unwrap();
-    assert_probe(
-        &probe,
-        ProbeId::GoogleClient,
-        Status::Failed,
-        "shared_sign_in_required",
-    );
 }
 
 #[tokio::test]
@@ -776,9 +759,9 @@ async fn a_refused_github_azure_or_google_cloud_setting_fails_the_report_with_it
         ("OPEN_COMPLIANCE_GCP_PROJECTS", "northwind-ops"),
         ("OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT", "not-an-email"),
     ];
-    let github = github::load_with(&policy, true, &lookup(&github_settings));
-    let azure = azure::load_with(&policy, true, lookup(&azure_settings));
-    let google_cloud = google_cloud::load_with(&policy, true, lookup(&google_cloud_settings));
+    let github = github::load_with(&policy, &lookup(&github_settings));
+    let azure = azure::load_with(&policy, lookup(&azure_settings));
+    let google_cloud = google_cloud::load_with(&policy, lookup(&google_cloud_settings));
     let scope = Scope::Workspace("northwind");
     let mut probes = github::probes(&github, None, scope, false).await;
     probes.extend(azure::probes(&azure, scope, false).await);

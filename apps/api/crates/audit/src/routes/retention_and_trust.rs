@@ -186,18 +186,24 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/trust-center/documents",
-            route_guard::post(Members(MANAGE_PROGRAM), trust_center::publish_document)
-                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                trust_center::publish_document,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(
             "/trust-center/documents/{id}",
-            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_document)
+            route_guard::put(DirectMembers(MANAGE_PROGRAM), trust_center::update_document)
                 .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(
             "/trust-center/documents/{id}/withdraw",
-            route_guard::post(Members(MANAGE_PROGRAM), trust_center::withdraw_document)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                trust_center::withdraw_document,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .merge(public_trust_center())
 }

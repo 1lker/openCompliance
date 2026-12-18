@@ -45,6 +45,8 @@ import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState 
 import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { setupGuide } from "../connector-coverage/display";
+import { SetupGuideLinks } from "../ui/GuideLinks";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
@@ -535,13 +537,16 @@ export default function EmailDomains({ access }: {
             placement="region"
             hint={emptyDomainsDescriptionText()}
             action={(
-              <Button
-                id={ADD_DOMAIN_BUTTON_ID}
-                label={t("providers.emailDomains.addDomain")}
-                variant="primary"
-                isDisabled={vm.busy}
-                onClick={() => openDrawer("add")}
-              />
+              <>
+                <Button
+                  id={ADD_DOMAIN_BUTTON_ID}
+                  label={t("providers.emailDomains.addDomain")}
+                  variant="primary"
+                  isDisabled={vm.busy}
+                  onClick={() => openDrawer("add")}
+                />
+                <SetupGuideLinks isFlush guide={setupGuide("email_domain")} />
+              </>
             )}
           >
             {t("providers.emailDomains.noEmailDomainsYet")}

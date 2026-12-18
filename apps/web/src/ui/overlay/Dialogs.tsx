@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -166,7 +167,7 @@ export function FormDialog({
   onSubmit,
   submitLabel,
   submitVariant = "primary",
-  cancelLabel = "Cancel",
+  cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isSubmitting = false,
   isSubmitDisabled = false,
   disabledReason,
@@ -364,7 +365,7 @@ export function ConfirmDialog({
   description,
   actionLabel,
   actionVariant,
-  cancelLabel = "Cancel",
+  cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isBusy = false,
   error,
   returnFocusFallbackRef,
@@ -458,15 +459,16 @@ export function DiscardChangesDialog({
   onKeepEditing: () => void;
   onDiscard: () => void;
 }) {
+  const t = i18n.getFixedT(null, "shell-home");
   const cleanSubject = subject.trim().replace(/\?+$/, "").trim();
   return (
     <ConfirmDialog
       isOpen={isOpen}
       onClose={onKeepEditing}
-      title="Discard changes?"
-      description={`What you entered in ${cleanSubject} will be lost.`}
-      actionLabel="Discard changes"
-      cancelLabel="Keep editing"
+      title={t("dialog.discardTitle")}
+      description={t("dialog.discardBody", { subject: cleanSubject })}
+      actionLabel={t("dialog.discard")}
+      cancelLabel={t("dialog.keep")}
       onConfirm={onDiscard}
     />
   );
@@ -516,7 +518,7 @@ export function ReasonDialog({
   isReasonOptional = false,
   actionLabel,
   actionVariant = "destructive",
-  cancelLabel = "Cancel",
+  cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isSubmitting = false,
   isSubmitDisabled = false,
   error,
@@ -585,7 +587,7 @@ export function InfoDialog({
   title,
   subtitle,
   purpose = "info",
-  closeLabel = "Close",
+  closeLabel = i18n.t("shell-home:dialog.close"),
   hasHeaderClose = true,
   footer,
   returnFocusFallbackRef,

@@ -33,7 +33,7 @@ export async function expectNotSetUp(
     await expect(group).not.toContainText(/ask an operator/i);
   } else if (isOperator && await setupGuide.count() > 0) {
     // A guide sends an operator to the page that says how to turn the capability on, never to Setup check.
-    await expect(setupGuide).toHaveAttribute("href", /\/docs\/[a-z0-9-]+\.md(#[a-z0-9-]+)?$/);
+    await expect(setupGuide).toHaveAttribute("href", /\/docs\/[a-z0-9-]+\/(#[a-z0-9-]+)?$/);
     await expect(setupCheck).toHaveCount(0);
   } else if (isOperator && !onSetupCheck && probedInSetupCheck) {
     await expect(setupCheck).toHaveAttribute("href", "/settings/workspace?section=server-health");

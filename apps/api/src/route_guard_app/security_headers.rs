@@ -22,8 +22,7 @@ use crate::{
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-policy");
 const SANDBOX_CSP: &str = "sandbox; default-src 'none'";
-const OAUTH_CALLBACK_CSP: &str =
-    "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const OAUTH_CALLBACK_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 fn lazy_pool() -> PgPool {
     PgPoolOptions::new()

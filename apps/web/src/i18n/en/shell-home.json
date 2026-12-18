@@ -1,6 +1,14 @@
 {
   "formErrors_one": "1 field needs attention",
   "formErrors_other": "{{count}} fields need attention",
+  "refusedSave": {
+    "expired": "Your session ended",
+    "denied": "You do not have permission to save this",
+    "signIn": "Copy what you need, or sign in in another tab and save again.",
+    "checkRole": "Copy what you need before closing, or ask an administrator to check your role.",
+    "back": "Back is unavailable while this save is refused. {{submit}} tries again, and {{cancel}} closes the drawer.",
+    "saving": "Saving"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
@@ -254,6 +262,11 @@
     "workspaceNavigation": "Workspace navigation",
     "sections": "Sections",
     "pages": "Pages",
+    "peekPrevious": "Previous",
+    "peekNext": "Next",
+    "peekClose": "Close",
+    "peekPreviousShortcut": "Previous (K)",
+    "peekNextShortcut": "Next (J)",
     "properties": "Properties",
     "undo": "Undo",
     "view": "View",
@@ -730,6 +743,7 @@
     "memberAdvice": "Ask an operator of this workspace to have the server administrator set it up.",
     "demoSetup": "Your server administrator sets this up in a private workspace.",
     "guide": "Open setup guide",
+    "guideOnGitHub": "View on GitHub",
     "workspaceSettings": "Open Workspace settings",
     "serverSetup": "Your server administrator turns it on in the server's settings, not on this page.",
     "exampleSetup": "The example workspace cannot turn it on. Turn it on on your own server, as the guide describes.",
@@ -750,7 +764,34 @@
     "send": "Reload this page, then send a test message.",
     "interval": "{{from}}–{{to}}"
   },
+  "dialog": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "discardTitle": "Discard changes?",
+    "discardBody": "What you entered in {{subject}} will be lost.",
+    "discard": "Discard changes",
+    "keep": "Keep editing"
+  },
   "theme": {
+    "mode": "Mode",
+    "accent": "Accent",
+    "previews": "Show previews…",
+    "private": "Only you see this choice, on this device.",
+    "modes": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "colors": {
+      "green": "Green",
+      "indigo": "Indigo",
+      "monochrome": "Monochrome",
+      "blue": "Blue",
+      "cyan": "Cyan",
+      "pink": "Pink",
+      "orange": "Orange",
+      "amber": "Amber"
+    },
     "light": "Light theme",
     "dark": "Dark theme",
     "system": "Match system theme",

@@ -845,6 +845,8 @@
     "connected": "Bağlı",
     "needsAttention": "İlgilenilmesi gerekiyor",
     "finishConnecting": "Bağlantıyı tamamlayın",
+    "openToFinish": "Tamamlamak için aç",
+    "oneStepLeftOnItsPage": "Kendi sayfasında bir adım kaldı",
     "allCategories": "Tüm kategoriler",
     "noNewRunStartsIncludingScheduledRuns": "Planlanmış olanlar dâhil hiçbir yeni çalıştırma başlatılmaz. Önceki tüm çalıştırmalar, testler ve makbuzlar okunabilir ve dışa aktarılabilir.",
     "disconnectGoogle": "{{base}} Daha sonra tekrar bağlanabilirsiniz. Open Compliance ayrıca kayıtlı Google belirtecini iptal edip siler. Yeniden bağlanmak için bir operatörün Google üzerinden erişimi tekrar onaylaması gerekir.",
@@ -854,6 +856,7 @@
     "validation": "{{name}} doğrulaması",
     "installationChecked": "Henüz kod deposu seçilmediği için uygulama kurulumu kontrol edildi. Tabloda alınan yanıt gösteriliyor.",
     "needs": "Gerekli izinler: {{permissions}}",
+    "exampleReadOnly": "{{name}} örnek bir hesap kullanıyor. Yalnızca gerçek bir hesabı devre dışı bırakabilir veya bağlantısını kesebilirsiniz.",
     "couldNotBeTurnedOff": "{{name}} devre dışı bırakılamadı.",
     "jumpCloudReconnected": "JumpCloud yeniden bağlandı. API anahtarını şifrelemek ve çalıştırmaları sürdürmek için JumpCloud sayfasından bağlantıyı tekrar kurun.",
     "isConnectedAgain": "{{name}} yeniden bağlandı.",
@@ -1104,6 +1107,7 @@
     "fixedDueDate": "Son tarih {{item}} kaydedilirken belirlendi.",
     "utcTodayOrLaterFixedOnceThe": "UTC, bugün veya sonrası. Görev kaydedildikten sonra değiştirilemez.",
     "changeOwner": "Sorumluyu değiştir",
+    "severityLabel": "Önem derecesi",
     "severity": {
       "critical": "Kritik",
       "high": "Yüksek",
@@ -1191,10 +1195,12 @@
         "hint": "Büyük harf ve rakamlardan oluşan 26 karakter"
       },
       "ONEPASSWORD_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "1Password yönetim konsolunda oluşturduğunuz OAuth istemci kimlik bilgileri uygulamasının kimliği"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
-        "label": "İstemci gizli anahtarı"
+        "label": "İstemci gizli anahtarı",
+        "hint": "Uygulama oluşturulurken gösterilir; yalnızca users.view ve audit-events.view izni verin"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Hesap kimliği",
@@ -1245,7 +1251,8 @@
         "hint": "İstemci gizli anahtarı veya sertifikasıyla birlikte kullanılır"
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
-        "label": "İstemci gizli anahtarı"
+        "label": "İstemci gizli anahtarı",
+        "hint": "Microsoft Entra'daki uygulama kaydının Sertifikalar ve gizli diziler sayfasından"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1264,14 +1271,16 @@
         "hint": "API anahtarı veya aşağıda belirtilen bir erişim belirteci"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
-        "label": "OAuth erişim belirteci"
+        "label": "OAuth erişim belirteci",
+        "hint": "API anahtarı yerine BambooHR OAuth uygulamanızdan alınan bir Bearer belirteci"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Kapsamı sınırlı API belirteci",
         "hint": "Salt okunur"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
-        "label": "Hesap kimliği"
+        "label": "Hesap kimliği",
+        "hint": "32 karakter; Cloudflare panosunda hesap adınızın altında gösterilir"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
@@ -1282,24 +1291,28 @@
         "hint": "Bulut ortamınızın adresi, örneğin https://api.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Falcon konsolunda Support and resources > API clients and keys sayfasından"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
-        "label": "İstemci gizli anahtarı"
+        "label": "İstemci gizli anahtarı",
+        "hint": "Salt okunur kapsamlarla API istemcisi oluşturulurken bir kez gösterilir"
       },
       "DATADOG_SITE": {
         "label": "Site",
         "hint": "Örneğin datadoghq.com veya datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
-        "label": "API anahtarı"
+        "label": "API anahtarı",
+        "hint": "Datadog'da Organization Settings > API Keys sayfasından"
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
         "hint": "Hizmet hesabına ait bir anahtar"
       },
       "DEEL_TOKEN_FILE": {
-        "label": "Kuruluş API belirteci"
+        "label": "Kuruluş API belirteci",
+        "hint": "Deel Developer Center'da Read-only ön ayarıyla oluşturulan bir Organization belirteci"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Salt okunur belirteç",
@@ -1431,32 +1444,39 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Örneğin C01234567"
+        "hint": "Google Yönetici konsolu, Hesap, Hesap ayarları. Örneğin C01234567"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuth istemci kimliği"
+        "label": "OAuth istemci kimliği",
+        "hint": "Google Cloud konsolu, API'ler ve Hizmetler, Kimlik bilgileri: Web uygulaması türünde bir OAuth istemcisi"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
-        "label": "OAuth istemci gizli anahtarı"
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "OAuth istemcisi oluşturulurken istemci kimliğiyle birlikte gösterilir"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "Salt okunur OAuth belirteci"
+        "label": "Salt okunur OAuth belirteci",
+        "hint": "Yalnızca identity ve read kapsamlarıyla; örneğin heroku authorizations:create --scope identity,read ile"
       },
       "JAMF_PRO_URL": {
         "label": "Sunucu adresi",
         "hint": "Örneğin https://example.jamfcloud.com"
       },
       "JAMF_PRO_CLIENT_ID": {
-        "label": "API istemci kimliği"
+        "label": "API istemci kimliği",
+        "hint": "Jamf Pro'da Settings > API roles and clients sayfasından"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
-        "label": "API istemci gizli anahtarı"
+        "label": "API istemci gizli anahtarı",
+        "hint": "İstemcinin gizli anahtarı oluşturulurken gösterilir; rolüne yalnızca okuma yetkileri verin"
       },
       "JIRA_CLOUD_ID": {
-        "label": "Bulut kimliği"
+        "label": "Bulut kimliği",
+        "hint": "Bir UUID; görmek için https://<site>.atlassian.net/_edge/tenant_info adresini açın"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API belirteci"
+        "label": "API belirteci",
+        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir API belirteci ya da OAuth erişim belirteci"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
@@ -1467,7 +1487,8 @@
         "hint": "Örneğin https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
-        "label": "Yönetici API anahtarı"
+        "label": "Yönetici API anahtarı",
+        "hint": "JumpCloud Admin Portal'da hesap menünüz > My API Key bölümünden"
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
@@ -1486,7 +1507,8 @@
         "hint": "Bölgenizin adresi, örneğin https://us.api.knowbe4.com"
       },
       "KNOWBE4_API_KEY_FILE": {
-        "label": "Raporlama API anahtarı"
+        "label": "Raporlama API anahtarı",
+        "hint": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API bölümünden"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Kuruluş",
@@ -1497,17 +1519,20 @@
         "hint": "İstemci gizli anahtarıyla birlikte kullanın veya aşağıya bir belirteç girin"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
-        "label": "OAuth istemci gizli anahtarı"
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "Client credentials açık ve yalnızca read kapsamlı bir Linear OAuth uygulamasının gizli anahtarı"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "OAuth erişim belirteci",
         "hint": "Okuma kapsamıyla"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
-        "label": "Kiracı kimliği"
+        "label": "Kiracı kimliği",
+        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1518,10 +1543,12 @@
         "hint": "Özel anahtarı içeren PEM dosyası"
       },
       "ENTRA_TENANT_ID": {
-        "label": "Kiracı kimliği"
+        "label": "Kiracı kimliği",
+        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
       },
       "ENTRA_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1532,10 +1559,12 @@
         "hint": "Özel anahtarı içeren PEM dosyası"
       },
       "INTUNE_TENANT_ID": {
-        "label": "Kiracı kimliği"
+        "label": "Kiracı kimliği",
+        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
       },
       "INTUNE_CLIENT_ID": {
-        "label": "İstemci kimliği"
+        "label": "İstemci kimliği",
+        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1546,26 +1575,32 @@
         "hint": "Özel anahtarı içeren PEM dosyası"
       },
       "MONGODB_ATLAS_ORG_ID": {
-        "label": "Kuruluş kimliği"
+        "label": "Kuruluş kimliği",
+        "hint": "24 onaltılık karakter; Atlas'ta Organization Settings sayfasından"
       },
       "MONGODB_ATLAS_CLIENT_ID": {
-        "label": "Hizmet hesabı istemci kimliği"
+        "label": "Hizmet hesabı istemci kimliği",
+        "hint": "Atlas'ta Access Manager > Applications > Service Accounts altındaki bir hizmet hesabının kimliği"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
-        "label": "Hizmet hesabı gizli anahtarı"
+        "label": "Hizmet hesabı gizli anahtarı",
+        "hint": "Hizmet hesabı oluşturulurken bir kez gösterilir; ona Organization Read Only rolü verin"
       },
       "NETLIFY_ACCOUNT_SLUG": {
-        "label": "Ekibin URL kısa adı"
+        "label": "Ekibin URL kısa adı",
+        "hint": "Ekibinizin app.netlify.com adresinde /teams/ sonrasındaki ad"
       },
       "NETLIFY_TOKEN_FILE": {
-        "label": "Kişisel erişim belirteci"
+        "label": "Kişisel erişim belirteci",
+        "hint": "Netlify'da User settings > Applications > Personal access tokens sayfasından"
       },
       "OKTA_ORG_URL": {
         "label": "Kuruluş adresi",
         "hint": "Örneğin https://example.okta.com"
       },
       "OKTA_CLIENT_ID": {
-        "label": "Hizmet uygulaması istemci kimliği"
+        "label": "Hizmet uygulaması istemci kimliği",
+        "hint": "Okta Admin Console'daki API Services uygulamasının General sekmesinde"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -1588,33 +1623,40 @@
         "hint": "OAuth uygulamasıyla birlikte gereklidir"
       },
       "PAGERDUTY_CLIENT_ID": {
-        "label": "OAuth istemci kimliği"
+        "label": "OAuth istemci kimliği",
+        "hint": "PagerDuty'de Integrations > App Registration altındaki özel bir OAuth uygulamasının kimliği"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
-        "label": "OAuth istemci gizli anahtarı"
+        "label": "OAuth istemci gizli anahtarı",
+        "hint": "Uygulamanın OAuth kimlik bilgileri oluşturulurken gösterilir"
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
         "hint": "Qualys platformunuz, örneğin US1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
-        "label": "Kullanıcı adı"
+        "label": "Kullanıcı adı",
+        "hint": "Reader rolü ve API erişimi olan ayrı bir Qualys kullanıcısının adı"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
-        "label": "Parola"
+        "label": "Parola",
+        "hint": "Bu kullanıcının parolası"
       },
       "RENDER_TOKEN_FILE": {
-        "label": "API anahtarı"
+        "label": "API anahtarı",
+        "hint": "Render Dashboard'da Account Settings > API Keys sayfasından"
       },
       "RENDER_ORG_ID": {
         "label": "Kuruluş kimliği",
         "hint": "Denetim günlüğü anahtarıyla birlikte kullanılır"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
-        "label": "Denetim günlüğü API anahtarı"
+        "label": "Denetim günlüğü API anahtarı",
+        "hint": "Render organizasyonunuzun denetim günlüğü anahtarı; Scale veya Enterprise planlarında"
       },
       "RIPPLING_TOKEN_FILE": {
-        "label": "API belirteci"
+        "label": "API belirteci",
+        "hint": "Rippling'de Developer > API credentials > New API token ile; şirkette kalacak bir hesaba ait olsun"
       },
       "SLACK_TEAM_ID": {
         "label": "Ekip kimliği",
@@ -1645,7 +1687,8 @@
         "hint": "Salt okunur"
       },
       "SNOWFLAKE_WAREHOUSE": {
-        "label": "Veri ambarı"
+        "label": "Veri ambarı",
+        "hint": "Bu rolün kullanabileceği bir warehouse; örneğin COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -1656,40 +1699,48 @@
         "hint": "Örneğin SNYK-US-01"
       },
       "SNYK_API_TOKEN_FILE": {
-        "label": "Hizmet hesabı belirteci"
+        "label": "Hizmet hesabı belirteci",
+        "hint": "Snyk grup ya da organizasyon ayarlarından, salt okunur rolü olan bir hizmet hesabının belirteci"
       },
       "SNYK_ORG_ID": {
         "label": "Kuruluş kimliği",
         "hint": "Boş bırakırsanız belirtecin erişebildiği tüm kuruluşlar okunur"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
-        "label": "API istemci kimliği"
+        "label": "API istemci kimliği",
+        "hint": "Sophos Central'da Global Settings > API Credentials Management sayfasından"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
-        "label": "API istemci gizli anahtarı"
+        "label": "API istemci gizli anahtarı",
+        "hint": "Kimlik bilgisi Service Principal Read-Only rolüyle eklenirken gösterilir"
       },
       "SUPABASE_ORG_SLUG": {
-        "label": "Kuruluşun URL kısa adı"
+        "label": "Kuruluşun URL kısa adı",
+        "hint": "Organizasyonunuzun Supabase pano adresinde /org/ sonrasındaki ad"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
         "hint": "Salt okunur, sbp_ ile başlar"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
-        "label": "Erişim anahtarı"
+        "label": "Erişim anahtarı",
+        "hint": "Tenable Vulnerability Management'ta Settings > My Account > API Keys sayfasından"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
-        "label": "Gizli anahtar"
+        "label": "Gizli anahtar",
+        "hint": "Erişim anahtarıyla birlikte oluşturulur ve bir kez gösterilir"
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Dağıtım",
         "hint": "cloud.tenable.com için boş bırakın"
       },
       "VERCEL_TEAM_ID": {
-        "label": "Ekip kimliği"
+        "label": "Ekip kimliği",
+        "hint": "team_ ile başlar; Vercel'de Team Settings > General sayfasından"
       },
       "VERCEL_TOKEN_FILE": {
-        "label": "Ekip erişim belirteci"
+        "label": "Ekip erişim belirteci",
+        "hint": "Vercel'de Account Settings > Tokens sayfasından, o ekiple sınırlı"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -1898,7 +1949,7 @@
       "testsIn": "{{v0}} testleri",
       "testsThatRunOnceAzureIsConnected": "Azure bağlandığında çalışacak testler",
       "theAzureConnectionCouldNotBeVerified": "Azure bağlantısı doğrulanamadı",
-      "theAzureSecurityTestsDoNotRunUntil": "Sunucuda bu çalışma alanı için Azure ayarları yapılandırılana kadar Azure güvenlik testleri çalışmaz.",
+      "theAzureSecurityTestsDoNotRunUntil": "Bir yönetici Azure bağlantısını kurana kadar Azure güvenlik testleri çalışmaz.",
       "theCredentialCannotBeReadOnTheServer": "Sunucuda kimlik bilgileri okunamıyor",
       "theFirstRunIsInProgress": "İlk çalıştırma sürüyor",
       "theFirstScheduledRunRecordsAResultFor": "İlk zamanlanmış çalıştırmada her test ve abonelik için bir sonuç kaydedilir.",
@@ -1918,14 +1969,14 @@
       "azureDevOpsAccess": "Azure DevOps erişimi",
       "azureDevOpsCannotBeConnectedInThisWorkspace": "Bu çalışma alanında Azure DevOps bağlantısı kurulamıyor.",
       "azureDevOpsCannotDistinguishDisabledAuditingFromAn": "Azure DevOps, denetimin devre dışı bırakılması ile boş denetim günlüğünü ayırt edemez. Yalnızca kuruluş denetimi kapalıysa onaylayın.",
-      "azureDevOpsChecksCannotRunUntilAnAdministrator": "Bir yönetici bu çalışma alanı için kimlik bilgileri dosyası veya yönetilen kimlik yapılandırana kadar Azure DevOps testleri çalıştırılamaz.",
+      "azureDevOpsChecksCannotRunUntilAnAdministrator": "Bir yönetici Azure DevOps bağlantısını kurana kadar Azure DevOps testleri çalıştırılamaz.",
       "azureDevOpsConnected": "Azure DevOps bağlandı",
       "azureDevOpsConnectionActions": "Azure DevOps bağlantı işlemleri",
       "azureDevOpsCouldNotBeConnectedTryAgain": "Azure DevOps bağlantısı kurulamadı. Tekrar deneyin.",
       "azureDevOpsCouldNotBeDisconnectedTryAgain": "Azure DevOps bağlantısı kesilemedi. Tekrar deneyin.",
       "azureDevOpsCouldNotBeReached": "Azure DevOps hizmetine ulaşılamadı",
       "azureDevOpsCouldNotBeReachedTryAgain": "Azure DevOps hizmetine ulaşılamadı. Tekrar deneyin.",
-      "azureDevOpsCredentialsAreNotConfiguredOnThis": "Bu sunucuda Azure DevOps kimlik bilgileri yapılandırılmadı.",
+      "azureDevOpsCredentialsAreNotConfiguredOnThis": "Bu çalışma alanı için henüz Azure DevOps kimlik bilgisi yok. Önce bir yöneticinin bağlantıyı kurması gerekir.",
       "azureDevOpsDataCouldNotBeRefreshed": "Azure DevOps verileri yenilenemedi",
       "azureDevOpsDisconnected": "Azure DevOps bağlantısı kesildi",
       "azureDevOpsIdentityGUIDOrEmail": "Azure DevOps kimliği (GUID veya e-posta)",
@@ -1934,7 +1985,7 @@
       "azureDevOpsIsDisconnected2": "Azure DevOps bağlantısı kesildi",
       "azureDevOpsIsDisconnectedReconnectBeforeChangingRepository": "Azure DevOps bağlantısı kesildi. Depo kararlarını değiştirmeden önce yeniden bağlanın.",
       "azureDevOpsIsDisconnectedReconnectBeforeRecordingRetrospective": "Azure DevOps bağlantısı kesildi. Sonradan verilen onayları kaydetmeden önce yeniden bağlanın.",
-      "azureDevOpsIsNotConfiguredOnThisServer": "Bu sunucuda Azure DevOps yapılandırılmadı.",
+      "azureDevOpsIsNotConfiguredOnThisServer": "Bu çalışma alanı için Azure DevOps henüz kurulmadı.",
       "azureDevOpsIsUnavailableInThisWorkspace": "Bu çalışma alanında Azure DevOps kullanılamıyor.",
       "azureDevOpsNoLongerListsThisRepositorySo": "Azure DevOps artık bu depoyu listelemediğinden depo yalnızca kapsam dışında bırakılabilir.",
       "azureDevOpsRateLimitedTheRun": "Azure DevOps istek sınırına ulaşıldı",
@@ -1957,8 +2008,8 @@
       "connectAzureDevOps": "Azure DevOps bağla",
       "couldNotLoadTheAzureDevOpsConnection": "Azure DevOps bağlantısı yüklenemedi",
       "couldNotSaveTheSetting": "Ayar kaydedilemedi.",
-      "credentialsAreReadFromTheServerConfigurationNo": "Kimlik bilgileri sunucu yapılandırmasından okunur. Tarayıcıya gizli bilgi girilmez.",
-      "credentialsAreReadOnTheServerViaNo": "Kimlik bilgileri sunucuda {{v0}} üzerinden okunur. Tarayıcıya gizli bilgi girilmez.",
+      "credentialsAreReadFromTheServerConfigurationNo": "Sunucuda saklanan kimlik bilgileriyle oturum açar. Bu form gizli bilgi istemez.",
+      "credentialsAreReadOnTheServerViaNo": "Sunucuda saklanan {{v0}} ile oturum açar. Bu form gizli bilgi istemez.",
       "deadline": "Son tarih",
       "decideUndecidedRepositoriesAndSetAProductionBranch": "Kapsam testlerini geçmek için karara bağlanmamış depolar hakkında karar verin ve seçilen her depo için bir üretim dalı ayarlayın.",
       "disabled": "Devre dışı",
@@ -2127,12 +2178,12 @@
       "theBambooHRCheckCouldNotStartRightNow": "BambooHR testi şu anda başlatılamadı.",
       "theBambooHRCredentialFileCouldNotBeRead": "BambooHR kimlik bilgileri dosyası okunamadı",
       "theBambooHREmployeeListingEndedEarly": "BambooHR çalışan listeleme işlemi erken sona erdi",
-      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "Bir yönetici API anahtarı veya OAuth erişim belirteci dosyasıyla bir BambooHR şirketi bağlayana kadar BambooHR çalışan listesi testi ve buna bağlı işten ayrılma testleri BambooHR çalışanlarını okuyamaz.",
+      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "Bir yönetici API anahtarı veya OAuth erişim belirteciyle bir BambooHR şirketi bağlayana kadar BambooHR çalışan listesi testi ve buna bağlı işten ayrılma testleri BambooHR çalışanlarını okuyamaz.",
       "theBambooHRPeopleRosterIsIncomplete": "BambooHR kişi listesi eksik",
       "theBambooHRRosterTestAndRelatedOffboardingTests": "BambooHR çalışan listesi testi ve çalışma alanının kişi listesini okuyan ilgili işten ayrılma testleri. Geçmişini ve ayrıntılarını incelemek için bir test açın.",
       "theBambooHRScopesDocumentedForThisConnectorShowing": "Bu entegrasyon için belgelenen BambooHR kapsamları. Şu anda gerekli olanlar ve gelecekteki testler için isteğe bağlı olanlar gösterilir.",
       "theRunStoppedBeforeEveryEmployeeCouldBe": "Tüm çalışanlar listelenemeden işlem durdu ve yetersiz kanıt kaydedildi. Daha sonra yeniden çalıştırın.",
-      "theServerAdministratorConfiguresOneCredentialFileOn": "Sunucu yöneticisi sunucuda tek bir kimlik bilgisi dosyası yapılandırır. Bu dosya bir API anahtarı veya OAuth 2.0 Bearer erişim belirteci içerir. Open Compliance üzerinde kimlik bilgileri girilmez veya saklanmaz."
+      "theServerAdministratorConfiguresOneCredentialFileOn": "Bir yönetici BambooHR bağlantısını tek bir kimlik bilgisiyle kurar: bir API anahtarı veya bir OAuth 2.0 Bearer erişim belirteci. Bu bilgi sunucuda şifrelenir ve bir daha gösterilmez."
     },
     "bitbucket": {
       "aBitbucketCloudRunIsAlreadyInProgress": "Bir Bitbucket Cloud çalıştırması zaten sürüyor.",
@@ -2145,7 +2196,7 @@
       "bitbucketAccountsLinkedToCurrentPeople": "Bitbucket hesapları mevcut kişilerle eşleştirildi",
       "bitbucketApprovalsRequiredToMerge": "Bitbucket birleştirme işlemi için onay gerekiyor",
       "bitbucketCloudAccess": "Bitbucket Cloud erişimi",
-      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "Bir yönetici sunucuda Bitbucket Cloud çalışma alanını ve kapsamı belirlenmiş API belirteci dosyasını yapılandırana kadar Bitbucket Cloud testleri çalıştırılamaz.",
+      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "Bir yönetici kapsamı belirlenmiş bir API belirteciyle bir Bitbucket Cloud çalışma alanı bağlayana kadar Bitbucket Cloud testleri çalıştırılamaz.",
       "bitbucketCloudCollectionRunCompleted": "Bitbucket Cloud veri toplama işlemi tamamlandı",
       "bitbucketCloudConnectionActions": "Bitbucket Cloud bağlantı işlemleri",
       "bitbucketCloudCouldNotBeConnectedBecauseThe": "Bağlantı durumu değiştiği için Bitbucket Cloud bağlantısı kurulamadı. Sayfayı yenileyip tekrar deneyin.",
@@ -2158,8 +2209,8 @@
       "bitbucketCloudIsDisconnected": "Bitbucket Cloud bağlantısı kesildi.",
       "bitbucketCloudIsDisconnected2": "Bitbucket Cloud bağlantısı kesildi",
       "bitbucketCloudIsNotAvailable": "Bitbucket Cloud kullanılamıyor",
-      "bitbucketCloudIsNotConfiguredOnThisServer": "Bu sunucuda Bitbucket Cloud yapılandırılmadı. Eksik sunucu ayarları için kurulum kontrolüne bakın.",
-      "bitbucketCloudIsNotConfiguredOnThisServer2": "Bu sunucuda Bitbucket Cloud yapılandırılmadı.",
+      "bitbucketCloudIsNotConfiguredOnThisServer": "Bu çalışma alanı için Bitbucket Cloud henüz kurulmadı. Önce bir yöneticinin bağlantıyı kurması gerekir.",
+      "bitbucketCloudIsNotConfiguredOnThisServer2": "Bu çalışma alanı için Bitbucket Cloud henüz kurulmadı.",
       "bitbucketCloudIsNotConnected": "Bitbucket Cloud bağlı değil.",
       "bitbucketCloudRateLimitedTheCollectionRun": "Veri toplanırken Bitbucket Cloud istek sınırına ulaşıldı",
       "bitbucketCloudRateLimitedTheRequestWaitAnd": "Bitbucket Cloud istek sınırına ulaşıldı. Biraz bekleyip tekrar deneyin.",
@@ -2188,7 +2239,7 @@
       "checkTheProductionBranchNameOrOutOf": "Üretim dalı adını veya kapsam dışında bırakma gerekçesini kontrol edip tekrar deneyin.",
       "checkTheRepositoryPullRequestNumberApproverUUID": "Depoyu, çekme isteği numarasını, onaylayanın UUID değerini ve gerekçeyi kontrol edin.",
       "chooseAScopeDecision": "Bir kapsam kararı seçin.",
-      "chooseConnectWorkspaceAboveToVerifyTheServer": "Sunucudaki belirteç dosyasını doğrulamak ve depoları eşitlemek için yukarıdaki Çalışma alanını bağla seçeneğini kullanın.",
+      "chooseConnectWorkspaceAboveToVerifyTheServer": "API belirtecini doğrulamak ve depoları eşitlemek için yukarıdaki Çalışma alanını bağla seçeneğini kullanın.",
       "chooseTheDateTheEvidenceWasCaptured": "Kanıtın alındığı tarihi seçin.",
       "chooseTheOutcomeThisEvidenceShows": "Bu kanıtın gösterdiği sonucu seçin.",
       "collectPullRequestApprovalsVisibilityAndManualBranch": "Bu depo için çekme isteği onaylarını, görünürlük bilgilerini ve manuel dal kanıtlarını toplayın.",
@@ -2321,7 +2372,7 @@
       "useABitbucketBracedUUIDXxxxxxxxXxxxXxxx": "Süslü parantez içinde Bitbucket UUID değeri kullanın ({xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}).",
       "useLowercaseLettersDigitsHyphensUnderscoresOrA": "Küçük harf, rakam, kısa çizgi, alt çizgi veya çalışma alanı UUID değeri kullanın.",
       "useSha256FollowedBy64LowercaseHexadecimalCharacters": "sha256: ifadesinin ardından 64 küçük harfli onaltılık karakter kullanın.",
-      "verifiesYourServerCredentialAndConnectsThisBitbucket": "Sunucudaki kimlik bilgilerini doğrular ve bu Bitbucket Cloud çalışma alanını bağlar. Belirteçler tarayıcıya girilmez.",
+      "verifiesYourServerCredentialAndConnectsThisBitbucket": "Sunucuda saklanan API belirtecini doğrular ve bu Bitbucket Cloud çalışma alanını bağlar. Bu form belirteç istemez.",
       "visibility": "Görünürlük",
       "visibilityUnknown": "Görünürlük bilinmiyor",
       "waitForTheRollingOneHourRateLimit": "Bir saatlik kayan istek sınırı süresinin dolmasını bekleyip yeniden çalıştırın.",
@@ -2733,7 +2784,7 @@
       "covered": "Kapsanıyor",
       "crowdStrikeThresholds": "CrowdStrike varsayılan eşik belirtmez. <part0/> üzerinden bu parametreleri yapılandırıp yeniden çalıştırın.",
       "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falcon uyarıları operatörün SLA süresi içinde önceliklendiriliyor",
-      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Bir yönetici sunucudaki gizli anahtar dosyasıyla bir kiracı bağlayana kadar CrowdStrike Falcon testleri çalıştırılamaz.",
+      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Bir yönetici salt okunur bir API istemcisiyle bir kiracı bağlayana kadar CrowdStrike Falcon testleri çalıştırılamaz.",
       "crowdstrikeFalconConnectionActions": "CrowdStrike Falcon bağlantı işlemleri",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "CrowdStrike Falcon bağlantı ayrıntıları aşağıda gösteriliyor ancak test kataloğu bağlantıları okunamadı. Tekrar deneyin.",
       "crowdstrikeFalconCouldNotBeDisconnectedTryAgain": "CrowdStrike Falcon bağlantısı kesilemedi. Tekrar deneyin.",
@@ -2801,7 +2852,7 @@
       "ofCovered": "Kapsanan: {{v0}} / {{v1}}",
       "other": "Diğer",
       "readOnNextRun": "Sonraki çalıştırmada okunacak",
-      "readOnlyScopesForTheFalconAPIClient": "Falcon API istemcisinin salt okuma izinleri. Kimlik bilgileri sunucudaki gizli anahtar dosyasında kalır ve Open Compliance üzerinde saklanmaz.",
+      "readOnlyScopesForTheFalconAPIClient": "Falcon API istemcisinin salt okuma izinleri. İstemcinin gizli anahtarı sunucuda saklanır ve bir daha gösterilmez.",
       "readOnlyScopesGrantedToTheFalconAPI": "Falcon API istemcisine verilen salt okuma izinleri.",
       "scheduledRunsReadCrowdStrikeFalconAtThisInterval": "Zamanlamayı kapatana kadar CrowdStrike Falcon verileri UTC’ye göre bu aralıklarla okunur.",
       "seen": "Görülme",
@@ -2913,7 +2964,7 @@
       "logIndexes": "Günlük dizinleri",
       "logIndexesCouldNotBeReadInThe": "Son çalıştırmada günlük dizinleri okunamadı.",
       "logManagementIndexesOrArchivesAreNotEnabled": "Bu kuruluşta Log Management dizinleri veya arşivleri etkin olmadığı için günlük durumu tam olarak değerlendirilemedi.",
-      "logRetentionArchiveAndDetectionRuleChecksCannot": "Bir yönetici operatör tarafından yönetilen API ve uygulama anahtarı dosyalarıyla bir Datadog sitesi bağlayana kadar günlük saklama, arşiv ve tespit kuralı testleri çalıştırılamaz.",
+      "logRetentionArchiveAndDetectionRuleChecksCannot": "Bir yönetici bir API anahtarı ve bir uygulama anahtarıyla bir Datadog sitesi bağlayana kadar günlük saklama, arşiv ve tespit kuralı testleri çalıştırılamaz.",
       "monitor": "İzleyici",
       "noDatadogLogArchivesAreConfigured": "Datadog günlük arşivi yapılandırılmadı.",
       "noDatadogLogIndexesWereReturnedByThe": "Son çalıştırmada Datadog günlük dizini döndürülmedi.",
@@ -2972,7 +3023,7 @@
       "aDeelRunIsAlreadyInProgress": "Bir Deel çalıştırması zaten sürüyor.",
       "aPaginationGapOrTruncatedResponsePreventedReading2": "Eksik sayfa veya kesilen yanıt nedeniyle tüm kişiler okunamadı. Test sonucu yetersiz kanıt olarak kaydedildi ve liste gösterilmedi. Yeniden çalıştırın.",
       "couldNotLoadTheDeelConnection": "Deel bağlantısı yüklenemedi",
-      "createADeelOrganizationTokenWithTheRead": "Salt okuma ön ayarıyla bir Deel kuruluş belirteci oluşturup sunucu yöneticisinden bunu sunucudaki Deel belirteç dosyasında saklamasını isteyin. Bu belirteç personel değişikliklerinden etkilenmez ve değiştirilemez kapsamlar kullanır. Open Compliance üzerinde belirteç girilmez veya saklanmaz.",
+      "createADeelOrganizationTokenWithTheRead": "Salt okuma ön ayarıyla bir Deel kuruluş belirteci oluşturun. Bu belirteç personel değişikliklerinden etkilenmez ve değiştirilemez kapsamlar kullanır. Belirteci bir yönetici Deel bağlantısını kurarken girer. Belirteç sunucuda şifrelenir ve bir daha gösterilmez.",
       "deelAPITokenWasRefused": "Deel API belirteci reddedildi",
       "deelCheckStarted": "Deel testi başladı",
       "deelConnectionActions": "Deel bağlantı işlemleri",
@@ -3019,7 +3070,7 @@
       "theDeelCheckCouldNotStartRightNow": "Deel testi şu anda başlatılamadı.",
       "theDeelOrganizationAPITokenReadOnlyPreset": "Deel kuruluş API belirtecinin salt okuma ön ayarındaki kapsamlar. Şu anda gerekli olanlar ve gelecekteki testler için ön ayara eklenenler gösterilir.",
       "theDeelPeopleListingEndedEarly": "Deel kişi listeleme işlemi erken sona erdi",
-      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "Bir yönetici kuruluş API belirteci dosyasıyla bir Deel kuruluşu bağlayana kadar Deel kişi listesi testi ve buna bağlı işten ayrılma testleri Deel kişi verilerini okuyamaz.",
+      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "Bir yönetici kuruluş API belirteciyle bir Deel kuruluşu bağlayana kadar Deel kişi listesi testi ve buna bağlı işten ayrılma testleri Deel kişi verilerini okuyamaz.",
       "theDeelPeopleRosterIsIncomplete": "Deel kişi listesi eksik",
       "theDeelRosterTestAndRelatedOffboardingTests": "Deel kişi listesi testi ve çalışma alanının kişi listesini okuyan ilgili işten ayrılma testleri. Geçmişini ve ayrıntılarını incelemek için bir test açın.",
       "theRunStoppedBeforeEveryPersonCouldBe": "Tüm kişiler listelenemeden işlem durdu ve yetersiz kanıt kaydedildi. Daha sonra yeniden çalıştırın.",
@@ -3057,11 +3108,11 @@
       "digitaloceanIsAlreadyDisconnected": "DigitalOcean bağlantısı zaten kesilmiş.",
       "digitaloceanIsDisconnected": "DigitalOcean bağlantısı kesildi",
       "digitaloceanIsDisconnected2": "DigitalOcean bağlantısı kesildi.",
-      "digitaloceanIsNotConfiguredForThisWorkspaceOn": "Sunucuda bu çalışma alanı için DigitalOcean yapılandırılmadı.",
+      "digitaloceanIsNotConfiguredForThisWorkspaceOn": "Bu çalışma alanı için DigitalOcean henüz kurulmadı.",
       "digitaloceanIsNotConnected": "DigitalOcean bağlı değil",
       "digitaloceanIsNotConnected2": "DigitalOcean bağlı değil.",
       "digitaloceanPostureTestsAreUnavailableInThisWorkspace": "Bu çalışma alanında DigitalOcean güvenlik durumu testleri kullanılamıyor.",
-      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "Bir yönetici bu çalışma alanı için kapsamı özelleştirilmiş salt okunur kişisel erişim belirteci dosyası yapılandırana kadar DigitalOcean güvenlik durumu testleri çalıştırılamaz.",
+      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "Bir yönetici kapsamı özelleştirilmiş salt okunur bir kişisel erişim belirteciyle DigitalOcean bağlantısını kurana kadar DigitalOcean güvenlik durumu testleri çalıştırılamaz.",
       "digitaloceanReconnected": "DigitalOcean yeniden bağlandı",
       "digitaloceanRefusedIdentityVerificationBecauseAccountReadIs": "DigitalOcean account:read izni eksik olduğu için kimlik doğrulamasını reddetti. Bu izne sahip bir belirteç oluşturup yeniden bağlanın.",
       "digitaloceanRefusedThePersonalAccessToken": "DigitalOcean kişisel erişim belirtecini reddetti",
@@ -3104,8 +3155,8 @@
       "nothingWasReadTheTokenMayHaveExpired": "Veri okunamadı. Belirtecin süresi dolmuş, iptal edilmiş veya başka bir ekibe ait olabilir. Belirteç dosyasını güncelleyip yeniden bağlanın.",
       "nothingWasReadTryRunningAgainConnectionHealth": "Veri okunamadı. Tekrar çalıştırmayı deneyin. DigitalOcean yanıt verdiğinde bağlantı durumu güncellenir.",
       "onlyOperatorApprovedSSHPublicKeysAreRegistered": "Ekipte yalnızca operatörün onayladığı SSH ortak anahtarları kayıtlı",
-      "openComplianceReadsDigitalOceanThroughACustomScoped": "Open Compliance, sunucudaki kapsamı özelleştirilmiş salt okunur kişisel erişim belirteci dosyasıyla DigitalOcean verilerini okur ve hesabınıza hiçbir veri yazmaz.",
-      "openComplianceReadsTheCustomScopedReadOnly": "Open Compliance, kapsamı özelleştirilmiş salt okunur kişisel erişim belirtecini sunucudaki belirteç dosyasından okur ve ekip kimliğinizi doğrular.",
+      "openComplianceReadsDigitalOceanThroughACustomScoped": "Open Compliance, sunucuda saklanan kapsamı özelleştirilmiş salt okunur kişisel erişim belirteciyle DigitalOcean verilerini okur ve hesabınıza hiçbir veri yazmaz.",
+      "openComplianceReadsTheCustomScopedReadOnly": "Open Compliance, sunucuda saklanan kapsamı özelleştirilmiş salt okunur kişisel erişim belirtecini okur ve ekip kimliğinizi doğrular.",
       "plan": "Plan",
       "planSaved": "Plan kaydedildi",
       "productionDOKSClustersEnableHighAvailabilityControlPlane": "Üretim DOKS kümelerinde yüksek erişilebilirlikli kontrol düzlemi ve ek düğümlerle yükseltme etkin",
@@ -3277,7 +3328,7 @@
       "microsoftEntraIDPermissions": "Microsoft Entra ID izinleri",
       "microsoftEntraIDRefusedTheAppSCredential": "Microsoft Entra ID uygulamanın kimlik bilgilerini reddetti",
       "microsoftEntraIDTests": "Microsoft Entra ID testleri",
-      "microsoftEntraIDTestsDoNotRunUntil": "Sunucuda bu çalışma alanının Microsoft Entra ID ayarları yapılandırılana kadar Microsoft Entra ID testleri çalışmaz.",
+      "microsoftEntraIDTestsDoNotRunUntil": "Bir yönetici Microsoft Entra ID bağlantısını kurana kadar Microsoft Entra ID testleri çalışmaz.",
       "microsoftGraphDidNotAnswerInFull": "Microsoft Graph tam yanıt vermedi",
       "microsoftRefused": "Microsoft {{v0}} isteğini reddetti.",
       "microsoftRefusedTheReadThePermissionOrThe": "Microsoft okumayı reddetti: izin veya lisans eksik",
@@ -3378,8 +3429,8 @@
       "collectItAsPartOfAProgramScope": "Program kapsamı kaydı kapsamında veri topla.",
       "collectionCadence": "Veri toplama sıklığı",
       "complete": "Tam",
-      "configureAGitHubAppInstallationOnThisServer": "Depoları listelemek için bu sunucuda bir GitHub App kurulumu yapılandırın.",
-      "configureAGitHubAppInstallationOnThisServer2": "Depoları test etmek için bu sunucuda bir GitHub App kurulumu yapılandırın.",
+      "configureAGitHubAppInstallationOnThisServer": "Depoları listelemek için bir GitHub App kurulumu bağlayın.",
+      "configureAGitHubAppInstallationOnThisServer2": "Depoları test etmek için bir GitHub App kurulumu bağlayın.",
       "connectionScope": "Bağlantı kapsamı",
       "connectionVerification": "Bağlantı doğrulama",
       "connectionVerified": "Bağlantı doğrulandı.",
@@ -3482,6 +3533,11 @@
       "namesAreUniqueOnGitHubSoAddYour": "GitHub üzerinde adlar benzersizdir. Bu ad alınmışsa kuruluşunuzun adını ekleyin.",
       "nextScheduledDelivery": "Sonraki planlı teslim",
       "nextSteps": "Sonraki adımlar",
+      "saveToTheConnection": "Bağlantıya kaydet",
+      "appSavedToTheConnection": "Uygulama kimliği ve özel anahtar GitHub bağlantısına kaydedildi. Sıradaki adım uygulamayı yüklemek.",
+      "connectStep1SaveTheAppIdAndKey": "1. Uygulama kimliğini ve özel anahtarı bu çalışma alanının GitHub bağlantısına kaydedin. Sunucu anahtarı şifreli saklar.",
+      "connectStep2InstallTheApp": "2. Uygulamayı kapsamdaki depolara yükleyin.",
+      "connectStep3EnterTheInstallationId": "3. Bu sayfaya dönüp GitHub bağlantısını kur'u seçin ve kurulum kimliğini girin: kurulum sayfası adresinin sonundaki sayı. Ardından depoları doğrulayıp seçin.",
       "noCollectionWindowHasBeenRecorded": "Veri toplama aralığı kaydedilmedi.",
       "noCollectionWindowRecorded": "Veri toplama aralığı kaydedilmedi.",
       "noCompleteCheckpointRecorded": "Eksiksiz kontrol noktası kaydedilmedi.",
@@ -3503,7 +3559,7 @@
       "notSelected": "Seçilmedi",
       "notVerifiedYet": "Henüz doğrulanmadı",
       "ofSelectedRepositoriesComplete": "Tamamlanan seçili depo: {{v0}} / {{v1}}",
-      "openComplianceDoesNotKeepItAndThis": "Open Compliance bu anahtarı saklamaz. Bu panel anahtarı yalnızca bir kez gösterir. GitHub üzerinden uygulamanın ayarlar sayfasında yeni anahtar oluşturabilirsiniz.",
+      "openComplianceDoesNotKeepItAndThis": "Bu panel anahtarı yalnızca bir kez gösterir. Sunucunun şifreli sakladığı bağlantıya kaydedin ya da indirin. GitHub üzerinden uygulamanın ayarlar sayfasında yeni anahtar oluşturabilirsiniz.",
       "openGitHub": "GitHub’ı aç",
       "openTheCheck": "{{v0}} testini aç",
       "organizationAdministration": "Kuruluş yönetimi",
@@ -3598,7 +3654,7 @@
       "checkTheProjectMergeRequestIIDApproverUsername": "Projeyi, birleştirme isteği IID değerini, onaylayan kullanıcı adını ve gerekçeyi kontrol edin.",
       "checkTheProjectSelectionDetailsAndTryAgain": "Proje seçimi ayrıntılarını kontrol edip tekrar deneyin.",
       "chooseAGitLabProject": "Bir GitLab projesi seçin.",
-      "chooseConnectGitLabAboveToVerifyTheServer": "Sunucudaki read_api belirteç dosyasını doğrulamak ve erişilebilir grup ve projeleri keşfetmek için yukarıdaki GitLab bağla seçeneğini kullanın.",
+      "chooseConnectGitLabAboveToVerifyTheServer": "read_api belirtecini doğrulamak ve erişilebilir grup ve projeleri keşfetmek için yukarıdaki GitLab bağla seçeneğini kullanın.",
       "chooseWhetherThisProjectIsSelectedOrOut": "Bu projenin seçileceğini veya kapsam dışında bırakılacağını belirtin.",
       "chooseWhichDiscoveredGitLabProjectsAreInScope": "Keşfedilen GitLab projelerinden hangilerinin kapsama gireceğini ve hangi dalın üretim dalı olarak kontrol edileceğini seçin. Kapsam dışındaki projeler için gerekçe kaydedilir ve veri toplamada bu projeler atlanır.",
       "collectMergeRequestApprovalAndBranchRuleEvidence": "Bu proje için birleştirme isteği onayı ve dal kuralı kanıtlarını toplayın.",
@@ -3669,8 +3725,8 @@
       "gitlabIsDisconnectedReconnectBeforeRecordingRetrospectiveApprovals": "GitLab bağlantısı kesildi. Sonradan verilen onayları kaydetmeden önce yeniden bağlanın.",
       "gitlabIsDisconnectedReconnectBeforeStartingARun": "GitLab bağlantısı kesildi. Çalıştırmayı başlatmadan önce yeniden bağlanın.",
       "gitlabIsNotConnected": "GitLab bağlı değil.",
-      "gitlabIsNotSetUpOnTheServer": "Sunucuda bu çalışma alanı için GitLab kurulmadı.",
-      "gitlabMergeRequestAndApprovalTestsCannotRun": "Bir yönetici bu çalışma alanı için salt okunur bir GitLab erişim belirteci dosyası yapılandırana kadar GitLab birleştirme isteği ve onay testleri çalıştırılamaz.",
+      "gitlabIsNotSetUpOnTheServer": "Bu çalışma alanı için GitLab henüz kurulmadı.",
+      "gitlabMergeRequestAndApprovalTestsCannotRun": "Bir yönetici salt okunur bir erişim belirteciyle GitLab bağlantısını kurana kadar GitLab birleştirme isteği ve onay testleri çalıştırılamaz.",
       "gitlabMergedMergeRequestsApproved": "GitLab üzerinde birleştirilen istekler onaylandı",
       "gitlabPaginatedListingDidNotFinish": "GitLab sayfalı listeleme işlemi tamamlanmadı",
       "gitlabProject": "GitLab projesi",
@@ -3713,7 +3769,7 @@
       "notSetYet2": "{{v0}} henüz ayarlanmadı",
       "numericMergeRequestIIDShownAs42In": "GitLab üzerinde !42 biçiminde gösterilen sayısal birleştirme isteği IID değeri.",
       "onExpiryDay": "Sürenin dolduğu gün",
-      "openComplianceReadsGitLabUsingTheServerManaged": "Open Compliance, sunucuda yönetilen read_api belirteç dosyasıyla GitLab verilerini okur. GitLab üzerinde veri yazmaz.",
+      "openComplianceReadsGitLabUsingTheServerManaged": "Open Compliance, sunucuda saklanan read_api belirteciyle GitLab verilerini okur. GitLab üzerinde veri yazmaz.",
       "optionalDaysBeforeTokenExpiry0ToTo": "Test sonuçlarını değiştirmeden bağlantı uyarısı göstermek için belirteç süresinin dolmasına kaç gün kaldığını belirtin (isteğe bağlı, 0–{{v0}}).",
       "optionalPEMEncodedCABundleForSelfManaged": "Kendi yönettiğiniz GitLab kurulumu için TLS doğrulamasında kullanılan isteğe bağlı PEM kodlu CA paketi.",
       "outOfScopeReason": "Kapsam dışında bırakma gerekçesi",
@@ -3791,7 +3847,7 @@
       "useCharactersOrFewer": "En fazla {{v0}} karakter kullanın.",
       "verifiedApprover": "Doğrulanan onaylayan",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Belirteçle canlı erişimi doğrular ve {{v0}} için kararınızı kaydeder.",
-      "verifiesTheServerManagedReadApiTokenAnd": "Sunucuda yönetilen read_api belirtecini doğrular ve erişilebilir projeleri keşfeder. Tarayıcıya belirteç girilmez.",
+      "verifiesTheServerManagedReadApiTokenAnd": "Sunucuda saklanan read_api belirtecini doğrular ve erişilebilir projeleri keşfeder. Bu form belirteç istemez.",
       "verifyGitLabConnection": "GitLab bağlantısını doğrula",
       "verifyTheGitLabConnectionFromTheConnectionMenu": "Sunucu belirtecinin görebildiği projeleri listelemek için bağlantı menüsünden GitLab bağlantısını doğrulayın.",
       "verifyTheServerTokenAndProjectPermissionsThen": "{{v0}}. Sunucudaki belirteci ve proje izinlerini doğrulayıp yeniden çalıştırın.",
@@ -3916,8 +3972,6 @@
       "googleWorkspacePermissions": "Google Workspace izinleri",
       "googleWorkspaceTests": "Google Workspace testleri",
       "googleWorkspaceTestsCannotRunUntilTheServer": "Sunucuda bu çalışma alanının Google Workspace ayarları yapılandırılana kadar Google Workspace testleri çalıştırılamaz.",
-      "googleWorkspaceTestsCannotRunUntilThisServer": "Bu sunucu çok faktörlü kimlik doğrulamalı ortak tek oturum açmayı kullanana ve bu çalışma alanının Google Workspace ayarları yapılandırılana kadar Google Workspace testleri çalıştırılamaz.",
-      "googleWorkspaceTestsCannotRunUntilThisServer2": "Bu sunucu çok faktörlü kimlik doğrulamalı ortak tek oturum açmayı kullanana kadar Google Workspace testleri çalıştırılamaz.",
       "googleWorkspaceWasDisconnectedBeforeApprovalFinished": "Onay tamamlanmadan Google Workspace bağlantısı kesildi",
       "holdsARoleItDidNotHoldWhen": "Hariç tutulduğunda sahip olmadığı bir rolü var.",
       "inTheRosterButNoLongerHoldsAn": "Listede ancak artık yönetici rolü yok.",
@@ -3929,7 +3983,6 @@
       "newAdministratorNotYetInRoster": "Henüz listede olmayan yeni yönetici",
       "newCollections": "Yeni veri toplama işlemleri",
       "newGoogleWorkspaceCollectionsCannotStartUntilThe": "Sunucuda bu çalışma alanının Google Workspace ayarları yapılandırılana kadar yeni Google Workspace veri toplama işlemleri başlatılamaz. Önceki kayıtlar okunabilir ve dışa aktarılabilir.",
-      "newGoogleWorkspaceCollectionsCannotStartUntilThis": "Bu sunucu çok faktörlü kimlik doğrulamalı ortak tek oturum açmayı kullanana kadar yeni Google Workspace veri toplama işlemleri başlatılamaz. Önceki kayıtlar okunabilir ve dışa aktarılabilir.",
       "noAccountSettingsWereRecordedTheCollectionStopped": "Hesap ayarları kaydedilmedi. Veri toplama işlemi seçilen tüm hesaplar okunamadan durduğu için okunan verilerin hiçbiri saklanmadı.",
       "noAdministratorRole": "Yönetici rolü yok",
       "noAdministratorsConfirmedYet": "Henüz yönetici doğrulanmadı",
@@ -3981,7 +4034,6 @@
       "scheduledCollectionsWithoutABrowserCannotRunYet": "Zamanlanmış veri toplama henüz tarayıcı olmadan çalışamıyor.",
       "scheduledRunsCollectWithTheStoredRefreshToken": "Zamanlanmış çalıştırmalarda kayıtlı yenileme belirteciyle tarayıcı olmadan veri toplanır.",
       "seededAtUpgrade": "Yükseltmede oluşturuldu ·",
-      "sharedSignIn": "Ortak oturum açma",
       "signInWithAGoogleWorkspaceAdministratorAccount": "Google Workspace yönetici hesabıyla oturum açın. Google şu salt okuma izinlerini gösterir:",
       "sourceCoverage": "Kaynak kapsamı",
       "startedThisRosterFromTheRetiredServerAccount": "Bu liste, kullanımdan kaldırılan sunucu hesapları listesinden oluşturuldu.",
@@ -4040,8 +4092,8 @@
       "connectHeroku": "Heroku bağlantısını kur",
       "connectHerokuFirstThenVerifyTheConnection": "Önce Heroku bağlantısını kurun, ardından bağlantıyı doğrulayın.",
       "connectHerokuToSealAFreshTokenBefore": "Bağlantıyı doğrulamadan önce yeni bir belirteci şifrelemek için Heroku bağlantısını kurun.",
-      "connectHerokuToVerifyTheServerTokenFile": "Sunucudaki belirteç dosyasını doğrulayıp salt okunur uyumluluk testlerini başlatmak için Heroku bağlantısını kurun.",
-      "connectVerifiesTheReadOnlyOAuthTokenFile": "Bağlantı kurulurken sunucudaki salt okunur OAuth belirteci dosyası doğrulanır, Heroku planınız algılanır ve testler için belirteç şifrelenir.",
+      "connectHerokuToVerifyTheServerTokenFile": "Salt okunur OAuth belirtecini doğrulayıp salt okunur uyumluluk testlerini başlatmak için Heroku bağlantısını kurun.",
+      "connectVerifiesTheReadOnlyOAuthTokenFile": "Bağlantı kurulurken salt okunur OAuth belirteci doğrulanır, Heroku planınız algılanır ve testler için belirteç şifrelenir.",
       "connectedOn": "Bağlantı tarihi",
       "couldNotLoadTheHerokuConnection": "Heroku bağlantısı yüklenemedi",
       "dataAddOnsOnPrivateSpaceAppsUse": "Private Space uygulamalarının veri eklentileri yalıtılmış Private veya Shield planlarını kullanıyor",
@@ -4063,7 +4115,7 @@
       "failWhenATeamRunsActiveAddOns": "Bir ekip izin verilen eklenti hizmetleri dışında etkin eklenti çalıştırırsa başarısız say.",
       "failWhenAnyCallingAccountOAuthAuthorizationHas": "Çağrıyı yapan hesabın süresiz OAuth yetkisi varsa başarısız say.",
       "herokuAccess": "Heroku erişimi",
-      "herokuComplianceTestsCannotRunUntilAnAdministrator": "Bir yönetici bu çalışma alanı için salt okunur bir Heroku OAuth belirteci dosyası yapılandırana kadar Heroku uyumluluk testleri çalıştırılamaz.",
+      "herokuComplianceTestsCannotRunUntilAnAdministrator": "Bir yönetici salt okunur bir OAuth belirteciyle Heroku bağlantısını kurana kadar Heroku uyumluluk testleri çalıştırılamaz.",
       "herokuConnected": "Heroku bağlantısı kuruldu",
       "herokuConnectionActions": "Heroku bağlantı işlemleri",
       "herokuConnectionVerified": "Heroku bağlantısı doğrulandı",
@@ -4083,7 +4135,7 @@
       "herokuIsDisconnectedConnectHerokuBeforeEnablingScheduled": "Heroku bağlantısı kesildi. Zamanlamayı etkinleştirmeden önce Heroku bağlantısını kurun.",
       "herokuIsDisconnectedConnectHerokuBeforeUpdatingRule": "Heroku bağlantısı kesildi. Kural parametrelerini güncellemeden önce Heroku bağlantısını kurun.",
       "herokuIsNotAvailable": "Heroku kullanılamıyor",
-      "herokuIsNotConfiguredForThisWorkspaceOn": "Sunucuda bu çalışma alanı için Heroku yapılandırılmamış. Çalışma alanı ayarlarını inceleyin.",
+      "herokuIsNotConfiguredForThisWorkspaceOn": "Bu çalışma alanı için Heroku henüz kurulmadı.",
       "herokuReconnected": "Heroku bağlantısı yeniden kuruldu",
       "herokuRefusedTheOAuthToken": "Heroku OAuth belirtecini reddetti",
       "herokuRefusedTheOAuthTokenFromTheServer": "Heroku sunucudaki dosyadan alınan OAuth belirtecini reddetti. Belirtecin etkin olduğunu doğrulayıp tekrar deneyin.",
@@ -4151,7 +4203,7 @@
       "nothingWasReadCheckTheServerTokenFile": "Veri okunamadı. Sunucudaki belirteç dosyasını ve şifreleme anahtarını kontrol edin, Heroku bağlantısını yeniden kurup tekrar çalıştırın.",
       "nothingWasReadMintAHerokuOAuthToken": "Veri okunamadı. Kimlik ve okuma yetkilerine sahip bir Heroku OAuth belirteci oluşturun, sunucudaki belirteç dosyasını güncelleyip yeniden bağlanın.",
       "nothingWasReadTheTokenMayHaveBeen": "Veri okunamadı. Belirteç iptal edilmiş veya süresi dolmuş olabilir. Sunucudaki belirteç dosyasını güncelleyip Heroku bağlantısını yeniden kurun.",
-      "openComplianceReadsHerokuThroughAServerSide": "Open Compliance sunucudaki OAuth belirteci dosyasıyla Heroku verilerini yalnızca salt okuma yetkileriyle okur ve Heroku sistemine veri yazmaz.",
+      "openComplianceReadsHerokuThroughAServerSide": "Open Compliance, sunucuda saklanan ve yalnızca salt okuma yetkileri olan bir OAuth belirteciyle Heroku verilerini okur ve Heroku sistemine veri yazmaz.",
       "optionalOrganisationThresholdsAndAllowlistsCopiedIntoEvery": "Her çalıştırma belgesine kopyalanan isteğe bağlı kuruluş eşikleri ve izin listeleri. Ayarlanmamış eşiklerde kanıt yetersiz kalır.",
       "optionalThresholdsAndAllowlistsStoredOnThisConnection": "Bu bağlantıda saklanan ve her çalıştırma belgesine kopyalanan isteğe bağlı eşikler ve izin listeleri.",
       "organisationDomainsAllowedForEnterpriseAndTeamMembers": "Enterprise ve Team üyelerine izin verilen kuruluş alan adları.",
@@ -4169,7 +4221,7 @@
       "productionHerokuPostgresDatabasesRunOnStandardTier": "Üretimdeki Heroku Postgres veritabanları geri alma için Standard veya üstü bir planda çalışıyor",
       "productionHerokuTeamAppsAreLockedToRequire": "Üretimdeki Heroku Team uygulamaları her uygulama için açık izin gerektirecek şekilde kilitli",
       "publicFacingPrivateSpaces": "İnternete açık Private Spaces ortamları",
-      "readsTheServerSReadOnlyHerokuOAuth": "Sunucudaki salt okunur Heroku OAuth belirteci dosyasını okur, hesap erişimini doğrular ve veri toplamak için belirteci şifreler.",
+      "readsTheServerSReadOnlyHerokuOAuth": "Sunucuda saklanan salt okunur Heroku OAuth belirtecini okur, hesap erişimini doğrular ve veri toplamak için belirteci şifreler.",
       "reconnectHeroku": "Heroku bağlantısını yeniden kur",
       "reconnectHerokuSoTheServerSealsTheCurrent": "Sunucunun mevcut belirteç dosyasını tekrar şifrelemesi için Heroku bağlantısını yeniden kurun.",
       "requireOAuthTokenExpiry": "OAuth belirtecine son kullanma tarihi zorunluluğu getir",
@@ -4528,7 +4580,7 @@
       "jumpcloudRefusedTheAPIKey2": "JumpCloud API anahtarını reddetti.",
       "jumpcloudRefusedTheAPIKeyCheckTheKey": "JumpCloud API anahtarını reddetti. Sunucudaki anahtar dosyasını kontrol edin.",
       "jumpcloudTests": "JumpCloud testleri",
-      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "Bir yönetici bu çalışma alanı için JumpCloud API anahtarı dosyasını yapılandırana kadar JumpCloud testleri çalıştırılamaz.",
+      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "Bir yönetici bir API anahtarıyla JumpCloud bağlantısını kurana kadar JumpCloud testleri çalıştırılamaz.",
       "jumpcloudTestsCouldNotRun": "JumpCloud testleri çalıştırılamadı.",
       "jumpcloudTestsRan": "JumpCloud testleri çalıştırıldı",
       "jumpcloudWasUpdatedAfterTheLatestFailedRun": "Son başarısız çalıştırmadan sonra JumpCloud güncellendi",
@@ -4589,7 +4641,7 @@
       "escrowed2": "Emanette ({{v0}})",
       "everyTestThatRunsOnKandjiIruOpen": "Kandji (Iru) üzerinde çalışan tüm testler. Geçmişini ve ayarlarını incelemek için bir test açın.",
       "excludedBlueprints": "Kapsam dışı şablonlar",
-      "filevaultDiskEncryptionChecksAndTheSharedKandji": "Bir yönetici salt okunur Bearer API belirteci dosyasıyla Kandji (Iru) kiracısını bağlayana kadar FileVault disk şifreleme kontrolleri çalıştırılamaz ve paylaşılan Kandji (Iru) cihaz listesi alınamaz.",
+      "filevaultDiskEncryptionChecksAndTheSharedKandji": "Bir yönetici salt okunur bir Bearer API belirteciyle Kandji (Iru) kiracısını bağlayana kadar FileVault disk şifreleme kontrolleri çalıştırılamaz ve paylaşılan Kandji (Iru) cihaz listesi alınamaz.",
       "filevaultDiskEncryptionEnabledOnManagedMacs": "Yönetilen Mac cihazlarında FileVault disk şifrelemesi etkin",
       "kandjiIruAPITokenWasRefused": "Kandji (Iru) API belirteci reddedildi",
       "kandjiIruConnectionActions": "Kandji (Iru) bağlantı işlemleri",
@@ -4646,7 +4698,7 @@
       "couldNotLoadTheKnowBe4Connection": "KnowBe4 bağlantısı yüklenemedi",
       "deDeApiKnowbe4Com": "Almanya (de.api.knowbe4.com)",
       "disconnectKnowBe4": "KnowBe4 bağlantısı kesilsin mi?",
-      "eachRunReadsTheServerManagedReportingAPI": "Her çalıştırmada sunucunun yönettiği Reporting API Bearer belirteci dosyası yeniden okunur ve yalnızca bu salt okunur GET uç noktaları çağrılır.",
+      "eachRunReadsTheServerManagedReportingAPI": "Her çalıştırmada Reporting API Bearer belirteci sunucudan yeniden okunur ve yalnızca bu salt okunur GET uç noktaları çağrılır.",
       "endpoints_one": "{{amount}} uç nokta",
       "endpoints_other": "{{amount}} uç nokta",
       "euEuApiKnowbe4Com": "AB (eu.api.knowbe4.com)",
@@ -4711,7 +4763,7 @@
       "replaceTheReadOnlyReportingAPIBearerToken": "Salt okunur Reporting API Bearer belirtecinin değiştirileceği dosya:",
       "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundation veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Zamanlamayı kapatana kadar KnowBe4 verileri UTC saatine göre bu aralıklarla okunur.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur Reporting API Bearer belirteci dosyasıyla KnowBe4 hesabı (Platinum, Diamond, SAT Foundation veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundation veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
       "setBeforeDecidingTrainingCompletion": "Eğitimin tamamlanmasına karar vermeden önce {{v0}} ayarını yapın",
       "startDateNotReported": "Başlangıç tarihi bildirilmedi",
       "started": "Başlangıç",
@@ -4894,7 +4946,7 @@
       "checkThat": ". Kontrol edin:",
       "checkThatDevicesAreOnboardedAndReportingTo": "Cihazların Defender sistemine kayıtlı olduğunu ve rapor gönderdiğini doğrulayıp tekrar çalıştırın.",
       "couldNotLoadTheMicrosoftDefenderForEndpoint": "Microsoft Defender for Endpoint bağlantısı yüklenemedi",
-      "defenderChecksCannotRunUntilAnAdministratorConfigures": "Bir yönetici sunucuda kiracı kimlik bilgilerini yapılandırana kadar Defender kontrolleri çalıştırılamaz.",
+      "defenderChecksCannotRunUntilAnAdministratorConfigures": "Bir yönetici kiracıyı bağlayana kadar Defender kontrolleri çalıştırılamaz.",
       "defenderMachine": "Defender makinesi",
       "deviceRoster": "Cihaz listesi",
       "disconnectMicrosoftDefenderForEndpoint": "Microsoft Defender for Endpoint bağlantısı kesilsin mi?",
@@ -5061,7 +5113,7 @@
       "mongodbAtlasIsAlreadyDisconnected": "MongoDB Atlas bağlantısı zaten kesik.",
       "mongodbAtlasIsDisconnected": "MongoDB Atlas bağlantısı kesildi",
       "mongodbAtlasIsDisconnected2": "MongoDB Atlas bağlantısı kesildi.",
-      "mongodbAtlasIsNotConfiguredOnThisServer": "Bu sunucuda çalışma alanı için MongoDB Atlas yapılandırılmamış.",
+      "mongodbAtlasIsNotConfiguredOnThisServer": "Bu çalışma alanı için MongoDB Atlas henüz kurulmadı.",
       "mongodbAtlasIsNotConnected": "MongoDB Atlas bağlı değil",
       "mongodbAtlasIsNotConnected2": "MongoDB Atlas bağlı değil.",
       "mongodbAtlasOrganizationID": "MongoDB Atlas kuruluş kimliği",
@@ -5073,7 +5125,7 @@
       "mongodbAtlasRefusedTheServiceAccountPermissions": "MongoDB Atlas hizmet hesabı izinlerini reddetti",
       "mongodbAtlasReportedThatTheTargetOrganizationPlan": "MongoDB Atlas hedef kuruluşun planının bu isteğe izin vermediğini bildirdi.",
       "mongodbAtlasTests": "MongoDB Atlas testleri",
-      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "Bir yönetici bu çalışma alanında salt okunur OAuth 2.0 hizmet hesabı istemci gizli anahtar dosyasını yapılandırana kadar MongoDB Atlas testleri çalıştırılamaz.",
+      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "Bir yönetici salt okunur bir OAuth 2.0 hizmet hesabıyla MongoDB Atlas bağlantısını kurana kadar MongoDB Atlas testleri çalıştırılamaz.",
       "mongodbAtlasTestsRan": "MongoDB Atlas testleri çalıştırıldı",
       "noActiveAtlasUserIsDormantPastThe": "Etkin Atlas kullanıcılarında hareketsizlik sınırı aşılmamış ve bekleyen eski kuruluş daveti yok",
       "noMongoDBAtlasProjectIPAccessListAllows": "Hiçbir MongoDB Atlas projesinin IP erişim listesi sınırsız internet erişimine izin vermiyor",
@@ -5402,7 +5454,7 @@
       "theLatestRunDidNotRead1PasswordUsers": "Son çalıştırmada 1Password kullanıcıları ve denetim olayları tam okunamadığı için MFA kapatma olayları değerlendirilemedi.",
       "theLatestRunDidNotRead1PasswordUsers2": "Son çalıştırmada 1Password kullanıcıları ve denetim olayları tam okunamadığı için çalışan kaydı ve ayrılanlar değerlendirilemedi.",
       "theMFATestAposSSettingsPage": "MFA testinin Ayarlar sayfası",
-      "theReadOnlyOAuthAppUsesAnOperator": "Salt okunur OAuth uygulaması sunucudaki operatör yönetimli istemci gizli anahtar dosyasını ve resmi bölgesel 1Password uç noktalarından birini kullanır (api.1password.com, api.1password.ca, api.1password.eu veya api.ent.1password.com). Open Compliance içine kimlik bilgisi girilmez veya kaydedilmez.",
+      "theReadOnlyOAuthAppUsesAnOperator": "Salt okunur OAuth uygulaması resmi bölgesel 1Password uç noktalarından birinde oturum açar (api.1password.com, api.1password.ca, api.1password.eu veya api.ent.1password.com). İstemci gizli anahtarı sunucuda saklanır ve bir daha gösterilmez.",
       "theRunStoppedBeforeEveryUserAndAudit": "Tüm kullanıcılar ve denetim olayları okunamadan çalıştırma durdu ve yetersiz kanıt kaydedildi. Daha sonra tekrar çalıştırın.",
       "unapprovedUnmatchedAccounts_one": "{{amount}} onaylanmamış eşleşmeyen hesap",
       "unapprovedUnmatchedAccounts_other": "{{amount}} onaylanmamış eşleşmeyen hesap",
@@ -5416,7 +5468,7 @@
       "vaultStateUnknown": "Kasa durumu bilinmiyor",
       "workforceEnrollmentAndLeaverSuspensionStayUndecidedUntil": "Eksiksiz bir İK listesi kaydedilene kadar çalışan kaydı ve ayrılanların askıya alınması hakkında karar verilemez. Kontrol edin:",
       "workforceEnrollmentAndLeavers": "Çalışan kaydı ve ayrılanlar",
-      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "Bir yönetici sunucudaki OAuth istemci gizli anahtar dosyasıyla Business veya Enterprise hesabı bağlayana kadar çalışan kaydı, ayrılanların askıya alınması ve MFA kapatma kontrolleri çalıştırılamaz. Teams desteklenmez."
+      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "Bir yönetici salt okunur bir OAuth uygulamasıyla Business veya Enterprise hesabı bağlayana kadar çalışan kaydı, ayrılanların askıya alınması ve MFA kapatma kontrolleri çalıştırılamaz. Teams desteklenmez."
     },
     "pagerduty": {
       "aPagerDutyListingEndedBeforeAllPagesWere": "Bir PagerDuty listelemesi tüm sayfalar okunmadan sonlandı",
@@ -5427,7 +5479,7 @@
       "auditTrailSummary": "Denetim izi özeti",
       "authentication": "Kimlik doğrulama",
       "checksWhetherPagerDutySAdminAuditRecordsAPI": "Bu hesabın planında PagerDuty Admin Audit Records API erişimi olup olmadığını ve verilerin okunabildiğini kontrol eder.",
-      "configureEitherAReadOnlyGeneralAccessREST": "Sunucuda salt okunur General Access REST API anahtarı dosyası veya kapsamı sınırlı OAuth 2.0 Private App yapılandırın. Tüm istekler salt okunur GET istekleridir. Tarayıcıya gizli bilgi girilmez.",
+      "configureEitherAReadOnlyGeneralAccessREST": "Bir yönetici salt okunur bir General Access REST API anahtarı veya kapsamı sınırlı bir OAuth 2.0 Private App ile bağlantı kurar. Tüm istekler salt okunur GET istekleridir. Gizli bilgi sunucuda saklanır ve bir daha gösterilmez.",
       "couldNotLoadThePagerDutyConnection": "PagerDuty bağlantısı yüklenemedi",
       "coverage": "Kapsam",
       "credentialSource": "Kimlik bilgisi kaynağı",
@@ -5483,7 +5535,7 @@
       "nothingWasReadFromPagerDutyTheCredentialMay": "PagerDuty verileri okunamadı. Kimlik bilgisi yenilenmiş veya iptal edilmiş olabilir. Sunucudaki şu gizli dosyayı değiştirin:",
       "oauthClientSecret": "OAuth istemci gizli anahtarı",
       "ofCovered": "{{v1}} kayıttan {{v0}} tanesi kapsamda",
-      "onCallCoverageIncidentLifecyclePostIncidentReview": "Bir yönetici operatör tarafından yönetilen API anahtarı veya OAuth istemci gizli anahtar dosyasıyla PagerDuty hesabını bağlayana kadar nöbet kapsamı, olay yaşam döngüsü, olay sonrası inceleme ve denetim izi kontrolleri çalıştırılamaz.",
+      "onCallCoverageIncidentLifecyclePostIncidentReview": "Bir yönetici salt okunur bir API anahtarı veya OAuth uygulamasıyla PagerDuty hesabını bağlayana kadar nöbet kapsamı, olay yaşam döngüsü, olay sonrası inceleme ve denetim izi kontrolleri çalıştırılamaz.",
       "oneOrMorePagerDutyEndpointsReturnedAnError": "Son çalıştırmada bazı PagerDuty uç noktaları hata veya eksik veri döndürdü ve yetersiz kanıt kaydedildi. Tekrar çalıştırın.",
       "oneOrMorePagerDutyListingsStoppedAfterHitting": "Bazı PagerDuty listelemeleri istek sınırına ulaşınca durdu ve yetersiz kanıt kaydedildi. Daha sonra tekrar çalıştırın.",
       "pagerduty": "PagerDuty ({{v0}})",
@@ -5525,7 +5577,7 @@
       "postIncidentReviewsAreNotOnThisPagerDuty": "Bu PagerDuty planında olay sonrası incelemeler olmadığı için ilgili kontrolde yetersiz kanıt kaydedilir.",
       "readOnlyAPIKey": "salt okunur API anahtarı",
       "readOnlyAPIKeyFile": "Salt okunur API anahtarı dosyası",
-      "readOnlyPagerDutyRESTAPIV2ScopesChecked": "Open Compliance tarafından kontrol edilen salt okunur PagerDuty REST API v2 yetkileri. Kimlik bilgileri her çalıştırmada sunucudaki gizli dosyadan yeniden okunur ve tarayıcıya asla girilmez.",
+      "readOnlyPagerDutyRESTAPIV2ScopesChecked": "Open Compliance tarafından kontrol edilen salt okunur PagerDuty REST API v2 yetkileri. Kimlik bilgileri her çalıştırmada sunucudan yeniden okunur ve tarayıcıda asla gösterilmez.",
       "recordsRead": "Okunan kayıtlar",
       "replaceTheCredentialIn": "Kimlik bilgisini şu dosyada değiştirin:",
       "resolved": "Çözüldü",
@@ -5561,7 +5613,7 @@
       "allCustomDomainsAttachedToActiveRenderServices": "Etkin Render hizmetlerine bağlı tüm özel alan adları yönetilen TLS için DNS üzerinden doğrulanmış",
       "apiKeyFilePath": "API anahtarı dosya yolu",
       "checkOutboundAccessToRenderAndVerifyAgain": "Render hizmetine giden erişimi kontrol edip yeniden doğrulayın.",
-      "configureTheOrganizationAuditLogAPIKeyFile": "Kuruluş kimliği belirlemeden önce sunucuda kuruluş denetim günlüğü API anahtarı dosyasını yapılandırın.",
+      "configureTheOrganizationAuditLogAPIKeyFile": "Kuruluş kimliği belirlemeden önce kuruluş denetim günlüğü API anahtarını ekleyin.",
       "confirmTheReadOnlyRenderAPIKeyFile": "Bağlanmadan önce sunucuda salt okunur Render API anahtarı dosyasının yapılandırıldığını ve okunabildiğini doğrulayın.",
       "confirmTheWorkspacePlanInRenderOrUpdate": "Render çalışma alanı planını doğrulayın veya bağlantı ayarlarını güncelleyin.",
       "connectARenderWorkspaceToRunAutomatedSecurity": "Otomatik güvenlik testleri için bir Render çalışma alanı bağlayın.",
@@ -5649,7 +5701,7 @@
       "renderWorkspaceAuditLogsAreAvailableAndRecording": "Render çalışma alanı denetim günlükleri kullanılabilir ve çalışma alanı etkinliklerini kaydediyor",
       "renderWorkspaceID": "Render çalışma alanı kimliği",
       "scale": "Scale",
-      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "Kuruluş denetim günlükleri için Scale veya Enterprise kuruluş kimliği. Sunucuda kuruluş denetim anahtarının yapılandırılmış olması gerekir.",
+      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "Kuruluş denetim günlükleri için Scale veya Enterprise kuruluş kimliği. Bir kuruluş denetim günlüğü API anahtarı gerekir.",
       "scheduledRunsAreStoppedAndEarlierResultsStay9": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunur. Testleri sürdürmek için Render bağlantısını yeniden kurun.",
       "scheduledRunsReadTheRenderWorkspaceAtThis": "Zamanlamayı kapatana kadar Render çalışma alanı UTC saatine göre bu aralıklarla okunur.",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "Durum tutan Render Key Value örneklerinde diske yazma etkin",
@@ -5787,7 +5839,7 @@
       "slackRefusedTheInstallConnectAgain": "Slack kurulumu reddetti. Yeniden bağlanın",
       "slackShowsSSOSignInOnlyToAn": "Slack SSO bilgilerini yalnızca Enterprise kuruluş kurulumunda gösterir. Bu nedenle iki faktörlü doğrulama testleri burada başarılı olabilir veya yetersiz kanıt kaydedebilir ancak başarısız olamaz.",
       "slackTests": "Slack testleri",
-      "slackTestsCannotRunUntilTheServerHas": "Sunucuda bu çalışma alanı için Slack uygulaması kurulana kadar Slack testleri çalıştırılamaz.",
+      "slackTestsCannotRunUntilTheServerHas": "Bir yönetici Slack bağlantısını kurana kadar Slack testleri çalıştırılamaz.",
       "slackTestsDidNotRunTryAgain": "Slack testleri çalıştırılamadı. Tekrar deneyin",
       "slackTestsRan": "Slack testleri çalıştırıldı",
       "testsRead": "Testlerin okuduğu veriler",
