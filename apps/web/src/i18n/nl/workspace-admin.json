@@ -1310,9 +1310,6 @@
     "within_one": "Binnen {{value}} dag",
     "within_other": "Binnen {{value}} dagen",
     "range": {
-      "empty": "0 van {{total}}",
-      "single": "{{start}} van {{total}} getoond",
-      "multiple": "{{start}}–{{end}} van {{total}} getoond",
       "pages": "{{title}} pagina’s",
       "selectAll": "Alle items in {{title}} selecteren",
       "loading": "{{title}} laden",
@@ -1325,20 +1322,11 @@
     "refreshFailed": "Kan je werk niet vernieuwen",
     "filters": {
       "clear": "Filters wissen",
-      "within_one": "Vandaag of binnen {{value}} dag",
-      "within_other": "Vandaag of binnen {{value}} dagen",
-      "asOf": "Per {{date}}",
-      "asOfWithDetail": "{{detail}}. Per {{date}}",
-      "today": "Alleen vandaag af te ronden",
-      "week": "Deze week",
-      "later": "Later",
-      "laterDetail": "Binnenkort of zonder uiterste datum",
       "kind": "Type",
       "urgency": "Urgentie",
       "scope": "Bereik van wachtrij",
       "queue": "Werkwachtrij filteren",
-      "search": "Werk zoeken",
-      "byUrgency": "Filteren op urgentie"
+      "search": "Werk zoeken"
     },
     "title": "Mijn werk",
     "toDo": "Te doen",

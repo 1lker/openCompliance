@@ -6,7 +6,6 @@ import { listPhases, type EngagementPhases } from "../audit-engagements/phasesTr
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import type { AuditEngagement } from "../audit-engagements/types";
 import { myWorkQuery } from "../my-work/queries";
-import { groupRecords } from "../my-work/transport";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -129,8 +128,9 @@ function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: O
 }
 
 /**
- * Home's summary band (DESIGN.md pattern 4): the next audit, the late work, the failed checks and the open audit
- * requests, each a count with its noun and the link to the records counted. It observes the queue's read and the
+ * Home's summary band (DESIGN.md pattern 4): the next audit, the failed checks and the open audit requests, each a
+ * count with its noun and the link to the records counted. The late and due work is counted once, by the groups of
+ * Needs attention under the band. It observes the queue's read and the
  * overview and reads only the audit's request list itself; a figure whose read has not answered, or that the member
  * may not see, is left out.
  */
@@ -145,24 +145,10 @@ export default function HomeSummaryBand({ access, overview }: { access: Workspac
     queryFn: ({ signal }) => waitingAudit(access, withRequestTimeout(signal)),
   });
   const milestone = overview?.nextAuditMilestone ?? undefined;
-  const overdue = work.data ? groupRecords(work.data.groups.overdue) : undefined;
-  const dueToday = work.data ? groupRecords(work.data.groups.dueToday) : 0;
   const waiting = program && work.isSuccess && !requests.isError ? requests.data : null;
   return (
     <HomeSummary label={t("home.summary")}>
       {milestone && <NextAuditTile access={access} milestone={milestone} />}
-      {overdue !== undefined && (
-        <HomeSummaryTile
-          label={t("home.overdue")}
-          value={overdue > 0 ? formatCount(overdue) : undefined}
-          tone="danger"
-          href={workspaceHref("my-work", { ...(program ? { scope } : {}), urgency: "overdue" })}
-          details={[
-            overdue === 0 && t("home.nothingOverdue"),
-            dueToday > 0 && t("home.dueTodayCount", { value: formatCount(dueToday) }),
-          ]}
-        />
-      )}
       {overview && <ChecksTile access={access} overview={overview} />}
       {waiting && (
         <HomeSummaryTile
@@ -171,7 +157,8 @@ export default function HomeSummaryBand({ access, overview }: { access: Workspac
           unit={t("home.waitingUnit")}
           href={workspaceHref("engagements", { engagement: waiting.id, section: "requests" })}
           details={[
-            waiting.title,
+            // The next audit's tile already names this engagement; a tile names it only when it is another one.
+            waiting.id !== milestone?.engagementId && waiting.title,
             waiting.overdue > 0 && <UrgencyText tone="danger">{t("home.late", { total: formatCount(waiting.overdue) })}</UrgencyText>,
           ]}
         />

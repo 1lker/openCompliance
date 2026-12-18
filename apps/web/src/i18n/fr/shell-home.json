@@ -320,8 +320,6 @@
   "home": {
     "short": "{{percent}} % · {{met}} sur {{total}}",
     "summary": "Résumé",
-    "nothingOverdue": "Rien n’est en retard",
-    "dueTodayCount": "{{value}} à échéance aujourd’hui",
     "ofTotal": "sur {{total}}",
     "waitingUnit": "en attente",
     "loadingYourWork": "Chargement de votre travail",
@@ -652,8 +650,6 @@
   "inbox": {
     "trustQuestionnaire": "Nouveau questionnaire de sécurité reçu du Trust Center",
     "new": "Nouveau",
-    "earlierToday": "Plus tôt aujourd’hui",
-    "older": "Plus anciens",
     "couldNotMarkTheNotificationAs": "Impossible de marquer la notification comme lue. Réessayez.",
     "hideChecks": "Masquer les vérifications",
     "showChecks": "Afficher les vérifications",

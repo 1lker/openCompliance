@@ -1337,9 +1337,6 @@
     "within_many": "Entro {{value}} giorni",
     "within_other": "Entro {{value}} giorni",
     "range": {
-      "empty": "0 di {{total}}",
-      "single": "Visualizzati {{start}} di {{total}}",
-      "multiple": "Visualizzati {{start}}–{{end}} di {{total}}",
       "pages": "{{title}} pagine",
       "selectAll": "Seleziona tutti gli elementi in {{title}}",
       "loading": "Caricamento di {{title}}",
@@ -1352,21 +1349,11 @@
     "refreshFailed": "Impossibile aggiornare il lavoro personale",
     "filters": {
       "clear": "Azzera filtri",
-      "within_one": "In scadenza oggi o entro {{value}} giorno",
-      "within_many": "In scadenza oggi o entro {{value}} giorni",
-      "within_other": "In scadenza oggi o entro {{value}} giorni",
-      "asOf": "Al {{date}}",
-      "asOfWithDetail": "{{detail}}. Al {{date}}",
-      "today": "Solo in scadenza oggi",
-      "week": "Questa settimana",
-      "later": "Più avanti",
-      "laterDetail": "In scadenza o senza scadenza",
       "kind": "Tipo",
       "urgency": "Urgenza",
       "scope": "Ambito della coda",
       "queue": "Filtra coda di lavoro",
-      "search": "Cerca lavoro",
-      "byUrgency": "Filtra per urgenza"
+      "search": "Cerca lavoro"
     },
     "title": "Il mio lavoro",
     "toDo": "Da fare",

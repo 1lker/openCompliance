@@ -342,8 +342,6 @@
   "home": {
     "short": "%{{percent}} · {{met}}/{{total}}",
     "summary": "Özet",
-    "nothingOverdue": "Geciken iş yok",
-    "dueTodayCount": "{{value}} iş bugün bitiyor",
     "ofTotal": "/ {{total}}",
     "waitingUnit": "bekliyor",
     "loadingYourWork": "İşleriniz yükleniyor",
@@ -661,8 +659,6 @@
     "searchLoaded": "Yüklenen bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
     "new": "Yeni",
-    "earlierToday": "Bugün daha önce",
-    "older": "Daha eski",
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Yeniden deneyin.",
     "hideChecks": "Kontrolleri gizle",
     "showChecks": "Kontrolleri göster",
