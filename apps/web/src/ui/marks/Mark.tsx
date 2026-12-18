@@ -1,6 +1,7 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ReactNode } from "react";
 import "../icons";
 import type { OcIconName } from "../icons";
@@ -32,20 +33,20 @@ const markSizeClass: Record<MarkSize, string> = {
 };
 
 /** A square tile that fills a mark's slot, with one glyph centred in it. */
-function GlyphTile({ icon, size }: { icon: OcIconName; size: MarkSize }) {
+function GlyphTile({ icon, size, title }: { icon: OcIconName; size: MarkSize; title?: string }) {
   return (
-    <span className={`oc-mark-tile oc-mark-square ${markSizeClass[size]}`} aria-hidden="true">
+    <span className={`oc-mark-tile oc-mark-square ${markSizeClass[size]}`} aria-hidden="true" title={title}>
       <Icon icon={icon} size={size === "lg" ? "sm" : "xsm"} color="secondary" />
     </span>
   );
 }
 
-function MarkSymbol({ mark, size, lazy }: { mark: MarkForm; size: MarkSize; lazy: boolean }) {
+function MarkSymbol({ mark, size, lazy, title }: { mark: MarkForm; size: MarkSize; lazy: boolean; title?: string }) {
   switch (mark.form) {
     case "file":
       // HTML img width/height attributes require non-negative integers; manifest.ts keeps each file's exact dimensions.
       return (
-        <span className={`oc-mark-slot oc-mark-square ${markSizeClass[size]}`}>
+        <span className={`oc-mark-slot oc-mark-square ${markSizeClass[size]}`} title={title}>
           {mark.assets.map(({ asset, url }) => (
             <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} loading={lazy ? "lazy" : undefined} />
           ))}
@@ -53,14 +54,14 @@ function MarkSymbol({ mark, size, lazy }: { mark: MarkForm; size: MarkSize; lazy
       );
     case "monogram":
       return (
-        <span className={`oc-mark-tile ${markSizeClass[size]}`} aria-hidden="true">
+        <span className={`oc-mark-tile ${markSizeClass[size]}`} aria-hidden="true" title={title}>
           <Text type="supporting" color="primary">{mark.text}</Text>
         </span>
       );
     case "tile":
-      return <GlyphTile icon={tileGlyphs[mark.tile]} size={size} />;
+      return <GlyphTile icon={tileGlyphs[mark.tile]} size={size} title={title} />;
     case "fallback":
-      return <GlyphTile icon="oc:markFallback" size={size} />;
+      return <GlyphTile icon="oc:markFallback" size={size} title={title} />;
   }
 }
 
@@ -77,20 +78,25 @@ function MarkSymbol({ mark, size, lazy }: { mark: MarkForm; size: MarkSize; lazy
  * Astryx component renders, such as a drawer's title. `lazy` lets the browser fetch the files of a long list as its
  * rows come near the screen, and never the other appearance's file; a short list leaves it off.
  */
-export function Mark({ kind, id, size = "md", inline = false, lazy = false, children }: {
+export function Mark({ kind, id, size = "md", inline = false, lazy = false, label, children }: {
   kind: MarkKind;
   id: string;
   size?: MarkSize;
   inline?: boolean;
   lazy?: boolean;
+  /**
+   * The owner's name, where the row does not write it out because the mark already shows it (a test's or check's
+   * provider): shown on hover over the mark and read after the name by assistive technology.
+   */
+  label?: string;
   children: ReactNode;
 }) {
   const mark = resolveMarkForm(kind, id, assetUrls);
   const Name = inline ? "span" : "div";
   return (
     <HStack as={inline ? "span" : undefined} gap={2} vAlign="start" wrap="wrap" className="oc-mark" data-mark={mark.form} data-size={size}>
-      <MarkSymbol mark={mark} size={size} lazy={lazy} />
-      <Name className="oc-mark-name">{children}</Name>
+      <MarkSymbol mark={mark} size={size} lazy={lazy} title={label} />
+      <Name className="oc-mark-name">{children}{label && <VisuallyHidden>{`, ${label}`}</VisuallyHidden>}</Name>
     </HStack>
   );
 }

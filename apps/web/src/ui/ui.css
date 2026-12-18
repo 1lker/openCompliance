@@ -2371,7 +2371,7 @@ a:has(.oc-break-at-separators) {
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
-/* RegisterTable: the visible label beside a one-column list's select-all checkbox. */
+/* SelectAllRow: the visible label beside the select-all checkbox of a list drawn as several tables. */
 .oc-select-all-label {
   color: var(--color-text-secondary);
   font-size: var(--text-supporting-size);

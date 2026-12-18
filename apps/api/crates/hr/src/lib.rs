@@ -20,6 +20,29 @@ use open_compliance_core::{
 
 pub use routes::routes;
 
+/// Add only a complete set of source IDs, without displacing observations from the export.
+/// Each caller supplies one entry per distinct resource after resolving repeated records.
+fn with_failures<'a>(
+    workspace: &str,
+    result: connector_contract::CheckResult,
+    kind: &str,
+    ids: impl Iterator<Item = &'a str>,
+) -> connector_contract::CheckResult {
+    use connector_contract::{FAILING_RESOURCES_MAX, FailingResource, Outcome, portable};
+
+    if result.outcome() != Outcome::Failed {
+        return result;
+    }
+    let mut resources = Vec::new();
+    for id in ids {
+        if resources.len() == FAILING_RESOURCES_MAX || id.chars().any(char::is_control) {
+            return result;
+        }
+        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+    }
+    portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
+}
+
 /// Loaded HR connector configurations for a deployment. Two or more HR connectors may target the
 /// same workspace; [`hr_roster::latest`] composes their rosters into one people list.
 pub type LoadedHrConnectors = (

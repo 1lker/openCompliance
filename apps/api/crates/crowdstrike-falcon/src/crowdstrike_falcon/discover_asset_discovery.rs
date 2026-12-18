@@ -1375,7 +1375,27 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    rule_support::fitting_result(workspace, listed.len(), keeping)
+    let result = rule_support::fitting_result(workspace, listed.len(), keeping);
+    rule_support::name_failures(
+        workspace,
+        result,
+        assessment.fresh_hosts > 0
+            && assessment.hosts_without_last_seen == 0
+            && assessment.hosts_future_last_seen == 0
+            && assessment.other_entity_type_hosts == 0
+            && assessment.undecided_network_scans == 0
+            && assessment.unattributed_or_corrupt_runs == 0,
+        assessment
+            .network_scans
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.standing,
+                    NetworkScanStanding::Stale | NetworkScanStanding::NoCompletedRun
+                )
+            })
+            .map(|s| ("network-scan", s.id.as_str())),
+    )
 }
 
 #[cfg(test)]
