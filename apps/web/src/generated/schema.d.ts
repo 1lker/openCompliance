@@ -108841,6 +108841,12 @@ export interface operations {
                 after?: string;
                 checkedAt?: string;
                 limit?: number;
+                /** @description The control of kind=evidence, and of one control's kind=evidence-requests */
+                controlId?: string;
+                /** @description For kind=tasks: mine (default), everyone or no_owner */
+                scope?: string;
+                /** @description For kind=tasks: one due date group, to continue it with after */
+                group?: string;
             };
             header?: never;
             path?: never;
