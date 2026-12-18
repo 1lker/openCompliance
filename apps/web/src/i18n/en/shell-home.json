@@ -751,6 +751,14 @@
     "send": "Reload this page, then send a test message.",
     "interval": "{{from}}–{{to}}"
   },
+  "dialog": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "discardTitle": "Discard changes?",
+    "discardBody": "What you entered in {{subject}} will be lost.",
+    "discard": "Discard changes",
+    "keep": "Keep editing"
+  },
   "theme": {
     "mode": "Mode",
     "accent": "Accent",
