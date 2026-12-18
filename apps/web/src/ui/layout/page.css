@@ -600,7 +600,8 @@
 .oc-home-panel,
 .oc-panel .oc-peek-block,
 .oc-panel-card,
-.oc-form-section {
+.oc-form-section,
+.oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   --oc-row-reach: var(--spacing-3);
   --oc-row-inset: 0px;
 }
