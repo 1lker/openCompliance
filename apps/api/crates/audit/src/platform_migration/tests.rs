@@ -403,7 +403,7 @@ fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substri
     );
 
     // Every shipped pack in the catalogue must match by its own identifiers.
-    let shipped_cases: [(&str, &str, &str, Option<&str>); 33] = [
+    let shipped_cases: [(&str, &str, &str, Option<&str>); 34] = [
         (
             "aicpa-soc2-security",
             "2017",
@@ -492,6 +492,7 @@ fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substri
         ("21-cfr-part-11", "2026", "21 CFR Part 11", None),
         ("ferpa", "2026", "FERPA", None),
         ("fr-hds", "2.0", "HDS", None),
+        ("iso-22301", "2019", "ISO 22301", None),
     ];
     assert_eq!(
         shipped_cases.len(),
