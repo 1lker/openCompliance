@@ -404,7 +404,7 @@ pub const CATALOG_BACKUPDR_VAULT_IAM_CONTROLS: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IAM_CONTROLS.version,
             checks: "Lists active Backup and DR BackupVaults and inspects project (and inherited folder/organization) IAM allow policies for Backup and DR access, restore, modify/delete, and broad basic roles against the approved backup admin principals setting. With a list of projects inherited policies are not read, and the result says so.",
-            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "At least one active BackupVault exists, no vault sets accessRestriction to UNRESTRICTED, the approved backup admin principals setting is configured, and every principal holding a backup or broad project role (other than the Google Backup and DR service agent) is in that allowlist. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault sets accessRestriction to UNRESTRICTED, any public member holds a backup or broad role, or a principal outside the approved backup admin principals setting (including any non-service-agent principal when confirmed none) holds a backup access, restore, modify/delete, or basic role.",
             insufficient_when: "Approved backup admin principals is unset (with no unconditional failure), the Backup and DR or Resource Manager API is disabled or unreadable, or a listing reports unreachable locations or incomplete pagination.",
         },
@@ -425,7 +425,7 @@ pub const CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA: CatalogRule = CatalogRule
     versions: &[RuleVersion {
         version: VM_OS_VULNERABILITY_REMEDIATION_SLA.version,
         checks: "Reads running Compute Engine VMs and their zone-scoped OS Config VulnerabilityReports, checking upgradable OS CVEs against Essential Eight remediation SLAs: 48 hours for critical (ISM-1877, ISM-1696), 14 days for non-critical on internet-facing VMs (ISM-1694), and 30 days for non-critical on internal VMs (ISM-1695, ISM-1902).",
-        passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
+        passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM has an upgradable OS vulnerability exceeding its Essential Eight SLA.",
         insufficient_when: "Any running VM lacks an OS Config vulnerability report, a vulnerability severity or timestamp cannot be mapped/parsed, or Compute Engine / OS Config APIs are disabled or unreadable.",
     }],
@@ -465,7 +465,7 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
         RuleVersion {
             version: OSCONFIG_APP_CONTROL_POLICIES.version,
             checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an application control VM Manager OS Policy Assignment listed on this test's Settings page (ISM-1490, ISM-1656).",
-            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
+            passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
             insufficient_when: "Application control OS Policy Assignment IDs is unset or confirmed none, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
         },
@@ -486,7 +486,7 @@ pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: OSCONFIG_WINDOWS_INVENTORY.version,
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
-        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
+        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
         insufficient_when: "Any running VM lacks a full OS Config inventory record, or Compute Engine / OS Config APIs are disabled or unreadable.",
     }],
@@ -500,7 +500,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
         RuleVersion {
             version: VM_OS_VERSION_AND_EOL.version,
             checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1501).",
-            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
+            passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
             insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
         },
@@ -521,7 +521,7 @@ pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: VM_OS_RELEASE_CURRENCY.version,
         checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences for latest or previous (N or N-1) OS release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so extended-support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
-        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when the project runs no Compute Engine VM (runs before 18 December 2026 recorded this as a pass).",
+        passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
         insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs a rolling OS stream without discrete N / N-1 releases (such as Fedora CoreOS unless overridden) or an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
     }],
@@ -579,7 +579,7 @@ pub const CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
         RuleVersion {
             version: BACKUPDR_VAULT_IMMUTABILITY_LOCK.version,
             checks: "Inspects every active Backup and DR BackupVault for a backupMinimumEnforcedRetentionDuration meeting the workspace minimum backup retention setting and an effectiveTime lock already in force (ISM-1708).",
-            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "Minimum backup retention days is set on this test's Settings page, at least one active BackupVault exists, and every active BackupVault has an active effectiveTime lock (<= run time) and enforced retention meeting that minimum. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault has no effectiveTime lock, a future effectiveTime, zero/missing minimum enforced retention, or retention below the configured minimum.",
             insufficient_when: "Minimum backup retention days is unset (with no unconditional vault lock failure), a duration or effectiveTime cannot be parsed, or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },
@@ -601,7 +601,7 @@ pub const CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogR
         RuleVersion {
             version: BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.version,
             checks: "Inspects active Backup and DR BackupVaults for restricted accessRestriction, non-zero enforced retention, CMEK encryptionConfig, and vault location against workspace resilience settings (ISM-1811).",
-            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (runs before 18 December 2026 recorded this as insufficient evidence).",
+            passes_when: "CMEK requirement and at least one allowed BackupVault location are set on this test's Settings page, at least one active BackupVault exists, and every active vault restricts access, enforces non-zero retention, and meets CMEK and location policies. Not applicable when the project has no active BackupVault (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any active BackupVault allows UNRESTRICTED access, has zero/missing enforced retention, lacks CMEK when required, or resides outside allowed locations.",
             insufficient_when: "CMEK requirement is unset or allowed BackupVault locations is unset or confirmed none (with no unconditional failure), or the Backup and DR API is disabled, unreadable, or reports unreachable locations.",
         },

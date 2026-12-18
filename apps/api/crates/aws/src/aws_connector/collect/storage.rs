@@ -125,7 +125,10 @@ pub(crate) async fn file_systems_encrypted<S: Source>(
             }
         }
         let passes = all_encrypted(file_systems.len(), "file system");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), file_systems.is_empty()),
+        ));
     }
     regional(
         "EFS file systems",
@@ -203,7 +206,10 @@ pub(crate) async fn replication_groups_encrypted<S: Source>(
             }
         }
         let passes = all_encrypted(groups.len(), "replication group");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), groups.is_empty()),
+        ));
     }
     regional(
         "ElastiCache replication groups",
@@ -283,7 +289,10 @@ pub(crate) fn domains_encrypted_from_reads(domains: &RegionalDomains) -> Evaluat
             }
         }
         let passes = all_encrypted(entries.len(), "domain");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), entries.is_empty()),
+        ));
     }
     regional(
         "OpenSearch domains",
@@ -319,7 +328,10 @@ pub(crate) fn redshift_clusters_encrypted(clusters: &redshift::Clusters) -> Eval
             }
         }
         let passes = all_encrypted(clusters.len(), "cluster");
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), clusters.is_empty()),
+        ));
     }
     regional(
         "Redshift clusters",
@@ -417,7 +429,10 @@ pub(crate) async fn dax_clusters_encrypted<S: Source>(
                 counted(clusters.len(), "DAX cluster")
             )
         };
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), clusters.is_empty()),
+        ));
     }
     regional("DAX clusters", "Amazon DAX DescribeClusters", verdicts)
 }
@@ -493,7 +508,10 @@ pub(crate) async fn recovery_points_encrypted<S: Source>(
                 counted(vaults.len(), "backup vault")
             )
         };
-        verdicts.push((region.clone(), found.verdict(passes)));
+        verdicts.push((
+            region.clone(),
+            super::empty_or(found.verdict(passes), points == 0),
+        ));
     }
     regional(
         "AWS Backup recovery points",

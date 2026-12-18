@@ -3994,6 +3994,8 @@
       "rosterAccounts": "Accounts op de beheerderslijst",
       "savesARosterDecisionKeepsItAndRecords": "Bewaart je beslissing over de beheerderslijst en legt deze vast in het activiteitenlogboek.",
       "scheduleDisabled": "Planning uitgeschakeld.",
+      "runStarted": "Run gestart. De resultaten verschijnen hier over ongeveer een minuut.",
+      "couldNotStartTheRunTryAgain": "De run kon niet worden gestart. Probeer het opnieuw.",
       "scheduleSaved2": "Planning opgeslagen.",
       "scheduledCollection": "Geplande gegevensverzameling",
       "scheduledCollectionIsNotSetUpOnThis": "Geplande gegevensverzameling is niet ingesteld op deze server. Deze goedkeuring geldt daarom alleen voor deze verzameling. Open Compliance bewaart geen token.",

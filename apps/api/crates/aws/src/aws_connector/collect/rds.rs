@@ -450,7 +450,14 @@ pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
             "{} read; none is publicly accessible.",
             counted(instances.len(), "DB instance")
         );
-        verdicts.push((region.region.clone(), findings.verdict(passes)));
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(passes),
+                instances.is_empty(),
+                "No DB instance.".to_owned(),
+            ),
+        ));
     }
     regional(
         "Publicly accessible DB instances",
@@ -493,7 +500,14 @@ pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
             counted(instances.len(), "DB instance"),
             counted(clusters.len(), "DB cluster")
         );
-        verdicts.push((region.region.clone(), findings.verdict(passes)));
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(passes),
+                instances.is_empty() && clusters.is_empty(),
+                "No DB instance or DB cluster.".to_owned(),
+            ),
+        ));
     }
     regional(
         "Encryption at rest of DB instances and clusters",
@@ -523,7 +537,14 @@ pub(crate) fn snapshots_not_public(reads: &Reads) -> Evaluation {
             counted(snapshots.len(), "manual DB snapshot"),
             counted(cluster_snapshots.len(), "manual DB cluster snapshot")
         );
-        verdicts.push((region.region.clone(), findings.verdict(passes)));
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(passes),
+                snapshots.is_empty() && cluster_snapshots.is_empty(),
+                "No manual DB snapshot or DB cluster snapshot.".to_owned(),
+            ),
+        ));
     }
     regional(
         "Public RDS snapshots",
@@ -567,7 +588,14 @@ pub(crate) fn snapshots_encrypted(reads: &Reads) -> Evaluation {
             counted(snapshots.len(), "DB snapshot"),
             counted(cluster_snapshots.len(), "DB cluster snapshot")
         );
-        verdicts.push((region.region.clone(), findings.verdict(passes)));
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(passes),
+                snapshots.is_empty() && cluster_snapshots.is_empty(),
+                "No DB snapshot or DB cluster snapshot.".to_owned(),
+            ),
+        ));
     }
     regional(
         "Encryption at rest of RDS snapshots",
@@ -602,7 +630,14 @@ pub(crate) fn clusters_encrypted(reads: &Reads, engine: &'static str, product: &
             "{} read; all are encrypted at rest.",
             counted(clusters.len(), &format!("{product} cluster"))
         );
-        verdicts.push((region.region.clone(), findings.verdict(passes)));
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(passes),
+                clusters.is_empty(),
+                format!("No {product} cluster."),
+            ),
+        ));
     }
     regional(
         &format!("Encryption at rest of {product} clusters"),
@@ -632,7 +667,14 @@ pub(crate) fn cluster_snapshots_not_public(
                 &format!("manual {product} cluster snapshot")
             )
         );
-        verdicts.push((region.region.clone(), findings.verdict(passes)));
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(passes),
+                snapshots.is_empty(),
+                format!("No manual {product} cluster snapshot."),
+            ),
+        ));
     }
     regional(
         &format!("Public {product} cluster snapshots"),
