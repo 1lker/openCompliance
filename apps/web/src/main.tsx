@@ -45,7 +45,7 @@ window.addEventListener("vite:preloadError", () => {
   // cancelled because the user is leaving the page (WebKit) finds it still there, or never
   // gets an answer, and must not bring back the page they left.
   void fetch(import.meta.url, { method: "HEAD", cache: "no-store" }).then((entry) => {
-    if (entry.status !== 404) return;
+    if (entry.status !== 404 || getUnsavedChanges().dirty) return;
     sessionStorage.setItem(RELOADED_AT, String(Date.now()));
     window.location.reload();
   }, () => undefined);

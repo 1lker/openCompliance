@@ -707,15 +707,6 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
         gaps.extend(default_setup.err());
         gaps.extend(analyses.and_then(Result::err));
         gaps.dedup();
-        // GitHub answered, and its answer is why nothing could be judged: the result names it
-        // instead of reading as a complete look that found nothing.
-        let unlicensed = Ok(CodeScanningState::AdvancedSecurityDisabled);
-        if gaps.is_empty() && (default_setup == unlicensed || analyses == Some(unlicensed)) {
-            gaps.push(Gap {
-                answer: Some("GitHub Advanced Security is not enabled for this repository"),
-                ..Gap::because(CoverageReason::OutOfLicence)
-            });
-        }
         Outcome::InsufficientEvidence
     };
     Evaluation {

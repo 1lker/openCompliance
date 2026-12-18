@@ -339,7 +339,8 @@ impl Config {
     /// Reads the connector settings. None when nothing is set; an error naming the setting
     /// or the reason when the settings are incomplete or malformed. The server then leaves the
     /// connector off and logs why, and Setup check fails with the reason. Credentials themselves
-    /// are read only when a run starts.
+    /// are read only when a run starts; a key file is opened here only for the project it names,
+    /// when neither a project nor an organization is set.
     /// Like the other connectors that hold provider credentials, Google Cloud refuses to
     /// configure without shared OIDC sign-in and in public demo mode.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
