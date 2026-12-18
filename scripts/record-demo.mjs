@@ -256,7 +256,7 @@ const SCENES = [
 
   async function connectors() {
     await open("/connectors", () => page.getByRole("link", { name: "AWS", exact: true }));
-    await caption("42 connectors collect evidence on a schedule");
+    await caption("43 connectors collect evidence on a schedule");
     await hold(seconds(2));
     await glideTo(page.getByRole("link", { name: "AWS", exact: true }), seconds(1.5));
     await hold(seconds(1.5));

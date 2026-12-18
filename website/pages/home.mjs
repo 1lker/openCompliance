@@ -5,7 +5,7 @@ import { ctaBand } from "../lib/layout.mjs";
 
 const features = [
   ["layers", "29 frameworks", "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with 171 starter controls already mapped."],
-  ["plug", "42 read-only connectors", "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
+  ["plug", "43 read-only connectors", "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
   ["file", "Policies people actually sign", "29 policy templates, versioned revisions and acknowledgements that each person finds in their own list."],
   ["alert", "Risks, vendors and incidents", "A risk register with a 58-risk starter library, vendor reviews, incidents, changes, vulnerabilities and access reviews."],
   ["clipboard", "Audits with your auditor", "Scoped, time-boxed auditor access, requests and findings in one place, and a signed handoff package they can verify offline."],
@@ -104,7 +104,7 @@ export default {
     </div>
     <ul class="hero-facts" aria-label="Highlights">
       <li><b>29</b> frameworks</li>
-      <li><b>42</b> connectors</li>
+      <li><b>43</b> connectors</li>
       <li><b>171</b> starter controls</li>
       <li><b>$0</b> per seat</li>
     </ul>
