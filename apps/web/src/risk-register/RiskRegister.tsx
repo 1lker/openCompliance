@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useTranslation } from "react-i18next";
@@ -39,6 +40,7 @@ import {
   ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { visibleProperties } from "../ui/listDisplay";
 import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -739,6 +741,16 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </>
   );
 
+  const currentSort = sortOrder ?? "newest";
+  const shown = visibleProperties(facets);
+  const changeSort = (sort: RiskSort) => changeFacets({ sort: parseSortOrder(sort) });
+  const sortHeaders = {
+    title: sortHeader(currentSort, changeSort, t("risks.risk"), "title_asc", "title_desc"),
+    fact: shown("rating") ? {
+      key: "rating",
+      ...sortHeader(currentSort, changeSort, t("risks.rating"), "rating_asc", "rating_desc"),
+    } : undefined,
+  };
   const sortControl = (
     <SortMenu
       settings={{
@@ -757,8 +769,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         ),
       }}
       options={sortOptions}
-      value={sortOrder ?? "newest"}
-      onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
+      value={currentSort}
+      onChange={changeSort}
     />
   );
 
@@ -964,6 +976,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         <ContentStack>
           {matrixView}
           <RiskRegisterTable
+            sortHeaders={sortHeaders}
             openThreads={openThreads}
             matrix={matrix}
             risks={items}

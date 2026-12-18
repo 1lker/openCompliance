@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
@@ -369,11 +370,11 @@ function CatalogList({
     if (filters.sort === "catalog") return rows;
     const collator = new Intl.Collator(i18n.language, { numeric: true, sensitivity: "base" });
     return rows.sort((a, b) => {
-      if (filters.sort === "provider") {
+      if (filters.sort === "provider" || filters.sort === "provider_desc") {
         const byProvider = collator.compare(providerDisplay[a.provider].label, providerDisplay[b.provider].label);
-        if (byProvider) return byProvider;
+        if (byProvider) return filters.sort === "provider_desc" ? -byProvider : byProvider;
       }
-      return collator.compare(a.title, b.title);
+      return filters.sort === "title_desc" ? collator.compare(b.title, a.title) : collator.compare(a.title, b.title);
     });
   }, [filters.sort, filters.status, i18n.language, listed, reviewer]);
   const resultCounts = useMemo(() => countResults(scoped, reviewer), [reviewer, scoped]);
@@ -488,6 +489,7 @@ function CatalogList({
   const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0
     || (custom.searchedBefore && !noTests && !custom.unavailable);
 
+  const changeSort = useCallback((sort: CatalogSort) => updateFilters({ sort }), [updateFilters]);
   const builtInTable = useMemo(() => {
     if (!searchable || entries.length === 0) return null;
 
@@ -498,6 +500,13 @@ function CatalogList({
     // place of how it runs, so a phone's cut line keeps it.
     // Inside a result group the header already names the result, so its rows do not say it again.
     const shown = visibleProperties(filters);
+    const sortHeaders = {
+      title: sortHeader(filters.sort, changeSort, t("tests.test"), "title", "title_desc"),
+      fact: shown("source") ? {
+        key: "source",
+        ...sortHeader(filters.sort, changeSort, t("tests.provider"), "provider", "provider_desc"),
+      } : undefined,
+    };
     const columnsFor = (inResultGroup: boolean): TableColumn<TestCatalogEntry>[] => [{
       key: "title",
       header: t("tests.test"),
@@ -661,6 +670,7 @@ function CatalogList({
                 data={sectionRows({ section, rows })}
                 idKey="ruleId"
                 columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"))}
+                sortHeaders={sortHeaders}
                 isOneColumnList
               />
               {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
@@ -691,6 +701,7 @@ function CatalogList({
           data={pageRows}
           idKey="ruleId"
           columns={columnsFor(false)}
+          sortHeaders={sortHeaders}
           isOneColumnList
           emptyState={emptyTable}
           pagination={showPagination ? (
@@ -732,6 +743,7 @@ function CatalogList({
     showPagination,
     t,
     updateFilters,
+    changeSort,
   ]);
 
   if (catalog.status === "unavailable") {
@@ -868,9 +880,11 @@ function CatalogList({
       options={[
         { value: "catalog", label: t("tests.catalogOrder") },
         { value: "title", label: t("tests.testNameAscending") },
+        { value: "title_desc", label: t("tests.testNameDescending") },
         { value: "provider", label: t("tests.provider") },
+        { value: "provider_desc", label: t("tests.providerDescending") },
       ]}
-      onChange={(sort) => updateFilters({ sort })}
+      onChange={changeSort}
       settings={{
         display: filters,
         groupLabel: t("common.result"),

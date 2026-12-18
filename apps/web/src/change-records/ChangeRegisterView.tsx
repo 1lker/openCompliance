@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
@@ -79,6 +80,7 @@ import type {
   ChangeState,
   ChangeType,
   CsvImportResult,
+  type ChangeSort,
 } from "./types";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -577,6 +579,14 @@ export default function ChangeRegisterView({
   const clearFiltersAction = filtered && rows.length > 0 ? (
     <Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />
   ) : undefined;
+  const changeSort = (sort: ChangeSort) => updateFilters({ sort });
+  const sortHeaders = {
+    title: sortHeader(route.sort, changeSort, t("changes.change"), "title_asc", "title_desc"),
+    fact: shown("schedule") ? {
+      key: "schedule",
+      ...sortHeader(route.sort, changeSort, t("changeSchedule"), "date_asc", "date_desc"),
+    } : undefined,
+  };
   const sortControl = (
     <SortMenu
       settings={{
@@ -593,7 +603,7 @@ export default function ChangeRegisterView({
       }}
       options={CHANGE_SORT_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
       value={route.sort}
-      onChange={(sort) => updateFilters({ sort })}
+      onChange={changeSort}
     />
   );
   const toolbarEndContent = (
@@ -664,6 +674,7 @@ export default function ChangeRegisterView({
             data={rows}
             idKey="id"
             columns={columns}
+            sortHeaders={sortHeaders}
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}

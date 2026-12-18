@@ -3103,3 +3103,26 @@ a:has(.oc-break-at-separators) {
   border-radius: var(--radius-full);
   background: var(--color-accent);
 }
+
+.oc-register-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  --size-element-sm: var(--spacing-6);
+  --text-label-size: var(--text-supporting-size);
+}
+
+.oc-register-sort > button {
+  color: var(--color-text-secondary);
+}
+
+th[aria-sort] .oc-register-sort > button {
+  color: var(--oc-current-ink);
+  background-color: var(--oc-current-bg);
+}
+
+.oc-register-table thead th[data-oc-sort-fact] {
+  padding-inline-start: 0;
+  text-align: start;
+}

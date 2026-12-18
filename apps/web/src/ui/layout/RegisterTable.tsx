@@ -29,6 +29,7 @@ import {
 import { usePageHostContext } from "./PageHostContext";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
+import { alignSortHeader, registerSortPlugin, type RegisterSort } from "./RegisterSort";
 import { RowColumnsProvider, useRowColumnsScope } from "./Rows";
 import "../ui.css";
 
@@ -110,6 +111,7 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * hides the columns' labels. A screen reader still reads the column names.
    */
   isOneColumnList?: boolean;
+  sortHeaders?: RegisterSort;
   /**
    * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
    * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
@@ -501,6 +503,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   tableRef,
   pagination,
   isOneColumnList = false,
+  sortHeaders,
   hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -554,6 +557,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       if (!container) return;
       const width = boxWidth(container);
       if (width <= 0) return;
+      if (sortHeaders?.fact) alignSortHeader(container);
       const wide = width >= ROW_COLUMNS_MIN_PX;
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
       // (the rows are loading, or the table is between two renders) says nothing.
@@ -721,8 +725,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words, or by
   // its row menu column.
   const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
-  const hidesHeaderRow = oneColumn && (!plugins || !hasSelectAll);
-  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins) && hasSelectAll;
+  const sorting = isOneColumnList && activeColumns.length === 1 && (sortHeaders?.title || sortHeaders?.fact) ? sortHeaders : undefined;
+  const hidesHeaderRow = !sorting && oneColumn && (!plugins || !hasSelectAll);
+  const hidesHeaderLabel = !sorting && isOneColumnList && oneColumn && Boolean(plugins) && hasSelectAll;
   const dropsSelectAll = Boolean(plugins) && !hasSelectAll;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
@@ -892,6 +897,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }),
       };
     }
+    const selectAllLabel = plugins && hasSelectAll ? (
+      <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>{translate("selectAll")}</span>
+    ) : null;
+    if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, SELECTION_COLUMN_KEY, selectAllLabel);
     if (hidesHeaderLabel) {
       // A one-column list's header row holds only the select-all checkbox. Its column name stays for
       // screen readers, and the row says what the checkbox does, so it does not read as an empty band.
@@ -904,7 +913,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             content: (
               <>
                 <VisuallyHidden>{props.content}</VisuallyHidden>
-                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>{translate("selectAll")}</span>
+                {selectAllLabel}
               </>
             ),
           }),
@@ -933,7 +942,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
+  }, [plugins, sorting, hasSelectAll, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>

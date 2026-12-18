@@ -1,3 +1,4 @@
+import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
@@ -51,6 +52,7 @@ import {
   type VendorOwnerRef,
   type VendorPage,
   type VendorStatus,
+  type VendorSort,
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import { CertificateFact, ReviewFact, VendorStatusText } from "./VendorFacts";
@@ -217,6 +219,14 @@ export function VendorList({
       : tVendor(subprocessors ? "subprocessorCount" : "vendorCount", { count: page.total, number: formatInlineCount(page.total) })
     : undefined;
 
+  const changeSort = (sort: VendorSort) => updateListRoute({ sort, ...FIRST_PAGE });
+  const sortHeaders = {
+    title: sortHeader(route.sort, changeSort, tVendor("vendor"), "name_asc", "name_desc"),
+    fact: shown("review") ? {
+      key: "review",
+      ...sortHeader(route.sort, changeSort, tVendor("nextReview"), "next_review_asc", "next_review_desc"),
+    } : undefined,
+  };
   const sortControl = (
     <SortMenu
       settings={{
@@ -235,7 +245,7 @@ export function VendorList({
       }}
       options={VENDOR_SORT_OPTIONS}
       value={route.sort}
-      onChange={(sort) => updateListRoute({ sort, ...FIRST_PAGE })}
+      onChange={changeSort}
     />
   );
 
@@ -374,6 +384,7 @@ export function VendorList({
             data={vendors}
             idKey="id"
             columns={columns}
+            sortHeaders={sortHeaders}
             isOneColumnList
             plugins={tablePlugins}
             recentlySavedRowId={recentlySavedRowId}

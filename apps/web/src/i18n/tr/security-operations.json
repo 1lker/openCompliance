@@ -241,6 +241,8 @@
   "tests": {
     "catalogOrder": "Katalog sırası",
     "testNameAscending": "Test adı (A–Z)",
+    "testNameDescending": "Test adı (Z–A)",
+    "providerDescending": "Sağlayıcı (Z–A)",
     "requirements": "Gereksinimler",
     "countRule": "0 veya daha büyük bir tam sayı.",
     "count": "Sayı",
