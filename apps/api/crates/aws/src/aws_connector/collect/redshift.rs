@@ -9,6 +9,7 @@ use tokio::time::Instant;
 use super::{
     Evaluation, Gap, RegionVerdict, all_pages, by,
     ec2::{GroupRules, RULES_CALL, open_rules},
+    empty_or,
     rds::counted,
     regional,
 };
@@ -97,7 +98,7 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
                             counted(clusters.len(), "cluster")
                         )
                     };
-                    verdict(failures, gaps, passes)
+                    empty_or(verdict(failures, gaps, passes), clusters.is_empty())
                 }
             };
             (region.clone(), verdict)
@@ -194,7 +195,7 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
                             counted(clusters.len(), "cluster")
                         )
                     };
-                    verdict(failures, gaps, passes)
+                    empty_or(verdict(failures, gaps, passes), clusters.is_empty())
                 }
             };
             (region.clone(), verdict)
@@ -251,7 +252,7 @@ pub(crate) async fn workgroups_not_public<S: Source>(
                         counted(workgroups.len(), "workgroup")
                     )
                 };
-                verdict(failures, gaps, passes)
+                empty_or(verdict(failures, gaps, passes), workgroups.is_empty())
             }
         };
         verdicts.push((region.clone(), verdict));

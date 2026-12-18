@@ -19,7 +19,7 @@ use tokio::time::Instant;
 
 use super::{
     Evaluation, Failure, Gap, RegionVerdict, account_findings, all_pages, by, cached_s3_buckets,
-    rds::counted, regional, storage,
+    empty_or, rds::counted, regional, storage,
 };
 use crate::aws_connector::source::{
     CallError, EmrInstanceCollection, Page, PublicAccessBlock, RegionalService, S3Bucket,
@@ -364,6 +364,17 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
         }
     }
 
+    if buckets.is_empty() && failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
+        return Evaluation::account(
+            crate::connector_contract::Outcome::NotApplicable,
+            vec![super::fact(
+                "s3-buckets-public-access",
+                "S3 bucket public access",
+                "No S3 bucket.",
+                S3_PUBLIC_SOURCE,
+            )],
+        );
+    }
     let passes = if buckets.is_empty() {
         "No S3 bucket.".to_owned()
     } else {
@@ -425,7 +436,10 @@ pub(crate) async fn autoscaling_launchconfig_no_public_ip<S: Source>(
                         counted(configs.len(), "launch configuration")
                     )
                 };
-                findings_verdict(failures, unproven, Vec::new(), true, passes)
+                empty_or(
+                    findings_verdict(failures, unproven, Vec::new(), true, passes),
+                    configs.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -516,7 +530,10 @@ pub(crate) async fn bedrock_agentcore_runtime_vpc<S: Source>(
                         counted(skipped, "runtime")
                     ),
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    in_scope == 0,
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -589,7 +606,10 @@ pub(crate) async fn bedrock_agentcore_gateway_authorizer<S: Source>(
                         counted(gateways.len(), "AgentCore gateway")
                     )
                 };
-                findings_verdict(failures, unproven, gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, unproven, gaps, true, passes),
+                    gateways.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -661,7 +681,10 @@ pub(crate) async fn bedrock_agentcore_browser_vpc<S: Source>(
                         counted(browsers.len(), "custom AgentCore browser")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    browsers.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -736,7 +759,10 @@ pub(crate) async fn bedrock_agentcore_code_interpreter_private<S: Source>(
                         counted(interpreters.len(), "custom AgentCore code interpreter")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    interpreters.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -847,7 +873,10 @@ pub(crate) async fn codebuild_no_plaintext_aws_credentials<S: Source>(
                         counted(names.len(), "CodeBuild project")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    names.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -925,7 +954,10 @@ pub(crate) async fn dms_replication_instance_not_public<S: Source>(
                         counted(instances.len(), "DMS replication instance")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    instances.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -1043,7 +1075,10 @@ pub(crate) async fn emr_primary_node_no_public_ip<S: Source>(
                         counted(clusters.len(), "EMR cluster")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    clusters.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -1168,7 +1203,10 @@ pub(crate) fn opensearch_in_vpc(domains: &storage::RegionalDomains) -> Evaluatio
                         counted(entries.len(), "domain")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    entries.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -1262,7 +1300,10 @@ pub(crate) async fn msk_not_public<S: Source>(
                         counted(s, "serverless cluster")
                     ),
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    provisioned == 0,
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
@@ -1330,7 +1371,10 @@ pub(crate) async fn sagemaker_notebook_no_direct_internet<S: Source>(
                         counted(names.len(), "SageMaker notebook instance")
                     )
                 };
-                findings_verdict(failures, Vec::new(), gaps, true, passes)
+                empty_or(
+                    findings_verdict(failures, Vec::new(), gaps, true, passes),
+                    names.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
