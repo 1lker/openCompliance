@@ -64,11 +64,13 @@
     "token": "Choose Add API token and copy it (shown once).",
     "connect": "Choose Connect Zendesk, fill the subdomain, your admin email and the token, and save."
   },
-  "role": "Select the application and environment in Clerk Dashboard. Use the Owner role or, on Business, Admin. This check covers org:admin users in Clerk Organizations only.",
-  "create": "Open Configure → API keys. Add a secret key for Open Compliance and copy it when it appears.",
-  "permissions": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
-  "instance": "Copy the instance ID starting with ins_ from the id field of GET /v1/instance on your server.",
-  "connect": "Choose Connect Clerk, enter the instance ID and secret key, then save and run the test.",
+  "clerk": {
+    "role": "Select the application and environment in Clerk Dashboard. Use the Owner role or, on Business, Admin. This check covers org:admin users in Clerk Organizations only.",
+    "create": "Open Configure → API keys. Add a secret key for Open Compliance and copy it when it appears.",
+    "permissions": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
+    "instance": "Copy the instance ID starting with ins_ from the id field of GET /v1/instance on your server.",
+    "connect": "Choose Connect Clerk, enter the instance ID and secret key, then save and run the test."
+  },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",
     "create": "In Sentry, open the organization menu at the top left and choose Organization settings, not Account settings. In its side panel open Custom Integrations > Create New Integration > Internal Integration.",
