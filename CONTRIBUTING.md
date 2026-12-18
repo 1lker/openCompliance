@@ -94,6 +94,8 @@ node scripts/record-demo.mjs --base http://127.0.0.1:3000
 
 Each scene of the tour is one function in the script's `SCENES` list.
 
+The README's screenshots, phone strip and banner come from `node scripts/capture-readme-images.mjs --base http://127.0.0.1:3000`; run `python3 website/scripts/images.py` afterwards for the website's copies.
+
 ## What reviewers look for
 
 - The change does one thing, and the pull request says what and why in plain words.

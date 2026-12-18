@@ -14,7 +14,7 @@ FULL_WIDTHS = (1440, 2880)
 # name: (left, top, right, bottom) in CSS pixels of the 1440x900 screenshot
 CROPS = {
     "home": (268, 66, 1420, 807),
-    "evidence": (374, 70, 1314, 670),
+    "evidence": (276, 70, 1412, 795),
     "controls": (268, 70, 1420, 720),
     "frameworks": (268, 70, 1420, 787),
 }
