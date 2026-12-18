@@ -7,10 +7,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
-import { listKeyLabel, listShortcuts } from "./layout/useListKeyboard";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
-import { commandShortcut, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
+import { commandShortcut, listKeyLabel, listShortcuts, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
@@ -137,7 +136,7 @@ export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose:
         <ShortcutGroup title={t("shell.shortcutSearch")} rows={Object.values(searchShortcuts).map(shellRow)} />
         <ShortcutGroup title={t("shell.shortcutLists")} rows={listShortcuts.map(({ label, keys }) => ({
           label: listLabel(label),
-          text: keys.map(listKeyLabel).join(" / "),
+          text: keys.map((key) => listKeyLabel(key, listLabel("listSpace"))).join(" / "),
         }))} />
         <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
       </VStack>

@@ -20,6 +20,25 @@ export const searchShortcuts = {
   menuSelect: { text: "Enter", label: "shell.selectInSearch" },
 };
 
+export const listShortcuts = [
+  { action: "create", keys: ["c"], label: "listCreate" },
+  { action: "filter", keys: ["f"], label: "listFilter" },
+  { action: "search", keys: ["/"], label: "listSearch" },
+  { action: "next", keys: ["j", "ArrowDown"], label: "listNextRow" },
+  { action: "previous", keys: ["k", "ArrowUp"], label: "listPreviousRow" },
+  { action: "open", keys: ["Enter"], label: "listOpenRow" },
+  { action: "peek", keys: [" "], label: "listPeek" },
+  { action: "select", keys: ["x"], label: "listToggleRow" },
+  { action: "clear", keys: ["Escape"], label: "listClear" },
+] as const;
+
+export function listKeyLabel(key: string, space: string) {
+  if (key === " ") return space;
+  if (key === "ArrowDown") return "↓";
+  if (key === "ArrowUp") return "↑";
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
 export const previewShortcuts = {
   next: { text: "J", label: "shell.nextPreview" },
   previous: { text: "K", label: "shell.previousPreview" },

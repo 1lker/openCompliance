@@ -29,6 +29,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { useListKeyboard } from "./useListKeyboard";
 import { useIsNarrow } from "../breakpoints";
 import { Token } from "@astryxdesign/core/Token";
 import { DateField, type DateFieldProps } from "../DateField";
@@ -516,6 +517,8 @@ export type FilterBarProps = {
  */
 export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow }: FilterBarProps) {
   const narrow = useIsNarrow();
+  // Keep page shortcuts available when a filter leaves no rows.
+  useListKeyboard();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
   const countNode = count !== undefined && count !== null && count !== false ? (
@@ -802,6 +805,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
               key={isValidElement(item) && item.key != null ? item.key : `lead-${index}`}
               className="oc-filter-bar-item"
               data-oc-filter-slot="leading"
+              data-oc-list-search={isValidElement(item) && item.type === TextInput ? "true" : undefined}
             >
               {foldFacets && isValidElement<TextInputProps>(item) && item.type === TextInput
                 ? cloneElement(item, { type: "search", placeholder: translate("filterSearch") })
