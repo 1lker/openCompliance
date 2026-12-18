@@ -5,12 +5,13 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
+import { Calendar, Upload, UserRound } from "lucide-react";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   proportional,
-  TableSelectionToolbar,
   useTableSelection,
   useTableSelectionState,
   type TableColumn,
@@ -617,11 +618,11 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     if (!request.awaitingSubmission) return [];
     const items: MenuItem[] = [];
     if (request.assigneeActive && request.assigneeMemberId === access.memberId) {
-      items.push({ label: evidenceText("evidence.submitEvidence"), onClick: () => openRowSubmit(request) });
+      items.push({ label: evidenceText("evidence.submitEvidence"), icon: <Upload size={16} />, onClick: () => openRowSubmit(request) });
     }
     if (canManage) {
-      items.push({ label: evidenceText("evidence.reassign"), onClick: () => openForRequests("reassign", [request]) });
-      items.push({ label: evidenceText("evidence.changeDueDate"), onClick: () => openForRequests("due", [request]) });
+      items.push({ label: evidenceText("evidence.reassign"), icon: <UserRound size={16} />, onClick: () => openForRequests("reassign", [request]) });
+      items.push({ label: evidenceText("evidence.changeDueDate"), icon: <Calendar size={16} />, onClick: () => openForRequests("due", [request]) });
     }
     return items;
   }
@@ -660,7 +661,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
-              ? <MoreMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} alignment="end" items={items} />
+              ? <RegisterRowMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} items={items} />
               : undefined}
             keepsMenuSlot
             columns={[
@@ -678,7 +679,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   const narrowed = hasActiveRegisterFilters(filters);
   // Once every selectable row of the page is ticked, the toolbar offers every matching request on every page (Astryx
-  // TableSelectionToolbar, "Select every matching row across server pages"); once taken, the offer stays as the command
+  // "Select every matching row across server pages"); once taken, the offer stays as the command
   // that undoes it.
   const toolbarSelection = allMatching
     ? {
@@ -699,35 +700,33 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     />
   ) : null;
   const toolbar = toolbarSelection.hasSelection && (
-    <SelectionToolbarFrame>
-      <TableSelectionToolbar
-        selection={toolbarSelection}
-        label={t("evidence.selectedRequestsLabel")}
-        clearLabel={t("evidence.unselectAll")}
-        renderSelectionLabel={(count) => (allMatching ? t("evidence.allMatchingSelected", { value: formatNumber(count) }) : t("evidence.selected", { value: formatNumber(count) }))}
-        startContent={narrow ? (
-          <>
-            <Button label={t("evidence.reassign")} variant="secondary" onClick={() => openForSelection("reassign")} />
-            <MoreMenu label={t("evidence.moreActionsForTheSelectedRequests")}
-              items={[
-                { label: t("evidence.changeDueDate"), onClick: () => openForSelection("due") },
-                ...(offersAllMatching
-                  ? [{
-                    label: allMatching ? t("evidence.selectOnlyThisPage") : t("evidence.selectAllMatching", { awaitingMatching: formatNumber(awaitingMatching) }),
-                    onClick: () => setAllMatching(!allMatching),
-                  }]
-                  : []),
-              ]} />
-          </>
-        ) : (
-          <>
-            <Button label={t("evidence.reassign")} variant="secondary" onClick={() => openForSelection("reassign")} />
-            <Button label={t("evidence.changeDueDate")} variant="secondary" onClick={() => openForSelection("due")} />
-            {allMatchingToggle}
-          </>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      selection={toolbarSelection}
+      label={t("evidence.selectedRequestsLabel")}
+      clearLabel={t("evidence.unselectAll")}
+      renderSelectionLabel={(count) => (allMatching ? t("evidence.allMatchingSelected", { value: formatNumber(count) }) : t("evidence.selected", { value: formatNumber(count) }))}
+      startContent={narrow ? (
+        <>
+          <Button label={t("evidence.reassign")} variant="secondary" onClick={() => openForSelection("reassign")} />
+          <MoreMenu label={t("evidence.moreActionsForTheSelectedRequests")}
+            items={[
+              { label: t("evidence.changeDueDate"), onClick: () => openForSelection("due") },
+              ...(offersAllMatching
+                ? [{
+                  label: allMatching ? t("evidence.selectOnlyThisPage") : t("evidence.selectAllMatching", { awaitingMatching: formatNumber(awaitingMatching) }),
+                  onClick: () => setAllMatching(!allMatching),
+                }]
+                : []),
+            ]} />
+        </>
+      ) : (
+        <>
+          <Button label={t("evidence.reassign")} variant="secondary" onClick={() => openForSelection("reassign")} />
+          <Button label={t("evidence.changeDueDate")} variant="secondary" onClick={() => openForSelection("due")} />
+          {allMatchingToggle}
+        </>
+      )}
+    />
   );
 
   // Pages by number, as Controls does: Previous and Next move one page either way, and the URL keeps the page.
@@ -827,8 +826,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     </>
   );
 
-  // The Evidence tabs row with the register's filters at its right end; while requests are selected the selection
-  // toolbar takes the row's place (as on Controls).
+  // Keep filters available while the selection floats over the register.
   const filterToolbar = (
     <SelectionToolbarSlot
       filterBar={(

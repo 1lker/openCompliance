@@ -156,7 +156,8 @@ export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
  * emergency change awaiting its review reads the same way (its review's due time is in its status).
  */
 export function changeScheduleFact(record: ChangeRecord): ReactNode {
-  if (record.actualAt) return <Trans ns="security-operations" i18nKey="changes.actual" components={{ date: <DateText value={record.actualAt} withTime /> }} />;
-  if (record.plannedAt) return <Trans ns="security-operations" i18nKey="changes.planned" components={{ date: <DateText value={record.plannedAt} withTime /> }} />;
-  return <Trans ns="security-operations" i18nKey="changes.recorded" components={{ date: <DateText value={record.createdAt} withTime /> }} />;
+  // A register row names the day only; the time and its zone are on the change's peek and page.
+  if (record.actualAt) return <Trans ns="security-operations" i18nKey="changes.actual" components={{ date: <DateText value={record.actualAt} /> }} />;
+  if (record.plannedAt) return <Trans ns="security-operations" i18nKey="changes.planned" components={{ date: <DateText value={record.plannedAt} /> }} />;
+  return <Trans ns="security-operations" i18nKey="changes.recorded" components={{ date: <DateText value={record.createdAt} /> }} />;
 }

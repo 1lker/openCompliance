@@ -78,6 +78,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `DropdownMenu`, `DropdownMenuItem` (A) | `@astryxdesign/core/DropdownMenu` | Menus with a visible label (account, appearance). | 10 / 9 · 5 | — |
 | `SortMenu` | `ui/SortMenu.tsx` | Last in the `FilterBar`; outlined, current order as its label, icon-only below 640 px. | 6 · 6 registers | No separate sort row. |
 | `ToggleButton` (A) | `@astryxdesign/core/ToggleButton` | A button that stays on or off. | 3 · connector-coverage, risk-register | Never `Button aria-pressed`. |
+| `RegisterRowMenu` | `ui/layout/RegisterRowMenu.tsx` | Pass as `RowSummary menu` for a register row with the same actions on right-click and `⋯`. Links, controls and text selections keep their native menus. | Controls, Evidence requests, Risks | Omit when there are no actions. |
 | `RowHoverActions` | `ui/layout/Rows.tsx` | Ghost `⋯`, always there, in secondary ink until hover, focus or an open menu, in its own place after the status (never over it); `isBusy` shows progress on it. | 16 · 9 | No per-row visible buttons. |
 | `SubMenu` | `ui/overlay/SubMenu.tsx` | Nested menu inside the shell menus only. | 2 · ui | — |
 

@@ -7,7 +7,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -597,14 +597,16 @@ export default function VulnerabilitiesView({
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
   // line, over owner, severity and where it was found, with the policy deadline at the end of that line, under the
   // status, and an operator's actions in the row's "…".
-  const columns: TableColumn<Vulnerability>[] = [{
+  // Inside a group named after a status (Open, Fixed, Accepted, False positive), a row of that status shows no status:
+  // the group heading already says it.
+  const columnsFor = (groupStatus?: Vulnerability["status"]): TableColumn<Vulnerability>[] => [{
     key: "vulnerability",
     header: t("vulnerabilities.vulnerability"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RowSummary
         title={titleLink(item)}
-        status={<VulnerabilityStatusText status={item.status} />}
+        status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
         columns={[
           { key: "owner", size: "person", content: canChangeOwner(item) ? ownerField(item, "supporting") : personFact(item.owner, [], item.ownerActive) },
           { key: "severity", size: "short", content: <VulnerabilitySeverityFact severity={item.severity} /> },
@@ -643,6 +645,7 @@ export default function VulnerabilitiesView({
       />
     ),
   }];
+  const columns = columnsFor();
 
   // One table for each section, under the list's one select-all, which selects the rows of the open sections only. A
   // section cut short at its first page ends with a link to the filter that lists all of it.
@@ -663,7 +666,7 @@ export default function VulnerabilitiesView({
             tableRef={isFirstOpen ? tableRef : undefined}
             data={section.rows}
             idKey="id"
-            columns={columns}
+            columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -750,20 +753,19 @@ export default function VulnerabilitiesView({
   );
 
   const selectionToolbar = canBulk && !stacked && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("vulnerabilities.bulkActions")}>
-      <TableSelectionToolbar
-        selection={bulkSelection.state}
-        label={t("vulnerabilities.selected")}
-        clearLabel={t("vulnerabilities.unselectAll")}
-        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
-        startContent={(
-          <Actions>
-            <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
-            <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
-          </Actions>
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("vulnerabilities.bulkActions")}
+      selection={bulkSelection.state}
+      label={t("vulnerabilities.selected")}
+      clearLabel={t("vulnerabilities.unselectAll")}
+      renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
+      startContent={(
+        <Actions>
+          <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
+          <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
+        </Actions>
+      )}
+    />
   ) : undefined;
 
   const toolbar = canBulk && !stacked ? (

@@ -6,7 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
-import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -53,6 +53,8 @@ import RiskForm from "./RiskForm";
 import RiskMatrix, { readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
+import { ArrowUpRight, CircleCheck, Pencil, RotateCcw } from "lucide-react";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import RiskRegisterTable from "./RiskRegisterTable";
 import {
   buildRiskSearch,
@@ -768,21 +770,20 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   ) : undefined;
 
   const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label={t("risks.bulkActions")}>
-      <TableSelectionToolbar
-        selection={selectionState}
-        label={t("risks.selectedRisks")}
-        clearLabel={t("risks.unselectAll")}
-        renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
-        startContent={(
-          <Button
-            label={t("risks.reassignOwner")}
-            variant="secondary"
-            onClick={openBulkReassign}
-          />
-        )}
-      />
-    </SelectionToolbarFrame>
+    <SelectionToolbarFrame
+      aria-label={t("risks.bulkActions")}
+      selection={selectionState}
+      label={t("risks.selectedRisks")}
+      clearLabel={t("risks.unselectAll")}
+      renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
+      startContent={(
+        <Button
+          label={t("risks.reassignOwner")}
+          variant="secondary"
+          onClick={openBulkReassign}
+        />
+      )}
+    />
   ) : undefined;
 
   // Open and Closed are the tabs row, with the search, filters, sort and count at its right end (tabs.md, toolbar.md).
@@ -933,6 +934,30 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             openThreads={openThreads}
             matrix={matrix}
             risks={items}
+            rowMenu={(risk) => (
+              <RegisterRowMenu
+                label={t("risks.actionsFor", { title: risk.title })}
+                isDisabled={loading}
+                items={[
+                  {
+                    label: t("risks.openFullRecord"),
+                    icon: <ArrowUpRight size={16} />,
+                    onClick: () => onNavigateSearch(buildRiskSearch({ riskId: risk.id, q: activeQuery, list })),
+                  },
+                  ...(canManage && !risk.closure ? [
+                    { label: t("risks.reassess"), icon: <Pencil size={16} />, onClick: () => edit(risk, `risk-row-${risk.id}`) },
+                    {
+                      label: t("risks.closeRisk"), icon: <CircleCheck size={16} />, variant: "destructive" as const,
+                      onClick: () => setClosureAction({ risk, mode: "close" }),
+                    },
+                  ] : []),
+                  ...(canManage && risk.closure ? [{
+                    label: t("risks.reopenRisk"), icon: <RotateCcw size={16} />,
+                    onClick: () => setClosureAction({ risk, mode: "reopen" }),
+                  }] : []),
+                ]}
+              />
+            )}
             currentId={route.peekId}
             onOpenPeek={openPeek}
             pagination={<>{pageActions}{pager}</>}
