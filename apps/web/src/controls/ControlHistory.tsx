@@ -1,3 +1,4 @@
+import { testForRule } from "../test-catalog/transport";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
@@ -91,9 +92,7 @@ function absentAfterLabel(field: string): string {
 }
 
 function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
-  return entries?.find(
-    (entry) => entry.ruleId === rule || entry.versions.some((version) => version.version === rule),
-  )?.title;
+  return entries && testForRule(entries, rule)?.title;
 }
 
 function AutomatedRuleValue({

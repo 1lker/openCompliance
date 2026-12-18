@@ -16,7 +16,7 @@ import { isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { versionLabel } from "../test-catalog/display";
-import { readCatalog } from "../test-catalog/transport";
+import { readCatalog, testForRule } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { PageFailure } from "../ui/layout";
@@ -85,7 +85,10 @@ function createFailure(failure: unknown, rule: string | null) {
   return translate("couldNotSaveThisControlTryAgain");
 }
 
-/** The tests this release describes, every version, for an automated control to name. */
+/**
+ * The tests this release runs, for an automated control to name. A control that already names an
+ * earlier version of a test keeps it as its own option until another is chosen.
+ */
 function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisabled }: {
   access: WorkspaceAccess;
   value: string | null;
@@ -96,10 +99,12 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   const { t } = useTranslation("controls-frameworks");
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource(read, onAccessChange);
-  const options = (catalog.data?.value.entries ?? []).flatMap((entry) => entry.versions.map((version) => ({
-    value: version.version,
-    label: `${entry.title} · ${versionLabel(version.version)}`,
-  })));
+  const entries = catalog.data?.value.entries ?? [];
+  const named = value === null ? undefined : testForRule(entries, value);
+  const options = [
+    ...entries.map((entry) => ({ value: entry.version, label: `${entry.title} · ${versionLabel(entry.version)}` })),
+    ...(named && value !== null && named.version !== value ? [{ value, label: `${named.title} · ${versionLabel(value)}` }] : []),
+  ];
   if (catalog.status === "error" && !catalog.data) {
     return (
       <PageFailure
@@ -112,7 +117,7 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   return (
     <Selector
       label={t("automatedTest")}
-      description={t("theTestThatChecksThisControlWithIts")}
+      description={t("theTestThatChecksThisControl")}
       options={options}
       value={options.some((option) => option.value === value) ? value : null}
       placeholder={catalog.data ? t("chooseATest") : t("loadingTests")}
