@@ -387,9 +387,35 @@ function appliedFilters(filters: readonly ReactNode[]): AppliedFilter[] {
 }
 
 function AppliedFilters({ applied }: { applied: readonly AppliedFilter[] }) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  // A removed chip takes its button, and the focus on it, with it: focus goes to the chip that took its place, or, when
+  // none is left on the line, to the bar's "Filters" button.
+  const removedRef = useRef<{ index: number; bar: HTMLElement | null } | null>(null);
+  const keys = applied.map((item) => item.key).join("\u0000");
+  useEffect(() => {
+    const removed = removedRef.current;
+    if (!removed) return;
+    removedRef.current = null;
+    const buttons = groupRef.current?.querySelectorAll<HTMLElement>("button") ?? [];
+    buttons[Math.min(removed.index, buttons.length - 1)]?.focus();
+  }, [keys]);
+  useEffect(() => () => {
+    const removed = removedRef.current;
+    if (!removed) return;
+    requestAnimationFrame(() => removed.bar?.querySelector<HTMLElement>(".oc-filter-overflow-trigger")?.focus());
+  }, []);
   return (
-    <div className="oc-filter-applied" role="group" aria-label={translate("appliedFilters")}>
-      {applied.map((item) => <Token key={item.key} label={item.text} onRemove={item.clear} />)}
+    <div ref={groupRef} className="oc-filter-applied" role="group" aria-label={translate("appliedFilters")}>
+      {applied.map((item, index) => (
+        <Token
+          key={item.key}
+          label={item.text}
+          onRemove={() => {
+            removedRef.current = { index, bar: groupRef.current?.closest<HTMLElement>(".oc-filter-bar") ?? null };
+            item.clear();
+          }}
+        />
+      ))}
     </div>
   );
 }
@@ -553,16 +579,24 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
   // An applied filter is never hidden behind "Filters" while an unapplied one has a place in the row: the row keeps
   // the applied ones first, each group in the order the screen gave. A filter chosen inside the open popover stays
   // there until the popover closes, so the control in use never moves from under the pointer.
-  const activeKey = filterActiveCounts.map((countForItem) => (countForItem > 0 ? "1" : "0")).join("");
+  const filterIds = useMemo(() => filterItems.map((item, index) => {
+    if (!isValidElement(item)) return `#${index}`;
+    const itemLabel = (item.props as { label?: unknown }).label;
+    return item.key ?? (typeof itemLabel === "string" ? itemLabel : `#${index}`);
+  }), [filterItems]);
+  // Named by filter, not by position: a filter that appears while the popover is open (a record picker after its type
+  // is chosen) leaves the others where they were.
+  const activeKey = filterIds.filter((_, index) => (filterActiveCounts[index] ?? 0) > 0).join("\u0000");
   const [pinnedKey, setPinnedKey] = useState(activeKey);
   useEffect(() => {
     if (!filtersOpen) setPinnedKey(activeKey);
   }, [filtersOpen, activeKey]);
   const keepOrder = useMemo(() => {
-    const pinned = pinnedKey.length === filterItems.length ? pinnedKey : activeKey;
+    const pinned = new Set(pinnedKey === "" ? [] : pinnedKey.split("\u0000"));
     const indexes = filterItems.map((_, index) => index);
-    return [...indexes.filter((index) => pinned[index] === "1"), ...indexes.filter((index) => pinned[index] !== "1")];
-  }, [filterItems, pinnedKey, activeKey]);
+    const isPinned = (index: number) => pinned.has(filterIds[index] ?? "");
+    return [...indexes.filter(isPinned), ...indexes.filter((index) => !isPinned(index))];
+  }, [filterItems, filterIds, pinnedKey]);
   const keepOrderRef = useRef(keepOrder);
   keepOrderRef.current = keepOrder;
   const visibleIndexes = keepOrder.slice(0, effectiveVisibleCount).sort((a, b) => a - b);

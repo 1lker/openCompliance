@@ -3,7 +3,7 @@ import { Calendar, type DateRange } from "@astryxdesign/core/Calendar";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Popover } from "@astryxdesign/core/Popover";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { translate } from "../../i18n/controlsFrameworks";
 import { formatDate } from "../format";
 import "./page.css";
@@ -93,6 +93,18 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
     const range = item.range();
     return range.from === first && range.to === last;
   })?.key;
+  const chipRef = useRef<HTMLDivElement>(null);
+  // The clear button leaves with the range: focus goes to the chip's own button, or, when the cleared chip folds into
+  // "Filters", to that button, so a keyboard user is not sent back to the top of the page.
+  const clear = () => {
+    const chip = chipRef.current;
+    const bar = chip?.closest<HTMLElement>(".oc-filter-bar") ?? null;
+    onChange({});
+    requestAnimationFrame(() => {
+      const trigger = chip?.isConnected ? chip.querySelector<HTMLElement>(".oc-filter-date-trigger") : null;
+      (trigger ?? bar?.querySelector<HTMLElement>(".oc-filter-overflow-trigger"))?.focus();
+    });
+  };
   const choose = (range: DateRangeValue) => {
     onChange(range);
     setOpen(false);
@@ -100,7 +112,7 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
   return (
     <div className="oc-filter-date" data-in-form={isLabelHidden ? undefined : "true"}>
       {!isLabelHidden && <span className="oc-filter-date-label" aria-hidden="true">{fieldLabel}</span>}
-      <div className="oc-filter-date-chip" data-active={active ? "true" : undefined}>
+      <div ref={chipRef} className="oc-filter-date-chip" data-active={active ? "true" : undefined}>
         <Popover
           label={fieldLabel}
           isOpen={open}
@@ -155,7 +167,7 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
             className="oc-filter-date-clear"
             icon={<Icon icon="close" size="sm" />}
             isIconOnly
-            onClick={() => onChange({})}
+            onClick={clear}
           />
         )}
       </div>
