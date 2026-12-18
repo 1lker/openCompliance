@@ -17,6 +17,7 @@ import {
   ActionLink,
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -542,6 +543,8 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                   {pagination}
                 </>
               )}
+              {!isPaged && <FilterFooter total={count} matching={visibleCount}
+                onClear={visibleCount ? () => setSearch("") : undefined} />}
             </>
           ) : (
             <>

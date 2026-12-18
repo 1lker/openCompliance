@@ -34,6 +34,7 @@ import {
   Actions,
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFact,
   InlineFacts,
   InlineRow,
@@ -708,7 +709,13 @@ export default function VulnerabilitiesView({
     && rows.length === 0
     && page === 1
     && hasFilters;
-  const clearFiltersButton = hasFilters && !showFilteredEmpty
+  // The summary already applies the date range. A truncated section without a count is not a total.
+  const complete = sectioned
+    ? sectionList.sections.every((section) => section.count !== null)
+    : !route.before && page === 1 && !currentData?.hasMore && !nextBefore;
+  const showFooter = hasFilters && !route.filters.foundFrom && !route.filters.foundTo
+    && complete && currentData && listedCount < currentData.summary.total;
+  const clearFiltersButton = hasFilters && !showFooter && !showFilteredEmpty
     ? <Button label={t("vulnerabilities.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
     : undefined;
 
@@ -740,6 +747,7 @@ export default function VulnerabilitiesView({
 
   const filterToolbar = stacked ? (
     <FilterBar
+      committedSearch={route.filters.q ?? ""}
       label={t("vulnerabilities.filter")}
       count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
       endContent={sortControl}
@@ -752,7 +760,7 @@ export default function VulnerabilitiesView({
       {clearFiltersButton}
     </FilterBar>
   ) : (
-    <FilterBar label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
+    <FilterBar committedSearch={route.filters.q ?? ""} label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
       {foundDateFields}
@@ -1040,6 +1048,10 @@ export default function VulnerabilitiesView({
               description={t("vulnerabilities.refreshList")}
               actions={<Button label={t("vulnerabilities.refresh")} variant="secondary" onClick={shown.retry} />}
             />
+          )}
+          {showFooter && currentData && (
+            <FilterFooter total={currentData.summary.total} matching={listedCount}
+              onClear={showFilteredEmpty ? undefined : clearFilters} />
           )}
           {isAutoHeight && selectionToolbar}
         </ContentStack>

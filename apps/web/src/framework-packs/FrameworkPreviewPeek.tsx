@@ -15,6 +15,7 @@ import {
   EmptyState,
   Facts,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   PageFailure,
   RequirementOutline,
@@ -222,6 +223,7 @@ export function InactivePackPreviewBody({
                 aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
               />
             )}
+            <FilterFooter total={totalCount} matching={matchCount} onClear={items.length ? () => setQuery("") : undefined} />
           </ContentStack>
         )}
       </PeekBlock>
