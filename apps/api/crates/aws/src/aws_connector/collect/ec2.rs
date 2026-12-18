@@ -244,7 +244,7 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                         Failure::of(
                             format!("ebs-volume/{region}/{}", volume.id),
                             format!("EBS volume {} ({region})", volume.id),
-                            format!("Attached and not encrypted: {}.", describe(&volume)),
+                            format!("Attached and not encrypted: {}.", describe(volume)),
                         )
                     })
                     .collect();
