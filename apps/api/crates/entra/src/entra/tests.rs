@@ -204,6 +204,11 @@ fn account<'a>(evidence: &'a rules::Evidence, id: &str) -> &'a rules::AccountEvi
 #[tokio::test]
 async fn a_tenant_without_the_licence_gets_insufficient_evidence_that_names_it_not_a_fail() {
     let mut fetch = tenant();
+    // Security defaults also settle enforcement for the eligible-only administrator.
+    fetch.set(
+        collect::security_defaults_url(),
+        Ok(json!({ "isEnabled": true })),
+    );
     let roster = &[PRIYA, MARCUS, INES, LENA];
     fetch.set(
         collect::registration_url(PRIYA),
