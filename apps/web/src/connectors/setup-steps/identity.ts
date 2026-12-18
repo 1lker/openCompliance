@@ -1,4 +1,129 @@
-import type { SetupSteps } from "./types";
+import { connectorSetupGuide } from "../../connector-coverage/display";
+import { i18n } from "../../i18n";
+import { providerDisplay } from "../providerDisplay";
+import type { ConnectorProvider } from "../transport";
+import type { SetupStep, SetupSteps } from "./types";
+
+const text = i18n.getFixedT(null, "connector-setup-identity");
+
+/** The last step: the page's own Connect button, named as it reads in the current language. */
+function connectStep(provider: ConnectorProvider, key: string): SetupStep {
+  return { text: text(key, { button: i18n.t("evidence-connectors:connectors.connect", { name: providerDisplay[provider].label }) }) };
+}
+
+/** The setup guide section a step points to, under the shared "Open setup guide" label. */
+function guideLink(anchor: string): SetupStep["link"] {
+  return { href: connectorSetupGuide(anchor).site, label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
+}
+
+/** The four read APIs the Google Workspace connector calls (docs/connector-setup.md, Connect Google Workspace step by step). */
+const GOOGLE_WORKSPACE_APIS =
+  "gcloud services enable admin.googleapis.com cloudidentity.googleapis.com chromepolicy.googleapis.com chromemanagement.googleapis.com --project PROJECT_ID";
+
+/** The nine read-only scopes the consent asks for (SCOPES in the google-workspace crate). */
+const GOOGLE_WORKSPACE_SCOPES = [
+  "https://www.googleapis.com/auth/admin.directory.user.readonly",
+  "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
+  "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
+  "https://www.googleapis.com/auth/cloud-identity.policies.readonly",
+  "https://www.googleapis.com/auth/admin.directory.orgunit.readonly",
+  "https://www.googleapis.com/auth/chrome.management.policy.readonly",
+  "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly",
+  "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly",
+  "https://www.googleapis.com/auth/chrome.management.reports.readonly",
+].join("\n");
+
+/** Microsoft Graph application permissions the administrator MFA check needs (entra crate rules.rs). */
+const ENTRA_PERMISSIONS = "RoleManagement.Read.Directory\nGroupMember.ReadBasic.All\nUser.Read.All\nAuditLog.Read.All\nPolicy.Read.All";
+const INTUNE_PERMISSIONS = "DeviceManagementManagedDevices.Read.All\nDeviceManagementConfiguration.Read.All";
+const DEFENDER_PERMISSIONS = "WindowsDefenderATP: Machine.Read.All, Vulnerability.Read.All\nMicrosoft Graph: SecurityAlert.Read.All, SecurityIncident.Read.All";
+const OKTA_SCOPES = "okta.users.read\nokta.roles.read\nokta.groups.read\nokta.policies.read";
+const AUTH0_SCOPES = "read:mfa_policies\nread:guardian_factors";
+
+const ENTRA_ADMIN_CENTER = "https://entra.microsoft.com";
+
+/** The app registration steps Entra ID, Intune and Defender for Endpoint share: register, permissions, secret, connect. */
+function microsoftSteps(provider: ConnectorProvider, key: "entra" | "intune" | "defender", permissions: string, anchor: string): SetupStep[] {
+  return [
+    {
+      text: text(`${key}.register`),
+      link: { href: ENTRA_ADMIN_CENTER, label: text("microsoft.openAdminCenter") },
+    },
+    { text: text(`${key}.permissions`), code: permissions, link: guideLink(anchor) },
+    { text: text("microsoft.consent") },
+    { text: text("microsoft.secret") },
+    connectStep(provider, `${key}.connect`),
+  ];
+}
 
 /** Identity, sign-in and Microsoft 365 providers. */
-export const identitySetupSteps: SetupSteps = {};
+export const identitySetupSteps: SetupSteps = {
+  google_workspace: () => [
+    {
+      text: text("googleWorkspace.customerId"),
+      link: { href: "https://admin.google.com", label: text("googleWorkspace.openAdminConsole") },
+    },
+    {
+      text: text("googleWorkspace.apis"),
+      code: GOOGLE_WORKSPACE_APIS,
+      link: { href: "https://shell.cloud.google.com/?show=terminal", label: text("googleWorkspace.openCloudShell") },
+    },
+    {
+      text: text("googleWorkspace.consentScreen"),
+      code: GOOGLE_WORKSPACE_SCOPES,
+      link: { href: "https://console.cloud.google.com/auth/branding", label: text("googleWorkspace.openAuthPlatform") },
+    },
+    {
+      text: text("googleWorkspace.client"),
+      link: { href: "https://console.cloud.google.com/auth/clients", label: text("googleWorkspace.openClients") },
+    },
+    connectStep("google_workspace", "googleWorkspace.connect"),
+  ],
+  entra: () => microsoftSteps("entra", "entra", ENTRA_PERMISSIONS, "microsoft-entra-id-permissions"),
+  intune: () => microsoftSteps("intune", "intune", INTUNE_PERMISSIONS, "microsoft-intune-permissions"),
+  microsoft_defender_endpoint: () => microsoftSteps("microsoft_defender_endpoint", "defender", DEFENDER_PERMISSIONS, "create-the-app-registration-1"),
+  okta: () => [
+    { text: text("okta.app"), link: guideLink("create-the-api-service-app") },
+    { text: text("okta.key") },
+    { text: text("okta.scopes"), code: OKTA_SCOPES },
+    { text: text("okta.roles") },
+    connectStep("okta", "okta.connect"),
+  ],
+  auth0: () => [
+    {
+      text: text("auth0.app"),
+      link: { href: "https://manage.auth0.com/#/applications", label: text("auth0.openDashboard") },
+    },
+    { text: text("auth0.scopes"), code: AUTH0_SCOPES },
+    { text: text("auth0.values") },
+    connectStep("auth0", "auth0.connect"),
+  ],
+  jumpcloud: () => [
+    {
+      text: text("jumpcloud.admin"),
+      link: { href: "https://console.jumpcloud.com", label: text("jumpcloud.openAdminPortal") },
+    },
+    { text: text("jumpcloud.key") },
+    connectStep("jumpcloud", "jumpcloud.connect"),
+    connectStep("jumpcloud", "jumpcloud.finish"),
+  ],
+  onepassword: () => [
+    {
+      text: text("onepassword.app"),
+      link: { href: "https://start.1password.com/signin", label: text("onepassword.openAdminConsole") },
+    },
+    { text: text("onepassword.values") },
+    connectStep("onepassword", "onepassword.connect"),
+  ],
+  tailscale: () => [
+    {
+      text: text("tailscale.tailnet"),
+      link: { href: "https://console.tailscale.com/admin/settings/general", label: text("tailscale.openGeneral") },
+    },
+    {
+      text: text("tailscale.credential"),
+      link: { href: "https://console.tailscale.com/admin/settings/trust-credentials", label: text("tailscale.openTrustCredentials") },
+    },
+    connectStep("tailscale", "tailscale.connect"),
+  ],
+};

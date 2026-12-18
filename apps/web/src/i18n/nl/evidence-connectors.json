@@ -1188,7 +1188,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Van de OAuth-app met clientreferenties die u in de 1Password-beheerconsole maakt"
+        "hint": "Integrations > Directory > OAuth Application, grant-type Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
@@ -1396,10 +1396,11 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
-        "hint": "Bijvoorbeeld C01234567"
+        "hint": "Google Beheerconsole > Accountinstellingen > Profiel. Zoals C01234567, niet my_customer"
       },
       "GOOGLE_CLIENT_ID": {
-        "label": "OAuth-client-ID"
+        "label": "OAuth-client-ID",
+        "hint": "Google Auth Platform > Clients: een client van het type Web application met het omleidingsadres hierboven"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim"
@@ -1486,7 +1487,7 @@
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1502,7 +1503,7 @@
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1518,7 +1519,7 @@
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Een clientgeheim of hieronder een certificaat"
+        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1546,7 +1547,7 @@
       },
       "OKTA_ORG_URL": {
         "label": "Organisatieadres",
-        "hint": "Bijvoorbeeld https://example.okta.com"
+        "hint": "Zoals https://example.okta.com, zonder -admin"
       },
       "OKTA_CLIENT_ID": {
         "label": "Client-ID van service-app",
@@ -1554,7 +1555,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM, RSA of P-256"
+        "hint": "De PEM-sleutel die Okta één keer toont bij het maken (RSA of P-256)"
       },
       "OKTA_KEY_ID": {
         "label": "Sleutel-ID",
@@ -1691,6 +1692,18 @@
       "VERCEL_TOKEN_FILE": {
         "label": "Toegangstoken voor team",
         "hint": "Via Account Settings > Tokens in Vercel, beperkt tot dat team"
+      },
+      "AUTH0_DOMAIN": {
+        "hint": "Domain op het tabblad Settings van de app, zoals example.eu.auth0.com. Geen aangepast domein"
+      },
+      "AUTH0_CLIENT_ID": {
+        "hint": "Op hetzelfde tabblad Settings van de Machine to Machine-app"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "hint": "Uit Settings > Trust credentials > Credential > OAuth"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "hint": "Eén keer getoond; geef alleen Devices: Core met Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
