@@ -102,6 +102,7 @@ http {
         }
 
         # A follow-up draft waits for a model as long as OPEN_COMPLIANCE_DRAFT_MODEL_TIMEOUT_SECONDS.
+        # With the workspace's own model (Settings, AI drafting) it waits at most 175 seconds.
         location ~ ^/api/checks/[^/]+/drafts$ {
             proxy_read_timeout 210s;
             proxy_pass http://open_compliance_app;

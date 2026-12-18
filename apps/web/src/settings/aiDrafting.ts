@@ -44,3 +44,21 @@ export async function testDrafting(access: WorkspaceAccess) {
   });
   if (payload.text !== "OK") throw new Error("Connection failed");
 }
+
+/**
+ * Hosted providers whose OpenAI-compatible address is fixed, so nobody has to look it up. The server holds no
+ * provider list: choosing one only fills the address that is saved.
+ */
+export const draftingProviders = [
+  { value: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  { value: "anthropic", label: "Anthropic", baseUrl: "https://api.anthropic.com/v1" },
+  { value: "gemini", label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  { value: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1" },
+  { value: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+] as const;
+
+/** The provider a saved address belongs to; any other address is the administrator's own endpoint. */
+export function draftingProviderOf(baseUrl: string) {
+  if (!baseUrl) return undefined;
+  return draftingProviders.find((provider) => provider.baseUrl === baseUrl)?.value ?? "other";
+}
