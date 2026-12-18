@@ -1,3 +1,4 @@
+import { useGroupFolds } from "../ui/useGroupFolds";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -10,7 +11,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
@@ -379,35 +380,25 @@ function CatalogList({
   const hasMore = pageStart + CATALOG_PAGE_SIZE < filtered.length;
   const showPagination = filtered.length > CATALOG_PAGE_SIZE || filters.page > 1;
 
-  // Without a result filter, every test the list shows, in its result's group; the groups replace the pages. The groups
-  // that need action open; when there is none, the first group opens, so the list never starts with every group folded.
+  // Without a result filter, show groups in place of pages, even when all results are quiet.
   const sections = useMemo(() => {
     if (filters.status.length > 0 || filters.page > 1 || filtered.length === 0) return null;
     const groups = SECTIONS
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
     const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
-    const needsAction = groups.some(({ section }) => opensForAction(section));
-    return groups.map((group, index) => {
-      const startsOpen = needsAction ? opensForAction(group.section) : index === 0;
-      // A fold choice holds while whether the group starts open stays the same, so a filter that leaves a group the
-      // only one opens it again.
-      return { ...group, startsOpen, foldKey: `${group.section}:${startsOpen}` };
-    });
-  }, [filtered, filters.status.length, reviewer]);
-  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
-  const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {
-    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
-  }, []);
+    return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
+  }, [filtered, filters.page, filters.status.length, reviewer]);
+  const { choices: foldChoices, remember, setOpen } = useGroupFolds(access, "tests");
   const openGroups = useMemo(
-    () => (sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen),
+    () => (sections ?? []).filter(({ section, startsOpen }) => foldChoices[section] ?? startsOpen),
     [foldChoices, sections],
   );
   // A peek opened on a row of a folded group (a link, Back) opens that group, so the row it shows is in view.
   const peekFoldKey = sections && peekRuleId
-    ? sections.find((group) => sectionRows(group).some((entry) => entry.ruleId === peekRuleId))?.foldKey
+    ? sections.find((group) => sectionRows(group).some((entry) => entry.ruleId === peekRuleId))?.section
     : undefined;
-  const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ foldKey }) => foldKey === peekFoldKey);
+  const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ section }) => section === peekFoldKey);
   // Once for each test the peek opens on, so folding the group while the peek stays open holds.
   const openedForPeek = useRef<string | null>(null);
   useEffect(() => {
@@ -416,8 +407,8 @@ function CatalogList({
       return;
     }
     openedForPeek.current = peekRuleId;
-    if (peekGroupFolded) setGroupOpen(peekFoldKey, true);
-  }, [peekFoldKey, peekGroupFolded, peekRuleId, setGroupOpen]);
+    if (peekGroupFolded) setOpen(peekFoldKey, true);
+  }, [peekFoldKey, peekGroupFolded, peekRuleId, setOpen]);
   // The rows the peek steps through: the page shown, or the shown rows of the open groups in order.
   const shownRows = useMemo(
     () => (sections ? openGroups.flatMap(sectionRows) : pageRows),
@@ -638,13 +629,13 @@ function CatalogList({
     if (sections) {
       return (
         <RowSections>
-          {sections.map(({ section, rows, foldKey }) => (
+          {sections.map(({ section, rows }) => (
             <RowSection
               key={section}
               label={sectionLabel(section)}
               count={rows.length}
-              isOpen={openGroups.some((group) => group.foldKey === foldKey)}
-              onOpenChange={(isOpen) => setGroupOpen(foldKey, isOpen)}
+              isOpen={openGroups.some((group) => group.section === section)}
+              onOpenChange={(isOpen) => remember(section, isOpen)}
             >
               <RegisterTable
                 kind="records"
@@ -721,7 +712,7 @@ function CatalogList({
     searchable,
     openGroups,
     sections,
-    setGroupOpen,
+    remember,
     showPagination,
     t,
     updateFilters,

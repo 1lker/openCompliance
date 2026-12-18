@@ -1,3 +1,4 @@
+import { useGroupFolds } from "../ui/useGroupFolds";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -65,6 +66,7 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
   const { t } = useTranslation();
   const narrow = useIsNarrow();
   const toast = useActionToast();
+  const { choices, remember } = useGroupFolds(access, "audit-programme");
   const [editor, setEditor] = useState<Editor>();
   const { packs, formatCode } = useFrameworkReferenceLabels(access, true);
   const query = useQuery({
@@ -135,7 +137,8 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
       ) : (
         <RowSections>
           {Array.from(byStartYear(query.data), ([year, plans]) => (
-            <RowSection key={year} label={year} count={plans.length}>
+            <RowSection key={year} label={year} count={plans.length}
+              isOpen={choices[year] ?? true} onOpenChange={(open) => remember(year, open)}>
               <DividerRows as="ol" aria-label={year}>
                 {plans.map((plan) => {
                   const actions = (

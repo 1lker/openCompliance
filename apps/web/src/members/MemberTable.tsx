@@ -1,3 +1,4 @@
+import { useGroupFolds } from "../ui/useGroupFolds";
 import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/workspaceAdmin";
 import { Link } from "@astryxdesign/core/Link";
@@ -5,7 +6,8 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useState, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import type { ReactNode } from "react";
 import { distinctContactEmail, hasDisplayName } from "../people/personRecord";
 import { memberLabel } from "./memberText";
 import { DateText } from "../ui/DateText";
@@ -209,7 +211,7 @@ export default function MemberTable({
   members,
   totals,
   method,
-  selfId,
+  access,
   isFetching = false,
   pagination,
   activePeekId = null,
@@ -221,7 +223,7 @@ export default function MemberTable({
   /** The members of each group across every page, which the group's label counts. */
   totals: MemberStandingTotals;
   method: SignInMethod;
-  selfId: string;
+  access: WorkspaceAccess;
   isFetching?: boolean;
   pagination?: ReactNode;
   activePeekId?: string | null;
@@ -232,15 +234,9 @@ export default function MemberTable({
   const { t } = useTranslation("workspace-admin");
   const peekStanding = members.find((member) => member.memberId === activePeekId)?.standing;
   // Deactivated members need no decision, so their group starts folded; the group of the open record opens.
-  const [openGroups, setOpenGroups] = useState<Partial<Record<MemberStanding, boolean>>>(
-    () => (peekStanding ? { [peekStanding]: true } : {}),
-  );
-  const [shownPeek, setShownPeek] = useState(activePeekId);
-  const isGroupOpen = (standing: MemberStanding) => openGroups[standing] ?? standing !== "deactivated";
-  if (shownPeek !== activePeekId) {
-    setShownPeek(activePeekId);
-    if (peekStanding && !isGroupOpen(peekStanding)) setOpenGroups((open) => ({ ...open, [peekStanding]: true }));
-  }
+  const { choices, remember } = useGroupFolds(access, "members");
+  const isGroupOpen = (standing: MemberStanding) =>
+    standing === peekStanding || (choices[standing] ?? standing !== "deactivated");
   const sharedNames = sharedMemberNames(members);
   const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
   const hasMixedRoster = members.some((member) => member.exampleRoster)
@@ -262,7 +258,7 @@ export default function MemberTable({
             ...(method === "accessCode" || !member.identityLinked
               ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
               : []),
-            ...(member.memberId === selfId ? [] : [
+            ...(member.memberId === access.memberId ? [] : [
               { type: "divider" as const },
               { label: endMembershipLabel(member), variant: "destructive" as const, onClick: () => onAction(member, "deactivate") },
             ]),
@@ -279,7 +275,7 @@ export default function MemberTable({
       <MemberIdentity
         member={member}
         method={method}
-        isSelf={member.memberId === selfId}
+        isSelf={member.memberId === access.memberId}
         showId={sharedNames.has(memberLabel(member))}
         showExampleTag={hasMixedRoster}
         isNarrow={false}
@@ -347,7 +343,7 @@ export default function MemberTable({
         <MemberIdentity
           member={member}
           method={method}
-          isSelf={member.memberId === selfId}
+          isSelf={member.memberId === access.memberId}
           showId={sharedNames.has(memberLabel(member))}
           showExampleTag={hasMixedRoster}
           isNarrow
@@ -381,7 +377,7 @@ export default function MemberTable({
             label={group.label}
             count={totals[group.standing]}
             isOpen={isGroupOpen(group.standing)}
-            onOpenChange={(isOpen) => setOpenGroups((open) => ({ ...open, [group.standing]: isOpen }))}
+            onOpenChange={(isOpen) => remember(group.standing, isOpen)}
           >
             {table(group.label, group.members)}
           </RowSection>

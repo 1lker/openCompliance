@@ -10,7 +10,7 @@ import {
   type LucideIcon,
   UserMinus,
 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { memberLabel } from "../members/memberText";
 import { DateText } from "./DateText";
@@ -69,19 +69,19 @@ export type WorkGroupTone = "danger" | "attention" | "neutral";
  * the group's tone, the title, its count, and the chevron that folds the rows away. The band holds the group's
  * select-all box in the same slot as the row checkboxes.
  */
-export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, startsFolded = false, children }: {
+export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, isOpen, onOpenChange, children }: {
   title: string;
   headingId: string;
   tone?: WorkGroupTone;
   count?: ReactNode;
   meta?: ReactNode;
   selection?: ReactNode;
-  /** Whether the rows start folded away; the band, its title and count stay. */
-  startsFolded?: boolean;
+  /** Whether the rows are visible; the band, its title and count stay. */
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("workspace-admin");
-  const [isOpen, setIsOpen] = useState(!startsFolded);
   const bodyId = useId();
   return (
     <section className="work-group" aria-labelledby={headingId}>
@@ -94,7 +94,7 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
           aria-expanded={isOpen}
           aria-controls={bodyId}
           icon={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => onOpenChange(!isOpen)}
         />
         <span className="work-group-dot" data-tone={tone} aria-hidden="true" />
         <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>

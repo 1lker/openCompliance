@@ -4,7 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -69,24 +69,25 @@ export function HomeGroup({
   label,
   count,
   tone = "neutral",
-  defaultIsOpen = true,
+  isOpen,
+  onOpenChange,
   footer,
   children,
 }: {
   label: string;
   count?: number;
   tone?: HomeTone;
-  defaultIsOpen?: boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
   footer?: ReactNode;
   children?: ReactNode;
 }) {
-  const [isOpen, setIsOpen] = useState(defaultIsOpen);
   const bodyId = useId();
   const headId = useId();
   return (
     <div role="group" className="oc-home-group" data-tone={tone} data-open={isOpen ? "true" : "false"} aria-labelledby={headId}>
       <h3 className="oc-home-group-head" id={headId}>
-        <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => setIsOpen(!isOpen)}>
+        <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpenChange(!isOpen)}>
           <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />
           <span className="oc-home-group-label">{label}</span>
           {count !== undefined && <>{" "}<CountPill count={count} tone={tone} /></>}

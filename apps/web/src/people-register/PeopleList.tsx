@@ -1,3 +1,4 @@
+import { useGroupFolds } from "../ui/useGroupFolds";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -147,7 +148,7 @@ export default function PeopleList({
 }) {
   const { t } = useTranslation("people");
   const narrow = useIsNarrow();
-  const [toggled, setToggled] = useState<Partial<Record<PeopleSection, boolean>>>({});
+  const { choices, remember } = useGroupFolds(access, "people");
   const query = useQuery(peoplePageQuery(access, {
     q: route.q, status: route.status, overdue: route.overdue, group: route.group, page: route.page,
   }));
@@ -187,12 +188,11 @@ export default function PeopleList({
   const present = PEOPLE_SECTIONS
     .map((section) => ({ section, rows: people.filter((person) => person.section === section) }))
     .filter(({ rows }) => rows.length > 0);
-  const firstOpen = present.find(({ section }) => SECTIONS[section].open) ?? present[0];
   // A section opens on arrival by its rule, stays as the person last left it, and opens when the peeked row is in it.
   const sections = present.map((entry) => ({
     ...entry,
     isOpen: entry.rows.some((person) => person.id === route.peek)
-      || (toggled[entry.section] ?? (SECTIONS[entry.section].open || entry === firstOpen)),
+      || (choices[entry.section] ?? SECTIONS[entry.section].open),
   }));
   const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0) + (route.group ? 1 : 0);
   const filters = (
@@ -334,7 +334,7 @@ export default function PeopleList({
             <>
               {sections.map(({ section, rows, isOpen }) => (
                 <FoldedRows key={section} label={t("peopleList.sectionCount", { label: SECTIONS[section].label, value: inlineCount(data?.sections[section] ?? rows.length) })}
-                  isOpen={isOpen} onOpenChange={(open) => setToggled((current) => ({ ...current, [section]: open }))}>
+                  isOpen={isOpen} onOpenChange={(open) => remember(section, open)}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
                     columns={columns} isOneColumnList />
                 </FoldedRows>

@@ -1,3 +1,4 @@
+import { useGroupFolds } from "../ui/useGroupFolds";
 import { i18n } from "../i18n";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -124,8 +125,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
     section,
     rows: entries.filter((entry) => inboxSection(entry, now) === section),
   })).filter(({ rows }) => rows.length > 0);
-  // How many times `Show older` brought rows into each section; a section it brought rows into opens again.
-  const [reopened, setReopened] = useState<Partial<Record<InboxSection, number>>>({});
+  const { choices, remember, setOpen } = useGroupFolds(access, "inbox");
 
   function open(opened: InboxItem[], linkPath: string) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
@@ -198,11 +198,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
           .filter((entry) => entry.items.some((item) => arrived.has(item.id)))
           .map((entry) => inboxSection(entry, Date.now())),
       );
-      setReopened((current) => {
-        const next = { ...current };
-        for (const section of landed) next[section] = (next[section] ?? 0) + 1;
-        return next;
-      });
+      for (const section of landed) setOpen(section, true);
     });
   }
 
@@ -247,14 +243,13 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
       ) : (
         <ContentStack>
           {sections.map(({ section, rows }, index) => {
-            // New opens, or the newest day when nothing is unread; the key folds or opens a section again when that changes.
-            const isOpen = index === 0 || reopened[section] !== undefined;
             return (
               <RowSection
-                key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
+                key={section}
                 label={SECTION_LABELS[section]}
                 count={section === "new" ? Math.max(unread, rows.length) : rows.length}
-                defaultIsOpen={isOpen}
+                isOpen={choices[section] ?? index === 0}
+                onOpenChange={(open) => remember(section, open)}
               >
                 <Rows aria-label={SECTION_LABELS[section]}>
                   {rows.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
