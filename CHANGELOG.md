@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+## 0.1.3 (2026-12-18)
+
 - Installed servers: `sudo opencompliance restore DIR --encryption-secret FILE` puts a backup on a new
   server and starts the app only when the evidence files match and the encryption secret opens what
   the backup holds sealed. `sudo opencompliance sign-in-code` gives an administrator a way back in
@@ -21,7 +23,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   OLE objects, embedded HTML or RTF, DDE links and Excel data connections are not inspected. The same
   check now applies to training materials and to questionnaires that visitors upload on the Trust
   Center.
-
 - Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
   never signed in no longer end one of them with a server error.
 - Responsibilities: a policy published from a template is owned by the holder of its main control's
@@ -40,6 +41,58 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - People: training tool records load when a person's panel opens, the panel says when the tool holds
   nothing or its last collection did not finish, and a proof file added to a completion already recorded for
   that day is kept and listed in the training's activity. Upgrade applies migration `0436_training_proof_added`.
+- Policies: collect signatures on a policy and seal the completed PDF with a completion certificate, a
+  full-page editor at its own address that shows the document as an A4 sheet, starter drafts filled from
+  the company profile, and a policy can be retired from its record.
+- AI drafting: draft policy text and questionnaire answers with an AI provider you configure. It is off
+  until you set it up.
+- Trainings: six built-in security awareness lessons in English and Turkish.
+- Trust Center: a redesigned public page with visitor languages, security commitments grouped under
+  headings, security questionnaires that visitors upload, sections that can be left off the public page
+  without deleting them, and published entries that can be embedded in another site.
+- Audits: an engagement is planned in dated phases, the plan is on Home, and phase date changes are on
+  Activity. Handoff packages are signed with ML-DSA-65 alongside Ed25519.
+- Privacy and governance: DPIAs and transfer assessments are completed with explicit reviewer access;
+  obligation and AI system reviews are tracked and share pinned revisions.
+- Vendors: public breach notices show as a vendor fact, and a risk record lists its linked vendor findings.
+- Access reviews include current accounts from 16 more connected systems. Assets track AWS resources by
+  ARN and show how each was discovered.
+- Connectors: Prowler is a file-import connector, and connector pages show an example connection.
+- API and automation: a published v1 OpenAPI document with TypeScript and Python clients, scoped token
+  writes for controls, risks, policies, vendors and tasks, frameworks listed and enabled with a token,
+  workspace service accounts with atomic token rotation, and command line commands that list, show and
+  create records. Webhooks deliver record changes, check results and audit phase changes in order to
+  signed destinations. The AI assistant server reads across the workspace registers and writes to more of
+  them with separate member consent.
+- Embedding: a workspace administrator can name the HTTPS sites that may frame the workspace and grant a
+  backend embedded sign-in for an existing member; embedded screens show without the app frame. No site
+  may frame the workspace until one is named.
+- Shared installations: a deployment mode for one installation that serves several companies, with
+  workspaces provisioned, suspended and deleted with a deployment key, and company sign-up with email
+  confirmation and optional operator approval. A single-company install is unchanged.
+- Look: the Open Compliance logo, green as the default accent, workspace branding across the app, the
+  workspace logo as the browser tab icon, the issuing body's logo on every framework tile, and People in
+  its own place in the sidebar. Lists are easier to read: aligned columns, no lines between rows, one
+  date-range filter chip, filters that name their field, and applied filters that are never hidden.
+- Times show in local time with a UTC tooltip on hover, keyboard focus and tap. Members set their own name.
+- Languages: complete interface translations in Spanish, French, German, Dutch, Italian, Japanese and
+  Brazilian Portuguese, and the Activity log and API tokens in Turkish.
+- The example workspace has an example document pack: policies and procedures, audit material, vendor and
+  privacy records, synthetic evidence documents and Prowler scans.
+- Faster Home, latest Evidence and My work on large workspaces. Home counts each check once, by its
+  latest run.
+- Fixes: an accessibility pass on the main pages, tablet-width and phone layouts, webhook evidence events
+  that are resubmitted, AWS-LC for connector JWT signing, and settings the documents name now pass through
+  Compose.
+
+**Upgrade notes:** 32 migrations, 0433 to 0514; the numbers have gaps, and every file is listed by
+`git diff --name-only v0.1.2 v0.1.3 -- apps/api/migrations`. They add tables, columns and new kinds of
+event; none changes or removes data that 0.1.2 wrote. Back up before the update: 0.1.2 refuses a
+database 0.1.3 has migrated. No setting has to change. AI drafting, embedding, shared-installation mode,
+company sign-up and webhooks are off until you set them up; `docs/` describes each. Macro-free
+Office files are now accepted as documents; the Documents line above names the setting that turns them
+off. The default accent is now green: a member's saved Indigo or Teal becomes Green, any other saved
+colour is kept, and Indigo is still in Appearance.
 
 ## 0.1.2 (2026-12-17)
 
