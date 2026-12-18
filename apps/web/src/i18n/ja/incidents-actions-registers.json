@@ -1903,8 +1903,8 @@
   "activityEvents": "アクティビティのイベント",
   "activityEventsOn": "{{date}}のアクティビティ",
   "activityCount_zero": "イベント 0 件",
-  "activityCount_one": "イベント {{total}} 件 · 新しい順",
-  "activityCount_other": "イベント {{total}} 件 · 新しい順",
+  "activityCount_one": "イベント {{total}} 件",
+  "activityCount_other": "イベント {{total}} 件",
   "activityDayCount_one": "イベント {{total}} 件",
   "activityDayCount_other": "イベント {{total}} 件",
   "activityRecords": {

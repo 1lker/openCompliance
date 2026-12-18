@@ -1908,8 +1908,8 @@
   "activityEvents": "Etkinlik kayıtları",
   "activityEventsOn": "{{date}} tarihli etkinlik kayıtları",
   "activityCount_zero": "0 olay",
-  "activityCount_one": "{{total}} olay · önce en yeni",
-  "activityCount_other": "{{total}} olay · önce en yeni",
+  "activityCount_one": "{{total}} olay",
+  "activityCount_other": "{{total}} olay",
   "activityDayCount_one": "{{total}} olay",
   "activityDayCount_other": "{{total}} olay",
   "activityRecords": {

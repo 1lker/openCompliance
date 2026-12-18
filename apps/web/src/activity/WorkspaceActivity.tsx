@@ -305,7 +305,7 @@ export default function WorkspaceActivity({
   // Keep roster lookup for ID-only events and localize the signed-in member marker.
   const renderPerson: InlinePersonRenderer = (member: PersonRecord | string, relationship = "") =>
     typeof member !== "string" && member.id === access.memberId
-      ? <Person person={member} markers={[relationship, t("you")]} inline />
+      ? <Person person={member} markers={[relationship]} inline />
       : people(member, relationship);
 
   const events = useMemo(() => activity.data?.events ?? [], [activity.data]);
