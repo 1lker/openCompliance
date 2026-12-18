@@ -161,7 +161,7 @@ export const connections = {
       enterpriseInstallOffered: false,
       connection: {
         teamId: "T0NORTHWIND", teamName: "Northwind", plan: "not_enterprise", grantedScopes: ["users:read"],
-        missingScopes: [], enterpriseInstall: false, enterpriseScopeMissing: false, ssoEnforcesMfa: false,
+        missingScopes: [], enterpriseInstall: false, enterpriseScopeMissing: false, ssoEnforcesMfa: false, ssoNotUsed: false,
         intervalHours: 24, maxOwnersAndAdmins: 3, nextRunAt: "2026-12-05T09:00:00Z", connectedAt: "2026-12-04T09:00:00Z",
         connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
       },

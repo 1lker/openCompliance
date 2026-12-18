@@ -88,6 +88,7 @@ function decodeSlackConnectionDetails(value: unknown): SlackConnectionDetails {
     || typeof value.enterpriseInstall !== "boolean"
     || typeof value.enterpriseScopeMissing !== "boolean"
     || typeof value.ssoEnforcesMfa !== "boolean"
+    || typeof value.ssoNotUsed !== "boolean"
     || !isNonNegativeSafeInteger(value.intervalHours)
     || (value.maxOwnersAndAdmins !== null && !isNonNegativeSafeInteger(value.maxOwnersAndAdmins))
     || !isTimestamp(value.nextRunAt)
@@ -104,6 +105,7 @@ function decodeSlackConnectionDetails(value: unknown): SlackConnectionDetails {
     enterpriseInstall: value.enterpriseInstall,
     enterpriseScopeMissing: value.enterpriseScopeMissing,
     ssoEnforcesMfa: value.ssoEnforcesMfa,
+    ssoNotUsed: value.ssoNotUsed,
     intervalHours: value.intervalHours,
     maxOwnersAndAdmins: value.maxOwnersAndAdmins,
     nextRunAt: value.nextRunAt,
