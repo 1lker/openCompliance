@@ -1,3 +1,4 @@
+import { shortcuts } from "../shortcuts";
 import { ShortcutTooltip } from "../ShortcutTooltip";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -693,10 +694,10 @@ export function PeekPanel({
       if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
       if (hasOpenMenuOrListbox()) return;
       if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
-      if ((event.key === "j" || event.key === "J") && onNext) {
+      if (event.key.toUpperCase() === shortcuts.next.text && onNext) {
         event.preventDefault();
         onNext();
-      } else if ((event.key === "k" || event.key === "K") && onPrevious) {
+      } else if (event.key.toUpperCase() === shortcuts.previous.text && onPrevious) {
         event.preventDefault();
         onPrevious();
       }
@@ -755,7 +756,7 @@ export function PeekPanel({
   ) : undefined;
   const navButtons = showNav ? (
     <>
-      <ShortcutTooltip label={t("shell.peekPrevious")} keys="K">
+      <ShortcutTooltip label={t("shell.peekPrevious")} keys={shortcuts.previous.text}>
         <IconButton
           label={t("shell.peekPrevious")}
           variant="ghost"
@@ -764,7 +765,7 @@ export function PeekPanel({
           onClick={() => onPrevious?.()}
         />
       </ShortcutTooltip>
-      <ShortcutTooltip label={t("shell.peekNext")} keys="J">
+      <ShortcutTooltip label={t("shell.peekNext")} keys={shortcuts.next.text}>
         <IconButton
           label={t("shell.peekNext")}
           variant="ghost"
@@ -776,7 +777,7 @@ export function PeekPanel({
     </>
   ) : null;
   const closeButton = !isBusy && !inPane ? (
-    <ShortcutTooltip label={t("shell.peekClose")} keys="Esc">
+    <ShortcutTooltip label={t("shell.peekClose")} keys={shortcuts.close.text}>
       <IconButton
         label={t("shell.peekClose")}
         variant="ghost"

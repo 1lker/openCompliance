@@ -1,3 +1,4 @@
+import { shortcuts } from "../ui/shortcuts";
 import { RegisterPins } from "./PinnedGovernanceRecords";
 import { LinkedAssessments } from "../assessments/Assessments";
 import { translate, inlineCount } from "../i18n/auditEngagements";
@@ -824,10 +825,10 @@ export function EngagementDetailSheet({
       if (hasAnyOpenDialog()) return;
       if (hasOpenMenuOrListbox()) return;
       if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
-      if ((event.key === "j" || event.key === "J") && nextSelection) {
+      if (event.key.toUpperCase() === shortcuts.next.text && nextSelection) {
         event.preventDefault();
         inspectPinnedSelection(nextSelection);
-      } else if ((event.key === "k" || event.key === "K") && previousSelection) {
+      } else if (event.key.toUpperCase() === shortcuts.previous.text && previousSelection) {
         event.preventDefault();
         inspectPinnedSelection(previousSelection);
       }

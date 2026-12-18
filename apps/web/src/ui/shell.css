@@ -61,6 +61,14 @@ dialog.oc-command-menu {
   margin-block: min(14vh, calc(var(--spacing-12) * 2)) auto;
 }
 
+.oc-command-row {
+  inline-size: 100%;
+}
+
+.oc-command-row .oc-command-shortcut {
+  margin-inline-start: auto;
+}
+
 .oc-command-label {
   min-inline-size: 0;
 }
