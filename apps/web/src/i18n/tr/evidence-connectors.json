@@ -750,6 +750,9 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "openai": "OpenAI",
+    "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
+    "openOpenai": "OpenAI bağlantısını aç",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1371,6 +1374,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "General sayfasındaki org- ile başlayan kimlik"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Yönetici anahtarı",
+        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

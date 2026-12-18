@@ -64,6 +64,13 @@
     "token": "Choose Add API token and copy it (shown once).",
     "connect": "Choose Connect Zendesk, fill the subdomain, your admin email and the token, and save."
   },
+  "openai": {
+    "role": "Sign in as an organization owner on the API Platform. A ChatGPT workspace key cannot be used here.",
+    "create": "In organization settings, open Admin keys and choose Create new admin key.",
+    "permissions": "Set Organization Administration to Read. Leave all other permissions off, including Audit Logs. Create the key and copy it.",
+    "slug": "Open General and copy the organization ID starting with org- for the same organization.",
+    "connect": "Choose Connect OpenAI, enter the organization ID and admin key, then save. In the test settings, set leaver grace days, maximum key age and maximum owners."
+  },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",
     "create": "In Sentry, open Settings > Custom Integrations > Create New Integration > Internal Integration.",

@@ -109,6 +109,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
   ],
+  openai: () => [
+    { text: text("openai.role") },
+    { text: text("openai.create") },
+    { text: text("openai.permissions") },
+    { text: text("openai.slug") },
+    { text: text("openai.connect") },
+  ],
   sentry: () => [
     { text: text("sentry.role") },
     { text: text("sentry.create") },

@@ -10,7 +10,7 @@ use crate::{
     rippling, sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
     tenable_vm, vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
+use crate::{confluence, notion, openai, sentry, zendesk};
 
 define_openapi! {
     pub(super) struct ConnectorsApi("connectors");
@@ -148,8 +148,11 @@ define_openapi! {
         sentinelone::routes::read,
         sentinelone::routes::run_now,
         sentinelone::routes::configure_schedule,
+        openai::routes::read,
         sentry::routes::read,
+        openai::routes::run_now,
         sentry::routes::run_now,
+        openai::routes::configure_schedule,
         sentry::routes::configure_schedule,
         notion::routes::read,
         notion::routes::run_now,

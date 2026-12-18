@@ -370,6 +370,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     get setup() { return connectorSetup("sentinelone", connectorText("connectors.openSentinelone"), "sentinelone-setup"); },
   },
+  openai: {
+    get label() { return connectorText("connectors.openai"); },
+    get resources() { return connectorText("connectors.openaiResources"); },
+    category: "code",
+    get setup() { return connectorSetup("openai", connectorText("connectors.openOpenai"), "openai-setup"); },
+  },
   sentry: {
     get label() { return connectorText("connectors.sentry"); },
     get resources() { return connectorText("connectors.membersAndTwoFactor"); },

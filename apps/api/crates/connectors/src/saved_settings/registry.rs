@@ -364,6 +364,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Openai,
+        "OpenAI",
+        "OPEN_COMPLIANCE_OPENAI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OPENAI_ORGANIZATION",
+                "Organization ID",
+                "The organization ID in General settings"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE",
+                "Admin key",
+                "An organization admin key with read access only"
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",

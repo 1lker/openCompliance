@@ -408,6 +408,67 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
         outputs.push(text);
     }
     assert!(outputs[3].contains("github_app_key_2026"));
+    // The inventory and receipts may name keys, but neither may contain credential material.
+    let admin_marker = access::random_token().unwrap();
+    let token_file = test.secrets.join("organization_admin");
+    std::fs::write(&token_file, &admin_marker).unwrap();
+    let server=Router::new()
+      .route("/users",get(|uri:axum::http::Uri|async move{
+        if uri.query().unwrap_or_default().contains("after=user_a"){
+         Json(json!({"object":"list","has_more":false,"data":[{"id":"user_b","email":"b@example.test","role":"owner"}]}))
+        }else{
+         Json(json!({"object":"list","has_more":true,"last_id":"user_a","data":[{"id":"user_a","email":"a@example.test","role":"owner"}]}))
+        }
+      }))
+      .route("/invites",get(||async{Json(json!({"object":"list","has_more":false,"data":[{"id":"invitation","status":"pending","expires_at":4102444800_i64,"email":"former@example.test"}]}))}))
+      .route("/projects",get(||async{Json(json!({"object":"list","has_more":false,"data":[{"id":"proj_example","status":"active"}]}))}))
+      .route("/projects/proj_example/api_keys",get(||async{Json(json!({"object":"list","has_more":false,"data":[{"id":"key_old","status":"active","created_at":1600000000,"last_used_at":1600000001,"owner":{"type":"user","user":{"id":"user_a"}},"redacted_value":"discard-this-field"}]}))}));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let fake = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    let config = crate::openai::test_support::exercise(&test.workspace, origin, token_file).await;
+    let router = test.router.clone().layer(Extension(config));
+    let (status, body) = call(
+        &router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/openai/runs",
+        Some(json!({"workspaceId":test.workspace,"memberId":"priya"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    outputs.push(body);
+    let receipt = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            if let Some(row) = sqlx::query_scalar::<_, String>(
+                "SELECT receipt::text FROM openai_runs WHERE workspace_id=$1",
+            )
+            .bind(&test.workspace)
+            .fetch_optional(&test.pool)
+            .await
+            .unwrap()
+            {
+                break row;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    fake.abort();
+    assert!(receipt.contains("key_old"));
+    assert!(!receipt.contains("discard-this-field"));
+    outputs.push(receipt);
+    let (status, body) = call(
+        &router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/openai",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    outputs.push(body);
     let events = sqlx::query_scalar::<_, String>(
         "SELECT row_to_json(event)::text FROM access_events event WHERE workspace_id = $1",
     )
@@ -439,7 +500,7 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
         .chain(std::iter::once(("log", &logged)))
     {
         assert!(
-            !text.contains(&marker),
+            !text.contains(&marker) && !text.contains(&admin_marker),
             "{source} contains the secret value"
         );
         assert!(

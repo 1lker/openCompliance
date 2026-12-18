@@ -77,6 +77,7 @@ export const viewPaths = {
   auth0: "/auth0",
   tailscale: "/tailscale",
   sentinelone: "/sentinelone",
+  openai: "/openai",
   sentry: "/sentry",
   notion: "/notion",
   confluence: "/confluence",

@@ -3289,6 +3289,7 @@ dependencies = [
  "open-compliance-notion",
  "open-compliance-okta",
  "open-compliance-onepassword",
+ "open-compliance-openai",
  "open-compliance-pagerduty",
  "open-compliance-personio",
  "open-compliance-qualys-vmdr",
@@ -3619,6 +3620,7 @@ dependencies = [
  "open-compliance-notion",
  "open-compliance-okta",
  "open-compliance-onepassword",
+ "open-compliance-openai",
  "open-compliance-pagerduty",
  "open-compliance-parsers",
  "open-compliance-personio",
@@ -4293,6 +4295,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-openai"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-pagerduty"
 version = "0.1.0"
 dependencies = [
@@ -4655,6 +4676,7 @@ dependencies = [
  "open-compliance-notion",
  "open-compliance-okta",
  "open-compliance-onepassword",
+ "open-compliance-openai",
  "open-compliance-pagerduty",
  "open-compliance-personio",
  "open-compliance-qualys-vmdr",

@@ -750,6 +750,9 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "openai": "OpenAI",
+    "openaiResources": "Users, invitations and project API keys",
+    "openOpenai": "Open OpenAI",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1371,6 +1374,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Organization ID",
+        "hint": "The ID starting with org- in General settings"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Admin key",
+        "hint": "An API Platform organization admin key with read access only"
       },
       "SENTRY_URL": {
         "label": "Sentry address",

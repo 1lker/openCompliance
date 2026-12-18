@@ -77,6 +77,7 @@ use open_compliance_personio::personio;
 use open_compliance_qualys_vmdr::qualys_vmdr;
 use open_compliance_render::render_connector;
 use open_compliance_sentinelone::sentinelone;
+use open_compliance_openai::openai;
 use open_compliance_sentry::sentry;
 use open_compliance_slack::slack_connector;
 use open_compliance_snowflake::snowflake;

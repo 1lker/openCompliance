@@ -64,6 +64,13 @@
     "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
     "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
   },
+  "openai": {
+    "role": "API Platform’da kuruluş sahibi olarak oturum açın. ChatGPT çalışma alanı anahtarı bu bağlantıda kullanılamaz.",
+    "create": "Kuruluş ayarlarında Admin keys sayfasını açın ve Create new admin key seçeneğini belirleyin.",
+    "permissions": "Organization Administration için Read iznini seçin. Audit Logs dahil diğer izinleri kapalı bırakın. Anahtarı oluşturup kopyalayın.",
+    "slug": "General sayfasından aynı kuruluşun org- ile başlayan kimliğini kopyalayın.",
+    "connect": "OpenAI bağlantı formuna kuruluş kimliğini ve yönetici anahtarını girip kaydedin. Test ayarlarında ayrılan çalışanlar için ek süreyi, anahtar yaşı sınırını ve en fazla kaç kuruluş sahibi olabileceğini belirleyin."
+  },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
     "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",

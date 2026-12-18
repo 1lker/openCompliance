@@ -106,6 +106,7 @@ impl FrameOrigins {
                     | "auth0"
                     | "tailscale"
                     | "sentinelone"
+                    | "openai"
                     | "sentry"
                     | "notion"
                     | "confluence"

@@ -32,6 +32,7 @@ export const INVENTORY_PROVIDERS = [
   "auth0",
   "tailscale",
   "sentinelone",
+  "openai",
   "sentry",
   "notion",
   "confluence",

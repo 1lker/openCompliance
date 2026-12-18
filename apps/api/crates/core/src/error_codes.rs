@@ -669,6 +669,7 @@ define_error_codes! {
     SelectionUnavailable => "selection_unavailable",
     SelfApprovalNotAllowed => "self_approval_not_allowed",
     SelfRejectionNotAllowed => "self_rejection_not_allowed",
+    OpenaiRunInProgress => "openai_run_in_progress",
     SentryRunInProgress => "sentry_run_in_progress",
     SessionBindingMismatch => "session_binding_mismatch",
     SessionChanged => "session_changed",

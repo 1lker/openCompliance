@@ -59,6 +59,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Render => Due("render_check_schedules"),
         P::Rippling => Due("rippling_check_schedules"),
         P::Sentinelone => Due("sentinelone_check_schedules"),
+        P::Openai => Due("openai_check_schedules"),
         P::Sentry => Due("sentry_check_schedules"),
         P::Snowflake => Due("snowflake_check_schedules"),
         P::Snyk => Due("snyk_check_schedules"),
