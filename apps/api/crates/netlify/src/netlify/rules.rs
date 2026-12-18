@@ -16,7 +16,7 @@ use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         portable::{self, Judge, Judged},
@@ -1535,6 +1535,38 @@ fn day(value: NaiveDate) -> String {
     value.format("%-d %b %Y").to_string()
 }
 
+// Only provider IDs already in the evidence may reach the resource picker. A team
+// finding (None) or a malformed ID invalidates the entire list.
+fn name_failures<'a>(
+    workspace: &str,
+    result: CheckResult,
+    judged_all: bool,
+    kind: &str,
+    ids: impl Iterator<Item = Option<&'a str>>,
+) -> CheckResult {
+    if !judged_all
+        || result.collection().coverage.state() != CoverageState::Complete
+        || result.outcome() != ContractOutcome::Failed
+    {
+        return result;
+    }
+    let resources = ids
+        .map(|id| {
+            let id = id?;
+            if id.is_empty()
+                || id.len() + kind.len() + 1 > 256
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            {
+                return None;
+            }
+            Some(FailingResource::new(format!("{kind}/{id}"), id))
+        })
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
+}
+
 fn fit_observations(
     workspace: &str,
     total: usize,
@@ -1941,14 +1973,14 @@ fn evaluate_owner_roster(
     } else {
         ContractOutcome::Passed
     };
-    let mut unapproved_count = 0usize;
+    let mut unapproved_ids = Vec::new();
     if approved.is_some() {
         for owner in &owner_members {
             let ok = given(&owner.email)
                 .map(normalize_email)
                 .is_some_and(|e| approved_set.contains(e.as_str()));
             if !ok {
-                unapproved_count += 1;
+                unapproved_ids.push(owner.id.as_str());
             }
         }
     }
@@ -1960,7 +1992,7 @@ fn evaluate_owner_roster(
             owner_members.len(),
             members.len(),
             inputs.account_slug,
-            unapproved_count,
+            unapproved_ids.len(),
             if members_complete {
                 unlisted_owner_ids.len()
             } else {
@@ -1995,7 +2027,7 @@ fn evaluate_owner_roster(
         "Approved Netlify Owner roster check for team {}.",
         inputs.account_slug
     );
-    fit_observations(workspace, owner_members.len(), |kept| {
+    let result = fit_observations(workspace, owner_members.len(), |kept| {
         let mut observations = facts.clone();
         for owner in &owner_members[..kept] {
             let email = given(&owner.email).unwrap_or("no email");
@@ -2051,7 +2083,17 @@ fn evaluate_owner_roster(
         .with_blocking_settings([APPROVED_OWNER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        members_complete,
+        "member",
+        unapproved_ids
+            .into_iter()
+            .chain(unlisted_owner_ids.iter().map(String::as_str))
+            .map(Some),
+    )
 }
 
 // --- Rule 3: netlify-leavers-removed ---
@@ -2592,7 +2634,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         .count();
     let listable_total = total.saturating_add(conflict_facts.len());
     let judged_value = serde_json::to_value(&judged).unwrap_or_default();
-    fit_observations(workspace, listable_total, |kept| {
+    let result = fit_observations(workspace, listable_total, |kept| {
         let kept_failing = kept.min(failing_count);
         let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
         let kept_rest = kept
@@ -2728,7 +2770,18 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         .with_blocking_settings((waiting_grace > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        conflicts == 0 && undecided_total == 0,
+        "member",
+        evaluated_leavers
+            .iter()
+            .filter(|l| l.standing == LeaverStanding::ActiveAfterGrace)
+            .flat_map(|l| &l.members)
+            .map(|m| Some(m.id.as_str())),
+    )
 }
 
 // --- Rule 4: netlify-account-audit-log-active ---
@@ -3108,7 +3161,7 @@ fn evaluate_site_https(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
         evaluated_sites.len(),
         inputs.account_slug,
     );
-    fit_observations(workspace, evaluated_sites.len(), |kept| {
+    let result = fit_observations(workspace, evaluated_sites.len(), |kept| {
         let mut observations = facts.clone();
         for (site, status, detail) in &evaluated_sites[..kept] {
             let label = match status {
@@ -3157,7 +3210,17 @@ fn evaluate_site_https(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
         )
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        sites_complete && undecided_count == 0,
+        "site",
+        evaluated_sites
+            .iter()
+            .filter(|(_, status, _)| *status == SiteHttpsStatus::Failed)
+            .map(|(site, _, _)| Some(site.id.as_str())),
+    )
 }
 
 // --- Rule 6: netlify-site-tls-certificate-valid ---
@@ -3495,7 +3558,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
         custom_sites.len(),
         inputs.account_slug,
     );
-    fit_observations(workspace, rows.len(), |kept| {
+    let result = fit_observations(workspace, rows.len(), |kept| {
         let mut observations = facts.clone();
         for row in &rows[..kept] {
             observations.push(obs(
@@ -3532,7 +3595,16 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
         )
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        sites_complete && undecided_sites == 0,
+        "site",
+        rows.iter()
+            .filter(|row| row.rank == 0)
+            .map(|row| Some(row.site.id.as_str())),
+    )
 }
 
 // --- Rule 7: netlify-env-sensitive-vars-marked-secret ---
@@ -3684,6 +3756,9 @@ fn collect_env_coverage(inputs: &Inputs, facts: &mut Vec<Observation>) -> Covera
     coverage
 }
 
+// Observation key, label, detail and the affected site ID (None for team settings).
+type EnvFinding<'a> = (String, String, String, Option<&'a str>);
+
 fn evaluate_env_marked_secret(
     workspace: &str,
     inputs: &Inputs,
@@ -3698,7 +3773,7 @@ fn evaluate_env_marked_secret(
     let mut facts = Vec::new();
     let coverage = collect_env_coverage(inputs, &mut facts);
 
-    let mut findings: Vec<(String, String, String)> = Vec::new();
+    let mut findings: Vec<EnvFinding<'_>> = Vec::new();
     let mut checked_sensitive = 0usize;
     let mut legacy_env_site_count = 0u32;
     let mut unmasked_sensitive_keys: BTreeSet<String> = BTreeSet::new();
@@ -3718,6 +3793,7 @@ fn evaluate_env_marked_secret(
                                 "Team-level variable '{key}' matches a sensitive pattern but has is_secret: false (scopes: [{}]).",
                                 var.scopes.join(", "),
                             ),
+                            None,
                         ));
                     }
                 }
@@ -3744,6 +3820,7 @@ fn evaluate_env_marked_secret(
                     keys.len(),
                     keys.join(", "),
                 ),
+                Some(site.id.as_str()),
             ));
         }
         if let Some(read) = inputs.site_env.get(&site.id) {
@@ -3763,6 +3840,7 @@ fn evaluate_env_marked_secret(
                                     site.id,
                                     var.scopes.join(", "),
                                 ),
+                                Some(site.id.as_str()),
                             ));
                         }
                     }
@@ -3803,9 +3881,9 @@ fn evaluate_env_marked_secret(
         inputs.account_slug,
         findings.len(),
     );
-    fit_observations(workspace, findings.len(), |kept| {
+    let result = fit_observations(workspace, findings.len(), |kept| {
         let mut observations = facts.clone();
-        for (key, label, detail) in &findings[..kept] {
+        for (key, label, detail, _) in &findings[..kept] {
             observations.push(obs(
                 key.clone(),
                 label.clone(),
@@ -3840,7 +3918,14 @@ fn evaluate_env_marked_secret(
         )
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        coverage_complete,
+        "site",
+        findings.iter().map(|finding| finding.3),
+    )
 }
 
 // --- Rule 8: netlify-env-production-secrets-isolated ---
@@ -3926,7 +4011,7 @@ fn evaluate_env_production_isolated(
     let mut facts = Vec::new();
     let coverage = collect_env_coverage(inputs, &mut facts);
 
-    let mut findings: Vec<(String, String, String)> = Vec::new();
+    let mut findings: Vec<EnvFinding<'_>> = Vec::new();
     let mut secret_vars_checked = 0usize;
     let mut marked_secret_violation_count = 0u32;
     let mut sensitive_named_violation_keys: BTreeSet<String> = BTreeSet::new();
@@ -3943,6 +4028,7 @@ fn evaluate_env_production_isolated(
                     format!(
                         "Team-level shared variable '{key}' is marked secret (is_secret: true); move secrets into unique per-site variables.",
                     ),
+                    None,
                 ));
             } else if is_sensitive_key(key) {
                 secret_vars_checked += 1;
@@ -3954,6 +4040,7 @@ fn evaluate_env_production_isolated(
                         format!(
                             "Team-level shared variable '{key}' matches a sensitive pattern (is_secret: false); move secrets into unique per-site variables.",
                         ),
+                        None,
                     ));
                 }
             }
@@ -3980,6 +4067,7 @@ fn evaluate_env_production_isolated(
                                 site.display_name(),
                                 site.id,
                             ),
+                            Some(site.id.as_str()),
                         ));
                     }
                 } else if is_sensitive_key(key) {
@@ -3995,6 +4083,7 @@ fn evaluate_env_production_isolated(
                                     site.display_name(),
                                     site.id,
                                 ),
+                                Some(site.id.as_str()),
                             ));
                         }
                     }
@@ -4035,9 +4124,9 @@ fn evaluate_env_production_isolated(
         inputs.account_slug,
         findings.len(),
     );
-    fit_observations(workspace, findings.len(), |kept| {
+    let result = fit_observations(workspace, findings.len(), |kept| {
         let mut observations = facts.clone();
-        for (key, label, detail) in &findings[..kept] {
+        for (key, label, detail, _) in &findings[..kept] {
             observations.push(obs(
                 key.clone(),
                 label.clone(),
@@ -4072,7 +4161,14 @@ fn evaluate_env_production_isolated(
         )
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        coverage_complete,
+        "site",
+        findings.iter().map(|finding| finding.3),
+    )
 }
 
 // --- Rule 9: netlify-secrets-scanning-not-disabled (NO parameters / NO judge) ---
@@ -4088,12 +4184,15 @@ fn evaluate_secrets_scanning(
     let mut facts = Vec::new();
     let mut coverage = collect_env_coverage(inputs, &mut facts);
 
-    let mut findings: Vec<(String, String, String)> = Vec::new();
+    let mut findings: Vec<EnvFinding<'_>> = Vec::new();
     let mut smart_unknown_plan = false;
     let mut redacted_notes: Vec<String> = Vec::new();
     let mut bypass_notes: Vec<String> = Vec::new();
 
-    let mut inspect_scope = |scope_key: &str, scope_label: &str, overrides: &ScanOverrides| {
+    let mut inspect_scope = |site_id,
+                             scope_key: &str,
+                             scope_label: &str,
+                             overrides: &ScanOverrides| {
         if !overrides.scan_disabled_contexts.is_empty() {
             findings.push((
                 format!("finding-scan-disabled-{scope_key}"),
@@ -4102,6 +4201,7 @@ fn evaluate_secrets_scanning(
                     "{scope_label} sets SECRETS_SCAN_ENABLED=false in context(s): {}.",
                     overrides.scan_disabled_contexts.join(", "),
                 ),
+                site_id,
             ));
         }
         if !overrides.smart_detection_disabled_contexts.is_empty() {
@@ -4115,6 +4215,7 @@ fn evaluate_secrets_scanning(
                             overrides.smart_detection_disabled_contexts.join(", "),
                             plan.label(),
                         ),
+                        site_id,
                     ));
                 }
                 Some(false) => {
@@ -4154,7 +4255,12 @@ fn evaluate_secrets_scanning(
     };
 
     if plan.supports_shared_env_vars() != Some(false) {
-        inspect_scope("team", "Team shared env vars", &inputs.team_scan_overrides);
+        inspect_scope(
+            None,
+            "team",
+            "Team shared env vars",
+            &inputs.team_scan_overrides,
+        );
     }
     for site in latest_by_id(&inputs.sites, |s| &s.id) {
         if !site.is_active() {
@@ -4162,6 +4268,7 @@ fn evaluate_secrets_scanning(
         }
         if let Some(read) = inputs.site_env.get(&site.id) {
             inspect_scope(
+                Some(site.id.as_str()),
                 &format!("site-{}", site.id),
                 &format!("Site {} ({})", site.display_name(), site.id),
                 &read.scan_overrides,
@@ -4246,9 +4353,9 @@ fn evaluate_secrets_scanning(
         inputs.account_slug,
         findings.len(),
     );
-    fit_observations(workspace, findings.len(), |kept| {
+    let result = fit_observations(workspace, findings.len(), |kept| {
         let mut observations = facts.clone();
-        for (key, label, detail) in &findings[..kept] {
+        for (key, label, detail, _) in &findings[..kept] {
             observations.push(obs(
                 key.clone(),
                 label.clone(),
@@ -4281,7 +4388,14 @@ fn evaluate_secrets_scanning(
             observations,
             description.clone(),
         )
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        !smart_unknown_plan,
+        "site",
+        findings.iter().map(|finding| finding.3),
+    )
 }
 
 // --- Rule 10: netlify-database-backups-current ---
@@ -4689,7 +4803,7 @@ fn evaluate_database_backups(
         "Netlify Database backup freshness across {db_site_count} database site(s) in team {}.",
         inputs.account_slug,
     );
-    fit_observations(workspace, rows.len(), |kept| {
+    let result = fit_observations(workspace, rows.len(), |kept| {
         let mut observations = facts.clone();
         for row in &rows[..kept] {
             observations.push(obs(
@@ -4726,5 +4840,17 @@ fn evaluate_database_backups(
         )
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
-    })
+    });
+    name_failures(
+        workspace,
+        result,
+        sites_complete
+            && undecided_db_sites == 0
+            && !plan_capped
+            && !(min_retention.is_some() && missing_retention_info),
+        "site",
+        rows.iter()
+            .filter(|row| row.rank == 0)
+            .map(|row| Some(row.site.id.as_str())),
+    )
 }
