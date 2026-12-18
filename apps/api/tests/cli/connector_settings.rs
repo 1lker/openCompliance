@@ -350,6 +350,109 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             },
             Path::new("unused"),
         );
+        if !multi {
+            use open_compliance_digitalocean::digitalocean_connector as ocean;
+            use open_compliance_heroku::heroku_connector as heroku;
+
+            let ocean_api = ocean::test_support::FakeDigitalocean::start().await;
+            let heroku_api = heroku::test_support::FakeHeroku::start_northwind().await;
+            let (dir, pat) = ocean::test_support::token_file();
+            let oauth =
+                heroku::test_support::write_token_file(dir.path(), heroku::test_support::TOKEN);
+            let router = app
+                .clone()
+                .layer(axum::Extension(ocean::Config::fixture(
+                    "acme",
+                    ocean_api.origin.clone(),
+                    pat,
+                )))
+                .layer(axum::Extension(heroku::Config::fixture(
+                    "acme",
+                    heroku_api.origin.clone(),
+                    oauth,
+                )))
+                .layer(axum::Extension(std::sync::Arc::new(
+                    EncryptionSecret::from_bytes(&[7; 32]),
+                )));
+            for (provider, old) in [
+                ("digitalocean", ocean::test_support::TOKEN),
+                ("heroku", heroku::test_support::TOKEN),
+            ] {
+                let new = format!("{old}-{}", access::random_token().unwrap());
+                let request = |action: &str, body: Value| {
+                    let req = Request::builder()
+                        .method(if action == "settings" { "PUT" } else { "POST" })
+                        .uri(format!("/api/connectors/{provider}/{action}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap();
+                    router.clone().oneshot(req)
+                };
+                let setting = |value: &str, replace: bool| {
+                    json!({
+                        "replace": replace,
+                        "changes": [{"key": format!("OPEN_COMPLIANCE_{}_TOKEN_FILE", provider.to_uppercase()), "value": value}]
+                    })
+                };
+                assert_eq!(
+                    request("settings", setting(old, false))
+                        .await
+                        .unwrap()
+                        .status(),
+                    StatusCode::OK
+                );
+                assert_eq!(
+                    request("connect", json!({})).await.unwrap().status(),
+                    StatusCode::OK
+                );
+                let state = || async {
+                    let query = format!("SELECT jsonb_build_array(
+                        (SELECT to_jsonb(c) FROM {provider}_connections c WHERE workspace_id='acme'),
+                        (SELECT to_jsonb(s) FROM {provider}_check_schedules s WHERE workspace_id='acme'),
+                        (SELECT jsonb_agg(h ORDER BY id) FROM connector_health_events h WHERE provider=$1),
+                        (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s WHERE provider=$1),
+                        (SELECT to_jsonb(i) FROM connector_inventory i WHERE provider=$1 AND workspace_id='acme'))");
+                    sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(query))
+                        .bind(provider)
+                        .fetch_one(pool)
+                        .await
+                        .unwrap()
+                };
+                let original = state().await;
+                for accepted in [false, true] {
+                    if accepted {
+                        match provider {
+                            "digitalocean" => ocean_api.accept_only(&new),
+                            _ => heroku_api.accept_only(&new),
+                        }
+                    }
+                    let response = request("settings", setting(&new, true)).await.unwrap();
+                    assert_eq!(
+                        response.status(),
+                        if accepted {
+                            StatusCode::OK
+                        } else {
+                            StatusCode::CONFLICT
+                        }
+                    );
+                    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                    let text = std::str::from_utf8(&bytes).unwrap();
+                    assert!(!text.contains(old) && !text.contains(&new));
+                    if !accepted {
+                        assert!(state().await == original);
+                    } else {
+                        assert!(state().await[3] != original[3]);
+                    }
+                    // Verify opens the active sealed token. The fake accepts only the expected one.
+                    assert_eq!(
+                        request("verify", json!({})).await.unwrap().status(),
+                        StatusCode::OK
+                    );
+                }
+            }
+        }
         for (method, path, body) in [
             ("GET", IDENTITY, Value::Null),
             ("GET", "/api/authentication", Value::Null),
