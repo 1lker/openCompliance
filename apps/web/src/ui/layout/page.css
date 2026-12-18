@@ -87,27 +87,6 @@
   background-color: var(--color-background-muted);
 }
 
-/* URL-backed list searches keep the active tab, filter and current record in the workspace accent. */
-.oc-page-layout:has(.oc-filter-bar input[type="search"]:is([name="q"], [name="destination"])) {
-  & .oc-area-nav-link[aria-current="page"]:any-link,
-  & .oc-filter-applied .oc-applied-token,
-  & .oc-filter-bar-item[data-active="true"] .oc-filter-ghost-control,
-  & .oc-filter-overflow-trigger[data-active="true"] {
-    background-color: var(--color-accent-muted);
-    color: var(--color-text-accent);
-  }
-
-  & .oc-register-table tbody tr:has([aria-current="true"]),
-  & .oc-list-row-item[data-current="true"] {
-    --oc-row-fill: var(--color-accent-muted);
-  }
-}
-
-.oc-filter-bar div:has(> input[type="search"][name]:focus) {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--color-accent);
-  outline-offset: var(--focus-outline-offset);
-}
-
 @media (width >= 40rem) {
   .oc-filter-bar {
     gap: var(--spacing-2);
