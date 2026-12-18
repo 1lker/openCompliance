@@ -42,7 +42,6 @@ const KNOWN_SCANNED_FILES: &[&str] = &[
     "crates/core/src/oidc_store.rs",
     "crates/aws/src/aws_connector/tests.rs",
     "crates/github/src/github_store.rs",
-    "crates/views/src/workspace_activity/labels.rs",
     "tests/cli/check_deployment.rs",
     "tests/cli/recovery_script_fixes.rs",
 ];
