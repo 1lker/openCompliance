@@ -480,7 +480,9 @@
       "range": "Ganzzahlbereich mit Minimum <= Maximum",
       "label": "nicht leere Bezeichnung ohne Steuerzeichen"
     },
-    "versionLabel": "Version"
+    "versionLabel": "Version",
+    "notNeeded": "Von Ihren Frameworks nicht benötigt",
+    "notCounted": "Zählt nicht"
   },
   "scope": {
     "noChecks": "Keine festgeschriebenen Prüfungen",

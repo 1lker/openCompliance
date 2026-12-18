@@ -1804,7 +1804,8 @@
       "unset": "Er is nog geen hervatpunt ingesteld.",
       "coverageHint": "De verzamelstatus geeft de brondekking aan. De controleresultaten worden apart beoordeeld.",
       "useCheckpoint": "Hervatpunt als begin gebruiken"
-    }
+    },
+    "whichTestsCount": "Welke tests tellen"
   },
   "providers": {
     "aws": {

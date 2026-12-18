@@ -2632,5 +2632,19 @@
     "pink": "Roze",
     "orange": "Oranje",
     "amber": "Amber"
+  },
+  "testSelection": {
+    "title": "Welke tests tellen",
+    "workspace": "Alle connectors",
+    "needed": "Nodig voor mijn frameworks",
+    "every": "Alle tests",
+    "followWorkspace": "Zoals alle connectors",
+    "saved": "Opgeslagen welke tests tellen",
+    "failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
+    "loading": "Laden welke tests tellen",
+    "unavailable": "Niet beschikbaar",
+    "part": "Welke tests tellen",
+    "loadError": "Kon niet laden welke tests tellen",
+    "refreshError": "Kon niet vernieuwen welke tests tellen"
   }
 }

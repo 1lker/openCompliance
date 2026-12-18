@@ -20,6 +20,7 @@ import { firstRunHidden, guidesFirstRun, hideFirstRun, showFirstRunAgain } from 
 import { useActionToast } from "../ui/feedback";
 import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
+import { TestSelectionSettings } from "./TestSelectionSettings";
 import RolesSection from "./RolesSection";
 import { WorkspaceAreas } from "./WorkspaceAreasRow";
 import { WorkspaceBrandRow } from "./WorkspaceBrandRow";
@@ -181,6 +182,9 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
       </ContentStack>
       {showsBrand && meets(access, "workspace_administration:workspace") && brand && (
         <WorkspaceAreas access={access} brand={brand} />
+      )}
+      {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (
+        <TestSelectionSettings access={access} />
       )}
       <AiDraftingSettings access={access} />
       {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (

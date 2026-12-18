@@ -250,7 +250,8 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
 /// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
 /// fails (no later complete passing run of a connector check) and that have no verified retest or
 /// later approved exception of the same subject (a renewal may be proposed on a later run), with
-/// the evidence title as their human name. GitHub organization results count only when read
+/// the evidence title as their human name. A connector test the workspace does not follow
+/// (`test_rule_needed`) asks for no work. GitHub organization results count only when read
 /// through the current installation (`org_rules_param`, `installation_param`).
 pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str) -> String {
     format!(
@@ -266,7 +267,10 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
      JOIN checks recorded
        ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
       AND recorded.tombstoned_at IS NULL
+     LEFT JOIN connector_check_records record
+       ON (record.workspace_id,record.check_id)=(proposal.workspace_id,proposal.check_id)
      WHERE proposal.workspace_id=$1 AND decision.decision='approved'
+       AND (record.check_id IS NULL OR test_rule_needed($1,record.provider,record.rule_id))
        AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
        AND connector_check_fixed_by($1,proposal.check_id) IS NULL
        AND {current_org}

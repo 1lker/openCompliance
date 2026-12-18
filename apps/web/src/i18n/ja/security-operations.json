@@ -480,7 +480,9 @@
       "range": "最小値が最大値以下の整数範囲",
       "label": "制御文字を含まない空でないラベル"
     },
-    "versionLabel": "バージョン"
+    "versionLabel": "バージョン",
+    "notNeeded": "フレームワークで不要",
+    "notCounted": "カウント対象外"
   },
   "scope": {
     "noChecks": "固定されたチェックなし",

@@ -481,7 +481,9 @@
       "label": "non-empty label without control characters"
     },
     "versionLabel": "Version",
-    "openConnector": "Open connector"
+    "openConnector": "Open connector",
+    "notNeeded": "Not needed by your frameworks",
+    "notCounted": "Not counted"
   },
   "scope": {
     "noChecks": "No pinned checks",

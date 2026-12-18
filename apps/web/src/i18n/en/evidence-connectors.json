@@ -1846,7 +1846,8 @@
       "unset": "Checkpoint remains unset.",
       "coverageHint": "Collection status describes source coverage. Check outcomes are evaluated separately.",
       "useCheckpoint": "Use checkpoint as start"
-    }
+    },
+    "whichTestsCount": "Which tests count"
   },
   "providers": {
     "aws": {

@@ -2697,5 +2697,19 @@
     "pink": "Rosa",
     "orange": "Arancione",
     "amber": "Ambra"
+  },
+  "testSelection": {
+    "title": "Quali test contano",
+    "workspace": "Tutti i connettori",
+    "needed": "Richiesti dai miei framework",
+    "every": "Tutti i test",
+    "followWorkspace": "Come tutti i connettori",
+    "saved": "Salvato quali test contano",
+    "failed": "Impossibile salvare la modifica. Riprova.",
+    "loading": "Caricamento dei test che contano",
+    "unavailable": "Non disponibile",
+    "part": "Quali test contano",
+    "loadError": "Impossibile caricare quali test contano",
+    "refreshError": "Impossibile aggiornare quali test contano"
   }
 }

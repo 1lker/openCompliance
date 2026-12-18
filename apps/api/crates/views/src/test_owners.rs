@@ -297,8 +297,9 @@ pub async fn run(pool: sqlx::PgPool) {
 
 /// Opens a remediation task for the owner of every test whose latest result on a target failed
 /// and that has no open task, in every workspace; returns how many it opened or found. A test
-/// without an owner gets none, and an open task keeps the owner it has. GitHub's checks are left
-/// to its own scheduled-check tasks. A later complete pass closes the task, as for any connector
+/// without an owner gets none, and an open task keeps the owner it has. A test the workspace does
+/// not follow (`test_rule_needed`) gets none. GitHub's checks are left to its own scheduled-check
+/// tasks. A later complete pass closes the task, as for any connector
 /// task.
 pub async fn open_tasks_for_failing_tests(pool: &sqlx::PgPool) -> Result<usize, sqlx::Error> {
     let workspaces: Vec<String> = sqlx::query_scalar(
@@ -326,13 +327,14 @@ pub async fn open_for_workspace(
     let failing: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT latest.rule_id, latest.check_id FROM (
              SELECT DISTINCT ON (r.provider, r.rule_id, r.target_id)
-                    r.rule_id, c.id AS check_id, c.status
+                    r.provider, r.rule_id, c.id AS check_id, c.status
              FROM connector_check_records r
              JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
              WHERE r.workspace_id = $1 AND r.provider <> 'github' AND c.tombstoned_at IS NULL
              ORDER BY r.provider, r.rule_id, r.target_id, c.checked_at DESC, c.id DESC
          ) latest
          WHERE latest.status = 'failed'
+           AND test_rule_needed($1, latest.provider, latest.rule_id)
            AND NOT EXISTS (
                SELECT 1 FROM remediation_tasks task
                WHERE task.workspace_id = $1 AND {follows} AND {TASK_OPEN}

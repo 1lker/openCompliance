@@ -1846,7 +1846,8 @@
       "unset": "Kontrol noktası hâlâ belirlenmedi.",
       "coverageHint": "Veri toplama durumu kaynak kapsamını gösterir. Test sonuçları ayrı değerlendirilir.",
       "useCheckpoint": "Kontrol noktasını başlangıç olarak kullan"
-    }
+    },
+    "whichTestsCount": "Hangi testler sayılır"
   },
   "providers": {
     "aws": {

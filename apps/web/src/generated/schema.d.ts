@@ -12269,6 +12269,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTestSelection"];
+        put: operations["changeTestSelection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/test-selection/connectors/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeConnectorTestSelection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trainings/mine": {
         parameters: {
             query?: never;
@@ -19313,6 +19345,15 @@ export interface components {
         };
         ConnectorSwitch: {
             on: boolean;
+        };
+        /** @description One connector that has recorded test results or a choice of its own. */
+        ConnectorTestSelection: {
+            /** @description The connector's own choice; absent when it follows the workspace's. */
+            mode?: components["schemas"]["TestSelectionMode"];
+            provider: components["schemas"]["ConnectorProvider"];
+        };
+        ConnectorTestSelectionChange: {
+            mode?: components["schemas"]["TestSelectionMode"] | null;
         };
         /**
          * @description A training record a connected training tool (such as KnowBe4) holds for the person, matched
@@ -42423,6 +42464,13 @@ export interface components {
             connectorHealth: components["schemas"]["ConnectorHealth"];
             howToFix: string;
             /**
+             * @description Whether the workspace follows the test's results: false when the workspace (or the test's
+             *     connector) follows only the tests its active frameworks need and none of them needs this
+             *     one. A test that is not followed still records its runs, but no result of it counts as
+             *     current, raises an alert or asks for work.
+             */
+            needed: boolean;
+            /**
              * @description Who answers for the test's failures: the member an operator chose, else the owner of the
              *     test's main control. Left out when it has neither, and always for a reviewer.
              */
@@ -42657,6 +42705,26 @@ export interface components {
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
         };
+        /** @description The workspace's choice and each connector's. */
+        TestSelection: {
+            /**
+             * Format: int64
+             * @description How many shipped frameworks are active. With none, every test is followed whatever the
+             *     choice, so a workspace that has not chosen its frameworks misses nothing.
+             */
+            activeFrameworks: number;
+            /** @description Connectors with recorded test results or a choice of their own, by provider. */
+            connectors: components["schemas"]["ConnectorTestSelection"][];
+            mode: components["schemas"]["TestSelectionMode"];
+        };
+        TestSelectionChange: {
+            mode: components["schemas"]["TestSelectionMode"];
+        };
+        /**
+         * @description Which tests are followed.
+         * @enum {string}
+         */
+        TestSelectionMode: "needed" | "every";
         /** @description One value a result was judged with. */
         TestSetting: ({
             /** @enum {string} */
@@ -109166,6 +109234,158 @@ export interface operations {
             };
             /** @description The setting could not be changed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTestSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Which tests the workspace follows, and each connector that differs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSelection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeTestSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSelectionChange"];
+            };
+        };
+        responses: {
+            /** @description Saved; results of tests no longer followed stop counting at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSelection"];
+                };
+            };
+            /** @description The request is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeConnectorTestSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A connector, such as google_workspace */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorTestSelectionChange"];
+            };
+        };
+        responses: {
+            /** @description Saved; results of tests no longer followed stop counting at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSelection"];
+                };
+            };
+            /** @description The request is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such connector */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

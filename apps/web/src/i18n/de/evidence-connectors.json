@@ -1804,7 +1804,8 @@
       "unset": "Erfassungsstand bleibt offen.",
       "coverageHint": "Der Erfassungsstatus beschreibt die Quellenabdeckung. Prüfergebnisse werden separat ausgewertet.",
       "useCheckpoint": "Erfassungsstand als Start verwenden"
-    }
+    },
+    "whichTestsCount": "Welche Tests zählen"
   },
   "providers": {
     "aws": {

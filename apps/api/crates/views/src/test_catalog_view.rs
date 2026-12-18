@@ -369,6 +369,11 @@ pub(crate) struct CatalogEntry {
     /// The latest recorded health of the source connection, separate from any result.
     pub(crate) connector_health: HealthState,
     state: RuleState,
+    /// Whether the workspace follows the test's results: false when the workspace (or the test's
+    /// connector) follows only the tests its active frameworks need and none of them needs this
+    /// one. A test that is not followed still records its runs, but no result of it counts as
+    /// current, raises an alert or asks for work.
+    pub(crate) needed: bool,
     pub(crate) scopes: Vec<ScopeState>,
     /// Who answers for the test's failures: the member an operator chose, else the owner of the
     /// test's main control. Left out when it has neither, and always for a reviewer.
@@ -816,9 +821,32 @@ fn entry(
         versions: catalog_rule.versions.to_vec(),
         connector_health,
         state,
+        needed: true,
         scopes,
         owner: None,
     }
+}
+
+/// The catalog rules of `rules` the workspace does not follow (`test_rule_needed`).
+pub(crate) async fn unfollowed_rules(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: &[&CatalogRule],
+) -> Result<HashSet<String>, sqlx::Error> {
+    let (providers, ids): (Vec<&str>, Vec<&str>) = rules
+        .iter()
+        .map(|rule| (rule.provider().as_str(), rule.rule.id))
+        .unzip();
+    let unfollowed: Vec<String> = sqlx::query_scalar(
+        "SELECT rule.id FROM unnest($2::text[], $3::text[]) AS rule(provider, id)
+         WHERE NOT test_rule_needed($1, rule.provider, rule.id)",
+    )
+    .bind(workspace)
+    .bind(&providers)
+    .bind(&ids)
+    .fetch_all(connection)
+    .await?;
+    Ok(unfollowed.into_iter().collect())
 }
 
 /// The scopes of one catalog rule the viewer may read.
@@ -845,10 +873,16 @@ pub(crate) async fn catalog(
     direct: &DirectMappings,
 ) -> Result<Catalog, sqlx::Error> {
     let Results { rules, unknown } = results(connection, viewer, sources, rules).await?;
+    let catalog_rules: Vec<&CatalogRule> = rules.iter().map(|item| item.rule).collect();
+    let unfollowed = unfollowed_rules(connection, viewer.workspace, &catalog_rules).await?;
     Ok(Catalog {
         entries: rules
             .into_iter()
-            .map(|item| entry(item.rule, direct, sources, item.scopes))
+            .map(|item| {
+                let mut entry = entry(item.rule, direct, sources, item.scopes);
+                entry.needed = !unfollowed.contains(entry.rule_id);
+                entry
+            })
             .collect(),
         unknown,
         access: None,
@@ -1240,8 +1274,12 @@ pub async fn rule(
             detached_controls,
         )
     };
+    let mut entry = entry(catalog_rule, direct, sources, scopes);
+    entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
+        .await?
+        .is_empty();
     Ok(RuleDetail {
-        entry: entry(catalog_rule, direct, sources, scopes),
+        entry,
         runs,
         next_after: next_after.flatten(),
         controls,

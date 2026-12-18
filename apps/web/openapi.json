@@ -79490,6 +79490,188 @@
         "x-required-capability": "test_settings:workspace"
       }
     },
+    "/api/test-selection": {
+      "get": {
+        "tags": [
+          "test_selection::routes"
+        ],
+        "operationId": "readTestSelection",
+        "responses": {
+          "200": {
+            "description": "Which tests the workspace follows, and each connector that differs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSelection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "test_selection::routes"
+        ],
+        "operationId": "changeTestSelection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestSelectionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; results of tests no longer followed stop counting at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSelection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/test-selection/connectors/{provider}": {
+      "put": {
+        "tags": [
+          "test_selection::routes"
+        ],
+        "operationId": "changeConnectorTestSelection",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "A connector, such as google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorTestSelectionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; results of tests no longer followed stop counting at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSelection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/trainings/mine": {
       "get": {
         "tags": [
@@ -111778,6 +111960,39 @@
         "properties": {
           "on": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorTestSelection": {
+        "type": "object",
+        "description": "One connector that has recorded test results or a choice of its own.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/TestSelectionMode",
+            "description": "The connector's own choice; absent when it follows the workspace's."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          }
+        }
+      },
+      "ConnectorTestSelectionChange": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestSelectionMode",
+                "description": "The connector's own choice; null to follow the workspace's."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -193406,6 +193621,7 @@
           "versions",
           "connectorHealth",
           "state",
+          "needed",
           "scopes"
         ],
         "properties": {
@@ -193418,6 +193634,10 @@
           },
           "howToFix": {
             "type": "string"
+          },
+          "needed": {
+            "type": "boolean",
+            "description": "Whether the workspace follows the test's results: false when the workspace (or the test's\nconnector) follows only the tests its active frameworks need and none of them needs this\none. A test that is not followed still records its runs, but no result of it counts as\ncurrent, raises an alert or asks for work."
           },
           "owner": {
             "$ref": "#/components/schemas/TestOwner",
@@ -194095,6 +194315,52 @@
             "description": "False when the result names a version this release does not describe."
           }
         }
+      },
+      "TestSelection": {
+        "type": "object",
+        "description": "The workspace's choice and each connector's.",
+        "required": [
+          "mode",
+          "activeFrameworks",
+          "connectors"
+        ],
+        "properties": {
+          "activeFrameworks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many shipped frameworks are active. With none, every test is followed whatever the\nchoice, so a workspace that has not chosen its frameworks misses nothing."
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorTestSelection"
+            },
+            "description": "Connectors with recorded test results or a choice of their own, by provider."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/TestSelectionMode"
+          }
+        }
+      },
+      "TestSelectionChange": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/TestSelectionMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestSelectionMode": {
+        "type": "string",
+        "description": "Which tests are followed.",
+        "enum": [
+          "needed",
+          "every"
+        ]
       },
       "TestSetting": {
         "allOf": [

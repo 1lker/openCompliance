@@ -75,6 +75,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_brand_changed", "Workspace branding changed"),
     ("workspace_areas_changed", "Optional areas changed"),
+    ("test_selection_changed", "Which tests count changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
     ("frame_origins_changed", "Allowed frame origins changed"),
     ("embed_link_issued", "Embedded sign-in link issued"),

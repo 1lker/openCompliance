@@ -1840,7 +1840,8 @@
       "unset": "Le point de reprise reste indéfini.",
       "coverageHint": "L’état de la collecte décrit la couverture de la source. Les résultats des vérifications sont évalués séparément.",
       "useCheckpoint": "Commencer au point de reprise"
-    }
+    },
+    "whichTestsCount": "Tests pris en compte"
   },
   "providers": {
     "aws": {

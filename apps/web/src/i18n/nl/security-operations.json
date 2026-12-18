@@ -480,7 +480,9 @@
       "range": "bereik van gehele getallen met minimum <= maximum",
       "label": "niet-leeg label zonder stuurtekens"
     },
-    "versionLabel": "Versie"
+    "versionLabel": "Versie",
+    "notNeeded": "Niet nodig voor je frameworks",
+    "notCounted": "Telt niet"
   },
   "scope": {
     "noChecks": "Geen vastgezette controles",
