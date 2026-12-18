@@ -835,6 +835,20 @@ pub fn mfa_result(
         )
     };
 
+    let failing = if assessment.outcome == Outcome::Failed
+        && assessment.coverage == CoverageState::Complete
+        && assessment.undecided == 0
+    {
+        super::rules::failing_users(
+            assessment
+                .accounts
+                .iter()
+                .filter(|a| a.standing == MfaAccountStanding::MfaDisabled)
+                .map(|a| Some(a.user_id.as_str())),
+        )
+    } else {
+        None
+    };
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
         observations.extend(listed[..kept].iter().cloned());
@@ -871,6 +885,7 @@ pub fn mfa_result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(failing.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
