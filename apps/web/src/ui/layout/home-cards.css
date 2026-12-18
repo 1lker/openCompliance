@@ -215,11 +215,6 @@
   text-overflow: ellipsis;
 }
 
-/* An open failed check is "on": the accent's selected wash (DESIGN.md rule 17); focus and press keep the hover fill. */
-.oc-home-group .oc-list-row-item[data-interactive="true"]:has(.oc-home-failed-title)[data-current="true"] {
-  --oc-row-fill: var(--oc-selected-bg);
-}
-
 /* ── Figure ── */
 .oc-home-figure {
   display: flex;
