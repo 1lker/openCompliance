@@ -1344,8 +1344,8 @@ fn provider_row(inventory: &Value, provider: &str) -> Option<Value> {
 async fn code_host_connectors_appear_only_after_connect_and_refuse_inventory_reconnect() {
     let test = code_host_fixture().await;
 
-    // 325-53 (pre-connect bootstrap): deployment config alone must NOT emit inventory entries
-    // before any `*_connections` row exists.
+    // 325-53 (pre-connect bootstrap): saved settings alone list the code host as not connected
+    // (never connected) before any `*_connections` row exists, and the inventory acts on none.
     let (status, inv_before) = json_call(
         &test.router,
         &test.operator,
@@ -1356,9 +1356,10 @@ async fn code_host_connectors_appear_only_after_connect_and_refuse_inventory_rec
     .await;
     assert_eq!(status, StatusCode::OK, "{inv_before}");
     for provider in ["azure_devops", "bitbucket", "gitlab"] {
-        assert!(
-            provider_row(&inv_before, provider).is_none(),
-            "{provider} must not appear in inventory before initial /connect"
+        assert_eq!(
+            provider_row(&inv_before, provider).map(|row| row["collection"].clone()),
+            Some(json!("not_configured")),
+            "{provider} must read as not connected before initial /connect"
         );
         let (reconnect_status, _) = json_call(
             &test.router,

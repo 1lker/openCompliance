@@ -237,7 +237,7 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
 function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "file_import") {
     if (row.read.status !== "ready") return undefined;
-    // Listed with the connected ones before a first import too, so the row says that nothing was imported yet.
+    // Before a first import the row says that nothing was imported yet.
     return row.read.lastImportAt !== null
       ? <>{connectorText("connectors.lastScanLabel")} <DateText value={row.read.lastImportAt} /></>
       : connectorText("connectors.noScansImported");
@@ -455,6 +455,7 @@ export default function ConnectorTable({
   onAction,
   onTurnOff,
   onConnect,
+  canOpenPage,
   emptyState,
 }: {
   /** Every row the list shows, in order. */
@@ -472,18 +473,34 @@ export default function ConnectorTable({
   onTurnOff?: (provider: ConnectorProvider) => void;
   /** Opens the Connect form of a row-connect connector the server has not connected, from its row's "⋯". */
   onConnect?: (provider: RowConnectProvider) => void;
+  /** Whether the viewer may open a connector's own page, where it is connected or its connection finished. */
+  canOpenPage?: (provider: ConnectorProvider) => boolean;
   emptyState?: ReactNode;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  /** A link to the connector's own page, for a row whose next step is there; the menu's name says which connector. */
+  const pageItem = (provider: ConnectorProvider, label: string) => {
+    const { href } = providerDisplay[provider].setup;
+    return href !== null && canOpenPage?.(provider) ? [{ label, href }] : [];
+  };
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorListRow): MoreMenuProps["items"] => {
     // A file-import source is neither connected nor turned off: its page holds its one action, the import.
     if (row.kind === "file_import" || row.kind === "task_sync") return [];
-    const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+    const actions = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+    // Settings are saved and the connection is not finished: its page holds the step that is left (a consent, the
+    // account it reads, a first check), offered first, with the row's own actions after it.
+    const finish = row.kind === "inventory" && connectorRowHealth(row) === "configured"
+      ? pageItem(row.provider, t("connectors.openToFinish"))
+      : [];
+    const own = finish.length > 0 && actions.length > 0 ? [...finish, { type: "divider" as const }, ...actions] : [...finish, ...actions];
     // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
     if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
       const provider = row.provider;
       return [{ label: t("connectors.connectDetail"), onClick: () => onConnect(provider) }];
+    }
+    if (onConnect && row.kind === "not_enabled") {
+      return pageItem(row.provider, t("connectors.connectDetail"));
     }
     // A row still reading its state offers nothing yet.
     if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider) || connectorRowHealth(row) === "loading") return own;

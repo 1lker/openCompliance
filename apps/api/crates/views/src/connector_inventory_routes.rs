@@ -183,6 +183,7 @@ async fn bootstraps(
     platforms: &PlatformConfigs,
     workspace: &str,
     github_selected: Vec<String>,
+    unconnected: bool,
 ) -> Result<Vec<Bootstrap>, AppError> {
     let mut items = Vec::new();
     if let Some(connection) = github_connection(state, workspace) {
@@ -316,6 +317,16 @@ async fn bootstraps(
         });
     }
     if let Some(config) = jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
+        // The key is saved on the server; JumpCloud is connected once its screen verified the key
+        // and chose the organisation, which stores the connection. Until then that screen asks
+        // for its Connect step, and the inventory says the same.
+        let has_connection: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM jumpcloud_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut *database)
+        .await
+        .map_err(errors::database_unavailable)?;
         items.push(Bootstrap {
             provider: Provider::Jumpcloud,
             resources: vec!["jumpcloud".to_owned()],
@@ -325,7 +336,7 @@ async fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
-            has_connection: true,
+            has_connection,
         });
     }
     if let Some(config) = supabase::routes::configured_for(&platforms.supabase, workspace) {
@@ -603,6 +614,7 @@ async fn bootstraps(
             &platforms.azure_devops,
             &platforms.bitbucket,
             &platforms.gitlab,
+            unconnected,
         )
         .await?,
     );
@@ -933,125 +945,129 @@ const AZURE_DEVOPS_MANAGED_IDENTITY_SETTING: &str = "OPEN_COMPLIANCE_AZURE_DEVOP
 /// Workspace-stored code-host connections that appear in the connector inventory once a
 /// connection row exists for `workspace` (including while disconnected, so the inventory stays in
 /// step with both per-provider and inventory disconnects without showing never-connected
-/// providers as connected).
+/// providers as connected). With `unconnected`, a code host whose settings are saved and that its
+/// own screen has not connected yet is listed too, as not connected, so the Connectors list shows
+/// the step that screen still asks for; the inventory's own actions keep answering as before.
 async fn db_connector_bootstraps(
     database: &mut PgConnection,
     workspace: &str,
     azure_devops: &AzureDevopsConfig,
     bitbucket: &BitbucketConfig,
     gitlab: &GitlabConfig,
+    unconnected: bool,
 ) -> Result<Vec<Bootstrap>, AppError> {
     let mut items = Vec::new();
-    if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace)
-        && let Some((org, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+    if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace) {
+        let secret = match config.secret_file() {
+            Some(path) => SecretReference::file(path.display().to_string()),
+            None => SecretReference::setting(AZURE_DEVOPS_MANAGED_IDENTITY_SETTING),
+        };
+        let row = sqlx::query_as::<_, (String, bool)>(
             "SELECT organization, disconnected_at IS NOT NULL FROM azure_devops_connections
              WHERE workspace_id = $1",
         )
         .bind(workspace)
         .fetch_optional(&mut *database)
         .await
-        .map_err(errors::database_unavailable)?
-    {
-        let mut resources = vec![org];
-        if !disconnected {
-            let repos: Vec<String> = sqlx::query_scalar(
-                "SELECT project_name || '/' || name FROM azure_devops_repositories
-                 WHERE workspace_id = $1 AND decision = 'selected'
-                 ORDER BY project_name, name",
-            )
-            .bind(workspace)
-            .fetch_all(&mut *database)
-            .await
-            .map_err(errors::database_unavailable)?;
-            resources.extend(repos);
+        .map_err(errors::database_unavailable)?;
+        if let Some((org, disconnected)) = row {
+            let mut resources = vec![org];
+            if !disconnected {
+                let repos: Vec<String> = sqlx::query_scalar(
+                    "SELECT project_name || '/' || name FROM azure_devops_repositories
+                     WHERE workspace_id = $1 AND decision = 'selected'
+                     ORDER BY project_name, name",
+                )
+                .bind(workspace)
+                .fetch_all(&mut *database)
+                .await
+                .map_err(errors::database_unavailable)?;
+                resources.extend(repos);
+            }
+            items.push(code_host(Provider::AzureDevops, resources, secret, !disconnected));
+        } else if unconnected {
+            items.push(code_host(Provider::AzureDevops, Vec::new(), secret, false));
         }
-        let secret = match config.secret_file() {
-            Some(path) => SecretReference::file(path.display().to_string()),
-            None => SecretReference::setting(AZURE_DEVOPS_MANAGED_IDENTITY_SETTING),
-        };
-        items.push(Bootstrap {
-            provider: Provider::AzureDevops,
-            resources,
-            selected_by_id: true,
-            secret,
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: !disconnected,
-        });
     }
-    if let Some(config) = bitbucket::routes::configured_for(bitbucket, workspace)
-        && let Some((bb_workspace, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+    if let Some(config) = bitbucket::routes::configured_for(bitbucket, workspace) {
+        let secret = SecretReference::file(config.token_file().display().to_string());
+        let row = sqlx::query_as::<_, (String, bool)>(
             "SELECT bb_workspace, disconnected_at IS NOT NULL FROM bitbucket_connections
              WHERE workspace_id = $1",
         )
         .bind(workspace)
         .fetch_optional(&mut *database)
         .await
-        .map_err(errors::database_unavailable)?
-    {
-        let mut resources = vec![bb_workspace];
-        if !disconnected {
-            let repos: Vec<String> = sqlx::query_scalar(
-                "SELECT full_name FROM bitbucket_repositories
-                 WHERE workspace_id = $1 AND decision = 'selected'
-                 ORDER BY full_name",
-            )
-            .bind(workspace)
-            .fetch_all(&mut *database)
-            .await
-            .map_err(errors::database_unavailable)?;
-            resources.extend(repos);
+        .map_err(errors::database_unavailable)?;
+        if let Some((bb_workspace, disconnected)) = row {
+            let mut resources = vec![bb_workspace];
+            if !disconnected {
+                let repos: Vec<String> = sqlx::query_scalar(
+                    "SELECT full_name FROM bitbucket_repositories
+                     WHERE workspace_id = $1 AND decision = 'selected'
+                     ORDER BY full_name",
+                )
+                .bind(workspace)
+                .fetch_all(&mut *database)
+                .await
+                .map_err(errors::database_unavailable)?;
+                resources.extend(repos);
+            }
+            items.push(code_host(Provider::Bitbucket, resources, secret, !disconnected));
+        } else if unconnected {
+            items.push(code_host(Provider::Bitbucket, Vec::new(), secret, false));
         }
-        items.push(Bootstrap {
-            provider: Provider::Bitbucket,
-            resources,
-            selected_by_id: true,
-            secret: SecretReference::file(config.token_file().display().to_string()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: !disconnected,
-        });
     }
-    if let Some(config) = gitlab::routes::configured_for(gitlab, workspace)
-        && let Some((base_url, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+    if let Some(config) = gitlab::routes::configured_for(gitlab, workspace) {
+        let secret = SecretReference::file(config.token_file().display().to_string());
+        let row = sqlx::query_as::<_, (String, bool)>(
             "SELECT base_url, disconnected_at IS NOT NULL FROM gitlab_connections
              WHERE workspace_id = $1",
         )
         .bind(workspace)
         .fetch_optional(&mut *database)
         .await
-        .map_err(errors::database_unavailable)?
-    {
-        let mut resources = vec![base_url];
-        if !disconnected {
-            let projects: Vec<String> = sqlx::query_scalar(
-                "SELECT path_with_namespace FROM gitlab_projects
-                 WHERE workspace_id = $1 AND decision = 'selected'
-                 ORDER BY path_with_namespace",
-            )
-            .bind(workspace)
-            .fetch_all(&mut *database)
-            .await
-            .map_err(errors::database_unavailable)?;
-            resources.extend(projects);
+        .map_err(errors::database_unavailable)?;
+        if let Some((base_url, disconnected)) = row {
+            let mut resources = vec![base_url];
+            if !disconnected {
+                let projects: Vec<String> = sqlx::query_scalar(
+                    "SELECT path_with_namespace FROM gitlab_projects
+                     WHERE workspace_id = $1 AND decision = 'selected'
+                     ORDER BY path_with_namespace",
+                )
+                .bind(workspace)
+                .fetch_all(&mut *database)
+                .await
+                .map_err(errors::database_unavailable)?;
+                resources.extend(projects);
+            }
+            items.push(code_host(Provider::Gitlab, resources, secret, !disconnected));
+        } else if unconnected {
+            items.push(code_host(Provider::Gitlab, Vec::new(), secret, false));
         }
-        items.push(Bootstrap {
-            provider: Provider::Gitlab,
-            resources,
-            selected_by_id: true,
-            secret: SecretReference::file(config.token_file().display().to_string()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: !disconnected,
-        });
     }
     Ok(items)
+}
+
+/// A code host's inventory entry: its selection is the repositories its own screen selected.
+fn code_host(
+    provider: Provider,
+    resources: Vec<String>,
+    secret: SecretReference,
+    has_connection: bool,
+) -> Bootstrap {
+    Bootstrap {
+        provider,
+        resources,
+        selected_by_id: true,
+        secret,
+        runtime_changes: false,
+        collected: None,
+        rotatable: false,
+        secret_problem: None,
+        has_connection,
+    }
 }
 
 fn provider(value: &str) -> Result<Provider, AppError> {
@@ -1125,7 +1141,7 @@ async fn bootstrap_for(
     let selected = github_selection(database, state, workspace).await?;
     bootstraps(
         database, state, google, azure, aws, entra, okta, rippling, jumpcloud, platforms,
-        workspace, selected,
+        workspace, selected, false,
     )
     .await?
     .into_iter()
@@ -1211,6 +1227,7 @@ pub async fn list(
         &platforms,
         &member.workspace_id,
         selected,
+        true,
     )
     .await?
     {

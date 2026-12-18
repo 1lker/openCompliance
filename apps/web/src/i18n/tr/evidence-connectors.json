@@ -845,6 +845,8 @@
     "connected": "Bağlı",
     "needsAttention": "İlgilenilmesi gerekiyor",
     "finishConnecting": "Bağlantıyı tamamlayın",
+    "openToFinish": "Tamamlamak için aç",
+    "oneStepLeftOnItsPage": "Kendi sayfasında bir adım kaldı",
     "allCategories": "Tüm kategoriler",
     "noNewRunStartsIncludingScheduledRuns": "Planlanmış olanlar dâhil hiçbir yeni çalıştırma başlatılmaz. Önceki tüm çalıştırmalar, testler ve makbuzlar okunabilir ve dışa aktarılabilir.",
     "disconnectGoogle": "{{base}} Daha sonra tekrar bağlanabilirsiniz. Open Compliance ayrıca kayıtlı Google belirtecini iptal edip siler. Yeniden bağlanmak için bir operatörün Google üzerinden erişimi tekrar onaylaması gerekir.",
