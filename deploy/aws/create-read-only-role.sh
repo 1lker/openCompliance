@@ -3,7 +3,7 @@
 # CloudFormation template in this folder creates: AWS managed SecurityAudit (which already
 # includes the read-only IAM Identity Center sso:* and identitystore:* checks when deployed
 # in the AWS Organizations management account or a delegated administrator account) plus the
-# narrow OpenComplianceBackupRestoreReadOnly inline policy (backup:ListRestoreJobs).
+# narrow OpenComplianceBackupRestoreReadOnly inline policy (backup:ListRestoreJobs, account:GetAlternateContact).
 #
 # Usage: deploy/aws/create-read-only-role.sh <trusted-principal-arn> <external-id> [role-name]
 # Run it with credentials allowed to create IAM roles in the account Open Compliance reads,
@@ -65,7 +65,7 @@ aws iam attach-role-policy \
   --role-name "$role" \
   --policy-arn "arn:${partition}:iam::aws:policy/SecurityAudit"
 
-backup_restore_policy='{"Version":"2012-10-17","Statement":[{"Sid":"ReadBackupRestoreTesting","Effect":"Allow","Action":["backup:ListRestoreJobs"],"Resource":"*"}]}'
+backup_restore_policy='{"Version":"2012-10-17","Statement":[{"Sid":"ReadBackupRestoreTesting","Effect":"Allow","Action":["backup:ListRestoreJobs"],"Resource":"*"},{"Sid":"ReadAccountSecurityContact","Effect":"Allow","Action":["account:GetAlternateContact"],"Resource":"*"}]}'
 aws iam put-role-policy \
   --role-name "$role" \
   --policy-name "OpenComplianceBackupRestoreReadOnly" \
