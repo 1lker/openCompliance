@@ -1,4 +1,7 @@
 {
+  "byNeed": "İşlem gereksinimi",
+  "changeNumber": "Değişiklik numarası",
+  "deadlineProperty": "Son tarih",
   "remediation": {
     "enterNote": "Kapatma notu girin.",
     "maxCharacters": "En fazla {{limit}} karakter kullanın.",

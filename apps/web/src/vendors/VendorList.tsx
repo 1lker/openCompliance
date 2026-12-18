@@ -1,3 +1,6 @@
+import { visibleProperties } from "../ui/listDisplay";
+import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
+import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, signalCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
@@ -20,7 +23,6 @@ import {
   NarrowFilters,
   Page,
   PageFailure,
-  RegisterTable,
   RowSummary,
   type RowColumn,
   SelectionToolbarSlot,
@@ -72,6 +74,8 @@ export function VendorList({
   recentlySavedRowId,
   onRecentlySavedEnd,
   tableRef,
+  groups,
+  selectAll,
   tablePlugins,
   selectionToolbar,
   batchNotice,
@@ -91,6 +95,8 @@ export function VendorList({
   onRecentlySavedEnd?: () => void;
   tableRef?: RefObject<HTMLTableElement | null>;
   /** Row selection for Reassign owner, when the member may change owners in a batch. */
+  groups: PageGroups<Vendor>;
+  selectAll?: SelectAllState;
   tablePlugins?: { selection: TablePlugin<Vendor> };
   selectionToolbar?: ReactNode;
   /** The notice naming selected vendors a batch left as they were. */
@@ -102,6 +108,7 @@ export function VendorList({
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const page = state.data;
+  const shown = visibleProperties(route, route.grouped ? "tier" : undefined);
   const vendors = page?.vendors ?? [];
   const subprocessors = route.view === "subprocessors";
   const hasFilters = Boolean(route.search.trim())
@@ -175,17 +182,17 @@ export function VendorList({
         meta={(
           <InlineFacts
             items={[
-              personInSentence(vendor.owner),
-              vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier"),
-              <ReviewFact key="review" vendor={vendor} />,
+              shown("owner") && personInSentence(vendor.owner),
+              shown("tier") && (vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier")),
+              shown("review") && <ReviewFact key="review" vendor={vendor} />,
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
-              vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
+              shown("signals") && vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
             ]}
           />
         )}
-        columns={rowColumns(vendor)}
+        columns={rowColumns(vendor).filter(({ key }) => shown(key))}
         // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
-        date={<InlineFacts items={[openThreadsFact(openThreads?.get(vendor.id)), <CertificateFact key="certificate" vendor={vendor} />]} />}
+        date={<InlineFacts items={[shown("threads") && openThreadsFact(openThreads?.get(vendor.id)), shown("certificate") && <CertificateFact key="certificate" vendor={vendor} />]} />}
       />
     ),
   }];
@@ -204,6 +211,20 @@ export function VendorList({
 
   const sortControl = (
     <SortMenu
+      settings={{
+        display: route,
+        groupLabel: tVendor("tier"),
+        pageOnly: true,
+        properties: {
+          owner: tVendor("owner"),
+          tier: tVendor("tier"),
+          review: tVendor("nextReview"),
+          certificate: tVendor("certificate"),
+          signals: tVendor("signalProperty"),
+          threads: tVendor("threadProperty"),
+        },
+        onDisplayChange: (display) => onRoute(display, true),
+      }}
       options={VENDOR_SORT_OPTIONS}
       value={route.sort}
       onChange={(sort) => updateListRoute({ sort, ...FIRST_PAGE })}
@@ -334,7 +355,10 @@ export function VendorList({
           <PageSkeleton kind="register" label={tVendor("loadingVendors")} />
         ) : vendors.length > 0 ? (
           <>
-          <RegisterTable
+          <GroupedRegister
+            groups={groups}
+            selectAll={selectAll}
+            groupLabel={(row) => row.tier ? tVendor("tierLevel", { level: tierLabels[row.tier] }) : tVendor("noTier")}
             kind="records"
             aria-label={route.view === "subprocessors" ? tVendor("subprocessors") : tVendor("vendors")}
             aria-busy={state.status === "loading"}

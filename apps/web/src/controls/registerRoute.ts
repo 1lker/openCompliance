@@ -1,3 +1,4 @@
+import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -13,7 +14,9 @@ export type ControlsPeek =
   | { kind: "invalid" };
 
 /** Full URL-backed state of the Controls register: search, filters, sort, page, and open peek. */
-export type ControlsRegisterRoute = {
+const display = listDisplay("health", ["references", "owner", "review", "threads"], true);
+
+export type ControlsRegisterRoute = ListDisplay & {
   q: string;
   framework?: string;
   owner?: string;
@@ -107,7 +110,7 @@ export function parseControlsRegisterRoute(search: string): ControlsRegisterRout
   const sort = parseControlSort(params.get("sort"));
   const page = parsePage(params.get("page"));
   const peek = parsePeek(params);
-  return { q, framework, owner, review, applicability, evidence, freshness, sort, page, peek };
+  return { ...display.read(params), q, framework, owner, review, applicability, evidence, freshness, sort, page, peek };
 }
 
 export function hasActiveFilters(route: ControlsRegisterRoute): boolean {
@@ -139,6 +142,7 @@ function registerParams(route: ControlsRegisterRoute): URLSearchParams {
   if (route.applicability) params.set("applicability", route.applicability);
   if (route.evidence) params.set(EVIDENCE_PARAM, route.evidence);
   if (route.freshness) params.set("freshness", route.freshness);
+  display.write(params, route);
   if (route.sort) params.set("sort", route.sort);
   if (route.page > 1) params.set("page", String(route.page));
   if (route.peek?.kind === "valid") params.set("peek", `${PEEK_PREFIX}${route.peek.id}`);

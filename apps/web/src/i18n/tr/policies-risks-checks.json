@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Açık yazışmalar",
   "seals": {
     "pages": "İmza isteği sayfaları",
     "blocked": "Bu site için açılır pencerelere izin verip PDF’yi yeniden açın.",

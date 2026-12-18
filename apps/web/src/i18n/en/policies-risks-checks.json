@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Open threads",
   "seals": {
     "pages": "Signature request pages",
     "blocked": "Allow pop-ups for this site, then open the PDF again.",

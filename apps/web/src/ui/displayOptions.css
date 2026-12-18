@@ -1,0 +1,41 @@
+.oc-display-panel {
+  border-radius: var(--radius-container);
+}
+
+.oc-display-options {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+  color: var(--color-text-secondary);
+}
+
+.oc-display-options > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-1);
+}
+
+.oc-display-options > div > span {
+  flex-shrink: 0;
+}
+
+.oc-display-options > [role="group"] {
+  margin-top: var(--spacing-2);
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.oc-display-options > [role="group"] > span {
+  flex-basis: 100%;
+  margin-bottom: var(--spacing-1);
+}
+
+.oc-display-options button[aria-pressed] {
+  border-radius: var(--radius-full);
+  color: var(--color-text-gray);
+}
+
+.oc-display-options button[aria-pressed="true"] {
+  color: var(--color-text-primary);
+  background-color: var(--color-overlay-pressed);
+}

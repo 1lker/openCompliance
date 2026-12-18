@@ -76,7 +76,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `Actions` | `ui/layout/Actions.tsx` | One row of buttons, `gap={2}`; `isFlush` for an `ActionLink` under a list. | 158 · 48 | No `HStack` of buttons. |
 | `MoreMenu` (A) | `@astryxdesign/core/MoreMenu` | Row and region overflow; destructive items last after a divider (`withDestructiveLast`, `ui/layout/menuOrder.ts`). Not inside a header `actions` slot. | 109 · 46 | Header: `PageHeaderMenu`. |
 | `DropdownMenu`, `DropdownMenuItem` (A) | `@astryxdesign/core/DropdownMenu` | Menus with a visible label (account, appearance). | 10 / 9 · 5 | — |
-| `SortMenu` | `ui/SortMenu.tsx` | Last in the `FilterBar`; outlined, current order as its label, icon-only below 640 px. | 6 · 6 registers | No separate sort row. |
+| `SortMenu` | `ui/SortMenu.tsx` | Last in the `FilterBar`; one display popover for grouping, ordering and property visibility, icon-only below 640 px. | 6 · 6 registers | No separate sort row. |
 | `ToggleButton` (A) | `@astryxdesign/core/ToggleButton` | A button that stays on or off. | 3 · connector-coverage, risk-register | Never `Button aria-pressed`. |
 | `RowHoverActions` | `ui/layout/Rows.tsx` | Ghost `⋯`, always there, in secondary ink until hover, focus or an open menu, in its own place after the status (never over it); `isBusy` shows progress on it. | 16 · 9 | No per-row visible buttons. |
 | `SubMenu` | `ui/overlay/SubMenu.tsx` | Nested menu inside the shell menus only. | 2 · ui | — |

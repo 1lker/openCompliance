@@ -1,3 +1,4 @@
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useTranslation } from "react-i18next";
 import { HistoricalRatings, RatingsDateDialog } from "./HistoricalRatings";
@@ -50,7 +51,7 @@ import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import RiskForm from "./RiskForm";
-import RiskMatrix, { readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
+import RiskMatrix, { riskRating, readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
@@ -240,6 +241,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const items = useMemo(() => matches
     ? matches.slice(offset, offset + REGISTER_PAGE_SIZE)
     : records.page?.items ?? EMPTY_RISKS, [matches, offset, records.page]);
+  const groups = usePageGroups(items, facets.grouped ? ratingGroup : undefined);
   const hasMore = matches ? offset + REGISTER_PAGE_SIZE < matches.length : records.page?.hasMore ?? false;
   useEffect(() => {
     if (matches && !morePages && records.page && offset > 0 && offset >= matches.length) {
@@ -312,7 +314,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   }, [bulkTargets]);
 
   const { selectionConfig, selectionState } = useTableSelectionState({
-    data: items,
+    data: groups.visible,
     idKey: "id",
     selectedKeys,
     setSelectedKeys,
@@ -451,7 +453,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     searchBox.reset("");
     setActiveQuery("");
     clearSaved();
-    navigate(buildRiskSearch({ list }), { replace: true, settled: true });
+    navigate(buildRiskSearch({ list, facets: { grouped: facets.grouped, hidden: facets.hidden } }), { replace: true, settled: true });
   }
 
   function selectList(next: RiskList) {
@@ -732,6 +734,21 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 
   const sortControl = (
     <SortMenu
+      settings={{
+        display: facets,
+        groupLabel: t("risks.rating"),
+        pageOnly: true,
+        properties: {
+          owner: t("risks.owner"),
+          rating: t("risks.rating"),
+          treatment: t("risks.treatment"),
+          threads: t("threadProperty"),
+        },
+        onDisplayChange: (display) => onNavigateSearch(
+          buildRiskSearch({ q: activeQuery, list, page: route.page, peekId: route.peekId, facets: { ...facets, ...display } }),
+          { replace: true, settled: true },
+        ),
+      }}
       options={sortOptions}
       value={sortOrder ?? "newest"}
       onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
@@ -822,9 +839,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     />
   ) : undefined;
 
-  const peekIndex = route.peekId !== null ? items.findIndex((item) => item.id === route.peekId) : -1;
-  const previousRisk = peekIndex > 0 ? items[peekIndex - 1] : undefined;
-  const nextRisk = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1] : undefined;
+  const peekIndex = route.peekId !== null ? groups.visible.findIndex((item) => item.id === route.peekId) : -1;
+  const previousRisk = peekIndex > 0 ? groups.visible[peekIndex - 1] : undefined;
+  const nextRisk = peekIndex >= 0 && peekIndex < groups.visible.length - 1 ? groups.visible[peekIndex + 1] : undefined;
 
   const matrixView = morePages
     ? !loadMatrix
@@ -860,7 +877,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         peekId: route.peekId,
         previousId: previousRisk?.id,
         nextId: nextRisk?.id,
-        hasNavigation: peekIndex >= 0 && items.length > 1,
+        hasNavigation: peekIndex >= 0 && groups.visible.length > 1,
       } : null}>
         {(active) => (
           <RiskPeek
@@ -933,6 +950,21 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             openThreads={openThreads}
             matrix={matrix}
             risks={items}
+            groups={groups}
+            selectAll={tablePlugins ? {
+              value: groups.visible.every((row) => selectedKeys.has(row.id))
+                || (groups.visible.some((row) => selectedKeys.has(row.id)) ? "indeterminate" : false),
+              isDisabled: false,
+              toggle: () => setSelectedKeys((previous) => {
+                const next = new Set(previous);
+                const all = groups.visible.every((row) => previous.has(row.id));
+                for (const row of groups.visible) {
+                  if (all) next.delete(row.id);
+                  else next.add(row.id);
+                }
+                return next;
+              }),
+            } : undefined}
             currentId={route.peekId}
             onOpenPeek={openPeek}
             pagination={<>{pageActions}{pager}</>}
@@ -990,4 +1022,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       )}
     </Page>
   );
+}
+
+function ratingGroup(risk: Risk) {
+  return riskRating(risk) ?? "unassessed";
 }

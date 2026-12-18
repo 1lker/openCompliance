@@ -1,3 +1,6 @@
+import { visibleProperties } from "../ui/listDisplay";
+import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
+import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { translate } from "../i18n/policiesRisksChecks";
@@ -5,7 +8,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
-import { InlineFacts, RegisterTable, RowSummary, type RowColumn } from "../ui/layout";
+import { InlineFacts, RowSummary, type RowColumn } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
@@ -20,21 +23,16 @@ function ownerFact(risk: Risk): string {
 }
 
 /** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
-function riskFacts(risk: Risk) {
+function riskFacts(risk: Risk, grouped: boolean) {
   const rating = riskRatingLabel(risk);
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
   return {
     owner: ownerFact(risk),
-    rating: rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed")),
+    rating: grouped ? inputs : rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed")),
     treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
   };
-}
-
-function riskMetaFacts(risk: Risk) {
-  const facts = riskFacts(risk);
-  return [facts.owner, facts.rating, facts.treatment];
 }
 
 /**
@@ -43,6 +41,8 @@ function riskMetaFacts(risk: Risk) {
  * whole row opens the peek beside the list; below 640 px the title links straight to the full risk record.
  */
 export default function RiskRegisterTable({
+  groups,
+  selectAll,
   risks,
   currentId,
   onOpenPeek,
@@ -61,6 +61,8 @@ export default function RiskRegisterTable({
 }: {
   /** Open comment threads by risk ID; a risk not listed has none. */
   openThreads?: ReadonlyMap<string, number>;
+  groups: PageGroups<Risk>;
+  selectAll?: SelectAllState;
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
@@ -81,6 +83,11 @@ export default function RiskRegisterTable({
   matrix?: MatrixCell | null;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const shown = visibleProperties(facets ?? {});
+  const riskMetaFacts = (risk: Risk) => {
+    const facts = riskFacts(risk, Boolean(facets?.grouped));
+    return [shown("owner") && facts.owner, shown("rating") && facts.rating, shown("treatment") && facts.treatment];
+  };
   const narrow = useIsNarrow();
   const openThreadsFact = (count?: number) => count
     ? t("risks.openThreads", { count, value: formatNumber(count) })
@@ -104,7 +111,7 @@ export default function RiskRegisterTable({
   ));
 
   const rowColumns = (risk: Risk): RowColumn[] => {
-    const facts = riskFacts(risk);
+    const facts = riskFacts(risk, Boolean(facets?.grouped));
     return [
       { key: "rating", size: "text", content: facts.rating },
       { key: "treatment", size: "text", content: facts.treatment },
@@ -125,15 +132,18 @@ export default function RiskRegisterTable({
         title={titleLink(risk)}
         status={<RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
-        columns={rowColumns(risk)}
+        columns={rowColumns(risk).filter(({ key }) => shown(key))}
         // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
-        date={openThreadsFact(openThreads?.get(risk.id))}
+        date={shown("threads") && openThreadsFact(openThreads?.get(risk.id))}
       />
     ),
   }];
 
   return (
-    <RegisterTable
+    <GroupedRegister
+      groups={groups}
+      selectAll={selectAll}
+      groupLabel={(row) => riskRatingLabel(row) ?? t("risks.notAssessed")}
       kind="records"
       tableRef={tableRef}
       aria-label={t("risks.recordedRisks")}

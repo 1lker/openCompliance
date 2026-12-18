@@ -1,4 +1,7 @@
 {
+  "byNeed": "Action needed",
+  "changeNumber": "Change number",
+  "deadlineProperty": "Deadline",
   "remediation": {
     "enterNote": "Enter a closure note.",
     "maxCharacters": "Use {{limit}} characters or fewer.",
