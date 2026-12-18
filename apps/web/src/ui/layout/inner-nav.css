@@ -45,7 +45,7 @@
 .oc-page-header > .oc-arrival-back:has(+ .oc-breadcrumbs)::after {
   content: "";
   flex: none;
-  inline-size: var(--border-width);
+  inline-size: 1px;
   block-size: var(--spacing-4);
   margin-inline-start: var(--spacing-3);
   background-color: var(--color-border);
