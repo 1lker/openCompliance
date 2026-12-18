@@ -1600,6 +1600,34 @@ button.oc-list-row-trigger {
   font-weight: var(--font-weight-medium);
 }
 
+/* Share the band without putting a second button inside the collapse trigger. */
+.oc-group-with-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.oc-group-with-add > .oc-row-section {
+  display: contents;
+}
+
+.oc-group-with-add > .oc-row-section > button[aria-expanded] {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-inline-end: calc(var(--size-element-md) + var(--spacing-3));
+  min-block-size: var(--size-element-md);
+}
+
+.oc-group-with-add > .oc-row-section > :not(button) {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-group-with-add > :first-child {
+  grid-area: 1 / 2;
+  align-self: center;
+  margin-inline-end: var(--spacing-1);
+  z-index: 1;
+}
+
 /* The open group's first row sits a step under its header. */
 .oc-row-section > button[aria-expanded="true"] + * {
   padding-block-start: var(--spacing-1);

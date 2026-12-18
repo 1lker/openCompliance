@@ -352,7 +352,7 @@ export default function ControlDefinitionForm({
     || objective.trim() !== (initial?.objective ?? "")
     || scope.trim() !== (initial?.scope ?? "")
     || ownerMemberId !== defaultOwnerId
-    || applicability !== (initial?.applicability ?? "applicable")
+    || applicability !== (initial?.applicability ?? initialApplicability ?? "applicable")
     || currentRationale.trim() !== initialRationale
     || reviewDateRejected
     || reviewDate !== initial?.nextReviewOn
