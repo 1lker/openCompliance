@@ -49,3 +49,16 @@ CREATE TABLE openai_runs (
     CHECK (failure IS NULL OR NOT complete)
 );
 CREATE INDEX openai_runs_latest ON openai_runs (workspace_id, target, id DESC);
+
+-- Manual runs and schedule changes record an activity event in the same transaction.
+DO $$
+DECLARE
+    previous_check text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check FROM pg_constraint
+        WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+    ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check
+        CHECK ((%s) OR kind IN (%L, %L))', previous_check,
+        'openai_collected', 'openai_schedule_configured');
+END $$;

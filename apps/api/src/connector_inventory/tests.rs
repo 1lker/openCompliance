@@ -465,6 +465,28 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
         &router,
         &test.operator,
         Method::POST,
+        "/api/connectors/openai/schedule",
+        Some(json!({
+            "workspaceId":test.workspace,"memberId":"priya","intervalHours":24,"enabled":true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    outputs.push(body);
+    let other = access::random_token().unwrap();
+    let cookie = session(&test.pool, &router, &other, "other", Role::Operator).await;
+    let run_path = "/api/connectors/openai/runs";
+    let request = Some(json!({"workspaceId":other,"memberId":"other"}));
+    let hidden = call(&router, &cookie, Method::POST, run_path, request.clone()).await;
+    assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        hidden,
+        call(&test.router, &cookie, Method::POST, run_path, request).await
+    );
+    let (status, body) = call(
+        &router,
+        &test.operator,
+        Method::POST,
         "/api/connectors/openai/runs",
         Some(json!({"workspaceId":test.workspace,"memberId":"priya"})),
     )
