@@ -193,6 +193,32 @@ async fn secrets_never_appear_in_receipts_exports_debug_or_logs() {
     .await;
     let (bundle, _) = verify_portable(&config, &collected);
 
+    let failed_check = |inputs: &rules::Inputs| {
+        rules::result(
+            WORKSPACE,
+            config.base_url(),
+            &config.target_name(),
+            inputs,
+            &rules::assess(inputs, &settings),
+            &settings,
+            collected.started_at,
+        )
+    };
+    let mut inputs = collected.receipt.inputs.clone();
+    inputs.enrollments[0].status = Some("Past Due".to_owned());
+    inputs.enrollments.remove(2);
+    let failed = failed_check(&inputs);
+    assert_eq!(
+        failed
+            .failing_resources()
+            .iter()
+            .map(|resource| (resource.id.as_str(), resource.name.as_str()))
+            .collect::<Vec<_>>(),
+        [("user/101", "User 101"), ("user/104", "User 104")]
+    );
+    inputs.users.retain(|user| user.id != 104);
+    assert!(failed_check(&inputs).failing_resources().is_empty());
+
     assert_eq!(fake.secrets(), vec![unique_secret.to_owned(); 4]);
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let export_json = serde_json::to_string(&bundle).unwrap();

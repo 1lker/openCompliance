@@ -37,7 +37,7 @@ use crate::{
     heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
-    notion, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
+    notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
     qualys_vmdr, render_connector, rippling, sentinelone, sentry,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
@@ -612,6 +612,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
+    oci::rules::CATALOG[0],
+    oci::rules::CATALOG[1],
+    oci::rules::CATALOG[2],
+    oci::rules::CATALOG[3],
+    oci::rules::CATALOG[4],
     anthropic::rules::CATALOG[0],
     anthropic::rules::CATALOG[1],
     openai::rules::CATALOG[0],
@@ -748,6 +753,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
+    rules.extend(oci::rules::RULES);
     rules.extend(anthropic::rules::RULES);
     rules.extend(openai::rules::RULES);
     rules.extend(sentry::rules::RULES);
@@ -844,6 +850,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
+        .chain(oci::rules::PARAMETERS)
         .chain(anthropic::rules::PARAMETERS)
         .chain(openai::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
@@ -963,6 +970,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)
+        .chain(oci::rules::JUDGES)
         .chain(anthropic::rules::JUDGES)
         .chain(openai::rules::JUDGES)
         .chain(sentry::rules::JUDGES)

@@ -1727,6 +1727,7 @@
   "auth0Tenant": "Auth0 kiracısı",
   "personioAccount": "Personio hesabı",
   "posthogProject": "PostHog kuruluşu ve projesi",
+  "ociTenancy": "OCI kiracılığı",
   "anthropicOrganization": "Anthropic kuruluşu",
   "openaiOrganization": "OpenAI kuruluşu",
   "sentryOrganization": "Sentry kuruluşu",

@@ -15,7 +15,7 @@ use super::Failure;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
         health::{HealthChange, HealthState},
@@ -1893,6 +1893,34 @@ fn source_error_detail(error: SourceError) -> &'static str {
     }
 }
 
+fn failing_resources(assessment: &Assessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.undecided != 0
+    {
+        return None;
+    }
+
+    assessment
+        .people
+        .iter()
+        .filter(|person| {
+            matches!(
+                person.standing,
+                Standing::Overdue | Standing::Incomplete | Standing::NotEnrolled
+            )
+        })
+        .map(|person| {
+            // An unmatched roster person must never be accepted via another user's ID.
+            let id = person.knowbe4_user_id.filter(|id| *id > 0)?;
+            Some(FailingResource::new(
+                format!("user/{id}"),
+                format!("User {id}"),
+            ))
+        })
+        .collect()
+}
+
 /// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)`,
 /// `.with_settings(...)`, and `.with_blocking_settings(...)` on ALL runs (including errors and
 /// missing/incomplete rosters) and binary-searching listed person observations to guarantee the
@@ -1910,6 +1938,7 @@ pub fn result(
     let finished_at = inputs.observed_at;
     let parameters = Parameters::from_settings(settings);
     let (_, judged_inputs, representative_by_person) = evaluate_detailed(inputs, &parameters);
+    let resources = failing_resources(assessment);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
@@ -2254,6 +2283,7 @@ pub fn result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(resources.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())

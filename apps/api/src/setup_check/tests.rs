@@ -333,6 +333,44 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
     drop(closed);
+    // An unreadable key records one incomplete run in its own workspace only.
+    let local_oci =
+        crate::oci::test_support::fixture(workspace.clone(), api.clone(), "missing-oci-key".into());
+    let claim = crate::oci::claim_now(&mut pool.acquire().await.unwrap(), &workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    let run_id = crate::oci::run(
+        &pool,
+        &local_oci,
+        &claim,
+        crate::oci::deadline(),
+        crate::oci::Trigger::Manual,
+        Some("owner"),
+    )
+    .await
+    .unwrap();
+    let recorded = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM oci_runs r JOIN connector_check_records c
+         ON c.workspace_id = r.workspace_id AND c.check_id = ANY(r.check_ids)
+         WHERE r.id = $1 AND r.workspace_id = $2 AND NOT r.complete
+         AND r.failure = 'secret_unreadable' AND c.provider = 'oci' AND c.coverage = 'unknown'",
+    )
+    .bind(run_id)
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, 5);
+    let other_oci = std::sync::Arc::new(crate::oci::test_support::fixture(
+        other_workspace.clone(),
+        api.clone(),
+        "unused".into(),
+    ));
+    assert!(
+        crate::oci::routes::configured_for(&Some(axum::Extension(other_oci.clone())), &workspace)
+            .is_none()
+    );
     let connector = Connection::fixture(
         other_workspace,
         AppCredentials::new(
@@ -373,6 +411,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -418,16 +457,28 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
             check(&state, &headers, target),
         )
     };
-    let (disabled, ready) = (
+    let (disabled, mut ready) = (
         target(ConnectorSetup::Disabled),
         target(ConnectorSetup::Ready(connector)),
     );
+    ready.oci = ConnectorSetup::Ready(other_oci);
     let Ok(without) = serve(&disabled).await else {
         panic!("the operator reads the setup check");
     };
     let Ok(with_other) = serve(&ready).await else {
         panic!("the operator reads the setup check");
     };
+    let oci_probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|p| p.id == ProbeId::OciConnection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(oci_probe(&with_other), oci_probe(&without));
     assert_eq!(github_app(&with_other), github_app(&without));
     assert_eq!(with_other.next_step, without.next_step);
     assert_eq!(with_other.ready, without.ready);
@@ -633,6 +684,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -692,6 +744,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -1046,6 +1099,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -1105,6 +1159,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -1311,6 +1366,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -1373,6 +1429,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -1541,6 +1598,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -1600,6 +1658,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -1766,6 +1825,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -1825,6 +1885,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -1987,6 +2048,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -2046,6 +2108,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -2223,6 +2286,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -2282,6 +2346,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
+        oci: ConnectorSetup::Disabled,
         anthropic: ConnectorSetup::Disabled,
         openai: ConnectorSetup::Disabled,
         sentry: ConnectorSetup::Disabled,
@@ -2437,6 +2502,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -2625,6 +2691,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -2792,6 +2859,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,
@@ -3002,6 +3070,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
+            oci: ConnectorSetup::Disabled,
             anthropic: ConnectorSetup::Disabled,
             openai: ConnectorSetup::Disabled,
             sentry: ConnectorSetup::Disabled,

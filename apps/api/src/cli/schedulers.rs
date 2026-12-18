@@ -21,7 +21,7 @@ use crate::{
     rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central,
     supabase, tailscale, tenable_vm, test_owners, vercel,
 };
-use crate::{anthropic, confluence, notion, openai, posthog, sentry, zendesk};
+use crate::{anthropic, confluence, notion, oci, openai, posthog, sentry, zendesk};
 
 pub(super) struct StartupExtensions {
     pub(super) prowler: Option<control_register::prowler::ImportScope>,
@@ -316,6 +316,10 @@ pub(super) async fn start_and_layer(
     let sentinelone_schedule = sentinelone
         .clone()
         .map(|config| tokio::spawn(sentinelone::schedule(state.pool.clone(), config)));
+    let oci = enabled_or_off("OCI", oci::Config::load(&state.access, oidc));
+    let oci_schedule = oci
+        .clone()
+        .map(|config| tokio::spawn(oci::schedule(state.pool.clone(), config)));
     let anthropic = enabled_or_off("Anthropic", anthropic::Config::load(&state.access, oidc));
     let anthropic_schedule = anthropic
         .clone()
@@ -614,6 +618,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = sentinelone {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = oci {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = anthropic {
         router = router.layer(Extension(config));
     }
@@ -733,6 +740,7 @@ pub(super) async fn start_and_layer(
         auth0_schedule,
         tailscale_schedule,
         sentinelone_schedule,
+        oci_schedule,
         anthropic_schedule,
         openai_schedule,
         sentry_schedule,
