@@ -1,0 +1,24 @@
+a-tests-peek-record-sections-hover-1440.png: url after click: /tests?show=all&peek=test%3Agithub.change-approval
+f-aws-iam-identity-center-hover-1440.png: row text: IAM Identity Center privileged access approved Passed 5 h ago , 17 Dec 2026, 21:
+h-inbox-focus-group-header-1440.png: tabs: 14
+h-evidence-focus-group-header-1440.png: tabs: 62
+i-control-record-focus-breadcrumb-1440.png: record /controls/21, tabs: 48
+j-control-link-check-drawer-hover-1440.png: drawer rows: 15
+k-frameworks-starter-controls-drawer-1440.png: checkbox rows: 33
+a-tests-peek-record-sections-hover-1440-dark.png: url after click: /tests?show=all&peek=test%3Agithub.change-approval
+f-aws-iam-identity-center-hover-1440-dark.png: row text: IAM Identity Center privileged access approved Passed 5 h ago , 17 Dec 2026, 21:
+a-tests-peek-record-sections-hover-360.png: url after click: /tests?rule=github.change-approval&show=all
+f-aws-iam-identity-center-hover-360.png: row text: IAM Identity Center privileged access approved Passed 5 h ago , 17 Dec 2026, 21:
+h-inbox-focus-group-header-360.png: tabs: 4
+h-evidence-focus-group-header-360.png: FAILED Tab never reached button.astryx-collapsible-trigger
+i-control-record-focus-breadcrumb-360.png: record /controls/21, tabs: 26
+j-control-link-check-drawer-hover-360.png: drawer rows: 15
+k-frameworks-starter-controls-drawer-360.png: FAILED locator.click: Timeout 30000ms exceeded.
+a-tests-peek-record-sections-hover-360-dark.png: url after click: /tests?rule=github.change-approval&show=all
+f-aws-iam-identity-center-hover-360-dark.png: row text: IAM Identity Center privileged access approved Passed 5 h ago , 17 Dec 2026, 21:
+h-evidence-focus-group-header-1440.png: tabs: 62
+k-frameworks-starter-controls-drawer-1440.png: checkbox rows: 33
+h-evidence-focus-group-header-360.png: opened /evidence?check=github-approval-328879a4bbe4f188533f23097500
+h-evidence-focus-group-header-360.png: tabs: 11
+k-frameworks-starter-controls-drawer-360.png: header buttons: Toggle sidebar | More framework actions | Custom frameworks | Actions for SOC 2 | Add Availability to SOC 2 | Add Confidentiality to SOC 2 | Add Processing Integrity to SO | Add Privacy to SOC 2
+k-frameworks-starter-controls-drawer-360.png: checkbox rows: 33
