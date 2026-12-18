@@ -93,62 +93,6 @@ async fn fixture() -> Fixture {
     fixture_on(github_source().await, Some(("example", "app"))).await
 }
 
-/// How the test GitHub of [`answering_source`] answers a token request: by the repository it
-/// names, or with `listing` for the installation listing's, which names none.
-#[derive(Default)]
-struct Answers {
-    listing: Option<StatusCode>,
-    repositories: Vec<(&'static str, StatusCode)>,
-    token_requests: usize,
-}
-
-/// A GitHub API that answers token requests as `answers` says and counts them. A repository
-/// it does not name is outside the installation (422); `example/app` is the one it lists.
-async fn answering_source(answers: Arc<Mutex<Answers>>) -> Url {
-    let token = move |Json(request): Json<Value>| {
-        let answers = Arc::clone(&answers);
-        async move {
-            let status = {
-                let mut answers = answers.lock().unwrap();
-                answers.token_requests += 1;
-                match request["repositories"][0].as_str() {
-                    Some(name) => answers
-                        .repositories
-                        .iter()
-                        .find(|(known, _)| *known == name)
-                        .map_or(StatusCode::UNPROCESSABLE_ENTITY, |(_, status)| *status),
-                    None => answers.listing.unwrap_or(StatusCode::CREATED),
-                }
-            };
-            if status != StatusCode::CREATED {
-                return status.into_response();
-            }
-            (
-                StatusCode::CREATED,
-                Json(json!({
-                    "token": "synthetic-installation-token",
-                    "permissions": {"metadata": "read", "pull_requests": "read"}
-                })),
-            )
-                .into_response()
-        }
-    };
-    let server = Router::new()
-        .route("/app/installations/2/access_tokens", post(token))
-        .route(
-            "/installation/repositories",
-            get(|| async {
-                Json(json!({"total_count": 1, "repositories": [
-                    {"id": 987, "full_name": "example/app"}
-                ]}))
-            }),
-        );
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
-    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
-    api
-}
-
 /// The fixture against the GitHub API at `api`; `repository` is the deployment's bootstrap
 /// repository, and none leaves the selection empty until repositories are selected.
 async fn fixture_on(api: Url, repository: Option<(&str, &str)>) -> Fixture {
@@ -326,118 +270,10 @@ async fn finish(pool: &sqlx::PgPool, workspace: &str, complete: bool, used: Opti
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn validate_reports_the_repository_a_credential_lost_and_the_one_it_still_reaches() {
-    let test = fixture().await;
-    let (status, connector) = json_call(
-        &test.router,
-        &test.operator,
-        Method::PUT,
-        "/api/connectors/inventory/github/scope",
-        Some(json!({"resources": ["example/app", "example/docs"]})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        connector["connector"]["resources"],
-        json!(["example/app", "example/docs"])
-    );
-
-    let (status, validation) = json_call(
-        &test.router,
-        &test.operator,
-        Method::POST,
-        "/api/connectors/inventory/github/validate",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let resources = validation["resources"].as_array().unwrap();
-    assert_eq!(resources[0]["resource"], "example/app");
-    assert_eq!(resources[0]["reachable"], true);
-    assert_eq!(resources[1]["resource"], "example/docs");
-    assert_eq!(resources[1]["reachable"], false);
-    assert_eq!(resources[1]["problem"], "missing_permission");
-    assert!(
-        !resources[1]["missingPermissions"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(validation["connector"]["health"], "degraded");
-    assert_eq!(
-        validation["connector"]["healthReason"],
-        "missing_permission"
-    );
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn validation_records_the_category_of_what_github_refused() {
-    let answers = Arc::new(Mutex::new(Answers {
-        repositories: vec![
-            ("app", StatusCode::CREATED),
-            ("down", StatusCode::BAD_GATEWAY),
-        ],
-        ..Answers::default()
-    }));
-    let test = fixture_on(
-        answering_source(Arc::clone(&answers)).await,
-        Some(("example", "app")),
-    )
-    .await;
-    let (status, _) = json_call(
-        &test.router,
-        &test.operator,
-        Method::PUT,
-        "/api/connectors/inventory/github/scope",
-        Some(json!({"resources": ["example/app", "example/down"]})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let validate = || async {
-        let (status, validation) = json_call(
-            &test.router,
-            &test.operator,
-            Method::POST,
-            "/api/connectors/inventory/github/validate",
-            None,
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        validation
-    };
-
-    // One repository read, the other unreachable: the source was unreachable, not a permission.
-    let validation = validate().await;
-    assert_eq!(validation["resources"][1]["problem"], "unreachable");
-    assert_eq!(validation["connector"]["health"], "degraded");
-    assert_eq!(
-        validation["connector"]["healthReason"],
-        "source_unavailable"
-    );
-
-    // GitHub refuses the App's credential for every repository: no category, as a run records it.
-    answers.lock().unwrap().repositories = vec![
-        ("app", StatusCode::UNAUTHORIZED),
-        ("down", StatusCode::UNAUTHORIZED),
-    ];
-    let validation = validate().await;
-    assert_eq!(validation["resources"][0]["problem"], "credential_invalid");
-    assert_eq!(validation["connector"]["health"], "failing");
-    assert_eq!(validation["connector"]["healthReason"], Value::Null);
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn only_operators_of_the_workspace_reach_inventory_routes() {
     let test = fixture().await;
     let routes = [
         (Method::GET, "/api/connectors/inventory", None),
-        (
-            Method::POST,
-            "/api/connectors/inventory/github/validate",
-            None,
-        ),
         (
             Method::PUT,
             "/api/connectors/inventory/github/scope",
@@ -553,11 +389,6 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
             Method::PUT,
             "/api/connectors/inventory/github/secret-reference",
             Some(json!({"reference": "github_app_key_2026"})),
-        ),
-        (
-            Method::POST,
-            "/api/connectors/inventory/github/validate",
-            None,
         ),
         (Method::GET, "/api/connectors/inventory", None),
         (
@@ -836,7 +667,7 @@ async fn a_rotated_key_survives_restarts_and_an_unreadable_one_never_stops_the_s
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn a_restored_key_file_reaches_validation_and_manual_collection_without_a_restart() {
+async fn a_restored_key_file_reaches_verification_and_manual_collection_without_a_restart() {
     let pool = pool().await;
     let workspace = access::random_token().unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -889,21 +720,6 @@ async fn a_restored_key_file_reaches_validation_and_manual_collection_without_a_
     assert_eq!(status, StatusCode::OK);
     assert_eq!(*signed.lock().unwrap(), [true]);
 
-    // Validate reaches the repository and the row, the recorded health and capture agree.
-    let router = restart_then_restore().await;
-    let (status, validation) = json_call(
-        &router,
-        &operator,
-        Method::POST,
-        "/api/connectors/inventory/github/validate",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(validation["connector"]["secretProblem"], Value::Null);
-    let github = inventory(&router, &operator).await;
-    assert_eq!(github["health"], "healthy");
-    assert_eq!(github["secretProblem"], Value::Null);
     signed.lock().unwrap().clear();
     let (_, body) = capture(&router, &operator, &workspace).await;
     assert_ne!(body["error"], "source_authentication_failed");
@@ -920,7 +736,6 @@ async fn rotation_is_offered_only_with_a_secret_directory() {
     let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
     let github = inventory(&router, &operator).await;
     assert_eq!(github["actions"]["rotateSecret"], false);
-    assert_eq!(github["actions"]["validate"], true);
 }
 
 #[tokio::test]

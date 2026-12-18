@@ -5,7 +5,6 @@ import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type RefObject } from "react";
@@ -21,21 +20,16 @@ import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  DividerRows,
   EmptyState,
   FilterBar,
   FilterFooter,
   FilterSelector,
-  InlineRow,
-  MachineText,
   Page,
   PageFailure,
-  Region,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -58,7 +52,7 @@ import {
 } from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
-  type Connector, type ConnectorProvider, type ResourceCheck, type Validation,
+  type Connector, type ConnectorProvider, type Validation,
 } from "./transport";
 import { useConnectorRows, type ConnectorListRow } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
@@ -183,8 +177,6 @@ type Task =
   | { kind: DrawerTask; connector: Connector; error: string }
   | { kind: "disconnect"; connector: Connector; error: string };
 
-type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
-
 function disconnectDescription(provider: ConnectorProvider): string {
   const base = connectorText("connectors.noNewRunStartsIncludingScheduledRuns");
   if (provider === "google_workspace") {
@@ -198,38 +190,6 @@ function disconnectDescription(provider: ConnectorProvider): string {
     return connectorText("connectors.disconnectAndDelete", { base, name: label });
   }
   return connectorText("connectors.disconnectLater", { base });
-}
-
-function ValidationResult({ result }: { result: Result }) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <Region
-      title={t("connectors.validation", { name: providerDisplay[result.provider].label })}
-      mark={{ kind: "connector", id: result.provider }}
-      headingId="connector-validation"
-    >
-      {result.resources.length === 0 && (
-        <Text color="secondary">
-          {t("connectors.installationChecked")}
-        </Text>
-      )}
-      {result.resources.length > 0 && (
-        <DividerRows kind="log">
-          {result.resources.map((check) => (
-            <InlineRow key={check.resource}>
-              <MachineText>{check.resource}</MachineText>
-              <LifecycleText
-                kind="resource_check"
-                state={check.reachable ? "reachable" : (check.problem ?? "unreachable")}
-                detail={check.missingPermissions.length > 0 ? t("connectors.needs", { permissions: check.missingPermissions.join(", ") }) : undefined}
-                size="supporting"
-              />
-            </InlineRow>
-          ))}
-        </DividerRows>
-      )}
-    </Region>
-  );
 }
 
 export default function ConnectorInventory({ access, search = "", onNavigateSearch, onAccessChange }: {
@@ -262,7 +222,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
-  const [result, setResult] = useState<Result>();
   const [inspectedProvider, setInspectedProvider] = useState<ConnectorProvider | null>(null);
 
   const searchParams = new URLSearchParams(search);
@@ -353,23 +312,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       { replace: true, settled: true });
   }
 
-  const validatable = vm.connectors?.find((connector) => connector.actions.validate);
-
-  async function validate(connector: Connector) {
-    setError("");
-    const outcome = await vm.validate(connector.provider);
-    if (isFailure(outcome)) {
-      if (outcome.message) setError(outcome.message);
-      return;
-    }
-    setResult({ provider: connector.provider, resources: outcome.resources });
-  }
-
   function act(connector: Connector, action: ConnectorAction) {
     setError("");
     actedProvider.current = connector.provider;
-    if (action === "validate") void validate(connector);
-    else if (action === "reconnect") void reconnect(connector);
+    if (action === "reconnect") void reconnect(connector);
     else setTask({ kind: action, connector, error: "" });
   }
 
@@ -421,7 +367,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       if (outcome.message) setTask({ ...task, error: outcome.message });
       return;
     }
-    if ("connector" in outcome) setResult({ provider: task.connector.provider, resources: outcome.resources });
     setTask(undefined);
     toast.done(done);
   }
@@ -574,10 +519,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         type="register"
         actions={access.workspaceId !== "demo" ? (
           <>
-            {!adding && validatable && (
-              <Button label={t("connectors.validate", { name: providerDisplay[validatable.provider].label })} variant="secondary"
-                onClick={() => void validate(validatable)} />
-            )}
             {adding ? (
               <Button label={t("connectors.backToList")} variant="secondary"
                 onClick={() => updateFilters(query, statusFilter, categoryFilter)} />
@@ -632,7 +573,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
           <FilterFooter total={listRows.length} matching={filteredRows.length}
             onClear={filteredRows.length ? () => updateFilters("", "all", "all") : undefined} />
         )}
-        {!adding && result && <ValidationResult result={result} />}
       </Page>
     </PageHostProvider>
   );

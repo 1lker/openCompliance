@@ -53,10 +53,6 @@ pub fn routes() -> ApiRoutes {
             route_guard::put(DirectMembers(ADMINISTER), connector_settings_routes::switch),
         )
         .route(
-            "/connectors/inventory/{provider}/validate",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), connector_inventory_routes::validate),
-        )
-        .route(
             "/connectors/inventory/{provider}/scope",
             route_guard::put(
                 DirectMembers(ADMINISTER),
