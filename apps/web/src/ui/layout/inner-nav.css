@@ -283,6 +283,12 @@
   min-inline-size: min(100%, var(--oc-view-tabs-end-min, var(--spacing-0)));
 }
 
+/* A row that will not hold its tabs and its filters beside an open peek gives the filters their own line as the peek
+ * starts to open (`usePeekReservesPage`), not part-way through the page's move, where the list would jump. */
+.oc-view-tabs[data-peek-wrap="true"] > .oc-view-tabs-end {
+  flex-basis: 100%;
+}
+
 .oc-view-tabs:not([data-has-tabs="true"]) .oc-view-tabs-end {
   justify-content: flex-start;
   min-inline-size: 0;
