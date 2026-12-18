@@ -53,6 +53,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Render | `TOKEN_FILE`, `ORG_ID`, `ORG_AUDIT_TOKEN_FILE`. Sealed in DB — owner and optional audit tokens | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | No | Separate owner access from optional organization audit access. |
 | Rippling | `TOKEN_FILE` | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | No | Use only this workspace's token for people and device data. |
 | SentinelOne | `URL`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTINELONE_WORKSPACE` | No | Keep the console address with the token. |
+| OpenAI | `ORGANIZATION`, `ADMIN_KEY_FILE` | `OPEN_COMPLIANCE_OPENAI_WORKSPACE` | No | Keep the organization ID with its admin key. |
 | Sentry | `URL`, `ORGANIZATION`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | No | Keep the Sentry address and organization slug with the token. |
 | Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
