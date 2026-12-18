@@ -303,7 +303,7 @@ export function FormDialog({
 
   return (
     <>
-      <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
+      <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose="info" width={DIALOG_WIDTH}>
         {renderedOpen ? (
           retained.hasSubmit ? (
             <form

@@ -1757,3 +1757,67 @@ button.oc-list-row-trigger {
   position: relative;
   z-index: 1;
 }
+
+/*
+ * A row with a meta line keeps its status, action and "⋯" centred on the title and the meta line together (owner's
+ * review, 18 Dec 2026), not on the title line alone. The head's items join the summary's grid: the title and the meta
+ * line in the first column, the end items beside both lines. A row whose meta line ends in a date keeps its status
+ * above the date, and a narrow row keeps the status under its title.
+ */
+@media (width >= 40rem) {
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)):has(> .oc-list-row-head:not([data-oc-row-columns])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    row-gap: var(--spacing-0-5);
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) {
+    display: contents;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-title {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > :not(.oc-list-row-head) {
+    grid-column: 1;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-meta-line {
+    grid-row: 2;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > :is(.oc-list-row-status, .oc-list-row-action, .oc-list-row-menu) {
+    grid-row: 1 / span 2;
+    align-self: center;
+    margin-inline-start: var(--spacing-2);
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-status {
+    grid-column: 2;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-action {
+    grid-column: 3;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > .oc-list-row-menu {
+    grid-column: 4;
+  }
+}
+
+/* A list in a narrow pane keeps the stacked row of the narrow screen. */
+@container oc-pane (width < 20rem) {
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)):has(> .oc-list-row-head:not([data-oc-row-columns])) {
+    display: flex;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) {
+    display: flex;
+  }
+
+  .oc-list-row-summary:has(> .oc-list-row-meta-line):not(:has(> .oc-list-row-meta-line > .oc-list-row-date)) > .oc-list-row-head:not([data-oc-row-columns]) > :is(.oc-list-row-status, .oc-list-row-action, .oc-list-row-menu) {
+    margin-inline-start: 0;
+  }
+}
