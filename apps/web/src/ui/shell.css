@@ -68,6 +68,15 @@ dialog.oc-command-menu::backdrop {
   background: transparent;
 }
 
+.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active) {
+  background-color: var(--color-accent-muted);
+}
+
+.oc-command-menu [data-highlighted] .oc-command-shortcut,
+.oc-command-menu .oc-command-row[data-current] .oc-command-label {
+  color: var(--color-text-accent);
+}
+
 .oc-command-row {
   inline-size: 100%;
 }

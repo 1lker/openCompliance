@@ -51,7 +51,7 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; keywords: readonly string[] }>;
+type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; keywords: readonly string[] }>;
 
 /**
  * Follows an in-app link exactly as a click on a rail link does: the shell's one document click listener turns it into
@@ -126,7 +126,7 @@ function CommandRow({ item }: { item: CommandItem }) {
   const aux = item.auxiliaryData;
   const shortcut = commandShortcut(item.id);
   return (
-    <HStack gap={3} vAlign="center" className="oc-command-row">
+    <HStack gap={3} vAlign="center" className="oc-command-row" data-current={aux?.current || undefined}>
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
       <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
       {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
@@ -159,6 +159,7 @@ export function CommandMenu({
           group: command.group,
           icon: command.icon,
           hint: command.hint,
+          current: Boolean(command.hint) && (command.id.startsWith("go:") || command.id.startsWith("theme:")),
           keywords: command.keywords ?? [],
         },
       })),
