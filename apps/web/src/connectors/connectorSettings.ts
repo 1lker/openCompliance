@@ -159,6 +159,22 @@ export async function saveConnectorSettings(access: WorkspaceAccess, provider: C
   }));
 }
 
+/** Thrown when every setting of the connector comes from the server's environment: the app holds nothing to remove. */
+export class ConnectionSetOnServerError extends Error {}
+
+/**
+ * Removes a connection: every setting the app saved for the connector (account details and keys) is forgotten, so
+ * the server stops running it and its page offers Connect again. Earlier runs and results are not touched. Resolves
+ * once the server has loaded its connectors again, or after the wait for it ran out.
+ */
+export async function removeConnection(access: WorkspaceAccess, provider: ConnectorProvider, signal: AbortSignal): Promise<void> {
+  const current = decodeConnectorSettings(await requestControlPayload(settingsPath(provider), access, { signal }));
+  const changes = current.fields.filter((field) => field.source === "app").map((field) => ({ key: field.key, value: null }));
+  if (changes.length === 0) throw new ConnectionSetOnServerError();
+  const saved = await saveConnectorSettings(access, provider, changes);
+  await settingsAfterReload(access, provider, saved.loadedAt, signal);
+}
+
 export async function switchConnector(access: WorkspaceAccess, provider: ConnectorProvider, on: boolean): Promise<ConnectorSettings> {
   return decodeConnectorSettings(await requestControlPayload(`/api/connectors/${encodeURIComponent(provider)}/switch`, access, {
     method: "PUT",
