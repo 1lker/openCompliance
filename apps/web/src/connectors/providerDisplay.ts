@@ -68,12 +68,22 @@ export const fileImportDisplay: Record<FileImportSource, {
   },
 };
 
+/** Task sync's row: it reads no evidence; it keeps owners and completion the same in a tracker and takes Slack commands. */
+export const TASK_SYNC_ROW = "task_sync";
+export const taskSyncDisplay: { label: string; resources: string; category: ConnectorCategory; href: string } = {
+  get label() { return connectorText("taskSync.title"); },
+  get resources() { return connectorText("taskSync.rowResources"); },
+  category: "code",
+  get href() { return workspaceHref("task-sync"); },
+};
+
 /** A list row's name, what it reads and its category, whichever kind of row it is. */
-export function listRowDisplay(provider: ConnectorProvider | FileImportSource): {
+export function listRowDisplay(provider: ConnectorProvider | FileImportSource | typeof TASK_SYNC_ROW): {
   label: string;
   resources: string;
   category: ConnectorCategory;
 } {
+  if (provider === TASK_SYNC_ROW) return taskSyncDisplay;
   return provider === "prowler" ? fileImportDisplay[provider] : providerDisplay[provider];
 }
 

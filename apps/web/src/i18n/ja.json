@@ -218,7 +218,8 @@
     "privacy": "サインインしてプライバシー情報を表示",
     "audits": "サインインして監査を表示",
     "governance": "サインインしてガバナンス記録を管理",
-    "cookie-banner": "サインインしてCookieを管理"
+    "cookie-banner": "サインインしてCookieを管理",
+    "task-sync": "サインインしてタスク同期を表示"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

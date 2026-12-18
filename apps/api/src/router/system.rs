@@ -30,6 +30,16 @@ pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/task-sync-settings",
+            route_guard::get(Members(ADMINISTER), crate::task_sync::settings::read),
+        )
+        .route(
+            "/task-sync-settings/{provider}",
+            route_guard::put(DirectMembers(ADMINISTER), crate::task_sync::settings::save)
+                .delete(DirectMembers(ADMINISTER), crate::task_sync::settings::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/health",
             route_guard::get(
                 Public("probes readiness before anyone signs in"),

@@ -114,6 +114,13 @@ export default function ConnectorsShell({
         { label: t("connectors.prowler") },
       ];
     }
+    if (view === "task-sync") {
+      return [
+        { label: t("connectors.evidence") },
+        { label: t("connectors.connectors"), href: connectorsParentHref },
+        { label: t("taskSync.title") },
+      ];
+    }
     const provider = VIEW_TO_PROVIDER.get(view);
     const providerLabel = provider ? providerDisplay[provider].label : view;
     return [

@@ -1189,6 +1189,11 @@
     "restore_drill": {
       "passed": "Başarılı",
       "failed": "Başarısız"
+    },
+    "task_sync_link": {
+      "waiting": "İlk eşitleme bekleniyor",
+      "in_sync": "Eşit",
+      "conflict": "Eşitleme çakışması"
     }
   },
   "grants": {
