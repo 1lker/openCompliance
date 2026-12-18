@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { formatFigure } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
+import { usePhoneTabs } from "./PhoneTabs";
 import "./inner-nav.css";
 import "./record-page.css";
 
@@ -38,7 +39,7 @@ const ACTIVATED_TAB_WINDOW_MS = 4000;
  * and non-ISO framework packs).
  *
  * Uses plain `<a>` links inside `<nav>` with `aria-current="page"` so every sibling link stays
- * directly reachable with `Tab`, scrolls sideways inside its own row on narrow viewports instead of
+ * directly reachable with `Tab`, folds overflow into a menu on phones instead of
  * wrapping, and inherits SPA routing from `<NavigationRoot>`. Each link carries `data-tab-value` so `Page`
  * scrolls the current one into view the way it does for record tabs.
  */
@@ -49,6 +50,7 @@ export function AreaNav({
   onSelect,
 }: AreaNavProps) {
   const navRef = useRef<HTMLElement>(null);
+  const { menu, isFolded } = usePhoneTabs(navRef, items, currentId, onSelect);
   const hasTabs = items.length > 1;
   // The tabs by id: a new set of tabs mounts new items for the observer below to watch.
   const tabIds = items.map((item) => item.id).join("\n");
@@ -103,7 +105,7 @@ export function AreaNav({
         {items.map((item) => {
           const isCurrent = item.id === currentId;
           return (
-            <li key={item.id} className="oc-area-nav-item">
+            <li key={item.id} className={isFolded(item.id) ? "oc-area-nav-item oc-folded-tab" : "oc-area-nav-item"}>
               <a
                 href={item.href}
                 className="oc-area-nav-link"
@@ -124,6 +126,7 @@ export function AreaNav({
           );
         })}
       </ul>
+      {menu}
     </nav>
   );
 }
