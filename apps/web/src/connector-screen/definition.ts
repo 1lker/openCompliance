@@ -57,6 +57,11 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   tests: readonly { ruleId: string; titleKey: string }[];
   /** The scope the test catalogue records results under, to find this connection's own latest check. */
   targetId: (connection: C) => string | null;
+  /**
+   * Set when `targetId` is exactly the target the server records each check under: a test then never shows a result
+   * recorded for another target (a team or account the connector read before it was pointed elsewhere).
+   */
+  exactTarget?: boolean;
   /** The account facts of the Properties panel, before the schedule facts every connector has. */
   accountFacts: (connection: C) => readonly { label: string; value: ReactNode }[];
   access: {
@@ -152,13 +157,16 @@ export async function loadConnection<C extends BaseConnection>(
 }
 
 /** Starts a run; the connection it answers shows the run in progress. */
-export async function startRun<C extends BaseConnection>(access: WorkspaceAccess, path: string, label: string): Promise<C> {
-  return decodeConnection<C>(await post(access, `${path}/runs`, {}), label);
+export async function startRun<C extends BaseConnection>(
+  access: WorkspaceAccess, path: string, label: string, isValid?: (payload: Record<string, unknown>) => boolean,
+): Promise<C> {
+  return decodeConnection<C>(await post(access, `${path}/runs`, {}), label, isValid);
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
 export async function saveSchedule<C extends BaseConnection>(
   access: WorkspaceAccess, path: string, label: string, intervalHours: number, enabled: boolean,
+  isValid?: (payload: Record<string, unknown>) => boolean,
 ): Promise<C> {
-  return decodeConnection<C>(await post(access, `${path}/schedule`, { intervalHours, enabled }), label);
+  return decodeConnection<C>(await post(access, `${path}/schedule`, { intervalHours, enabled }), label, isValid);
 }

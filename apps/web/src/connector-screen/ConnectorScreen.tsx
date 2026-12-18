@@ -87,10 +87,11 @@ function timestampMs(value: string): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
-function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
+function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null, exact: boolean): TestScopeState | undefined {
   if (!entry || entry.scopes.length === 0) return undefined;
   const matching = targetId ? entry.scopes.filter((scope) => scope.targetId === targetId) : entry.scopes;
-  const scopes = matching.length > 0 ? matching : entry.scopes;
+  // Where the target is the recorded one, another target's result is never this connection's.
+  const scopes = matching.length > 0 || (exact && targetId) ? matching : entry.scopes;
   return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
@@ -107,7 +108,7 @@ function buildTestRows<C extends BaseConnection>(
 
   const toRow = (ruleId: string, title: string): TestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry, definition.targetId(connection));
+    const scope = latestScope(entry, definition.targetId(connection), definition.exactTarget ?? false);
     const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
 
     if (run && fromRun && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -385,11 +386,11 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   }, [keys, queryClient]);
 
   const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => postRun<C>(access, path, label),
+    mutationFn: () => postRun<C>(access, path, label, definition.isValid),
     onSuccess: setConnection,
   });
   const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) => postSchedule<C>(access, path, label, intervalHours, enabled),
+    mutationFn: ({ intervalHours, enabled }: ScheduleChange) => postSchedule<C>(access, path, label, intervalHours, enabled, definition.isValid),
     onSuccess: setConnection,
   });
   const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
