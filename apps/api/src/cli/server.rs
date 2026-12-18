@@ -3,6 +3,7 @@
 use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
 
 use axum::Router;
+use open_compliance_audit::trust_center::custom_domain;
 use open_compliance_connectors::{saved_settings, startup::enabled_or_off};
 use sqlx::PgPool;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
@@ -217,15 +218,17 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
         Some(secret) => router.layer(axum::Extension(Arc::new(secret))),
         None => router,
     };
+    // Read before the first request, then kept current: the address a workspace chose for its
+    // Trust Center, where this server takes it from the settings.
+    if let Err(error) = custom_domain::refresh_site(&state).await {
+        tracing::warn!(%error, "Could not read the Trust Center site's address");
+    }
+    let site_address = tokio::spawn(custom_domain::keep_site_current(state.clone()));
     let (stop, _) = watch::channel(false);
-    let trust_center_server = match (
-        trust_center_listener,
-        trust_center_site(state.clone(), Path::new(&web_dist))
-            .map(|site| with_mailer(site, mailer.as_ref())),
-    ) {
-        (Some(listener), Some(site)) => Some(serve_site(listener, site, &stop)),
-        _ => None,
-    };
+    let trust_center_server = trust_center_listener.map(|listener| {
+        let site = trust_center_site(state.clone(), Path::new(&web_dist));
+        serve_site(listener, with_mailer(site, mailer.as_ref()), &stop)
+    });
     let extensions = schedulers::StartupExtensions {
         prowler: startup.prowler,
         due_soon: startup.due_soon,
@@ -277,6 +280,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     let site = finish_site(trust_center_server, &stop).await;
     signal.abort();
+    site_address.abort();
     if let Some(warming) = warming {
         warming.abort();
     }

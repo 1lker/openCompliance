@@ -835,6 +835,7 @@
     "allStatuses": "Alle Status",
     "connected": "Verbunden",
     "needsAttention": "Handlungsbedarf",
+    "finishConnecting": "Verbindung abschließen",
     "allCategories": "Alle Kategorien",
     "noNewRunStartsIncludingScheduledRuns": "Es starten keine neuen Läufe, auch keine geplanten. Alle bisherigen Läufe, Prüfungen und Belege bleiben einsehbar und exportierbar.",
     "disconnectGoogle": "{{base}} Sie können die Verbindung später wiederherstellen. Open Compliance widerruft und löscht außerdem das gespeicherte Google-Token. Beim erneuten Verbinden muss ein Operator den Zugriff in Google erneut genehmigen.",

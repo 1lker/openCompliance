@@ -8,7 +8,14 @@
 //! `robots.txt`, `sitemap.xml`) come from the feature crate that owns the Trust Center, through a
 //! [`PageRenderer`] the router package hands to `route_guard`.
 
-use std::{future::Future, io, net::SocketAddr, path::PathBuf, pin::Pin, sync::Arc};
+use std::{
+    future::Future,
+    io,
+    net::SocketAddr,
+    path::PathBuf,
+    pin::Pin,
+    sync::{Arc, PoisonError, RwLock},
+};
 
 use axum::response::Response;
 use url::{Host, Url};
@@ -194,14 +201,68 @@ impl TrustCenterSite {
     }
 }
 
-/// The site settings read at startup: no origin means no site.
+/// Where the site's address comes from.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Source {
+    /// This server publishes no site.
+    #[default]
+    None,
+    /// `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, for as long as the server runs.
+    Fixed,
+    /// The verified address in a workspace's Trust Center settings.
+    Settings,
+}
+
+/// The site as it is now. Every copy of the server's access policy shares one cell, so an address
+/// chosen in the settings is served from the next request on.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SiteCell {
+    source: Source,
+    site: Arc<RwLock<Option<TrustCenterSite>>>,
+}
+
+impl SiteCell {
+    pub(crate) fn fixed(site: TrustCenterSite) -> Self {
+        Self {
+            source: Source::Fixed,
+            site: Arc::new(RwLock::new(Some(site))),
+        }
+    }
+
+    pub(crate) fn from_settings() -> Self {
+        Self {
+            source: Source::Settings,
+            site: Arc::default(),
+        }
+    }
+
+    pub(crate) fn source(&self) -> Source {
+        self.source
+    }
+
+    pub(crate) fn current(&self) -> Option<TrustCenterSite> {
+        self.site
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn choose(&self, site: Option<TrustCenterSite>) {
+        if self.source == Source::Settings {
+            *self.site.write().unwrap_or_else(PoisonError::into_inner) = site;
+        }
+    }
+}
+
+/// The site settings read at startup: no origin means no site fixed here.
 pub struct Settings {
     pub site: Option<TrustCenterSite>,
     pub bind: Option<SocketAddr>,
 }
 
-/// Reads the site settings. A bind without an origin is refused, so a listener never serves
-/// pages whose links and canonical address would be wrong.
+/// Reads the site settings. A listener without an origin serves the address a workspace chooses
+/// in its Trust Center settings, and nothing until one is verified. A workspace without an
+/// origin is refused: it names the workspace of a site that does not exist.
 pub fn configure(lookup: config::Lookup<'_>, app_origin: &str) -> io::Result<Settings> {
     let origin = lookup(ORIGIN_SETTING);
     let workspace = lookup(WORKSPACE_SETTING);
@@ -212,16 +273,13 @@ pub fn configure(lookup: config::Lookup<'_>, app_origin: &str) -> io::Result<Set
         })
         .transpose()?;
     let Some(origin) = origin else {
-        if bind.is_some() || workspace.is_some() {
+        if workspace.is_some() {
             return Err(config::invalid_setting(
                 ORIGIN_SETTING,
-                "is required when OPEN_COMPLIANCE_TRUST_CENTER_BIND or OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE is set",
+                "is required when OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE is set",
             ));
         }
-        return Ok(Settings {
-            site: None,
-            bind: None,
-        });
+        return Ok(Settings { site: None, bind });
     };
     let site = TrustCenterSite::new(
         &origin,
@@ -288,7 +346,8 @@ mod tests {
 
     #[test]
     fn refuses_a_listener_or_workspace_without_an_origin_and_bad_values() {
-        assert!(read(&[(BIND_SETTING, "0.0.0.0:3001")]).is_err());
+        let listener_only = read(&[(BIND_SETTING, "0.0.0.0:3001")]).unwrap();
+        assert!(listener_only.site.is_none() && listener_only.bind.is_some());
         assert!(read(&[(WORKSPACE_SETTING, "acme")]).is_err());
         assert!(
             read(&[

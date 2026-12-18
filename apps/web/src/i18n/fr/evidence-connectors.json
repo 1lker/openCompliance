@@ -845,6 +845,7 @@
     "allStatuses": "Tous les statuts",
     "connected": "Connecté",
     "needsAttention": "À traiter",
+    "finishConnecting": "Terminer la connexion",
     "allCategories": "Toutes les catégories",
     "noNewRunStartsIncludingScheduledRuns": "Aucune nouvelle exécution ne démarrera, même si elle est planifiée. Les exécutions, vérifications et reçus antérieurs restent consultables et exportables.",
     "disconnectGoogle": "{{base}} Vous pourrez vous reconnecter plus tard. Open Compliance révoque et supprime aussi le jeton Google enregistré. À la reconnexion, un opérateur devra de nouveau autoriser l’accès dans Google.",

@@ -152,7 +152,9 @@ Look for `Verification: OK` and `Negotiated TLS1.3 group: X25519MLKEM768`. Repea
 
 A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt` and `sitemap.xml`. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
 
-Point a DNS record for the site's host name at the proxy, get a certificate for that name the way you get the app's, and add the overlay to the HTTPS deployment above:
+**On a server installed from [deploy/cloud](../deploy/cloud/README.md)** an administrator chooses the address in the app, under **Trust Center → Settings → Custom domain**: type any address on a domain you control, publish the two DNS records the app shows, and press **Check DNS**. Within a few minutes the server gets a Let's Encrypt certificate for the address and serves the page there. Nobody signs in to the server, and nothing restarts but the proxy. The same row shows how the certificate request went. Changing the address there moves the site; removing it takes the site down.
+
+**With Docker Compose**, point a DNS record for the site's host name at the proxy, get a certificate for that name the way you get the app's, and add the overlay to the HTTPS deployment above:
 
 ```sh
 export OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=trust.example.com
@@ -177,7 +179,9 @@ Both host names share the proxy's address and port; the proxy picks the certific
 | `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` | The workspace whose Trust Center the site serves. Default `default`. |
 | `OPEN_COMPLIANCE_TRUST_CENTER_BIND` | The site listener's `ip:port`, for example `0.0.0.0:3001`. Without it, the site's origin only sets the canonical address and the address shown under **Trust Center**. |
 
-A listener or workspace without an origin, an invalid origin and a site with the public demo stop the server at startup. When you take the site down, also remove its DNS record, so the name does not point at an address someone else may get.
+Set the listener without an origin to let an administrator choose the address in the app instead: the listener then serves the domain verified under **Trust Center → Settings → Custom domain**, and changes with it without a restart. Routing that name to the listener and its certificate stay yours.
+
+A workspace without an origin, an invalid origin and a site with the public demo stop the server at startup. When you take the site down, also remove its DNS record, so the name does not point at an address someone else may get.
 
 ## Optional container resource limits
 

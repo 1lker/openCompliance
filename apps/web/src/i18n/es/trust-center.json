@@ -141,7 +141,11 @@
     "recordName": "Nombre del registro {{kind}}",
     "recordValue": "Valor del registro {{kind}}",
     "check": "Comprobar DNS",
-    "none": "No hay ningún dominio personalizado configurado."
+    "none": "No hay ningún dominio personalizado configurado.",
+    "pending": "el servidor está obteniendo su certificado HTTPS, normalmente en pocos minutos",
+    "wrongAddress": "el dominio aún no apunta a este servidor; publique el registro {{kind}} de abajo",
+    "refused": "la autoridad de certificación lo rechazó; el servidor vuelve a pedirlo cada 10 minutos",
+    "suggestions": "O elija una dirección"
   },
   "faq": {
     "missingQuestion": "Introduzca una pregunta.",
@@ -520,7 +524,11 @@
     },
     "trust_center_domain": {
       "unverified": "Sin verificar",
-      "verified": "Verificado"
+      "verified": "Verificado",
+      "certificate_pending": "Obteniendo certificado",
+      "not_reachable": "No accesible",
+      "certificate_refused": "Certificado rechazado",
+      "live": "En línea"
     },
     "trust_center_access": {
       "pending": "Pendiente de decisión",

@@ -15,13 +15,16 @@ const NEEDS_ATTENTION: HealthForm = { get label() { return translate("needsAtten
 
 /**
  * Connection health is its own fact, never merged with coverage or a check result. A working
- * connection is done, the good outcome next to the badges; a connection nobody set up is a plain word. A
+ * connection is done, the good outcome next to the badges; a connection nobody set up, or one whose settings are
+ * saved and that never reached its source, is a plain word. A
  * degraded or revoked one is a warning badge, and a failing one (access refused, unreachable, a failed probe) an
  * error badge: a broken connection is the one row in a list of connectors the reader must notice.
  */
 export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> = {
   not_configured: { get label() { return translate("notConnected"); }, form: "plain" },
-  configured: CONNECTED,
+  // Its settings are saved and nothing has reached the source yet (a consent or a first read is still owed):
+  // not a working connection, so never the done mark.
+  configured: { get label() { return translate("notCheckedYet"); }, form: "plain" },
   verified: CONNECTED,
   degraded: NEEDS_ATTENTION,
   revoked: NEEDS_ATTENTION,

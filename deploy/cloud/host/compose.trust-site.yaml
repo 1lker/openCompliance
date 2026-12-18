@@ -1,0 +1,26 @@
+# The proxy's side of the public Trust Center site, for an address an administrator chose in the
+# app (Trust Center > Settings). `opencompliance site` adds this file once the server holds the
+# address's certificate. Unlike compose.trust-center.yaml it sets nothing on the app, which
+# already serves the chosen address on its Trust Center listener (compose.host.yaml).
+services:
+  proxy:
+    environment:
+      OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY: "${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY:?Set the Trust Center site's HTTPS host and any non-default port}"
+      OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: "${OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS:-}"
+      NGINX_ENVSUBST_FILTER: "^OPEN_COMPLIANCE_(HTTPS_AUTHORITY|TRUST_HTTPS_HOST)$"
+    volumes:
+      - type: bind
+        source: ./deploy/nginx/trust-center.conf.template
+        target: /etc/nginx/templates/trust-center/site.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - open_compliance_trust_tls_certificate
+      - open_compliance_trust_tls_key
+
+secrets:
+  open_compliance_trust_tls_certificate:
+    file: "${OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE:?Set the path to the Trust Center site's TLS certificate chain PEM file}"
+  open_compliance_trust_tls_key:
+    file: "${OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE:?Set the path to the Trust Center site's TLS private key PEM file}"

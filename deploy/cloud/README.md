@@ -16,7 +16,7 @@ straight away. Nothing else is needed.
 | Cloud | Start | What it runs on | Monthly cost |
 | --- | --- | --- | --- |
 | Google Cloud | [![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/1lker/openCompliance&cloudshell_git_branch=main&cloudshell_workspace=deploy/cloud/gcp&cloudshell_tutorial=tutorial.md&show=terminal) | e2-small, Ubuntu 24.04 | about $15; the free e2-micro is an option |
-| AWS | [CloudFormation template](#aws) | t3.small, Ubuntu 24.04 | about $17 |
+| AWS | [CloudFormation template](#aws) | t3.small, Ubuntu 24.04 | about $23, public address included |
 | Oracle Cloud | [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/1lker/openCompliance/releases/latest/download/opencompliance-oracle-stack.zip) | VM.Standard.A1.Flex (Arm), 1 OCPU, 6 GB | $0 in the Always Free tier |
 
 Costs are list prices for the server, disks and address in a US region; check your cloud's pricing
@@ -30,9 +30,11 @@ server never builds it.
    in Cloud DNS or Route 53. The server asks Let's Encrypt for a certificate as soon as the name points
    at it and tries again every 15 minutes until then. It serves a temporary self-signed certificate
    meanwhile.
-2. **Become the first administrator.** About 10 minutes after the install, run the
-   `setup_link_command` it printed. It reads the server's console, where the server writes a one-time
-   setup link; no SSH is needed. Open the link, name the workspace and yourself, and invite everyone
+2. **Become the first administrator.** A few minutes after the install (an AWS install answered
+   about six minutes after it was started), run the `setup_link_command` it printed. It reads the
+   server's console, where the server writes a one-time setup link; no SSH is needed. After the
+   server has restarted, the console no longer shows the link: open a shell on the server and run
+   `sudo opencompliance setup-link` instead. Open the link, name the workspace and yourself, and invite everyone
    else under **Settings > Members**.
 
 The setup link works once. On the server, `sudo opencompliance setup-link` prints a new one while no
@@ -176,6 +178,17 @@ Google Cloud connector that should use the server's identity
 
 The Trust Center domain needs a version with `compose.trust-center.yaml` (#693); an older version
 ignores it and says so in the install log.
+
+You do not have to name a Trust Center domain at install. An administrator can choose one later in
+the app, under **Trust Center → Settings → Custom domain**: once its DNS records are verified
+there, the server gets the address's certificate and publishes the page within a few minutes (it
+checks every minute; `sudo opencompliance site` does it now). A domain named at install stays fixed
+and wins over one chosen in the app. To change a domain named at install, set `OC_TRUST_DOMAIN` in
+`/etc/opencompliance/deploy.env` to the new name (or to nothing, to choose it in the app), point the
+name's A record at the server and run `sudo opencompliance update`. Changing the install's own
+parameter afterwards (`TrustCenterDomainName` on AWS, `trust_center_domain` in Terraform) creates the
+DNS record where a zone was given but does not reach a server that is already installed: a server
+reads its install values only once, on its first start.
 
 ### Updates
 

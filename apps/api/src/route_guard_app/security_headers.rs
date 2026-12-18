@@ -400,7 +400,7 @@ async fn oidc_sign_in_headers_preserve_origin_and_allow_only_configured_issuer_i
     let app = crate::app(state, dist.path());
 
     let expected_csp = format!(
-        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com {idp_origin}"
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com {idp_origin}"
     );
     for path in ["/", "/api/authentication"] {
         let response = send(&app, Method::GET, path, None, None).await;
@@ -508,7 +508,7 @@ async fn oidc_sign_in_headers_preserve_origin_and_allow_only_configured_issuer_i
             .get(header::CONTENT_SECURITY_POLICY)
             .and_then(|v| v.to_str().ok()),
         Some(
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com"
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com"
         ),
     );
 

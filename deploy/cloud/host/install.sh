@@ -34,6 +34,9 @@ console() {
 
 load_config() {
     [ -r "$CONFIG" ] || fail "missing $CONFIG"
+    # Read again after `opencompliance site` changed the address: nothing an earlier read took
+    # from the state file may pass for a setting of the install.
+    OC_TRUST_DOMAIN="" SITE_FROM_APP=false
     # shellcheck disable=SC1090
     . "$CONFIG"
     OC_CLOUD=${OC_CLOUD:-generic}
@@ -61,6 +64,16 @@ load_config() {
     fi
     # An array, so a name is never expanded as a file pattern.
     read -r -a CONNECTOR_OVERLAYS <<<"$OC_CONNECTORS"
+    # Without a Trust Center address from the install, the one an administrator verified in the
+    # app is used once this server holds its certificate (`opencompliance site`).
+    SITE_FROM_APP=false
+    if [ -z "$OC_TRUST_DOMAIN" ] && [ -s "$SITE_STATE" ]; then
+        OC_TRUST_DOMAIN=$(head -n 1 "$SITE_STATE" | tr -d '[:space:]')
+        SITE_FROM_APP=true
+        if ! valid_hostname "$OC_TRUST_DOMAIN" || [ "$OC_TRUST_DOMAIN" = "${OC_DOMAIN,,}" ]; then
+            OC_TRUST_DOMAIN="" SITE_FROM_APP=false
+        fi
+    fi
 
     valid_hostname "$OC_DOMAIN" || [ -z "$OC_DOMAIN" ] || fail "OC_DOMAIN is not a host name: $OC_DOMAIN"
     valid_hostname "$OC_TRUST_DOMAIN" || [ -z "$OC_TRUST_DOMAIN" ] || fail "OC_TRUST_DOMAIN is not a host name: $OC_TRUST_DOMAIN"
@@ -115,10 +128,30 @@ connectors_error() {
     return 1
 }
 
+# The Trust Center address an administrator chose in the app, kept here once this server holds
+# its certificate. Written and removed by `opencompliance site` only.
+SITE_STATE="$DATA/trust-site"
+
 # The Trust Center gets its own site only where this version has the overlay, and never with the
 # public demo, which the server refuses to combine with a site.
 trust_site() {
-    [ -n "$OC_TRUST_DOMAIN" ] && [ "$OC_DEMO" != true ] && [ -f "$SRC/compose.trust-center.yaml" ]
+    [ -n "$OC_TRUST_DOMAIN" ] && [ "$OC_DEMO" != true ] && [ -f "$SRC/$(trust_overlay)" ]
+}
+
+# An address from the install is fixed in the app's settings too. One chosen in the app changes
+# only the proxy: the app already serves it, and is not restarted.
+trust_overlay() {
+    if [ "$SITE_FROM_APP" = true ]; then
+        printf 'deploy/cloud/host/compose.trust-site.yaml'
+    else
+        printf 'compose.trust-center.yaml'
+    fi
+}
+
+# Whether the app may serve an address chosen in its settings: not the demo, and not shared
+# hosting, which refuses to start with a Trust Center listener.
+site_from_app_allowed() {
+    [ "$OC_DEMO" != true ] && [ "$(settings_value OPEN_COMPLIANCE_DEPLOYMENT_MODE || true)" != multi ]
 }
 
 valid_hostname() {
@@ -367,7 +400,7 @@ compose_files() {
     [ "$OC_DEMO" != true ] || files="$files:$(demo_overlay)"
     files="$files:compose.evidence-store.yaml:compose.encryption-secret.yaml:compose.https.yaml"
     if trust_site; then
-        files="$files:compose.trust-center.yaml"
+        files="$files:$(trust_overlay)"
     elif [ -n "$OC_TRUST_DOMAIN" ] && [ "$OC_DEMO" = true ]; then
         log "the public demo cannot also publish a Trust Center site; the Trust Center address is ignored"
     elif [ -n "$OC_TRUST_DOMAIN" ]; then
@@ -403,6 +436,8 @@ write_compose_env() {
             # The demo holds only the sample data; this lets it answer on the HTTPS address.
             printf 'PUBLIC_DEMO_HOSTED=true\n'
         fi
+        # compose.host.yaml turns the Trust Center listener on unless this turns it off.
+        site_from_app_allowed || printf 'OPEN_COMPLIANCE_TRUST_CENTER_BIND=\n'
         if trust_site; then
             printf 'OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=%s\n' "$OC_TRUST_DOMAIN"
             printf 'OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=%s\n' "$DATA/tls/trust/fullchain.pem"
@@ -584,6 +619,8 @@ install_units() {
     else
         systemctl enable --quiet --now opencompliance-backup.timer
     fi
+    # Started with the certificates' timer at the end of the install; the demo publishes no site.
+    [ "$OC_DEMO" != true ] || systemctl disable --quiet --now opencompliance-site.timer 2>/dev/null || true
     if [ "$OC_AUTO_UPDATE" = true ]; then
         systemctl enable --quiet --now opencompliance-update.timer
     else
@@ -663,6 +700,7 @@ main() {
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
     # Started only now, so a retry never runs while the stack is still starting.
     systemctl enable --quiet --now opencompliance-certs.timer
+    [ "$OC_DEMO" = true ] || systemctl enable --quiet --now opencompliance-site.timer
     [ "$started" != unfinished ] || refuse_unfinished_restore
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
     announce

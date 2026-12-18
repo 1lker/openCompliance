@@ -138,7 +138,11 @@
     "recordName": "{{kind}} レコード名",
     "recordValue": "{{kind}} レコード値",
     "check": "DNS を確認",
-    "none": "独自ドメインは未設定です。"
+    "none": "独自ドメインは未設定です。",
+    "pending": "サーバーが HTTPS 証明書を取得しています。通常は数分で完了します",
+    "wrongAddress": "ドメインがまだこのサーバーを指していません。下の {{kind}} レコードを公開してください",
+    "refused": "認証局に拒否されました。サーバーは 10 分ごとに再試行します",
+    "suggestions": "またはアドレスを選択"
   },
   "faq": {
     "missingQuestion": "質問を入力してください。",
@@ -513,7 +517,11 @@
     },
     "trust_center_domain": {
       "unverified": "未確認",
-      "verified": "検証済み"
+      "verified": "検証済み",
+      "certificate_pending": "証明書を取得中",
+      "not_reachable": "到達できません",
+      "certificate_refused": "証明書が拒否されました",
+      "live": "公開中"
     },
     "trust_center_access": {
       "pending": "判断待ち",

@@ -138,7 +138,11 @@
     "recordName": "Name des {{kind}}-Eintrags",
     "recordValue": "Wert des {{kind}}-Eintrags",
     "check": "DNS prüfen",
-    "none": "Keine eigene Domain eingerichtet."
+    "none": "Keine eigene Domain eingerichtet.",
+    "pending": "der Server ruft das HTTPS-Zertifikat ab, meist innerhalb weniger Minuten",
+    "wrongAddress": "die Domain zeigt noch nicht auf diesen Server; veröffentlichen Sie den {{kind}}-Eintrag unten",
+    "refused": "die Zertifizierungsstelle hat abgelehnt; der Server fragt alle 10 Minuten erneut an",
+    "suggestions": "Oder eine Adresse auswählen"
   },
   "faq": {
     "missingQuestion": "Geben Sie eine Frage ein.",
@@ -513,7 +517,11 @@
     },
     "trust_center_domain": {
       "unverified": "Nicht bestätigt",
-      "verified": "Bestätigt"
+      "verified": "Bestätigt",
+      "certificate_pending": "Zertifikat wird abgerufen",
+      "not_reachable": "Nicht erreichbar",
+      "certificate_refused": "Zertifikat abgelehnt",
+      "live": "Live"
     },
     "trust_center_access": {
       "pending": "Entscheidung ausstehend",

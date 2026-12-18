@@ -845,6 +845,7 @@
     "allStatuses": "Tutti gli stati",
     "connected": "Connesso",
     "needsAttention": "Da esaminare",
+    "finishConnecting": "Completa la connessione",
     "allCategories": "Tutte le categorie",
     "noNewRunStartsIncludingScheduledRuns": "Non verranno avviate nuove esecuzioni, nemmeno quelle pianificate. Esecuzioni, verifiche e ricevute precedenti restano consultabili ed esportabili.",
     "disconnectGoogle": "{{base}} È possibile riconnettersi in seguito. Open Compliance revoca ed elimina anche il token Google salvato. Alla riconnessione un operatore dovrà approvare di nuovo l’accesso in Google.",

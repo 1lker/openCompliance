@@ -7,6 +7,10 @@ services:
       OPEN_COMPLIANCE_AUTH_MODE: "${OPEN_COMPLIANCE_AUTH_MODE:-preview}"
       # Connector pages show the steps for this server: OC_CONNECTORS and `sudo opencompliance update`.
       OPEN_COMPLIANCE_HOST_INSTALL: "true"
+      # The Trust Center listener: the app serves the address an administrator verifies under
+      # Trust Center > Settings, and `opencompliance site` gets its certificate. An empty value
+      # (the demo, shared hosting) turns it off.
+      OPEN_COMPLIANCE_TRUST_CENTER_BIND: "${OPEN_COMPLIANCE_TRUST_CENTER_BIND-0.0.0.0:3001}"
   db:
     restart: unless-stopped
   proxy:
