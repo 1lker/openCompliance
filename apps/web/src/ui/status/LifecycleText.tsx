@@ -429,6 +429,12 @@ export const LIFECYCLES = {
     get superseded() { return plain(adminText("lifecycle.fleet_disk_encryption.superseded")); },
     get out_of_scope() { return plain(adminText("lifecycle.fleet_disk_encryption.out_of_scope")); },
   },
+  personio_roster: {
+    get complete() { return done(adminText("lifecycle.personio_roster.complete")); },
+    get missing_email() { return attention(adminText("lifecycle.personio_roster.missing_email")); },
+    get status_unknown() { return attention(adminText("lifecycle.personio_roster.status_unknown")); },
+    get out_of_scope() { return plain(adminText("lifecycle.personio_roster.out_of_scope")); },
+  },
   auth0_factor: {
     get enabled() { return done(adminText("lifecycle.auth0_factor.enabled")); },
     get fallback() { return plain(adminText("lifecycle.auth0_factor.fallback")); },

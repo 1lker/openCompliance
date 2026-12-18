@@ -1708,6 +1708,7 @@
   "sentineloneConsole": "SentinelOne console",
   "tailscaleTailnet": "Tailscale tailnet",
   "auth0Tenant": "Auth0 tenant",
+  "personioAccount": "Personio account",
   "peopleJoins": "People joins",
   "openTestSettings": "Open test settings",
   "pinNewer": "Version {{latest}} is newer; this pin stays on version {{pinned}}.",

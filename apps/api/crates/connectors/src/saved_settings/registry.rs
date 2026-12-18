@@ -700,6 +700,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Personio,
+        "Personio",
+        "OPEN_COMPLIANCE_PERSONIO_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_PERSONIO_CLIENT_ID",
+                "Client ID",
+                "Of an API credential, from Settings > Integrations > API credentials"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE",
+                "Client secret",
+                "Of an API credential with read access to Persons"
+            ),
+        ]
+    ),
+    connection!(
         QualysVmdr,
         "Qualys VMDR",
         "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE",

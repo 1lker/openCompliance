@@ -451,6 +451,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/personio.yaml",
+            &[(
+                "OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE",
+                "personio_client_secret",
+                "/run/secrets/personio_client_secret",
+            )],
+        ),
+        (
             "deploy/compose/auth0.yaml",
             &[(
                 "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",

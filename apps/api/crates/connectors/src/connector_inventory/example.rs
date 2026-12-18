@@ -20,7 +20,7 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 45] = [
+pub const PROVIDERS: [Provider; 46] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -63,6 +63,7 @@ pub const PROVIDERS: [Provider; 45] = [
     Provider::TenableVm,
     Provider::QualysVmdr,
     Provider::Fleet,
+    Provider::Personio,
     Provider::Auth0,
     Provider::Tailscale,
     Provider::Sentinelone,
@@ -126,6 +127,7 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Sentinelone => &["example.sentinelone.net"],
         Provider::Tailscale => &["example.com"],
         Provider::Auth0 => &["example.eu.auth0.com"],
+        Provider::Personio => &["Open Compliance"],
     };
     names.iter().map(|name| (*name).to_owned()).collect()
 }

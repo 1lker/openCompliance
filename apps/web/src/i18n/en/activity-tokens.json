@@ -313,6 +313,8 @@
     "tailscale_schedule_configured": "Tailscale schedule updated",
     "auth0_collected": "Auth0 check run",
     "auth0_schedule_configured": "Auth0 schedule updated",
+    "personio_collected": "Personio check run",
+    "personio_schedule_configured": "Personio schedule updated",
     "framework_draft_discarded": "Custom framework draft discarded",
     "framework_draft_saved": "Custom framework draft saved",
     "framework_edition_published": "Custom framework edition published",

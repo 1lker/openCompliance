@@ -728,6 +728,7 @@
     "openSentinelone": "Open SentinelOne",
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
+    "openPersonio": "Open Personio",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -742,6 +743,7 @@
     "sentinelone": "SentinelOne",
     "tailscale": "Tailscale",
     "auth0": "Auth0",
+    "personio": "Personio",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
     "managementConsole": "Management Console",
     "tailnet": "Tailnet",
@@ -1334,6 +1336,14 @@
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Authorized for read:mfa_policies and read:guardian_factors"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "Client ID",
+        "hint": "Of an API credential, from Settings > Integrations > API credentials"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "Client secret",
+        "hint": "Of an API credential with read access to Persons"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",

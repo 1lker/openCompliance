@@ -264,6 +264,8 @@ const labels = new Map<string, () => string>([
   ["sophos_central_schedule_configured", () => translate("events.sophos_central_schedule_configured")],
   ["fleet_collected", () => translate("events.fleet_collected")],
   ["fleet_schedule_configured", () => translate("events.fleet_schedule_configured")],
+  ["personio_collected", () => translate("events.personio_collected")],
+  ["personio_schedule_configured", () => translate("events.personio_schedule_configured")],
   ["auth0_collected", () => translate("events.auth0_collected")],
   ["auth0_schedule_configured", () => translate("events.auth0_schedule_configured")],
   ["tailscale_collected", () => translate("events.tailscale_collected")],

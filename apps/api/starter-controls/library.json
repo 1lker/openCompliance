@@ -1734,7 +1734,8 @@
         "bamboohr.roster-complete@1",
         "deel.roster-complete@1",
         "aws-identity-center-leavers-deactivated@1",
-        "snowflake.leavers-disabled@1"
+        "snowflake.leavers-disabled@1",
+        "personio.roster-complete@1"
       ],
       "mappings": [
         {

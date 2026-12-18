@@ -728,6 +728,7 @@
     "openSentinelone": "SentinelOne sayfasını aç",
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
+    "openPersonio": "Personio sayfasını aç",
     "openSnyk": "Snyk sayfasını aç",
     "sophosCentral": "Sophos Central",
     "endpoints": "Uç noktalar",
@@ -742,6 +743,7 @@
     "sentinelone": "SentinelOne",
     "tailscale": "Tailscale",
     "auth0": "Auth0",
+    "personio": "Personio",
     "hostsAndDiskEncryption": "Ana makineler ve disk şifreleme",
     "managementConsole": "Yönetim konsolu",
     "tailnet": "Tailnet",
@@ -1334,6 +1336,14 @@
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "read:mfa_policies ve read:guardian_factors kapsamları için yetkilendirilmiş olmalıdır"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "İstemci kimliği",
+        "hint": "Ayarlar > Entegrasyonlar > API kimlik bilgileri altındaki bir API kimlik bilgisine ait olmalıdır"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "İstemci gizli anahtarı",
+        "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",

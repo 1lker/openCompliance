@@ -101,6 +101,7 @@ impl FrameOrigins {
                     | "entra"
                     | "evidence"
                     | "fleet"
+                    | "personio"
                     | "auth0"
                     | "tailscale"
                     | "sentinelone"

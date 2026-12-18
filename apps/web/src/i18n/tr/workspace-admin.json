@@ -797,6 +797,33 @@
     "auth0DeniedHint": "Hiçbir veri okunamadı. Uygulama silinmiş veya gizli anahtarı yenilenmiş olabilir. İstemci kimliğini kontrol edin, gizli anahtarı güncelleyin ve tekrar çalıştırın.",
     "auth0Offline": "Auth0’a ulaşılamadı",
     "auth0OfflineHint": "Hiçbir veri okunamadı. Kiracı alan adının doğru olduğunu ve bu sunucudan erişilebildiğini doğrulayıp tekrar çalıştırın.",
+    "personioPeople": "Personio kişileri",
+    "personioTitle": "Kişi listesi",
+    "personioPerson": "Kişi",
+    "personioStatus": "Personio’daki durum",
+    "personioRoster": "Liste durumu",
+    "personioFailed": "Son çalıştırmada kişiler okunamadı.",
+    "personioLatest": "Son çalıştırmadaki kişiler",
+    "personioInScope": "Kapsamda",
+    "personioComplete": "E-postası kayıtlı",
+    "personioMissingEmail": "E-postası yok",
+    "personioUndecided": "Karar verilemedi",
+    "personioInactive": "Pasif",
+    "personioNoPeople": "Personio son çalıştırmada hiç kişi bildirmedi.",
+    "personioNoEmail": "E-posta yok",
+    "personioSummary_one": "{{count}} kişiden {{complete}} kişinin e-postası kayıtlı",
+    "personioSummary_other": "{{count}} kişiden {{complete}} kişinin e-postası kayıtlı",
+    "personioRule": "Personio kişi listesi eksiksiz",
+    "personioClient": "API istemci kimliği",
+    "personioSetup": "Personio’da Ayarlar > Entegrasyonlar > API kimlik bilgileri sayfasını açın ve yalnızca Kişiler (Persons) için okuma erişimi olan bir kimlik bilgisi oluşturun. İstemci kimliğini ve gizli anahtarını buraya girin. Yazma erişimi veya maaş, izin ya da belge erişimi asla vermeyin.",
+    "personioAccess": "API kimlik bilgisinin okuyabilmesi gereken veriler ve son çalıştırmada erişim izni verilip verilmediği.",
+    "personioRefused": "API kimlik bilgisi Kişiler (Persons) için okuma erişimi alana kadar liste testi yetersiz kanıt kaydeder.",
+    "personioRequired": "Bir yönetici salt okunur bir API kimlik bilgisiyle Personio’yu bağlayana kadar liste kontrolü çalıştırılamaz.",
+    "personioSecretHint": "Hiçbir veri okunamadı. Sunucudaki dosyanın, API kimlik bilgisinin istemci gizli anahtarını içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
+    "personioDenied": "Personio API kimlik bilgisini reddetti",
+    "personioDeniedHint": "Hiçbir veri okunamadı. Kimlik bilgisi silinmiş veya gizli anahtarı yeniden oluşturulmuş olabilir. İstemci kimliğini kontrol edin, gizli anahtarı güncelleyin ve tekrar çalıştırın.",
+    "personioOffline": "Personio’ya ulaşılamadı",
+    "personioOfflineHint": "Hiçbir veri okunamadı. api.personio.de adresine bu sunucudan erişilebildiğini doğrulayıp tekrar çalıştırın.",
     "notSet": "Ayarlanmadı",
     "none": "Yok",
     "testSettings": "Test ayarları",
@@ -1088,6 +1115,12 @@
       "fallback": "Etkin, yalnızca yedek",
       "off": "Etkin değil"
     },
+    "personio_roster": {
+      "complete": "E-postası kayıtlı",
+      "missing_email": "E-postası kayıtlı değil",
+      "status_unknown": "Durum tanınmadı",
+      "out_of_scope": "Pasif, kapsam dışı"
+    },
     "sophos_central_computer": {
       "covered": "Korunuyor",
       "unhealthy": "Sorunlu",
@@ -1178,6 +1211,10 @@
     "auth0Factors": {
       "label": "read:guardian_factors",
       "purpose": "GET /api/v2/guardian/factors üzerinden hangi çok faktörlü kimlik doğrulama faktörlerinin etkin olduğunu okur."
+    },
+    "personio": {
+      "label": "personio:persons:read",
+      "purpose": "GET /v2/persons üzerinden kişileri listeler ve her kişinin kimliğini, e-postasını ve durumunu saklar."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

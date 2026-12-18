@@ -6,9 +6,9 @@ use crate::{
     github_repositories, github_routes, github_schedule, github_tests, gitlab, google_cloud,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, people_joins, qualys_vmdr, render_connector, rippling,
-    sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
-    vercel,
+    onepassword, pagerduty_connector, people_joins, personio, qualys_vmdr, render_connector,
+    rippling, sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
+    tenable_vm, vercel,
 };
 
 define_openapi! {
@@ -133,6 +133,9 @@ define_openapi! {
         fleet::routes::read,
         fleet::routes::run_now,
         fleet::routes::configure_schedule,
+        personio::routes::read,
+        personio::routes::run_now,
+        personio::routes::configure_schedule,
         auth0::routes::read,
         auth0::routes::run_now,
         auth0::routes::configure_schedule,

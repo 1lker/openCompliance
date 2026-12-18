@@ -3288,6 +3288,7 @@ dependencies = [
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
+ "open-compliance-personio",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
@@ -3594,6 +3595,7 @@ dependencies = [
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
  "open-compliance-parsers",
+ "open-compliance-personio",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
  "open-compliance-sentinelone",
@@ -4285,6 +4287,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-personio"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-qualys-vmdr"
 version = "0.1.0"
 dependencies = [
@@ -4565,6 +4586,7 @@ dependencies = [
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
+ "open-compliance-personio",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",

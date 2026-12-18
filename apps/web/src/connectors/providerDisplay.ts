@@ -336,6 +336,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "devices",
     get setup() { return connectorSetup("fleet", connectorText("connectors.openFleet"), "fleet-setup"); },
   },
+  personio: {
+    get label() { return connectorText("connectors.personio"); },
+    get resources() { return connectorText("connectors.company"); },
+    category: "people",
+    get setup() { return connectorSetup("personio", connectorText("connectors.openPersonio"), "personio-setup"); },
+  },
   auth0: {
     get label() { return connectorText("connectors.auth0"); },
     get resources() { return connectorText("connectors.tenant"); },

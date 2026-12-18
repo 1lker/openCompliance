@@ -434,6 +434,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/fleet"),
         (Method::POST, "/api/connectors/fleet/runs"),
         (Method::POST, "/api/connectors/fleet/schedule"),
+        (Method::GET, "/api/connectors/personio"),
+        (Method::POST, "/api/connectors/personio/runs"),
+        (Method::POST, "/api/connectors/personio/schedule"),
         (Method::GET, "/api/connectors/auth0"),
         (Method::POST, "/api/connectors/auth0/runs"),
         (Method::POST, "/api/connectors/auth0/schedule"),
@@ -1028,6 +1031,7 @@ const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const KANDJI: &str = "/api/connectors/kandji";
 const FLEET: &str = "/api/connectors/fleet";
+const PERSONIO: &str = "/api/connectors/personio";
 const AUTH0: &str = "/api/connectors/auth0";
 const TAILSCALE: &str = "/api/connectors/tailscale";
 const SENTINELONE: &str = "/api/connectors/sentinelone";
@@ -1078,7 +1082,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 195] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 198] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1227,6 +1231,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 195] = [
     (Preset::Administrator, "GET", FLEET, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", FLEET, Pinned::Refused),
     (Preset::Contributor, "GET", FLEET, Pinned::Refused),
+    // And Personio.
+    (Preset::Administrator, "GET", PERSONIO, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", PERSONIO, Pinned::Refused),
+    (Preset::Contributor, "GET", PERSONIO, Pinned::Refused),
     // And Auth0.
     (Preset::Administrator, "GET", AUTH0, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", AUTH0, Pinned::Refused),

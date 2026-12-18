@@ -2487,6 +2487,24 @@ An administrator can connect it from **Connectors** > **Auth0** > **Connect** in
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/auth0.yaml` mounts the secret file read-only at `/run/secrets/auth0_client_secret`. In the Auth0 dashboard, create a **Machine to Machine** application under **Applications**, authorize it for the **Auth0 Management API**, and grant only `read:mfa_policies` and `read:guardian_factors`. The check fails when the policy is **Never** or **Adaptive** (Adaptive asks for a second factor only on sign-ins Auth0 rates as risky), and when the policy is Always but only email or recovery codes are enabled. It does not read Actions: a tenant that asks for a second factor only from a post-login Action fails this check, and a reviewer can record that as an exception on the check. A policy value the check does not recognize, a missing scope or a failed read keeps the result at insufficient evidence rather than passing.
 
+## Personio setup
+
+The Personio connector reads the people of one Personio account with a read-only API credential, and evaluates **Personio people roster is complete** (`personio.roster-complete@1`): every active person must have an email recorded, no person may have an unspecified status, and the listing must have been read in full. Each run exchanges the credential's client ID and secret for a short-lived access token (`POST https://api.personio.de/v2/auth/token`), then reads every page of `GET /v2/persons`. Redirects are disabled and nothing is written to Personio. It keeps only each person's ID, email and status: never names, salaries, absences, documents or custom attributes. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Personio** > **Connect** in the app, or with the settings below.
+
+### Personio settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_PERSONIO_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_PERSONIO_CLIENT_ID` | The client ID of the API credential |
+| `OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE` | Path to the regular file holding the credential's client secret (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/personio.yaml` mounts the secret file read-only at `/run/secrets/personio_client_secret`. In Personio, open **Settings** > **Integrations** > **API credentials**, create a credential, and give it read access to **Persons** only. People whose status is inactive are counted and left out of scope. A status the check does not recognize, a missing scope, a listing that stopped before its last page or a failed read keeps the result at insufficient evidence rather than passing.
+
+This connector does not yet feed the people roster that the leaver and account-linking tests of other connectors read; those tests still use BambooHR, Deel or Rippling.
+
 ## CrowdStrike Falcon setup
 
 The CrowdStrike Falcon connector connects to one Falcon tenant through a read-only OAuth2 API client and runs six read-only checks:

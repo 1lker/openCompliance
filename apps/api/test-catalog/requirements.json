@@ -22243,6 +22243,15 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "personio.roster-complete",
+      "source": {
+        "file": "tests-personio.json",
+        "test": "personio-roster-complete"
+      },
+      "review": "Evidences only that the Personio people listing was read in full, that every active person has an email recorded and that no person has an unspecified status; no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
     }
   ]
 }

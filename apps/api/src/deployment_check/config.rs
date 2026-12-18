@@ -178,6 +178,17 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn personio(result: io::Result<Option<Arc<crate::personio::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::personio::secret_readable(Path::new(&config.secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn auth0(result: io::Result<Option<Arc<crate::auth0::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);

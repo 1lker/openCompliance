@@ -313,6 +313,8 @@
     "tailscale_schedule_configured": "Tailscale zamanlaması güncellendi",
     "auth0_collected": "Auth0 kontrolü çalıştırıldı",
     "auth0_schedule_configured": "Auth0 zamanlaması güncellendi",
+    "personio_collected": "Personio kontrolü çalıştırıldı",
+    "personio_schedule_configured": "Personio zamanlaması güncellendi",
     "framework_draft_discarded": "Özel çerçeve taslağı silindi",
     "framework_draft_saved": "Özel çerçeve taslağı kaydedildi",
     "framework_edition_published": "Özel çerçevenin yeni sürümü yayımlandı",

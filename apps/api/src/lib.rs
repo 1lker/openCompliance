@@ -98,6 +98,7 @@ mod page_cursor;
 mod pagerduty_connector;
 mod people;
 mod people_joins;
+mod personio;
 mod platform_migration;
 mod processing_activities;
 mod prowler_imports;

@@ -1708,6 +1708,7 @@
   "sentineloneConsole": "SentinelOne konsolu",
   "tailscaleTailnet": "Tailscale tailnet’i",
   "auth0Tenant": "Auth0 kiracısı",
+  "personioAccount": "Personio hesabı",
   "peopleJoins": "Kişi eşleştirmeleri",
   "openTestSettings": "Test ayarlarını aç",
   "pinNewer": "Daha yeni bir sürüm var ({{latest}}). Sabitlenen sürüm {{pinned}} olarak kalır.",
