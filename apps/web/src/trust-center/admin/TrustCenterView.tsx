@@ -1104,7 +1104,7 @@ export default function TrustCenterView({
                 />
               )}
               {overview.settings.publicVisible && (
-                <SettingRow label={tc("embed.title")} description={tc("embed.hint")} value={(
+                <SettingRow label={tc("embed.title")} labelTooltip={tc("embed.hint")} value={(
                   <InlineRow>
                     <TextLink href={entriesPath} target="_blank" rel="noopener noreferrer">{tc("embed.json")}</TextLink>
                     <Button variant="secondary" label={clipboard.isCopied ? tc("embed.copied") : tc("embed.code")}

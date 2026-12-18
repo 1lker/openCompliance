@@ -70,7 +70,7 @@ export default function RolesSection({ access }: { access: WorkspaceAccess }) {
     <ContentStack as="section" aria-label={t("settings.permissionsTitle")}>
       <SettingRows aria-label={t("settings.permissionsTitle")}>
         <SettingRow label={t("settings.custom")}
-          description={t("settings.profileEffect")}
+          labelTooltip={t("settings.profileEffect")}
           value={roles.length >= 50 ? <Text>{t("settings.limit")}</Text> :
             <Button label={t("settings.createRole")} variant="secondary" onClick={() => open({ action: "create" })} />} />
         {roles.map((role) => (

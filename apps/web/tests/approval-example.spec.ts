@@ -36,7 +36,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
 
-  const code = page.getByLabel("Sign-in link or code");
+  const code = page.getByLabel(/^Sign-in link or code/i);
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));
   await code.press("Enter");
   const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });

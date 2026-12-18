@@ -200,7 +200,7 @@ test("uploads a document, pins it to a control on upload and from the peek, retr
   await expect(page.getByRole("option", { name: "Quarterly access review" })).toBeVisible();
   await page.getByRole("option", { name: "Quarterly access review" }).click();
   await page.keyboard.press("Escape");
-  const uploadDate = drawer.getByLabel("Evidence date");
+  const uploadDate = drawer.getByRole("combobox", { name: "Evidence date" });
   await expect(uploadDate).toBeVisible();
   await uploadDate.fill("2026-12-10");
   await drawer.getByRole("button", { name: "Upload" }).click();
@@ -269,7 +269,7 @@ test("uploads a document, pins it to a control on upload and from the peek, retr
   await page.getByRole("option", { name: "Quarterly access review" }).click();
   await page.getByRole("option", { name: "Access recertification" }).click();
   await page.keyboard.press("Escape");
-  await pinDrawer.getByLabel("Evidence date").fill("2026-12-11");
+  await pinDrawer.getByRole("combobox", { name: "Evidence date" }).fill("2026-12-11");
   await pinDrawer.getByRole("button", { name: "Pin to control", exact: true }).click();
   // The second control changed: the first keeps its pin, and a retry pins only the second.
   await expect(pinDrawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();

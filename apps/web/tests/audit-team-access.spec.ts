@@ -28,7 +28,7 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await detail.getByRole("button", { name: "Invite reviewer" }).click();
   const invite = page.getByRole("dialog", { name: "Invite reviewer" });
   await invite.getByRole("radio", { name: "New person" }).check();
-  await invite.getByLabel("Name").fill("Daniel Okafor");
+  await invite.getByLabel(/^Name/i).fill("Daniel Okafor");
   await invite.getByLabel(/Email/).fill("daniel.okafor@halden.example");
   await invite.getByRole("button", { name: "Invite reviewer" }).click();
   const inviteBody = world.writes.find(({ path }) => path.endsWith("/reviewers"))!.body;
@@ -38,7 +38,7 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Daniel Okafor" });
   await expect(codeDialog.getByText("ab".repeat(32))).toBeVisible();
   await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
-  await codeDialog.getByLabel("I copied this link").check();
+  await codeDialog.getByLabel(/^I copied this link/i).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("ab".repeat(32))).toHaveCount(0);
   expect(page.url()).not.toContain("ab".repeat(32));
@@ -55,11 +55,11 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await detail.getByRole("button", { name: "More engagement actions" }).click();
   await page.getByRole("menuitem", { name: "Extend access" }).click();
   const extend = page.getByRole("dialog", { name: "Extend access" });
-  await extend.getByLabel("New last day of access").fill("2027-04-30");
+  await extend.getByRole("combobox", { name: "New last day of access" }).fill("2027-04-30");
   await expect(extend.getByRole("button", { name: "Extend access" })).toBeDisabled();
   await expect(extend.locator("form").getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
   expect(world.writes.some(({ path }) => path.endsWith("/access"))).toBe(false);
-  await extend.getByLabel("Reason").fill("Fieldwork moved by two weeks at the auditor's request.");
+  await extend.getByRole("textbox", { name: "Reason" }).fill("Fieldwork moved by two weeks at the auditor's request.");
   await extend.getByRole("button", { name: "Extend access" }).click();
   await expect(extend).toHaveCount(0);
   expect(world.writes.find(({ path }) => path.endsWith("/access"))!.body).toMatchObject({

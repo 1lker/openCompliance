@@ -100,7 +100,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
         />
         <TextInput
           label={t("email")}
-          labelTooltip={t("upload.emailHint")}
+          description={t("upload.emailHint")}
           type="email"
           autoComplete="email"
           value={email}
@@ -112,7 +112,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
       <FormSection title={t("upload.file")}>
         <FileInput
           label={t("upload.format", { size: MAX_MB })}
-          labelTooltip={t("upload.hint", { limit: MAX_QUESTIONS })}
+          description={t("upload.hint", { limit: MAX_QUESTIONS })}
           accept=".csv,.xlsx"
           value={file}
           onChange={(value) => {

@@ -517,7 +517,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
           {settings.enabled && (
             <SettingRow
               label={t("assistants.address")}
-              description={t("assistants.addressHint")}
+              labelTooltip={t("assistants.addressHint")}
               value={<CopyInline value={url} label={t("assistants.addressLabel")}><MachineText>{url}</MachineText></CopyInline>}
             />
           )}

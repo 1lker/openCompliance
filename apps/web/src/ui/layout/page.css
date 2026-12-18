@@ -1757,3 +1757,9 @@ button.oc-list-row-trigger {
   position: relative;
   z-index: 1;
 }
+
+.oc-setting-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}

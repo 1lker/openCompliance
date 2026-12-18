@@ -2,13 +2,16 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, type ReactNode } from "react";
+import { DescriptionTip } from "../DescriptionTip";
 import "./page.css";
 
 export type SettingRowProps = {
   /** What the setting is ("Name", "Daily digest"). */
   label: ReactNode;
-  /** One short line under the label: what the setting does, or its state. */
+  /** One short line under the label with the setting's state (who changed it, when, what failed). */
   description?: ReactNode;
+  /** What the setting does, behind an (i) after the label: help never sits under the label (DESIGN.md). */
+  labelTooltip?: string;
   /** The setting's value as plain text, or the one control that changes it, at the row's end on the label's line. */
   value?: ReactNode;
   /** Keep a short selector intact and let it move below the label when both cannot fit. */
@@ -21,7 +24,7 @@ export type SettingRowProps = {
  * centres its value on the label, so a button beside the value does not sit lower than the label. Below 640 px the
  * value moves under the text. Rows live in a `SettingRows`, which draws them as one bordered group.
  */
-export function SettingRow({ label, description, value, keepValueWhole }: SettingRowProps) {
+export function SettingRow({ label, description, labelTooltip, value, keepValueWhole }: SettingRowProps) {
   return (
     <li
       className="oc-setting-row"
@@ -33,7 +36,17 @@ export function SettingRow({ label, description, value, keepValueWhole }: Settin
         className="oc-setting-row-text"
         style={keepValueWhole ? { flexBasis: "min-content", minInlineSize: "min(100%, 12rem)" } : undefined}
       >
-        <Text type="label">{label}</Text>
+        {labelTooltip && typeof label === "string"
+          ? (
+            <span className="oc-setting-row-title">
+              <Text type="label">{label}</Text>
+              <DescriptionTip title={label} description={labelTooltip} />
+            </span>
+          )
+          : <Text type="label">{label}</Text>}
+        {labelTooltip && typeof label !== "string" && (
+          <Text type="supporting" color="secondary" className="oc-setting-row-description">{labelTooltip}</Text>
+        )}
         {description && <Text type="supporting" color="secondary" className="oc-setting-row-description">{description}</Text>}
       </VStack>
       {value !== undefined && value !== null && value !== false && (

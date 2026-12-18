@@ -110,7 +110,7 @@ export function VisitorRequestForm({
   const emailField = (
     <TextInput
       label={t("email")}
-      labelTooltip={t(`${kind}.emailHint`)}
+      description={t(`${kind}.emailHint`)}
       type="email"
       autoComplete="email"
       hasAutoFocus
@@ -142,7 +142,7 @@ export function VisitorRequestForm({
       />
       <TextArea
         label={t("privacy.details")}
-        labelTooltip={t("privacy.detailsHint")}
+        description={t("privacy.detailsHint")}
         rows={5}
         maxLength={TEXT_MAX}
         value={details}

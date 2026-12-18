@@ -160,7 +160,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
             <SettingRows aria-label={t("cookies.categories")}>
               <SettingRow label={t("visitor.essential")} value={t("cookies.required")} />
               {categories.map(name => (
-                <SettingRow key={name} label={t(`visitor.${name}`)} description={t(`cookies.${name}`)}
+                <SettingRow key={name} label={t(`visitor.${name}`)} labelTooltip={t(`cookies.${name}`)}
                   value={<Switch isLabelHidden label={t(`visitor.${name}`)} value={settings.categories.includes(name)}
                     isDisabled={busy} onChange={checked => update({
                       categories: categories.filter(key => name === key ? checked : settings.categories.includes(key)),
