@@ -915,6 +915,10 @@
     "couldNotLoadServerSetup": "Kan de serverconfiguratie niet laden",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} stuurt gebruikers alleen terug naar een HTTPS-adres. Deze server gebruikt HTTP. Maak daarom een token voor {{tokenProvider}} aan volgens de installatiehandleiding.",
     "createReadOnlyCredentialsAsTheSetup": "Maak volgens de installatiehandleiding toegangsgegevens met alleen leesrechten aan voor {{name}}.",
+    "makeTheCredentialsWithTheStepsAbove": "Maak de toegangsgegevens voor {{name}} met de stappen hierboven.",
+    "chooseFile": "Bestand kiezen",
+    "chooseFileFor": "Een bestand kiezen voor {{name}}",
+    "fileCouldNotBeRead": "Het bestand voor {{name}} kon niet worden gelezen. Kies een sleutelbestand kleiner dan 64 KB of plak de inhoud.",
     "addThisRedirectAddressToTheApp": "Voeg dit omleidingsadres toe aan de app voor {{name}}.",
     "copyEachSecretFileToTheServer": "Kopieer elk bestand met een geheim naar de server. Zorg dat alleen Open Compliance het kan lezen.",
     "addFileSettings": "Voeg de instellingen voor {{name}} uit de installatiehandleiding toe aan het configuratiebestand van de server. Laat elke bestandsinstelling naar het gekopieerde bestand verwijzen.",
@@ -1380,15 +1384,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisatie-ID",
-        "hint": "Numeriek, of geef hieronder de projecten op"
+        "hint": "Numeriek, uit gcloud organizations list. Vul dit of Projecten in, niet allebei"
       },
       "GCP_PROJECTS": {
         "label": "Projecten",
-        "hint": "Project-ID’s, gescheiden door komma’s, zonder organisatie"
+        "hint": "Project-ID’s (geen namen), gescheiden door komma’s, uit gcloud projects list. Vul dit of de organisatie-ID in, niet allebei"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Sleutel voor serviceaccount",
-        "hint": "De JSON-sleutel van het serviceaccount met alleen leesrechten"
+        "hint": "Kies key.json, dat de opdrachten hierboven downloadden, of plak het helemaal"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
@@ -3483,7 +3487,14 @@
       "appSavedToTheConnection": "App-ID en privésleutel zijn opgeslagen in de GitHub-verbinding. Installeer nu de app.",
       "connectStep1SaveTheAppIdAndKey": "1. Sla de app-ID en privésleutel op in de GitHub-verbinding van deze workspace. De server bewaart de sleutel versleuteld.",
       "connectStep2InstallTheApp": "2. Installeer de app op de repository's binnen de scope.",
-      "connectStep3EnterTheInstallationId": "3. Kies terug op deze pagina Verbinding maken met GitHub en voer de installatie-ID in: het getal aan het eind van het adres van de installatiepagina. Controleer en selecteer daarna de repository's.",
+      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
+      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
+      "installTheAppToFinish": "Install the App on GitHub to finish",
+      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
+      "iInstalledItConnect": "I installed it, connect",
+      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
+      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
       "noCollectionWindowHasBeenRecorded": "Er is nog geen verzamelperiode vastgelegd.",
       "noCollectionWindowRecorded": "Geen verzamelperiode vastgelegd.",
       "noCompleteCheckpointRecorded": "Geen volledig controlepunt vastgelegd.",
@@ -3849,6 +3860,12 @@
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Een vereiste leesscope ontbreekt of Google heeft een leesverzoek geweigerd.",
+      "googleApisAreNotEnabled": "Google-API's zijn niet ingeschakeld",
+      "enableTheseApisInProjectThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API's niet zijn ingeschakeld in Google Cloud-project {{project}}, waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
+      "enableTheseApisThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API's niet zijn ingeschakeld in het Google Cloud-project waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
+      "enableApi": "{{api}} inschakelen",
+      "theGoogleAccountMayNotReadThis": "Het Google-account mag dit niet lezen",
+      "connectAgainAsASuperAdmin": "Google heeft de leesverzoeken geweigerd voor het account dat toestemming gaf. Maak opnieuw verbinding met een superbeheerdersaccount.",
       "aRequiredTestSettingIsNotSet": "Een vereiste testinstelling ontbreekt.",
       "accountsRead": "Uitgelezen accounts",
       "accountsTotal_one": "{{amount}} account",
@@ -6122,5 +6139,9 @@
     "rowKind": "Tweerichtingssynchronisatie",
     "rowResources": "Linear, Asana en Slack-opdrachten",
     "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
+  },
+  "setupSteps": {
+    "title": "Zo koppelt u",
+    "openSetupGuide": "Installatiehandleiding openen"
   }
 }

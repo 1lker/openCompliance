@@ -11,6 +11,7 @@ pub mod devices;
 pub mod oauth;
 pub mod policy;
 pub mod portable;
+pub mod refusals;
 pub mod system_alerts;
 pub mod users;
 
@@ -725,6 +726,85 @@ struct GoogleErrorReason {
 struct GoogleErrorInfo {
     #[serde(default)]
     reason: Option<String>,
+    #[serde(default)]
+    metadata: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// The reason words Google gave for a refusal (`SERVICE_DISABLED`, `accessNotConfigured`,
+/// `forbidden`...) and the number of the Google Cloud project it named. Free text such as
+/// `message` is never read: it can name a person or a project.
+fn refusal_reasons(body: &[u8]) -> (Vec<String>, Option<String>) {
+    let word = |value: Option<String>| {
+        value.filter(|value| {
+            (1..=64).contains(&value.len())
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+    };
+    let Ok(envelope) = serde_json::from_slice::<GoogleErrorEnvelope>(body) else {
+        return (Vec::new(), None);
+    };
+    let mut project = None;
+    let mut reasons: Vec<String> = match envelope.error {
+        Some(GoogleErrorField::Code(code)) => word(Some(code)).into_iter().collect(),
+        Some(GoogleErrorField::Detail(detail)) => {
+            // `consumer` is `projects/<number>` where Google names the project.
+            project = detail.details.iter().find_map(|info| {
+                let number = info
+                    .metadata
+                    .get("consumer")?
+                    .as_str()?
+                    .strip_prefix("projects/")?;
+                ((1..=20).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| number.to_owned())
+            });
+            word(detail.status)
+                .into_iter()
+                .chain(detail.errors.into_iter().filter_map(|e| word(e.reason)))
+                .chain(detail.details.into_iter().filter_map(|e| word(e.reason)))
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    reasons.dedup();
+    reasons.truncate(6);
+    (reasons, project)
+}
+
+/// Says in the server log which Google read was refused and with which reason words, so an
+/// operator can tell an API that is not enabled from an account that may not read. A path part
+/// that names a person or a group is left out.
+fn log_refusal(url: &Url, status: u16, body: Option<&[u8]>, error: &SourceError) {
+    // The part after `users` or `groups` names one person or group, also when it is a number.
+    let mut names_one = false;
+    let path: String = url
+        .path()
+        .split('/')
+        .map(|part| {
+            let hidden = names_one || part.contains('@');
+            names_one = matches!(part, "users" | "groups");
+            if hidden { "-" } else { part }
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    let (reasons, project) = body.map(refusal_reasons).unwrap_or_default();
+    let host = url.host_str().unwrap_or_default();
+    if *error == SourceError::ScopeDenied && !host.is_empty() {
+        refusals::record(refusals::Refusal {
+            kind: refusals::kind(&reasons),
+            service: host.to_owned(),
+            project,
+        });
+    }
+    tracing::warn!(
+        host,
+        path,
+        status,
+        reasons = reasons.join(","),
+        outcome = ?error,
+        "Google refused a read"
+    );
 }
 
 /// The reason words Google gave for a refusal (`SERVICE_DISABLED`, `accessNotConfigured`,

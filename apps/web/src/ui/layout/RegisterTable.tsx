@@ -178,6 +178,22 @@ function alignNarrowColumnKeys<T extends Record<string, unknown>>(
  */
 const ROW_COLUMNS_MIN_PX = 1040;
 
+/** Whether a fact of a row in columns is cut in its place. */
+function factsAreCut(container: HTMLElement): boolean {
+  const isCut = (fact: HTMLElement) => {
+    if (fact.classList.contains("oc-list-row-status")) {
+      // The status ends on the row's end, so what does not fit leaves its place at the start: measure its content.
+      const first = fact.firstElementChild?.getBoundingClientRect();
+      const last = fact.lastElementChild?.getBoundingClientRect();
+      return first !== undefined && last !== undefined
+        && Math.max(first.right, last.right) - Math.min(first.left, last.left) > fact.clientWidth + 1;
+    }
+    return fact.scrollWidth > fact.clientWidth + 1;
+  };
+  const places = ".oc-list-row-column > *, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
+  return Array.from(container.querySelectorAll<HTMLElement>(places)).some(isCut);
+}
+
 /** Content width of the box the register sits in: its parent, which the table container stretches to fill. */
 /** Whether a fact of a row in columns is cut in its place. */
 function factsAreCut(container: HTMLElement): boolean {

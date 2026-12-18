@@ -925,6 +925,10 @@
     "couldNotLoadServerSetup": "Impossible de charger la configuration du serveur",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} redirige uniquement vers une adresse HTTPS et ce serveur répond en HTTP. Créez un jeton {{tokenProvider}} comme indiqué dans le guide de configuration.",
     "createReadOnlyCredentialsAsTheSetup": "Créez des identifiants {{name}} en lecture seule comme indiqué dans le guide de configuration.",
+    "makeTheCredentialsWithTheStepsAbove": "Créez les identifiants {{name}} avec les étapes ci-dessus.",
+    "chooseFile": "Choisir un fichier",
+    "chooseFileFor": "Choisir un fichier pour {{name}}",
+    "fileCouldNotBeRead": "Le fichier pour {{name}} n'a pas pu être lu. Choisissez un fichier de clé de moins de 64 Ko ou collez son contenu.",
     "addThisRedirectAddressToTheApp": "Ajoutez cette adresse de redirection à l’application {{name}} :",
     "copyEachSecretFileToTheServer": "Copiez chaque fichier de secret sur le serveur et réservez l’accès en lecture à Open Compliance :",
     "addFileSettings": "Dans le fichier de configuration du serveur, ajoutez les paramètres {{name}} indiqués dans le guide. Faites pointer chaque paramètre de fichier vers la copie correspondante :",
@@ -1409,15 +1413,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID de l’organisation",
-        "hint": "Numérique. Sinon, indiquez les projets ci-dessous"
+        "hint": "Numérique, depuis gcloud organizations list. Remplissez ceci ou Projets, pas les deux"
       },
       "GCP_PROJECTS": {
         "label": "Projets",
-        "hint": "ID de projet séparés par des virgules, sans organisation"
+        "hint": "ID de projet (pas les noms), séparés par des virgules, depuis gcloud projects list. Remplissez ceci ou l'ID d'organisation, pas les deux"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Clé de compte de service",
-        "hint": "Clé JSON du compte de service en lecture seule"
+        "hint": "Choisissez key.json, téléchargé par les commandes ci-dessus, ou collez-le en entier"
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID du client",
@@ -3552,7 +3556,14 @@
       "appSavedToTheConnection": "L’ID de l’application et la clé privée sont enregistrés dans la connexion GitHub. Installez maintenant l’application.",
       "connectStep1SaveTheAppIdAndKey": "1. Enregistrez l’ID de l’application et la clé privée dans la connexion GitHub de cet espace de travail. Le serveur conserve la clé chiffrée.",
       "connectStep2InstallTheApp": "2. Installez l’application sur les dépôts du périmètre.",
-      "connectStep3EnterTheInstallationId": "3. De retour sur cette page, choisissez Connecter GitHub et saisissez l’ID d’installation : le nombre à la fin de l’adresse de la page d’installation. Vérifiez ensuite et sélectionnez les dépôts.",
+      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
+      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
+      "installTheAppToFinish": "Install the App on GitHub to finish",
+      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
+      "iInstalledItConnect": "I installed it, connect",
+      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
+      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
       "noCollectionWindowHasBeenRecorded": "Aucune fenêtre de collecte n’a été enregistrée.",
       "noCollectionWindowRecorded": "Aucune fenêtre de collecte enregistrée.",
       "noCompleteCheckpointRecorded": "Aucun point de reprise complet enregistré.",
@@ -3924,6 +3935,12 @@
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Une autorisation de lecture seule n’a pas été accordée ou Google a refusé une lecture.",
+      "googleApisAreNotEnabled": "Les API Google ne sont pas activées",
+      "enableTheseApisInProjectThenRunAgain": "Google a refusé les lectures, car ces API ne sont pas activées dans le projet Google Cloud {{project}} qui contient le client OAuth. Activez chacune d’elles, puis relancez.",
+      "enableTheseApisThenRunAgain": "Google a refusé les lectures, car ces API ne sont pas activées dans le projet Google Cloud qui contient le client OAuth. Activez chacune d’elles, puis relancez.",
+      "enableApi": "Activer {{api}}",
+      "theGoogleAccountMayNotReadThis": "Le compte Google ne peut pas lire ceci",
+      "connectAgainAsASuperAdmin": "Google a refusé les lectures pour le compte qui a donné le consentement. Reconnectez-vous avec un compte super administrateur.",
       "aRequiredTestSettingIsNotSet": "Un paramètre obligatoire du test n’est pas défini.",
       "accountsRead": "Comptes lus",
       "accountsTotal_one": "{{amount}} compte",
@@ -6233,5 +6250,9 @@
     "rowKind": "Synchronisation bidirectionnelle",
     "rowResources": "Linear, Asana et commandes Slack",
     "rowWritesOnly": "Écrit seulement le responsable et l'achèvement"
+  },
+  "setupSteps": {
+    "title": "Comment se connecter",
+    "openSetupGuide": "Ouvrir le guide de configuration"
   }
 }

@@ -30,7 +30,8 @@ import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "
 import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
 import { reasonText } from "../test-catalog/display";
 import { Notice } from "../ui/layout";
-import type { GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
+import type { GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -61,6 +62,20 @@ function rosterSummary(roster: GoogleWorkspaceStatus["roster"]): string {
   return connectorText("providers.common.accountsCount", { count: checked, amount: connectorCount(checked) });
 }
 
+/** The Google APIs every collection reads. A project with one of them off usually has the others off too. */
+const REQUIRED_APIS = [
+  { service: "admin.googleapis.com", name: "Admin SDK API" },
+  { service: "cloudidentity.googleapis.com", name: "Cloud Identity API" },
+  { service: "chromemanagement.googleapis.com", name: "Chrome Management API" },
+  { service: "chromepolicy.googleapis.com", name: "Chrome Policy API" },
+] as const;
+
+/** The page of Google's console that enables one API, in the project Google named when it named one. */
+function enableApiHref(service: string, project: string | null): string {
+  const page = `https://console.cloud.google.com/apis/library/${service}`;
+  return project ? `${page}?project=${project}` : page;
+}
+
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
 function PageNotice({
   refreshFailed,
@@ -69,6 +84,7 @@ function PageNotice({
   revoked,
   status,
   latest,
+  refusals,
   onRefresh,
   onReconnect,
   reconnectDisabled,
@@ -79,6 +95,8 @@ function PageNotice({
   revoked: boolean;
   status: GoogleWorkspaceStatus | null;
   latest: NarrowedGoogleRecordedRun | null;
+  /** What Google refused in the latest collection, with the cause it named. */
+  refusals: readonly GoogleReadRefusal[];
   onRefresh: () => void;
   /** Opens Google's consent again; null when the member cannot start it. */
   onReconnect: (() => void) | null;
@@ -130,6 +148,42 @@ function PageNotice({
     // A consent given after this run already answers a refused scope: only a run read since then can ask again.
     const consentedSince = status?.grant ? Date.parse(status.grant.consentedAt) > Date.parse(latest.recordedAt) : false;
     const needsConsent = reasons.includes("missing_permission") && !consentedSince;
+    // Google named the cause: say it, with the one step that answers it, instead of a general sentence.
+    const disabled = reasons.includes("missing_permission") ? refusals.filter((refusal) => refusal.kind === "api_disabled") : [];
+    if (disabled.length > 0) {
+      const project = disabled.find((refusal) => refusal.project !== null)?.project ?? null;
+      return (
+        <Notice
+          status="warning"
+          title={t("providers.googleWorkspace.googleApisAreNotEnabled")}
+          description={project
+            ? t("providers.googleWorkspace.enableTheseApisInProjectThenRunAgain", { project })
+            : t("providers.googleWorkspace.enableTheseApisThenRunAgain")}
+        >
+          <TightStack>
+            {REQUIRED_APIS.map((api) => (
+              <Text as="p" key={api.service}>
+                <TextLink href={enableApiHref(api.service, project)} isExternalLink type="inherit" color="inherit">
+                  {t("providers.googleWorkspace.enableApi", { api: api.name })}
+                </TextLink>
+              </Text>
+            ))}
+          </TightStack>
+        </Notice>
+      );
+    }
+    if (reasons.includes("missing_permission") && refusals.some((refusal) => refusal.kind === "not_authorized")) {
+      return (
+        <Notice
+          status="warning"
+          title={t("providers.googleWorkspace.theGoogleAccountMayNotReadThis")}
+          description={t("providers.googleWorkspace.connectAgainAsASuperAdmin")}
+          action={onReconnect
+            ? <Button label={t("providers.common.reconnect")} variant="secondary" isDisabled={reconnectDisabled} onClick={onReconnect} />
+            : undefined}
+        />
+      );
+    }
     return (
       <Notice
         status="warning"
@@ -460,6 +514,7 @@ export default function GoogleWorkspaceConnector({
           revoked={revoked}
           status={status}
           latest={viewState.latest}
+          refusals={viewState.refusals}
           onRefresh={refresh}
           onReconnect={canConnect ? openConsent : null}
           reconnectDisabled={busy}

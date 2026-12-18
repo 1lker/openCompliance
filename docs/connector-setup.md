@@ -87,8 +87,8 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
      -f deploy/compose/google-workspace.yaml -f compose.encryption-secret.yaml up -d
    ```
 
-6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Start collection** and approve the read-only scopes in Google as a super admin. Google returns you to an Open Compliance page, **Finish connecting Google Workspace**, with one button, **Collect administrator evidence**: choose it, and the browser comes back to **Google Workspace** with the run.
-7. The first run lists every administrator it found under **Administrator roster**. None is confirmed yet, so the run is incomplete: the screen reads **Connected · Last run incomplete**, and **Last complete run** reads **None yet**. Confirm or exclude each administrator ([Administrator roster](#administrator-roster)), then choose **Start collection** again. Waiting for a scheduled run needs **Enable schedule** first: the schedule starts disabled, and **Google Workspace** offers **Enable schedule** when the encryption secret from steps 3 to 5 is set.
+6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Connect Google Workspace**, then **Continue to Google**, and approve the read-only scopes in Google as a super admin. Google returns you to an Open Compliance page, **Finish connecting Google Workspace**, with one button, **Collect administrator evidence**: choose it, and the browser comes back to **Google Workspace** with the run.
+7. The first run lists every administrator it found under **Administrator roster**. None is confirmed yet, so the run is incomplete: the screen reads **Connected · Last run incomplete**, and **Last complete run** reads **None yet**. Confirm or exclude each administrator ([Administrator roster](#administrator-roster)), then choose **Run again**. Waiting for a scheduled run needs **Enable schedule** first: the schedule starts disabled, and **Google Workspace** offers **Enable schedule** when the encryption secret from steps 3 to 5 is set.
 8. That run is complete: the screen reads **Connected · Verified** with its time and shows the run with its coverage and outcome. **Open check** opens the run's check, which is also listed under **Tests**.
 
 If the first run reads **Needs attention · A permission is missing** although every scope under **Access** reads **Granted**, Google refused the reads for another reason: the Admin SDK API, the Cloud Identity API, the Chrome Policy API or the Chrome Management API is not enabled in the Google Cloud project that holds the OAuth client, or the account that gave the consent is not a super admin. The server log names each refused read with Google's reason, such as `SERVICE_DISABLED` or `accessNotConfigured` (`sudo opencompliance logs app` on an installed server). Enable the APIs or consent again as a super admin, then choose **Run again**.
@@ -104,9 +104,9 @@ GitHub, Google Workspace and **Connectors** name a connection's state with the s
 | Verified | **Connected · Verified**, with the time of the last complete run | The latest validation or run reached the provider |
 | Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
 
-Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Start collection** or the schedule.
+Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Run now**, **Run again** or the schedule.
 
-After you remove the GitHub App installation, the next validation or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Start collection** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
+After you remove the GitHub App installation, the next validation or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Reconnect** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
 
 A validation or run that reached only part of the provider reads **Needs attention** with what stopped the rest, for example **A permission is missing** when a selected repository is outside the App's installation or Google refused one administrator listing. A test whose own permission or scope is missing records insufficient evidence that names that permission or scope in its result, and the connection state stays as it was ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
 
@@ -121,6 +121,28 @@ Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes gr
 ## GitHub App setup
 
 Create a GitHub App for the installation [from its manifest](#create-the-github-app-in-one-step) or [by hand](#create-the-github-app-by-hand), with read-only permissions only, and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.
+
+### Connect GitHub step by step
+
+GitHub connects through a private, read-only GitHub App that Open Compliance creates for you. You need to be an owner of the GitHub organization (or use your personal account). This takes about five minutes.
+
+1. Open **Connectors** > **GitHub** and choose **Create GitHub App**.
+2. Enter your organization's login, the part after `github.com/` (leave it empty for a personal account), and a name for the App. App names are unique on GitHub, so add your company name, such as `Acme Open Compliance`. Choose **Continue to GitHub**.
+3. On GitHub, check the read-only permissions and choose **Create GitHub App**. GitHub sends you back with the App ID and private key.
+4. Choose **Save to the connection**. The key is encrypted on the server and never shown again.
+5. Choose **Install the App**. On GitHub choose your organization, then **Only select repositories**, pick the repositories in scope and choose **Install**.
+6. Copy the installation ID: the number at the end of the address GitHub now shows, `https://github.com/organizations/<org>/settings/installations/<id>`.
+7. Back on the **GitHub** page, choose **Connect GitHub**, paste the **Installation ID** and choose **Save and connect**.
+8. Choose **Verify repositories**, then select each repository with its **Program scope** entry, or mark it out of scope with a reason ([Select repositories](#select-repositories)). Add a system to **Program scope** first if you have none.
+9. Choose **Run tests**. Connected looks like this: GitHub reads **Connected · Verified**, and each repository row shows its results.
+
+| What you see | What to do |
+| --- | --- |
+| A test names a missing permission | An organization owner accepts the App's new permissions on the installation page ([Install the App and set the connection](#install-the-app-and-set-the-connection), step 3). |
+| A repository is not listed | Add it to the installation: organization **Settings** > **GitHub Apps** > **Configure** beside the App. |
+| The App name is taken | Choose another name in step 2. |
+
+To create the App by hand or set it on the server, follow the sections below.
 
 ### Create the GitHub App in one step
 
@@ -350,6 +372,56 @@ Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF version
 ## AWS account setup
 
 The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, no public general purpose S3 buckets, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, no public DocumentDB or Neptune snapshots, no SQS queue, SNS topic, KMS key, Lambda function or ECR repository policy open to everyone, Lambda function URLs that require IAM authentication, no public Systems Manager document, data-at-rest and exposure checks across EFS, ElastiCache, OpenSearch (encryption at rest and VPC placement), Redshift, DAX and AWS Backup, exposure and credential checks across EC2 Auto Scaling launch configurations, Amazon Bedrock AgentCore (runtimes, gateways, custom browsers, and custom code interpreters), AWS CodeBuild plaintext AWS credentials, AWS DMS replication instances, Amazon EMR primary nodes and block public access, Amazon MSK clusters, and Amazon SageMaker notebook instances, Essential Eight and security posture checks covering AWS Account Management `SECURITY` alternate contact, CloudTrail and CloudWatch log protection (`ISM-1815`), CloudWatch server log forwarding and security alert wiring (`ISM-1906`, `ISM-1907`), GuardDuty Runtime Monitoring and server coverage (`ISM-1906`, `ISM-1907`), GuardDuty and Security Hub threat findings timely triage (`ISM-1228`), Amazon Inspector vulnerability SLAs and scanning coverage including `EC2_HYBRID` discovery, Systems Manager Windows features, application control compliance and supported OS versions, AWS Backup vault access, plan coverage and jobs, restore testing, Vault Lock immutability and resilience, centralised CloudWatch application control logging, S3 backup bucket Object Lock, and supported Lambda and EKS runtimes, plus AWS IAM Identity Center checks covering approved administrator permission sets and assignments, workforce leaver account deactivation reconciled against the HR people roster, and permission set session duration. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+
+### Connect AWS step by step
+
+The **Connect AWS** form asks for **Account ID**, **Access key ID**, **Secret access key**, **Read-only role ARN**, **External ID** and **Regions**. The simplest way is a read-only IAM user with its own access key. This takes about ten minutes. You need an AWS account user who may create IAM users and policies.
+
+**1. Copy your Account ID**
+
+Sign in to the [AWS console](https://console.aws.amazon.com). Open the account menu at the top right and copy **Account ID**, 12 digits such as `111122223333`.
+
+**2. Create a read-only IAM user**
+
+1. Open **IAM** > **Users** > **Create user**. Name it `open-compliance-reader`. Leave **Provide user access to the AWS Management Console** off. Choose **Next**.
+2. Choose **Attach policies directly**, search for `SecurityAudit`, tick it, choose **Next**, then **Create user**. `SecurityAudit` is AWS's own read-only audit policy: it reads settings, never data or secrets.
+3. Open the new user, then **Permissions** > **Add permissions** > **Create inline policy** > **JSON**. Paste this, choose **Next**, name it `OpenComplianceBackupRestoreReadOnly` and choose **Create policy**:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "backup:ListRestoreJobs", "Resource": "*" }
+     ]
+   }
+   ```
+
+   Only the restore testing test needs it. Without it that one test reads insufficient evidence.
+4. Open **Security credentials** > **Create access key**. Choose **Third-party service** (or **Application running outside AWS**), confirm, and choose **Create access key**.
+5. Copy the **Access key ID** (`AKIA…`) and the **Secret access key**. AWS shows the secret only once.
+
+**3. Connect it in Open Compliance**
+
+1. Open **Connectors** > **AWS** and choose **Connect AWS**.
+2. Fill **Account ID**, **Access key ID** and **Secret access key**.
+3. Fill **Regions** with the Regions you use, separated by commas, such as `eu-central-1,us-east-1`. The first one is where the server signs in, so do not leave it empty unless the server sets `AWS_REGION`.
+4. Leave **Read-only role ARN** and **External ID** empty: the key reads with its own `SecurityAudit` policy.
+5. Choose **Save and connect**.
+
+To read through a role instead of the key's own permissions (for example a role in another account), create the role from [Create the role](#create-the-role) with the IAM user's ARN as **TrustedPrincipalArn**, give the user only `sts:AssumeRole` on that role, and fill **Read-only role ARN** and **External ID** from the stack's **Outputs** tab.
+
+**4. Check that it works**
+
+1. On the **AWS account** page choose **Verify connection**. It names every action AWS refused, for example one a service control policy denies.
+2. The server reads the account right after the save and then every 24 hours. **Run now** reads again at once.
+3. Connected looks like this: the **AWS** row on **Connectors** reads **Connected**, and each test shows a result for the account. A Region that could not be read, or a paid service that is off (GuardDuty, Security Hub, Inspector), reads insufficient evidence, never a pass.
+
+| What you see | What to do |
+| --- | --- |
+| The role belongs to another account | **Account ID** must be the account the key or role is in. |
+| No Region | Fill **Regions**. |
+| The role could not be assumed | Check the role ARN, the external ID, and that the role trusts the IAM user. |
+| A test names a missing action | Attach `SecurityAudit` (and the inline policy above) to the user or role. |
 
 ### How it connects
 
@@ -707,6 +779,95 @@ The thirteen additional critical exposure and credential tests use permissions a
 
 The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms, and ten tenant-wide tests: whether every active user is enrolled in 2-Step Verification, whether the number of super admins is in range, whether 2-Step Verification enforcement is in force for every organizational unit and group that has a policy, whether the accounts of the people an HR connector records as having left are suspended, whether managed Chrome browser security policies are enforced, whether managed ChromeOS and mobile devices run vendor-supported OS releases, whether managed ChromeOS and mobile devices run latest or previous OS releases, whether managed Chrome browsers and extensions are vendor-supported, whether required system-defined security alert rules are active and routed to Alert Center and monitored recipients, and (with opt-in Alert Center service-account auth) whether Google Workspace Alert Center security alerts are triaged within operator SLAs. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
 
+### Connect Google Workspace step by step
+
+The **Connect Google Workspace** form asks for three values: **Customer ID**, **OAuth client ID** and **OAuth client secret**. This takes about fifteen minutes. You need a **super admin** account of your Google Workspace (or Cloud Identity) organization, and the address people use to open Open Compliance. Google sends you back only to an HTTPS address, or to `http://localhost` on your own computer.
+
+**1. Copy your Customer ID**
+
+1. Open the [Google Admin console](https://admin.google.com) as a super admin.
+2. Go to **Account** > **Account settings** > **Profile**.
+3. Copy **Customer ID**, such as `C01234567`. Do not use `my_customer`.
+
+**2. Choose a Google Cloud project**
+
+1. Open the [Google Cloud console](https://console.cloud.google.com) with the same account.
+2. In the project picker, choose a project that belongs to your organization, or choose **New project** and keep your organization as its **Location**.
+
+**3. Turn on four APIs**
+
+In **APIs & Services** > **Library**, search for each API and choose **Enable**:
+
+- **Admin SDK API**
+- **Cloud Identity API**
+- **Chrome Policy API**
+- **Chrome Management API**
+
+Or in Cloud Shell:
+
+```sh
+gcloud services enable admin.googleapis.com cloudidentity.googleapis.com \
+  chromepolicy.googleapis.com chromemanagement.googleapis.com --project my-project
+```
+
+These APIs need no extra licence. Without the Chrome APIs only the Chrome and device tests read insufficient evidence.
+
+**4. Set up the consent screen**
+
+1. Go to **Google Auth Platform** > **Branding** (older consoles: **APIs & Services** > **OAuth consent screen**). Choose **Get started** if it asks.
+2. **App name**: `Open Compliance`. **User support email**: your address. Choose **Next**.
+3. **Audience**: choose **Internal**. Only accounts of your organization can then approve it, and Google does not review the app. Choose **Next**.
+4. Enter a contact email, accept the policy and choose **Create**.
+5. Go to **Data Access** > **Add or remove scopes**. Under **Manually add scopes**, paste these nine lines, choose **Add to table**, then **Update** and **Save**:
+
+   ```text
+   https://www.googleapis.com/auth/admin.directory.user.readonly
+   https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly
+   https://www.googleapis.com/auth/admin.directory.group.member.readonly
+   https://www.googleapis.com/auth/cloud-identity.policies.readonly
+   https://www.googleapis.com/auth/admin.directory.orgunit.readonly
+   https://www.googleapis.com/auth/chrome.management.policy.readonly
+   https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly
+   https://www.googleapis.com/auth/admin.directory.device.mobile.readonly
+   https://www.googleapis.com/auth/chrome.management.reports.readonly
+   ```
+
+   All nine are read-only. Step 2 of the server steps below says what each one reads.
+
+**5. Create the OAuth client**
+
+1. In Open Compliance, open **Connectors** > **Google Workspace** and choose **Connect Google Workspace**. The top of the form shows the redirect address to add, such as `https://compliance.example.com/api/connectors/google-workspace/callback`. Copy it and leave the form open.
+2. In the Google Cloud console, go to **Google Auth Platform** > **Clients** (older consoles: **APIs & Services** > **Credentials** > **Create credentials** > **OAuth client ID**). Choose **Create client**.
+3. **Application type**: **Web application**. **Name**: `Open Compliance`.
+4. Under **Authorized redirect URIs**, choose **Add URI** and paste the address from the form. Leave **Authorized JavaScript origins** empty.
+5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google may not show the secret in full again.
+
+**6. Connect it in Open Compliance**
+
+1. Back in the form, paste **Customer ID**, **OAuth client ID** and **OAuth client secret**, and choose **Save and connect**.
+2. On the **Google Workspace** page, choose **Connect Google Workspace**, then **Continue to Google**.
+3. Sign in as a super admin and choose **Allow**. Only a super admin can read the 2-Step Verification policies.
+4. Google sends you to **Finish connecting Google Workspace**. Choose **Collect administrator evidence**. The browser returns to **Google Workspace** with the first run.
+
+**7. Check that it works**
+
+1. The first run lists every administrator under **Administrator roster**. Accept or exclude each one ([Administrator roster](#administrator-roster)), then choose **Run again**. Until then the run reads incomplete.
+2. Choose **Enable schedule** so Google Workspace is read without you. The schedule needs the server's encryption secret; the cloud installer always sets one.
+3. Connected looks like this: the page reads **Connected · Verified** with the time of the last complete run, and each test lists its result under **Tests**.
+
+| What you see | What to do |
+| --- | --- |
+| Google shows `redirect_uri_mismatch` | The redirect URI in the client differs from the address the form shows. Check `https`, the host name, and that there is no trailing `/`. |
+| Google shows `org_internal` | You signed in with an account outside the organization. Sign in with your work super admin account. |
+| Google says the app is blocked by your administrator | In the Admin console, go to **Security** > **Access and data control** > **API controls**, and turn on **Trust internal, domain-owned apps**, or mark the client ID as **Trusted** under **Manage Third-Party App Access**. |
+| The page lists missing scopes | Add those scopes under **Data Access**, then choose **Reconnect** and allow again. |
+| The 2-Step Verification policy test reads insufficient evidence | Approve as a super admin, and check that the Cloud Identity API is on. |
+| The form says the address must be HTTPS | Open Compliance must answer on HTTPS, or on `http://localhost` for a test on your own computer. |
+
+The Alert Center triage test is optional and set up on the server only: follow [Opt-in Alert Center service-account setup](#opt-in-alert-center-service-account-setup-domain-wide-delegation). Without it that one test reads insufficient evidence and every other test runs.
+
+The numbered steps below set the same connector up on the server instead.
+
 1. Select an organization-owned Google Cloud project and enable the Admin SDK API, the Cloud Identity API, the Chrome Policy API, and the Chrome Management API.
 2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
    - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `isAdmin`, `suspended`, `archived`, `orgUnitPath` and `lastLoginTime` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs. It also reads the account's `aliases` and `nonEditableAliases`, the other addresses the leaver test matches a work email to. It reads every user of the customer for the enrollment, super admin count and leaver tests, and the roster accounts for the administrator test.
@@ -857,6 +1018,20 @@ Any check recorded through the connector contract can be downloaded with a same-
 
 The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
 
+### Connect Okta step by step
+
+The **Connect Okta** form asks for **Org address**, **Service app client ID**, **Private key** and, when the app has more than one key, **Key ID**. You need an Okta super administrator. This takes about ten minutes.
+
+1. **Org address:** your Okta address without the `-admin` part, such as `https://example.okta.com`.
+2. In the Okta Admin Console, go to **Applications** > **Applications** > **Create App Integration**, choose **API Services** and name it `Open Compliance`.
+3. On **General**, copy the **Client ID**. Under **Client Credentials** choose **Edit**, set **Client authentication** to **Public key / Private key**, choose **Add key** > **Generate new key**, and choose **PEM**. Copy the private key now: Okta shows it once. Clear **Require Demonstrating Proof of Possession (DPoP) header in token requests**. Choose **Save**.
+4. On **Okta API Scopes**, choose **Grant** for `okta.users.read`, `okta.roles.read`, `okta.groups.read` and `okta.policies.read`. Add `okta.logStreams.read` for the log streaming check.
+5. On **Admin roles**, choose **Edit assignments** and add **Read-only Administrator**. Also add a custom admin role with the permission **View roles, resources, and admin assignments** ([Create the API service app](#create-the-api-service-app), step 4, says why).
+6. In Open Compliance, open **Connectors** > **Okta**, choose **Connect Okta**, fill the values and paste the whole PEM key, from `-----BEGIN` to `END … KEY-----`. Choose **Save and connect**.
+7. On the **Okta** page choose **Run now**, then confirm or exclude each administrator under the roster, and run again.
+
+Connected looks like this: the page reads **Connected** with the last run. A scope the app lacks is named on the page and in the run, and the tests that need it read insufficient evidence.
+
 ### Create the API service app
 
 A super administrator does these steps once. Okta allows only a super administrator to grant API scopes to an app and to change its keys.
@@ -953,6 +1128,18 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full. Multiple HR connectors (`Rippling`, `BambooHR`, and `Deel`) may be connected for the same workspace at the same time — for example employees in Rippling and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check: disjoint work emails carry per-person HR source provenance, an active record overrides a leaver record for the same work email across systems, and any conflicting statuses, dates, attributes, or incomplete connected HR sources fail closed (`insufficient_evidence`) until resolved or until an unused HR connector is disconnected on **Connectors** (`POST /api/connectors/inventory/{provider}/disconnect`).
 
+### Connect Rippling step by step
+
+The **Connect Rippling** form asks for one value: **API token**.
+
+1. Sign in to Rippling as a user who may create API tokens and who will stay with the company, ideally a dedicated service admin. Rippling revokes a token when its owner leaves.
+2. Go to **Developer** > **API credentials** > **New API token**.
+3. Select only `workers.read`, `departments.read` and `devices.read`, and no `.read-write` scope ([Create the API token](#create-the-api-token) says why each is needed).
+4. Copy the token.
+5. In Open Compliance, open **Connectors** > **Rippling**, choose **Connect Rippling**, paste the token and choose **Save and connect**.
+
+The server reads Rippling right after the save and then every 24 hours; a token unused for 30 days expires, so keep the schedule on. Connected looks like this: the **Rippling** row on **Connectors** reads **Connected**, and the page shows the people roster and the device check.
+
 ### Create the API token
 
 1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission and go to **Developer** > **API credentials** > **New API token**. Creating a token notifies its owner, the API token admins and the company's super and full admins.
@@ -1038,6 +1225,80 @@ Each run keeps a receipt with everything the rule read: the parameters, the work
 The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
 
 Google Cloud holds provider credentials, so the server refuses its settings in public demo mode, and **Setup check** names the reason.
+
+### Connect Google Cloud step by step
+
+The **Connect Google Cloud** form asks for three values: **Organization ID** or **Projects** (fill exactly one), and **Service account key**. This takes about ten minutes. You need a Google account that may change IAM on the projects, or on the organization.
+
+**1. Choose what Open Compliance reads**
+
+- **A few projects:** you fill **Projects**. In the [Google Cloud console](https://console.cloud.google.com), open the project picker at the top of the page. Copy the value in the **ID** column, such as `my-app-prod`. Do not use the project name or the project number.
+- **Every project of an organization:** you fill **Organization ID**. Open the project picker, select the organization (the row with the building icon) and copy its **ID**, a number such as `123456789012`. `gcloud organizations list` shows it too.
+- Fill one of the two, never both. With both, or neither, the server refuses the settings and the form says so.
+
+**2. Create the read-only service account**
+
+1. In the Google Cloud console, open **Cloud Shell** (the `>_` button at the top right).
+2. Get the setup script and run it. For projects:
+
+   ```sh
+   git clone --depth 1 https://github.com/1lker/openCompliance && cd openCompliance
+   deploy/gcp/setup-read-only.sh --projects my-app-prod,my-app-staging \
+     --operator you@example.com --workspace default
+   ```
+
+   For an organization, name the project that holds the service account with `--host-project`:
+
+   ```sh
+   deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
+     --operator you@example.com --workspace default
+   ```
+
+   `--operator` is your own Google account. `--workspace` only fills the settings the script prints; the app fills in the workspace itself, so `default` is fine here.
+3. The script turns on the read APIs, creates the service account `open-compliance-reader@<host project>.iam.gserviceaccount.com`, and gives it eight Google read-only roles and one custom role, `openComplianceReadOnly` ([Access the tests need](#access-the-tests-need) lists them). It gives no Owner, Editor or Viewer role and no access to data. It is safe to run again.
+4. The script ends with settings for a server and a `gcloud auth application-default login` step. Skip them: they are for [setting it up on the server](#set-up-with-the-script) instead of in the app.
+5. With `--organization`, the script turns the APIs on only in the host project. Turn them on in each other project with the `gcloud services enable` command under [Set up with the script](#set-up-with-the-script). A project where an API is off shows that API's tests as insufficient evidence, not as passed.
+
+To do the same by hand, follow [The same steps with gcloud](#the-same-steps-with-gcloud).
+
+**3. Create the service account key**
+
+In Cloud Shell, with your host project (the first project you listed, or `--host-project`):
+
+```sh
+gcloud iam service-accounts keys create open-compliance-key.json \
+  --iam-account=open-compliance-reader@my-ops-project.iam.gserviceaccount.com
+cat open-compliance-key.json
+```
+
+Or in the console: **IAM & Admin** > **Service Accounts** > `open-compliance-reader` > **Keys** > **Add key** > **Create new key** > **JSON** > **Create**. The browser downloads the file.
+
+If Google answers that key creation is not allowed, your organization enforces the policy **Disable service account key creation** (`iam.managed.disableServiceAccountKeyCreation`, or the older `iam.disableServiceAccountKeyCreation`). Google turns it on by default for organizations created since May 2024. You have two choices:
+
+- Ask an **Organization Policy Administrator** to open **IAM & Admin** > **Organization policies** with the host project selected, open the policy, choose **Manage policy** > **Override parent's policy** and set it to **Not enforced** for that project only. Create the key, then set the policy back. The key keeps working.
+- Use no key: set the connector up on the server with impersonation or the identity of a Google Cloud VM ([Connect the server](#connect-the-server), `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` or `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY`). The app form only takes a key.
+
+**4. Connect it in Open Compliance**
+
+1. Open **Connectors** > **Google Cloud** and choose **Connect Google Cloud**.
+2. Fill **Organization ID** or **Projects** from step 1. Projects are separated by commas.
+3. In **Service account key**, paste the whole content of the JSON file, from the first `{` to the last `}`.
+4. Choose **Save and connect**. The key is encrypted on the server and never shown again.
+5. Delete the key file: `rm open-compliance-key.json` in Cloud Shell, and the downloaded copy if you used the console.
+
+**5. Check that it works**
+
+1. On the **Google Cloud** page, choose **Verify connection**. It lists each project and any permission or API a project is missing. Fix those and verify again.
+2. The server reads every project right after the save and then every 24 hours. Choose **Run now** to read again at once, and change the schedule on the same page.
+3. Connected looks like this: the **Google Cloud** row on **Connectors** reads **Connected**, and each test on the page has one result per project. A result reads insufficient evidence when a project, API or permission could not be read; it never passes by default.
+
+| What you see | What to do |
+| --- | --- |
+| Set exactly one of projects and organization | Empty either **Organization ID** or **Projects**. |
+| Projects must list Google Cloud project IDs | Use the **ID** column of the project picker, not the name or number. |
+| A project misses a permission | Run the script again for that project, or for the organization. |
+| A test names an API that is off | Turn that API on in that project (`gcloud services enable <api> --project <project>`). |
+| Security Command Center tests are insufficient evidence | Those tests need Security Command Center Premium or Enterprise and the Security Center Management API. |
 
 | Setting | Value |
 | --- | --- |
@@ -1226,6 +1487,22 @@ Start from an installation with the settings above in place.
 
 The Slack connector reads the member list of one Slack workspace through a read-only Slack app and runs the Slack tests on a schedule. It asks Slack for two read-only user scopes — `users:read` (the member list, roles, two-factor state and `deleted`) and `users:read.email` (each member's `profile.email`, needed to match people who left against the workspace's HR people roster) — and calls only `auth.test`, `users.list` and, when you disconnect, `auth.revoke` on its own token. It never posts, changes or deletes anything in Slack. The setup kit is [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json): no bot user, no event subscriptions, no slash commands and no write scopes.
 
+### Connect Slack step by step
+
+The **Connect Slack** form asks for **Team ID**, and either **App client ID** with **App client secret** (Open Compliance on HTTPS) or a **User OAuth token** (any address). You need a Slack workspace owner or admin: only their token sees each member's two-factor state.
+
+1. **Team ID:** open Slack in a browser. The address is `https://app.slack.com/client/T…/…`; the part that starts with `T` is the team ID. For an Enterprise organization install use the organization ID, which starts with `E`.
+2. Open [api.slack.com/apps](https://api.slack.com/apps) > **Create New App** > **From a manifest**, and pick your workspace.
+3. Paste [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json). Replace `https://compliance.example.com` in `redirect_urls` with your Open Compliance address. The **Connect Slack** form shows the full redirect address to use. Choose **Create**.
+4. On **OAuth & Permissions**, check that the only **User Token Scopes** are `users:read` and `users:read.email`, and that there are no bot scopes.
+5. Choose one way to sign in:
+   - **Open Compliance on HTTPS:** on **Basic Information** > **App Credentials**, copy **Client ID** and **Client Secret**.
+   - **Any address:** on **Install App**, choose **Install to Workspace** as an owner or admin and approve. Copy the **User OAuth Token** (`xoxp-…`).
+6. In Open Compliance, open **Connectors** > **Slack**, choose **Connect Slack**, fill **Team ID** and the values from step 5, and choose **Save and connect**.
+7. On the **Slack** page choose **Connect Slack**. With a client ID and secret, approve the install in Slack, then choose **Finish connecting Slack**.
+
+Connected looks like this: the page reads **Connected** and the Slack tests show results. If the two-factor tests read insufficient evidence, the token belongs to someone who is not an owner or admin: install again as one.
+
 A workspace that belongs to a Slack Enterprise organization can take the optional [Enterprise path](#enterprise-organization-optional): an org-level install that also asks for `admin.users:read` and reads `admin.users.list`, so the two-factor tests can fail on real facts and the leaver test also reads `is_active` and `deactivated_ts`. Every other workspace keeps `users:read` and `users:read.email` alone.
 
 Start from an installation with the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) set: the connector seals the Slack token with it and refuses to start without it or in the public demo.
@@ -1355,6 +1632,41 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 ## Azure setup
 
 The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. In the public demo the connector stays off, and the startup log names the reason. Any other setting it refuses is named there too, and the setup check reports the Azure configuration as invalid. The identity needs the built-in **Reader** role on each subscription for Azure Resource Manager reads, plus the read-only Microsoft Graph application permission **`User.Read.All`** (with tenant admin consent) for the two RBAC user checks (`azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and it grants no write permissions. Without `User.Read.All` consent, those two checks report insufficient evidence naming `User.Read.All` while all ARM tests continue to run. When the Microsoft Entra ID connector is connected for the same workspace and tenant, **Backup vault RBAC access controls** also resolves group-assigned vault roles to their transitive members through the Entra ID connector's existing `GroupMember.ReadBasic.All` access.
+
+### Connect Azure step by step
+
+The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need an account that may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator). A Global Administrator or Privileged Role Administrator grants the Microsoft Graph consent.
+
+**1. Run the setup script**
+
+1. In the [Azure portal](https://portal.azure.com), open **Cloud Shell** (the `>_` button at the top) and choose **Bash**.
+2. Find your subscription IDs: `az account list --output table` shows them in the **SubscriptionId** column.
+3. Run:
+
+   ```sh
+   git clone --depth 1 https://github.com/1lker/openCompliance && cd openCompliance
+   deploy/azure/setup-read-only.sh <subscription-id> [<subscription-id> ...]
+   ```
+
+   It creates the app registration `open-compliance-read-only`, gives it **Reader** on each subscription, adds the read-only Microsoft Graph permission `User.Read.All` with admin consent, and writes a new client secret to `open-compliance-azure-client-secret`. It prints the tenant ID and client ID.
+4. Show the secret: `cat open-compliance-azure-client-secret`. Delete the file once it is saved in Open Compliance.
+
+By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. In **API permissions** add **Microsoft Graph** > **Application permissions** > `User.Read.All` and choose **Grant admin consent**. In **Certificates & secrets** create a client secret and copy its **Value**. Then in each subscription, open **Access control (IAM)** > **Add role assignment** > **Reader**, and assign it to the app.
+
+**2. Connect it in Open Compliance**
+
+1. Open **Connectors** > **Azure** and choose **Connect Azure**.
+2. Fill **Tenant ID**, **Subscriptions** (comma-separated), **Client ID** and **Client secret**.
+3. Choose **Save and connect**.
+
+**3. Check that it works**
+
+The server reads every subscription right after the save and then every 24 hours. Connected looks like this: the **Azure** row on **Connectors** reads **Connected**, and each test shows one result per subscription. Without the Graph consent, only the two guest and disabled account tests read insufficient evidence naming `User.Read.All`.
+
+| What you see | What to do |
+| --- | --- |
+| A subscription is refused | It belongs to another tenant, or the app has no **Reader** role on it. |
+| The secret is refused | Secrets expire. Create a new one in **Certificates & secrets** and save it again. |
 
 ### Create the read-only identity
 
@@ -1501,6 +1813,20 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 
 The Microsoft Entra ID connector reads one tenant through an app registration and records eleven checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems vendor-supported** (`ISM-1501`), **Directory device operating systems on latest or previous release** (`ISM-1407`), **Microsoft 365 Backup policies and retention**, **Microsoft 365 Backup restore sessions verified**, **SharePoint and OneDrive external sharing restricted** (`microsoft-entra-id-m365-sharepoint-external-sharing`), **Microsoft 365 security alerts resolved within SLA** (`microsoft-entra-id-m365-security-alerts-triage`), **Microsoft 365 Secure Score controls implemented** (`microsoft-entra-id-m365-secure-score-controls`), **Microsoft Purview Unified Audit Log activity observed** (`microsoft-entra-id-m365-audit-log-activity`), and **Entra ID Protection risk detections triaged within SLA** (`microsoft-entra-id-risk-detections-triaged`). It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices, Microsoft 365 Backup status, policies, and restore sessions, SharePoint and OneDrive tenant external sharing settings, Defender XDR security alerts, Microsoft Secure Score snapshots and control profiles, Purview Unified Audit Log search queries and records, and Microsoft Entra ID Protection risk detections where permitted. Every request is a Microsoft Graph `v1.0` HTTP `GET` request; the connector writes nothing to the tenant and requests **no write-capable permission by default**. Like the GitHub, Google Workspace, AWS and Azure connectors it is not available in the public demo: there the connector stays off, and the startup log names a setting it cannot accept.
 
+### Connect Microsoft Entra ID step by step
+
+The **Connect Microsoft Entra ID** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need a Global Administrator or Privileged Role Administrator to grant consent.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Identity** > **Applications** > **App registrations** > **New registration**. Name it `open-compliance-read-only`, keep **Accounts in this organizational directory only**, and choose **Register**.
+2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Add each permission in [Microsoft Entra ID permissions](#microsoft-entra-id-permissions). At least add `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `User.Read.All`, `AuditLog.Read.All` and `Policy.Read.All` for the administrator MFA check; the others unlock the other checks.
+4. Choose **Grant admin consent for** your tenant, and confirm. Every permission must show a green tick.
+5. Open **Certificates & secrets** > **New client secret**, choose an expiry and **Add**. Copy the **Value** now (not the Secret ID): Microsoft shows it only once.
+6. In Open Compliance, open **Connectors** > **Microsoft Entra ID**, choose **Connect Microsoft Entra ID**, fill the three values and choose **Save and connect**.
+7. On the **Microsoft Entra ID** page, choose **Run now**. The run lists every directory role holder. Confirm or exclude each administrator, then run again.
+
+Connected looks like this: the page reads **Connected** with the last run, and each check has a result. A check whose permission or licence is missing reads insufficient evidence that names it.
+
 ### Create the app registration
 
 1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration**. Keep **Accounts in this organizational directory only** and give it a name such as `open-compliance-read-only`. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
@@ -1605,6 +1931,17 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 
 The JumpCloud connector reads one JumpCloud organisation through an administrator API key (`x-api-key`) and records five read-only checks: **JumpCloud administrator MFA** (`jumpcloud.admin-mfa`), **JumpCloud users MFA configured** (`jumpcloud.users-mfa-configured`), **JumpCloud leavers suspended** (`jumpcloud.leavers-suspended`), **JumpCloud Directory Insights enabled** (`jumpcloud.directory-insights-enabled`), and **JumpCloud disk encryption** (`jumpcloud.disk-encryption`). When the organisation manages devices in JumpCloud MDM, it also feeds the shared device roster (`device_rosters`) used by endpoint EDR sensor-coverage checks (such as CrowdStrike Falcon and Microsoft Defender for Endpoint). It writes nothing to JumpCloud (`POST /insights/directory/v1/events/count` is a read-only event count query) and **never** calls recovery-key endpoints (`GET /api/v2/systems/{system_id}/fdekey`). Like the other identity and device connectors, it requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, and refuses to start in public demo mode.
 
+### Connect JumpCloud step by step
+
+The **Connect JumpCloud** form asks for **Administrator API key** and, for an EU organisation, **Region** (`eu`).
+
+1. In the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** and add a dedicated administrator with the **Read Only** role ([Required read-only scopes](#required-read-only-scopes)).
+2. Sign in to the Admin Portal as that administrator. Open the account name at the bottom left > **My API Key** > **Generate New API Key**. The key starts with `jca_`. Note its expiry date.
+3. In Open Compliance, open **Connectors** > **JumpCloud**, choose **Connect JumpCloud**, paste the key, set **Region** if your organisation is in the EU, and choose **Save and connect**.
+4. On the **JumpCloud** page, choose **Connect JumpCloud** once more. The server checks the key and seals it. A multi-tenant (MSP) administrator also picks the organisation there.
+
+Connected looks like this: the **JumpCloud** row on **Connectors** reads **Connected**, and the five checks show results after the first run.
+
 ### Required read-only scopes
 
 Create a dedicated read-only administrator account in the JumpCloud Admin Portal and generate its API key (`x-api-key`):
@@ -1679,6 +2016,18 @@ JumpCloud's API exposes no documented endpoint for a single-organisation tenant 
 The Supabase connector reads one Supabase organization over HTTPS (`https://api.supabase.com`) using a read-only **Scoped Personal Access Token** (`sbp_fc...`) and runs 11 security checks: **Organization Owners and Administrators MFA**, **Organization members MFA**, **Organization leavers removed**, **Database network restrictions applied**, **Postgres SSL/TLS enforcement enabled**, **Automated database backups enabled**, **Security Advisor RLS and Data API protection**, **Security Advisor no critical findings**, **Storage buckets not public**, **Point-in-Time Recovery (PITR) enabled**, and **Project Auth MFA enabled**.
 
 It issues strictly HTTP `GET` requests, never follows HTTP redirects (so the `Authorization` header cannot leak across origins), and writes nothing to Supabase. In public demo mode the connector stays off, and an invalid setting keeps it off with a startup log line naming the setting.
+
+### Connect Supabase step by step
+
+The **Connect Supabase** form asks for **Organization slug** and **Scoped access token**.
+
+1. **Organization slug:** open your organization in the [Supabase Dashboard](https://supabase.com/dashboard). The slug is the part after `/org/` in the address.
+2. Go to **Account Settings** > **Access Tokens** and choose **Generate new token** (a scoped token, `sbp_…`).
+3. Pick the organization, set an expiry, and grant only the read-only permissions in [Supabase permissions](#supabase-permissions). Never grant a `Read and write` permission or a secret permission.
+4. Copy the token.
+5. In Open Compliance, open **Connectors** > **Supabase**, choose **Connect Supabase**, fill both values and choose **Save and connect**.
+
+The token acts with your own Supabase role, and stops working if you leave the organization: on Team and Enterprise plans use a dedicated **Read-Only** member. Connected looks like this: the **Supabase** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create a read-only Scoped Personal Access Token
 
@@ -1758,6 +2107,18 @@ Each recorded check carries its recorded settings and replays offline via `Recei
 
 The Vercel connector reads one Vercel team through a read-only Team-scoped Access Token and records ten security checks: **Vercel team Owner count within allowed range**, **People who left are removed from the Vercel team**, **SAML Single Sign-On enforced on the Vercel team**, **Enterprise Audit Log Drain enabled and healthy**, **Vercel Web Application Firewall enabled on every project**, **Preview deployments protected on every non-exempt project**, **Git Fork Protection enabled on every Git-connected project**, **Active TLS certificates valid for custom domains**, **No secret environment variable stored readable or plaintext**, and **Production secrets separated from preview and development**. It issues only HTTP `GET` requests to `https://api.vercel.com`, disables redirects so credentials never cross origins, reads only environment variable metadata, and discards raw environment variable values and drain delivery secrets during decoding. Like the other server-side connectors, it is unavailable in public demo mode.
 
+### Connect Vercel step by step
+
+The **Connect Vercel** form asks for **Team ID** and **Team access token**.
+
+1. **Team ID:** in Vercel, open the team, then **Settings** > **General**, and copy **Team ID** (`team_…`).
+2. Add a dedicated member with the **Viewer** role (Enterprise **Viewer**, or **Pro Viewer** on Pro) under **Settings** > **Members**, and turn on two-factor authentication for it.
+3. Signed in as that member, open **Account Settings** > **Tokens** and choose **Create**. Choose your team as the scope and set an expiry date. Do not use a full-account token.
+4. Copy the token.
+5. In Open Compliance, open **Connectors** > **Vercel**, choose **Connect Vercel**, fill both values and choose **Save and connect**.
+
+Connected looks like this: the **Vercel** row on **Connectors** reads **Connected** and the ten checks show results. A feature your Vercel plan lacks reads insufficient evidence, never failed.
+
 ### Create a dedicated Viewer service account and Team-scoped token
 
 1. Create a dedicated Vercel service account rather than tying collection to an employee's account (removing a team member immediately invalidates their tokens). On Enterprise Managed Users (EMU) teams, provision the service account in your identity provider on a verified domain and sign in once via SAML SSO.
@@ -1829,6 +2190,18 @@ Vercel's public REST API omits current-state read endpoints for several security
 ## Cloudflare setup
 
 The Cloudflare connector reads one Cloudflare account through a custom read-only **Account API Token** (`cfat_...`) and records ten security checks: **Cloudflare account enforces two-factor authentication**, **Cloudflare administrators have two-factor authentication enabled**, **Every active Cloudflare member has two-factor authentication enabled**, **Cloudflare Super Administrator count within allowed range**, **Departed personnel are removed from the Cloudflare account**, **Cloudflare account Audit Logs v2 are active and readable**, **Active Cloudflare zones enforce Full (strict) SSL/TLS mode**, **Active Cloudflare zones enable Always Use HTTPS**, **Active Cloudflare zones enforce Minimum TLS 1.2 or 1.3**, and **Cloudflare WAF Managed Rulesets are deployed and enforcing**. It issues only HTTP `GET` requests to `https://api.cloudflare.com`, disables redirects so the `Authorization` header never crosses origins, and keeps the token in memory for the duration of a run. Like the other server-side connectors, it refuses to start in public demo mode or for the `demo` workspace.
+
+### Connect Cloudflare step by step
+
+The **Connect Cloudflare** form asks for **Account ID** and **Account API token**.
+
+1. **Account ID:** in the Cloudflare dashboard, press `Ctrl+K` (or `Cmd+K`) and choose **Copy account ID**. It is also the 32 characters after `dash.cloudflare.com/` in the address.
+2. Go to **Manage account** > **Account API tokens** > **Create token** > **Start from scratch**.
+3. Add two policies: one for **Entire Account** with **Account Settings: Read**, and one for **All Domains** with **Zone: Read**, **Zone Settings: Read** and **Zone WAF: Read**. Set an expiry. Choose **Review token** > **Create token**.
+4. Copy the token (it starts with `cfat_`).
+5. In Open Compliance, open **Connectors** > **Cloudflare**, choose **Connect Cloudflare**, fill both values and choose **Save and connect**.
+
+Connected looks like this: the **Cloudflare** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create a custom Account API Token
 
@@ -1912,6 +2285,17 @@ The Netlify connector reads one Netlify team (`account_slug`) over the public Ne
 
 > **High-privilege token warning:** Netlify does **not** offer read-only tokens, scoped Personal Access Tokens, OAuth2 scopes, service accounts, or a read-only admin role. Any Netlify Personal Access Token (`nfp_...`) inherits the creating user's full UI privileges across all accessible sites and teams. Open Compliance issues only read-only `GET` requests and disables HTTP redirects so the `Authorization` header never leaves `api.netlify.com`, **but the token itself can perform write and administrative actions**. Store the token file with mode `0400` outside the repository, always configure an explicit **Expiration** date when creating the token, and establish a regular rotation schedule. Because the connector reads the token file when each run starts, replacing the file rotates the credential without restarting the server.
 
+### Connect Netlify step by step
+
+The **Connect Netlify** form asks for **Team slug** and **Personal access token**. Netlify has no read-only token: the token can do whatever its owner can. Open Compliance only reads.
+
+1. **Team slug:** open your team in Netlify. The slug is the part after `/teams/` in the address, also shown under **Team settings** > **General**.
+2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks).
+3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token**. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set an expiry and copy the token (`nfp_…`).
+4. In Open Compliance, open **Connectors** > **Netlify**, choose **Connect Netlify**, fill both values and choose **Save and connect**.
+
+Connected looks like this: the **Netlify** row on **Connectors** reads **Connected** and the checks show results.
+
 ### Create a Netlify Personal Access Token
 
 1. Sign in to Netlify as a dedicated compliance or service account holding the **Team Owner** role on the target team (or a **Developer** assigned to all sites if you accept graceful degradation on Owner-only checks; see the role table below).
@@ -1991,6 +2375,24 @@ Configure operator parameters on each test's **Settings** page under **Tests**:
 
 The Heroku connector reads configuration and identity posture from the Heroku Platform API v3 (`https://api.heroku.com/`) using strictly read-only OAuth scopes (`identity` and `read`). It never requests `read-protected`, `global`, `write`, or `write-protected`, and it never reads runtime config vars (`GET /apps/{app}/config-vars`). Embedded credentials in Cedar log-drain URLs are stripped before storage, Fir telemetry `exporter.headers` values are omitted, and OAuth token values returned by `GET /oauth/authorizations` are never retained. Note that `GET /oauth/authorizations` and `GET /account/keys` inspect only the calling connector account (never the whole team) and may return HTTP 403 under `identity` + `read`, recording **Insufficient evidence** rather than failing; never escalate the token to `global`.
 
+### Connect Heroku step by step
+
+The **Connect Heroku** form asks for one value: **Read-only OAuth token**.
+
+1. Sign in to Heroku as a dedicated user with multi-factor authentication, not a federated SSO user.
+2. On your computer, create a read-only token with the Heroku CLI:
+
+   ```sh
+   heroku login
+   heroku authorizations:create --scope=identity,read --description="Open Compliance read-only"
+   ```
+
+   Copy the **Token** it prints. Never add `read-protected`, `global` or a write scope.
+3. In Open Compliance, open **Connectors** > **Heroku**, choose **Connect Heroku**, paste the token and choose **Save and connect**.
+4. On the **Heroku** page, choose **Connect Heroku** once more. The server checks the token, finds your plan and seals it. Then choose **Run tests**.
+
+A Viewer member reads fewer endpoints; those checks read insufficient evidence, never failed ([Read-only OAuth scopes and RBAC presets](#read-only-oauth-scopes-and-rbac-presets)). Connected looks like this: the **Heroku** row on **Connectors** reads **Connected** and the checks show results.
+
 ### Read-only OAuth scopes and RBAC presets
 
 Heroku enforces both the OAuth token scope and the authenticating user's RBAC role. Create a dedicated non-federated Heroku integrations user protected with native MFA (federated SSO accounts cannot issue non-expiring direct OAuth authorizations), then mint a read-only token via:
@@ -2050,6 +2452,19 @@ Key Value, services, environments, disks, and log streams. The connector never r
 secrets; however, because Render bundles `View webhooks` (which exposes webhook signing secrets
 on `GET /v1/webhooks`) inside `Workspaces > Members, notifications, webhooks, and log and metric streams: Read`,
 treat the workspace API key as carrying webhook-secret read authority.
+
+### Connect Render step by step
+
+The **Connect Render** form asks for **API key**, and optionally **Organization ID** with an **Audit log API key** (Scale and Enterprise plans).
+
+1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API Key**.
+2. Choose fine-grained permissions for your workspace. Choose **Clear all** first. Never choose the **Read only** preset: it can read secrets. Then grant only the rows in [1. Create a fine-grained workspace-scoped API key](#1-create-a-fine-grained-workspace-scoped-api-key).
+3. Copy the key.
+4. Optional, on Scale or Enterprise: create an organization audit log key as in [2. Optional: Organization Audit log API key (Scale / Enterprise)](#2-optional-organization-audit-log-api-key-scale--enterprise), and copy your organization ID.
+5. In Open Compliance, open **Connectors** > **Render**, choose **Connect Render**, fill the values and choose **Save and connect**.
+6. On the **Render** page, choose **Connect Render** once more and pick the workspace. Then run the tests.
+
+Connected looks like this: the **Render** row on **Connectors** reads **Connected** and the tests show results. A feature your plan lacks reads insufficient evidence.
 
 ### Security warning: do NOT use the Dashboard "Read only" preset
 
@@ -2188,6 +2603,19 @@ The DigitalOcean connector runs **32 automated, strictly read-only** security po
 
 ---
 
+### Connect DigitalOcean step by step
+
+The **Connect DigitalOcean** form asks for one value: **Read-only token**.
+
+1. In the DigitalOcean Control Panel, switch to the team you want to read.
+2. Go to **API** > **Tokens** > **Generate New Token**, set an expiry, and choose **Custom Scopes**.
+3. Start with `account:read` and `firewall:read`, and add only the `…:read` scopes in [2. Custom Read-Only Token Scopes & Mandatory Companion Scopes](#2-custom-read-only-token-scopes--mandatory-companion-scopes). Never choose **Read Only** (`api:read`) or `secret:read`: they can read secret values.
+4. Copy the token (`dop_v1_…`). Scopes cannot be changed later.
+5. In Open Compliance, open **Connectors** > **DigitalOcean**, choose **Connect DigitalOcean**, paste the token and choose **Save and connect**.
+6. On the **DigitalOcean** page, choose **Connect DigitalOcean** once more. Then run the checks.
+
+Connected looks like this: the **DigitalOcean** row on **Connectors** reads **Connected**. A check whose scope you did not grant reads insufficient evidence naming the scope.
+
 ### 1. Recommended Starting Scope (Least Permission, $0)
 
 To verify your connection and run your first critical check (`digitalocean-firewall-no-open-admin-ports`), grant just two zero-companion scopes:
@@ -2289,6 +2717,19 @@ While DigitalOcean's REST API v2 exposes organization-level team list/create end
 
 Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` before enabling the MongoDB Atlas connector. Open Compliance connects strictly through an **OAuth 2.0 Service Account** (MongoDB's recommended programmatic authentication method; legacy HTTP Digest API keys are not used) with the **`Organization Read Only` (`ORG_READ_ONLY`)** role only. It never requests write privileges, never accesses cluster data or Data Explorer, and seals the Service Account client secret at rest with a key derived specifically for `Purpose::MongodbAtlasSecret`.
 
+### Connect MongoDB Atlas step by step
+
+The **Connect MongoDB Atlas** form asks for **Organization ID**, **Service account client ID** and **Service account secret**.
+
+1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** and copy the 24-character ID.
+2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, choose a secret expiry, and give it only **Organization Read Only**. Choose **Create**.
+3. Copy the **Client ID** and **Client Secret**. Atlas shows the secret once.
+4. If your organization requires an IP access list for the Admin API, add your Open Compliance server's outgoing IP address to the service account.
+5. In Open Compliance, open **Connectors** > **MongoDB Atlas**, choose **Connect MongoDB Atlas**, fill the values and choose **Save and connect**.
+6. On the **MongoDB Atlas** page, choose **Connect MongoDB Atlas** once more and enter the organization ID if it asks.
+
+Connected looks like this: the **MongoDB Atlas** row on **Connectors** reads **Connected** and the checks show results.
+
 ### Create a read-only OAuth 2.0 Service Account
 
 1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications** for the target organization.
@@ -2350,6 +2791,19 @@ Atlas restricts several security features to `M10+` dedicated clusters. Open Com
 
 The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed devices and device compliance policies through an app registration and records four checks: **Disk encryption on Intune managed devices**, **Anti-malware compliance policy on Intune Windows devices**, **Microsoft Defender protection state on Intune Windows devices**, and **Microsoft Defender Tamper Protection on Intune Windows devices**. It sends only Microsoft Graph v1.0 `GET` requests and writes nothing to the tenant. Like the Microsoft Entra ID connector it refuses to start in public demo mode. See [Microsoft Intune setup](microsoft-intune-setup.md) for the complete app-registration, test-settings, and troubleshooting guide.
 
+### Connect Microsoft Intune step by step
+
+The **Connect Microsoft Intune** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need a Global Administrator or Privileged Role Administrator to grant consent.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations** > **New registration**. Name it `open-compliance-intune`, keep **Accounts in this organizational directory only**, and choose **Register**.
+2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Add the permissions in [Microsoft Intune permissions](#microsoft-intune-permissions), such as `DeviceManagementManagedDevices.Read.All` and `DeviceManagementConfiguration.Read.All`.
+4. Choose **Grant admin consent for** your tenant.
+5. Open **Certificates & secrets** > **New client secret** and copy the **Value** (shown once).
+6. In Open Compliance, open **Connectors** > **Microsoft Intune**, choose **Connect Microsoft Intune**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Microsoft Intune** row on **Connectors** reads **Connected** and the four checks show results. Set each check's options under **Tests** > **Settings**.
+
 ### Microsoft Intune settings
 
 | Setting | Value |
@@ -2385,6 +2839,19 @@ Each test's decision parameters (`max_days_since_last_sync`, `included_owner_typ
 
 The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventory through a read-only Jamf Pro API Client and records two checks: **FileVault enabled on managed Macs** and **Approved anti-malware or EDR installed on managed Macs**. It uses only the OAuth2 client-credentials token endpoint (`POST /api/v1/oauth/token`, introduced in Jamf Pro 11.12.0; API clients started in 10.49.0) and read-only Jamf Pro API computers-inventory `GET` requests (`GET /api/v4/computers-inventory`, introduced in Jamf Pro 11.30.0), with no fallback to deprecated endpoints, and writes nothing to Jamf Pro. Older servers that return HTTP `404` on either endpoint degrade connector health with a clear Jamf Pro 11.30.0+ version-requirement reason instead of marking credentials revoked. Like the other enterprise connectors it refuses to start in public demo mode. See [Jamf Pro setup](jamf-pro-setup.md) for the complete API Role, API Client, test-settings, and troubleshooting guide.
 
+### Connect Jamf Pro step by step
+
+The **Connect Jamf Pro** form asks for **Server address**, **API client ID** and **API client secret**. Jamf Pro 11.30 or later is needed.
+
+1. **Server address:** the address you open Jamf Pro at, such as `https://example.jamfcloud.com`.
+2. In Jamf Pro, go to **Settings** > **System** > **API roles and clients**.
+3. On **API Roles**, choose **New**, name it `Open Compliance read-only`, add only the privilege **Read Computers**, and save.
+4. On **API Clients**, choose **New**, name it `Open Compliance`, pick that role, turn on **Enable API client**, and save.
+5. Choose **Generate client secret**. Copy the **Client ID** and **Client Secret** (shown once).
+6. In Open Compliance, open **Connectors** > **Jamf Pro**, choose **Connect Jamf Pro**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Jamf Pro** row on **Connectors** reads **Connected** and the two checks show results.
+
 ### Jamf Pro settings
 
 | Setting | Value |
@@ -2413,6 +2880,18 @@ Each test's decision parameters (`max_days_since_inventory_report`, `excluded_co
 
 The Kandji (Iru Endpoint Management) connector reads managed device inventory (`GET /api/v1/prism/device_information`) and macOS FileVault status (`GET /api/v1/prism/filevault`) from one Kandji (Iru) tenant through a read-only Bearer API token, records the shared managed device roster for endpoint EDR checks, and evaluates **FileVault disk encryption enabled on managed Macs** (`kandji.filevault-enabled@1`). It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Kandji (Iru), and never requests FileVault recovery keys, bypass codes, or recovery passwords. Like the other enterprise connectors it refuses to start in public demo mode. See [Kandji (Iru) setup](kandji-setup.md) for the complete token permission, service-admin, Prism enablement, test-settings, and troubleshooting guide.
 
+### Connect Kandji (Iru) step by step
+
+The **Connect Kandji (Iru)** form asks for **API address** and **API token**.
+
+1. Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.
+2. Go to **Settings** > **Access**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`.
+3. Under **API Token**, choose **Add Token**, name it `Open Compliance`, and copy the token (shown once).
+4. Choose **Manage API Permissions** and grant only the read-only **Device information** and **FileVault** permissions. Never grant recovery key, bypass code or write permissions.
+5. In Open Compliance, open **Connectors** > **Kandji (Iru)**, choose **Connect Kandji (Iru)**, fill both values and choose **Save and connect**.
+
+Connected looks like this: the **Kandji (Iru)** row on **Connectors** reads **Connected** and its checks show results. If the reads answer `404`, ask Kandji support to turn on API access.
+
 ### Kandji (Iru) settings
 
 | Setting | Value |
@@ -2428,6 +2907,24 @@ With Docker Compose, `compose.yaml` forwards all three variables and `deploy/com
 The Fleet connector reads every host from one Fleet server (`GET /api/v1/fleet/hosts`, self-hosted or Fleet-hosted) through the Bearer API token of a read-only API-only user, records the shared managed device roster for endpoint EDR checks, and evaluates **Disk encryption enabled on computers in Fleet** (`fleet.disk-encryption-enabled@1`): FileVault on Macs, BitLocker on Windows, and LUKS on Linux, as Fleet reports them in `disk_encryption_enabled`. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Fleet, and never requests disk encryption keys or recovery lock passwords. Like the other enterprise connectors it refuses to start in public demo mode.
 
 An administrator can connect it from **Connectors** > **Fleet** > **Connect** in the app, or with the settings below.
+
+### Connect Fleet step by step
+
+The **Connect Fleet** form asks for **Server address**, an optional **Team ID**, and **API token**.
+
+1. **Server address:** the address you open Fleet at, such as `https://fleet.example.com`.
+2. Create an API-only user with the **Observer** role. With `fleetctl`:
+
+   ```sh
+   fleetctl user create --name "Open Compliance" --email open-compliance@example.com \
+     --api-only --global-role observer
+   ```
+
+   It prints the user's API token. In the Fleet UI you can also add the user under **Settings** > **Users**.
+3. **Team ID** (optional): to read one team only, give the user **Observer** on that team instead, and copy the team's number from the address of its page (`team_id=…`). Leave it empty to read every host.
+4. In Open Compliance, open **Connectors** > **Fleet**, choose **Connect Fleet**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Fleet** row on **Connectors** reads **Connected** and the disk encryption check shows results.
 
 ### Fleet settings
 
@@ -2446,6 +2943,17 @@ The SentinelOne connector reads every agent from one SentinelOne Management Cons
 
 An administrator can connect it from **Connectors** > **SentinelOne** > **Connect** in the app, or with the settings below.
 
+### Connect SentinelOne step by step
+
+The **Connect SentinelOne** form asks for **Console address** and **API token**.
+
+1. **Console address:** the address you open the Management Console at, such as `https://usea1-example.sentinelone.net`, without a path.
+2. In the console, go to **Settings** > **Users** > **Service Users** > **Create New Service User**. Give it the **Viewer** role on the account (or on the one site to read) and choose an expiry date.
+3. Copy the API token shown.
+4. In Open Compliance, open **Connectors** > **SentinelOne**, choose **Connect SentinelOne**, fill both values and choose **Save and connect**.
+
+Replace the token before its expiry date. Connected looks like this: the **SentinelOne** row on **Connectors** reads **Connected** and the agent protection check shows results.
+
 ### SentinelOne settings
 
 | Setting | Value |
@@ -2461,6 +2969,18 @@ With Docker Compose, `compose.yaml` forwards all three variables and `deploy/com
 The Tailscale connector reads every device of one tailnet (`GET /api/v2/tailnet/{tailnet}/devices` on `api.tailscale.com`) with a read-only OAuth client, and evaluates **Tailscale user devices keep key expiry on** (`tailscale.device-key-expiry-enabled@1`): every authorized device a person signed in must keep key expiry on, so its owner signs in again through the identity provider when the node key expires. Each run exchanges the OAuth client ID and secret for a short-lived access token (`POST /api/v2/oauth/token`); every other request is an HTTP `GET`, redirects are disabled, and nothing is written to the tailnet. It never reads keys or the policy file. Like the other enterprise connectors it refuses to start in public demo mode.
 
 An administrator can connect it from **Connectors** > **Tailscale** > **Connect** in the app, or with the settings below.
+
+### Connect Tailscale step by step
+
+The **Connect Tailscale** form asks for **Tailnet name**, **OAuth client ID** and **OAuth client secret**.
+
+1. **Tailnet name:** in the Tailscale admin console, open **Settings** > **General** and copy the tailnet name, such as `example.com`.
+2. Go to **Settings** > **OAuth clients** > **Generate OAuth client**.
+3. Choose only **Devices: Core** with **Read**, and choose **Generate client**.
+4. Copy the **Client ID** and **Client secret** (shown once).
+5. In Open Compliance, open **Connectors** > **Tailscale**, choose **Connect Tailscale**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Tailscale** row on **Connectors** reads **Connected** and the key expiry check shows results.
 
 ### Tailscale settings
 
@@ -2479,6 +2999,18 @@ The Auth0 connector reads the multi-factor authentication settings of one Auth0 
 
 An administrator can connect it from **Connectors** > **Auth0** > **Connect** in the app, or with the settings below.
 
+### Connect Auth0 step by step
+
+The **Connect Auth0** form asks for **Tenant domain**, **Client ID** and **Client secret**.
+
+1. **Tenant domain:** in the Auth0 dashboard, open **Settings** for the tenant. Use the tenant's own domain, such as `example.eu.auth0.com`, not a custom domain.
+2. Go to **Applications** > **Applications** > **Create Application**, name it `Open Compliance`, choose **Machine to Machine Applications** and choose **Create**.
+3. Pick **Auth0 Management API**, tick only `read:mfa_policies` and `read:guardian_factors`, and choose **Authorize**.
+4. On the application's **Settings** tab, copy **Client ID** and **Client Secret**.
+5. In Open Compliance, open **Connectors** > **Auth0**, choose **Connect Auth0**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Auth0** row on **Connectors** reads **Connected** and the MFA check shows a result.
+
 ### Auth0 settings
 
 | Setting | Value |
@@ -2495,6 +3027,17 @@ With Docker Compose, `compose.yaml` forwards all four variables and `deploy/comp
 The Personio connector reads the people of one Personio account with a read-only API credential, and evaluates **Personio people roster is complete** (`personio.roster-complete@1`): every active person must have an email recorded, no person may have an unspecified status, and the listing must have been read in full. Each run exchanges the credential's client ID and secret for a short-lived access token (`POST https://api.personio.de/v2/auth/token`), then reads every page of `GET /v2/persons`. Redirects are disabled and nothing is written to Personio. It keeps only each person's ID, email, status, employment dates and supervisor ID: never names, salaries, absences, documents or custom attributes. Like the other enterprise connectors it refuses to start in public demo mode.
 
 An administrator can connect it from **Connectors** > **Personio** > **Connect** in the app, or with the settings below.
+
+### Connect Personio step by step
+
+The **Connect Personio** form asks for **Client ID** and **Client secret**.
+
+1. In Personio, go to **Settings** > **Integrations** > **API credentials** > **Generate new credential**.
+2. Name it `Open Compliance` and give it read access to **Persons** only (including employments).
+3. Copy the **Client ID** and **Client secret**.
+4. In Open Compliance, open **Connectors** > **Personio**, choose **Connect Personio**, fill both values and choose **Save and connect**.
+
+Connected looks like this: the **Personio** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
 
 ### Personio settings
 
@@ -2520,6 +3063,18 @@ The CrowdStrike Falcon connector connects to one Falcon tenant through a read-on
 - **CrowdStrike Falcon Spotlight vulnerability scanner active** (`crowdstrike-falcon-spotlight-scanner-active@1`, `ISM-1808`, `CC7.1`, `A.8.8`, `CIR-6.10.1`, `RTS-1774-ART-10`, `RTS-1774-ART-34`) — verifies continuous Falcon Spotlight vulnerability assessment across active Falcon hosts within the evaluation-age window.
 
 It calls only read endpoints (`POST /oauth2/token`, `GET /devices/combined/devices/v1`, `GET /alerts/queries/alerts/v2`, `POST /alerts/entities/alerts/v2` [read-only entity hydration], `GET /discover/combined/hosts/v1`, `GET /netscan/queries/scans/v1`, `GET /netscan/entities/scans/v1`, `GET /netscan/queries/scan-runs/v1`, `GET /netscan/entities/scan-runs/v1`, `GET /policy/combined/sensor-update/v2`, and `GET /spotlight/combined/vulnerabilities/v1`) and writes nothing to CrowdStrike. The connector is unavailable in public demo mode.
+
+### Connect CrowdStrike Falcon step by step
+
+The **Connect CrowdStrike Falcon** form asks for **API address**, **Client ID** and **Client secret**.
+
+1. **API address:** the API host of your Falcon cloud: `https://api.crowdstrike.com` (US-1), `https://api.us-2.crowdstrike.com` (US-2), `https://api.eu-1.crowdstrike.com` (EU-1) or `https://api.laggar.gcw.crowdstrike.com` (US-GOV-1).
+2. In the Falcon console, go to **Support and resources** > **API clients and keys** > **Create API client**.
+3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope.
+4. Copy the **Client ID** and **Secret** (shown once).
+5. In Open Compliance, open **Connectors** > **CrowdStrike Falcon**, choose **Connect CrowdStrike Falcon**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create the API client
 
@@ -2603,6 +3158,19 @@ The Microsoft Defender for Endpoint connector authenticates with its own Microso
 
 It calls only read endpoints and writes nothing to Microsoft Entra, Microsoft Graph, or Microsoft Defender for Endpoint. The connector is unavailable in public demo mode.
 
+### Connect Microsoft Defender for Endpoint step by step
+
+The **Connect Microsoft Defender for Endpoint** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**).
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations** > **New registration**. Name it `open-compliance-defender`, keep **Accounts in this organizational directory only**, and choose **Register**. Use a separate app from the Entra ID connector.
+2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
+3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](#create-the-app-registration-1). Add the listed **Microsoft Graph** permissions the same way.
+4. Choose **Grant admin consent for** your tenant.
+5. Open **Certificates & secrets** > **New client secret** and copy the **Value** (shown once).
+6. In Open Compliance, open **Connectors** > **Microsoft Defender for Endpoint**, choose **Connect Microsoft Defender for Endpoint**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the row on **Connectors** reads **Connected** and the checks show results. A permission or licence that is missing reads insufficient evidence naming it.
+
 ### Create the app registration
 
 1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration** for a dedicated Defender for Endpoint app (separate from any app registration used by the Microsoft Entra ID connector). Keep **Accounts in this organizational directory only** and copy the **Application (client) ID** and **Directory (tenant) ID**.
@@ -2678,6 +3246,19 @@ Configure parameters for each Defender check on its **Settings** page under **Te
 
 The Azure DevOps Services connector reads one cloud organisation (`https://dev.azure.com/{organisation}`) over HTTPS and records twelve checks covering pull-request change approval, branch policies, organisation auditing and audit stream export protection, Project Collection Administrators, active user entitlements, project visibility, in-scope repository coverage, and GitHub Advanced Security for Azure DevOps. It sends only read-only API calls and writes nothing to Azure DevOps. It is unavailable in public demo or approval example modes.
 
+### Connect Azure DevOps step by step
+
+The **Connect Azure DevOps** form takes a **Personal access token**, or an app's **Client ID** with a **Client secret** or **Client certificate**. A personal access token is the quickest.
+
+1. Open `https://dev.azure.com/<your organisation>` as a dedicated read-only user. The organisation name is the part after `dev.azure.com/`.
+2. Open **User settings** (top right) > **Personal access tokens** > **New Token**.
+3. Under **Organization**, choose only your organisation (never **All accessible organizations**). Set an expiry. Under **Scopes**, choose **Custom defined** and tick only the read scopes in [Azure DevOps permissions and scopes](#azure-devops-permissions-and-scopes): **Code: Read**, **Project and Team: Read**, **Graph: Read**, **Member Entitlement Management: Read**, **Auditing: Read Audit Log** and **Advanced Security: Read**.
+4. Choose **Create** and copy the token (shown once).
+5. In Open Compliance, open **Connectors** > **Azure DevOps**, choose **Connect Azure DevOps**, paste the token and choose **Save and connect**.
+6. On the **Azure DevOps** page, choose **Connect Azure DevOps** once more and enter the organisation name. Then decide which repositories are in scope and set their production branch.
+
+Connected looks like this: the **Azure DevOps** row on **Connectors** reads **Connected** and the checks show results.
+
 ### Deployment settings and authentication (no Azure DevOps OAuth)
 
 Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations in April 2025 and scheduled full deprecation in 2026) and is **not supported**. Provider credentials are never sent in browser or JSON `connect` request bodies; instead, configure the owning workspace and **exactly one** credential source in the server environment (checked at startup and via `open-compliance-api check-deployment`):
@@ -2721,6 +3302,19 @@ Never grant `vso.tokenadministration`, write scopes, `Project Collection Adminis
 
 The Bitbucket Cloud connector reads one workspace (`https://api.bitbucket.org/2.0`) over HTTPS and records nine checks: six automated checks (merged PR approvals, workspace member 2SV, workspace administrators, accounts linked to current people, repository visibility, and in-scope repository coverage) plus three manual-evidence checks for admin-only settings (production branch restrictions, merge approval checks, and workspace 2SV enforcement). It is unavailable in public demo or approval example modes.
 
+### Connect Bitbucket Cloud step by step
+
+The **Connect Bitbucket Cloud** form asks for one value: **Scoped API token**. Bitbucket no longer offers app passwords.
+
+1. Use a dedicated Atlassian account that is a **workspace administrator** of your Bitbucket workspace. Without that role the two-step verification and administrator checks read insufficient evidence.
+2. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**.
+3. Name it, set an expiry, choose **Bitbucket** as the app, and tick only `read:pullrequest:bitbucket`, `read:repository:bitbucket` and `read:workspace:bitbucket`.
+4. Copy the token (shown once).
+5. In Open Compliance, open **Connectors** > **Bitbucket Cloud**, choose **Connect Bitbucket Cloud**, paste the token and choose **Save and connect**.
+6. On the **Bitbucket Cloud** page, choose **Connect workspace**. Enter the workspace slug (the part after `bitbucket.org/`) and the Atlassian account email of the token's owner.
+
+Connected looks like this: the **Bitbucket Cloud** row on **Connectors** reads **Connected** and the checks show results.
+
 ### Deployment settings and authentication (scoped API token only)
 
 Atlassian ended app password creation on 9 September 2025 and app passwords were permanently removed on 28 July 2026. Open Compliance **does not support app passwords** and never accepts a raw `apiToken` in browser or JSON `connect` request bodies. Because Bitbucket Cloud has no native service-account object for user-based API tokens, create a dedicated Atlassian user account, open **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**, give the token a name and mandatory **expiry date**, choose **Bitbucket** as the app, select only the three scopes below, place the token in an operator-managed regular file on the server, and configure:
@@ -2755,6 +3349,18 @@ Never grant `admin:repository:bitbucket` or any repository or workspace write sc
 
 The GitLab connector reads GitLab.com, GitLab Self-Managed, and GitLab Dedicated instances over HTTPS and records four change-approval checks: **Merged merge requests approved**, **Approval rule on production branch**, **Authors and committers cannot approve**, and **Approvals reset on new commits**. It sends only read-only API calls, and is unavailable in public demo or approval example modes.
 
+### Connect GitLab step by step
+
+The **Connect GitLab** form asks for one value: **Access token**, with the `read_api` scope only. Open Compliance refuses a token with any other scope.
+
+1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. On GitLab.com Free, use a dedicated user's **Preferences** > **Access tokens** instead.
+2. Name it `Open Compliance`, set an expiry, choose the **Reporter** role for a group or project token, and tick only `read_api`.
+3. Choose **Create** and copy the token (shown once).
+4. In Open Compliance, open **Connectors** > **GitLab**, choose **Connect GitLab**, paste the token and choose **Save and connect**.
+5. On the **GitLab** page, choose **Connect GitLab** once more and enter your GitLab address if it is not `https://gitlab.com`. Then decide which projects are in scope.
+
+Connected looks like this: the **GitLab** row on **Connectors** reads **Connected** and the checks show results. A token close to its expiry shows a warning on the page.
+
 ### Deployment settings, authentication, and scopes
 
 Create a **project access token** or **group access token** scoped to the in-scope projects with **only** the `read_api` scope ([GitLab access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/)) and store it in an operator-managed regular file on the server (raw tokens are never accepted in browser or JSON `connect` request bodies):
@@ -2783,6 +3389,17 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 ## BambooHR setup
 
 The BambooHR connector reads one BambooHR company's unfiltered employee directory (`GET /api/v1/employees?fields=workEmail,hireDate,terminationDate,departmentName,reportsToId&page[limit]=2500`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **BambooHR people roster is complete and current** (`bamboohr.roster-complete@1`). It issues read-only `GET` requests only, keeps zero personal PII (`homeEmail`, `birthDate`, `addressLine1`, `payRate`, `ssn`), and is unavailable in public demo mode.
+
+### Connect BambooHR step by step
+
+The **Connect BambooHR** form asks for **Company subdomain** and an **API key** (or an OAuth access token).
+
+1. **Company subdomain:** the part before `.bamboohr.com` in your BambooHR address.
+2. Create a dedicated BambooHR user with a custom **View-only** access level that can see every field in [Credentials, scopes, and read-only verification](#credentials-scopes-and-read-only-verification).
+3. Signed in as that user, open the account menu at the top right > **API Keys** > **Add New Key**. Name it `Open Compliance` and copy the key (shown once).
+4. In Open Compliance, open **Connectors** > **BambooHR**, choose **Connect BambooHR**, fill both values and choose **Save and connect**.
+
+Connected looks like this: the **BambooHR** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
 
 ### Combining multiple HR sources
 
@@ -2843,6 +3460,17 @@ Every run stores a full receipt (`bamboohr_runs.receipt`, with no credentials or
 
 The Deel connector reads one Deel organization's unfiltered people directory (`GET /rest/people?offset={offset}` against `https://api.letsdeel.com`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **Deel people roster is complete and current** (`deel.roster-complete@1`). It issues read-only `GET` requests only, discards all personal PII (`personal` email addresses, `birth_date`, `addresses`, `payment`, `nationalities`, `additional_details`) immediately at decode time, and is unavailable in public demo mode.
 
+### Connect Deel step by step
+
+The **Connect Deel** form asks for one value: **Organization API token**.
+
+1. In Deel, open **Developer Center** > **Access tokens** > **Generate new token**, and choose an **Organization** token.
+2. Choose the **Read-only** preset. Turn on **Hide compensation data**. Leave **Hide personally identifiable information** off: the roster needs work emails.
+3. Copy the token. It expires after 90 days by default.
+4. In Open Compliance, open **Connectors** > **Deel**, choose **Connect Deel**, paste the token and choose **Save and connect**.
+
+Creating a token needs Deel's Customer Due Diligence check to be complete. Connected looks like this: the **Deel** row on **Connectors** reads **Connected** and the roster check shows a result.
+
 ### Combining multiple HR sources
 
 A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, and `Deel`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:
@@ -2896,6 +3524,18 @@ Every run stores a full receipt (`deel_runs.receipt`, with no API token or perso
 ## Datadog setup
 
 The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) stored in regular files on the server, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. The connector is unavailable in public demo mode.
+
+### Connect Datadog step by step
+
+The **Connect Datadog** form asks for **Site**, **API key** and **Application key**.
+
+1. **Site:** the domain in your Datadog address, such as `datadoghq.com`, `datadoghq.eu` or `us5.datadoghq.com`.
+2. Go to **Organization Settings** > **Service Accounts** > **New Service Account**, name it `open-compliance-read-only`, and give it a custom role with only the four permissions in [Datadog permissions](#datadog-permissions).
+3. On the service account, open **Application Keys** > **New Key**. Scope it to those four permissions. Copy the key.
+4. Go to **Organization Settings** > **API Keys** > **New Key** and copy the API key.
+5. In Open Compliance, open **Connectors** > **Datadog**, choose **Connect Datadog**, fill the values and choose **Save and connect**.
+
+Never use the built-in **Datadog Read Only Role** without scoping the Application Key: it can read raw logs. Connected looks like this: the **Datadog** row on **Connectors** reads **Connected** and the check shows a result.
 
 ### Create a read-only service account and keys
 
@@ -2951,6 +3591,16 @@ Raw log read permissions (`logs_read_data`, `logs_read_index_data`) are never re
 
 The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-only **KnowBe4 Reporting API**, joins non-archived training enrolments against the workspace's latest recorded HR people roster, and runs the **Every active person completed security awareness training within the required window** check (`knowbe4-training-completion@1`). All 24 endpoints on the KnowBe4 Reporting API are `GET`-only; Open Compliance never writes to KnowBe4. The connector is unavailable in public demo mode.
 
+### Connect KnowBe4 step by step
+
+The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting API key**. The Reporting API needs a Platinum, Diamond, SAT Foundation or SAT Advanced subscription.
+
+1. **Reporting API address:** by your KnowBe4 region: `https://us.api.knowbe4.com`, `https://eu.api.knowbe4.com`, `https://ca.api.knowbe4.com`, `https://uk.api.knowbe4.com` or `https://de.api.knowbe4.com`.
+2. In the KnowBe4 console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**. Turn on Reporting API access and copy the token. Never use the User Event API key.
+3. In Open Compliance, open **Connectors** > **KnowBe4**, choose **Connect KnowBe4**, fill both values and choose **Save and connect**.
+
+The training check also needs a people roster from an HR connector. Connected looks like this: the **KnowBe4** row on **Connectors** reads **Connected** and the training check shows a result.
+
 ### Subscription requirement and Reporting API token
 
 1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundation**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
@@ -3002,6 +3652,18 @@ Configure the three parameters for `knowbe4-training-completion@1` on the test's
 ## 1Password setup
 
 The 1Password connector lists active and suspended 1Password users and 120-day MFA and sign-in audit event metadata through a read-only OAuth 2.0 API client, joins them against the workspace's latest recorded HR people roster, and runs two checks: **1Password workforce enrolment and leaver suspension** (`onepassword-enrolment-and-leavers@2`) and **1Password active accounts have no unremediated MFA disable events** (`onepassword-mfa-not-disabled@1`). It requires **1Password Business** or **1Password Enterprise Password Manager** (not 1Password Teams), calls only read endpoints (`POST /v1/oauth/token`, `GET /v1/accounts/{account}/users`, and `GET /v3/accounts/{account}/audit-events`), and writes nothing to 1Password. **No vault item contents, concealed fields, or secrets are ever requested, read, or stored.** The connector is unavailable in public demo mode.
+
+### Connect 1Password step by step
+
+The **Connect 1Password** form asks for **API address**, **Account ID**, **Client ID** and **Client secret**. 1Password Business or Enterprise is needed.
+
+1. **API address:** by your 1Password region: `https://api.1password.com` (US), `https://api.1password.ca`, `https://api.1password.eu` or `https://api.ent.1password.com`.
+2. **Account ID:** in the 1Password admin console, the 26 uppercase letters and digits shown for your account.
+3. In the admin console, create an OAuth 2.0 client-credentials app for Open Compliance and give it only the two read scopes in [Create the OAuth 2.0 API client](#create-the-oauth-20-api-client): `users.view` and `audit-events.view`.
+4. Copy the **Client ID** and **Client secret**.
+5. In Open Compliance, open **Connectors** > **1Password**, choose **Connect 1Password**, fill the values and choose **Save and connect**.
+
+Accounts that use SCIM provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Create the OAuth 2.0 API client
 
@@ -3064,6 +3726,17 @@ The PagerDuty connector reads one PagerDuty account over HTTPS (supporting both 
 - **PagerDuty account audit trail is enabled and readable** (`pagerduty-audit-trail-available@1`)
 
 It sends only read-only `GET` requests to the PagerDuty REST API v2 and writes nothing to PagerDuty. The connector is unavailable in public demo mode.
+
+### Connect PagerDuty step by step
+
+The **Connect PagerDuty** form asks for **Region** and a **Read-only API key** (or an OAuth app's **Subdomain**, **OAuth client ID** and **OAuth client secret**).
+
+1. **Region:** `us`, or `eu` if your PagerDuty address ends in `.eu.pagerduty.com`.
+2. In PagerDuty, go to **Integrations** > **API Access Keys** > **Create New API Key**.
+3. Tick **Read-only API Key**, name it `Open Compliance`, and copy the key (shown once).
+4. In Open Compliance, open **Connectors** > **PagerDuty**, choose **Connect PagerDuty**, fill **Region** and the key, and choose **Save and connect**.
+
+For a scoped OAuth app instead, follow [Mode B — Scoped OAuth 2.0 Private App (`client_credentials`)](#mode-b--scoped-oauth-20-private-app-client_credentials). Connected looks like this: the **PagerDuty** row on **Connectors** reads **Connected** and the checks show results.
 
 ### Authentication modes and server configuration
 
@@ -3133,6 +3806,19 @@ The Jira Cloud and Jira Service Management connector reads one Atlassian Cloud s
 - **Access request approvals (`jira.access-request-approvals@1`):** Every sampled access request granted within its separate audit period and ticket filter must receive independent approval by someone other than the requester before reaching a `granted_statuses` status (`approved_after_grant` always fails; retrospective emergency approval does not apply to access requests). Only this check maps to access-provisioning requirements (`SOC 2 CC6.2`, `ISO 27001 A.5.18`, `NIS2 CIR-11.2.2`, `DORA RTS-1774-ART-21`, and `DORA RTS-1774-ART-33`) and the **Approved access requests** starter control.
 
 For both checks, the project's Jira Cloud `projectTypeKey` decides which approval rule applies per ticket: Jira Service Management (`service_desk`) projects use JSM approval records exclusively and never fall back to workflow transitions, while other Jira project types (such as Jira Software `software`, `business`, or `product_discovery`) use native workflow status transitions into operator-configured `approved_statuses`. It issues strictly read-only HTTP `GET` requests, reads metadata fields only (never issue descriptions or comments), and is unavailable in public demo or approval example modes.
+
+### Connect Jira Cloud step by step
+
+The **Connect Jira Cloud** form asks for **Cloud ID**, **API token**, **Account email** and an optional **Site address**.
+
+1. **Cloud ID:** open `https://<your site>.atlassian.net/_edge/tenant_info` in your browser and copy `cloudId`.
+2. Use a dedicated Atlassian account that can browse every project with change or access tickets.
+3. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**. Set an expiry, choose **Jira**, and tick only `read:jira-work` and `read:jira-user` (add `read:servicedesk-request` for Jira Service Management projects).
+4. Copy the token (shown once).
+5. In Open Compliance, open **Connectors** > **Jira Cloud**, choose **Connect Jira Cloud**, fill **Cloud ID**, the token, the account's email and your site address, and choose **Save and connect**.
+6. Under **Tests**, open each Jira test's **Settings** and name the projects and statuses to read.
+
+Connected looks like this: the **Jira Cloud** row on **Connectors** reads **Connected** and the approval checks show results.
 
 ### Deployment settings and authentication
 
@@ -3213,6 +3899,19 @@ The Linear connector reads one Linear workspace over HTTPS through Linear's offi
 
 It issues strictly read-only GraphQL queries (zero mutations), reads metadata fields only (never issue descriptions, comments, or user emails), and is unavailable in public demo or approval example modes.
 
+### Connect Linear step by step
+
+The **Connect Linear** form asks for **Organization**, and an OAuth app's **OAuth client ID** and **OAuth client secret** (or an **OAuth access token**). Personal API keys (`lin_api_…`) are refused.
+
+1. **Organization:** the part after `linear.app/` in your Linear address.
+2. In Linear, go to **Settings** > **API** > **OAuth Applications** > **New OAuth application**. Name it `Open Compliance` and turn on **Client credentials**.
+3. Give it the `read` scope only, and give it access to any private team it must read.
+4. Copy the **Client ID** and **Client secret**.
+5. In Open Compliance, open **Connectors** > **Linear**, choose **Connect Linear**, fill the values and choose **Save and connect**.
+6. Under **Tests**, open each Linear test's **Settings** and name the teams and states to read.
+
+Connected looks like this: the **Linear** row on **Connectors** reads **Connected** and the approval checks show results.
+
 ### Deployment settings and authentication
 
 Open Compliance supports two mutually exclusive server-side credential modes (setting `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` alongside `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` or `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` is refused at startup). Secret files must be operator-managed regular files on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a secret file needs no server restart. Client secrets and bearer access tokens stay in memory for one run only (wiped on drop) and never enter browser payloads, PostgreSQL, logs, checks, or receipts.
@@ -3284,6 +3983,18 @@ Configure each check's parameters on its own **Settings** page under **Tests**. 
 
 The Snyk connector reads accessible Snyk organizations, imported repository targets, active projects, latest scan timestamps, and open project issues from Snyk REST API (`2024-10-15`) through a read-only Enterprise Service Account API token (`Authorization: token <API_TOKEN>`). Each run evaluates **In-scope repositories actively scanned by Snyk** (`snyk.repositories-monitored@1`, requiring **every** active monitored Snyk project on a repository to have been scanned within `scan_window_days` and naming any stale projects on the repository row) and **Critical and high Snyk findings fixed within deadline** (`snyk.critical-high-within-sla@1`), syncs active-project open vulnerability findings (excluding license issues with `type: license` and `info` severity) into Open Compliance's single vulnerabilities register (`vulnerabilities`), and stores an offline-replayable receipt. A Snyk ignore is informational only — findings ignored in Snyk (including before the first sync) enter `/vulnerabilities` as `open` (marked as ignored in Snyk with dedicated history entries) and still count in `snyk.critical-high-within-sla@1` until accepted or marked false positive through Open Compliance's dual-control workflow; ignore reason, actor, and expiry are not fetched because reading them requires an additional Snyk permission (`org.project.ignore.read`) outside this read-only role. It issues strictly HTTP `GET` requests with redirects disabled and writes nothing to Snyk. Like the other enterprise connectors it refuses to start in public demo mode. See [Snyk setup](snyk-setup.md) for the complete Enterprise plan, regional host, permission, cross-SCM scope, vulnerabilities register, and live verification guide.
 
+### Connect Snyk step by step
+
+The **Connect Snyk** form asks for **Region**, **Service account token** and an optional **Organization ID**. Snyk Enterprise is needed.
+
+1. **Region:** `SNYK-US-01` for `app.snyk.io`, `SNYK-US-02` for `app.us.snyk.io`, `SNYK-EU-01` for `app.eu.snyk.io`, or `SNYK-AU-01` for `app.au.snyk.io`.
+2. In Snyk, open your group's **Settings** > **Service accounts** and create one with the **Group Viewer** role. (Or in one organization's settings, with a read-only custom role.)
+3. Copy the token (shown once).
+4. **Organization ID** (optional): in the organization's **Settings** > **General**, copy **Organization ID** to read only that organization.
+5. In Open Compliance, open **Connectors** > **Snyk**, choose **Connect Snyk**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Snyk** row on **Connectors** reads **Connected** and the checks show results. Set **scan window** under **Tests** > **Settings**.
+
 ### Enterprise plan, regional hosts, and narrowest read-only token
 
 - **Snyk Enterprise plan required (Free and Team out of scope):** Snyk restricts REST API access, service accounts, and custom roles exclusively to **Snyk Enterprise** plans. Free and Team plans are out of scope because their API tokens return HTTP `401`.
@@ -3311,6 +4022,17 @@ The Sophos Central connector connects to one Sophos Central tenant through a rea
 - **Sophos Central endpoint protection coverage of managed computers** (`sophos-central-sensor-coverage@1`, `CC6.8`, `A.8.1`, `A.8.7`, `3.1.5.1`) — lists every endpoint in the tenant (`GET /endpoint/v1/endpoints`), joins them against the workspace's composed fleet device roster, and checks that each managed computer matches a healthy endpoint (`health.overall == "good"`) whose `lastSeenAt` timestamp falls within the operator's window.
 
 It calls only read endpoints (`POST https://id.sophos.com/api/v2/oauth2/token`, `GET https://api.central.sophos.com/whoami/v1`, and `GET <dataRegion>/endpoint/v1/endpoints`) and writes nothing to Sophos Central. The connector is unavailable in public demo mode.
+
+### Connect Sophos Central step by step
+
+The **Connect Sophos Central** form asks for **API client ID** and **API client secret**.
+
+1. In Sophos Central, go to **Global Settings** > **API Credentials Management** > **Add Credential**.
+2. Name it `Open Compliance` and choose the role **Service Principal Read-Only**.
+3. Copy the **Client ID** and **Client Secret** (shown once).
+4. In Open Compliance, open **Connectors** > **Sophos Central**, choose **Connect Sophos Central**, fill both values and choose **Save and connect**.
+
+Sophos removes expired credentials without warning, so replace them before they expire. Connected looks like this: the **Sophos Central** row on **Connectors** reads **Connected** and the coverage check shows a result.
 
 ### Create API credentials (read-only role)
 
@@ -3360,6 +4082,24 @@ Sources: [Sophos Central Getting Started (Tenant)](https://developer.sophos.com/
 ## Snowflake setup
 
 The Snowflake connector authenticates via key-pair JWT (`KEYPAIR_JWT`) against Snowflake SQL API v2, checks `IS_DATABASE_ROLE_IN_SESSION(...)`, and reads only `SNOWFLAKE.ACCOUNT_USAGE` views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) without reading customer tables. Each run evaluates **Every active Snowflake user has MFA or single sign-on** (`snowflake.users-mfa-or-sso@1`) and **Snowflake accounts of people who left are disabled** (`snowflake.leavers-disabled@1`). With Docker Compose, `compose.yaml` forwards all six `OPEN_COMPLIANCE_SNOWFLAKE_*` variables and `deploy/compose/snowflake.yaml` mounts the RSA private key PEM file read-only at `/run/secrets/snowflake_private_key`. See [Snowflake setup](snowflake-setup.md) for the narrowest read-only SQL grants (`SNOWFLAKE.SECURITY_VIEWER`, `SNOWFLAKE.GOVERNANCE_VIEWER`, `SNOWFLAKE.OBJECT_VIEWER`, and warehouse `USAGE`), edition notes, and Compose secret overlay (`deploy/compose/snowflake.yaml`).
+
+### Connect Snowflake step by step
+
+The **Connect Snowflake** form asks for **Account identifier**, **User**, **Role**, **Warehouse** and **Private key**.
+
+1. Create a key pair on your computer:
+
+   ```sh
+   openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out open-compliance-snowflake.p8 -nocrypt
+   openssl rsa -in open-compliance-snowflake.p8 -pubout -out open-compliance-snowflake.pub
+   ```
+
+2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the body of `open-compliance-snowflake.pub` (without the `BEGIN` and `END` lines) as `RSA_PUBLIC_KEY`, and use one of your warehouses.
+3. **Account identifier:** in Snowsight, open your account menu at the bottom left > **Account** > **View account details**, and copy **Account identifier**, such as `myorg-myaccount`.
+4. In Open Compliance, open **Connectors** > **Snowflake**, choose **Connect Snowflake**. Fill the account identifier, **User** `OPEN_COMPLIANCE_SVC`, **Role** `OPEN_COMPLIANCE_READER`, your warehouse, and paste the whole content of `open-compliance-snowflake.p8` as **Private key**. Choose **Save and connect**.
+5. Delete the key files from your computer.
+
+Connected looks like this: the **Snowflake** row on **Connectors** reads **Connected** and the two checks show results.
 
 ## People joins setup
 
@@ -3421,6 +4161,16 @@ Every run persists a sanitized receipt (`people_joins_runs.receipt`) replayed of
 
 The Tenable Vulnerability Management connector reads configured scan definitions (`GET /scans`), asset inventory exports (`POST /assets/v2/export`), and vulnerability exports (`POST /vulns/export`) from Tenable's official cloud REST API using read-only API keys (`X-ApiKeys`). Each run evaluates **In-scope assets recently scanned by Tenable VM** (`tenable-vm.assets-scanned@1`) and **Critical and high Tenable VM findings fixed within deadline** (`tenable-vm.critical-high-within-sla@1`), feeds open findings (`critical`, `high`, `medium`, `low`; excluding `info`) across the deployment into Open Compliance's single vulnerabilities register (`vulnerabilities`), and stores an offline-replayable receipt (never storing keys, secret paths, or raw plugin `output`). Open Compliance never launches scans or modifies Tenable state and disables HTTP redirects. In public demo or approval example mode, or when a setting is refused, only the Tenable VM connector stays off and the startup log names the reason while the server and other connectors keep running. See [Tenable Vulnerability Management setup](tenable-vm-setup.md) for the complete guide.
 
+### Connect Tenable Vulnerability Management step by step
+
+The **Connect Tenable VM** form asks for **Access key**, **Secret key** and an optional **Deployment**.
+
+1. In Tenable Vulnerability Management, create a dedicated user with the **Basic** role, **Can View** on **All Assets** and **Can View** on scans ([Narrowest read-only role and permissions](#narrowest-read-only-role-and-permissions)).
+2. Signed in as that user, open **Settings** > **My Account** > **API Keys** > **Generate**. Copy the **Access Key** and **Secret Key** (shown once).
+3. In Open Compliance, open **Connectors** > **Tenable VM**, choose **Connect Tenable VM**, fill both keys, leave **Deployment** empty for `cloud.tenable.com` (or `fedcloud`), and choose **Save and connect**.
+
+Connected looks like this: the **Tenable VM** row on **Connectors** reads **Connected** and the checks show results. Set **scan window** under **Tests** > **Settings**.
+
 ### Narrowest read-only role and permissions
 
 - **Commercial `cloud` (`https://cloud.tenable.com`):** Create a dedicated service user with **`Basic [16]`**, **`Can View`** on **`All Assets`** (to export assets and vulnerability findings), and **`Can View [16]`** on Scans (for supplemental `/scans` history), or a custom role limited strictly to `VM.VM_EXPLORE.VM_EXPLORE.EXPORT` and `VM.VM_SCAN.VM_SCAN.READ`. Never grant `Scan Operator [24]`, `Standard [32]`, `Scan Manager [40]`, or `Administrator [64]` on commercial `cloud`.
@@ -3440,6 +4190,17 @@ With Docker Compose, `compose.yaml` forwards all four variables and `deploy/comp
 ## Qualys VMDR setup
 
 The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic`) and host VM detections (`GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed`) from one official Qualys regional platform pod using read-only **`Reader`** API credentials (`Authorization: Basic` + `X-Requested-With: Open Compliance`). Each run evaluates **In-scope hosts recently scanned by Qualys VMDR** (`qualys-vmdr.hosts-scanned@1`) and **Critical and high Qualys VMDR findings fixed within deadline** (`qualys-vmdr.critical-high-within-sla@1`), feeds open Confirmed and Potential detections (`critical`, `high`, `medium`, `low` via QDS or Qualys severity 1–5; skipping `Info`, `Information Gathered`, and `Practice`) into Open Compliance's single vulnerabilities register (`vulnerabilities`), and stores an offline-replayable receipt (never storing credentials, secret paths, or raw XML). Qualys `IS_IGNORED=1` is recorded as informational audit metadata (`upstream_ignored`) and never waives SLA without an approved Open Compliance dual-control disposition. Open Compliance issues strictly HTTP `GET` requests with redirects disabled, enforces same-origin and exact-path validation on `CODE 1980` pagination URLs, ignores Qualys's standard external prolog `<!DOCTYPE ... SYSTEM "...">` without fetching external URLs while rejecting internal DTD subsets and `<!ENTITY` XML payloads fail-closed (XXE protection), and handles HTTP `409 Conflict` (`X-RateLimit-ToWait-Sec` and XML `1960`/`1965`) and HTTP `429` rate limits. In public demo or approval example mode, or when a setting is refused, only the Qualys VMDR connector stays off and the startup log names the reason while the server and other connectors keep running. See [Qualys VMDR setup](qualys-vmdr-setup.md) for the complete guide.
+
+### Connect Qualys VMDR step by step
+
+The **Connect Qualys VMDR** form asks for **Platform**, **Username** and **Password**.
+
+1. **Platform:** your Qualys pod, from the address you sign in at: `qualysguard.qualys.com` is `US1`, `qualysguard.qg2.apps.qualys.com` is `US2`, `qualysguard.qualys.eu` is `EU1`, and so on.
+2. In Qualys, go to **Users** > **New User**. Give it the **Reader** role, turn on **API access**, and give it every host or tag in scope. Never use **Auditor**: it cannot see scanned hosts.
+3. Sign in once as that user to set its password.
+4. In Open Compliance, open **Connectors** > **Qualys VMDR**, choose **Connect Qualys VMDR**, fill the values and choose **Save and connect**.
+
+Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Connected** and the checks show results. Set **scan window** under **Tests** > **Settings**.
 
 ### Narrowest read-only role and `Auditor` warning
 
@@ -3463,6 +4224,18 @@ The Sentry connector reads the members of one Sentry organization (`GET /api/0/o
 
 An administrator can connect it from **Connectors** > **Sentry** > **Connect** in the app, or with the settings below.
 
+### Connect Sentry step by step
+
+The **Connect Sentry** form asks for an optional **Sentry address**, **Organization slug** and **Auth token**.
+
+1. **Organization slug:** the name in your Sentry address, such as `example` in `example.sentry.io` or `sentry.io/organizations/example/`.
+2. In Sentry, go to **Settings** > **Custom Integrations** > **Create New Integration** > **Internal Integration**.
+3. Name it `Open Compliance`, set **Member** to **Read**, leave every other permission at **No Access**, and save.
+4. Under **Tokens**, copy the token.
+5. In Open Compliance, open **Connectors** > **Sentry**, choose **Connect Sentry**, leave **Sentry address** empty for sentry.io, fill the rest and choose **Save and connect**.
+
+Connected looks like this: the **Sentry** row on **Connectors** reads **Connected** and the two-factor check shows a result.
+
 ### Sentry settings
 
 | Setting | Value |
@@ -3480,6 +4253,18 @@ The Notion connector lists the people of one Notion workspace (`GET https://api.
 
 An administrator can connect it from **Connectors** > **Notion** > **Connect** in the app, or with the settings below.
 
+### Connect Notion step by step
+
+The **Connect Notion** form asks for **Notion workspace name** and **Integration token**.
+
+1. In Notion, go to **Settings** > **Connections** > **Develop or manage integrations** > **New integration**. Choose your workspace, name it `Open Compliance`, type **Internal**, and save.
+2. Under **Capabilities**, clear every content capability you can, and under **User capabilities** choose **Read user information including email addresses**. Save.
+3. Copy the **Internal Integration Secret**. No page needs to be shared with it.
+4. In Open Compliance, open **Connectors** > **Notion**, choose **Connect Notion**, enter your Notion workspace name and the secret, and choose **Save and connect**.
+5. Under **Tests** > **Settings**, set **Allowed email domains**.
+
+Connected looks like this: the **Notion** row on **Connectors** reads **Connected** and the email domain check shows a result.
+
 ### Notion settings
 
 | Setting | Value |
@@ -3495,6 +4280,17 @@ With Docker Compose, `compose.yaml` forwards all three variables and `deploy/com
 The Confluence connector reads the current spaces of one Confluence Cloud site (`GET /wiki/api/v2/spaces`) and each space's permissions (`GET /wiki/api/v2/spaces/{id}/permissions`) with an Atlassian account's email address and API token, and evaluates **No Confluence space open to anonymous visitors** (`confluence.no-anonymous-space-access@1`): no space may grant a permission to anonymous users. It connects only to `https://<site>.atlassian.net`, issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Confluence, and reads no page content. Confluence Data Center is not supported. Like the other enterprise connectors it refuses to start in public demo mode.
 
 An administrator can connect it from **Connectors** > **Confluence** > **Connect** in the app, or with the settings below.
+
+### Connect Confluence step by step
+
+The **Connect Confluence** form asks for **Site**, **Account email** and **API token**.
+
+1. **Site:** the first part of your Confluence address: `example` for `https://example.atlassian.net`.
+2. Use a dedicated Atlassian account that can view every space.
+3. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token** (a classic token, without scopes). Copy it.
+4. In Open Compliance, open **Connectors** > **Confluence**, choose **Connect Confluence**, fill the site, the account's email and the token, and choose **Save and connect**.
+
+Connected looks like this: the **Confluence** row on **Connectors** reads **Connected** and the anonymous access check shows a result.
 
 ### Confluence settings
 
@@ -3512,6 +4308,16 @@ With Docker Compose, `compose.yaml` forwards all four variables and `deploy/comp
 The Zendesk connector lists the admins and agents of one Zendesk account (`GET /api/v2/users` filtered to the `admin` and `agent` roles) with an admin's email address and API token, and evaluates **Zendesk team member two-factor authentication** (`zendesk.team-members-two-factor@1`): every active admin and agent must have two-factor authentication turned on. It connects only to `https://<subdomain>.zendesk.com`, issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Zendesk, and reads no ticket or end-user data. Like the other enterprise connectors it refuses to start in public demo mode.
 
 An administrator can connect it from **Connectors** > **Zendesk** > **Connect** in the app, or with the settings below.
+
+### Connect Zendesk step by step
+
+The **Connect Zendesk** form asks for **Subdomain**, **Admin email** and **API token**.
+
+1. **Subdomain:** the first part of your Zendesk address: `example` for `https://example.zendesk.com`.
+2. In **Admin Center**, go to **Apps and integrations** > **APIs** > **Zendesk API**. Turn on **Token access** and choose **Add API token**. Copy it (shown once).
+3. In Open Compliance, open **Connectors** > **Zendesk**, choose **Connect Zendesk**, fill the subdomain, the email of an admin, and the token, and choose **Save and connect**. Only an admin's token shows other members' two-factor state.
+
+Connected looks like this: the **Zendesk** row on **Connectors** reads **Connected** and the two-factor check shows a result.
 
 ### Zendesk settings
 

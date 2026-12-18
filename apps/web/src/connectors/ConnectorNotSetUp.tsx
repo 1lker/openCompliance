@@ -7,6 +7,7 @@ import { ContentStack, FoldedRows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ConnectorConnect } from "./ConnectorConnect";
+import { ConnectorSetupSteps } from "./ConnectorSetupSteps";
 import { ConnectorTurnOnSteps } from "./ConnectorTurnOnSteps";
 import { ExampleConnectorSummary } from "./ExampleConnectorSummary";
 import { providerDisplay } from "./providerDisplay";
@@ -51,6 +52,7 @@ export function ConnectorNotSetUp({
       />
       {isOperator && settled && !isExampleWorkspace && (
         <>
+          <ConnectorSetupSteps provider={provider} />
           <ConnectorConnect provider={provider} access={access} />
           <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
             <ConnectorTurnOnSteps provider={provider} access={access} />

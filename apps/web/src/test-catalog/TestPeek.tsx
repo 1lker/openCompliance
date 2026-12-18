@@ -87,7 +87,6 @@ function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleI
           <InlineFacts>
             <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
             {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-            <InlineFact>{run.versionKnown ? versionLabel(run.ruleVersion) : t("tests.unknownVersion")}</InlineFact>
           </InlineFacts>
           <InlineRow>
             <CheckResultBadge result={run.result} />
@@ -210,7 +209,6 @@ export default function TestPeek({
       ? [{ tab: "settings" as const, label: t("tests.settings"), count: formatInlineCount(loaded.settings.length) }]
       : []),
     { tab: "mappings", label: t("tests.mappings"), count: mappingsCount },
-    { tab: "versions", label: t("tests.versions"), count: formatInlineCount(entry.versions.length) },
   ];
 
   const settingsHref = changesSettings(access) && loaded && loaded.settings.length > 0

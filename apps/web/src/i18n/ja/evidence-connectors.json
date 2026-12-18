@@ -915,6 +915,10 @@
     "couldNotLoadServerSetup": "サーバー設定を読み込めませんでした",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}}はHTTPSアドレスにのみリダイレクトできますが、このサーバーはHTTPで応答します。設定ガイドに従って{{tokenProvider}}トークンを作成してください。",
     "createReadOnlyCredentialsAsTheSetup": "設定ガイドに従って{{name}}の読み取り専用認証情報を作成してください。",
+    "makeTheCredentialsWithTheStepsAbove": "上の手順で{{name}}の認証情報を作成してください。",
+    "chooseFile": "ファイルを選択",
+    "chooseFileFor": "{{name}}のファイルを選択",
+    "fileCouldNotBeRead": "{{name}}のファイルを読み取れませんでした。64 KB未満のキーファイルを選ぶか、内容を貼り付けてください。",
     "addThisRedirectAddressToTheApp": "{{name}}アプリに次のリダイレクト先アドレスを追加してください。",
     "copyEachSecretFileToTheServer": "各シークレットファイルをサーバーにコピーし、Open Complianceだけが読み取れるようにしてください。",
     "addFileSettings": "設定ガイドにある{{name}}の設定をサーバーの設定ファイルに追加し、各ファイルの設定でコピー先を指定してください。",
@@ -1380,15 +1384,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "組織ID",
-        "hint": "数値で指定するか、下にプロジェクトを列挙します"
+        "hint": "数字。gcloud organizations listで確認できます。これかプロジェクトのどちらか一方を入力します"
       },
       "GCP_PROJECTS": {
         "label": "プロジェクト",
-        "hint": "組織を指定せず、プロジェクトIDをカンマで区切ります"
+        "hint": "プロジェクトID（名前ではありません）をカンマ区切りで。gcloud projects listで確認できます。これか組織IDのどちらか一方を入力します"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "サービスアカウントキー",
-        "hint": "読み取り専用サービスアカウントのJSONキー"
+        "hint": "上のコマンドでダウンロードしたkey.jsonを選ぶか、内容をすべて貼り付けます"
       },
       "GOOGLE_CUSTOMER": {
         "label": "顧客ID",
@@ -3483,7 +3487,14 @@
       "appSavedToTheConnection": "アプリIDと秘密鍵をGitHub接続に保存しました。次にアプリをインストールしてください。",
       "connectStep1SaveTheAppIdAndKey": "1. アプリIDと秘密鍵をこのワークスペースのGitHub接続に保存します。サーバーは鍵を暗号化して保管します。",
       "connectStep2InstallTheApp": "2. 対象のリポジトリにアプリをインストールします。",
-      "connectStep3EnterTheInstallationId": "3. このページに戻り、「GitHubに接続」を選んでインストールIDを入力します。インストールページのアドレス末尾の数字です。その後、リポジトリを確認して選択します。",
+      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
+      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
+      "installTheAppToFinish": "Install the App on GitHub to finish",
+      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
+      "iInstalledItConnect": "I installed it, connect",
+      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
+      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
       "noCollectionWindowHasBeenRecorded": "収集期間はまだ記録されていません。",
       "noCollectionWindowRecorded": "収集期間はまだ記録されていません。",
       "noCompleteCheckpointRecorded": "完了したチェックポイントはまだ記録されていません。",
@@ -3849,6 +3860,12 @@
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "読み取り専用スコープが付与されていないか、Googleが読み取りを拒否しました。",
+      "googleApisAreNotEnabled": "Google APIが有効になっていません",
+      "enableTheseApisInProjectThenRunAgain": "OAuthクライアントのあるGoogle Cloudプロジェクト{{project}}でこれらのAPIが有効になっていないため、Googleが読み取りを拒否しました。それぞれを有効にしてから、もう一度実行してください。",
+      "enableTheseApisThenRunAgain": "OAuthクライアントのあるGoogle CloudプロジェクトでこれらのAPIが有効になっていないため、Googleが読み取りを拒否しました。それぞれを有効にしてから、もう一度実行してください。",
+      "enableApi": "{{api}}を有効にする",
+      "theGoogleAccountMayNotReadThis": "このGoogleアカウントには読み取り権限がありません",
+      "connectAgainAsASuperAdmin": "同意したアカウントの読み取りをGoogleが拒否しました。特権管理者アカウントで接続し直してください。",
       "aRequiredTestSettingIsNotSet": "テストの必須項目が未設定です。",
       "accountsRead": "読み取り済みのアカウント",
       "accountsTotal_one": "{{amount}}アカウント",
@@ -6122,5 +6139,9 @@
     "rowKind": "双方向同期",
     "rowResources": "Linear、Asana、Slackコマンド",
     "rowWritesOnly": "担当者と完了のみ書き込み"
+  },
+  "setupSteps": {
+    "title": "接続方法",
+    "openSetupGuide": "設定ガイドを開く"
   }
 }

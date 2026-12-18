@@ -927,6 +927,10 @@
     "couldNotLoadServerSetup": "Sunucu yapılandırması yüklenemedi",
     "sendsPeopleBackOnlyToAnHTTPS": "{{provider}} kullanıcıları yalnızca HTTPS adreslerine yönlendiriyor ancak bu sunucu HTTP üzerinden yanıt veriyor. Bunun yerine kurulum kılavuzunda açıklandığı gibi bir {{tokenProvider}} belirteci oluşturun.",
     "createReadOnlyCredentialsAsTheSetup": "Kurulum kılavuzunda açıklandığı gibi salt okunur {{name}} kimlik bilgileri oluşturun.",
+    "makeTheCredentialsWithTheStepsAbove": "{{name}} kimlik bilgilerini yukarıdaki adımlarla oluşturun.",
+    "chooseFile": "Dosya seç",
+    "chooseFileFor": "{{name}} için dosya seçin",
+    "fileCouldNotBeRead": "{{name}} dosyası okunamadı. 64 KB'den küçük bir anahtar dosyası seçin ya da içeriğini yapıştırın.",
     "addThisRedirectAddressToTheApp": "Bu yönlendirme adresini {{name}} uygulamasına ekleyin:",
     "copyEachSecretFileToTheServer": "Her gizli bilgi dosyasını yalnızca Open Compliance okuyabilecek şekilde sunucuya kopyalayın:",
     "addFileSettings": "Kurulum kılavuzunda listelenen {{name}} ayarlarını sunucunun ayar dosyasına ekleyin. Her dosya ayarı kopyalanan dosyayı göstermelidir:",
@@ -1433,15 +1437,15 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Sayısal kimlik girin veya projeleri aşağıda listeleyin"
+        "hint": "Sayısal, gcloud organizations list çıktısından. Bunu ya da Projeler'i doldurun, ikisini birden değil"
       },
       "GCP_PROJECTS": {
         "label": "Projeler",
-        "hint": "Kuruluş belirtilmediğinde virgülle ayrılmış proje kimlikleri"
+        "hint": "Proje kimlikleri (adları değil), virgülle ayrılmış, gcloud projects list çıktısından. Bunu ya da Kuruluş kimliği'ni doldurun, ikisini birden değil"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Hizmet hesabı anahtarı",
-        "hint": "Salt okunur hizmet hesabının JSON anahtarı"
+        "hint": "Yukarıdaki komutların indirdiği key.json dosyasını seçin ya da tamamını yapıştırın"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
@@ -3538,7 +3542,14 @@
       "appSavedToTheConnection": "Uygulama kimliği ve özel anahtar GitHub bağlantısına kaydedildi. Sıradaki adım uygulamayı yüklemek.",
       "connectStep1SaveTheAppIdAndKey": "1. Uygulama kimliğini ve özel anahtarı bu çalışma alanının GitHub bağlantısına kaydedin. Sunucu anahtarı şifreli saklar.",
       "connectStep2InstallTheApp": "2. Uygulamayı kapsamdaki depolara yükleyin.",
-      "connectStep3EnterTheInstallationId": "3. Bu sayfaya dönüp GitHub bağlantısını kur'u seçin ve kurulum kimliğini girin: kurulum sayfası adresinin sonundaki sayı. Ardından depoları doğrulayıp seçin.",
+      "connectStep3GitHubReturnsHere": "3. GitHub sizi bu sayfaya geri getirir ve bağlantı kendiliğinden kurulur. Ardından doğrulayın ve depoları seçin.",
+      "appInstalledConnecting": "GitHub App kuruldu. Sunucu bağlanıyor.",
+      "installTheAppToFinish": "Bitirmek için App'i GitHub'a kurun",
+      "gitHubReturnsHereAndConnects": "Kurulumdan sonra GitHub sizi buraya geri getirir ve bağlantı kendiliğinden kurulur. Kopyalanacak bir numara yoktur.",
+      "iInstalledItConnect": "Kurdum, bağlan",
+      "theAppIsInstalledOnSeveralAccounts": "App birden fazla hesaba kurulu",
+      "chooseConnectGitHubAndEnterTheInstallation": "Connect GitHub'ı seçin ve bu çalışma alanının kullanacağı kurulumun numarasını girin.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "GitHub'a App'in nereye kurulduğu sorulamadı. Tekrar deneyin.",
       "noCollectionWindowHasBeenRecorded": "Veri toplama aralığı kaydedilmedi.",
       "noCollectionWindowRecorded": "Veri toplama aralığı kaydedilmedi.",
       "noCompleteCheckpointRecorded": "Eksiksiz kontrol noktası kaydedilmedi.",
@@ -3904,6 +3915,12 @@
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Google bir okumayı reddetti. Aşağıdaki izinlerin hepsinin verildiğini, OAuth istemcisinin bulunduğu Google Cloud projesinde Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API'lerinin açık olduğunu ve onayı bir süper yöneticinin verdiğini kontrol edin. Sonra yeniden çalıştırın.",
+      "googleApisAreNotEnabled": "Google API'leri açık değil",
+      "enableTheseApisInProjectThenRunAgain": "Google okumaları reddetti, çünkü OAuth istemcisinin bulunduğu {{project}} numaralı Google Cloud projesinde bu API'ler açık değil. Her birini açın, sonra yeniden çalıştırın.",
+      "enableTheseApisThenRunAgain": "Google okumaları reddetti, çünkü OAuth istemcisinin bulunduğu Google Cloud projesinde bu API'ler açık değil. Her birini açın, sonra yeniden çalıştırın.",
+      "enableApi": "{{api}} aç",
+      "theGoogleAccountMayNotReadThis": "Google hesabının bunu okuma yetkisi yok",
+      "connectAgainAsASuperAdmin": "Google, onayı veren hesap için okumaları reddetti. Bir süper yönetici hesabıyla yeniden bağlanın.",
       "aRequiredTestSettingIsNotSet": "Zorunlu bir test ayarı yapılmadı.",
       "accountsRead": "Okunan hesaplar",
       "accountsTotal_one": "{{amount}} hesap",
@@ -6180,5 +6197,9 @@
     "rowKind": "Çift yönlü eşitleme",
     "rowResources": "Linear, Asana ve Slack komutları",
     "rowWritesOnly": "Yalnızca sahip ve tamamlanma yazılır"
+  },
+  "setupSteps": {
+    "title": "Nasıl bağlanır",
+    "openSetupGuide": "Kurulum kılavuzunu aç"
   }
 }

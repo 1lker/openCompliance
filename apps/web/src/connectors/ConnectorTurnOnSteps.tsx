@@ -15,6 +15,7 @@ import { Actions, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { connectorSettingsQueryOptions } from "./connectorSettings";
+import { hasSetupSteps } from "./ConnectorSetupSteps";
 import { providerDisplay } from "./providerDisplay";
 import {
   HOST_SECRETS_DIRECTORY, HOST_SETTINGS_FILE, connectorComposeLines, connectorCredentialOverlays, connectorRedirectPath,
@@ -142,7 +143,9 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
   const steps: Instruction[] = [{
     label: refused
       ? t("connectors.sendsPeopleBackOnlyToAnHTTPS", { provider: label, tokenProvider: label })
-      : (CREDENTIAL_STEPS[provider] ?? t("connectors.createReadOnlyCredentialsAsTheSetup", { name: label })),
+      : (CREDENTIAL_STEPS[provider] ?? (hasSetupSteps(provider)
+        ? t("connectors.makeTheCredentialsWithTheStepsAbove", { name: label })
+        : t("connectors.createReadOnlyCredentialsAsTheSetup", { name: label }))),
   }];
   if (redirectPath && !refused) {
     steps.push({ label: t("connectors.addThisRedirectAddressToTheApp", { name: label }), code: origin + redirectPath });

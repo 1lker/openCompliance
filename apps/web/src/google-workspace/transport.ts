@@ -15,6 +15,7 @@ import type {
   GoogleDirectoryOutcome,
   GoogleDirectorySourceError,
   GoogleLatestRunContract,
+  GoogleReadRefusal,
   GoogleRecordedRunContract,
   GoogleRosterDecision,
   GoogleRosterDecisionEntry,
@@ -147,7 +148,7 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   return present.length === keys.length && keys.every((key) => key in value);
 }
 
-const GOOGLE_LATEST_RUN_KEYS = contractKeys<GoogleLatestRunContract>()(["latest", "health"]);
+const GOOGLE_LATEST_RUN_KEYS = contractKeys<GoogleLatestRunContract>()(["latest", "health", "refusals"]);
 const GOOGLE_RECORDED_RUN_KEYS = contractKeys<GoogleRecordedRunContract>()(["id", "recordedAt", "receipt", "checkId"]);
 
 export function isValidRunId(value: unknown): value is string {
@@ -450,17 +451,31 @@ export function decodeGoogleRecordedRun(value: unknown): NarrowedGoogleRecordedR
   return { id, recordedAt, receipt: decodeGoogleReceipt(receipt), checkId };
 }
 
+const REFUSAL_KINDS = new Set(["api_disabled", "scope_missing", "not_authorized", "other"]);
+
+/** A refusal whose service and project are safe to put in a link to Google's console. */
+function isReadRefusal(value: unknown): value is GoogleReadRefusal {
+  return isRecord(value)
+    && typeof value.kind === "string" && REFUSAL_KINDS.has(value.kind)
+    && typeof value.service === "string" && /^[a-z0-9.-]{1,100}$/.test(value.service)
+    && (value.project === null || (typeof value.project === "string" && /^[0-9]{1,20}$/.test(value.project)));
+}
+
 export function decodeGoogleLatestRun(value: unknown): NarrowedGoogleLatestRun {
   if (!isRecord(value) || !hasExactKeys(value, GOOGLE_LATEST_RUN_KEYS)) {
     throw new GooglePayloadError("Invalid Google Workspace latest-run response");
   }
-  const { latest, health } = value;
+  const { latest, health, refusals } = value;
   if (!isConnectorHealth(health)) {
     throw new GooglePayloadError("Invalid Google Workspace connection health");
+  }
+  if (!Array.isArray(refusals) || !refusals.every(isReadRefusal)) {
+    throw new GooglePayloadError("Invalid Google Workspace read refusals");
   }
   return {
     latest: latest === null ? null : decodeGoogleRecordedRun(latest),
     health,
+    refusals,
   };
 }
 

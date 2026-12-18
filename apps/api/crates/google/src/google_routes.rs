@@ -652,6 +652,9 @@ pub struct GoogleLatestRun {
     pub latest: Option<GoogleRecordedRun>,
     /// Connection health, recorded separately from every check outcome.
     health: HealthState,
+    /// What Google refused in the collection now running or last run since the server started,
+    /// with the cause Google named. Not evidence: it tells the screen what to ask for.
+    refusals: Vec<open_compliance_google_workspace::refusals::Refusal>,
 }
 
 /// Back to the Google Workspace screen, naming why the consent did not finish.
@@ -697,11 +700,129 @@ pub async fn complete(
     // The consent page's form is a page the browser submits: it goes back to the screen, which
     // reads the run it just saved or shows why the consent did not finish.
     let is_browser = browser_page(&headers);
-    match complete_run(&state, config, &headers, input).await {
+    // The page has no script, and the completion reads Google before it answers, so a second
+    // press of its button arrives while the first is still at work. The second must not read as
+    // an expired consent, and the first must not stop when the browser leaves it for the second.
+    let key = state
+        .access
+        .session_digest(&headers)
+        .zip(access::digest_token(&input.state))
+        .map(|(session, consent)| (session.to_vec(), consent.to_vec()));
+    let (finished, earlier) = tokio::sync::watch::channel(None);
+    if let Some(key) = &key {
+        let earlier = {
+            let mut completions = COMPLETIONS.lock().unwrap_or_else(|held| held.into_inner());
+            match completions.get(key) {
+                Some(earlier) => Some(earlier.clone()),
+                None => {
+                    completions.insert(key.clone(), earlier);
+                    None
+                }
+            }
+        };
+        if let Some(mut earlier) = earlier {
+            let saved = tokio::time::timeout(
+                REPEAT_WAIT,
+                earlier.wait_for(|outcome: &Option<bool>| outcome.is_some()),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .is_some_and(|outcome| *outcome == Some(true));
+            return if saved && is_browser {
+                Ok(Redirect::to(SCREEN).into_response())
+            } else if is_browser {
+                Ok(consent_refused("invalid_google_consent"))
+            } else {
+                Err(invalid_consent())
+            };
+        }
+    }
+    let outcome = Outcome {
+        key,
+        finished,
+        told: false,
+    };
+    let run = async move {
+        let result = complete_run(&state, config, &headers, input).await;
+        outcome.tell(result.is_ok());
+        result
+    };
+    // A browser's completion runs in its own task, so the run is stored also when the browser
+    // drops this request for its repeat. The task keeps the route's admission, which
+    // `access::guard` reads. Any other caller is served in place, with everything its request
+    // carries.
+    let result = match open_compliance_core::route_guard::ADMISSION.try_with(|admission| *admission)
+    {
+        Ok(admission) if is_browser => {
+            tokio::spawn(open_compliance_core::route_guard::ADMISSION.scope(admission, run))
+                .await
+                .unwrap_or_else(|_| Err(AppError::internal(ErrorCode::GoogleCheckUnavailable)))
+        }
+        _ => run.await,
+    };
+    match result {
         Ok(_) if is_browser => Ok(Redirect::to(SCREEN).into_response()),
         Ok(run) => Ok(Json(run).into_response()),
         Err(error) if is_browser => Ok(consent_refused(consent_error_reason(&error))),
         Err(error) => Err(error),
+    }
+}
+
+/// How long a repeat of a completion waits for the first, and how long a stored run keeps
+/// answering repeats.
+const REPEAT_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A completion's outcome once it is known: whether its run was stored.
+type Completion = tokio::sync::watch::Receiver<Option<bool>>;
+
+/// Completions at work or just stored, by the session and consent they belong to, so only the
+/// browser that started a consent can meet its completion again.
+type Completions = std::sync::Mutex<std::collections::HashMap<(Vec<u8>, Vec<u8>), Completion>>;
+static COMPLETIONS: std::sync::LazyLock<Completions> = std::sync::LazyLock::new(Default::default);
+
+fn forget_completion(key: &(Vec<u8>, Vec<u8>)) {
+    COMPLETIONS
+        .lock()
+        .unwrap_or_else(|held| held.into_inner())
+        .remove(key);
+}
+
+/// Tells waiting repeats how a completion ended. One that ends without telling (it was dropped
+/// or it panicked) counts as not stored, so no entry outlives its completion.
+struct Outcome {
+    key: Option<(Vec<u8>, Vec<u8>)>,
+    finished: tokio::sync::watch::Sender<Option<bool>>,
+    told: bool,
+}
+
+impl Outcome {
+    /// A stored run answers repeats a little longer; a failed one is forgotten at once, so a
+    /// later repeat is refused as a used consent.
+    fn tell(mut self, stored: bool) {
+        self.told = true;
+        self.finished.send_replace(Some(stored));
+        match self.key.take() {
+            Some(key) if stored => {
+                tokio::spawn(async move {
+                    tokio::time::sleep(REPEAT_WAIT).await;
+                    forget_completion(&key);
+                });
+            }
+            Some(key) => forget_completion(&key),
+            None => {}
+        }
+    }
+}
+
+impl Drop for Outcome {
+    fn drop(&mut self) {
+        if !self.told {
+            self.finished.send_replace(Some(false));
+            if let Some(key) = &self.key {
+                forget_completion(key);
+            }
+        }
     }
 }
 
@@ -941,7 +1062,11 @@ pub async fn latest(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(GoogleLatestRun { latest, health }))
+    Ok(Json(GoogleLatestRun {
+        latest,
+        health,
+        refusals: open_compliance_google_workspace::refusals::recent(),
+    }))
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/runs/{id}/export",operation_id="exportGoogleDirectoryRun",
