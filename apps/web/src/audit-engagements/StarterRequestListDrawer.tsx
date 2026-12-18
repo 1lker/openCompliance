@@ -153,7 +153,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
             <Button label={auditT("clear")} variant="ghost" isDisabled={busy || chosen.length === 0}
               onClick={() => setSelected([])} />
           </InlineRow>
-          <CheckboxList label={auditT("nameRequests", { name: list.data.name })} isLabelHidden hasDividers isDisabled={busy}
+          <CheckboxList label={auditT("nameRequests", { name: list.data.name })} isLabelHidden isDisabled={busy}
             value={chosen} onChange={(value) => { setSelected(value); setError(""); }}>
             {offered.map((request) => (
               <CheckboxListItem key={request.key} value={request.key} align="first-line"

@@ -10,16 +10,22 @@
 #      version's tools, the checkout moved to the new image's commit, the new host script's steps.
 #      After each step the app must be ready, no table may have lost rows, and the new image must
 #      verify the exported bundle offline (without a network).
-#   4. Takes a last backup, deletes the server with its data, installs a new one with the same
-#      encryption secret, restores the backup, runs verify-recovery and starts it.
+#   4. Takes a last backup, deletes the server with its data, installs and starts a new one with
+#      secrets of its own, and runs `opencompliance restore` with the backup and the kept encryption
+#      secret, which checks the restored copy before it starts the app.
 #   5. Starts the newest older version with other migrations on the upgraded database, which must
 #      refuse to run.
 #
 # Needs root, git, Docker with Compose, curl, openssl and python3; pulls the images. It never touches
 # a Compose project of its own name that it did not create, and removes everything it made.
+# Two runs on one Docker daemon need different project names and ports, or a daemon each: the host
+# script names its Compose project opencompliance, and so does this test unless OC_TEST_PROJECT
+# names another (the example then runs as OC_TEST_PROJECT-example). With another name the backup
+# before an update is taken by the old version's backup function instead of its whole command.
 #   sudo deploy/cloud/test/upgrade-e2e.sh IMAGE VERSION VERSION...
 #   sudo deploy/cloud/test/upgrade-e2e.sh ghcr.io/1lker/opencompliance 0.1.0 0.1.1 main
-# OC_TEST_HTTPS_PORT (default 443) moves the proxy's port; it is bound to 127.0.0.1 only.
+# OC_TEST_HTTPS_PORT (default 443) moves the proxy's port and OC_TEST_EXAMPLE_PORT (default 13002)
+# the example's; both are bound to 127.0.0.1 only.
 set -euo pipefail
 image=${1:?image, such as ghcr.io/1lker/opencompliance}
 shift
@@ -29,11 +35,13 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 port=${OC_TEST_HTTPS_PORT:-443}
 root=$(mktemp -d)
 domain=compliance.test.example
-host_project=opencompliance
-example_project=oc-upgrade-example
+host_project=${OC_TEST_PROJECT:-opencompliance}
+example_project=${OC_TEST_PROJECT:+$OC_TEST_PROJECT-example}
+example_project=${example_project:-oc-upgrade-example}
+[[ "$host_project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "OC_TEST_PROJECT is not a Compose project name" >&2; exit 2; }
 example_port=${OC_TEST_EXAMPLE_PORT:-13002}
 failures=0
-started=0
+created=()
 
 log() { printf '\n== %s\n' "$*"; }
 check() {
@@ -41,19 +49,36 @@ check() {
     if "$@"; then printf 'ok   %s\n' "$description"; else printf 'FAIL %s\n' "$description"; failures=$((failures + 1)); fi
 }
 
-# The host script always names its Compose project opencompliance: refuse to run next to a real one.
-for project in "$host_project" "$example_project"; do
-    if docker compose ls -a --format json | python3 -c 'import json,sys; sys.exit(0 if any(p["Name"] == sys.argv[1] for p in json.load(sys.stdin)) else 1)' "$project"; then
-        echo "a Compose project named $project already runs on this Docker host; not touching it" >&2
+# A project of this name that this run did not create: one of its containers was started from a
+# directory outside this run's own.
+foreign() {
+    local directories
+    # When Docker cannot say, the project is treated as someone else's.
+    directories=$(docker ps -aq --filter "label=com.docker.compose.project=$1" \
+        | xargs -r docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}') || return 0
+    [ -n "$directories" ] || return 1
+    grep -qv "^$root/" <<<"$directories"
+}
+# Called before this run first starts a project: refuses to run next to a real server or another run.
+claim() {
+    if docker compose ls -a --format json | python3 -c 'import json,sys; sys.exit(0 if any(p["Name"] == sys.argv[1] for p in json.load(sys.stdin)) else 1)' "$1"; then
+        echo "a Compose project named $1 already runs on this Docker host; not touching it" >&2
         exit 1
     fi
-done
+    created+=("$1")
+}
+for project in "$host_project" "$example_project"; do (claim "$project"); done
 
+# Removes only what this run started, and never a project that holds someone else's containers.
 cleanup() {
-    if [ "$started" = 1 ]; then
-        docker compose -p "$example_project" down -v --remove-orphans >/dev/null 2>&1 || true
-        docker compose -p "$host_project" down -v --remove-orphans >/dev/null 2>&1 || true
-    fi
+    local project
+    for project in ${created[@]+"${created[@]}"}; do
+        if foreign "$project"; then
+            echo "the Compose project $project holds containers this run did not start; leaving it" >&2
+        else
+            docker compose -p "$project" down -v --remove-orphans >/dev/null 2>&1 || true
+        fi
+    done
     rm -rf "$root"
 }
 trap cleanup EXIT
@@ -150,7 +175,7 @@ readable() { if declare -F readable_checkout >/dev/null; then readable_checkout;
 # What install.sh's main does after the system packages, with the host script in the checkout now.
 host_steps() {
     # shellcheck source=deploy/cloud/host/install.sh
-    (. "$OC_SRC/deploy/cloud/host/install.sh" && load_config && ensure_secrets \
+    (. "$OC_SRC/deploy/cloud/host/install.sh" && PROJECT=$host_project && load_config && ensure_secrets \
         && ensure_placeholder_certificate app "$OC_DOMAIN" && readable && write_compose_env && "$@")
 }
 
@@ -175,6 +200,16 @@ count_backups() {
     if [ -d "$OC_DATA/backups" ]; then find "$OC_DATA/backups" -mindepth 1 -maxdepth 1 -type d | wc -l; else echo 0; fi
 }
 
+# An `opencompliance` command of the version in the checkout. Under another project name, the same
+# command's function with the name replaced: the released script has it fixed.
+host_cli() {
+    if [ "$host_project" = opencompliance ]; then "$cli" "$@"; return; fi
+    local command=cmd_${1//-/_}
+    shift
+    # shellcheck disable=SC1090
+    (set -- help "$@" && . "$cli" >/dev/null && shift && PROJECT=$host_project && load_config && "$command" "$@")
+}
+
 # --- Pull every version and keep a bare copy of the repository as the servers' origin.
 log "pulling ${versions[*]}"
 for version in "${versions[@]}"; do
@@ -190,7 +225,6 @@ for version in "${versions[@]}"; do
     git -C "$root/origin.git" cat-file -e "$(revision_of "$version")^{commit}" \
         || { echo "the repository has no commit $(revision_of "$version") of $version; fetch it first" >&2; exit 1; }
 done
-started=1
 
 # --- 1. The example program on the oldest version, and a backup of it.
 first=${versions[0]}
@@ -202,6 +236,7 @@ example() {
         "$@")
 }
 example_files=(-p "$example_project" -f compose.yaml -f compose.image.yaml -f deploy/compose/approval-example.yaml)
+claim "$example_project"
 example docker compose "${example_files[@]}" up -d --wait --wait-timeout 600
 check "the example is ready on $first" \
     curl -fsS --noproxy "*" --max-time 10 "http://127.0.0.1:$example_port/api/health/ready" -o /dev/null
@@ -233,6 +268,7 @@ log "2. a server on $first with the backup restored"
 make_server "$root/server" "$first"
 use_server "$root/server"
 cli="$OC_SRC/deploy/cloud/host/opencompliance"
+claim "$host_project"
 host_steps restore_into_server "$root/example-backup"
 host_steps start_stack
 check "the server on $first is ready" wait_ready
@@ -247,13 +283,13 @@ for target in "${versions[@]:1}"; do
     log "3. update $previous -> $target"
     update_started=$SECONDS
     backups_before=$(count_backups)
-    check "the $previous tools take a backup before the update" "$cli" backup
+    check "the $previous tools take a backup before the update" host_cli backup
     check "the backup is kept on the server" \
         test "$(count_backups)" -gt "$backups_before"
     sed -i "s/^OC_VERSION=.*/OC_VERSION='$target'/" "$OC_CONFIG"
     # The old host script pulls and moves the checkout, then the new one runs.
     # shellcheck source=deploy/cloud/host/install.sh
-    (. "$OC_SRC/deploy/cloud/host/install.sh" && load_config && pull_image && { align_checkout || true; })
+    (. "$OC_SRC/deploy/cloud/host/install.sh" && PROJECT=$host_project && load_config && pull_image && { align_checkout || true; })
     check "the checkout is at $target's commit" test "$(git -C "$OC_SRC" rev-parse HEAD)" = "$(revision_of "$target")"
     host_steps start_stack
     check "the server on $target is ready" wait_ready
@@ -271,7 +307,7 @@ last=$previous
 
 # --- 4. The server is lost: rebuild it from its last backup and the encryption secret.
 log "4. restore $last's backup onto a new server"
-check "a last backup is taken on $last" "$cli" backup
+check "a last backup is taken on $last" host_cli backup
 backup=$(find "$OC_DATA/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
 cp -a "$backup" "$root/last-backup"
 install -m 0600 "$OC_DATA/secrets/encryption-secret" "$root/kept-encryption-secret"
@@ -281,21 +317,49 @@ rm -rf "$root/server"
 rebuild_started=$SECONDS
 make_server "$root/new-server" "$last"
 use_server "$root/new-server"
-install -d -m 0700 "$OC_DATA/secrets"
-install -m 0600 "$root/kept-encryption-secret" "$OC_DATA/secrets/encryption-secret"
-check "the backup restores onto the new server" host_steps restore_into_server "$root/last-backup"
-recovery=$(host run --rm --no-deps -T app verify-recovery 2>&1) && recovered=0 || recovered=$?
-printf '%s\n' "$recovery" | tail -n 3 | sed 's/^/     /'
-check "verify-recovery passes on the new server" test "$recovered" = 0
-check "the restored evidence files match the database" grep -qE '"privateEvidence":"(verified|not_referenced)"' <<<"$recovery"
-check "the encryption secret opens what it sealed" grep -qE '"encryptionSecret":"(verified|not_referenced)"' <<<"$recovery"
-host_steps start_stack
+cli="$OC_SRC/deploy/cloud/host/opencompliance"
+if grep -q '^cmd_restore()' "$cli"; then
+    # As an operator does it: the new server is installed and running, with secrets of its own, and
+    # `opencompliance restore` replaces its records and its encryption secret with the kept ones.
+    host_steps start_stack
+    check "the new server is ready before the restore" wait_ready
+    check "the new server made an encryption secret of its own" \
+        sh -c "! cmp -s '$root/kept-encryption-secret' '$OC_DATA/secrets/encryption-secret'"
+    # A backup that is not whole is refused while the server still has everything.
+    cp -a "$root/last-backup" "$root/damaged-backup"
+    printf 'x' >>"$root/damaged-backup/database.dump"
+    refuses_damaged() { ! host_cli restore "$root/damaged-backup" >/dev/null 2>&1 && [ ! -e "$OC_DATA/restore-unfinished" ]; }
+    check "a damaged backup is refused before anything is deleted" refuses_damaged
+    check "the new server still runs after the refusal" ready
+    restore_log=$(host_cli restore "$root/last-backup" --encryption-secret "$root/kept-encryption-secret" 2>&1) && restored=0 || restored=$?
+    printf '%s\n' "$restore_log" | grep -F '[opencompliance]' | tail -n 12 | sed 's/^/     /'
+    check "opencompliance restore puts the backup on the new server" test "$restored" = 0
+    check "the restore checked the evidence files and the encryption secret" grep -q 'checked: the evidence files match' <<<"$restore_log"
+    check "the new server has the kept encryption secret" cmp -s "$root/kept-encryption-secret" "$OC_DATA/secrets/encryption-secret"
+    check "the restore says how to sign in and how to confirm the copy" \
+        awk '/sign-in-code/ { a = 1 } /confirm production/ { b = 1 } END { exit !(a && b) }' <<<"$restore_log"
+else
+    # Versions before `opencompliance restore`: the steps by hand, before the app first starts.
+    install -d -m 0700 "$OC_DATA/secrets"
+    install -m 0600 "$root/kept-encryption-secret" "$OC_DATA/secrets/encryption-secret"
+    check "the backup restores onto the new server" host_steps restore_into_server "$root/last-backup"
+    recovery=$(host run --rm --no-deps -T app verify-recovery 2>&1) && recovered=0 || recovered=$?
+    printf '%s\n' "$recovery" | tail -n 3 | sed 's/^/     /'
+    check "verify-recovery passes on the new server" test "$recovered" = 0
+    check "the restored evidence files match the database" grep -qE '"privateEvidence":"(verified|not_referenced)"' <<<"$recovery"
+    check "the encryption secret opens what it sealed" grep -qE '"encryptionSecret":"(verified|not_referenced)"' <<<"$recovery"
+    host_steps start_stack
+fi
 check "the new server is ready" wait_ready
 printf 'time the new server was ready %s s after the rebuild started (images already pulled)\n' "$((SECONDS - rebuild_started))"
 count_rows host >"$root/counts-restored"
 check "the new server holds every row of the last backup" compare_counts "$root/counts-$last" "$root/counts-restored" same
 identity=$(host exec -T app open-compliance-api instance-identity 2>&1 || true)
 check "the restored server keeps collection paused until someone confirms it" grep -q unconfirmed <<<"$identity"
+if grep -q '^cmd_confirm()' "$cli"; then
+    check "opencompliance confirm production resumes collection" \
+        grep -q '"mode":"production"' <<<"$(host_cli confirm production 2>/dev/null)"
+fi
 
 # --- 5. Going back is refused: an older version must not start on a database a newer one migrated.
 # The newest older version whose migrations differ; releases without a migration share a schema.

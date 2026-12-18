@@ -181,10 +181,10 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
  * The end slot (`ListRow status`) of a row that only goes somewhere: how many items wait there, when the page counts
  * them, then a quiet chevron. The chevron says the row is a way in; a bare name reads as a label.
  */
-export function RowGoEnd({ count }: { count?: number }) {
+export function RowGoEnd({ count }: { count?: number | string }) {
   return (
     <span className="oc-row-go-end">
-      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>}
+      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{typeof count === "number" ? formatCount(count) : count}</Text>}
       <Icon icon="chevronRight" size="sm" color="secondary" />
     </span>
   );

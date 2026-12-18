@@ -374,7 +374,7 @@ export function RecordPicker({
               }}
             />
           )}
-          <div className="oc-whole-times">
+          <div className="oc-whole-times oc-picker-table">
             {useContentSizedColumns ? (
               <Table
                 aria-label={label}

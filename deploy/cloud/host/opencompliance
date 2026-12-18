@@ -18,6 +18,15 @@ Usage: sudo opencompliance COMMAND
   setup-link          Print a one-time link that makes you the first administrator
   logs [SERVICE]      Show recent logs (app, db or proxy); add -f to follow
   backup              Back up the database and evidence, then copy it to the cloud bucket
+  restore DIR [--encryption-secret FILE] [--replace]
+                      Replace this server's records with the backup in DIR (database.dump, evidence.tar
+                      and manifest). On a new server, name the encryption secret you kept from the old
+                      one. --replace is needed once this server has an administrator; it backs up first
+  sign-in-code [MEMBER [WORKSPACE]]
+                      Print a 15-minute sign-in code for an administrator, for when none can sign in
+                      (after a restore, sessions and unused links are gone)
+  confirm production|drill
+                      After a restore: production resumes collection, drill keeps it paused for good
   update [--verify] [VERSION]
                       Back up, then move to the newest image of VERSION (default: the current one).
                       --verify first checks that the image was built by the project's own workflow
@@ -39,11 +48,35 @@ compose_file_args() {
     for file in "${list[@]}"; do printf '%s\n' -f "$file"; done
 }
 
+# The port the proxy publishes; settings.env can move it.
+https_port() {
+    local port
+    port=$(sed -n 's/^OPEN_COMPLIANCE_HTTPS_PORT=//p' "$SRC/.env" | tail -n 1 | tr -d "\"'[:space:]")
+    printf '%s\n' "${port:-443}"
+}
+
+# The JSON line an app command prints, without its log lines. Empty when the command has none.
+app_json() { compose exec -T app open-compliance-api "$@" 2>/dev/null | grep -m 1 '^{' || true; }
+
+json_field() {
+    python3 -c 'import json, sys; print(json.loads(sys.argv[1]).get(sys.argv[2]) or "")' "$1" "$2" 2>/dev/null || true
+}
+
 cmd_status() {
     compose ps
     printf '\nHealth: '
-    curl -fsS --max-time 10 -k --resolve "$OC_DOMAIN:443:127.0.0.1" "https://$OC_DOMAIN/api/health/ready" || printf 'not ready'
+    curl -fsS --max-time 10 -k --connect-to "$OC_DOMAIN:443:127.0.0.1:$(https_port)" "https://$OC_DOMAIN/api/health/ready" || printf 'not ready'
     printf '\n'
+    if [ -e "$RESTORE_MARKER" ]; then
+        printf 'Restore: not finished, so the app stays off\n'
+        sed 's/^/  /' "$RESTORE_MARKER"
+    fi
+    local mode
+    mode=$(json_field "$(app_json instance-identity)" mode)
+    case "$mode" in
+        unconfirmed) printf 'Collection: paused since a restore. Run: sudo opencompliance confirm production (or drill)\n' ;;
+        drill) printf 'Collection: paused for good (confirmed as a drill copy)\n' ;;
+    esac
     local name file
     for name in app trust; do
         file="$DATA/tls/$name/fullchain.pem"
@@ -67,7 +100,8 @@ cmd_setup_link() {
     [ "${1:-}" != --console ] || to_console=1
     if ! output=$(compose exec -T app open-compliance-api setup-link 2>&1); then
         if grep -qi 'administrator' <<<"$output"; then
-            log "$output"
+            log "An administrator exists already; they add people under Settings > Members."
+            log "If no administrator can sign in, run: sudo opencompliance sign-in-code"
             return 0
         fi
         # Versions before the setup link: a single-use access code for the owner, valid 15 minutes.
@@ -149,20 +183,385 @@ upload_backup() {
     log "copied backup $stamp off the server"
 }
 
-cmd_backup() {
+# Takes a backup into a new directory under $DATA/backups, copies it off the server and prints the
+# directory. Deletes nothing.
+take_backup() {
     local stamp dir args
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
     dir="$DATA/backups/$stamp"
     install -d -m 0700 "$DATA/backups"
     mapfile -t args < <(compose_file_args)
     log "backing up to $dir"
-    (cd "$SRC" && scripts/workspace-recovery.sh backup "$dir" "${args[@]}")
-    upload_backup "$dir" "$stamp"
+    (cd "$SRC" && scripts/workspace-recovery.sh backup "$dir" "${args[@]}") >&2
+    upload_backup "$dir" "$stamp" >&2
+    printf '%s\n' "$dir"
+}
+
+cmd_backup() {
+    refuse_unfinished_restore
+    # One backup at a time, and none while a restore replaces the database.
+    exec 7>/run/opencompliance-backup.lock
+    flock -n 7 || fail "another backup or a restore is running; try again when it has finished"
+    take_backup >/dev/null
     find "$DATA/backups" -mindepth 1 -maxdepth 1 -type d | sort | head -n "-$KEEP_LOCAL_BACKUPS" | xargs -r rm -rf
+}
+
+# Workspaces with records of their own: not the demo's or the example's.
+OPERATORS_QUERY="SELECT workspace_id || ' ' || member_id FROM workspace_members
+    WHERE role = 'operator' AND workspace_id NOT IN ('demo', 'approval-example') ORDER BY 1"
+# The operators who administer their workspace, as the app defines them.
+ADMINISTRATORS_QUERY="SELECT workspace_id || ' ' || member_id FROM workspace_members
+    WHERE role = 'operator' AND 'administrator' = ANY(presets)
+      AND workspace_id NOT IN ('demo', 'approval-example') ORDER BY 1"
+
+db_query() { compose exec -T db psql -U portable -d portable -X -qAt -v ON_ERROR_STOP=1 -c "$1"; }
+
+# "workspace member" for every operator: a server that has any holds someone's records. Fails when
+# the database cannot be read; prints nothing when it holds no tables yet.
+operators() {
+    local tables
+    tables=$(db_query "SELECT to_regclass('public.workspace_members') IS NOT NULL") || return 1
+    [ "$tables" = t ] || return 0
+    db_query "$OPERATORS_QUERY"
+}
+
+# "workspace member" for everyone who may get a sign-in code from the host: the administrators, or
+# every operator where none is marked as one (a member made by issue-access, or an older version).
+administrators() {
+    local list
+    list=$(db_query "$ADMINISTRATORS_QUERY" 2>/dev/null) || list=""
+    if [ -n "$list" ]; then printf '%s\n' "$list"; else operators; fi
+}
+
+auth_mode() { sed -n 's/^OPEN_COMPLIANCE_AUTH_MODE=//p' "$SRC/.env" | tail -n 1 | tr -d "\"'[:space:]"; }
+
+cmd_sign_in_code() {
+    local member=${1:-} workspace=${2:-} list code line
+    if [ "$(auth_mode)" = oidc ]; then
+        log "this server signs people in through its identity provider; no code is needed"
+        return 0
+    fi
+    list=$(administrators) || fail "could not read the members; is the database running? See sudo opencompliance status"
+    [ -n "$list" ] || fail "this server has no administrator yet; run: sudo opencompliance setup-link"
+    if [ -z "$member" ]; then
+        if [ "$(wc -l <<<"$list")" != 1 ]; then
+            log "name one of these administrators (WORKSPACE MEMBER):"
+            while IFS= read -r line; do log "  $line"; done <<<"$list"
+            fail "run: sudo opencompliance sign-in-code MEMBER [WORKSPACE]"
+        fi
+        read -r workspace member <<<"$list"
+    fi
+    workspace=${workspace:-default}
+    # issue-access would make anyone it names an operator: only someone who is one already gets a code.
+    grep -qxF "$workspace $member" <<<"$list" \
+        || fail "$member is not an administrator of $workspace; an administrator gives other members a new link under Settings > Members"
+    code=$(compose exec -T app open-compliance-api issue-access "$workspace" "$member" operator 2>/dev/null | tail -n 1) \
+        || fail "could not issue a code; is the app running? See sudo opencompliance status"
+    [ -n "$code" ] || fail "could not issue a code; see sudo opencompliance logs app"
+    printf 'Sign in at https://%s as %s with this code within 15 minutes. It works once:\n%s\n' "$OC_DOMAIN" "$member" "$code"
+}
+
+cmd_confirm() {
+    case "${1:-}" in
+        production|drill) ;;
+        *) fail "say which: sudo opencompliance confirm production, or sudo opencompliance confirm drill" ;;
+    esac
+    compose exec -T app open-compliance-api confirm-instance "$1"
+}
+
+# What verify-recovery reports about the restored copy, as its JSON line.
+recovery_report() {
+    compose run --rm --no-deps --pull never -T app verify-recovery 2>/dev/null | grep -m 1 '^{' || true
+}
+
+# Fails, naming why, unless the restored evidence files match the database and the encryption
+# secret opens what the database holds sealed. verify-recovery itself only warns about the secret.
+restored_copy_problem() {
+    local report=$1 evidence secret
+    evidence=$(json_field "$report" privateEvidence)
+    secret=$(json_field "$report" encryptionSecret)
+    case "$evidence" in
+        verified|not_referenced) ;;
+        *) printf 'the restored evidence files do not match the database (%s)\n' "${evidence:-no answer}"; return 1 ;;
+    esac
+    case "$secret" in
+        verified|not_referenced) ;;
+        *)
+            printf 'the encryption secret on this server does not open the signing keys and saved credentials in the backup (%s)\n' "${secret:-no answer}"
+            return 1
+            ;;
+    esac
+}
+
+# Fails, naming why, unless DIR holds a whole backup: a manifest the restore accepts (the JSON form or
+# the earlier one-line forms, read as scripts/workspace-recovery.sh reads them) and the files with
+# the digests it records.
+backup_files_problem() {
+    python3 - "$1" <<'PY'
+import hashlib, json, os, re, sys
+
+directory = sys.argv[1]
+digest_re = re.compile(r"^[0-9a-f]{64}$")
+iso_re = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
+V1, V2, V3 = "open-compliance-postgres-v1", "open-compliance-postgres-evidence-v2", "open-compliance-postgres-v3"
+
+def stop(why):
+    sys.exit(f"{why}; nothing was changed")
+
+def digest(name):
+    h = hashlib.sha256()
+    with open(os.path.join(directory, name), "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def whole(name):
+    path = os.path.join(directory, name)
+    return os.path.isfile(path) and os.path.getsize(path) > 0
+
+if not whole("database.dump") or not whole("manifest"):
+    stop(f"{directory} is not a backup: it needs database.dump, manifest and, with evidence files, evidence.tar")
+raw = open(os.path.join(directory, "manifest"), "rb").read()
+invalid = "the backup's manifest is not one this version reads"
+if len(raw) == 0 or len(raw) > 65536:
+    stop(invalid)
+try:
+    text = raw.decode("utf-8")
+except UnicodeDecodeError:
+    stop(invalid)
+if text.lstrip().startswith("{"):
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        stop(invalid)
+    if not isinstance(doc, dict) or doc.get("format") != V3 or doc.get("storageMode") not in ("inline", "external"):
+        stop(invalid)
+    taken = doc.get("backupTakenAt")
+    if not isinstance(taken, str) or not iso_re.match(taken):
+        stop(invalid)
+    references = doc.get("secretReferences")
+    if not isinstance(references, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("kind"), str) and isinstance(item.get("name"), str)
+        for item in references
+    ):
+        stop(invalid)
+    external = doc["storageMode"] == "external"
+    if not external and doc.get("evidenceDigest") is not None:
+        stop(invalid)
+    database, evidence = doc.get("databaseDigest"), doc.get("evidenceDigest") if external else None
+else:
+    if len(raw) > 192 or not text.endswith("\n") or text.count("\n") != 1:
+        stop(invalid)
+    parts = text[:-1].split(" ")
+    if parts[0] == V1 and len(parts) == 2:
+        external, database, evidence = False, parts[1], None
+    elif parts[0] == V2 and len(parts) == 3:
+        external, database, evidence = True, parts[1], parts[2]
+    else:
+        stop(invalid)
+if not isinstance(database, str) or not digest_re.match(database):
+    stop(invalid)
+if external and (not isinstance(evidence, str) or not digest_re.match(evidence)):
+    stop(invalid)
+if digest("database.dump") != database:
+    stop("database.dump is not the file the manifest records: the backup is damaged or incomplete")
+if external:
+    if not os.path.isfile(os.path.join(directory, "evidence.tar")):
+        stop("the backup has evidence files, but evidence.tar is missing")
+    if digest("evidence.tar") != evidence:
+        stop("evidence.tar is not the file the manifest records: the backup is damaged or incomplete")
+PY
+}
+
+# The newest migration the backup's database has applied, read from the dump without restoring it.
+backup_migration() {
+    compose exec -T db pg_restore --data-only --table=_sqlx_migrations -f - <"$1/database.dump" 2>/dev/null \
+        | awk -F '\t' '$1 ~ /^[0-9]+$/ && $1 + 0 > newest { newest = $1 + 0 } END { if (newest) print newest }'
+}
+
+# The newest migration this version knows: the checkout is at the commit the image was built from.
+known_migration() {
+    find "$SRC/apps/api/migrations" -maxdepth 1 -name '[0-9]*.sql' -printf '%f\n' \
+        | awk -F _ '$1 + 0 > newest { newest = $1 + 0 } END { print newest + 0 }'
+}
+
+# A line of the marker an unfinished restore left, by its name.
+marker_value() { [ ! -e "$RESTORE_MARKER" ] || sed -n "s/^$1: //p" "$RESTORE_MARKER" | tail -n 1; }
+
+# Until the deletion has happened this server may still hold records of its own, and a retry
+# needs --replace to go on past them.
+retry_option() { [ "$RESTORE_DELETING" = 1 ] || printf ' --replace'; }
+
+# Everything a later attempt, `status` and the refusals need: written whole each time, so a retry
+# keeps what the first attempt knew about this server's own records and secret.
+write_restore_marker() {
+    local tmp="$RESTORE_MARKER.new"
+    {
+        printf 'started: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf 'backup: %s\n' "$RESTORE_DIR"
+        # Written once the database and evidence volumes are gone.
+        [ "$RESTORE_DELETING" != 1 ] || printf 'deleted: yes\n'
+        [ -z "$RESTORE_OWN_BACKUP" ] || printf 'own-backup: %s\n' "$RESTORE_OWN_BACKUP"
+        [ -z "$RESTORE_OWN_SECRET" ] || printf 'own-secret: %s\n' "$RESTORE_OWN_SECRET"
+        printf 'run: sudo opencompliance restore %s --encryption-secret FILE%s\n' "$RESTORE_DIR" "$(retry_option)"
+    } >"$tmp"
+    mv "$tmp" "$RESTORE_MARKER"
+}
+
+# Runs when a restore stops after it began to delete: says where things are and how to go on.
+restore_stopped() {
+    local status=$?
+    trap - EXIT
+    [ "$status" != 0 ] || return 0
+    log "The restore did not finish. The app stays off, and update, backup and up refuse to run, until one does."
+    [ -z "$RESTORE_OWN_BACKUP" ] || log "This server's records from before the restore are in $RESTORE_OWN_BACKUP"
+    [ -z "$RESTORE_OWN_SECRET" ] || log "This server's encryption secret from before the restore is $RESTORE_OWN_SECRET"
+    log "To try this backup again:"
+    log "  sudo opencompliance restore $RESTORE_DIR --encryption-secret FILE$(retry_option)"
+    if [ -n "$RESTORE_OWN_BACKUP" ]; then
+        log "To go back to what this server had:"
+        log "  sudo opencompliance restore $RESTORE_OWN_BACKUP --encryption-secret ${RESTORE_OWN_SECRET:-$DATA/secrets/encryption-secret}"
+        log "Copy that backup off the server if you wait: the nightly backups keep only the newest $KEEP_LOCAL_BACKUPS."
+    fi
+    exit "$status"
+}
+
+cmd_restore() {
+    local dir="" secret="" replace=0 args list report database problem kept given newest known
+    RESTORE_DIR="" RESTORE_OWN_BACKUP="" RESTORE_OWN_SECRET="" RESTORE_DELETING=0
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --encryption-secret) [ "$#" -ge 2 ] || fail "--encryption-secret needs a file"; secret=$2; shift ;;
+            --replace) replace=1 ;;
+            -*) fail "unknown option: $1" ;;
+            *) [ -z "$dir" ] || fail "name one backup directory"; dir=$1 ;;
+        esac
+        shift
+    done
+    [ -n "$dir" ] || fail "name the backup directory: sudo opencompliance restore DIR [--encryption-secret FILE]"
+    [ "$OC_DEMO" != true ] || fail "the public demo holds only fictional records and takes no restore"
+    given=$dir
+    dir=$(readlink -f "$given") || fail "no such directory: $given"
+    [ -d "$dir" ] || fail "no such directory: $given"
+    # The path is written into the marker and into the commands this prints.
+    [[ ! "$dir" =~ [[:cntrl:]] ]] || fail "the backup directory's path has a line break or another control character in it; rename it"
+    if [ -n "$secret" ]; then
+        { [ -f "$secret" ] && [ -s "$secret" ]; } || fail "the encryption secret file $secret does not exist or is empty"
+        secret=$(readlink -f "$secret")
+    fi
+    exec 9>/run/opencompliance.lock
+    flock -n 9 || fail "an install or update is running; try again when it has finished"
+    exec 7>/run/opencompliance-backup.lock
+    flock -n 7 || fail "a backup is running; try again when it has finished"
+    RESTORE_DIR=$dir
+
+    # Everything that can be known about the backup is checked before anything is deleted.
+    log "checking the backup in $dir"
+    problem=$(backup_files_problem "$dir" 2>&1) || fail "$problem"
+    compose up -d --wait db >/dev/null
+    newest=$(backup_migration "$dir") || newest=""
+    known=$(known_migration)
+    [ -n "$newest" ] || fail "could not read which version made the backup in $dir; nothing was changed"
+    [ "$newest" -le "$known" ] || fail "the backup was made by a newer version of Open Compliance (migration $newest; this server knows up to $known). Run sudo opencompliance update VERSION to that version first; nothing was changed"
+
+    if [ "$(marker_value deleted)" = yes ]; then
+        # An earlier attempt stopped after it had deleted. The database holds its unchecked copy, so
+        # there is nothing new to back up; what that attempt kept of this server's own stays the way
+        # back. An attempt that stopped before it deleted anything left the server's own records
+        # in place, and they are backed up below like any others.
+        RESTORE_OWN_BACKUP=$(marker_value own-backup)
+        RESTORE_OWN_SECRET=$(marker_value own-secret)
+        # Still true, and every rewrite of the marker in this attempt must keep saying so.
+        RESTORE_DELETING=1
+        log "an earlier restore did not finish; going on from it"
+    else
+        list=$(operators) || fail "could not read this server's database"
+        if [ -n "$list" ]; then
+            [ "$replace" = 1 ] || fail "this server already has an administrator and records. A restore deletes them. To go on, run it again with --replace, which backs them up first"
+            log "backing up this server's own records before they are replaced"
+            RESTORE_OWN_BACKUP=$(take_backup)
+        else
+            # Nothing of this server's is in the database, but an attempt that stopped right after
+            # it deleted may have backed it up: keep naming that backup.
+            RESTORE_OWN_BACKUP=$(marker_value own-backup)
+        fi
+    fi
+    # The backup must still be whole now, after the one taken above.
+    problem=$(backup_files_problem "$dir" 2>&1) || fail "$problem"
+
+    # The marker goes first, so no backup or update starts between it and the deletion.
+    trap restore_stopped EXIT
+    write_restore_marker
+
+    log "deleting this server's database and evidence files"
+    compose down -v --remove-orphans
+    # Said only once it is true: a retry that does not read this checks for records of this
+    # server's own again, and backs them up, before it deletes.
+    RESTORE_DELETING=1
+    write_restore_marker
+    compose up -d --wait db
+    mapfile -t args < <(compose_file_args)
+    log "restoring $dir"
+    (cd "$SRC" && scripts/workspace-recovery.sh restore "$dir" "${args[@]}")
+
+    if [ -n "$secret" ] && ! cmp -s "$secret" "$DATA/secrets/encryption-secret"; then
+        if [ -z "$RESTORE_OWN_SECRET" ]; then
+            # The first secret this restore replaces is the server's own. On a retry the installed
+            # one came from an earlier attempt, and the server's own is already kept.
+            kept="$DATA/secrets/encryption-secret.before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+            cp -p "$DATA/secrets/encryption-secret" "$kept"
+            chown root:root "$kept"
+            RESTORE_OWN_SECRET=$kept
+            write_restore_marker
+            log "this server's earlier encryption secret is kept as $kept"
+        fi
+        install -o "$APP_UID" -g "$APP_UID" -m 0400 "$secret" "$DATA/secrets/encryption-secret"
+        log "installed the encryption secret from $secret"
+    fi
+
+    report=$(recovery_report)
+    database=$(json_field "$report" database)
+    if [ "$database" = pending ]; then
+        # A backup of an older version: the app brings the database up to date when it starts.
+        # Only the app starts, so nobody reaches it through the proxy before the copy is checked.
+        log "the backup is from an older version; starting the app, without the proxy, to update the database"
+        if ! compose up -d --no-deps --wait --wait-timeout 600 app; then
+            compose stop app >/dev/null 2>&1 || true
+            fail "the app could not bring the backup's database up to date; see sudo opencompliance logs app"
+        fi
+        report=$(recovery_report)
+        database=$(json_field "$report" database)
+        compose stop app >/dev/null
+    fi
+    [ "$database" = current ] || fail "the restored database cannot be used by this version (${database:-no answer}); see sudo opencompliance logs app"
+    if ! problem=$(restored_copy_problem "$report"); then
+        log "Find the encryption secret of the server the backup came from"
+        log "(/var/lib/opencompliance/secrets/encryption-secret there) and name it with --encryption-secret."
+        fail "$problem"
+    fi
+    log "checked: the evidence files match the database and the encryption secret opens what it sealed"
+    rm -f "$RESTORE_MARKER"
+    trap - EXIT
+    block_metadata_from_containers
+    compose up -d --remove-orphans --wait --wait-timeout 600
+
+    log "restored. Open Compliance is running at https://$OC_DOMAIN with the backup's records."
+    if [ -n "$RESTORE_OWN_BACKUP" ]; then
+        log "This server's earlier records are in $RESTORE_OWN_BACKUP"
+        log "Copy it off the server if you want to keep it: the nightly backups keep only the newest $KEEP_LOCAL_BACKUPS."
+    fi
+    [ -z "$RESTORE_OWN_SECRET" ] || log "This server's earlier encryption secret is kept as $RESTORE_OWN_SECRET"
+    log "Next:"
+    log "  1. Everyone signs in again. For an administrator: sudo opencompliance sign-in-code"
+    log "     They give other members a new link under Settings > Members."
+    log "  2. Connectors and notifications stay paused until you say what this copy is:"
+    log "     sudo opencompliance confirm production   (the old server is gone or stopped)"
+    log "     sudo opencompliance confirm drill        (a test copy; stays paused for good)"
 }
 
 cmd_update() {
     local version=""
+    refuse_unfinished_restore
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --verify) export OC_VERIFY_ONCE=1 ;;
@@ -201,10 +600,13 @@ run() {
         setup-link) cmd_setup_link "$@" ;;
         logs) compose logs --tail 200 "$@" ;;
         backup) cmd_backup ;;
+        restore) cmd_restore "$@" ;;
+        sign-in-code) cmd_sign_in_code "$@" ;;
+        confirm) cmd_confirm "$@" ;;
         update) cmd_update "$@" ;;
         check) compose run --rm --no-deps app check-deployment --live ;;
         certs) cmd_certs ;;
-        up) block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout 600 ;;
+        up) refuse_unfinished_restore; block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout 600 ;;
         compose) compose "$@" ;;
         *) usage >&2; return 2 ;;
     esac

@@ -690,10 +690,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-block-start: 1px solid transparent;
 }
 
-.oc-divider-rows[data-rows-kind="log"] .oc-divider-row + .oc-divider-row {
-  border-block-start-color: var(--oc-row-rule-faint);
-}
-
 .oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
   padding-block: var(--spacing-2);
 }
@@ -813,8 +809,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
  * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
- * Rows carry no line between them; a table with column headers keeps a faint one (`--oc-row-divider`), none above
- * the first row or below the last.
+ * Rows carry no line between them, with or without column headers.
  *
  * The fill is a rounded box that never sticks out of what holds the register (owner's review, 16 Dec 2026; the two
  * variables are described at `ListRow` in `layout/page.css`). On the page the register is as wide as the content
@@ -826,20 +821,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * empty-state row (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
  */
 /*
- * No line between rows (owner's decision, 17 Dec 2026). A register whose rows are a title over a meta line needs none:
- * the two lines, the space and the hover fill tell the rows apart. A table with column headers keeps a faint rule
- * (`--oc-row-rule-faint`), because the eye follows one line of cells across; the header keeps its full rule.
+ * No line between rows, in any list or table (owner's decision, 17 Dec 2026; widened the same day to tables with
+ * column headers and to logs, which had kept a faint rule): the space, the lines of a row and the fill under the
+ * pointer tell the rows apart. The header keeps its one rule under the column names. `--oc-row-divider` stays as the
+ * one switch, so a row's fill still hides whatever it is set to.
  */
-:root {
-  --oc-row-rule-faint: color-mix(in srgb, var(--color-border) 50%, transparent);
-}
-
 .oc-register-table {
   --oc-row-divider: transparent;
-}
-
-.oc-register-table[data-oc-column-headers="true"] {
-  --oc-row-divider: var(--oc-row-rule-faint);
 }
 
 .oc-register-table[data-oc-kind] .astryx-table-scroll-wrapper {
@@ -2281,6 +2269,47 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * A record picker's rows are a plain Astryx table, so they take the register's row rules here: no line between rows
+ * (the header keeps its one rule) and a rounded fill under the pointer and under keyboard focus, painted on the cells
+ * as a `RegisterTable` paints it. Astryx's own row fill is square and ran under a hairline on every row.
+ */
+.oc-picker-table .astryx-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.oc-picker-table tbody tr.astryx-table-row,
+.oc-picker-table tbody tr.astryx-table-row:hover {
+  background-color: transparent;
+}
+
+.oc-picker-table tbody tr > td {
+  border-block-end-color: transparent;
+  background-color: var(--oc-row-fill, transparent);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-picker-table tbody tr > td:first-child {
+  border-start-start-radius: var(--radius-element);
+  border-end-start-radius: var(--radius-element);
+}
+
+.oc-picker-table tbody tr > td:last-child {
+  border-start-end-radius: var(--radius-element);
+  border-end-end-radius: var(--radius-element);
+}
+
+@media (hover: hover) {
+  .oc-picker-table tbody tr:hover {
+    --oc-row-fill: var(--color-overlay-hover);
+  }
+}
+
+.oc-picker-table tbody tr:focus-within:has(:focus-visible) {
+  --oc-row-fill: var(--color-overlay-hover);
+}
+
+/*
  * RecordPicker disabled rows keep their title at AA contrast in light and dark themes and
  * never dimmer than the supporting subtitle underneath (DESIGN.md Pattern 9, DESIGN-GATE Check 12).
  */
@@ -2952,6 +2981,19 @@ a:has(.oc-break-at-separators) {
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {
   content: none;
+}
+
+/*
+ * A section that folds (Astryx `Collapsible`) has a text-high trigger with square corners, so its keyboard ring was a
+ * square box around the words. It takes the inner radius, the corner an inline link's fill and ring have.
+ */
+.astryx-collapsible > .astryx-collapsible-trigger {
+  border-radius: var(--radius-inner);
+}
+
+/* A breadcrumb link's keyboard ring is rounded like a link's hover fill, not a square box around the word. */
+.astryx-breadcrumb-item > a {
+  border-radius: var(--radius-inner);
 }
 
 /*

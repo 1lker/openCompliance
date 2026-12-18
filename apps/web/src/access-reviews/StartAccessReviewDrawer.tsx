@@ -288,7 +288,7 @@ export default function StartAccessReviewDrawer({
         <Text color="secondary">{t("noMatchingSystems")}</Text>
       ) : source === "connected" && (
         <CheckboxList
-          label={t("connected")} hasDividers value={providers} isDisabled={busy}
+          label={t("connected")} value={providers} isDisabled={busy}
           description={t("systemsHint")}
           status={status("accounts")}
           onChange={(ids) => {

@@ -164,8 +164,8 @@ dialog.oc-command-menu {
   box-sizing: border-box;
   background-color: var(--oc-canvas-bg);
   border-block-end: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
-  border-start-start-radius: 11px;
-  border-start-end-radius: 11px;
+  border-start-start-radius: calc(var(--radius-container) - 1px);
+  border-start-end-radius: calc(var(--radius-container) - 1px);
 }
 
 .oc-sb-trigger {
@@ -177,7 +177,7 @@ dialog.oc-command-menu {
   block-size: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--color-text-primary);
   cursor: pointer;
@@ -476,7 +476,7 @@ dialog.oc-command-menu {
   block-size: 32px;
   padding: var(--spacing-2);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background: transparent;
   box-sizing: border-box;
   overflow: hidden;
@@ -555,7 +555,7 @@ dialog.oc-command-menu {
   inset-inline-start: 20px;
   inline-size: 6px;
   block-size: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background-color: var(--color-text-primary);
   box-shadow: 0 0 0 2px var(--oc-rail-bg);
   opacity: 0;
@@ -589,7 +589,7 @@ dialog.oc-command-menu {
   flex: none;
   inline-size: 32px;
   block-size: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
 }
 
 .oc-sb-avatar {
@@ -642,7 +642,7 @@ dialog.oc-command-menu {
   padding-inline: 7px 6px;
   border: 1px solid var(--color-border);
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background-color: var(--color-background-surface);
   box-sizing: border-box;
   color: var(--color-text-secondary);
@@ -685,7 +685,7 @@ dialog.oc-command-menu {
   block-size: 20px;
   padding-inline: 6px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-inner);
   background-color: var(--oc-rail-bg);
   box-sizing: border-box;
   color: var(--color-text-secondary);
@@ -744,7 +744,7 @@ dialog.oc-command-menu {
   block-size: 28px;
   min-inline-size: 0;
   padding-inline: var(--spacing-2);
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
   overflow: hidden;
   color: var(--oc-sb-fg);
   font-size: var(--text-body-size);
@@ -793,7 +793,7 @@ dialog.oc-command-menu {
 .oc-sb-user-skeleton {
   display: block;
   block-size: 48px;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background-color: var(--oc-sb-accent);
 }
 
@@ -806,7 +806,7 @@ dialog.oc-command-menu {
 
 .oc-sb-skeleton > span {
   block-size: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-color: var(--oc-sb-accent);
 }
 
@@ -827,8 +827,14 @@ dialog.oc-command-menu {
   inline-size: 16px;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-inner);
   background: transparent;
   cursor: w-resize;
+}
+
+/* The brand link in the narrow top bar: its keyboard ring takes the inner radius, as every link's does. */
+.astryx-app-shell > a {
+  border-radius: var(--radius-inner);
 }
 
 .oc-sb[data-state="collapsed"] .oc-sb-rail {
@@ -839,7 +845,7 @@ dialog.oc-command-menu {
 .oc-sb-team-mark .oc-brand-mark {
   inline-size: 20px;
   block-size: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-inner);
 }
 
 /* Below 1024 px: the same sidebar in a sheet from the start edge (shadcn's mobile Sheet, 18rem). */
@@ -922,7 +928,7 @@ dialog.oc-command-menu {
   block-size: 44px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background: transparent;
   color: var(--oc-sb-fg-muted);
   cursor: pointer;

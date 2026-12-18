@@ -499,7 +499,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           tooltip={!busy && updateIds.length === 0 ? t("noControlsAreSelected") : undefined}
           onClick={() => setUpdateIds([])} />
       </InlineRow>
-      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} isLabelHidden value={updateIds} hasDividers isDisabled={busy}
+      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} isLabelHidden value={updateIds} isDisabled={busy}
         onChange={setUpdateIds}>
         {mappingUpdates.map((update: MappingUpdate) => (
           <CheckboxListItem key={update.controlId} value={update.controlId} label={update.title}
@@ -579,7 +579,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                   {t("alreadyAdopted", { count: adoptedCount, value: formatCount(adoptedCount) })}
                 </Text>
               )}
-              <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
+              <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} isDisabled={busy}
                 onChange={(value) => { setEntryIds(value); changed(); }}>
                 {offered.map((entry) => (
                   <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}

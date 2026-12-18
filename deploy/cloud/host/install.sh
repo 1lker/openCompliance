@@ -599,7 +599,20 @@ readable_checkout() {
     find "$SRC" -path "$SRC/.git" -prune -o -type f ! -name .env ! -name '.env.*' -exec chmod go+r {} +
 }
 
+# `opencompliance restore` writes this before it deletes anything and removes it once the restored
+# copy has passed its checks. While it exists the database holds a copy nobody has checked, or none.
+RESTORE_MARKER="$DATA/restore-unfinished"
+
+# Nothing starts the app, updates or backs up on top of a restore that did not finish.
+refuse_unfinished_restore() {
+    [ -e "$RESTORE_MARKER" ] || return 0
+    log "a restore on this server did not finish, so the app stays off:"
+    while IFS= read -r line; do log "  $line"; done <"$RESTORE_MARKER"
+    fail "finish it with sudo opencompliance restore (see above), then run this again"
+}
+
 start_stack() {
+    refuse_unfinished_restore
     log "starting Open Compliance"
     block_metadata_from_containers
     compose up -d --remove-orphans --wait --wait-timeout 600 \
@@ -642,12 +655,15 @@ main() {
     readable_checkout
     write_compose_env
     install_units
+    # On a replaced server the data disk can hold an unfinished restore. Everything up to here is
+    # still installed, the opencompliance command included, so the restore can be finished.
     local started=true
-    start_stack || started=false
+    if [ -e "$RESTORE_MARKER" ]; then started=unfinished; else start_stack || started=false; fi
     # Certificates come from certbot on port 80, which needs no running stack.
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
     # Started only now, so a retry never runs while the stack is still starting.
     systemctl enable --quiet --now opencompliance-certs.timer
+    [ "$started" != unfinished ] || refuse_unfinished_restore
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
     announce
 }

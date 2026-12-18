@@ -22,12 +22,20 @@ const PROWLER_VERSION: &str = "5.54.0";
 /// The OCSF schema version that release writes.
 const OCSF_VERSION: &str = "1.5.0";
 
-/// The part is complete once the example holds an imported scan.
-pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM prowler_scan_imports WHERE workspace_id = $1)")
+/// How many reports the example imports: the earlier one, then the later one.
+const REPORTS: i64 = 2;
+
+async fn imported(pool: &PgPool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT count(*) FROM prowler_scan_imports WHERE workspace_id = $1")
         .bind(WORKSPACE)
         .fetch_one(pool)
         .await
+}
+
+/// The part is complete once the example holds both reports, so a start that stopped between the
+/// two imports adds the missing one on the next start.
+pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    Ok(imported(pool).await? >= REPORTS)
 }
 
 /// One check of a report: its Prowler check, the AWS service, the example resource it looked at,
@@ -160,25 +168,37 @@ fn report(later: bool, account: &str, region: &str, at: DateTime<Utc>) -> Vec<u8
 }
 
 /// Names the example's AWS account for imports, then imports the earlier and the later report.
-/// Needs private document storage, which keeps each report's bytes.
-pub(super) async fn seed(app: &Router, operator: &Actor) -> Result<(), Box<dyn Error>> {
+/// Needs private document storage, which keeps each report's bytes. A report's bytes hold the time
+/// of the start that wrote them, so a later start cannot recognise an earlier start's report by
+/// its digest: it counts what is there and imports only what is missing, in order.
+pub(super) async fn seed(
+    app: &Router,
+    pool: &PgPool,
+    operator: &Actor,
+) -> Result<(), Box<dyn Error>> {
     let resources = example::resources(Provider::Aws);
     let [account, region] = resources.as_slice() else {
         return Ok(());
     };
-    request(
-        app,
-        operator,
-        Method::PUT,
-        "/api/prowler-imports/settings",
-        Some(json!({ "awsAccountId": account })),
-    )
-    .await?;
+    let already = imported(pool).await?;
+    // The first import locks the account, so only a start with no report names it.
+    if already == 0 {
+        request(
+            app,
+            operator,
+            Method::PUT,
+            "/api/prowler-imports/settings",
+            Some(json!({ "awsAccountId": account })),
+        )
+        .await?;
+    }
     let now = Utc::now();
-    for (later, at) in [
+    let reports = [
         (false, now - Duration::days(8)),
         (true, now - Duration::days(1)),
-    ] {
+    ];
+    let skip = usize::try_from(already).unwrap_or(0);
+    for (later, at) in reports.into_iter().skip(skip) {
         let name = format!("example-prowler-scan-{}.ocsf.json", at.format("%Y-%m-%d"));
         upload(
             app,
