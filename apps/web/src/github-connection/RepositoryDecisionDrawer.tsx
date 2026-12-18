@@ -39,6 +39,14 @@ import type {
 import type { Decided } from "./useRepositories";
 import { collectionFailureMessage } from "./verification";
 
+/** What a repository is in the program's scope: a system. */
+const REPOSITORY_SCOPE_KIND = "system";
+
+/** The name a new scope entry for a repository starts with: the repository's own name, without its owner. */
+function repositoryScopeName(repository: Pick<Repository, "fullName">): string {
+  return repository.fullName.split("/").pop() || repository.fullName;
+}
+
 const titleText = () => connectorText("providers.common.decideRepository");
 
 const guidance: Record<NotCovered["change"], string | null> = {
@@ -131,7 +139,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   const [scopeAnnouncement, setScopeAnnouncement] = useState("");
   const formRef = useRef<HTMLFormElement | null>(null);
   const addScopeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const pendingFocusRef = useRef<"scope-type" | "add-scope" | "scope-selector" | "decision" | null>(null);
+  const pendingFocusRef = useRef<"scope-type" | "scope-description" | "add-scope" | "scope-selector" | "decision" | null>(null);
   const scopeRequestIdRef = useRef(createRequestId());
   const scopeAbortRef = useRef<AbortController | null>(null);
 
@@ -158,7 +166,9 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       const form = formRef.current;
       if (!form || !form.isConnected) return;
       const checkedRadio = 'input[type="radio"]:checked, [role="radio"][aria-checked="true"]';
-      const candidate = target === "scope-type" || target === "scope-selector"
+      const candidate = target === "scope-description"
+        ? form.querySelector<HTMLElement>("textarea:not([disabled])")
+        : target === "scope-type" || target === "scope-selector"
         ? form.querySelector<HTMLElement>('button[role="combobox"], [role="combobox"]')
         : target === "add-scope"
           ? (addScopeButtonRef.current ?? form.querySelector<HTMLElement>(checkedRadio))
@@ -180,7 +190,9 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
     || (decision === "out_of_scope" && trimmedReason !== trimProgramText(repository.reason ?? ""));
   const scopeInput = normalizeScopeDefinition(scopeKind, scopeName, scopeDescription);
   const scopeMissing = !scopeKind ? t("providers.github.chooseAScopeType") : !scopeInput ? t("providers.github.enterANameAndADescription") : "";
-  const scopeDirty = scopeKind !== undefined || scopeName !== "" || scopeDescription !== "";
+  // The form opens on what a repository is (a system) and its name, so only a change from those asks before discarding.
+  const scopeDirty = (scopeKind !== undefined && scopeKind !== REPOSITORY_SCOPE_KIND)
+    || (scopeName !== "" && scopeName !== repositoryScopeName(repository)) || scopeDescription !== "";
   const scopeEntryFailure = failure?.field === "scopeEntry" ? failure.message : undefined;
   const bannerFailure = failure && !failure.field ? failure.message : undefined;
   const guide = change ? guidance[change.change] : null;
@@ -191,7 +203,11 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   }
 
   function openAddScope() {
-    pendingFocusRef.current = "scope-type";
+    // A repository is a system: the type is chosen for the reader and the name starts as the repository's own, so the
+    // description is the one field left to write (both stay editable).
+    if (scopeKind === undefined) setScopeKind(REPOSITORY_SCOPE_KIND);
+    if (scopeName === "") setScopeName(repositoryScopeName(repository));
+    pendingFocusRef.current = "scope-description";
     setScopeAnnouncement("");
     setCreatingScope(true);
     setScopeSubmitted(false);

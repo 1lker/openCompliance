@@ -2231,6 +2231,11 @@
       "entity": "Organizational entity",
       "environment": "Environment"
     },
+    "kindHint": {
+      "system": "A product, service, repository or cloud account.",
+      "entity": "A company, subsidiary or business unit.",
+      "environment": "Where systems run, such as production."
+    },
     "name": "Name",
     "type": "Type",
     "inScope": "In scope",
