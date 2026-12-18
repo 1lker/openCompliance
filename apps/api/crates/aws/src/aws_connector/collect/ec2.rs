@@ -268,7 +268,7 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                         },
                     }
                 } else if attached.is_empty() {
-                    RegionVerdict::Pass("No EBS volume is attached.".to_owned())
+                    RegionVerdict::Empty("No EBS volume is attached.".to_owned())
                 } else {
                     RegionVerdict::Pass(format!(
                         "All {} attached volume{} encrypted.",

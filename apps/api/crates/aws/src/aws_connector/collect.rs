@@ -780,6 +780,9 @@ impl Gap {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RegionVerdict {
     Pass(String),
+    /// The Region was read in full and holds nothing this test judges. When every Region is
+    /// empty the test does not apply: Not applicable, not a pass.
+    Empty(String),
     Fail(String),
     Insufficient(String),
     Unread(CallError, String),
@@ -880,6 +883,22 @@ impl Listed {
     }
 }
 
+/// A Region that passed only because it holds none of what the test judges is empty.
+fn empty_or(verdict: RegionVerdict, none_listed: bool) -> RegionVerdict {
+    match verdict {
+        RegionVerdict::Pass(detail) if none_listed => RegionVerdict::Empty(detail),
+        verdict => verdict,
+    }
+}
+
+/// [`empty_or`] with its own sentence for the empty Region.
+fn empty_as(verdict: RegionVerdict, none_listed: bool, detail: String) -> RegionVerdict {
+    match verdict {
+        RegionVerdict::Pass(_) if none_listed => RegionVerdict::Empty(detail),
+        verdict => verdict,
+    }
+}
+
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
     let read_any = verdicts.iter().any(|(_, verdict)| match verdict {
         RegionVerdict::Unread(..) => false,
@@ -888,9 +907,15 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         | RegionVerdict::Detailed { read, .. } => *read,
         _ => true,
     });
+    let all_empty = !verdicts.is_empty()
+        && verdicts
+            .iter()
+            .all(|(_, verdict)| matches!(verdict, RegionVerdict::Empty(_)));
     let mut coverage = Coverage::complete();
     let mut outcome = if verdicts.is_empty() {
         Outcome::InsufficientEvidence
+    } else if all_empty {
+        Outcome::NotApplicable
     } else {
         Outcome::Passed
     };
@@ -901,7 +926,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     let mut resources = Some(Vec::new());
     for (region, verdict) in verdicts {
         let (detail, listed) = match verdict {
-            RegionVerdict::Pass(detail) => (detail, None),
+            RegionVerdict::Pass(detail) | RegionVerdict::Empty(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
                 outcome = Outcome::Failed;
                 resources = None;
