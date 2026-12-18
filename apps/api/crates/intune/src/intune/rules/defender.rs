@@ -956,7 +956,7 @@ pub fn result(
         _ => 1,
     });
 
-    fit_check_result(workspace, listed.len(), |kept| {
+    let result = fit_check_result(workspace, listed.len(), |kept| {
         let mut observations = facts.clone();
         observations.extend(
             listed[..kept]
@@ -1005,5 +1005,23 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
-    })
+    });
+    super::with_failed_devices(
+        workspace,
+        result,
+        assessment.coverage == CoverageState::Complete
+            && listed.iter().all(|device| {
+                device.malware_protection_enabled.is_some()
+                    && device.real_time_protection_enabled.is_some()
+                    && device.tamper_protection_enabled.is_some()
+                    && device.signature_update_overdue.is_some()
+                    && !matches!(
+                        assess_defender_product_status(device.product_status.as_deref()),
+                        ProductStatusVerdict::Unknown
+                    )
+            }),
+        listed
+            .iter()
+            .map(|device| (device.id.as_str(), device.outcome)),
+    )
 }
