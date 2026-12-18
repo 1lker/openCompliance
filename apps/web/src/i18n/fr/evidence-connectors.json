@@ -1225,7 +1225,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "ID du compte",
-        "hint": "ID à 12 chiffres du compte AWS"
+        "hint": "12 chiffres, dans le menu du compte en haut à droite de la console AWS"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "ID de la clé d’accès",
@@ -1233,7 +1233,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Clé d’accès secrète",
-        "hint": "Secret de cette clé d’accès"
+        "hint": "Affichée une seule fois, à la création de la clé d'accès"
       },
       "AWS_ROLE_ARN": {
         "label": "ARN du rôle en lecture seule",
@@ -1249,19 +1249,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "ID du locataire",
-        "hint": "ID de l’annuaire (locataire)"
+        "hint": "Directory (tenant) ID, sur la page Overview de l'inscription d'application"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnements",
-        "hint": "ID d’abonnement séparés par des virgules"
+        "hint": "ID d'abonnement séparés par des virgules, depuis az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "ID client",
-        "hint": "ID d’application (client) de l’inscription d’application"
+        "hint": "Application (client) ID, sur la page Overview de l'inscription d'application"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Secret client",
-        "hint": "Un secret client ou un certificat ci-dessous"
+        "hint": "La Value d'un secret client, depuis Certificates & secrets. Ou un certificat ci-dessous"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Certificat client",
@@ -1301,11 +1301,11 @@
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "ID du compte",
-        "hint": "32 caractères, affiché dans le tableau de bord Cloudflare sous le nom de votre compte"
+        "hint": "32 caractères : appuyez sur Ctrl+K dans le tableau de bord Cloudflare et choisissez Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Jeton d’API du compte",
-        "hint": "Lecture seule"
+        "hint": "En lecture seule, depuis Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Adresse de l’API",
@@ -1337,7 +1337,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Jeton en lecture seule",
-        "hint": "Jeton à portée personnalisée"
+        "hint": "Commence par dop_v1_, depuis API > Tokens avec des portées de lecture personnalisées"
       },
       "FLEET_URL": {
         "label": "Adresse du serveur",
@@ -1560,7 +1560,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "ID client du compte de service",
-        "hint": "D’un compte de service, dans Access Manager > Applications > Service Accounts d’Atlas"
+        "hint": "D'un compte de service, depuis Identity & Access > Applications dans Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Secret du compte de service",
@@ -1628,11 +1628,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "ID de l’organisation",
-        "hint": "Avec une clé de journal d’audit"
+        "hint": "L'ID de votre organisation Render, uniquement avec une clé d'audit"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "Clé d’API du journal d’audit",
-        "hint": "Une clé de journal d’audit de votre organisation Render, avec les offres Scale ou Enterprise"
+        "hint": "Depuis Organization Settings > Audit Logs > Audit Log API Keys, sur les offres Scale ou Enterprise"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "Jeton d’API",
@@ -1656,15 +1656,15 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Identifiant du compte",
-        "hint": "Par exemple myorg-myaccount"
+        "hint": "Comme myorg-myaccount, depuis le menu de votre compte > Account > View account details dans Snowsight"
       },
       "SNOWFLAKE_USER": {
         "label": "Utilisateur",
-        "hint": "Utilisateur de service avec authentification par paire de clés"
+        "hint": "Un utilisateur de service connecté par paire de clés, comme OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rôle",
-        "hint": "Lecture seule"
+        "hint": "En lecture seule, comme OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Entrepôt de données",
@@ -1672,7 +1672,7 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
-        "hint": "PEM"
+        "hint": "La clé privée PEM, comme open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "Région",
@@ -1700,7 +1700,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Jeton d’accès à portée limitée",
-        "hint": "En lecture seule, commence par sbp_"
+        "hint": "En lecture seule, commence par sbp_, depuis Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Clé d’accès",

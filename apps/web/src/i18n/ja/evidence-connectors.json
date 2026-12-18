@@ -1196,7 +1196,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "アカウントID",
-        "hint": "12桁のAWSアカウントID"
+        "hint": "12 桁。AWS コンソール右上のアカウントメニューから"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "アクセスキーID",
@@ -1204,7 +1204,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "シークレットアクセスキー",
-        "hint": "そのアクセスキーのシークレット"
+        "hint": "アクセスキーの作成時に一度だけ表示されます"
       },
       "AWS_ROLE_ARN": {
         "label": "読み取り専用ロールのARN",
@@ -1220,19 +1220,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "テナントID",
-        "hint": "ディレクトリ（テナント）ID"
+        "hint": "Directory (tenant) ID。アプリ登録の Overview ページにあります"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "サブスクリプション",
-        "hint": "サブスクリプションIDをカンマで区切ります"
+        "hint": "カンマ区切りのサブスクリプション ID。az account list -o table から"
       },
       "AZURE_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "アプリ登録のアプリケーション（クライアント）ID"
+        "hint": "Application (client) ID。アプリ登録の Overview ページにあります"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "クライアントシークレットまたは下の証明書を使用します"
+        "hint": "Certificates & secrets のクライアントシークレットの Value。または下の証明書"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1272,11 +1272,11 @@
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "アカウントID",
-        "hint": "32 文字。Cloudflare ダッシュボードのアカウント名の下に表示されます"
+        "hint": "32 文字。Cloudflare ダッシュボードで Ctrl+K を押して Copy account ID を選びます"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "アカウントAPIトークン",
-        "hint": "読み取り専用"
+        "hint": "読み取り専用。Manage account > Account API tokens から"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "APIアドレス",
@@ -1308,7 +1308,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "読み取り専用トークン",
-        "hint": "カスタムスコープのトークン"
+        "hint": "dop_v1_ で始まります。カスタムの読み取りスコープで API > Tokens から"
       },
       "FLEET_URL": {
         "label": "サーバーアドレス",
@@ -1531,7 +1531,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "サービスアカウントのクライアントID",
-        "hint": "Atlas の Access Manager > Applications > Service Accounts にあるサービスアカウントのもの"
+        "hint": "サービスアカウントのもの。Atlas の Identity & Access > Applications から"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "サービスアカウントのシークレット",
@@ -1599,11 +1599,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "組織ID",
-        "hint": "監査ログキーと併用します"
+        "hint": "Render 組織の ID。監査ログキーと一緒の場合のみ"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "監査ログAPIキー",
-        "hint": "Render 組織の監査ログキー (Scale または Enterprise プラン)"
+        "hint": "Organization Settings > Audit Logs > Audit Log API Keys から。Scale または Enterprise プラン"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "APIトークン",
@@ -1627,15 +1627,15 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "アカウント識別子",
-        "hint": "「myorg-myaccount」など"
+        "hint": "myorg-myaccount など。Snowsight のアカウントメニュー > Account > View account details から"
       },
       "SNOWFLAKE_USER": {
         "label": "ユーザー",
-        "hint": "キーペアでサインインするサービスユーザー"
+        "hint": "キーペアでサインインするサービスユーザー。例: OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "ロール",
-        "hint": "読み取り専用"
+        "hint": "読み取り専用。例: OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "ウェアハウス",
@@ -1643,7 +1643,7 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
-        "hint": "PEM"
+        "hint": "PEM 形式の秘密鍵。例: open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "リージョン",
@@ -1671,7 +1671,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "スコープ付きアクセストークン",
-        "hint": "読み取り専用で、sbp_ で始まります"
+        "hint": "読み取り専用。sbp_ で始まります。Account Settings > Access Tokens から"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "アクセスキー",

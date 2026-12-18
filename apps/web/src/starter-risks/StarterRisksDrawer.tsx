@@ -155,7 +155,8 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
                 <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
                   description={(
                     <TightStack>
-                      <Text color="secondary">{entry.riskStatement}</Text>
+                      {/* The scenario opens once the risk is picked: titles and ratings are enough to compare. */}
+                      {selected.includes(entry.id) && <Text color="secondary">{entry.riskStatement}</Text>}
                       <InlineFacts items={[riskRatingCompact(entry) ?? undefined, controlsFact(entry)]} />
                     </TightStack>
                   )} />

@@ -1196,7 +1196,7 @@
       },
       "AWS_ACCOUNT_ID": {
         "label": "Konto-ID",
-        "hint": "Die zwölfstellige AWS-Konto-ID"
+        "hint": "12 Ziffern, aus dem Kontomenü oben rechts in der AWS-Konsole"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "Zugriffsschlüssel-ID",
@@ -1204,7 +1204,7 @@
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Geheimer Zugriffsschlüssel",
-        "hint": "Der geheime Teil dieses Zugriffsschlüssels"
+        "hint": "Wird einmal angezeigt, wenn der Zugriffsschlüssel erstellt wird"
       },
       "AWS_ROLE_ARN": {
         "label": "ARN der Rolle mit reinem Lesezugriff",
@@ -1220,19 +1220,19 @@
       },
       "AZURE_TENANT_ID": {
         "label": "Mandanten-ID",
-        "hint": "Verzeichnis-ID (Mandanten-ID)"
+        "hint": "Directory (tenant) ID, auf der Seite Overview der App-Registrierung"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnements",
-        "hint": "Durch Kommas getrennte Abonnement-IDs"
+        "hint": "Abonnement-IDs durch Kommas getrennt, aus az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Anwendungs-ID (Client-ID) aus der App-Registrierung"
+        "hint": "Application (client) ID, auf der Seite Overview der App-Registrierung"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Clientgeheimnis oder unten ein Zertifikat"
+        "hint": "Der Value eines geheimen Clientschlüssels aus Certificates & secrets. Oder unten ein Zertifikat"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1272,11 +1272,11 @@
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Konto-ID",
-        "hint": "32 Zeichen, im Cloudflare-Dashboard unter dem Namen Ihres Kontos angezeigt"
+        "hint": "32 Zeichen: Drücken Sie im Cloudflare-Dashboard Strg+K und wählen Sie Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-Token des Kontos",
-        "hint": "Nur Lesezugriff"
+        "hint": "Schreibgeschützt, aus Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-Adresse",
@@ -1308,7 +1308,7 @@
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token mit reinem Lesezugriff",
-        "hint": "Token mit benutzerdefiniertem Berechtigungsumfang"
+        "hint": "Beginnt mit dop_v1_, aus API > Tokens mit eigenen Lese-Scopes"
       },
       "FLEET_URL": {
         "label": "Serveradresse",
@@ -1531,7 +1531,7 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Client-ID des Dienstkontos",
-        "hint": "Eines Dienstkontos, unter Access Manager > Applications > Service Accounts in Atlas"
+        "hint": "Eines Dienstkontos, aus Identity & Access > Applications in Atlas"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Dienstkontogeheimnis",
@@ -1599,11 +1599,11 @@
       },
       "RENDER_ORG_ID": {
         "label": "Organisations-ID",
-        "hint": "Mit einem Schlüssel für das Auditprotokoll"
+        "hint": "Die ID Ihrer Render-Organisation, nur mit einem Audit-Log-Schlüssel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-Schlüssel für das Auditprotokoll",
-        "hint": "Ein Audit-Log-Schlüssel Ihrer Render-Organisation, in den Tarifen Scale oder Enterprise"
+        "hint": "Aus Organization Settings > Audit Logs > Audit Log API Keys, bei Scale- oder Enterprise-Plänen"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API-Token",
@@ -1627,15 +1627,15 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Kontokennung",
-        "hint": "Zum Beispiel myorg-myaccount"
+        "hint": "Etwa myorg-myaccount, aus Kontomenü > Account > View account details in Snowsight"
       },
       "SNOWFLAKE_USER": {
         "label": "Benutzer",
-        "hint": "Dienstbenutzer mit Anmeldung per Schlüsselpaar"
+        "hint": "Ein Dienstbenutzer mit Schlüsselpaar-Anmeldung, etwa OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rolle",
-        "hint": "Nur Lesezugriff"
+        "hint": "Schreibgeschützt, etwa OPEN_COMPLIANCE_READER"
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
@@ -1643,7 +1643,7 @@
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Privater Schlüssel",
-        "hint": "PEM"
+        "hint": "Der private PEM-Schlüssel, etwa open-compliance-snowflake.p8"
       },
       "SNYK_REGION": {
         "label": "Region",
@@ -1671,7 +1671,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token mit eingeschränktem Zugriff",
-        "hint": "Nur Lesezugriff, beginnt mit sbp_"
+        "hint": "Schreibgeschützt, beginnt mit sbp_, aus Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Zugriffsschlüssel",
