@@ -646,7 +646,8 @@ pub(crate) struct Evaluation {
     pub(crate) blocking_settings: Vec<&'static str>,
     /// Compact judged inputs recorded on judged `@2` rules for offline replay.
     pub(crate) judged: Option<serde_json::Value>,
-    /// Every resource a failed test failed on; `None` when any failure names no resource.
+    /// Every resource a failed test failed on; `None` when any failure names no resource or any
+    /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
 }
 
@@ -895,7 +896,8 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     };
     let mut facts = Vec::new();
     let mut unread = Vec::new();
-    // The resources every Region's failures name; `None` once a failure names none.
+    // The resources every Region's failures name; `None` once a failure names none or any part
+    // could not be judged.
     let mut resources = Some(Vec::new());
     for (region, verdict) in verdicts {
         let (detail, listed) = match verdict {

@@ -308,6 +308,7 @@ pub(crate) async fn partly_accepted(
            ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
          WHERE (run_record.workspace_id, run_record.check_id) = ($1, $2)
            AND run_record.rule_id <> 'github.change-approval'
+           AND run_record.coverage = 'complete'
            AND run.status = 'failed' AND d.decision = 'approved'
            AND p.accepted_resources IS NOT NULL
            AND run.checked_at > d.decided_at AND run.checked_at < p.expires_at
