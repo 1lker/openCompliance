@@ -978,6 +978,15 @@ ol.oc-rows {
   --oc-row-fill: var(--color-overlay-pressed);
 }
 
+/* Keep the selected notification distinct from hover while reading it beside the list. */
+.oc-split-surface:has(#inbox-detail) .oc-split-list-pane .oc-list-row-item[data-current="true"] {
+  --oc-row-fill: var(--color-accent-muted);
+}
+
+.oc-split-surface:has(#inbox-detail) .oc-list-row-trigger[aria-current="true"] {
+  color: var(--color-text-accent);
+}
+
 /* A filled row hides the hairline above and below it, so its rounded box reads as one shape. */
 .oc-list-row-item[data-interactive="true"]:is(:hover, :focus-within:has(:focus-visible)),
 .oc-list-row-item[data-current="true"],

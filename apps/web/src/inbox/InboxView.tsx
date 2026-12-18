@@ -319,7 +319,7 @@ export default function InboxView({ access, search, onNavigateSearch }: InboxPro
   }
 
   const detail = selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
-    <DetailPane aria-labelledby="inbox-title">
+    <DetailPane id="inbox-detail" aria-labelledby="inbox-title">
       <PaneHeader title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}>
         <InlineFacts>
           {categoryLabel(selected.category)}
