@@ -1,6 +1,14 @@
 {
   "formErrors_one": "1 field needs attention",
   "formErrors_other": "{{count}} fields need attention",
+  "refusedSave": {
+    "expired": "Your session ended",
+    "denied": "You do not have permission to save this",
+    "signIn": "Copy what you need, or sign in in another tab and save again.",
+    "checkRole": "Copy what you need before closing, or ask an administrator to check your role.",
+    "back": "Back is unavailable while this save is refused. {{submit}} tries again, and {{cancel}} closes the drawer.",
+    "saving": "Saving"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
