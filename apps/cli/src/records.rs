@@ -72,7 +72,7 @@ pub async fn list(
         }
         return tasks(client, api, token, &fixed, limit).await;
     }
-    pages(client, api, token, kind, &fixed, &mut params, all, limit)
+    pages(client, api, token, kind, &fixed, &mut params, (all, limit))
         .await
         .inspect_err(|_| {
             let mut flags = Vec::new();
@@ -187,8 +187,7 @@ async fn pages(
     kind: &str,
     fixed: &[(&str, String)],
     params: &mut Vec<(&str, String)>,
-    all: bool,
-    limit: Option<usize>,
+    (all, limit): (bool, Option<usize>),
 ) -> Result<Value> {
     let field = collection(kind)?;
     // The workspace's request register pages by number. One control's requests use a cursor.
