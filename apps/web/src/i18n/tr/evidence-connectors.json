@@ -4069,7 +4069,10 @@
       "unexpected": "Beklenmeyen",
       "value2StepVerification": "İki adımlı doğrulama",
       "value2StepVerificationEnforced": "İki adımlı doğrulama zorunlu",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Bu kurulum rolleri ilk okuduğunda zaten yöneticiydi ancak listede yok."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Bu kurulum rolleri ilk okuduğunda zaten yöneticiydi ancak listede yok.",
+      "runDetails": "Çalıştırma ayrıntıları",
+      "allPermissionsGranted_one": "{{amount}} izin verildi",
+      "allPermissionsGranted_other": "{{amount}} iznin tümü verildi"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Bir Heroku çalıştırması zaten sürüyor.",

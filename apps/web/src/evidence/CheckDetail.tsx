@@ -47,7 +47,11 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import { reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { viewForPath } from "../routes/paths";
+import { reasonText } from "../test-catalog/display";
+import { ActionLink } from "../ui/layout/ActionLink";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { rememberReturnFocus } from "./returnFocus";
@@ -434,6 +438,16 @@ export function CheckDetail({
   ];
 
   const needsAttention = check.status === "failed" || check.status === "insufficient_evidence";
+  // Why the check could not decide, in the words the test and connector pages use, and where it is fixed.
+  const sourceGap = needsAttention && check.source && check.source.coverageReasons.length > 0
+    ? reasonText(check.source.coverageReasons, check.source.unsetSettings, check.source.overlappingSettings)
+    : null;
+  const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
+  const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
+  const fixesSource = Boolean(
+    sourceGap && access && access.role === "operator" && sourceView && !lacksViewCapability(access, sourceView)
+    && check.source?.coverageReasons.some((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"),
+  );
   const showPromotedException = Boolean(
     access
     && notDemo
@@ -507,14 +521,16 @@ export function CheckDetail({
         {needsAttention && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
-            title={check.description}
+            title={sourceGap ?? check.description}
+            description={sourceGap ? check.description : undefined}
+            action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
             announcement="none"
           />
         )}
 
         <PaneProperties>
           <Facts>
-          <CheckSourceFacts check={check} access={access} />
+          <CheckSourceFacts check={check} access={access} omitHealth={fixesSource} />
           <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && (
             <MetadataListItem label={t("evidence.retentionDue")}>
@@ -549,9 +565,13 @@ export function CheckDetail({
           />
         )}
 
-        <Region title={t("evidence.rule")} level={3} headingId="rule-heading">
+        {/* The rule is the test's own wording, also on the test page: it folds so the observations come first. */}
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={<Text as="span" type="label" weight="semibold" id="rule-heading">{t("evidence.rule")}</Text>}
+        >
           <Text as="p">{check.rule}</Text>
-        </Region>
+        </Collapsible>
 
         <Region
           title={t("evidence.observations")}

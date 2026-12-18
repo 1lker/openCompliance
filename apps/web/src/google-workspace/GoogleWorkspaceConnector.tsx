@@ -23,12 +23,16 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
-import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
+import GoogleDirectoryRunSection, { COVERAGE_REASONS } from "./GoogleDirectoryRunSection";
 import GoogleRosterSection from "./GoogleRosterSection";
 import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
-import { GOOGLE_SCOPES } from "./transport";
-import type { GoogleWorkspaceStatus } from "./types";
+import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
+import { reasonText } from "../test-catalog/display";
+import { evidenceHref } from "../overview-workflow/workflowState";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { Notice } from "../ui/layout";
+import type { GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -66,14 +70,19 @@ function PageNotice({
   connector,
   revoked,
   status,
+  latest,
   onRefresh,
+  onReconnect,
 }: {
   refreshFailed: boolean;
   loadedAt: string;
   connector: Connector | undefined;
   revoked: boolean;
   status: GoogleWorkspaceStatus | null;
+  latest: NarrowedGoogleRecordedRun | null;
   onRefresh: () => void;
+  /** Opens Google's consent again; null when the member cannot start it now. */
+  onReconnect: (() => void) | null;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (refreshFailed) {
@@ -112,6 +121,23 @@ function PageNotice({
             <GoogleScopeList scopes={status.missingScopes} />
           </TightStack>
         )}
+      />
+    );
+  }
+  // The latest run could not decide: say why once, here, with the one step that fixes it.
+  if (latest && !isSelectedListRun(latest) && latest.receipt.check.outcome !== "passed" && latest.receipt.coverageReasons.length > 0) {
+    const reasons = latest.receipt.coverageReasons;
+    const needsConsent = reasons.includes("missing_permission");
+    return (
+      <Notice
+        status="warning"
+        title={reasonText([...reasons])}
+        description={reasons.map((reason) => COVERAGE_REASONS[reason]).join(" ")}
+        action={needsConsent && onReconnect
+          ? <Button label={t("providers.common.reconnect")} variant="secondary" onClick={onReconnect} />
+          : latest.checkId
+            ? <ActionLink href={evidenceHref(latest.checkId)} label={t("providers.common.openCheck2")} />
+            : undefined}
       />
     );
   }
@@ -433,7 +459,9 @@ export default function GoogleWorkspaceConnector({
           connector={viewState.connector}
           revoked={revoked}
           status={status}
+          latest={viewState.latest}
           onRefresh={refresh}
+          onReconnect={canConnect && !busy ? openConsent : null}
         />
       )}
       facts={facts}

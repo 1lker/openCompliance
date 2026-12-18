@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -86,7 +87,7 @@ function accountState(account: GoogleDirectoryObservation): string {
   return connectorText("providers.common.active4");
 }
 
-const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
+export const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   get missing_permission() { return connectorText("providers.googleWorkspace.aReadOnlyScopeWasNotGrantedOr"); },
   get pagination_gap() { return connectorText("providers.googleWorkspace.notEveryPageOfRoleAssignmentsCouldBe"); },
   get rate_limit() { return connectorText("providers.googleWorkspace.googleLimitedRequestsSoTheCollectionStopped"); },
@@ -385,16 +386,18 @@ export default function GoogleDirectoryRunSection({
 
   if (!isSelectedListRun(latest)) {
     return (
-      <Region
-        title={t("providers.common.tests")}
-        meta={t("providers.googleWorkspace.collection", { v0: latest.id })}
-      >
+      <Region title={t("providers.common.tests")}>
         <TestsTable latest={latest} />
-        <AdminSummary receipt={latest.receipt} />
-        <AdminAccounts receipt={latest.receipt} />
-        <Text as="p" color="secondary">
-          {t("providers.googleWorkspace.theCheckPageExportsThisCollectionAsA")}
-        </Text>
+        {/* What the run read is reference: the result and its reason are in the table and the page notice. */}
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={<Text as="span" type="label" weight="semibold">{t("providers.googleWorkspace.runDetails")}</Text>}
+        >
+          <ContentStack>
+            <AdminSummary receipt={latest.receipt} />
+            <AdminAccounts receipt={latest.receipt} />
+          </ContentStack>
+        </Collapsible>
       </Region>
     );
   }

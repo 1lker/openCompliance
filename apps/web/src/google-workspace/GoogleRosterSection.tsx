@@ -238,7 +238,7 @@ export default function GoogleRosterSection({
   return (
     <Region
       title={t("providers.common.administratorRoster")}
-      description={(
+      description={empty ? undefined : (
         <>
           {t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}{" "}
           {roster.discoveredAt ? (
