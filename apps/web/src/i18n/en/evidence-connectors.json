@@ -1273,7 +1273,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API key",
-        "hint": "An API key, or an access token below"
+        "hint": "From the account menu > API Keys of a view-only user; or an access token below"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth access token",
@@ -1293,7 +1293,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
-        "hint": "Your cloud's address, such as https://api.crowdstrike.com"
+        "hint": "Your cloud's API address: https://api.crowdstrike.com for US-1, or api.us-2, api.eu-1, api.laggar.gcw"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client ID",
@@ -1329,7 +1329,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "Leave empty to check every host"
+        "hint": "The number after team_id= in the team page's address. Empty checks every host"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1501,15 +1501,15 @@
       },
       "KANDJI_URL": {
         "label": "API address",
-        "hint": "Such as https://example.api.kandji.io"
+        "hint": "Your organization's API URL, from Settings > Access, such as https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "Read-only"
+        "hint": "From Settings > Access > API Token, with only Device information and FileVault read permissions"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting API address",
-        "hint": "Your region's address, such as https://us.api.knowbe4.com"
+        "hint": "By region: https://us.api.knowbe4.com, or the eu, ca, uk or de address"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Reporting API key",
@@ -1637,7 +1637,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Your Qualys platform, such as US1"
+        "hint": "From the address you sign in at: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Username",
@@ -1701,7 +1701,7 @@
       },
       "SNYK_REGION": {
         "label": "Region",
-        "hint": "Such as SNYK-US-01"
+        "hint": "SNYK-US-01 for app.snyk.io, or SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Service account token",
@@ -1709,7 +1709,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "Organization ID",
-        "hint": "Empty reads every organization the token reaches"
+        "hint": "From the organization's Settings > General. Empty reads every organization the token reaches"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API client ID",
@@ -1737,7 +1737,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Deployment",
-        "hint": "Empty for cloud.tenable.com"
+        "hint": "Empty for cloud.tenable.com, or fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "Team ID",

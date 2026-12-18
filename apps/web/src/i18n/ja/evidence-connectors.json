@@ -1260,7 +1260,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "APIキー",
-        "hint": "APIキーまたは下のアクセストークンを使用します"
+        "hint": "閲覧専用ユーザーのアカウントメニュー > API Keys から。または下のアクセストークン"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuthアクセストークン",
@@ -1280,7 +1280,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "APIアドレス",
-        "hint": "クラウドのアドレス（「https://api.crowdstrike.com」など）"
+        "hint": "クラウドの API アドレス: US-1 は https://api.crowdstrike.com、ほかに api.us-2、api.eu-1、api.laggar.gcw"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "クライアントID",
@@ -1316,7 +1316,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "チームID",
-        "hint": "全ホストをチェックする場合は空欄にしてください"
+        "hint": "チームページのアドレスの team_id= の後の数字。空欄なら全ホストをチェックします"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "APIトークン",
@@ -1446,15 +1446,15 @@
       },
       "KANDJI_URL": {
         "label": "APIアドレス",
-        "hint": "「https://example.api.kandji.io」など"
+        "hint": "Settings > Access にある組織の API URL（例: https://example.api.kandji.io）"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "読み取り専用"
+        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault のみ"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting APIのアドレス",
-        "hint": "リージョンのアドレス（「https://us.api.knowbe4.com」など）"
+        "hint": "リージョン別: https://us.api.knowbe4.com、または eu、ca、uk、de のアドレス"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Reporting APIキー",
@@ -1582,7 +1582,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "プラットフォーム",
-        "hint": "Qualysプラットフォーム（US1など）"
+        "hint": "サインインするアドレスから: qualysguard.qualys.com は US1、qualysguard.qualys.eu は EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "ユーザー名",
@@ -1646,7 +1646,7 @@
       },
       "SNYK_REGION": {
         "label": "リージョン",
-        "hint": "「SNYK-US-01」など"
+        "hint": "app.snyk.io は SNYK-US-01、ほかに SNYK-US-02、SNYK-EU-01、SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "サービスアカウントトークン",
@@ -1654,7 +1654,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "組織ID",
-        "hint": "空欄の場合はトークンでアクセスできるすべての組織を読み取ります"
+        "hint": "組織の Settings > General から。空欄ならトークンが届くすべての組織を読みます"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "APIクライアントID",
@@ -1682,7 +1682,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "デプロイ",
-        "hint": "「cloud.tenable.com」の場合は空欄にしてください"
+        "hint": "cloud.tenable.com なら空欄、または fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "チームID",

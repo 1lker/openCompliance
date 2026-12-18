@@ -1,1 +1,77 @@
-{}
+{
+  "bamboohr": {
+    "user": "BambooHR'da, her çalışanın iş e-postasını, işe giriş ve çıkış tarihlerini, departmanını ve yöneticisini görebilen özel bir View-only erişim düzeyiyle ayrı bir kullanıcı oluşturun.",
+    "fieldsLink": "Görmesi gereken alanlar",
+    "key": "O kullanıcıyla oturum açıkken sağ üstteki hesap menüsü > API Keys > Add New Key'i açın. Adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir).",
+    "connect": "BambooHR bağlantısını kur'u seçin, şirket alt alan adınızı (.bamboohr.com'dan önceki kısım) girin, anahtarı yapıştırın ve Kaydet ve bağlan'ı seçin."
+  },
+  "deel": {
+    "token": "Deel'de Developer Center > Access tokens > Generate new token'ı açın ve Organization token seçin.",
+    "preset": "Read-only hazır ayarını seçin. Hide compensation data'yı açın, Hide personally identifiable information'ı kapalı bırakın: liste iş e-postalarına ihtiyaç duyar.",
+    "connect": "Token'ı kopyalayın, Deel bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Başka bir süre seçmediyseniz token 90 gün sonra sona erer."
+  },
+  "personio": {
+    "credential": "Personio'da Settings > Integrations > API credentials > Generate new credential'ı açın ve adını Open Compliance koyun.",
+    "scope": "Yalnızca Persons için okuma erişimi verin (personio:persons:read). Başka bir şey gerekmez.",
+    "connect": "Personio bağlantısını kur'u seçin, Client ID ve Client secret'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+  },
+  "rippling": {
+    "owner": "Rippling'e şirkette kalacak bir yönetici olarak, tercihen ayrı bir hizmet yöneticisiyle oturum açın. Sahibi ayrılınca Rippling token'ı iptal eder.",
+    "token": "Developer > API credentials > New API token'ı açın ve yalnızca şu kapsamları seçin, hiçbir read-write kapsamı seçmeyin:",
+    "connect": "Token'ı kopyalayın, Rippling bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Zamanlamayı açık tutun: 30 gün kullanılmayan token sona erer."
+  },
+  "knowbe4": {
+    "plan": "Reporting API için Platinum, Diamond, SAT Foundation veya SAT Advanced aboneliği gerekir.",
+    "token": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API'yi açın, Reporting API erişimini açın ve token'ı kopyalayın. User Event API anahtarını asla kullanmayın.",
+    "connect": "KnowBe4 bağlantısını kur'u seçin, bölgenizin Reporting API adresini girin (us, eu, ca, uk veya de; örneğin https://eu.api.knowbe4.com), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
+    "roster": "Eğitim kontrolü ayrıca BambooHR, Deel, Personio veya Rippling gibi bir İK bağlayıcısından kişi listesi ister."
+  },
+  "jamfPro": {
+    "role": "Jamf Pro 11.30 veya sonrasında Settings > System > API roles and clients'ı açın. API Roles'da New'i seçin, adını Open Compliance read-only koyun ve yalnızca Read Computers yetkisini ekleyin.",
+    "client": "API Clients'ta New'i seçin, adını Open Compliance koyun, o rolü seçin, Enable API client'ı açın ve kaydedin. Ardından Generate client secret'ı seçin.",
+    "connect": "Jamf Pro bağlantısını kur'u seçin, Jamf Pro'yu açtığınız adresi girin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin."
+  },
+  "kandji": {
+    "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",
+    "token": "Settings > Access'i açın. Your organization's API URL'yi kopyalayın, sonra API Token altında Add Token'ı seçin, adını Open Compliance koyun ve token'ı kopyalayın (bir kez gösterilir).",
+    "permissions": "Manage API Permissions'ı seçin ve yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, bypass kodu veya yazma izni asla vermeyin.",
+    "connect": "Kandji (Iru) bağlantısını kur'u seçin, API URL'yi ve token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+  },
+  "fleet": {
+    "user": "Observer rolüyle yalnızca API kullanıcısı oluşturun. fleetctl ile token'ı yazdırır; Fleet arayüzünde kullanıcıyı Settings > Users altında ekleyin.",
+    "team": "Yalnızca bir ekibi okumak için kullanıcıya bunun yerine o ekipte Observer verin ve ekibin numarasını sayfa adresinden (team_id=…) kopyalayın.",
+    "connect": "Fleet bağlantısını kur'u seçin, Fleet'i açtığınız adresi ve varsa ekip numarasını girin, token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+  },
+  "crowdstrikeFalcon": {
+    "client": "Falcon konsolunda Support and resources > API clients and keys > Create API client'ı açın ve adını open-compliance-read-only koyun.",
+    "scopes": "Yalnızca şu Read kapsamlarını işaretleyin, hiçbir Write kapsamı işaretlemeyin: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities ve ağ taramalarını kontrol ediyorsanız Network scanning.",
+    "scopesLink": "Her kapsamın okuduğu",
+    "connect": "CrowdStrike Falcon bağlantısını kur'u seçin, bulutunuzun API adresini girin (US-1 için https://api.crowdstrike.com, api.us-2, api.eu-1 veya api.laggar.gcw), Client ID ve Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin."
+  },
+  "sentinelone": {
+    "user": "Management Console'da Settings > Users > Service Users > Create New Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
+    "connect": "Gösterilen API token'ı kopyalayın, SentinelOne bağlantısını kur'u seçin, konsol adresini yolsuz girin (örneğin https://usea1-example.sentinelone.net), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
+    "renew": "Token'ı bitiş tarihinden önce yenileyin."
+  },
+  "sophosCentral": {
+    "credential": "Sophos Central'da Global Settings > API Credentials Management > Add Credential'ı açın, adını Open Compliance koyun ve Service Principal Read-Only rolünü seçin.",
+    "connect": "Sophos Central bağlantısını kur'u seçin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin.",
+    "renew": "Sophos süresi dolan kimlik bilgilerini uyarmadan siler, bu yüzden dolmadan yenileyin."
+  },
+  "qualysVmdr": {
+    "user": "Qualys'te Users > New User'ı açın. Reader rolü verin, API access'i açın ve kapsamdaki her host veya etiketi verin. Auditor'ı asla kullanmayın: taranan hostları göremez.",
+    "password": "Parolasını belirlemek için o kullanıcıyla bir kez oturum açın.",
+    "connect": "Qualys VMDR bağlantısını kur'u seçin, oturum açtığınız adrese göre platformunuzu seçin (qualysguard.qualys.com US1, qualysguard.qg2.apps.qualys.com US2, qualysguard.qualys.eu EU1), kullanıcı adı ve parolayı girin ve Kaydet ve bağlan'ı seçin."
+  },
+  "tenableVm": {
+    "user": "Tenable Vulnerability Management'ta Basic rolü, All Assets üzerinde Can View ve taramalarda Can View olan ayrı bir kullanıcı oluşturun.",
+    "userLink": "En dar salt okunur rol",
+    "keys": "O kullanıcıyla oturum açıkken Settings > My Account > API Keys > Generate'i açın ve iki anahtarı da kopyalayın (bir kez gösterilir).",
+    "connect": "Tenable VM bağlantısını kur'u seçin, iki anahtarı yapıştırın, cloud.tenable.com için Deployment'ı boş bırakın (veya fedcloud girin) ve Kaydet ve bağlan'ı seçin."
+  },
+  "snyk": {
+    "plan": "Snyk API'si ve hizmet hesapları Snyk Enterprise gerektirir.",
+    "account": "Snyk'te grubunuzun Settings > Service accounts sayfasını açın ve Group Viewer rolüyle bir hesap oluşturun (veya tek bir kuruluşun ayarlarında salt okunur özel rolle). Token'ı kopyalayın (bir kez gösterilir).",
+    "connect": "Snyk bağlantısını kur'u seçin, bölgenizi seçin (app.snyk.io için SNYK-US-01, SNYK-US-02, SNYK-EU-01 veya SNYK-AU-01), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin. Yalnızca bir kuruluşu okumak için onun Settings > General sayfasındaki Organization ID'yi ekleyin."
+  }
+}

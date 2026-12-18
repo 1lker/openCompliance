@@ -1273,7 +1273,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API anahtarı",
-        "hint": "API anahtarı veya aşağıda belirtilen bir erişim belirteci"
+        "hint": "Görüntüleme yetkili bir kullanıcının hesap menüsü > API Keys'inden; ya da aşağıda bir erişim belirteci"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth erişim belirteci",
@@ -1293,7 +1293,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
-        "hint": "Bulut ortamınızın adresi, örneğin https://api.crowdstrike.com"
+        "hint": "Bulutunuzun API adresi: US-1 için https://api.crowdstrike.com, ya da api.us-2, api.eu-1, api.laggar.gcw"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "İstemci kimliği",
@@ -1329,7 +1329,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Tüm ana makineleri kontrol etmek için boş bırakın"
+        "hint": "Ekip sayfasının adresinde team_id='den sonraki sayı. Boşsa tüm ana makineler kontrol edilir"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1501,15 +1501,15 @@
       },
       "KANDJI_URL": {
         "label": "API adresi",
-        "hint": "Örneğin https://example.api.kandji.io"
+        "hint": "Settings > Access'teki kuruluş API URL'niz, örneğin https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Salt okunur"
+        "hint": "Settings > Access > API Token'dan, yalnızca Device information ve FileVault okuma izinleriyle"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Raporlama API adresi",
-        "hint": "Bölgenizin adresi, örneğin https://us.api.knowbe4.com"
+        "hint": "Bölgeye göre: https://us.api.knowbe4.com ya da eu, ca, uk veya de adresi"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Raporlama API anahtarı",
@@ -1637,7 +1637,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Qualys platformunuz, örneğin US1"
+        "hint": "Oturum açtığınız adresten: qualysguard.qualys.com US1, qualysguard.qualys.eu EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Kullanıcı adı",
@@ -1701,7 +1701,7 @@
       },
       "SNYK_REGION": {
         "label": "Bölge",
-        "hint": "Örneğin SNYK-US-01"
+        "hint": "app.snyk.io için SNYK-US-01, ya da SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Hizmet hesabı belirteci",
@@ -1709,7 +1709,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Boş bırakırsanız belirtecin erişebildiği tüm kuruluşlar okunur"
+        "hint": "Kuruluşun Settings > General sayfasından. Boş bırakılırsa token'ın eriştiği tüm kuruluşlar okunur"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API istemci kimliği",
@@ -1737,7 +1737,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Dağıtım",
-        "hint": "cloud.tenable.com için boş bırakın"
+        "hint": "cloud.tenable.com için boş, ya da fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "Ekip kimliği",

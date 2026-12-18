@@ -1,0 +1,77 @@
+{
+  "bamboohr": {
+    "user": "Dans BambooHR, créez un utilisateur dédié avec un niveau d'accès View-only personnalisé qui voit l'e-mail professionnel, les dates d'entrée et de départ, le service et le responsable de chaque salarié.",
+    "fieldsLink": "Champs qu'il doit voir",
+    "key": "Connecté avec cet utilisateur, ouvrez le menu du compte en haut à droite > API Keys > Add New Key. Nommez-la Open Compliance et copiez la clé (affichée une fois).",
+    "connect": "Choisissez Connecter BambooHR, saisissez le sous-domaine de votre entreprise (la partie avant .bamboohr.com), collez la clé et choisissez Enregistrer et connecter."
+  },
+  "deel": {
+    "token": "Dans Deel, ouvrez Developer Center > Access tokens > Generate new token et choisissez un jeton Organization.",
+    "preset": "Choisissez le préréglage Read-only. Activez Hide compensation data et laissez Hide personally identifiable information désactivé : la liste a besoin des e-mails professionnels.",
+    "connect": "Copiez le jeton, choisissez Connecter Deel, collez-le et choisissez Enregistrer et connecter. Le jeton expire après 90 jours, sauf autre durée choisie."
+  },
+  "personio": {
+    "credential": "Dans Personio, ouvrez Settings > Integrations > API credentials > Generate new credential et nommez-le Open Compliance.",
+    "scope": "Donnez-lui seulement l'accès en lecture à Persons (personio:persons:read). Rien d'autre n'est nécessaire.",
+    "connect": "Choisissez Connecter Personio, collez le Client ID et le Client secret et choisissez Enregistrer et connecter."
+  },
+  "rippling": {
+    "owner": "Connectez-vous à Rippling avec un administrateur qui restera dans l'entreprise, idéalement un administrateur de service dédié. Rippling révoque un jeton quand son propriétaire part.",
+    "token": "Ouvrez Developer > API credentials > New API token et sélectionnez seulement ces portées, aucune portée read-write :",
+    "connect": "Copiez le jeton, choisissez Connecter Rippling, collez-le et choisissez Enregistrer et connecter. Gardez la planification active : un jeton inutilisé pendant 30 jours expire."
+  },
+  "knowbe4": {
+    "plan": "La Reporting API exige un abonnement Platinum, Diamond, SAT Foundation ou SAT Advanced.",
+    "token": "Dans KnowBe4, ouvrez Account Settings > Account Integrations > API > Reporting API, activez l'accès à la Reporting API et copiez le jeton. N'utilisez jamais la clé User Event API.",
+    "connect": "Choisissez Connecter KnowBe4, saisissez l'adresse de la Reporting API de votre région (us, eu, ca, uk ou de, par exemple https://eu.api.knowbe4.com), collez le jeton et choisissez Enregistrer et connecter.",
+    "roster": "Le contrôle de formation a aussi besoin d'une liste de personnes venant d'un connecteur RH, comme BambooHR, Deel, Personio ou Rippling."
+  },
+  "jamfPro": {
+    "role": "Dans Jamf Pro 11.30 ou plus récent, ouvrez Settings > System > API roles and clients. Sous API Roles, choisissez New, nommez-le Open Compliance read-only et ajoutez seulement le privilège Read Computers.",
+    "client": "Sous API Clients, choisissez New, nommez-le Open Compliance, choisissez ce rôle, activez Enable API client et enregistrez. Choisissez ensuite Generate client secret.",
+    "connect": "Choisissez Connecter Jamf Pro, saisissez l'adresse à laquelle vous ouvrez Jamf Pro, collez le Client ID et le Client Secret (affiché une fois) et choisissez Enregistrer et connecter."
+  },
+  "kandji": {
+    "admin": "Connectez-vous à Kandji (Iru) avec un administrateur de service dédié : supprimer un administrateur supprime ses jetons.",
+    "token": "Ouvrez Settings > Access. Copiez Your organization's API URL, puis sous API Token choisissez Add Token, nommez-le Open Compliance et copiez le jeton (affiché une fois).",
+    "permissions": "Choisissez Manage API Permissions et accordez seulement les droits de lecture Device information et FileVault. N'accordez jamais de droits sur les clés de récupération, les codes de contournement ou l'écriture.",
+    "connect": "Choisissez Connecter Kandji (Iru), collez l'URL de l'API et le jeton et choisissez Enregistrer et connecter."
+  },
+  "fleet": {
+    "user": "Créez un utilisateur API uniquement avec le rôle Observer. Avec fleetctl, le jeton est affiché ; dans l'interface de Fleet, ajoutez l'utilisateur sous Settings > Users.",
+    "team": "Pour lire une seule équipe, donnez plutôt à l'utilisateur Observer sur cette équipe et copiez le numéro de l'équipe depuis l'adresse de sa page (team_id=…).",
+    "connect": "Choisissez Connecter Fleet, saisissez l'adresse à laquelle vous ouvrez Fleet et le numéro d'équipe s'il y en a un, collez le jeton et choisissez Enregistrer et connecter."
+  },
+  "crowdstrikeFalcon": {
+    "client": "Dans la console Falcon, ouvrez Support and resources > API clients and keys > Create API client et nommez-le open-compliance-read-only.",
+    "scopes": "Cochez seulement ces portées Read, jamais une portée Write : Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities, et Network scanning si vous contrôlez les analyses réseau.",
+    "scopesLink": "Ce que lit chaque portée",
+    "connect": "Choisissez Connecter CrowdStrike Falcon, saisissez l'adresse API de votre cloud (https://api.crowdstrike.com pour US-1, api.us-2, api.eu-1 ou api.laggar.gcw), collez le Client ID et le Secret (affiché une fois) et choisissez Enregistrer et connecter."
+  },
+  "sentinelone": {
+    "user": "Dans la Management Console, ouvrez Settings > Users > Service Users > Create New Service User. Donnez-lui le rôle Viewer sur le compte (ou sur le seul site à lire) et choisissez une date d'expiration.",
+    "connect": "Copiez le jeton API affiché, choisissez Connecter SentinelOne, saisissez l'adresse de la console sans chemin (par exemple https://usea1-example.sentinelone.net), collez le jeton et choisissez Enregistrer et connecter.",
+    "renew": "Remplacez le jeton avant sa date d'expiration."
+  },
+  "sophosCentral": {
+    "credential": "Dans Sophos Central, ouvrez Global Settings > API Credentials Management > Add Credential, nommez-le Open Compliance et choisissez le rôle Service Principal Read-Only.",
+    "connect": "Choisissez Connecter Sophos Central, collez le Client ID et le Client Secret (affiché une fois) et choisissez Enregistrer et connecter.",
+    "renew": "Sophos supprime les identifiants expirés sans prévenir : remplacez-les avant leur expiration."
+  },
+  "qualysVmdr": {
+    "user": "Dans Qualys, ouvrez Users > New User. Donnez-lui le rôle Reader, activez API access et attribuez-lui chaque hôte ou étiquette du périmètre. N'utilisez jamais Auditor : il ne voit pas les hôtes analysés.",
+    "password": "Connectez-vous une fois avec cet utilisateur pour définir son mot de passe.",
+    "connect": "Choisissez Connecter Qualys VMDR, choisissez votre plateforme d'après l'adresse de connexion (qualysguard.qualys.com est US1, qualysguard.qg2.apps.qualys.com est US2, qualysguard.qualys.eu est EU1), saisissez l'identifiant et le mot de passe et choisissez Enregistrer et connecter."
+  },
+  "tenableVm": {
+    "user": "Dans Tenable Vulnerability Management, créez un utilisateur dédié avec le rôle Basic, Can View sur All Assets et Can View sur les analyses.",
+    "userLink": "Rôle en lecture le plus restreint",
+    "keys": "Connecté avec cet utilisateur, ouvrez Settings > My Account > API Keys > Generate et copiez les deux clés (affichées une fois).",
+    "connect": "Choisissez Connecter Tenable VM, collez les deux clés, laissez Deployment vide pour cloud.tenable.com (ou saisissez fedcloud) et choisissez Enregistrer et connecter."
+  },
+  "snyk": {
+    "plan": "L'API Snyk et les comptes de service exigent Snyk Enterprise.",
+    "account": "Dans Snyk, ouvrez Settings > Service accounts de votre groupe et créez-en un avec le rôle Group Viewer (ou, dans les paramètres d'une organisation, un avec un rôle personnalisé en lecture seule). Copiez le jeton (affiché une fois).",
+    "connect": "Choisissez Connecter Snyk, choisissez votre région (SNYK-US-01 pour app.snyk.io, SNYK-US-02, SNYK-EU-01 ou SNYK-AU-01), collez le jeton et choisissez Enregistrer et connecter. Pour lire une seule organisation, ajoutez son Organization ID depuis Settings > General."
+  }
+}

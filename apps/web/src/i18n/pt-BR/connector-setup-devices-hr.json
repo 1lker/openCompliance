@@ -1,0 +1,77 @@
+{
+  "bamboohr": {
+    "user": "No BambooHR, crie um usuário dedicado com um nível de acesso View-only personalizado que veja o e-mail de trabalho, as datas de admissão e desligamento, o departamento e o gestor de cada funcionário.",
+    "fieldsLink": "Campos que ele precisa ver",
+    "key": "Conectado como esse usuário, abra o menu da conta no canto superior direito > API Keys > Add New Key. Dê o nome Open Compliance e copie a chave (mostrada uma vez).",
+    "connect": "Escolha Conectar BambooHR, informe o subdomínio da empresa (a parte antes de .bamboohr.com), cole a chave e escolha Salvar e conectar."
+  },
+  "deel": {
+    "token": "No Deel, abra Developer Center > Access tokens > Generate new token e escolha um token Organization.",
+    "preset": "Escolha a predefinição Read-only. Ative Hide compensation data e deixe Hide personally identifiable information desativado: a lista precisa dos e-mails de trabalho.",
+    "connect": "Copie o token, escolha Conectar Deel, cole-o e escolha Salvar e conectar. O token expira em 90 dias, a menos que você tenha escolhido outro prazo."
+  },
+  "personio": {
+    "credential": "No Personio, abra Settings > Integrations > API credentials > Generate new credential e dê o nome Open Compliance.",
+    "scope": "Dê apenas acesso de leitura a Persons (personio:persons:read). Nada mais é necessário.",
+    "connect": "Escolha Conectar Personio, cole o Client ID e o Client secret e escolha Salvar e conectar."
+  },
+  "rippling": {
+    "owner": "Entre no Rippling como um administrador que vai continuar na empresa, de preferência um administrador de serviço dedicado. O Rippling revoga um token quando o dono sai.",
+    "token": "Abra Developer > API credentials > New API token e selecione apenas estes escopos, nenhum escopo read-write:",
+    "connect": "Copie o token, escolha Conectar Rippling, cole-o e escolha Salvar e conectar. Mantenha o agendamento ligado: um token sem uso por 30 dias expira."
+  },
+  "knowbe4": {
+    "plan": "A Reporting API exige uma assinatura Platinum, Diamond, SAT Foundation ou SAT Advanced.",
+    "token": "No KnowBe4, abra Account Settings > Account Integrations > API > Reporting API, ative o acesso à Reporting API e copie o token. Nunca use a chave da User Event API.",
+    "connect": "Escolha Conectar KnowBe4, informe o endereço da Reporting API da sua região (us, eu, ca, uk ou de, como https://eu.api.knowbe4.com), cole o token e escolha Salvar e conectar.",
+    "roster": "A verificação de treinamento também precisa de uma lista de pessoas de um conector de RH, como BambooHR, Deel, Personio ou Rippling."
+  },
+  "jamfPro": {
+    "role": "No Jamf Pro 11.30 ou posterior, abra Settings > System > API roles and clients. Em API Roles, escolha New, dê o nome Open Compliance read-only e adicione apenas o privilégio Read Computers.",
+    "client": "Em API Clients, escolha New, dê o nome Open Compliance, escolha essa função, ative Enable API client e salve. Depois escolha Generate client secret.",
+    "connect": "Escolha Conectar Jamf Pro, informe o endereço em que você abre o Jamf Pro, cole o Client ID e o Client Secret (mostrado uma vez) e escolha Salvar e conectar."
+  },
+  "kandji": {
+    "admin": "Entre no Kandji (Iru) como um administrador de serviço dedicado: excluir um administrador exclui os tokens dele.",
+    "token": "Abra Settings > Access. Copie Your organization's API URL; depois, em API Token, escolha Add Token, dê o nome Open Compliance e copie o token (mostrado uma vez).",
+    "permissions": "Escolha Manage API Permissions e conceda apenas as permissões de leitura Device information e FileVault. Nunca conceda permissões de chave de recuperação, código de bypass ou escrita.",
+    "connect": "Escolha Conectar Kandji (Iru), cole a URL da API e o token e escolha Salvar e conectar."
+  },
+  "fleet": {
+    "user": "Crie um usuário somente de API com a função Observer. Com o fleetctl, o token é exibido; na interface do Fleet, adicione o usuário em Settings > Users.",
+    "team": "Para ler apenas uma equipe, dê ao usuário Observer nessa equipe e copie o número da equipe do endereço da página dela (team_id=…).",
+    "connect": "Escolha Conectar Fleet, informe o endereço em que você abre o Fleet e o número da equipe, se houver, cole o token e escolha Salvar e conectar."
+  },
+  "crowdstrikeFalcon": {
+    "client": "No console do Falcon, abra Support and resources > API clients and keys > Create API client e dê o nome open-compliance-read-only.",
+    "scopes": "Marque apenas estes escopos Read, nunca um escopo Write: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities e Network scanning se você verifica varreduras de rede.",
+    "scopesLink": "O que cada escopo lê",
+    "connect": "Escolha Conectar CrowdStrike Falcon, informe o endereço da API da sua nuvem (https://api.crowdstrike.com para US-1, api.us-2, api.eu-1 ou api.laggar.gcw), cole o Client ID e o Secret (mostrado uma vez) e escolha Salvar e conectar."
+  },
+  "sentinelone": {
+    "user": "No Management Console, abra Settings > Users > Service Users > Create New Service User. Dê a função Viewer na conta (ou no único site a ler) e escolha uma data de expiração.",
+    "connect": "Copie o token de API mostrado, escolha Conectar SentinelOne, informe o endereço do console sem caminho (como https://usea1-example.sentinelone.net), cole o token e escolha Salvar e conectar.",
+    "renew": "Substitua o token antes da data de expiração."
+  },
+  "sophosCentral": {
+    "credential": "No Sophos Central, abra Global Settings > API Credentials Management > Add Credential, dê o nome Open Compliance e escolha a função Service Principal Read-Only.",
+    "connect": "Escolha Conectar Sophos Central, cole o Client ID e o Client Secret (mostrado uma vez) e escolha Salvar e conectar.",
+    "renew": "A Sophos remove credenciais expiradas sem aviso, então substitua-as antes que expirem."
+  },
+  "qualysVmdr": {
+    "user": "No Qualys, abra Users > New User. Dê a função Reader, ative API access e atribua cada host ou tag do escopo. Nunca use Auditor: ele não vê hosts escaneados.",
+    "password": "Entre uma vez como esse usuário para definir a senha.",
+    "connect": "Escolha Conectar Qualys VMDR, escolha sua plataforma pelo endereço em que você entra (qualysguard.qualys.com é US1, qualysguard.qg2.apps.qualys.com é US2, qualysguard.qualys.eu é EU1), informe usuário e senha e escolha Salvar e conectar."
+  },
+  "tenableVm": {
+    "user": "No Tenable Vulnerability Management, crie um usuário dedicado com a função Basic, Can View em All Assets e Can View nas varreduras.",
+    "userLink": "Função somente leitura mais restrita",
+    "keys": "Conectado como esse usuário, abra Settings > My Account > API Keys > Generate e copie as duas chaves (mostradas uma vez).",
+    "connect": "Escolha Conectar Tenable VM, cole as duas chaves, deixe Deployment vazio para cloud.tenable.com (ou informe fedcloud) e escolha Salvar e conectar."
+  },
+  "snyk": {
+    "plan": "A API do Snyk e as contas de serviço exigem o Snyk Enterprise.",
+    "account": "No Snyk, abra Settings > Service accounts do seu grupo e crie uma com a função Group Viewer (ou, nas configurações de uma organização, uma com função personalizada somente leitura). Copie o token (mostrado uma vez).",
+    "connect": "Escolha Conectar Snyk, escolha sua região (SNYK-US-01 para app.snyk.io, SNYK-US-02, SNYK-EU-01 ou SNYK-AU-01), cole o token e escolha Salvar e conectar. Para ler apenas uma organização, adicione o Organization ID dela, de Settings > General."
+  }
+}

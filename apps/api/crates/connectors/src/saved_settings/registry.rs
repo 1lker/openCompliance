@@ -241,7 +241,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
                 "API key",
-                "An API key, or an access token below"
+                "From the account menu > API Keys of a view-only user; or an access token below"
             ),
             optional_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
@@ -285,7 +285,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
                 "API address",
-                "Your cloud's address, such as https://api.crowdstrike.com"
+                "Your cloud's API address: https://api.crowdstrike.com for US-1, or api.us-2, api.eu-1, api.laggar.gcw"
             ),
             text(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
@@ -354,7 +354,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_FLEET_TEAM_ID",
                 "Team ID",
-                "Leave empty to check every host"
+                "The number after team_id= in the team page's address. Empty checks every host"
             ),
             secret(
                 "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE",
@@ -606,12 +606,12 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_KANDJI_URL",
                 "API address",
-                "Such as https://example.api.kandji.io"
+                "Your organization's API URL, from Settings > Access, such as https://example.api.kandji.io"
             ),
             secret(
                 "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
                 "API token",
-                "Read-only"
+                "From Settings > Access > API Token, with only Device information and FileVault read permissions"
             ),
         ]
     ),
@@ -623,7 +623,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
                 "Reporting API address",
-                "Your region's address, such as https://us.api.knowbe4.com"
+                "By region: https://us.api.knowbe4.com, or the eu, ca, uk or de address"
             ),
             secret(
                 "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
@@ -859,7 +859,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
                 "Platform",
-                "Your Qualys platform, such as US1"
+                "From the address you sign in at: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
             ),
             secret(
                 "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
@@ -985,7 +985,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_SNYK_REGION",
                 "Region",
-                "Such as SNYK-US-01"
+                "SNYK-US-01 for app.snyk.io, or SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
             ),
             secret(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
@@ -995,7 +995,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_SNYK_ORG_ID",
                 "Organization ID",
-                "Empty reads every organization the token reaches"
+                "From the organization's Settings > General. Empty reads every organization the token reaches"
             ),
         ]
     ),
@@ -1073,7 +1073,7 @@ pub const CONNECTIONS: &[Connection] = &[
             optional(
                 "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
                 "Deployment",
-                "Empty for cloud.tenable.com"
+                "Empty for cloud.tenable.com, or fedcloud"
             ),
         ]
     ),

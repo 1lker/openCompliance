@@ -1260,7 +1260,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API-sleutel",
-        "hint": "Een API-sleutel of hieronder een toegangstoken"
+        "hint": "Uit accountmenu > API Keys van een gebruiker met alleen leesrechten; of hieronder een toegangstoken"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth-toegangstoken",
@@ -1280,7 +1280,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
-        "hint": "Het adres van je cloud, bijvoorbeeld https://api.crowdstrike.com"
+        "hint": "Het API-adres van uw cloud: https://api.crowdstrike.com voor US-1, of api.us-2, api.eu-1, api.laggar.gcw"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client-ID",
@@ -1316,7 +1316,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Laat leeg om alle hosts te controleren"
+        "hint": "Het getal na team_id= in het adres van de teampagina. Leeg controleert alle hosts"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1446,15 +1446,15 @@
       },
       "KANDJI_URL": {
         "label": "API-adres",
-        "hint": "Bijvoorbeeld https://example.api.kandji.io"
+        "hint": "De API URL van uw organisatie, onder Settings > Access, zoals https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Alleen-lezen"
+        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information en FileVault"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",
-        "hint": "Het adres van je regio, bijvoorbeeld https://us.api.knowbe4.com"
+        "hint": "Per regio: https://us.api.knowbe4.com of het adres voor eu, ca, uk of de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "API-sleutel voor rapportage",
@@ -1582,7 +1582,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Je Qualys-platform, bijvoorbeeld US1"
+        "hint": "Uit het adres waarop u zich aanmeldt: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Gebruikersnaam",
@@ -1646,7 +1646,7 @@
       },
       "SNYK_REGION": {
         "label": "Regio",
-        "hint": "Bijvoorbeeld SNYK-US-01"
+        "hint": "SNYK-US-01 voor app.snyk.io, of SNYK-US-02, SNYK-EU-01, SNYK-AU-01"
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Token voor serviceaccount",
@@ -1654,7 +1654,7 @@
       },
       "SNYK_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "Laat leeg om alle organisaties uit te lezen waartoe het token toegang geeft"
+        "hint": "Uit Settings > General van de organisatie. Leeg leest elke organisatie die het token bereikt"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-client-ID",
@@ -1682,7 +1682,7 @@
       },
       "TENABLE_VM_DEPLOYMENT": {
         "label": "Implementatie",
-        "hint": "Laat leeg voor cloud.tenable.com"
+        "hint": "Leeg voor cloud.tenable.com, of fedcloud"
       },
       "VERCEL_TEAM_ID": {
         "label": "Team-ID",
