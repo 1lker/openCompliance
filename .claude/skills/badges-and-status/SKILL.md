@@ -5,7 +5,7 @@ description: Use when you show the state of anything in apps/web (active, failed
 
 # Status chips
 
-Rules: DESIGN.md §2.1 (forms and the two weights), §2.2 (families), §2.4 (one fact, one mark), §2.6 (placement),
+Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (one fact, one mark), §2.6 (placement),
 §4.10 "Badges". Code: `apps/web/src/ui/status/` (`StatusMark.tsx` and the families).
 
 ## Which component
