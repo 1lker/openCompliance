@@ -509,7 +509,7 @@ fn parse_leaver_key(key: &str) -> Option<(u8, &str)> {
 fn hr_person_ids(external_ref: &str) -> Vec<String> {
     let mut ids = vec![external_ref.to_owned()];
     if let Some((provider, id)) = external_ref.split_once(':')
-        && matches!(provider, "rippling" | "bamboohr" | "deel")
+        && matches!(provider, "rippling" | "bamboohr" | "deel" | "personio")
         && !id.is_empty()
     {
         ids.push(id.to_owned());
