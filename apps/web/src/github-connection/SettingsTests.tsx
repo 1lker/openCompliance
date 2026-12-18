@@ -28,7 +28,6 @@ import {
   type TestTarget,
 } from "./testResults";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
-import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
