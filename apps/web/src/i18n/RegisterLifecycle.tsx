@@ -4,6 +4,7 @@ import { lifecycleEntry, type LifecycleKind, type LifecycleState } from "../ui/s
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 
 const labels: Partial<Record<LifecycleKind, Record<string, string>>> = {
+  engagement_at_export: { open: "openAtExport", completed: "completedAtExport", revoked: "revokedAtExport" },
   asset: { active: "active", not_seen: "notSeen", removed: "removed", retired: "retiredStatus" },
   record: { draft: "draft", approved: "approvedStatus", active: "active", retired: "retiredStatus" },
   remediation: { needs_owner: "ownerNeeded", open: "open", closed: "closed" },

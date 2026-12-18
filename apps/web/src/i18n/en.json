@@ -1,4 +1,9 @@
 {
+  "inlineCopy": {
+    "action": "Copy {{label}}",
+    "announcement": "Copied {{label}}",
+    "copied": "Copied"
+  },
   "taskSync": {
     "linear_sync": "Updated from Linear",
     "asana_sync": "Updated from Asana",
