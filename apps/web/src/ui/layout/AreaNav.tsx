@@ -17,8 +17,6 @@ export type AreaNavProps = {
   label: string;
   items: readonly AreaNavItem[];
   currentId: string;
-  /** Draws a bottom hairline divider when rendered outside `LayoutHeader`'s own divider. */
-  hasDivider?: boolean;
   /**
    * Takes a plain click on a tab in place of routing to its URL, so a view that switches its own data keeps itself and
    * the focused tab mounted. Modified clicks still open the URL.
@@ -48,7 +46,6 @@ export function AreaNav({
   label,
   items,
   currentId,
-  hasDivider = false,
   onSelect,
 }: AreaNavProps) {
   const navRef = useRef<HTMLElement>(null);
@@ -100,7 +97,7 @@ export function AreaNav({
     <nav
       ref={navRef}
       aria-label={label}
-      className={hasDivider ? "oc-area-nav oc-area-nav-divider" : "oc-area-nav"}
+      className="oc-area-nav"
     >
       <ul className="oc-area-nav-list">
         {items.map((item) => {

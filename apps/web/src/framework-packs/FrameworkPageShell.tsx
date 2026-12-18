@@ -461,7 +461,6 @@ export default function FrameworkPageShell({
       <AreaNav
         label={t("recordSections", { value: packListName(packSummary) })}
         currentId={activeIsoSection}
-        hasDivider={false}
         items={ISO_FRAMEWORK_SECTIONS.map((section) => ({
           id: section.id,
           label: section.label,
@@ -536,7 +535,7 @@ export default function FrameworkPageShell({
       : []),
   ];
   const frameworkTabs = (
-    <AreaNav label={t("recordSections", { value: packListName(packSummary) })} currentId={activeTab} hasDivider={false} items={frameworkSections} />
+    <AreaNav label={t("recordSections", { value: packListName(packSummary) })} currentId={activeTab} items={frameworkSections} />
   );
 
   return (

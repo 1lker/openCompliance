@@ -834,7 +834,6 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       filterBar={(
         <EvidenceSections
           current="requests"
-          hasDivider={false}
           end={page ? (
             <Filters
               page={page}

@@ -19,12 +19,10 @@ import { requestDocumentUpload, useDocumentUploadAvailable } from "./uploadReque
  */
 export function EvidenceSections({
   current,
-  hasDivider = true,
   end,
   showSections = true,
 }: {
   current: "checks" | "documents" | "requests" | "exceptions";
-  hasDivider?: boolean;
   /** The current section's filters, at the right end of the same row. */
   end?: ReactNode;
   /** False for a member who reads only checks: the row holds `end` and no section links. */
@@ -51,7 +49,6 @@ export function EvidenceSections({
     <AreaNav
       label={t("evidence.evidenceSections")}
       currentId={current}
-      hasDivider={hasDivider}
       items={items}
     />
   );

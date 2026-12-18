@@ -225,7 +225,7 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "error") {
     const errorTitle = checkView ? t("states.couldNotLoadEvidence") : t("states.couldNotVerifyWorkspaceSession");
     content = (
-      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" /> : undefined}>
         <ContentStack as="section" aria-label={errorTitle}>
           <PageFailure
             kind="load"

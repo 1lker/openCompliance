@@ -419,13 +419,15 @@
   inline-size: 100%;
 }
 
-/* The row's hairline, under the last tab row of the header (an area's tabs over a record's keep one hairline). */
+/*
+ * No line under a tab row (product owner, 18 Dec 2026, "Linear gibi tertemiz"): the last tab row of the header keeps
+ * its 8 px of space below the pills, and the content starts under it with no rule between them.
+ */
 .oc-page-tabs:has(:is(.oc-area-nav, .astryx-tab-list)):not(:has(+ .oc-page-tabs)) {
   padding-block-end: var(--spacing-2);
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
-/* The hairline is the header's edge under a tab row: the scrolled header adds no second rule 12 px below it. */
+/* A header with a tab row draws no rule while scrolled either: the tabs and the filters stay on a clean edge. */
 .oc-layout-header-scrolled:has(.oc-page-tabs :is(.oc-area-nav, .astryx-tab-list), .oc-view-tabs[data-has-tabs="true"]) {
   box-shadow: none;
 }
@@ -1508,8 +1510,8 @@ button.oc-list-row-trigger {
 
 /*
  * RowSection (tables spec; Linear's group headers; design-system fix round): the trigger is a plain group header, no
- * fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary, tabular), over a 1 px
- * hairline. Hover takes a subtle rounded fill, drawn behind it in the place a row's fill has (`--oc-row-reach`,
+ * fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary, tabular), with no line
+ * under it (product owner, 18 Dec 2026). Hover takes a subtle rounded fill, drawn behind it in the place a row's fill has (`--oc-row-reach`,
  * `--oc-row-inset`): on the page the header is as wide as the content column and its chevron sits `--spacing-3`
  * inside, where the rows' text starts.
  */
@@ -1522,7 +1524,7 @@ button.oc-list-row-trigger {
   padding-block: var(--spacing-2);
   padding-inline: var(--oc-row-inset, var(--spacing-3));
   border-radius: 0;
-  border-block-end: var(--border-width) solid var(--color-border);
+  border-block-end: 0;
   background-color: transparent;
 }
 
