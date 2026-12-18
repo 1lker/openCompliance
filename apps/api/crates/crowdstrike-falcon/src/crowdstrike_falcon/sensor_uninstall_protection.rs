@@ -856,7 +856,17 @@ pub fn result(
         .with_judged(judged.clone())
     };
 
-    rule_support::fitting_result(workspace, listed.len(), keeping)
+    let result = rule_support::fitting_result(workspace, listed.len(), keeping);
+    rule_support::name_failures(
+        workspace,
+        result,
+        assessment.undecided_hosts == 0,
+        assessment
+            .hosts
+            .iter()
+            .filter(|h| h.standing.is_failing())
+            .map(|h| ("host", h.device_id.as_str())),
+    )
 }
 
 #[cfg(test)]

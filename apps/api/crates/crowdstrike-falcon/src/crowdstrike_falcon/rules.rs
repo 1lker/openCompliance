@@ -1897,7 +1897,28 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    rule_support::fitting_result(workspace, listed.len(), keeping)
+    let result = rule_support::fitting_result(workspace, listed.len(), keeping);
+    rule_support::name_failures(
+        workspace,
+        result,
+        assessment.undecided == 0 && assessment.missing_parameters.is_empty(),
+        assessment
+            .computers
+            .iter()
+            .filter_map(|computer| match computer.standing {
+                Standing::Stale => Some((
+                    "host",
+                    computer
+                        .matched_falcon_device_id
+                        .as_deref()
+                        .unwrap_or_default(),
+                )),
+                Standing::Unmatched => {
+                    Some(rule_support::roster_device(inputs, &computer.device_id))
+                }
+                _ => None,
+            }),
+    )
 }
 
 /// Resolved test settings for all five parameter-bearing CrowdStrike Falcon rules.

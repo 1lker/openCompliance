@@ -36,3 +36,51 @@ pub(super) fn checked_inc(counter: &mut u32) -> bool {
         None => false,
     }
 }
+
+/// Attach only a complete set, without displacing any of the existing portable evidence.
+pub(super) fn name_failures<'a>(
+    workspace: &str,
+    result: CheckResult,
+    decided: bool,
+    failures: impl Iterator<Item = (&'a str, &'a str)>,
+) -> CheckResult {
+    use crate::connector_contract::{CoverageState, FailingResource, Outcome};
+    if !decided
+        || result.outcome() != Outcome::Failed
+        || result.collection().coverage.state() != CoverageState::Complete
+    {
+        return result;
+    }
+    let resources = failures
+        .map(|(kind, id)| {
+            (!id.is_empty()
+                && id.len() <= 256
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b)))
+            .then(|| FailingResource::new(format!("{kind}/{id}"), id))
+        })
+        .collect();
+    portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
+}
+
+/// A merged roster already prefixes each device ID with its provider.
+pub(super) fn roster_device<'a>(
+    inputs: &super::rules::Inputs,
+    id: &'a str,
+) -> (&'static str, &'a str) {
+    match &inputs.roster {
+        Some(roster) if roster.providers.is_empty() => (roster.provider.as_str(), id),
+        Some(roster) => roster
+            .providers
+            .iter()
+            .find_map(|provider| {
+                let kind = provider.as_str();
+                id.strip_prefix(kind)?
+                    .strip_prefix(':')
+                    .map(|raw| (kind, raw))
+            })
+            .unwrap_or(("roster-device", "")),
+        None => ("roster-device", ""),
+    }
+}
