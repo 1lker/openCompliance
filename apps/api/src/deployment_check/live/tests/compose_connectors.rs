@@ -491,6 +491,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/openai.yaml",
+            &[(
+                "OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE",
+                "openai_admin_key",
+                "/run/secrets/openai_admin_key",
+            )],
+        ),
+        (
             "deploy/compose/kubernetes.yaml",
             &[
                 (

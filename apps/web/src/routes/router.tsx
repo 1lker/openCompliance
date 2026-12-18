@@ -750,6 +750,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("anthropic", () => import("./screens/AnthropicScreen")),
   });
+  const openaiRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.openai,
+    validateSearch: searchParams(),
+    ...screenOptions("openai", () => import("./screens/OpenaiScreen")),
+  });
   const kubernetesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.kubernetes,
@@ -1177,6 +1183,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       tailscaleRoute,
       sentineloneRoute,
       anthropicRoute,
+      openaiRoute,
       kubernetesRoute,
       sentryRoute,
       notionRoute,

@@ -113,6 +113,7 @@ mod render_connector;
 mod rippling;
 mod security_questionnaires;
 mod sentinelone;
+mod openai;
 mod sentry;
 mod setup_checklist;
 mod signin_throttle;
