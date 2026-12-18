@@ -357,7 +357,10 @@ fn protection_facts(facts: &RepositoryFacts) -> Vec<(String, String, String)> {
     let branch = &facts.default_branch;
     let classic = match &facts.protection {
         Ok(BranchProtection::Protected(_)) => format!("Branch protection is on for {branch}."),
-        Ok(BranchProtection::Unprotected) => format!("GitHub reports {branch} as not protected."),
+        // Classic protection only: a ruleset that protects the branch is the next fact.
+        Ok(BranchProtection::Unprotected) => {
+            format!("Classic branch protection is off for {branch}.")
+        }
         Ok(BranchProtection::UnavailableOnPlan) => {
             "Branch protection is not available on this GitHub plan for private repositories. Upgrade the plan or make the repository public to enable it.".to_owned()
         }
@@ -704,6 +707,15 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
         gaps.extend(default_setup.err());
         gaps.extend(analyses.and_then(Result::err));
         gaps.dedup();
+        // GitHub answered, and its answer is why nothing could be judged: the result names it
+        // instead of reading as a complete look that found nothing.
+        let unlicensed = Ok(CodeScanningState::AdvancedSecurityDisabled);
+        if gaps.is_empty() && (default_setup == unlicensed || analyses == Some(unlicensed)) {
+            gaps.push(Gap {
+                answer: Some("GitHub Advanced Security is not enabled for this repository"),
+                ..Gap::because(CoverageReason::OutOfLicence)
+            });
+        }
         Outcome::InsufficientEvidence
     };
     Evaluation {
