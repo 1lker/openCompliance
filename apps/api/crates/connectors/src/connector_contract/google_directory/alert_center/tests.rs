@@ -202,6 +202,7 @@ fn large_overdue_alert_set_trims_within_export_limit_and_replay_rejects_tamperin
         &AlertCenterReading::Attempted(Ok(alerts)),
         &configured_medium_settings(),
     );
+    assert!(result.failing_resources().is_empty());
     assert_eq!(result.outcome(), Outcome::Failed);
     assert!(portable::fits("northwind", &result));
     assert!(

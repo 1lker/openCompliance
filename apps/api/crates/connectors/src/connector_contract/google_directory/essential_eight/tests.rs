@@ -304,6 +304,11 @@ fn all_three_rules_fail_and_replay_offline_on_violations() {
             "{}",
             result.collection().rule.id
         );
+        assert!(
+            !result.failing_resources().is_empty(),
+            "{}",
+            result.collection().rule.id
+        );
         assert_eq!(replay(result), Outcome::Failed);
     }
 }

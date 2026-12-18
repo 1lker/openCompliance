@@ -46,6 +46,42 @@ const COLLECTOR_VERSION: &str = "google-directory-collector@1";
 const ADMIN_COLLECTOR_VERSION: &str = "google-directory-admin-collector@1";
 const SOURCE: &str = "Google Admin SDK Directory API";
 
+/// Keep a bounded, all-or-nothing list. Only opaque source IDs are shown, never
+/// account names, addresses, policy queries or alert contents.
+pub(super) struct Failures(Option<Vec<super::FailingResource>>);
+
+impl Failures {
+    pub(super) fn new(complete: bool) -> Self {
+        Self(complete.then(Vec::new))
+    }
+
+    pub(super) fn invalidate(&mut self) {
+        self.0 = None;
+    }
+
+    pub(super) fn add(&mut self, kind: &str, id: &str) {
+        let Some(items) = &mut self.0 else {
+            return;
+        };
+        if items.len() >= super::FAILING_RESOURCES_MAX
+            || id.is_empty()
+            || kind.len() + 1 + id.len() > 256
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            self.invalidate();
+            return;
+        }
+        let key = format!("{kind}/{id}");
+        items.push(super::FailingResource::new(key.clone(), key));
+    }
+
+    pub(super) fn attach(self, workspace: &str, result: CheckResult) -> CheckResult {
+        super::portable::without_unfit_resources(workspace, result.with_failing_resources(self.0))
+    }
+}
+
 pub(super) fn reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
@@ -230,6 +266,18 @@ pub fn admin_result(
             expected.len()
         ),
     );
+    let mut failures = Failures::new(complete && evaluation.unread.is_empty());
+    for account in accounts {
+        if account.customer_id == customer
+            && expected.contains(&account.user_id)
+            && !account.suspended
+            && !account.archived
+            && (!account.enrolled || !account.enforced)
+        {
+            failures.add("user", &account.user_id);
+        }
+    }
+    let result = result.with_failing_resources(failures.0);
     AdminAssessment { result, evaluation }
 }
 
@@ -270,6 +318,12 @@ pub fn result(
             observed_at: finished_at,
         });
     }
+    let mut failures = Failures::new(error.is_none());
+    for account in observations {
+        if !account.enrolled || !account.enforced {
+            failures.add("user", &account.user_id);
+        }
+    }
     CheckResult::new(
         Collection {
             rule: RULE,
@@ -294,6 +348,7 @@ pub fn result(
             scope.user_ids().len()
         ),
     )
+    .with_failing_resources(failures.0)
 }
 
 fn account_detail(account: &AccountObservation) -> String {
