@@ -1334,7 +1334,7 @@ async fn read_active(
                ON ci.workspace_id = r.workspace_id
               AND ci.provider = r.provider
              WHERE r.workspace_id = $1
-               AND r.provider IN ('rippling', 'bamboohr', 'deel')
+               AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
                AND ci.disconnected_at IS NULL
                AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          ),
@@ -1342,13 +1342,13 @@ async fn read_active(
              SELECT ci.provider, ci.updated_at AS as_of
              FROM connector_inventory ci
              WHERE ci.workspace_id = $1
-               AND ci.provider IN ('rippling', 'bamboohr', 'deel')
+               AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
                AND ci.disconnected_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = ci.provider)
              UNION
              SELECT cfg.provider, statement_timestamp() AS as_of
              FROM unnest($2::text[]) AS cfg(provider)
-             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel')
+             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = cfg.provider)
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci

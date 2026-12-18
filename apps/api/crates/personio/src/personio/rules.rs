@@ -402,21 +402,38 @@ fn employments_error_reason(error: SourceError) -> String {
     )
 }
 
-/// The status the shared roster records for one person: the latest employment's status where
-/// one was read, else the person's own. Only the exact values Personio documents are mapped.
+/// The status the shared roster records for one person, from the person's own status and the
+/// status of their latest employment. Only the exact values Personio documents are mapped, and
+/// a person Personio calls inactive is always a leaver:
+///
+/// - person `INACTIVE`: leaver, whatever the employment says;
+/// - person `ACTIVE`: active, also on leave or with a next employment still in onboarding; but
+///   "other" when the latest employment is `INACTIVE`, because the two disagree;
+/// - no usable person status: the employment decides (`ACTIVE` and `LEAVE` active, `ONBOARDING`
+///   not started, `INACTIVE` leaver); anything else is "other".
 fn roster_status(person: &Person) -> (hr_roster::Status, String) {
-    let raw = person
-        .employment_status
-        .as_deref()
-        .or(person.status.as_deref())
-        .unwrap_or_default();
-    let status = match raw {
-        "ACTIVE" | "LEAVE" => hr_roster::Status::Active,
-        "ONBOARDING" => hr_roster::Status::NotStarted,
-        "INACTIVE" => hr_roster::Status::Leaver,
+    let own = person.status.as_deref();
+    let employment = person.employment_status.as_deref();
+    let status = match (own, employment) {
+        (Some("INACTIVE"), _) => hr_roster::Status::Leaver,
+        (Some("ACTIVE"), Some("INACTIVE")) => hr_roster::Status::Other,
+        (Some("ACTIVE"), None | Some("ACTIVE" | "LEAVE" | "ONBOARDING")) => {
+            hr_roster::Status::Active
+        }
+        (Some("ACTIVE"), Some(_)) => hr_roster::Status::Other,
+        (_, Some("ACTIVE" | "LEAVE")) => hr_roster::Status::Active,
+        (_, Some("ONBOARDING")) => hr_roster::Status::NotStarted,
+        (_, Some("INACTIVE")) => hr_roster::Status::Leaver,
         _ => hr_roster::Status::Other,
     };
-    (status, raw.to_owned())
+    let source_status = match (own, employment) {
+        (Some(own), Some(employment)) if own != employment => {
+            format!("{own} (employment {employment})")
+        }
+        (Some(raw), _) | (None, Some(raw)) => raw.to_owned(),
+        (None, None) => String::new(),
+    };
+    (status, source_status)
 }
 
 /// Projects `inputs` into the shared people roster the leaver and account-linking tests of
@@ -659,6 +676,19 @@ fn error_observations(
                 "The operator parameter {name} is not set on this test's Settings page, so the check cannot decide."
             ),
             source: "Open Compliance test settings".to_owned(),
+            observed_at: finished_at,
+        });
+    }
+    if let Some(error) = inputs.employments_error {
+        facts.push(Observation {
+            key: "employments-error".to_owned(),
+            label: if error == SourceError::PermissionDenied {
+                "Permission not granted".to_owned()
+            } else {
+                "Collection incomplete".to_owned()
+            },
+            detail: employments_error_reason(error),
+            source: format!("{SOURCE} (GET /v2/persons/{{id}}/employments)"),
             observed_at: finished_at,
         });
     }

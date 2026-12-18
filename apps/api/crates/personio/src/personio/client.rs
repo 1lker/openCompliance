@@ -9,6 +9,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{NaiveDate, Utc};
+use futures_util::{StreamExt, stream};
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, RequestBuilder, StatusCode, header, redirect::Policy};
@@ -129,6 +130,18 @@ struct RawEmployment {
     #[serde(default)]
     supervisor: Option<Reference>,
 }
+
+/// What the roster keeps of one employment.
+struct Employment {
+    status: Option<String>,
+    start_date: Option<NaiveDate>,
+    end_date: Option<NaiveDate>,
+    manager_id: Option<String>,
+}
+
+/// Employment requests in flight at once: enough for a few thousand people inside one run's
+/// lease, few enough to stay polite to the API.
+const EMPLOYMENT_READS_AT_ONCE: usize = 6;
 
 /// A date Personio sends as `YYYY-MM-DD` or as a timestamp that starts with one. `Ok(None)` when
 /// absent or blank; `Err` when present and unreadable, so a broken date never reads as no date.
@@ -414,44 +427,79 @@ impl Personio {
         Ok(url)
     }
 
-    /// Reads the latest employment of every listed person
-    /// (`GET /v2/persons/{id}/employments`, most recent first) for its status, start and end
-    /// dates and supervisor. Stops at the first error: the roster is then not published.
+    /// The latest employment of one person (`GET /v2/persons/{id}/employments`, most recent
+    /// first): its status, start and end dates and supervisor. `None` when the person has none.
+    async fn latest_employment(
+        &self,
+        token: &AccessToken,
+        person_id: &str,
+        deadline: Instant,
+    ) -> Result<Option<Employment>, SourceError> {
+        let url = self.employments_url(person_id)?;
+        let bytes = self
+            .send(
+                || {
+                    Ok(self
+                        .client
+                        .get(url.clone())
+                        .header(header::AUTHORIZATION, token.header_value()?))
+                },
+                &[StatusCode::UNAUTHORIZED],
+                deadline,
+            )
+            .await?;
+        let parsed = serde_json::from_slice::<EmploymentsResponse>(&bytes)
+            .map_err(|_| SourceError::InvalidResponse)?;
+        let Some(latest) = parsed.data.into_iter().next() else {
+            return Ok(None);
+        };
+        Ok(Some(Employment {
+            status: bounded(latest.status).map(|status| status.to_ascii_uppercase()),
+            start_date: date(latest.employment_start_date)?,
+            end_date: match date(latest.employment_end_date)? {
+                Some(end) => Some(end),
+                None => date(latest.termination.and_then(|end| end.termination_date))?,
+            },
+            manager_id: reference_id(latest.supervisor),
+        }))
+    }
+
+    /// Reads the latest employment of every listed person, a few requests at a time. Any error
+    /// is returned: the roster is then not published.
     async fn read_employments(
         &self,
         token: &AccessToken,
         people: &mut [Person],
         deadline: Instant,
     ) -> Result<(), SourceError> {
-        for person in people {
-            let url = self.employments_url(&person.id)?;
-            let bytes = self
-                .send(
-                    || {
-                        Ok(self
-                            .client
-                            .get(url.clone())
-                            .header(header::AUTHORIZATION, token.header_value()?))
-                    },
-                    &[StatusCode::UNAUTHORIZED],
-                    deadline,
-                )
-                .await?;
-            let parsed = serde_json::from_slice::<EmploymentsResponse>(&bytes)
-                .map_err(|_| SourceError::InvalidResponse)?;
-            let Some(latest) = parsed.data.into_iter().next() else {
-                continue;
-            };
-            person.employment_status =
-                bounded(latest.status).map(|status| status.to_ascii_uppercase());
-            person.start_date = date(latest.employment_start_date)?;
-            person.end_date = match date(latest.employment_end_date)? {
-                Some(end) => Some(end),
-                None => date(latest.termination.and_then(|end| end.termination_date))?,
-            };
-            person.manager_id = reference_id(latest.supervisor);
+        let ids: Vec<(usize, String)> = people
+            .iter()
+            .enumerate()
+            .map(|(index, person)| (index, person.id.clone()))
+            .collect();
+        let mut reads = stream::iter(ids)
+            .map(|(index, id)| async move {
+                (index, self.latest_employment(token, &id, deadline).await)
+            })
+            .buffer_unordered(EMPLOYMENT_READS_AT_ONCE);
+        let mut first_error = None;
+        while let Some((index, read)) = reads.next().await {
+            match read {
+                Ok(Some(employment)) => {
+                    let person = &mut people[index];
+                    person.employment_status = employment.status;
+                    person.start_date = employment.start_date;
+                    person.end_date = employment.end_date;
+                    person.manager_id = employment.manager_id;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    break;
+                }
+            }
         }
-        Ok(())
+        first_error.map_or(Ok(()), Err)
     }
 
     /// Reads every page of `GET /v2/persons`. A person without an ID makes the listing invalid;

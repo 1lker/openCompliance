@@ -329,13 +329,10 @@ pub async fn run_now(
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&personio, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Personio,
-    )
-    .await
-    .map_err(errors::database_unavailable)?
+    let ConnectedFence::Connected(inventory_fence) =
+        connector_inventory::connected_fence(&mut tx, &member.workspace_id, Provider::Personio)
+            .await
+            .map_err(errors::database_unavailable)?
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };

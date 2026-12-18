@@ -676,14 +676,14 @@ async fn bootstraps(
            ON ci.workspace_id = r.workspace_id
           AND ci.provider = r.provider
          WHERE r.workspace_id = $1
-           AND r.provider IN ('rippling', 'bamboohr', 'deel')
+           AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
            AND ci.disconnected_at IS NULL
            AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          UNION
          SELECT ci.provider
          FROM connector_inventory ci
          WHERE ci.workspace_id = $1
-           AND ci.provider IN ('rippling', 'bamboohr', 'deel')
+           AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
            AND ci.disconnected_at IS NULL
          ORDER BY provider",
     )
@@ -724,6 +724,23 @@ async fn bootstraps(
                 vec![deel::rules::TARGET_ID.to_owned()],
                 SecretReference::setting("OPEN_COMPLIANCE_DEEL_WORKSPACE"),
             ),
+            Provider::Personio => {
+                let scope: Option<String> = sqlx::query_scalar(
+                    "SELECT scope_id
+                     FROM personio_runs
+                     WHERE workspace_id = $1
+                     ORDER BY started_at DESC, id DESC
+                     LIMIT 1",
+                )
+                .bind(workspace)
+                .fetch_optional(&mut *database)
+                .await
+                .map_err(errors::database_unavailable)?;
+                (
+                    vec![scope.unwrap_or_else(|| Provider::Personio.as_str().to_owned())],
+                    SecretReference::setting("OPEN_COMPLIANCE_PERSONIO_WORKSPACE"),
+                )
+            }
             _ => continue,
         };
         items.push(Bootstrap {
@@ -846,6 +863,9 @@ fn is_hr_configured(
             bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some()
         }
         Provider::Deel => deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        Provider::Personio => {
+            personio::routes::configured_for(&platforms.personio, workspace).is_some()
+        }
         _ => false,
     }
 }
@@ -1608,7 +1628,7 @@ async fn set_connected(
     let unconfigured_hr =
         matches!(
             provider,
-            Provider::Rippling | Provider::Bamboohr | Provider::Deel
+            Provider::Rippling | Provider::Bamboohr | Provider::Deel | Provider::Personio
         ) && !is_hr_configured(provider, &member.workspace_id, &rippling, &platforms);
     if connected && unconfigured_hr {
         return Err(errors::not_found());
