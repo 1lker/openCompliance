@@ -22772,7 +22772,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -22844,7 +22844,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -22916,7 +22916,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -23008,7 +23008,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26908,6 +26908,239 @@
           },
           "404": {
             "description": "No Personio account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/posthog": {
+      "get": {
+        "tags": [
+          "posthog::routes"
+        ],
+        "operationId": "readPosthogConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's PostHog connection, required permissions, and latest run assessments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosthogConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/posthog/runs": {
+      "post": {
+        "tags": [
+          "posthog::routes"
+        ],
+        "operationId": "runPosthogCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosthogOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosthogConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No PostHog organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (posthog_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/posthog/schedule": {
+      "post": {
+        "tags": [
+          "posthog::routes"
+        ],
+        "operationId": "schedulePosthogCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosthogScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosthogConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No PostHog organization is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -111733,6 +111966,7 @@
           "tailscale",
           "sentinelone",
           "sentry",
+          "posthog",
           "notion",
           "confluence",
           "zendesk"
@@ -128491,6 +128725,7 @@
           "self_approval_not_allowed",
           "self_rejection_not_allowed",
           "sentry_run_in_progress",
+          "posthog_run_in_progress",
           "session_binding_mismatch",
           "session_changed",
           "session_ended",
@@ -168202,6 +168437,272 @@
         },
         "additionalProperties": false
       },
+      "PosthogAssessment": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "checkId",
+          "outcome",
+          "coverage",
+          "coverageReasons"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PosthogOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        }
+      },
+      "PosthogConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a PostHog organization configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PosthogRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosthogPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PosthogSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The PostHog organization the connection reads."
+          }
+        }
+      },
+      "PosthogOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PosthogOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "PosthogPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run failed before PostHog answered."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "PosthogRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "assessments"
+        ],
+        "properties": {
+          "assessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosthogAssessment"
+            }
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PosthogRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PosthogOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/PosthogRunTrigger"
+          }
+        }
+      },
+      "PosthogRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach PostHog.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "PosthogRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "PosthogSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "PosthogScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PostureDevice": {
         "type": "object",
         "description": "One managed device with what its device manager reports.",
@@ -168522,7 +169023,9 @@
           "sentinelone_connection",
           "sentinelone_workspace",
           "sentry_connection",
+          "posthog_connection",
           "sentry_workspace",
+          "posthog_workspace",
           "notion_connection",
           "notion_workspace",
           "confluence_connection",

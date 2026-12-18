@@ -137,6 +137,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   tailscale: { get label() { return translate("tailscaleTailnet"); }, identifier: false },
   sentinelone: { get label() { return translate("sentineloneConsole"); }, identifier: false },
   sentry: { get label() { return translate("sentryOrganization"); }, identifier: false },
+  posthog: { get label() { return translate("posthogProject"); }, identifier: false },
   notion: { get label() { return translate("notionWorkspace"); }, identifier: false },
   confluence: { get label() { return translate("confluenceSite"); }, identifier: false },
   zendesk: { get label() { return translate("zendeskAccount"); }, identifier: false },

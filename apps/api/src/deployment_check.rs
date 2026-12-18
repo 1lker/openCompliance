@@ -61,6 +61,7 @@ pub(crate) struct Report {
     tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
     sentry: OptionalConfiguration,
+    posthog: OptionalConfiguration,
     notion: OptionalConfiguration,
     confluence: OptionalConfiguration,
     zendesk: OptionalConfiguration,
@@ -124,6 +125,7 @@ impl Report {
             && self.tailscale.valid()
             && self.sentinelone.valid()
             && self.sentry.valid()
+            && self.posthog.valid()
             && self.notion.valid()
             && self.confluence.valid()
             && self.zendesk.valid()
@@ -286,6 +288,7 @@ pub(crate) async fn inspect() -> Report {
         tailscale,
         sentinelone,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,
@@ -432,6 +435,7 @@ pub(crate) async fn inspect() -> Report {
         tailscale,
         sentinelone,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,

@@ -61,6 +61,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "tailscale_",
   "sentinelone_",
   "sentry_",
+  "posthog_",
   "notion_",
   "confluence_",
   "zendesk_",

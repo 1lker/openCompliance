@@ -67,6 +67,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   tailscale: { route: "GET /api/connectors/tailscale", requires: "workspace_administration:workspace" },
   sentinelone: { route: "GET /api/connectors/sentinelone", requires: "workspace_administration:workspace" },
   sentry: { route: "GET /api/connectors/sentry", requires: "workspace_administration:workspace" },
+  posthog: { route: "GET /api/connectors/posthog", requires: "workspace_administration:workspace" },
   notion: { route: "GET /api/connectors/notion", requires: "workspace_administration:workspace" },
   confluence: { route: "GET /api/connectors/confluence", requires: "workspace_administration:workspace" },
   zendesk: { route: "GET /api/connectors/zendesk", requires: "workspace_administration:workspace" },

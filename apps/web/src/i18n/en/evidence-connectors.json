@@ -748,6 +748,9 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "Open PostHog",
+    "posthogResources": "Organization and project settings",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1374,6 +1377,22 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHog address",
+        "hint": "Leave blank for US Cloud. Use https://eu.posthog.com for EU Cloud or your public HTTPS origin. Re-enter the key if you change the address."
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "Organization UUID",
+        "hint": "The organization that owns the project"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "Project ID",
+        "hint": "Numeric ID from project settings"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "Personal API key",
+        "hint": "Read access only for organization, organization members, project and access control"
       },
       "SENTRY_URL": {
         "label": "Sentry address",

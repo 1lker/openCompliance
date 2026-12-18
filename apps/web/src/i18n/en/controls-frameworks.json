@@ -1726,6 +1726,7 @@
   "tailscaleTailnet": "Tailscale tailnet",
   "auth0Tenant": "Auth0 tenant",
   "personioAccount": "Personio account",
+  "posthogProject": "PostHog organization and project",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

@@ -837,6 +837,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM sentry_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Posthog => {
+            "SELECT
+                (SELECT max(finished_at) FROM posthog_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM posthog_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM posthog_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM posthog_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Notion => {
             "SELECT
                 (SELECT max(finished_at) FROM notion_runs
@@ -907,6 +920,7 @@ pub(crate) async fn run_times(
         | Provider::Personio
         | Provider::Fleet
         | Provider::Sentry
+        | Provider::Posthog
         | Provider::Notion
         | Provider::Confluence
         | Provider::Zendesk => query.bind(resources),

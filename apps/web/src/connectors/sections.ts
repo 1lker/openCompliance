@@ -59,6 +59,7 @@ export const PROVIDER_VIEW = {
   tailscale: "tailscale",
   sentinelone: "sentinelone",
   sentry: "sentry",
+  posthog: "posthog",
   notion: "notion",
   confluence: "confluence",
   zendesk: "zendesk",

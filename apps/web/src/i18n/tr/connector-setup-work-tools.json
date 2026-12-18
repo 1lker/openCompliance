@@ -65,6 +65,13 @@
     "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
     "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
   },
+  "posthog": {
+    "role": "Seçtiğiniz projeye ve gizlilik ayarlarına erişebilen bir kuruluş yöneticisi veya sahibi hesabı kullanın. Varsayılan proje erişimini ayarlamak ve bulutta doğrulanmış bir alan adı için tek oturum açmayı zorunlu tutmak üzere Boost, Scale veya Enterprise gerekir. Planınızın iki faktörlü kimlik doğrulamayı zorunlu tutmaya da izin verdiğini kontrol edin.",
+    "create": "PostHog hesap ayarlarında Personal API keys bölümünü açın, Create a personal API Key seçeneğini seçin ve bir ad girin.",
+    "permissions": "Erişimi projenin bağlı olduğu kuruluşla sınırlayın. Yalnızca organization:read, organization_member:read, project:read ve access_control:read izinlerini seçin. Anahtarı hemen kopyalayın.",
+    "ids": "Kuruluş ayarlarından kuruluş UUID’sini, proje ayarlarından sayısal proje kimliğini kopyalayın.",
+    "connect": "PostHog bağlantısını başlatın. ABD bulutu için adresi boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. İki kimliği ve anahtarı girip kaydedin."
+  },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
     "create": "Sentry'de sol üstteki kuruluş menüsünden Settings'i seçerek Organization Settings sayfasını açın. Account Settings'e girmeyin. Yan panelde Custom Integrations > Create New Integration yolunu izleyin ve Internal Integration seçeneğinin yanındaki Get started düğmesine tıklayın.",

@@ -237,6 +237,17 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn posthog(result: io::Result<Option<Arc<crate::posthog::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::posthog::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn notion(result: io::Result<Option<Arc<crate::notion::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);

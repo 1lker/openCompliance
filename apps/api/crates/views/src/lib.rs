@@ -82,6 +82,7 @@ use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_personio::personio;
+use open_compliance_posthog::posthog;
 use open_compliance_qualys_vmdr::qualys_vmdr;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;

@@ -118,6 +118,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("sentry.slug") },
     { text: text("sentry.connect") },
   ],
+  posthog: () => [
+    { text: text("posthog.role") },
+    { text: text("posthog.create") },
+    { text: text("posthog.permissions") },
+    { text: text("posthog.ids") },
+    { text: text("posthog.connect") },
+  ],
   pagerduty: () => [
     { text: text("pagerduty.role") },
     { text: text("pagerduty.plan") },

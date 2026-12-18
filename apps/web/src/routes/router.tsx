@@ -750,6 +750,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("sentry", () => import("./screens/SentryScreen")),
   });
+  const posthogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.posthog,
+    validateSearch: searchParams(),
+    ...screenOptions("posthog", () => import("./screens/PosthogScreen")),
+  });
   const notionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.notion,
@@ -1165,6 +1171,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       tailscaleRoute,
       sentineloneRoute,
       sentryRoute,
+      posthogRoute,
       notionRoute,
       confluenceRoute,
       zendeskRoute,

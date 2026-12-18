@@ -107,6 +107,7 @@ impl FrameOrigins {
                     | "tailscale"
                     | "sentinelone"
                     | "sentry"
+                    | "posthog"
                     | "notion"
                     | "confluence"
                     | "zendesk"

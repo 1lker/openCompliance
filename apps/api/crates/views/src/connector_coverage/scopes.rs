@@ -34,7 +34,7 @@ use crate::{
     },
     test_settings, vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
+use crate::{confluence, notion, posthog, sentry, zendesk};
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
 
@@ -171,6 +171,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
+        Provider::Posthog => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
         Provider::Confluence => ScopeKind::Server,
         Provider::Zendesk => ScopeKind::Server,
@@ -221,6 +222,7 @@ pub(super) struct Configured {
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
+    posthog_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
     confluence_decided: BTreeSet<&'static str>,
     zendesk_decided: BTreeSet<&'static str>,
@@ -520,6 +522,13 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentry, Listed::Only(sentry_scopes)));
+        let mut posthog_scopes = BTreeSet::new();
+        let mut posthog_decided = BTreeSet::new();
+        if let Some(config) = posthog::routes::configured_for(&platforms.posthog, workspace) {
+            posthog_scopes.insert(config.target().to_owned());
+            posthog_decided.extend(posthog::rules::RULES.map(|rule| rule.id));
+        }
+        listed.push((Provider::Posthog, Listed::Only(posthog_scopes)));
         let mut notion_scopes = BTreeSet::new();
         let mut notion_decided = BTreeSet::new();
         if let Some(config) = notion::routes::configured_for(&platforms.notion, workspace) {
@@ -1118,6 +1127,7 @@ impl Configured {
             tailscale_decided,
             sentinelone_decided,
             sentry_decided,
+            posthog_decided,
             notion_decided,
             confluence_decided,
             zendesk_decided,
@@ -1180,6 +1190,7 @@ impl Configured {
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
+            Provider::Posthog => self.posthog_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
             Provider::Confluence => self.confluence_decided.contains(rule_id),
             Provider::Zendesk => self.zendesk_decided.contains(rule_id),

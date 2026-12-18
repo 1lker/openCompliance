@@ -62,6 +62,7 @@ pub(crate) mod okta;
 pub(crate) mod onepassword;
 pub(crate) mod pagerduty;
 pub(crate) mod personio;
+pub(crate) mod posthog;
 pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
@@ -148,7 +149,9 @@ pub(crate) enum ProbeId {
     SentineloneConnection,
     SentineloneWorkspace,
     SentryConnection,
+    PosthogConnection,
     SentryWorkspace,
+    PosthogWorkspace,
     NotionConnection,
     NotionWorkspace,
     ConfluenceConnection,
@@ -408,6 +411,7 @@ pub(crate) struct Target {
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
+    pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
     pub(crate) confluence: ConnectorSetup<Arc<crate::confluence::Config>, confluence::Issue>,
     pub(crate) zendesk: ConnectorSetup<Arc<crate::zendesk::Config>, zendesk::Issue>,
@@ -479,6 +483,7 @@ impl Target {
             tailscale: tailscale::load(policy),
             sentinelone: sentinelone::load(policy),
             sentry: sentry::load(policy),
+            posthog: posthog::load(policy),
             notion: notion::load(policy),
             confluence: confluence::load(policy),
             zendesk: zendesk::load(policy),
@@ -636,6 +641,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         tailscale,
         sentinelone,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,
@@ -656,6 +662,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
         sentry::probes(&target.sentry, scope),
+        posthog::probes(&target.posthog, scope),
         notion::probes(&target.notion, scope),
         confluence::probes(&target.confluence, scope),
         zendesk::probes(&target.zendesk, scope),
@@ -677,6 +684,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(tailscale);
     probes.extend(sentinelone);
     probes.extend(sentry);
+    probes.extend(posthog);
     probes.extend(notion);
     probes.extend(confluence);
     probes.extend(zendesk);

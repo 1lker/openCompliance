@@ -65,6 +65,13 @@
     "token": "Choose Add API token and copy it (shown once).",
     "connect": "Choose Connect Zendesk, fill the subdomain, your admin email and the token, and save."
   },
+  "posthog": {
+    "role": "Use an organization admin or owner account with access to the selected project and its privacy settings. Setting default project access and enforcing SSO on a verified cloud domain require Boost, Scale or Enterprise. Check that your plan also supports two-factor enforcement.",
+    "create": "In PostHog, open account settings, select Personal API keys, choose Create a personal API Key and enter a label.",
+    "permissions": "Limit access to the organization that owns the project. Select only organization:read, organization_member:read, project:read and access_control:read. Copy the key immediately.",
+    "ids": "Copy the organization UUID from organization settings and the numeric project ID from project settings.",
+    "connect": "Choose Connect PostHog. Leave the address blank for US Cloud, use https://eu.posthog.com for EU Cloud or enter the public HTTPS origin of your own server. Enter both IDs and the key, then save."
+  },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",
     "create": "In Sentry, open the organization menu at the top left and choose Settings to open Organization Settings (not Account Settings). In the side panel, choose Custom Integrations > Create New Integration, then select Get started next to Internal Integration.",

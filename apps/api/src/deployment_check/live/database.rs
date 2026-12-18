@@ -228,6 +228,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let posthog = match &target.posthog {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let notion = match &target.notion {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -339,6 +343,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::TailscaleWorkspace, tailscale),
         (ProbeId::SentineloneWorkspace, sentinelone),
         (ProbeId::SentryWorkspace, sentry),
+        (ProbeId::PosthogWorkspace, posthog),
         (ProbeId::NotionWorkspace, notion),
         (ProbeId::ConfluenceWorkspace, confluence),
         (ProbeId::ZendeskWorkspace, zendesk),

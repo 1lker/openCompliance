@@ -3291,6 +3291,7 @@ dependencies = [
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
  "open-compliance-personio",
+ "open-compliance-posthog",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
@@ -3622,6 +3623,7 @@ dependencies = [
  "open-compliance-pagerduty",
  "open-compliance-parsers",
  "open-compliance-personio",
+ "open-compliance-posthog",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
  "open-compliance-sentinelone",
@@ -4355,6 +4357,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-posthog"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-migrations",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-qualys-vmdr"
 version = "0.1.0"
 dependencies = [
@@ -4657,6 +4680,7 @@ dependencies = [
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
  "open-compliance-personio",
+ "open-compliance-posthog",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",

@@ -95,6 +95,7 @@ export type WorkspaceView =
   | "tailscale"
   | "sentinelone"
   | "sentry"
+  | "posthog"
   | "notion"
   | "confluence"
   | "zendesk"
