@@ -15,6 +15,25 @@ fn thread_path(vendor: &Value) -> String {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_reviewer_reads_comments_only_on_vendors_their_open_engagement_selects() {
     let fx = fixture(None).await;
+    // Even an operator cannot read or start threads on a shipped test.
+    for (path, body) in [
+        (
+            "/api/comments?recordKind=test&recordId=github.change-approval",
+            None,
+        ),
+        ("/api/comments/open-threads?recordKind=test", None),
+        (
+            COMMENTS,
+            Some(json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":"test-comment",
+                "recordKind":"test","recordId":"github.change-approval","body":"Question",
+                "mentionMemberIds":[]
+            })),
+        ),
+    ] {
+        let (status, _) = call(&fx.app, path, Some(&fx.operator), body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+    }
     let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
     let other_reviewer = sign_in(
         &fx.pool,

@@ -260,7 +260,7 @@ fn writers() -> [Writer; 250] {
             body: |workspace, member| {
                 json!({
                     "workspaceId": workspace, "memberId": member, "requestId": "comment-lock",
-                    "recordKind": "test", "recordId": "github.change-approval", "body": "Sample"
+                    "recordKind": "vendor", "recordId": "1", "body": "Sample"
                 })
             },
             event: Some("record_comment_added"),

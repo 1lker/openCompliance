@@ -184,6 +184,10 @@ pub async fn list(
     } else {
         None
     };
+    for item in &mut items {
+        let len = super::message::notification_path(&item.link_path).len();
+        item.link_path.truncate(len);
+    }
     let unread = unread(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Inbox {
