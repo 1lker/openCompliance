@@ -109,6 +109,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
   ],
+  clerk: () => [
+    { text: text("clerk.role") },
+    { text: text("clerk.create") },
+    { text: text("clerk.permissions") },
+    { text: text("clerk.instance") },
+    { text: text("clerk.connect") },
+  ],
   sentry: () => [
     { text: text("sentry.role") },
     { text: text("sentry.create") },

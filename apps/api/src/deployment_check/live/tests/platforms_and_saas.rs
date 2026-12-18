@@ -245,6 +245,14 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         let receipt = Receipt::new(inputs.clone());
         assert_eq!(receipt.replay(), Some(Outcome::Failed));
         assert_eq!(receipt.assessment.members[1].member_id, "user_Second");
+        let result = crate::clerk::rules::check_result(
+            "northwind",
+            &inputs,
+            &receipt.assessment,
+            &Default::default(),
+            inputs.observed_at,
+        );
+        assert_eq!(result.failing_resources()[0].id, "user/user_Second");
         let encoded = serde_json::to_string(&receipt).unwrap();
         assert!(!encoded.contains(&sentinel) && !encoded.contains("discard-me"));
         inputs.members[1].two_factor = None;

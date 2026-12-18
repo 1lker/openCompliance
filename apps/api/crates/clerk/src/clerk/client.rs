@@ -82,6 +82,8 @@ struct UserRef {
 
 #[derive(Deserialize)]
 struct User {
+    first_name: Option<String>,
+    last_name: Option<String>,
     id: String,
     two_factor_enabled: Option<bool>,
 }
@@ -270,9 +272,23 @@ impl Clerk {
                 if user.id != id {
                     return Err(SourceError::InvalidResponse);
                 }
+                let name = [user.first_name, user.last_name]
+                    .into_iter()
+                    .flatten()
+                    .map(|part| part.trim().to_owned())
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let secret = token.0.trim_start_matches("Bearer ");
+                let displayable = !name.is_empty()
+                    && name.len() <= 200
+                    && !name.contains(char::is_control)
+                    && !name.contains(secret)
+                    && !name.contains("sk_live_")
+                    && !name.contains("sk_test_");
                 members.push(Member {
                     id,
-                    name: None,
+                    name: displayable.then_some(name),
                     two_factor: user.two_factor_enabled,
                 });
             }

@@ -863,6 +863,13 @@
     "unreachable": "{{label}} hizmetine ulaşılamadı",
     "unreachableHint": "Hiçbir şey okunmadı. Bu sunucunun {{label}} hizmetine ulaşabildiğini doğrulayıp yeniden çalıştırın.",
     "notionUnset": "Ayarlanana kadar üyeler kararsız kalır ve test yetersiz kanıt kaydeder.",
+    "clerkRule": "Clerk kuruluş yöneticileri için çok faktörlü kimlik doğrulama",
+    "clerkSetup": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
+    "clerkInstance": "Örnek kimliği",
+    "clerkAdmins": "Kuruluş yöneticileri",
+    "clerkEmpty": "org:admin rolüne sahip kullanıcı bulunamadı.",
+    "clerkRefused": "Örnek kimliğini ve gizli anahtarı kontrol edip testi yeniden çalıştırın.",
+    "clerkRequired": "Kuruluş yöneticilerinin çok faktörlü kimlik doğrulama durumunu kontrol etmek için bir Clerk örneği bağlayın.",
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
     "sentryRefused": "Belirteç member:read kapsamına sahip olana kadar iki adımlı doğrulama testi yetersiz kanıt kaydeder.",
@@ -1281,6 +1288,10 @@
     }
   },
   "grants": {
+    "clerk": {
+      "label": "Clerk örneğinin gizli anahtarı",
+      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Bağlayıcı yalnızca GET istekleri gönderir."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "GET /api/v1/fleet/hosts üzerinden cihazları platform, seri numarası, işletim sistemi sürümü, ekip, son görülme zamanı ve disk şifreleme durumuyla birlikte listeler. Fleet’in salt okunur Observer rolünü tüm sistem için veya yalnızca bağlantının veri okuduğu ekip için verin."

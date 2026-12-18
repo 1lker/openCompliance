@@ -744,6 +744,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
   });
+  const clerkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.clerk,
+    validateSearch: searchParams(),
+    ...screenOptions("clerk", () => import("./screens/ClerkScreen")),
+  });
   const sentryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.sentry,
@@ -1164,6 +1170,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       auth0Route,
       tailscaleRoute,
       sentineloneRoute,
+      clerkRoute,
       sentryRoute,
       notionRoute,
       confluenceRoute,

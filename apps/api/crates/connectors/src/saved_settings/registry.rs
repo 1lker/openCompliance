@@ -371,7 +371,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
                 "Instance ID",
-                "The instance ID starting with ins_ from the Clerk Dashboard"
+                "The ID starting with ins_ returned by GET /v1/instance."
             ),
             secret(
                 "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",

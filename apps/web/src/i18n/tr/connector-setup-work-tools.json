@@ -64,6 +64,11 @@
     "token": "Add API token'ı seçip kopyalayın (bir kez gösterilir).",
     "connect": "“Zendesk bağlantısını kur”u seçin, alt alan adını, yönetici e-postanızı ve belirteci girip kaydedin."
   },
+  "role": "Clerk Dashboard’da uygulamayı ve ortamı seçin. Owner rolünü veya Business planında Admin rolünü kullanın. Bu test yalnızca Clerk kuruluşlarında org:admin rolüne sahip kullanıcıları kapsar.",
+  "create": "Configure → API keys bölümünü açın. Open Compliance için bir gizli anahtar ekleyin ve görüntülendiğinde kopyalayın.",
+  "permissions": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
+  "instance": "Sunucunuzda GET /v1/instance yanıtının id alanından ins_ ile başlayan örnek kimliğini kopyalayın.",
+  "connect": "Clerk’i bağla seçeneğini seçin, örnek kimliğini ve gizli anahtarı girin, ardından kaydedip testi çalıştırın.",
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
     "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",

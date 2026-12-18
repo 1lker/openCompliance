@@ -5,8 +5,6 @@
 //! exact same outcome. Recorded checks carry compact judged inputs so portable connector-check
 //! exports replay offline and reject tampering.
 
-use std::collections::BTreeMap;
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -126,7 +124,7 @@ pub struct Member {
     pub two_factor: Option<bool>,
 }
 
-/// Everything one Clerk run observed, plus the operator parameters it ran with.
+/// Everything one Clerk run observed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ClerkInputs)]
@@ -230,15 +228,6 @@ pub struct Assessment {
     pub members: Vec<MemberResult>,
 }
 
-/// The latest record of each member ID, in ID order.
-fn latest_by_id(members: &[Member]) -> BTreeMap<&str, &Member> {
-    let mut latest = BTreeMap::new();
-    for member in members {
-        latest.insert(member.id.as_str(), member);
-    }
-    latest
-}
-
 fn coverage(inputs: &Inputs) -> Coverage {
     let mut coverage = Coverage::complete();
     if let Some(error) = inputs.source_error {
@@ -290,8 +279,9 @@ pub(crate) fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
 pub fn assess(inputs: &Inputs) -> Assessment {
     let coverage = coverage(inputs);
 
-    let mut members: Vec<MemberResult> = latest_by_id(&inputs.members)
-        .values()
+    let members: Vec<MemberResult> = inputs
+        .members
+        .iter()
         .map(|member| {
             let (standing, reason) = match member.two_factor {
                 Some(true) => (Standing::TwoFactor, "MFA is enabled."),
@@ -308,7 +298,6 @@ pub fn assess(inputs: &Inputs) -> Assessment {
             }
         })
         .collect();
-    members.sort_by_key(|m| m.member_id.clone());
 
     let counts = (|| {
         let passing = checked_count(&members, |member| member.standing.passed())?;
@@ -537,7 +526,21 @@ pub fn check_result(
         .with_judged(judged.clone())
         .with_settings(settings.clone())
     };
-    fit_check(workspace, listed.len(), keeping)
+    let resources = (assessment.coverage == CoverageState::Complete && assessment.undecided == 0)
+        .then(|| {
+            listed
+                .iter()
+                .filter(|m| m.standing.failed())
+                .map(|m| {
+                    crate::connector_contract::FailingResource::new(
+                        format!("user/{}", m.member_id),
+                        m.name.as_deref().unwrap_or(&m.member_id),
+                    )
+                })
+                .collect()
+        });
+    let result = fit_check(workspace, listed.len(), keeping).with_failing_resources(resources);
+    portable::without_unfit_resources(workspace, result)
 }
 
 fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {

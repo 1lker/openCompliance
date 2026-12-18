@@ -731,6 +731,8 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openClerk": "Clerk sayfasını aç",
+    "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -750,6 +752,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1371,6 +1374,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Örnek kimliği",
+        "hint": "GET /v1/instance yanıtında ins_ ile başlayan kimlik."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Gizli anahtar",
+        "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

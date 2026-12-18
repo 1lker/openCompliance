@@ -370,6 +370,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     get setup() { return connectorSetup("sentinelone", connectorText("connectors.openSentinelone"), "sentinelone-setup"); },
   },
+  clerk: {
+    get label() { return connectorText("connectors.clerk"); },
+    get resources() { return connectorText("connectors.clerkResources"); },
+    category: "identity",
+    get setup() { return connectorSetup("clerk", connectorText("connectors.openClerk"), "clerk-setup"); },
+  },
   sentry: {
     get label() { return connectorText("connectors.sentry"); },
     get resources() { return connectorText("connectors.membersAndTwoFactor"); },

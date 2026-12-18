@@ -863,6 +863,13 @@
     "unreachable": "{{label}} could not be reached",
     "unreachableHint": "Nothing was read. Confirm this server can reach {{label}}, then run again.",
     "notionUnset": "Members stay undecided and the test records insufficient evidence until it is set.",
+    "clerkRule": "Clerk organization administrator MFA",
+    "clerkSetup": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests.",
+    "clerkInstance": "Instance ID",
+    "clerkAdmins": "Organization administrators",
+    "clerkEmpty": "No users with the org:admin role were found.",
+    "clerkRefused": "Check the instance ID and secret key, then run the test again.",
+    "clerkRequired": "Connect a Clerk instance to check MFA for organization administrators.",
     "sentryRule": "Sentry member two-factor authentication",
     "sentrySetup": "Create an internal integration in Sentry with the Member: Read permission only. Its token only lists members; never grant a write or admin permission.",
     "sentryRefused": "The two-factor test records insufficient evidence until the token holds the member:read scope.",
@@ -1281,6 +1288,10 @@
     }
   },
   "grants": {
+    "clerk": {
+      "label": "Clerk instance secret key",
+      "purpose": "Read instance identity, organization memberships and administrator MFA enrollment. Clerk has no read-only instance key. The connector only uses GET."
+    },
     "fleet": {
       "label": "Observer",
       "purpose": "List hosts (platform, serial number, OS version, team, last seen time, and disk encryption state) via GET /api/v1/fleet/hosts. Observer is Fleet's read-only role; give it globally, or on the one team the connection reads."

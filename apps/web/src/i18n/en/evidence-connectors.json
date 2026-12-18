@@ -731,6 +731,8 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openClerk": "Open Clerk",
+    "clerkResources": "Organization administrators and MFA",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -750,6 +752,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1371,6 +1374,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "Instance ID",
+        "hint": "The ID starting with ins_ returned by GET /v1/instance."
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "Secret key",
+        "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
       },
       "SENTRY_URL": {
         "label": "Sentry address",

@@ -1728,6 +1728,7 @@
   "tailscaleTailnet": "Tailscale tailnet’i",
   "auth0Tenant": "Auth0 kiracısı",
   "personioAccount": "Personio hesabı",
+  "clerkInstance": "Clerk örneği",
   "sentryOrganization": "Sentry kuruluşu",
   "notionWorkspace": "Notion çalışma alanı",
   "confluenceSite": "Confluence sitesi",
