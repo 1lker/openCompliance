@@ -115,7 +115,7 @@ function ShortcutGroup({ title, rows }: {
   rows: readonly { label: string; text: string }[];
 }) {
   return (
-    <VStack as="section" gap={2}>
+    <VStack as="section" gap={1}>
       <Text as="h3" type="label" weight="semibold">{title}</Text>
       {rows.map(({ label, text }) => (
         <HStack key={label} gap={3} justify="between" vAlign="center">
@@ -133,12 +133,14 @@ export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose:
   const shellRow = ({ label, text }: { label: string; text: string }) => ({ label: t(label), text });
   return (
     <InfoDialog title={t("shell.keyboardShortcuts")} isOpen={isOpen} onClose={onClose}>
-      <ShortcutGroup title={t("shell.shortcutSearch")} rows={Object.values(searchShortcuts).map(shellRow)} />
-      <ShortcutGroup title={t("shell.shortcutLists")} rows={listShortcuts.map(({ label, keys }) => ({
-        label: listLabel(label),
-        text: keys.map(listKeyLabel).join(" / "),
-      }))} />
-      <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
+      <VStack gap={2}>
+        <ShortcutGroup title={t("shell.shortcutSearch")} rows={Object.values(searchShortcuts).map(shellRow)} />
+        <ShortcutGroup title={t("shell.shortcutLists")} rows={listShortcuts.map(({ label, keys }) => ({
+          label: listLabel(label),
+          text: keys.map(listKeyLabel).join(" / "),
+        }))} />
+        <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
+      </VStack>
     </InfoDialog>
   );
 }
