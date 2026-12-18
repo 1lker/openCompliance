@@ -1,0 +1,1147 @@
+{
+ "hold": [
+  {
+   "page": "vendors",
+   "w": 1440,
+   "before": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     201
+    ],
+    [
+     70,
+     234
+    ]
+   ],
+   "openRange": 33,
+   "opened": {
+    "vw": 1440,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     234
+    ],
+    [
+     49,
+     201
+    ]
+   ],
+   "closeRange": 33,
+   "closeConnected": true,
+   "after": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "risk-register",
+   "w": 1440,
+   "before": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     578.3
+    ]
+   ],
+   "openRange": 0,
+   "opened": {
+    "vw": 1440,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     578.3
+    ]
+   ],
+   "closeRange": 0,
+   "closeConnected": true,
+   "after": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "controls",
+   "w": 1440,
+   "before": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     242
+    ]
+   ],
+   "openRange": 0,
+   "opened": {
+    "vw": 1440,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     242
+    ]
+   ],
+   "closeRange": 0,
+   "closeConnected": true,
+   "after": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "policies",
+   "w": 1440,
+   "before": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     242.5
+    ]
+   ],
+   "openRange": 0,
+   "opened": {
+    "vw": 1440,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     242.5
+    ]
+   ],
+   "closeRange": 0,
+   "closeConnected": true,
+   "after": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "evidence-documents",
+   "w": 1440,
+   "before": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     198
+    ]
+   ],
+   "openRange": 0,
+   "opened": {
+    "vw": 1440,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     198
+    ],
+    [
+     82,
+     162
+    ],
+    [
+     100,
+     198
+    ]
+   ],
+   "closeRange": 36,
+   "closeConnected": true,
+   "after": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "evidence-requests",
+   "w": 1440,
+   "before": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     201
+    ],
+    [
+     36,
+     234
+    ]
+   ],
+   "openRange": 33,
+   "opened": {
+    "vw": 1440,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     234
+    ],
+    [
+     58,
+     201
+    ]
+   ],
+   "closeRange": 33,
+   "closeConnected": true,
+   "after": {
+    "vw": 1440,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "vendors",
+   "w": 1280,
+   "before": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     201
+    ],
+    [
+     56,
+     234
+    ]
+   ],
+   "openRange": 33,
+   "opened": {
+    "vw": 1280,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     234
+    ],
+    [
+     40,
+     310
+    ],
+    [
+     50,
+     274
+    ],
+    [
+     82,
+     234
+    ],
+    [
+     95,
+     201
+    ]
+   ],
+   "closeRange": 109,
+   "closeConnected": true,
+   "after": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "risk-register",
+   "w": 1280,
+   "before": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     578.3
+    ],
+    [
+     246,
+     866.6
+    ],
+    [
+     255,
+     578.6
+    ]
+   ],
+   "openRange": 288.3,
+   "opened": {
+    "vw": 1280,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     578.6
+    ],
+    [
+     50,
+     618.6
+    ],
+    [
+     55,
+     578.6
+    ],
+    [
+     62,
+     578.3
+    ],
+    [
+     98,
+     505.3
+    ],
+    [
+     102,
+     578.3
+    ]
+   ],
+   "closeRange": 113.3,
+   "closeConnected": true,
+   "after": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "controls",
+   "w": 1280,
+   "before": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     242
+    ]
+   ],
+   "openRange": 0,
+   "opened": {
+    "vw": 1280,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     242
+    ],
+    [
+     109,
+     318
+    ],
+    [
+     121,
+     242
+    ],
+    [
+     140,
+     206
+    ],
+    [
+     187,
+     169
+    ],
+    [
+     194,
+     242
+    ]
+   ],
+   "closeRange": 149,
+   "closeConnected": true,
+   "after": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "policies",
+   "w": 1280,
+   "before": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     242.5
+    ],
+    [
+     49,
+     248.5
+    ],
+    [
+     55,
+     275.5
+    ],
+    [
+     68,
+     248.5
+    ],
+    [
+     72,
+     275.5
+    ],
+    [
+     253,
+     248.5
+    ]
+   ],
+   "openRange": 33,
+   "opened": {
+    "vw": 1280,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     248.5
+    ],
+    [
+     62,
+     315.5
+    ],
+    [
+     98,
+     242.5
+    ]
+   ],
+   "closeRange": 73,
+   "closeConnected": true,
+   "after": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "evidence-documents",
+   "w": 1280,
+   "before": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     198
+    ]
+   ],
+   "openRange": 0,
+   "opened": {
+    "vw": 1280,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     198
+    ],
+    [
+     60,
+     238
+    ],
+    [
+     62,
+     198
+    ],
+    [
+     92,
+     158
+    ],
+    [
+     100,
+     198
+    ],
+    [
+     107,
+     162
+    ],
+    [
+     126,
+     198
+    ]
+   ],
+   "closeRange": 80,
+   "closeConnected": true,
+   "after": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  },
+  {
+   "page": "evidence-requests",
+   "w": 1280,
+   "before": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "openTops": [
+    [
+     0,
+     201
+    ],
+    [
+     36,
+     234
+    ]
+   ],
+   "openRange": 33,
+   "opened": {
+    "vw": 1280,
+    "push": "true",
+    "open": "true",
+    "pad": "480px",
+    "dlgW": 480,
+    "under": 0,
+    "wrap": 1,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   },
+   "closeTops": [
+    [
+     0,
+     234
+    ],
+    [
+     50,
+     382
+    ],
+    [
+     76,
+     346
+    ],
+    [
+     92,
+     234
+    ],
+    [
+     101,
+     201
+    ]
+   ],
+   "closeRange": 181,
+   "closeConnected": true,
+   "after": {
+    "vw": 1280,
+    "push": null,
+    "open": null,
+    "pad": "0px",
+    "dlgW": null,
+    "under": 0,
+    "wrap": 0,
+    "scrollTop": 0,
+    "scrollMax": 0,
+    "h1Top": 81,
+    "scTop": 8
+   }
+  }
+ ],
+ "resize": {
+  "vendors:from1440": {
+   "steps": [
+    "1440: push=true pad=480px dlg=480 under=0 wrap=1",
+    "1100: push=null pad=0px dlg=480 under=8 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=1",
+    "1000: push=null pad=0px dlg=984 under=13 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=1"
+   ],
+   "afterClose": "push=null open=null wrap=0 pad=0px"
+  },
+  "vendors:from1100": {
+   "steps": [
+    "1100: push=null pad=0px dlg=480 under=8 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=1",
+    "1100: push=null pad=0px dlg=480 under=8 wrap=0"
+   ],
+   "afterClose": "push=null open=null wrap=0 pad=0px"
+  },
+  "risk-register:from1440": {
+   "steps": [
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0",
+    "1100: push=null pad=0px dlg=480 under=22 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0",
+    "1000: push=null pad=0px dlg=984 under=27 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0"
+   ],
+   "afterClose": "push=null open=null wrap=0 pad=0px"
+  },
+  "risk-register:from1100": {
+   "steps": [
+    "1100: push=null pad=0px dlg=480 under=22 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0",
+    "1100: push=null pad=0px dlg=480 under=22 wrap=0"
+   ],
+   "afterClose": "push=null open=null wrap=0 pad=0px"
+  },
+  "controls:from1440": {
+   "steps": [
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0",
+    "1100: push=null pad=0px dlg=480 under=20 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0",
+    "1000: push=null pad=0px dlg=984 under=25 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0"
+   ],
+   "afterClose": "push=null open=null wrap=0 pad=0px"
+  },
+  "controls:from1100": {
+   "steps": [
+    "1100: push=null pad=0px dlg=480 under=20 wrap=0",
+    "1440: push=true pad=480px dlg=480 under=0 wrap=0",
+    "1100: push=null pad=0px dlg=480 under=20 wrap=0"
+   ],
+   "afterClose": "push=null open=null wrap=0 pad=0px"
+  }
+ },
+ "jk": [
+  {
+   "page": "vendors",
+   "w": 1440,
+   "j": {
+    "range": 0,
+    "label": "Vercel"
+   },
+   "k": {
+    "range": 0,
+    "label": "Linear"
+   },
+   "click": {
+    "range": 0,
+    "label": "Oracle Cloud Infrastructure"
+   }
+  },
+  {
+   "page": "risk-register",
+   "w": 1440,
+   "j": {
+    "range": 0,
+    "label": "The project depends on two maintainers"
+   },
+   "k": {
+    "range": 0,
+    "label": "Real data reaches the public demo"
+   },
+   "click": {
+    "range": 0,
+    "label": "A compromised dependency or GitHub Action reaches a release"
+   }
+  },
+  {
+   "page": "controls",
+   "w": 1440,
+   "j": {
+    "range": 0,
+    "label": "Logging and monitoring"
+   },
+   "k": {
+    "range": 0,
+    "label": "Independent approval of production changes"
+   },
+   "click": {
+    "range": 0,
+    "label": "Vulnerability management"
+   }
+  },
+  {
+   "page": "vendors",
+   "w": 1280,
+   "j": {
+    "range": 0,
+    "label": "Vercel"
+   },
+   "k": {
+    "range": 0,
+    "label": "Linear"
+   },
+   "click": {
+    "range": 0,
+    "label": "Oracle Cloud Infrastructure"
+   }
+  },
+  {
+   "page": "risk-register",
+   "w": 1280,
+   "j": {
+    "range": 0,
+    "label": "The project depends on two maintainers"
+   },
+   "k": {
+    "range": 0,
+    "label": "Real data reaches the public demo"
+   },
+   "click": {
+    "range": 0,
+    "label": "A compromised dependency or GitHub Action reaches a release"
+   }
+  },
+  {
+   "page": "controls",
+   "w": 1280,
+   "j": {
+    "range": 0,
+    "label": "Logging and monitoring"
+   },
+   "k": {
+    "range": 0,
+    "label": "Independent approval of production changes"
+   },
+   "click": {
+    "range": 0,
+    "label": "Vulnerability management"
+   }
+  }
+ ],
+ "wheel": [
+  {
+   "page": "risk-register",
+   "w": 1280,
+   "start": 0,
+   "end": 0,
+   "backwardFrames": 0,
+   "path": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "page": "controls",
+   "w": 1280,
+   "start": 0,
+   "end": 0,
+   "backwardFrames": 0,
+   "path": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "page": "controls",
+   "w": 1440,
+   "start": 0,
+   "end": 0,
+   "backwardFrames": 0,
+   "path": [
+    [
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "motion": [
+  {
+   "name": "vendors",
+   "w": 1440,
+   "open": {
+    "pad": [
+     "0px",
+     "480px"
+    ],
+    "dlgLeft": [
+     null,
+     1432,
+     952
+    ],
+    "rowTop": [
+     201,
+     234
+    ],
+    "opacity": [
+     null,
+     "1"
+    ],
+    "lastChangeMs": 176
+   },
+   "close": {
+    "pad": [
+     "480px",
+     "0px"
+    ],
+    "dlgLeft": [
+     952,
+     null
+    ],
+    "rowTop": [
+     234,
+     201
+    ],
+    "opacity": [
+     "1",
+     null
+    ],
+    "lastChangeMs": 89
+   }
+  },
+  {
+   "name": "risk-register",
+   "w": 1280,
+   "open": {
+    "pad": [
+     "0px",
+     "480px"
+    ],
+    "dlgLeft": [
+     null,
+     1272,
+     792
+    ],
+    "rowTop": [
+     578.3,
+     578.6
+    ],
+    "opacity": [
+     null,
+     "1"
+    ],
+    "lastChangeMs": 163
+   },
+   "close": {
+    "pad": [
+     "480px",
+     "0px"
+    ],
+    "dlgLeft": [
+     792,
+     null
+    ],
+    "rowTop": [
+     578.6,
+     578.3
+    ],
+    "opacity": [
+     "1",
+     null
+    ],
+    "lastChangeMs": 104
+   }
+  }
+ ]
+}
