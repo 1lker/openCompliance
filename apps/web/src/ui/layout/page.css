@@ -659,34 +659,11 @@
   padding-block-start: 0;
 }
 
-.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
-  gap: 0;
-  overflow: hidden;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background-color: var(--color-background-surface);
-}
-
-.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
-  padding: calc(var(--spacing-2) + var(--spacing-0-5)) calc(var(--spacing-4) + var(--spacing-0-5));
-  background-color: var(--color-background-muted);
-  border-block-end: var(--border-width) solid var(--color-border);
-}
-
-.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
-  padding: var(--spacing-4) calc(var(--spacing-4) + var(--spacing-0-5)) calc(var(--spacing-4) + var(--spacing-0-5));
-}
-
 /*
- * Below 640 px a connection card's title bar loses its tint: on a phone the tinted band and the white body read as two
- * boxes. The rule under the title stays. A region's action link (`Open on Tests`) goes on its own line under the title
+ * Below 640 px a region's action link (`Open on Tests`) goes on its own line under the title
  * and gives back its ghost padding, so its label starts on the title's edge instead of 12 px in.
  */
 @media (width < 40rem) {
-  .oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
-    background-color: transparent;
-  }
-
   .oc-page-type-connection .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child) > .oc-region-heading > .oc-region-title {
     flex-basis: 100%;
   }

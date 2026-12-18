@@ -14,9 +14,8 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 
 - Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` and
   `RingStatCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
-- Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a card (1 px border,
-  container radius, a tinted title bar, 16 px apart; a connection page drops the tint below 640 px) and the
-  Properties panel. Screens pass `Region`s and `facts`; nothing else.
+- Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section with its
+  title on a rounded muted band (no frame, no hairline; Linear, 18 Dec 2026) and the Properties panel as a card. Screens pass `Region`s and `facts`; nothing else.
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
 - Home: `HomeSummary` / `HomeSummaryTile` (the figure band), `HomeCard` and `HomeGroup` bands in a `HomePanel` (`home-cards.css`): hairline frames with no tinted title bar.
 - One frame level: nothing bordered inside a card. No frames inside a drawer, peek or dialog, except `SecretCard`.
