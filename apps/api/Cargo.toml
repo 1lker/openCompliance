@@ -77,6 +77,7 @@ open-compliance-auth0.workspace = true
 open-compliance-tailscale.workspace = true
 open-compliance-sentinelone.workspace = true
 open-compliance-anthropic.workspace = true
+open-compliance-openai.workspace = true
 open-compliance-sentry.workspace = true
 open-compliance-posthog.workspace = true
 open-compliance-notion.workspace = true
@@ -101,6 +102,7 @@ open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
 open-compliance-anthropic = { workspace = true, features = ["test-support"] }
+open-compliance-openai = { workspace = true, features = ["test-support"] }
 aws-lc-rs.workspace = true
 zip.workspace = true
 nornir-auth-saml = { workspace = true, features = ["test-support"] }

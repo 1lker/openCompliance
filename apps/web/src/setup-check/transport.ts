@@ -43,6 +43,7 @@ const probeIds = new Set<string>([
   "tailscale_connection", "tailscale_workspace",
   "sentinelone_connection", "sentinelone_workspace",
   "anthropic_connection", "anthropic_workspace",
+  "openai_connection", "openai_workspace",
   "sentry_connection", "sentry_workspace",
   "posthog_connection", "posthog_workspace",
   "notion_connection", "notion_workspace",

@@ -98,6 +98,7 @@ mod offboarding;
 mod oidc_store;
 mod okta_connector;
 mod onepassword;
+mod openai;
 mod page_cursor;
 mod pagerduty_connector;
 mod people;

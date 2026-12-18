@@ -95,6 +95,7 @@ export type WorkspaceView =
   | "tailscale"
   | "sentinelone"
   | "anthropic"
+  | "openai"
   | "sentry"
   | "posthog"
   | "notion"

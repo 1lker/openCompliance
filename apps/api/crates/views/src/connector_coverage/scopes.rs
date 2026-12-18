@@ -15,7 +15,7 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use super::ScopeKind;
-use crate::{anthropic, confluence, notion, posthog, sentry, zendesk};
+use crate::{anthropic, confluence, notion, openai, posthog, sentry, zendesk};
 use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
@@ -171,6 +171,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
         Provider::Anthropic => ScopeKind::Server,
+        Provider::Openai => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
@@ -223,6 +224,7 @@ pub(super) struct Configured {
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
     anthropic_decided: BTreeSet<&'static str>,
+    openai_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     posthog_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
@@ -524,6 +526,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Anthropic, Listed::Only(anthropic_scopes)));
+        let mut openai_scopes = BTreeSet::new();
+        let mut openai_decided = BTreeSet::new();
+        if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
+            openai_scopes.insert(config.target().to_owned());
+            for rule in openai::rules::RULES {
+                if openai::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    openai_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Openai, Listed::Only(openai_scopes)));
         let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
         if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
@@ -1142,6 +1157,7 @@ impl Configured {
             tailscale_decided,
             sentinelone_decided,
             anthropic_decided,
+            openai_decided,
             sentry_decided,
             posthog_decided,
             notion_decided,
@@ -1206,6 +1222,7 @@ impl Configured {
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
             Provider::Anthropic => self.anthropic_decided.contains(rule_id),
+            Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Posthog => self.posthog_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),

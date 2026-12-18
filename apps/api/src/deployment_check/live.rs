@@ -61,6 +61,7 @@ pub(crate) mod notion;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod onepassword;
+pub(crate) mod openai;
 pub(crate) mod pagerduty;
 pub(crate) mod personio;
 pub(crate) mod posthog;
@@ -151,8 +152,10 @@ pub(crate) enum ProbeId {
     SentineloneWorkspace,
     AnthropicConnection,
     AnthropicWorkspace,
+    OpenaiConnection,
     SentryConnection,
     PosthogConnection,
+    OpenaiWorkspace,
     SentryWorkspace,
     PosthogWorkspace,
     NotionConnection,
@@ -414,6 +417,7 @@ pub(crate) struct Target {
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
+    pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
@@ -487,6 +491,7 @@ impl Target {
             tailscale: tailscale::load(policy),
             sentinelone: sentinelone::load(policy),
             anthropic: anthropic::load(policy),
+            openai: openai::load(policy),
             sentry: sentry::load(policy),
             posthog: posthog::load(policy),
             notion: notion::load(policy),
@@ -646,6 +651,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         tailscale,
         sentinelone,
         anthropic,
+        openai,
         sentry,
         posthog,
         notion,
@@ -668,6 +674,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
         anthropic::probes(&target.anthropic, scope),
+        openai::probes(&target.openai, scope),
         sentry::probes(&target.sentry, scope),
         posthog::probes(&target.posthog, scope),
         notion::probes(&target.notion, scope),
@@ -691,6 +698,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(tailscale);
     probes.extend(sentinelone);
     probes.extend(anthropic);
+    probes.extend(openai);
     probes.extend(sentry);
     probes.extend(posthog);
     probes.extend(notion);

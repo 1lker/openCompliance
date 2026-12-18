@@ -754,6 +754,9 @@
     "openPosthog": "PostHog’u aç",
     "posthogResources": "Kuruluş ve proje ayarları",
     "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
+    "openOpenai": "OpenAI bağlantısını aç",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1405,6 +1408,14 @@
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Yönetici API anahtarı",
         "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir."
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "Kuruluş kimliği",
+        "hint": "General sayfasındaki org- ile başlayan kimlik"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "Yönetici anahtarı",
+        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
