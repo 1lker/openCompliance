@@ -104,7 +104,7 @@ pub struct RunResult {
 #[schema(as = AnthropicConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Anthropic organization configured.
+    /// Whether this workspace has an Anthropic organization configured.
     configured: bool,
     /// The Anthropic organization the connection reads.
     #[schema(required = true)]

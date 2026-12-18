@@ -871,6 +871,8 @@
     "anthropicRequired": "Connect Anthropic to check access and active API keys.",
     "anthropicGrace": "Leaver grace days",
     "anthropicRoster": "Maximum roster age (days)",
+    "anthropicFailed_one": "{{count}} resource failed",
+    "anthropicFailed_other": "{{count}} resources failed",
     "anthropicAge": "Maximum API key age (days)",
     "sentryRule": "Sentry member two-factor authentication",
     "sentrySetup": "Create an internal integration in Sentry with the Member: Read permission only. Its token only lists members; never grant a write or admin permission.",

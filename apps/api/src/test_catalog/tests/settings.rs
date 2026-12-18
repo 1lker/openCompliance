@@ -1045,6 +1045,12 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         );
         replay.inputs.data.keys[0].created_at = start;
         assert_eq!(replay.inputs.assessment(1).outcome, Outcome::Passed);
+        replay.inputs.source_error = Some(anthropic::rules::SourceError::PaginationGap);
+        assert_eq!(
+            replay.inputs.assessment(1).outcome,
+            Outcome::InsufficientEvidence
+        );
+        replay.inputs.source_error = None;
         replay.inputs.data.keys[0].principal = None;
         assert_eq!(replay.inputs.assessment(1).outcome, Outcome::Failed);
         replay.inputs.data.keys.clear();

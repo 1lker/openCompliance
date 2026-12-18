@@ -38,7 +38,9 @@ export const anthropicScreen: ConnectorScreenDefinition<Connection> = {
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
       checkId,
-      summary: assessment.failingResources.map(({ name }) => name).join(", ") || null,
+      summary: assessment.failingResources.length
+        ? translate("connections.anthropicFailed", { count: assessment.failingResources.length })
+        : null,
     };
   },
   failures: tokenFailures(() => translate("connections.anthropic")),

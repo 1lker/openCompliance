@@ -871,6 +871,8 @@
     "anthropicRequired": "Erişimi ve etkin API anahtarlarını kontrol etmek için Anthropic bağlantısını kurun.",
     "anthropicGrace": "İşten ayrılma sonrası ek süre (gün)",
     "anthropicRoster": "Personel listesinin azami yaşı (gün)",
+    "anthropicFailed_one": "{{count}} kaynak kontrolden geçemedi",
+    "anthropicFailed_other": "{{count}} kaynak kontrolden geçemedi",
     "anthropicAge": "API anahtarının azami yaşı (gün)",
     "sentryRule": "Sentry üyelerinde iki adımlı doğrulama",
     "sentrySetup": "Sentry'de yalnızca Member: Read izniyle bir dahili entegrasyon oluşturun. Belirteci yalnızca üyeleri listeler; yazma veya yönetici izni vermeyin.",
