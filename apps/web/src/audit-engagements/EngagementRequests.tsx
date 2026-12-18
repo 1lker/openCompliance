@@ -59,6 +59,7 @@ import {
 } from "./requestsTransport";
 import { StarterRequestListDrawer } from "./StarterRequestListDrawer";
 import { EngagementApiError, type AuditEngagement } from "./types";
+import { EmptyState as OcEmptyState } from "../ui/states";
 
 type Filter = "open" | "answered" | "closed" | "all";
 
@@ -499,7 +500,7 @@ function Thread({ title, thread, detail, canPost, onPost, busy }: {
     <PeekBlock title={title}>
       <ContentStack>
         {messages.length === 0 ? (
-          <Text color="secondary">{auditT("noMessagesYet")}</Text>
+          <OcEmptyState variant="first-use">{auditT("noMessagesYet")}</OcEmptyState>
         ) : (
           <DividerRows kind="log" aria-label={title}>
             {messages.map((message) => (

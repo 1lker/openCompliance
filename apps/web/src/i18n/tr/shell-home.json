@@ -479,6 +479,7 @@
   },
   "notifications": {
     "searchLog": "Bu sayfadaki iletilerde ara",
+    "searchLogPlaceholder": "İletilerde ara",
     "digest": "Özet",
     "scheduledCollectionIncomplete": "Zamanlanmış toplama tamamlanmadı",
     "policyAcknowledgementReminder": "Politika okuma hatırlatması",
@@ -684,6 +685,7 @@
     "openRecord": "Kaydı aç",
     "viewFailedChecks": "Başarısız kontrolleri görüntüle",
     "searchLoaded": "Yüklenen bildirimlerde ara",
+    "searchLoadedPlaceholder": "Bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
     "new": "Yeni",
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Tekrar deneyin.",
