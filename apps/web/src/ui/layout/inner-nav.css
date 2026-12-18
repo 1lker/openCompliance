@@ -394,8 +394,8 @@
 /*
  * A secondary row of tabs: a list's views under an area's tabs (ViewTabs level="secondary"), and any ViewTabs inside the
  * page content (a record's "To decide / Revoked / Kept", Trust Center's document states), where the page's own tabs
- * are already the pills above. A segmented control (shadcn's `TabsList`): a muted track with `--radius-element`
- * corners and 3 px inside it, its segments in secondary ink at medium weight, the current one a surface-coloured
+ * are already the pills above. A segmented control (shadcn's `TabsList`): a muted pill track (DESIGN.md "Pills")
+ * with 3 px inside it, its segments in secondary ink at medium weight, the current one a surface-coloured
  * segment with a small shadow and primary ink. It starts on the content edge and is as wide as its segments. No
  * hairline. Narrow and touch screens keep the 44 px touch target, reaching past the track.
  */
@@ -406,7 +406,7 @@
   column-gap: 0;
   margin: 0;
   padding: var(--oc-segment-inset);
-  border-radius: var(--radius-element);
+  border-radius: var(--radius-full);
   background-color: var(--color-background-muted);
 }
 
@@ -414,7 +414,7 @@
   min-block-size: calc(var(--size-element-sm) - 2 * var(--oc-segment-inset));
   min-inline-size: var(--spacing-10);
   padding-inline: calc(var(--spacing-2) + var(--spacing-0-5));
-  border-radius: calc(var(--radius-element) - var(--oc-segment-inset));
+  border-radius: var(--radius-full);
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
 }
