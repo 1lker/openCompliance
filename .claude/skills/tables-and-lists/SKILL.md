@@ -25,7 +25,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   longest chip is a phrase). No header row, so word each fact to read alone (`Review 17 Jan 2027`); add a place only
   while a row of the list can fill it; never pass a width.
 - No line between rows (product owner, 17 Dec 2026), in a list, a log, a checkbox list and a table with column
-  headers alike: rows are told apart by space and the hover fill; a table keeps only the rule under its column names.
+  headers alike: rows are told apart by space and the hover fill; a table has no rule under its column names either (Linear, 18 Dec 2026).
   Pass no `hasDividers`, and never put an interactive Astryx `ListItem` or a raw `Table` in a screen. Never add a
   hairline between rows, and never draw a row as a card; no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
 - A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
@@ -40,7 +40,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Columns
 
-- Headers 13 px (`--oc-text-meta-size`) medium, secondary ink, may wrap; never louder than a row title.
+- Headers 12 px (`--text-supporting-size`) normal weight, secondary ink, no rule under them (Linear, 18 Dec 2026), may wrap; never louder than a row title.
 - Number columns right-aligned with tabular figures (`hasTabularNumbers`). A status column only when rows can differ.
 - At 360 px (or when columns would scroll) registers stack to `narrowColumns`: title, then `reference · owner · status`.
 

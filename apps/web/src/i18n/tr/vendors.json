@@ -1,4 +1,6 @@
 {
+  "threadProperty": "Açık yazışmalar",
+  "signalProperty": "Herkese açık göstergeler",
   "records": {
     "agreements": {
       "title": "Sözleşmeler",

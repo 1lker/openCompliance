@@ -10,7 +10,7 @@
   flex-direction: column;
   min-inline-size: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
@@ -65,7 +65,7 @@
   gap: var(--spacing-2) var(--spacing-4);
   min-block-size: var(--spacing-12);
   padding: var(--spacing-1-5) var(--spacing-5);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 /* A quiet action link's label lines up with the text above it: the ghost button's own inset hangs outside. */
@@ -109,7 +109,7 @@
 }
 
 .oc-home-group + .oc-home-group {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-home-group-head {
@@ -139,7 +139,7 @@
 }
 
 .oc-home-group-trigger:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: -2px;
   border-radius: var(--radius-element);
 }
@@ -270,7 +270,7 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 1px;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-border);
 }
@@ -301,7 +301,7 @@
 }
 
 .oc-home-summary-tile > a:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: -2px;
   /* Inside the band's rounded frame, which clips: the ring takes the frame's inner corner, so no corner is cut. */
   border-radius: calc(var(--radius-container) - 1px);
@@ -628,7 +628,7 @@
 
 .oc-home-meters[data-headed="true"]:not(:first-child) {
   padding-block-start: var(--spacing-4);
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .oc-home-meter {
@@ -700,7 +700,7 @@
 
 .oc-home-panel {
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
   padding: var(--spacing-5);

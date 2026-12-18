@@ -1,3 +1,4 @@
+import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { CHANGE_CATEGORIES, CHANGE_SOURCES, CHANGE_STATES, CHANGE_TYPES } from "./constants";
 import type { ChangeCategory, ChangeSort, ChangeSource, ChangeState, ChangeType } from "./types";
@@ -18,7 +19,9 @@ export const CHANGE_SORT_OPTIONS: { value: ChangeSort; labelKey: string }[] = [
   { value: "date_asc", labelKey: "changes.earliestDate" },
 ];
 
-export interface ChangeRegisterRoute {
+const display = listDisplay("type", ["number", "type", "requester", "schedule"]);
+
+export interface ChangeRegisterRoute extends ListDisplay {
   q: string;
   from: string;
   to: string;
@@ -92,6 +95,7 @@ export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
     type: validEnum(params.get("type"), CHANGE_TYPES),
     category: validEnum(params.get("category"), CHANGE_CATEGORIES),
     source: validEnum(params.get("source"), CHANGE_SOURCES),
+    ...display.read(params),
     sort,
     after,
     page: sort === "newest" ? parsePageNumber(params.get("page"), after !== null) : parseSortedPage(params.get("page")),
@@ -119,6 +123,7 @@ export function buildChangeRegisterSearch(route: ChangeRegisterRoute): string {
   if (route.type) params.set("type", route.type);
   if (route.category) params.set("category", route.category);
   if (route.source) params.set("source", route.source);
+  display.write(params, route);
   setPaging(params, route);
   if (route.peekId) params.set("peek", `change:${route.peekId}`);
   return `?${params}`;
@@ -153,6 +158,7 @@ export function buildChangeRecordSearch(
   if (register.type) params.set("type", register.type);
   if (register.category) params.set("category", register.category);
   if (register.source) params.set("source", register.source);
+  display.write(params, register);
   setPaging(params, register);
   return `?${params}`;
 }
