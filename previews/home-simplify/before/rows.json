@@ -1,0 +1,378 @@
+{
+  "360": {
+    "attentionGroups": [
+      {
+        "label": "Overdue 6",
+        "open": "true",
+        "foot": "3 more in My work"
+      },
+      {
+        "label": "Due today 1",
+        "open": "true",
+        "foot": ""
+      },
+      {
+        "label": "Connections",
+        "open": "true",
+        "foot": "More in My work"
+      },
+      {
+        "label": "Failed checks",
+        "open": "true",
+        "foot": "More in My work"
+      },
+      {
+        "label": "Later 107",
+        "open": "false",
+        "foot": ""
+      }
+    ],
+    "failed": {
+      "heading": "Failed checks",
+      "rows": [
+        {
+          "title": "RDS instances and clusters encrypted at rest",
+          "status": "Checked 17 Dec 2026",
+          "meta": "AWS 210987654321 · eu-central-1 · rds · arn:aws:rds:eu-central-1:210987654321:db:example-reporting-replica",
+          "date": "",
+          "titleLines": 2,
+          "titleTruncated": false,
+          "metaTruncated": true
+        },
+        {
+          "title": "No remote administration port open to the internet",
+          "status": "Checked 17 Dec 2026",
+          "meta": "AWS 210987654321 · eu-central-1 · ec2 · arn:aws:ec2:eu-central-1:210987654321:security-group/sg-0example0bastion",
+          "date": "",
+          "titleLines": 2,
+          "titleTruncated": false,
+          "metaTruncated": true
+        },
+        {
+          "title": "Organization requires IP access lists for the Atlas Administration API and no credential allows unrestricted CIDRs",
+          "status": "Checked 18 Dec 2026",
+          "meta": "MongoDB Atlas Open Compliance",
+          "date": "",
+          "titleLines": 2,
+          "titleTruncated": true,
+          "metaTruncated": false
+        }
+      ],
+      "footer": "More in My work"
+    },
+    "connections": {
+      "heading": "Connections",
+      "rows": [
+        {
+          "title": "Kandji (Iru)",
+          "status": "Checked 18 Dec 2026",
+          "meta": "",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": false,
+          "metaTruncated": false
+        },
+        {
+          "title": "Snowflake",
+          "status": "Checked 18 Dec 2026",
+          "meta": "",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": false,
+          "metaTruncated": false
+        }
+      ],
+      "footer": "More in My work"
+    },
+    "connectorCount": 43,
+    "connectorStatuses": {
+      "Connected": 40,
+      "Needs attention": 2,
+      "File import": 1
+    },
+    "connectorSections": [
+      "6 rows · Needs attention",
+      "37 rows · Connected"
+    ],
+    "connectorsTop": [
+      {
+        "title": "CrowdStrike Falcon",
+        "status": "Connected",
+        "meta": "Last run incomplete 6 tests 5 requirements 1 tenant Client secret",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "DigitalOcean",
+        "status": "Connected",
+        "meta": "Last run incomplete 32 tests 21 requirements 1 team Read-only token",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "GitHub",
+        "status": "Connected",
+        "meta": "Last run incomplete 23 tests 17 requirements 1 repository Private key",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "Kandji (Iru)",
+        "status": "Needs attention",
+        "meta": "A permission is missing 1 test 5 requirements 1 tenant API token",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "MongoDB Atlas",
+        "status": "Connected",
+        "meta": "Last run incomplete 25 tests 23 requirements 1 organization Service account secret",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "Snowflake",
+        "status": "Needs attention",
+        "meta": "Rate limited 2 tests 6 requirements 1 account Private key",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "1Password",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 2 tests 5 requirements 1 account Client secret",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "AWS",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 78 tests 20 requirements 1 Region Secret access key (optional)",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "Azure",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 32 tests 17 requirements 1 subscription Client secret (optional), Client certificate (optional)",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      },
+      {
+        "title": "Azure DevOps",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 12 tests 17 requirements open-compliance · 1 repository Client secret (optional), Client certificate (optional), Personal access token (optional)",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": true
+      }
+    ]
+  },
+  "1440": {
+    "attentionGroups": [
+      {
+        "label": "Overdue 6",
+        "open": "true",
+        "foot": "3 more in My work"
+      },
+      {
+        "label": "Due today 1",
+        "open": "true",
+        "foot": ""
+      },
+      {
+        "label": "Connections",
+        "open": "true",
+        "foot": "More in My work"
+      },
+      {
+        "label": "Failed checks",
+        "open": "true",
+        "foot": "More in My work"
+      },
+      {
+        "label": "Later 107",
+        "open": "false",
+        "foot": ""
+      }
+    ],
+    "failed": {
+      "heading": "Failed checks",
+      "rows": [
+        {
+          "title": "RDS instances and clusters encrypted at rest",
+          "status": "Checked 17 Dec 2026",
+          "meta": "AWS 210987654321 · eu-central-1 · rds · arn:aws:rds:eu-central-1:210987654321:db:example-reporting-replica",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": false,
+          "metaTruncated": true
+        },
+        {
+          "title": "No remote administration port open to the internet",
+          "status": "Checked 17 Dec 2026",
+          "meta": "AWS 210987654321 · eu-central-1 · ec2 · arn:aws:ec2:eu-central-1:210987654321:security-group/sg-0example0bastion",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": false,
+          "metaTruncated": true
+        },
+        {
+          "title": "Organization requires IP access lists for the Atlas Administration API and no credential allows unrestricted CIDRs",
+          "status": "Checked 18 Dec 2026",
+          "meta": "MongoDB Atlas Open Compliance",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": true,
+          "metaTruncated": false
+        }
+      ],
+      "footer": "More in My work"
+    },
+    "connections": {
+      "heading": "Connections",
+      "rows": [
+        {
+          "title": "Kandji (Iru)",
+          "status": "Checked 18 Dec 2026",
+          "meta": "",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": false,
+          "metaTruncated": false
+        },
+        {
+          "title": "Snowflake",
+          "status": "Checked 18 Dec 2026",
+          "meta": "",
+          "date": "",
+          "titleLines": 1,
+          "titleTruncated": false,
+          "metaTruncated": false
+        }
+      ],
+      "footer": "More in My work"
+    },
+    "connectorCount": 43,
+    "connectorStatuses": {
+      "Connected": 40,
+      "Needs attention": 2,
+      "File import": 1
+    },
+    "connectorSections": [
+      "6 rows · Needs attention",
+      "37 rows · Connected"
+    ],
+    "connectorsTop": [
+      {
+        "title": "CrowdStrike Falcon",
+        "status": "Connected",
+        "meta": "Last run incomplete 6 tests 5 requirements 1 tenant Client secret",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "DigitalOcean",
+        "status": "Connected",
+        "meta": "Last run incomplete 32 tests 21 requirements 1 team Read-only token",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "GitHub",
+        "status": "Connected",
+        "meta": "Last run incomplete 23 tests 17 requirements 1 repository Private key",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "Kandji (Iru)",
+        "status": "Needs attention",
+        "meta": "A permission is missing 1 test 5 requirements 1 tenant API token",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "MongoDB Atlas",
+        "status": "Connected",
+        "meta": "Last run incomplete 25 tests 23 requirements 1 organization Service account secret",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "Snowflake",
+        "status": "Needs attention",
+        "meta": "Rate limited 2 tests 6 requirements 1 account Private key",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "1Password",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 2 tests 5 requirements 1 account Client secret",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "AWS",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 78 tests 20 requirements 1 Region Secret access key (optional)",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "Azure",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 32 tests 17 requirements 1 subscription Client secret (optional), Client certificate (optional)",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      },
+      {
+        "title": "Azure DevOps",
+        "status": "Connected",
+        "meta": "Last complete run 18 Dec 2026 12 tests 17 requirements open-compliance · 1 repository Client secret (optional), Client certificate (optional), Personal access token (optional)",
+        "date": "",
+        "titleLines": 1,
+        "titleTruncated": false,
+        "metaTruncated": false
+      }
+    ]
+  }
+}
