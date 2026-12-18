@@ -44,6 +44,7 @@ export default function RiskRegisterTable({
   groups,
   selectAll,
   risks,
+  rowMenu,
   currentId,
   onOpenPeek,
   pagination,
@@ -64,6 +65,7 @@ export default function RiskRegisterTable({
   groups: PageGroups<Risk>;
   selectAll?: SelectAllState;
   risks: readonly Risk[];
+  rowMenu: (risk: Risk) => ReactNode;
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
   onOpenPeek?: (riskId: string) => void;
@@ -93,11 +95,12 @@ export default function RiskRegisterTable({
     ? t("risks.openThreads", { count, value: formatNumber(count) })
     : null;
   const titleLink = (risk: Risk) => (narrow ? (
-    <Link href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
+    <Link id={`risk-row-${risk.id}`} href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
       {risk.title}
     </Link>
   ) : (
     <Link
+      id={`risk-row-${risk.id}`}
       href={withMatrix(riskPeekHref(risk.id, searchQuery, list, page, facets), matrix ?? null)}
       aria-current={currentId === risk.id ? "true" : undefined}
       onClick={onOpenPeek ? (event) => {
@@ -130,6 +133,7 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RowSummary
         title={titleLink(risk)}
+        menu={rowMenu(risk)}
         // An active risk in the Open tab and a closed one in the Closed tab are what the tab already says: the row shows
         // a status only when it is something else (a draft, an acceptance).
         status={risk.closure || (!risk.draft && risk.treatment?.strategy !== "accept") ? undefined : <RiskStatusCell risk={risk} isOneLine />}
