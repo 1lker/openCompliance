@@ -267,7 +267,9 @@ export default function ChangeRegisterView({
   }
 
   const rows = list.items ?? [];
-  const groups = usePageGroups(rows, route.grouped ? (row) => row.changeType : undefined);
+  const groups = usePageGroups(rows, route.grouped ? (row) => row.changeType : undefined, {
+    access, list: "changes", peekId: route.peekId,
+  });
   const shown = visibleProperties(route, route.grouped ? "type" : undefined);
   const peekIndex = route.peekId ? groups.visible.findIndex((item) => item.id === route.peekId) : -1;
   const peekRecord = peekIndex >= 0 ? groups.visible[peekIndex] : undefined;

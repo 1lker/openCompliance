@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import type { WorkspaceAccess } from "../../api";
+import { useGroupFolds } from "../useGroupFolds";
 import { RegisterTable, type RegisterTableProps } from "./RegisterTable";
 import { RowSection, RowSections } from "./Rows";
 import { SelectAllRow } from "./SelectAllRow";
@@ -11,8 +13,12 @@ export type PageGroups<T> = {
 };
 
 /** Group only the page returned by the server, retaining server order within each group. */
-export function usePageGroups<T>(rows: readonly T[], keyOf: ((row: T) => string) | undefined): PageGroups<T> {
-  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+export function usePageGroups<T extends { id: string }>(
+  rows: readonly T[],
+  keyOf: ((row: T) => string) | undefined,
+  { access, list, peekId }: { access: WorkspaceAccess; list: string; peekId: string | null },
+): PageGroups<T> {
+  const { choices, remember } = useGroupFolds(access, list);
   const sections = useMemo(() => {
     const groups = new Map<string, T[]>();
     if (keyOf) {
@@ -23,21 +29,16 @@ export function usePageGroups<T>(rows: readonly T[], keyOf: ((row: T) => string)
         else groups.set(key, [row]);
       }
     }
-    return Array.from(groups, ([key, rows]) => ({ key, rows, open: !folded.has(key) }));
-  }, [rows, keyOf, folded]);
+    return Array.from(groups, ([key, rows]) => ({
+      key,
+      rows,
+      open: (choices[key] ?? true) || rows.some((row) => row.id === peekId),
+    }));
+  }, [rows, keyOf, choices, peekId]);
   const visible = useMemo(() => sections.length
     ? sections.flatMap((section) => section.open ? section.rows : [])
     : [...rows], [sections, rows]);
-  return {
-    sections,
-    visible,
-    toggle: (key, open) => setFolded((previous) => {
-      const next = new Set(previous);
-      if (open) next.delete(key);
-      else next.add(key);
-      return next;
-    }),
-  };
+  return { sections, visible, toggle: remember };
 }
 
 export function GroupedRegister<T extends Record<string, unknown>>({
