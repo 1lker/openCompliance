@@ -1448,7 +1448,7 @@
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application"
+        "hint": "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application. In the same project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
@@ -3902,7 +3902,7 @@
       "theConnectionCouldNotBeReadTryAgain": "The connection could not be read. Try again."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "A read-only scope was not granted or Google refused a read.",
+      "aReadOnlyScopeWasNotGrantedOr": "Google refused a read. Check that every scope below is granted, that the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs are enabled in the Google Cloud project of the OAuth client, and that a super admin gave the consent. Then run again.",
       "aRequiredTestSettingIsNotSet": "A required test setting is not set.",
       "accountsRead": "Accounts read",
       "accountsTotal_one": "{{amount}} account",

@@ -513,7 +513,7 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
                 "OAuth client ID",
-                "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application"
+                "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application. In the same project, enable the Admin SDK, Cloud Identity, Chrome Policy and Chrome Management APIs"
             ),
             secret(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
