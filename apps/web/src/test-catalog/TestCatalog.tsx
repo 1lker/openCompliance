@@ -95,8 +95,8 @@ type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => v
 
 /**
  * The requirements a test supports, short (as Controls' requirement fact): the first two codes of the frameworks
- * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else how many
- * inactive frameworks it maps to; else nothing.
+ * shown (the active ones, every one with "All frameworks", plus a filtered one) and how many more; else nothing
+ * (inactive frameworks are listed only on the test's Mappings tab).
  */
 function supportsFact(
   entry: TestCatalogEntry,

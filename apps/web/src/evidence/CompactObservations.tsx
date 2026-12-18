@@ -54,7 +54,7 @@ export function CompactObservations({ observations, checkedAt }: {
                   icon={part.passed ? "check" : "error"}
                   size="sm"
                   color={part.passed ? "success" : "error"}
-                  aria-label={part.passed ? t("evidence.partPassed") : t("evidence.partDidNotPass")}
+                  label={part.passed ? t("evidence.partPassed") : t("evidence.partDidNotPass")}
                 />
               )}
               label={<Text type="label" weight="semibold">{observation.label}</Text>}

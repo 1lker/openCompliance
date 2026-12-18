@@ -40,7 +40,6 @@ import { readRule, type TestCatalogEntry, type TestRuleDetail } from "./transpor
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PeekNotFound } from "../ui/states";
 
-
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
   const { href } = providerDisplay[entry.provider].setup;
   if (href === null) return false;
@@ -226,6 +225,9 @@ export default function TestPeek({
         <PeekBlock title={t("vulnerabilities.summary")}>
           <Text color="secondary">{summary}</Text>
         </PeekBlock>
+      )}
+      {!loaded && detail.status === "error" && (
+        <PageFailure kind="load" title={t("tests.loadTestError")} onRetry={() => void detail.load()} />
       )}
       {loaded && loaded.runs.length === 0 && entry.provider === "people_joins" && (
         <PeekBlock title={t("tests.latestRuns")}>

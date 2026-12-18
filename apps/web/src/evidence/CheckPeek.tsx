@@ -50,6 +50,13 @@ export type CheckPeekProps = {
 
 const NOOP = () => undefined;
 
+/** Whether a summary names the subject in full, as its own words (a multi-word name such as "Google Workspace C03jpfpcm"). */
+function namesSubject(description: string | null | undefined, subject: string): boolean {
+  if (!description || !/\s/.test(subject.trim())) return false;
+  const escaped = subject.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(description);
+}
+
 /**
  * Non-modal side peek for inspecting an automated check from Home or My work without leaving the
  * work list. Leaves the list only when the reader clicks `Open full record`, or assigns a
@@ -103,7 +110,7 @@ export default function CheckPeek({
     ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
   // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const subtitle = check
-    ? (!check.selfReported && check.description?.includes(check.repository)
+    ? (!check.selfReported && namesSubject(check.description, check.repository)
       ? undefined
       : checkSubjectText({ repository: check.repository, selfReported: check.selfReported }))
     : fallbackSubtitle;
