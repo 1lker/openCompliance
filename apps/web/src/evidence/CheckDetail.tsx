@@ -20,7 +20,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
-import { failingFinding } from "./checkFinding";
+import { failingFinding, restatesTest } from "./checkFinding";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
@@ -534,7 +534,9 @@ export function CheckDetail({
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
             title={sourceGap ?? failedHeadline ?? check.description}
-            description={sourceGap ? check.description : undefined}
+            description={sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
+              ? check.description
+              : undefined}
             action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
             announcement="none"
           />

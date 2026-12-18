@@ -35,6 +35,16 @@ export function partOf(detail: string): { text: string; passed?: boolean } {
   return { text: detail.slice(0, match.index), passed: match[1] === "passed" };
 }
 
+/**
+ * Whether a check's summary only restates its test: it opens with the test's own name ("No S3 bucket allows public
+ * access for AWS account …") or is the rule itself, so under a failure it would read as a pass.
+ */
+export function restatesTest(check: Pick<Check, "title" | "description" | "rule">): boolean {
+  const description = check.description?.trim().toLocaleLowerCase() ?? "";
+  return description.startsWith(check.title.trim().toLocaleLowerCase())
+    || (check.rule != null && description === check.rule.trim().toLocaleLowerCase());
+}
+
 /** What a failed check found: the finding in words, and the observations it was read from (none for a summary). */
 export type Finding = { text: string; observations: string[] };
 
@@ -43,7 +53,7 @@ export type Finding = { text: string; observations: string[] };
  * states the finding, or its only observation. Undefined when none of them can tell (a summary that only restates the
  * test, over several observations that do not say which one failed).
  */
-export function failingFinding(check: Pick<Check, "title" | "description" | "observations">): Finding | undefined {
+export function failingFinding(check: Pick<Check, "title" | "description" | "rule" | "observations">): Finding | undefined {
   const failing = check.observations
     .map((observation) => ({ observation, part: partOf(observation.detail) }))
     .filter(({ part }) => part.passed === false);
@@ -54,10 +64,7 @@ export function failingFinding(check: Pick<Check, "title" | "description" | "obs
     };
   }
   const description = check.description?.trim() ?? "";
-  // A summary that opens with the test's own name ("No S3 bucket allows public access for AWS account …") reads as a pass.
-  if (description && !description.toLocaleLowerCase().startsWith(check.title.trim().toLocaleLowerCase())) {
-    return { text: description, observations: [] };
-  }
+  if (description && !restatesTest(check)) return { text: description, observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
   return only && text ? { text, observations: [only.label] } : undefined;

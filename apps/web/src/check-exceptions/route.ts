@@ -14,15 +14,18 @@ export function renewalHref(checkId: string, exceptionId: string): string {
   return workspaceHref("evidence", { check: checkId, [RENEW_PARAM]: exceptionId });
 }
 
-/** Query parameter that opens a new exception proposal on its check page (`check=…&propose=exception`). */
+/**
+ * Query parameter that opens a new exception proposal on its check page (`check=…&propose=…`). It names the check, so
+ * it never opens a form on another check the page moves to.
+ */
 export const PROPOSE_PARAM = "propose";
 
-/** Whether a link asks to open a new exception proposal. */
-export function asksForProposal(search: string): boolean {
-  return new URLSearchParams(search).get(PROPOSE_PARAM) === "exception";
+/** Whether a link asks to open a new exception proposal on this check. */
+export function asksForProposal(search: string, checkId: string): boolean {
+  return new URLSearchParams(search).get(PROPOSE_PARAM) === checkId;
 }
 
 /** The check page with a new exception proposal open, when the member may propose one there. */
 export function proposalHref(checkId: string): string {
-  return workspaceHref("evidence", { check: checkId, [PROPOSE_PARAM]: "exception" });
+  return workspaceHref("evidence", { check: checkId, [PROPOSE_PARAM]: checkId });
 }

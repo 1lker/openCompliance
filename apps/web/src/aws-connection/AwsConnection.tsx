@@ -166,8 +166,9 @@ function pageNotice({
 
 /** A test's line under its name: what its failed check found, otherwise the rule it holds the account to. */
 function TestStatement({ access, test }: { access: WorkspaceAccess; test: AwsTest }) {
-  if (test.latest?.outcome === "failed") return <FailingFinding access={access} checkId={test.latest.checkId} />;
-  return <Text color="secondary">{test.statement}</Text>;
+  const statement = <Text color="secondary">{test.statement}</Text>;
+  if (test.latest?.outcome !== "failed") return statement;
+  return <FailingFinding access={access} checkId={test.latest.checkId} fallback={statement} />;
 }
 
 function TestsTable({

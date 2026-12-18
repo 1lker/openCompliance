@@ -332,11 +332,13 @@ export default function ExceptionGovernance({
   ]);
 
   // A link from Needs attention (`renew=<exception>`) opens the renewal of that exception once it is renewable, and
-  // one from a test's peek (`propose=exception`) opens a new proposal once the member may propose one.
+  // one from a test (`propose=<check>`) opens a new proposal once the member may propose one. When the check's own
+  // exception is due for renewal that proposal is the renewal; when a proposal is pending or another exception covers
+  // the check, nothing opens and the page shows that state instead.
   useEffect(() => {
     if (deepLinked.current || historical || !vm.canPropose || vm.formOpen) return;
     const search = window.location.search;
-    const asked = renewing ? renewalTarget(search) === vm.renewsExceptionId || asksForProposal(search) : asksForProposal(search);
+    const asked = renewing ? renewalTarget(search) === vm.renewsExceptionId || asksForProposal(search, checkId) : asksForProposal(search, checkId);
     if (!asked) return;
     deepLinked.current = true;
     open("proposal");
