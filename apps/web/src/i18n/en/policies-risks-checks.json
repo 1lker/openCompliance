@@ -1995,7 +1995,7 @@
     "countUndecidable_other": "{{value}} can no longer be decided",
     "covers": "Covers",
     "coversChosen": "Only the resources I choose",
-    "coversChosenHint": "Any other resource that fails still fails the test.",
+    "coversChosenHint": "Any other resource that fails still fails the test. A chosen resource stays accepted for every finding on it.",
     "coversWhole": "The whole test",
     "coversWholeHint": "Also accepts resources that fail later.",
     "acceptedResources": "Resources to accept",

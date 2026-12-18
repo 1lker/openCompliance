@@ -296,16 +296,27 @@ pub(crate) async fn partly_accepted(
                  WHERE resource->>'id' = ANY(p.accepted_resources)) AS accepted
          FROM connector_check_records run_record
          JOIN checks run ON (run.workspace_id, run.id) = (run_record.workspace_id, run_record.check_id)
+         JOIN connector_check_records excepted_record
+           ON (excepted_record.workspace_id, excepted_record.provider, excepted_record.rule_id,
+               excepted_record.rule_version, excepted_record.target_id)
+            = (run_record.workspace_id, run_record.provider, run_record.rule_id,
+               run_record.rule_version, run_record.target_id)
+          AND excepted_record.check_id <> run_record.check_id
          JOIN check_exception_proposals p
-           ON p.workspace_id = run_record.workspace_id AND p.check_id <> run_record.check_id
-          AND check_exception_subject($1, p.check_id) = check_exception_subject($1, run_record.check_id)
+           ON (p.workspace_id, p.check_id) = (excepted_record.workspace_id, excepted_record.check_id)
          JOIN check_exception_decisions d
            ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
          WHERE (run_record.workspace_id, run_record.check_id) = ($1, $2)
+           AND run_record.rule_id <> 'github.change-approval'
            AND run.status = 'failed' AND d.decision = 'approved'
            AND p.accepted_resources IS NOT NULL
-           AND run.checked_at > d.decided_at AND p.expires_at > statement_timestamp()
+           AND run.checked_at > d.decided_at AND run.checked_at < p.expires_at
            AND connector_check_failing_resources(run_record.record) && p.accepted_resources
+           AND NOT EXISTS (
+               SELECT 1 FROM checks proof
+               WHERE (proof.workspace_id, proof.id) = ($1, connector_check_fixed_by($1, p.check_id))
+                 AND proof.checked_at < run.checked_at
+           )
            AND connector_check_covering_exception($1, $2) IS NULL
          ORDER BY d.decided_at DESC, p.id DESC
          LIMIT 1",

@@ -747,11 +747,6 @@ pub fn left_out(kind: AccountKind, count: usize) -> (String, String, String) {
     )
 }
 
-/// The members, or the outside collaborators, without two-factor authentication or with only an
-/// insecure method. Every listing must be read in full and the filtered listings must agree with
-/// the unfiltered one: a filtered listing that returned every account may be a filter GitHub
-/// ignored, and one that names an account the unfiltered listing did not was read while the
-/// organization changed. Either decides nothing and names no account.
 /// What follows an account's login and ID in the fact that names it.
 const NAMED_FILTER: &str = ", returned by the ";
 
@@ -764,6 +759,11 @@ pub fn named_account(fact: &(String, String, String)) -> Option<FailingResource>
         .then(|| FailingResource::new(format!("github-account/{id}"), login))
 }
 
+/// The members, or the outside collaborators, without two-factor authentication or with only an
+/// insecure method. Every listing must be read in full and the filtered listings must agree with
+/// the unfiltered one: a filtered listing that returned every account may be a filter GitHub
+/// ignored, and one that names an account the unfiltered listing did not was read while the
+/// organization changed. Either decides nothing and names no account.
 pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
     let kind = accounts.kind;
     let label = format!("{}s read", kind.label());

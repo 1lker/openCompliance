@@ -825,8 +825,12 @@ impl Listed {
         Self::with_info(failures, unproven, gaps, Vec::new())
     }
 
-    /// The resources its failures name; `None` when any failure names none.
+    /// The resources its failures name; `None` when any failure names none, or when any part could not be
+    /// judged: a resource-scoped exception must never hide a resource nobody could judge.
     fn resources(&self) -> Option<Vec<FailingResource>> {
+        if self.unproven {
+            return None;
+        }
         self.sentences
             .iter()
             .filter(|sentence| sentence.weight == Weight::Failure)
@@ -905,6 +909,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 if outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
+                resources = None;
                 (detail, None)
             }
             RegionVerdict::Unread(error, call) => {
@@ -936,6 +941,9 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         let (detail, sentences) = match listed {
             None => (detail, Vec::new()),
             Some(listed) => {
+                if listed.unproven {
+                    resources = None;
+                }
                 if listed.failed {
                     outcome = Outcome::Failed;
                     resources = resources.zip(listed.resources()).map(|(mut all, named)| {
@@ -2224,6 +2232,30 @@ pub(crate) fn result(
 /// and replayed offline. Every call that left a gap stays named and each Region keeps its most
 /// important sentences (see [`Trim`]). Its outcome and coverage are those of the whole.
 pub(crate) fn recorded(
+    workspace: &str,
+    account: &str,
+    regions: &[String],
+    rule: RuleIdentity,
+    evaluation: Evaluation,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    portable::without_unfit_resources(
+        workspace,
+        recorded_whole(
+            workspace,
+            account,
+            regions,
+            rule,
+            evaluation,
+            started_at,
+            finished_at,
+        ),
+    )
+}
+
+/// [`recorded`] before a failing-resource list that would not fit is dropped.
+fn recorded_whole(
     workspace: &str,
     account: &str,
     regions: &[String],

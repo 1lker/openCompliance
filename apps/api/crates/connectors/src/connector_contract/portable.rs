@@ -373,6 +373,16 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
         .is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
 }
 
+/// `result` without its failing resources when its export would not fit within [`MAX_BYTES`]
+/// otherwise. Dropping the list fails closed: an exception that names resources then covers nothing.
+pub fn without_unfit_resources(workspace_id: &str, result: CheckResult) -> CheckResult {
+    if result.failing_resources().is_empty() || fits(workspace_id, &result) {
+        result
+    } else {
+        result.with_failing_resources(None)
+    }
+}
+
 /// Builds a [`CheckResult`] whose portable export fits within [`MAX_BYTES`], binary-searching the
 /// largest prefix `0..=count` of variable observations that `keeping` may retain.
 pub fn fit_check(

@@ -120,7 +120,7 @@ pub fn result(
         )
         .with_failing_resources(failing.clone())
     };
-    fitting(workspace, named, keeping)
+    portable::without_unfit_resources(workspace, fitting(workspace, named, keeping))
 }
 
 /// The result `keeping` builds with the most of `named` named items whose export for `workspace`
