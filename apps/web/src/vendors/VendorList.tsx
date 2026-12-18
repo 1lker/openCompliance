@@ -165,7 +165,7 @@ export function VendorList({
   const rowColumns = (vendor: Vendor): RowColumn[] => [
     { key: "tier", size: "short", content: vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier") },
     { key: "owner", size: "person", content: personInSentence(vendor.owner) },
-    { key: "review", size: "date", content: <ReviewFact vendor={vendor} /> },
+    { key: "review", size: "date", content: <ReviewFact vendor={vendor} inColumn /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.
     { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
     // A row names a certificate only when there is one; "No certificate" on every row says nothing the peek does not.

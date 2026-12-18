@@ -675,7 +675,7 @@ function CatalogList({
                 data={sectionRows({ section, rows })}
                 idKey="ruleId"
                 columns={columnsFor(section !== NOT_NEEDED && !(reviewer && section === "disabled"), sectionRows({ section, rows }))}
-                sortHeaders={sortHeaders}
+                sortHeaders={section === sections.find((s) => openGroups.some((group) => group.section === s.section))?.section ? sortHeaders : undefined}
                 isOneColumnList
               />
               {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
