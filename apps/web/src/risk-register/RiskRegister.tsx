@@ -53,6 +53,8 @@ import RiskForm from "./RiskForm";
 import RiskMatrix, { readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
+import { ArrowUpRight, CircleCheck, Pencil, RotateCcw } from "lucide-react";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import RiskRegisterTable from "./RiskRegisterTable";
 import {
   buildRiskSearch,
@@ -933,6 +935,30 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             openThreads={openThreads}
             matrix={matrix}
             risks={items}
+            rowMenu={(risk) => (
+              <RegisterRowMenu
+                label={t("risks.actionsFor", { title: risk.title })}
+                isDisabled={loading}
+                items={[
+                  {
+                    label: t("risks.openFullRecord"),
+                    icon: <ArrowUpRight size={16} />,
+                    onClick: () => onNavigateSearch(buildRiskSearch({ riskId: risk.id, q: activeQuery, list })),
+                  },
+                  ...(canManage && !risk.closure ? [
+                    { label: t("risks.reassess"), icon: <Pencil size={16} />, onClick: () => edit(risk, `risk-row-${risk.id}`) },
+                    {
+                      label: t("risks.closeRisk"), icon: <CircleCheck size={16} />, variant: "destructive" as const,
+                      onClick: () => setClosureAction({ risk, mode: "close" }),
+                    },
+                  ] : []),
+                  ...(canManage && risk.closure ? [{
+                    label: t("risks.reopenRisk"), icon: <RotateCcw size={16} />,
+                    onClick: () => setClosureAction({ risk, mode: "reopen" }),
+                  }] : []),
+                ]}
+              />
+            )}
             currentId={route.peekId}
             onOpenPeek={openPeek}
             pagination={<>{pageActions}{pager}</>}
