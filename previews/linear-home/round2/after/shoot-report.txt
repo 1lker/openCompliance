@@ -1,0 +1,4 @@
+ok  home-360-light.png  {"url":"/","h1":["Home"],"alerts":[],"empty":[],"theme":"system","lang":"en"}
+ok  my-work-360-light.png  {"url":"/my-work","h1":["My work"],"alerts":[],"empty":[],"theme":"system","lang":"en"}
+ok  my-work-peek-360-light.png  row="Automate quarterly access review reminders"  {"url":"/corrective-actions?nonconformity=1","h1":["Automate quarterly access review reminders"],"alerts":[],"empty":[],"theme":"system","lang":"en"}
+ok  inbox-360-light.png  {"url":"/inbox","h1":["Inbox"],"alerts":[],"empty":[],"theme":"system","lang":"en"}
