@@ -724,10 +724,10 @@ const trustCenterChangedFieldLabels = {
 /**
  * Events whose name is a record's own change ("change_record_created", "incident_state_changed"): their one named
  * record is that record, so its kind label repeats the event's name. Events about a part of a record
- * ("risk_treatment_item_created", "incident_timeline_recorded") or a setting stay out, since their named record is the
- * parent and its label says so.
+ * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
+ * among the named targets (an asset, a processing activity) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|processing_activity|asset)_(?:created|recorded|updated|closed|reopened|revised|retired|approved|rejected|implemented|imported|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity)_(?:created|recorded|updated|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so
