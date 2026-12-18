@@ -649,6 +649,7 @@ export function DataSubjectRequestsPage({
           canManage ? (
             <Button
               id="log-dsr-request"
+              data-create-action="true"
               label={t("dsr.log")}
               variant="primary"
               onClick={() => setCreateOpen(true)}
