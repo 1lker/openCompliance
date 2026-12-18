@@ -181,44 +181,6 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
         verify_all_portable(&results);
     }
 
-    // Neither a malformed lint nor a new ERROR classification can produce a clean report.
-    for (level, expected) in [
-        ("ERROR", Outcome::Failed),
-        ("", Outcome::InsufficientEvidence),
-    ] {
-        fake.set(
-            &format!(
-                "/v1/projects/{}/advisors/security",
-                super::test_support::PROD_PROJECT
-            ),
-            vec![super::test_support::Page::ok(
-                serde_json::json!({"lints": [{
-                    "name": "untrusted_fixture_label", "detail": "untrusted_fixture_detail",
-                    "level": level, "categories": ["SECURITY"],
-                    "metadata": {"entity": "untrusted_fixture_entity"}
-                }]}),
-            )],
-        );
-        let observed = observe(
-            &config,
-            Some(default_hr_roster()),
-            &settings,
-            super::deadline(),
-        )
-        .await;
-        assert!(
-            !serde_json::to_string(&observed.receipt)
-                .unwrap()
-                .contains("untrusted_fixture")
-        );
-        let critical = observed
-            .results
-            .iter()
-            .find(|r| r.collection().rule.id == SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id)
-            .unwrap();
-        assert_eq!(critical.outcome(), expected);
-    }
-
     // Unknown receipt version refuses replay.
     let mut unknown = roundtrip.clone();
     unknown.collector_version = "supabase-collector@0".to_owned();

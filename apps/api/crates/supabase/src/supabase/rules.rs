@@ -2771,16 +2771,6 @@ fn evaluate_database_backups(workspace: &str, inputs: &Inputs) -> CheckResult {
     )
 }
 
-/// Persist only identifiers the rules use. A new critical finding still fails the general check.
-pub(super) fn advisor_name(name: &str) -> &'static str {
-    RLS_EXPOSURE_LINTS
-        .into_iter()
-        .chain(FREE_PLAN_GATED_LINTS_V1)
-        .chain(["advisor_check_unavailable", "project_not_active"])
-        .find(|known| known.eq_ignore_ascii_case(name.trim()))
-        .unwrap_or("other_finding")
-}
-
 fn is_security_category(lint: &AdvisorLint) -> bool {
     lint.categories.is_empty()
         || lint
