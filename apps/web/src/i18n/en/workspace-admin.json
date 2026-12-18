@@ -2224,7 +2224,7 @@
     "clearSearch": "Clear search",
     "empty": "No scope entries yet",
     "emptyRetired": "No retired scope entries",
-    "emptyHint": "Most programs start with the company (Acme Inc.), each product or cloud account (payments-api, AWS production) and Production.",
+    "emptyHint": "Most programs start with the company (Acme Inc.), each product or cloud account (payments-api, AWS main account) and Production.",
     "emptyRetiredHint": "Entries you retire appear here with their in-scope dates.",
     "kind": {
       "system": "System",
@@ -2237,7 +2237,7 @@
       "environment": "Where systems run, such as production."
     },
     "nameExample": {
-      "system": "payments-api or AWS production",
+      "system": "payments-api or AWS main account",
       "entity": "Acme Inc.",
       "environment": "Production"
     },

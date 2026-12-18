@@ -2105,7 +2105,7 @@
     "clearSearch": "Borrar búsqueda",
     "empty": "Aún no hay entradas de alcance",
     "emptyRetired": "Sin entradas de alcance retiradas",
-    "emptyHint": "La mayoría de los programas empiezan con la empresa (Acme S.L.), cada producto o cuenta cloud (payments-api, AWS production) y Producción.",
+    "emptyHint": "La mayoría de los programas empiezan con la empresa (Acme S.L.), cada producto o cuenta cloud (payments-api, cuenta principal de AWS) y Producción.",
     "emptyRetiredHint": "Aquí aparecen las entradas que retire con las fechas en que estuvieron dentro del alcance.",
     "kind": {
       "system": "Sistema",
@@ -2118,7 +2118,7 @@
       "environment": "Donde se ejecutan los sistemas, como producción."
     },
     "nameExample": {
-      "system": "payments-api o AWS production",
+      "system": "payments-api o cuenta principal de AWS",
       "entity": "Acme S.L.",
       "environment": "Producción"
     },

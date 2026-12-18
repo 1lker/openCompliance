@@ -2052,7 +2052,7 @@
     "clearSearch": "Zoekopdracht wissen",
     "empty": "Nog geen onderdelen in het toepassingsgebied",
     "emptyRetired": "Geen uitgefaseerde vermeldingen",
-    "emptyHint": "De meeste programma’s beginnen met het bedrijf (Acme B.V.), elk product of cloudaccount (payments-api, AWS production) en productie.",
+    "emptyHint": "De meeste programma’s beginnen met het bedrijf (Acme B.V.), elk product of cloudaccount (payments-api, AWS-hoofdaccount) en productie.",
     "emptyRetiredHint": "Vermeldingen die je uitfaseert, verschijnen hier met de datums waarop ze binnen het toepassingsgebied vielen.",
     "kind": {
       "system": "Systeem",
@@ -2065,7 +2065,7 @@
       "environment": "Waar systemen draaien, zoals productie."
     },
     "nameExample": {
-      "system": "payments-api of AWS production",
+      "system": "payments-api of AWS-hoofdaccount",
       "entity": "Acme B.V.",
       "environment": "Productie"
     },

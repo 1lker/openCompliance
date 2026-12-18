@@ -2105,7 +2105,7 @@
     "clearSearch": "Cancella ricerca",
     "empty": "Nessuna voce dell’ambito",
     "emptyRetired": "Nessuna voce dell’ambito ritirata",
-    "emptyHint": "La maggior parte dei programmi parte dalla società (Acme S.r.l.), da ogni prodotto o account cloud (payments-api, AWS production) e dalla produzione.",
+    "emptyHint": "La maggior parte dei programmi parte dalla società (Acme S.r.l.), da ogni prodotto o account cloud (payments-api, account AWS principale) e dalla produzione.",
     "emptyRetiredHint": "Le voci ritirate appaiono qui con le date di inclusione nell’ambito.",
     "kind": {
       "system": "Sistema",
@@ -2118,7 +2118,7 @@
       "environment": "Dove girano i sistemi, come la produzione."
     },
     "nameExample": {
-      "system": "payments-api o AWS production",
+      "system": "payments-api o account AWS principale",
       "entity": "Acme S.r.l.",
       "environment": "Produzione"
     },

@@ -2224,7 +2224,7 @@
     "clearSearch": "Aramayı temizle",
     "empty": "Henüz kapsam kaydı yok",
     "emptyRetired": "Kapsamdan çıkarılan kayıt yok",
-    "emptyHint": "Çoğu program şirketle (Acme A.Ş.), her ürün veya bulut hesabıyla (payments-api, AWS production) ve Production ile başlar.",
+    "emptyHint": "Çoğu program şirketle (Acme A.Ş.), her ürün veya bulut hesabıyla (payments-api, AWS ana hesabı) ve Üretim ile başlar.",
     "emptyRetiredHint": "Kapsamdan çıkardığınız kayıtlar, kapsamda kaldıkları tarihlerle birlikte burada gösterilir.",
     "kind": {
       "system": "Sistem",
@@ -2237,9 +2237,9 @@
       "environment": "Sistemlerin çalıştığı yer, örneğin üretim."
     },
     "nameExample": {
-      "system": "payments-api veya AWS production",
+      "system": "payments-api veya AWS ana hesabı",
       "entity": "Acme A.Ş.",
-      "environment": "Production"
+      "environment": "Üretim"
     },
     "descriptionExample": {
       "system": "Müşterilerin ödeme yaptığı API",

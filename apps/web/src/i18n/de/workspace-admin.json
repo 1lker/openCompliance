@@ -2052,7 +2052,7 @@
     "clearSearch": "Suche löschen",
     "empty": "Noch keine Einträge zum Geltungsbereich",
     "emptyRetired": "Keine stillgelegten Einträge zum Geltungsbereich",
-    "emptyHint": "Die meisten Programme beginnen mit dem Unternehmen (Acme GmbH), jedem Produkt oder Cloud-Konto (payments-api, AWS production) und der Produktion.",
+    "emptyHint": "Die meisten Programme beginnen mit dem Unternehmen (Acme GmbH), jedem Produkt oder Cloud-Konto (payments-api, AWS-Hauptkonto) und der Produktion.",
     "emptyRetiredHint": "Stillgelegte Einträge erscheinen hier mit ihren Geltungszeiträumen.",
     "kind": {
       "system": "System",
@@ -2065,7 +2065,7 @@
       "environment": "Wo Systeme laufen, etwa die Produktion."
     },
     "nameExample": {
-      "system": "payments-api oder AWS production",
+      "system": "payments-api oder AWS-Hauptkonto",
       "entity": "Acme GmbH",
       "environment": "Produktion"
     },

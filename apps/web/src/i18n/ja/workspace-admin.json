@@ -2052,7 +2052,7 @@
     "clearSearch": "検索をクリア",
     "empty": "適用範囲の項目はまだありません",
     "emptyRetired": "廃止済みの適用範囲項目なし",
-    "emptyHint": "多くのプログラムは、会社（Acme株式会社）、各製品やクラウドアカウント（payments-api、AWS production）、本番環境から始めます。",
+    "emptyHint": "多くのプログラムは、会社（Acme株式会社）、各製品やクラウドアカウント（payments-api、AWS メインアカウント）、本番環境から始めます。",
     "emptyRetiredHint": "廃止した項目を適用期間とともにここに表示します。",
     "kind": {
       "system": "システム",
@@ -2065,7 +2065,7 @@
       "environment": "システムが稼働する場所（本番環境など）。"
     },
     "nameExample": {
-      "system": "payments-api、AWS production など",
+      "system": "payments-api、AWS メインアカウント など",
       "entity": "Acme株式会社",
       "environment": "本番環境"
     },
