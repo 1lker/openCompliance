@@ -26,7 +26,8 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useActionToast } from "./feedback";
 import { useIsNarrow } from "./breakpoints";
-import { listKeyLabel, listShortcuts, useHasKeyboardList } from "./layout/useListKeyboard";
+import { listKeyLabel, listShortcuts } from "./shortcuts";
+import { useHasKeyboardList } from "./layout/useListKeyboard";
 import { Actions } from "./layout/Actions";
 import { TopBarBack, TopBarTrail } from "./layout/TopBarTrail";
 import { Mark } from "./marks/Mark";
@@ -154,7 +155,7 @@ export function PageHeader({
         {listShortcuts.map(({ action, keys, label }) => (
           <span key={action} className="oc-shortcut-label">
             {t(label)}
-            {keys.map((key) => <kbd key={key}>{listKeyLabel(key)}</kbd>)}
+            {keys.map((key) => <kbd key={key}>{listKeyLabel(key, t("listSpace"))}</kbd>)}
           </span>
         ))}
       </VStack>
