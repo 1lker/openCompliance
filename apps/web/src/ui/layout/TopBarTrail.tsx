@@ -7,6 +7,12 @@ import { createPortal } from "react-dom";
  */
 export const TopBarTrailSlotContext = createContext<HTMLElement | null | undefined>(undefined);
 
+/**
+ * The place in the same row that holds the way back to where the user came from (`ArrivalBackLink`), before the
+ * workspace's name. `undefined` outside the workspace shell, `null` until the row has mounted.
+ */
+export const TopBarBackSlotContext = createContext<HTMLElement | null | undefined>(undefined);
+
 /** Where this page's header draws its trail: the shell's slot, or `undefined` for the line above the title. */
 const TrailTargetContext = createContext<HTMLElement | null | undefined>(undefined);
 
@@ -28,4 +34,15 @@ export function TopBarTrail({ children }: { children: ReactNode }) {
   const target = useContext(TrailTargetContext);
   if (target === undefined) return <>{children}</>;
   return target ? createPortal(children, target) : null;
+}
+
+/**
+ * The page's way back to where the user came from. In the workspace shell it is drawn in the top row with the trail,
+ * never above the title; a page in a dialog or a pane, and a page outside the shell, keeps it above its title.
+ */
+export function TopBarBack({ children }: { children: ReactNode }) {
+  const trailTarget = useContext(TrailTargetContext);
+  const slot = useContext(TopBarBackSlotContext);
+  if (trailTarget === undefined || slot === undefined) return <>{children}</>;
+  return slot ? createPortal(children, slot) : null;
 }

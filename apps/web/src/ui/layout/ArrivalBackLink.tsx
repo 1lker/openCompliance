@@ -18,7 +18,8 @@ export type ArrivalBackLinkProps = {
  * (e.g. "Home · Needs attention") inside a dedicated navigation landmark while preserving a real
  * `<Link href>` for middle-click and copy-link (DESIGN.md §4.4).
  *
- * It is part of the page's quiet wayfinding line (`inner-nav.css`): a chevron and the origin's name in secondary ink,
+ * In the workspace shell it is drawn in the top row, before the workspace's name (`TopBarBack`), never above the title.
+ * It is part of the quiet wayfinding line (`inner-nav.css`): a chevron and the origin's name in secondary ink,
  * never underlined, primary ink on hover, on one line with the breadcrumb (`‹ My work | Program › Controls`) on every
  * page type, as on a record page.
  */

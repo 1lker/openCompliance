@@ -20,7 +20,7 @@ import {
 import type { NavIcon } from "../../workspace-nav";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
-import { TopBarTrailSlotContext } from "./TopBarTrail";
+import { TopBarBackSlotContext, TopBarTrailSlotContext } from "./TopBarTrail";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
 export type ShellNavItem = {
@@ -242,6 +242,7 @@ export function WorkspaceShellFrame({
 
   const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
+  const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
   const sideNav = (
     <AppSidebar
       recordTarget={isCompact ? undefined : setRecordPanel}
@@ -306,6 +307,8 @@ export function WorkspaceShellFrame({
             </button>
           </Tooltip>
           <span className="oc-inset-sep" aria-hidden="true" />
+          {/* The way back to where the user came from (`TopBarBack`), before the workspace's name. */}
+          <div ref={setBackSlot} className="oc-inset-back" />
           <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs">
             <span className="oc-inset-crumb-root">{workspaceName}</span>
             {crumb && (
@@ -319,9 +322,11 @@ export function WorkspaceShellFrame({
           <div ref={setTrailSlot} className="oc-inset-trail" />
         </header>
         <div className="oc-inset-body">
-          <TopBarTrailSlotContext value={trailSlot}>
-            <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
-          </TopBarTrailSlotContext>
+          <TopBarBackSlotContext value={backSlot}>
+            <TopBarTrailSlotContext value={trailSlot}>
+              <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+            </TopBarTrailSlotContext>
+          </TopBarBackSlotContext>
         </div>
         {overlays}
         {hasCommandMenu && (

@@ -192,6 +192,48 @@ dialog.oc-command-menu {
   background-color: var(--color-border);
 }
 
+/*
+ * The way back to where the user came from ("‹ Home", `TopBarBack`) sits here, before the workspace's name, and never
+ * above the page's title: the back link, a hairline, then where the page sits. A long origin shortens with an ellipsis.
+ */
+.oc-inset-back {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 45%;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.oc-inset-back:empty {
+  display: none;
+}
+
+/* The link clips its own long label at its padding edge, which leaves its focus ring its room. */
+.oc-inset-back > .oc-arrival-back {
+  overflow: hidden;
+  padding: var(--spacing-1);
+  margin-inline-start: calc(-1 * var(--spacing-1));
+}
+
+.oc-inset-back > .oc-arrival-back a,
+.oc-inset-back > .oc-arrival-back a span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-inset-back::after {
+  content: "";
+  flex: none;
+  inline-size: 1px;
+  block-size: 16px;
+  margin-inline-start: var(--spacing-1);
+  background-color: var(--color-border);
+}
+
 .oc-inset-crumbs {
   display: flex;
   align-items: center;

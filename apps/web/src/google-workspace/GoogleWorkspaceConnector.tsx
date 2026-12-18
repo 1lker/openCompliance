@@ -210,16 +210,12 @@ export default function GoogleWorkspaceConnector({
   }
 
   const status = viewState.status;
-  const notSetUp = !viewState.oidc || status === null || consentState.kind === "unconfigured";
+  const notSetUp = status === null || consentState.kind === "unconfigured";
   const canStartConsent = !notSetUp;
   const hasLatest = viewState.latest !== null;
 
   if (notSetUp && !hasLatest) {
-    const consequence = !viewState.oidc
-      ? status === null
-        ? t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer")
-        : t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer2")
-      : t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
+    const consequence = t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
     return (
       <Page
         type="connection"
@@ -444,13 +440,11 @@ export default function GoogleWorkspaceConnector({
       overlays={overlays}
     >
       {notSetUp && (
-        <ContentStack as="section" aria-label={!viewState.oidc ? t("providers.googleWorkspace.sharedSignIn") : t("providers.googleWorkspace.newCollections")}>
+        <ContentStack as="section" aria-label={t("providers.googleWorkspace.newCollections")}>
           <NotSetUp
-            capability={!viewState.oidc ? t("providers.googleWorkspace.sharedSignIn") : t("providers.googleWorkspace.newCollections")}
+            capability={t("providers.googleWorkspace.newCollections")}
             headingLevel={2}
-            consequence={!viewState.oidc
-              ? t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThis")
-              : t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThe")}
+            consequence={t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThe")}
             access={access}
           />
         </ContentStack>

@@ -1,7 +1,7 @@
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadAuthentication, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { loadInventory, type Connector } from "../connectors/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
@@ -160,8 +160,7 @@ export function useGoogleWorkspaceConnector(
       const boundedSignal = withRequestTimeout(AbortSignal.any([controller.signal, read.signal]));
       const superseded = () => controller.signal.aborted || read.signal.aborted;
       try {
-        const [oidc, latestResult, { connector, listed }] = await Promise.all([
-          loadAuthentication(boundedSignal),
+        const [latestResult, { connector, listed }] = await Promise.all([
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
           loadGoogleConnector(access, boundedSignal, shownConnectorRef.current),
         ]);
@@ -173,7 +172,6 @@ export function useGoogleWorkspaceConnector(
         const loadedAt = new Date().toISOString();
         setViewState({
           kind: "ready",
-          oidc,
           connector,
           latest: latestResult.latest,
           health: latestResult.health,
@@ -248,7 +246,6 @@ export function useGoogleWorkspaceConnector(
       || lifetime.signal.aborted
       || consentControllerRef.current !== null
       || viewState.kind !== "ready"
-      || !viewState.oidc
     ) {
       return;
     }

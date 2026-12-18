@@ -31,7 +31,8 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 - The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
   (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the
-  shell. `‹ Origin` (`ArrivalBackLink`, only after a cross-area link) stands on a line above the title. Secondary ink,
+  shell. `‹ Origin` (`ArrivalBackLink`, only after a cross-area link) sits in the same row, before the
+  workspace's name (`TopBarBack`), never above the title in the shell. Secondary ink,
   never underlined, primary on hover.
 - Ancestors only: the trail ends at the parent and never repeats the `h1`. No `separator` prop (lint). No Back buttons
   on pages; `Back` exists only between steps of a stepped drawer or setup page.
