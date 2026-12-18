@@ -106,6 +106,7 @@ impl FrameOrigins {
                     | "auth0"
                     | "tailscale"
                     | "sentinelone"
+                    | "oci"
                     | "anthropic"
                     | "openai"
                     | "clerk"

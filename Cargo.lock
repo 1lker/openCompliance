@@ -3308,6 +3308,7 @@ dependencies = [
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-notion",
+ "open-compliance-oci",
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-openai",
@@ -3660,6 +3661,7 @@ dependencies = [
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-notion",
+ "open-compliance-oci",
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-openai",
@@ -4289,6 +4291,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-oci"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-okta"
 version = "0.1.0"
 dependencies = [
@@ -4718,6 +4740,7 @@ dependencies = [
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-notion",
+ "open-compliance-oci",
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-openai",

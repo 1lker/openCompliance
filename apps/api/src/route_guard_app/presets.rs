@@ -446,6 +446,7 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/sentinelone"),
         (Method::POST, "/api/connectors/sentinelone/runs"),
         (Method::POST, "/api/connectors/sentinelone/schedule"),
+        (Method::GET, "/api/connectors/oci"),
         (Method::GET, "/api/connectors/anthropic"),
         (Method::POST, "/api/connectors/anthropic/runs"),
         (Method::POST, "/api/connectors/anthropic/schedule"),
@@ -456,7 +457,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/clerk/runs"),
         (Method::POST, "/api/connectors/clerk/schedule"),
         (Method::GET, "/api/connectors/sentry"),
+        (Method::POST, "/api/connectors/oci/runs"),
         (Method::POST, "/api/connectors/sentry/runs"),
+        (Method::POST, "/api/connectors/oci/schedule"),
         (Method::POST, "/api/connectors/sentry/schedule"),
         (Method::GET, "/api/connectors/notion"),
         (Method::POST, "/api/connectors/notion/runs"),
@@ -1056,6 +1059,7 @@ const PERSONIO: &str = "/api/connectors/personio";
 const AUTH0: &str = "/api/connectors/auth0";
 const TAILSCALE: &str = "/api/connectors/tailscale";
 const SENTINELONE: &str = "/api/connectors/sentinelone";
+const OCI: &str = "/api/connectors/oci";
 const ANTHROPIC: &str = "/api/connectors/anthropic";
 const OPENAI: &str = "/api/connectors/openai";
 const CLERK: &str = "/api/connectors/clerk";
@@ -1110,7 +1114,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 219] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 222] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1280,6 +1284,7 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 219] = [
         Pinned::Refused,
     ),
     (Preset::Contributor, "GET", SENTINELONE, Pinned::Refused),
+    // And OCI.
     // And Anthropic.
     (Preset::Administrator, "GET", ANTHROPIC, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", ANTHROPIC, Pinned::Refused),
@@ -1293,8 +1298,11 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 219] = [
     (Preset::ComplianceManager, "GET", CLERK, Pinned::Refused),
     (Preset::Contributor, "GET", CLERK, Pinned::Refused),
     // And Sentry.
+    (Preset::Administrator, "GET", OCI, Pinned::Admitted),
     (Preset::Administrator, "GET", SENTRY, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", OCI, Pinned::Refused),
     (Preset::ComplianceManager, "GET", SENTRY, Pinned::Refused),
+    (Preset::Contributor, "GET", OCI, Pinned::Refused),
     (Preset::Contributor, "GET", SENTRY, Pinned::Refused),
     // And Notion.
     (Preset::Administrator, "GET", NOTION, Pinned::Admitted),

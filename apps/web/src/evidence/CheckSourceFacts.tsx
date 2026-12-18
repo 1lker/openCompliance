@@ -136,6 +136,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   auth0: { get label() { return translate("auth0Tenant"); }, identifier: false },
   tailscale: { get label() { return translate("tailscaleTailnet"); }, identifier: false },
   sentinelone: { get label() { return translate("sentineloneConsole"); }, identifier: false },
+  oci: { get label() { return translate("ociTenancy"); }, identifier: false },
   anthropic: { get label() { return translate("anthropicOrganization"); }, identifier: false },
   openai: { get label() { return translate("openaiOrganization"); }, identifier: false },
   clerk: { get label() { return translate("clerkInstance"); }, identifier: false },

@@ -31,7 +31,7 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
-use crate::{anthropic, clerk, confluence, notion, openai, sentry, zendesk};
+use crate::{anthropic, clerk, confluence, notion, oci, openai, sentry, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -66,6 +66,7 @@ pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
 pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
+pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
 pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
 pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
@@ -114,6 +115,7 @@ pub struct PlatformConfigs {
     pub auth0: Auth0Config,
     pub tailscale: TailscaleConfig,
     pub sentinelone: SentineloneConfig,
+    pub oci: OciConfig,
     pub anthropic: AnthropicConfig,
     pub openai: OpenaiConfig,
     pub clerk: ClerkConfig,
@@ -229,6 +231,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             sentinelone: parts
                 .extensions
                 .get::<Arc<sentinelone::Config>>()
+                .cloned()
+                .map(Extension),
+            oci: parts
+                .extensions
+                .get::<Arc<oci::Config>>()
                 .cloned()
                 .map(Extension),
             anthropic: parts
@@ -867,6 +874,14 @@ pub(crate) async fn sources(
         Provider::Sentinelone,
         sentinelone::routes::configured_for(&platforms.sentinelone, workspace).is_some(),
         "sentinelone_check_schedules",
+    )
+    .await?;
+    let (oci, oci_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Oci,
+        oci::routes::configured_for(&platforms.oci, workspace).is_some(),
+        "oci_check_schedules",
     )
     .await?;
     let (anthropic, anthropic_interval_hours) = inventory_connector_health_and_schedule(
@@ -1515,6 +1530,7 @@ pub(crate) async fn sources(
             (Provider::Auth0, auth0),
             (Provider::Tailscale, tailscale),
             (Provider::Sentinelone, sentinelone),
+            (Provider::Oci, oci),
             (Provider::Anthropic, anthropic),
             (Provider::Openai, openai),
             (Provider::Clerk, clerk),
@@ -1567,6 +1583,7 @@ pub(crate) async fn sources(
         auth0_interval_hours,
         tailscale_interval_hours,
         sentinelone_interval_hours,
+        oci_interval_hours,
         anthropic_interval_hours,
         openai_interval_hours,
         clerk_interval_hours,

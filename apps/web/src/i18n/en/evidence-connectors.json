@@ -734,6 +734,10 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openOci": "Open OCI",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM, API keys, storage, Audit and Cloud Guard",
+    "ociSigningKey": "API signing key",
     "openAnthropic": "Open Anthropic",
     "anthropicResources": "Members, invitations, workspaces and API keys",
     "openClerk": "Open Clerk",
@@ -1389,6 +1393,26 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Of an API credential with read access to Persons"
+      },
+      "OCI_TENANCY": {
+        "label": "Tenancy OCID",
+        "hint": "From the API key configuration preview"
+      },
+      "OCI_USER": {
+        "label": "User OCID",
+        "hint": "The dedicated read-only user"
+      },
+      "OCI_REGION": {
+        "label": "Region",
+        "hint": "Commercial region identifier, such as eu-frankfurt-1"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "Fingerprint",
+        "hint": "The API signing key fingerprint"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "Private key",
+        "hint": "Unencrypted RSA private key in PEM format"
       },
       "ANTHROPIC_ORGANIZATION": {
         "label": "Organization ID",
