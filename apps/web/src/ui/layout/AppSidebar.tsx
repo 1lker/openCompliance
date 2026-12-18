@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createContext, useId, useState, type MouseEvent, type ReactNode, type SVGProps } from "react";
-import { shortcutAria, shortcutText } from "../CommandMenu";
+import { shortcuts } from "../shortcuts";
 import { WorkspaceBrandMark } from "./BrandMark";
 import type { ShellNavGroup, ShellNavItem } from "./WorkspaceShellFrame";
 
@@ -270,7 +270,7 @@ function TeamSwitcher({
         <DropdownMenuItem
           label={collapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
           icon={PanelMenuIcon}
-          endContent={<kbd className="oc-sb-kbd">{shortcutText().replace("K", "B")}</kbd>}
+          endContent={<kbd className="oc-sb-kbd">{shortcuts["shell:rail"].text}</kbd>}
           onClick={onToggleCollapsed}
         />
       )}
@@ -382,12 +382,12 @@ export function AppSidebar({
           )}
         </div>
         {openSearch && (
-          <Tooltip content={t("nav.shortcut", { shortcut: shortcutText() })} placement="end" isEnabled={collapsed}>
-            <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcutAria()}>
+          <Tooltip content={t("nav.shortcut", { shortcut: shortcuts.search.text })} placement="end" isEnabled={collapsed}>
+            <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcuts.search.aria}>
               <Glyph icon={Search} />
               <span className="oc-sb-body">
                 <span className="oc-sb-search-label">{t("shell.search")}</span>
-                <kbd className="oc-command-shortcut oc-sb-kbd" aria-hidden="true">{shortcutText()}</kbd>
+                <kbd className="oc-command-shortcut oc-sb-kbd" aria-hidden="true">{shortcuts.search.text}</kbd>
               </span>
             </button>
           </Tooltip>
