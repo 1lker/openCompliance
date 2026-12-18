@@ -27,6 +27,7 @@ import {
   WideRegisterProvider,
 } from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
+import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import { RowColumnsProvider, useRowColumnsScope } from "./Rows";
 import "../ui.css";
@@ -504,6 +505,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
+  useListKeyboard();
   const canStack = Boolean(narrowColumns);
   const viewportNarrow = useIsNarrow();
   const narrowPane = Boolean(usePageHostContext()?.isNarrowPane);

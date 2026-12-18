@@ -20,6 +20,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
 import { useIsNarrow } from "../ui/breakpoints";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -227,7 +228,8 @@ export function CheckTable({
     return (
       <ListRow
         key={check.id}
-        title={check.title}
+        // The source's logo leads the title, like a test's row; the subject and date stay on the line under it.
+        title={check.provider ? <Mark kind="connector" id={check.provider}>{check.title}</Mark> : check.title}
         meta={(
           <InlineRow><CheckResultBadge result={check.status} size="supporting" /><InlineFacts
             items={[

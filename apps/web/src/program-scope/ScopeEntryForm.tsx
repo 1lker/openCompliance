@@ -43,6 +43,10 @@ export function ScopeEntryFields({
   const { t } = useTranslation("workspace-admin");
   // Each type says in one line what it is for, so nobody has to guess between System, Organizational entity and Environment.
   const scopeOptions = Object.entries(scopeKinds).map(([value, label]) => ({ value, label, description: t(`scope.kindHint.${value}`) }));
+  // Once a type is chosen, the empty fields show an example of that type, so the reader sees what to write.
+  const example = kind && kind in scopeKinds
+    ? { name: t(`scope.nameExample.${kind}`), description: t(`scope.descriptionExample.${kind}`) }
+    : undefined;
   return (
     <>
       {!editing && (
@@ -51,8 +55,10 @@ export function ScopeEntryFields({
           status={submitted && !kind ? { type: "error", message: t("scope.chooseType") } : undefined} />
       )}
       <TextInput label={t("scope.name")} value={name} onChange={onNameChange} isRequired isDisabled={busy} data-autofocus
+        placeholder={example?.name}
         status={submitted && !inputValid && name.trim() === "" ? { type: "error", message: t("scope.enterName") } : undefined} />
       <TextArea label={t("scope.description")} value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
+        placeholder={example?.description}
         status={submitted && !inputValid && description.trim() === "" ? { type: "error", message: t("scope.enterDescription") } : undefined} />
       {!editing && onInScopeFromChange && (
         <DateField label={t("scope.from")} isRequired isDisabled={busy}

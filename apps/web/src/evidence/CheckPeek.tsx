@@ -43,6 +43,8 @@ export type CheckPeekProps = {
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
+  /** The row the peek opened from already shows the check's subject and when it ran, so the peek does not say them again. */
+  omitRowFacts?: boolean;
   onAccessError?: (error?: ApiError) => void;
   onAssigned?: (message: string) => void;
   onClose: () => void;
@@ -73,6 +75,7 @@ export default function CheckPeek({
   onPrevious,
   onNext,
   hasNavigation,
+  omitRowFacts = false,
   onAccessError,
   onAssigned,
   onClose,
@@ -109,7 +112,7 @@ export default function CheckPeek({
     ?? fallbackTitle
     ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
   // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
-  const subtitle = check
+  const subtitle = omitRowFacts ? undefined : check
     ? (!check.selfReported && namesSubject(check.description, check.repository)
       ? undefined
       : checkSubjectText({ repository: check.repository, selfReported: check.selfReported }))
@@ -215,9 +218,11 @@ export default function CheckPeek({
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
                 <CheckSourceFacts check={check} access={access} omitSubject />
-                <MetadataListItem label={t("evidence.checked")}>
-                  <DateText value={check.checkedAt} withTime />
-                </MetadataListItem>
+                {!omitRowFacts && (
+                  <MetadataListItem label={t("evidence.checked")}>
+                    <DateText value={check.checkedAt} withTime />
+                  </MetadataListItem>
+                )}
               </Facts>
             </OriginScope>
           </ContentStack>

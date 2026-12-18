@@ -68,6 +68,23 @@ dialog.oc-command-menu::backdrop {
   background: transparent;
 }
 
+.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active, :has(.oc-command-row[data-current])) {
+  background-color: var(--oc-selected-bg);
+}
+
+.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active) .oc-command-shortcut {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
+.oc-command-row {
+  inline-size: 100%;
+}
+
+.oc-command-row .oc-command-shortcut {
+  margin-inline-start: auto;
+}
+
 .oc-command-label {
   min-inline-size: 0;
 }

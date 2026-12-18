@@ -3,15 +3,14 @@ import { CommandPalette, CommandPaletteFooter, CommandPaletteInput } from "@astr
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
 import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
-/**
- * The workspace command menu (DESIGN.md "Command menu"): `Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) or the
- * Search control in the rail opens one Astryx `CommandPalette` that goes to any page the rail offers the
- * member and runs the few shell commands (theme, sidebar). It holds no records and no page actions: every command is
- * something the rail or the account menu already does, so the menu adds a faster way in and no new place.
- */
+import { listKeyLabel, listShortcuts } from "./layout/useListKeyboard";
+import { InfoDialog } from "./overlay/Dialogs";
+import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
+import { commandShortcut, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
@@ -54,7 +53,7 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; keywords: readonly string[] }>;
+type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; keywords: readonly string[] }>;
 
 /**
  * Follows an in-app link exactly as a click on a rail link does: the shell's one document click listener turns it into
@@ -86,41 +85,75 @@ function isModalOpen(): boolean {
   });
 }
 
-function isApplePlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
-    ?? navigator.platform;
-  return /mac|iphone|ipad|ipod/i.test(platform);
-}
-
-/**
- * `Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) opens the menu while `enabled`. It does nothing, and leaves the key
- * to the browser and the focused field, while the menu is open (Escape closes it) or another modal holds focus.
- */
-export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void) {
+export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void, onHelp: () => void) {
   useEffect(() => {
     if (!enabled) return;
-    const apple = isApplePlatform();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey) return;
-      if (event.key.toLowerCase() !== "k" && event.code !== "KeyK") return;
-      if (apple ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey) return;
+      const help = event.key === shortcuts["shell:shortcuts"].text && !event.metaKey && !event.ctrlKey;
+      if (!help && !matchesSearch(event)) return;
       if (isModalOpen()) return;
+      if (help) {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.isContentEditable) return;
+        if (target instanceof Element && target.closest(
+          'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [role="dialog"]',
+        )) return;
+        if (hasOpenMenuOrListbox()) return;
+      }
       event.preventDefault();
-      onOpen();
+      if (help) onHelp();
+      else onOpen();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, onOpen]);
+  }, [enabled, onOpen, onHelp]);
+}
+
+function ShortcutGroup({ title, rows }: {
+  title: string;
+  rows: readonly { label: string; text: string }[];
+}) {
+  return (
+    <VStack as="section" gap={1}>
+      <Text as="h3" type="label" weight="semibold">{title}</Text>
+      {rows.map(({ label, text }) => (
+        <HStack key={label} gap={3} justify="between" vAlign="center">
+          <Text as="span" type="label">{label}</Text>
+          <kbd className="oc-sb-kbd">{text}</kbd>
+        </HStack>
+      ))}
+    </VStack>
+  );
+}
+
+export function ShortcutsDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { t } = useTranslation("shell-home");
+  const { t: listLabel } = useTranslation("controls-frameworks");
+  const shellRow = ({ label, text }: { label: string; text: string }) => ({ label: t(label), text });
+  return (
+    <InfoDialog title={t("shell.keyboardShortcuts")} isOpen={isOpen} onClose={onClose}>
+      <VStack gap={2}>
+        <ShortcutGroup title={t("shell.shortcutSearch")} rows={Object.values(searchShortcuts).map(shellRow)} />
+        <ShortcutGroup title={t("shell.shortcutLists")} rows={listShortcuts.map(({ label, keys }) => ({
+          label: listLabel(label),
+          text: keys.map(listKeyLabel).join(" / "),
+        }))} />
+        <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
+      </VStack>
+    </InfoDialog>
+  );
 }
 
 function CommandRow({ item }: { item: CommandItem }) {
   const aux = item.auxiliaryData;
+  const shortcut = commandShortcut(item.id);
   return (
-    <HStack gap={3} vAlign="center" className="oc-command-row">
+    <HStack gap={3} vAlign="center" className="oc-command-row" data-current={aux?.current || undefined}>
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
       <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
       {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+      {shortcut && <kbd className="oc-command-shortcut oc-sb-kbd">{shortcut}</kbd>}
     </HStack>
   );
 }
@@ -149,6 +182,7 @@ export function CommandMenu({
           group: command.group,
           icon: command.icon,
           hint: command.hint,
+          current: Boolean(command.hint) && (command.id.startsWith("go:") || command.id.startsWith("theme:")),
           keywords: command.keywords ?? [],
         },
       })),
@@ -243,14 +277,4 @@ export function CommandMenu({
       className="oc-command-menu"
     />
   );
-}
-
-/** The command menu's shortcut as the Search controls show it: ⌘K on Apple platforms, Ctrl K elsewhere. */
-export function shortcutText(): string {
-  return isApplePlatform() ? "⌘K" : "Ctrl K";
-}
-
-/** The same shortcut for `aria-keyshortcuts`. */
-export function shortcutAria(): string {
-  return isApplePlatform() ? "Meta+K" : "Control+K";
 }

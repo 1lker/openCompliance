@@ -5884,6 +5884,8 @@
       "membersWhoSignInThroughSSOThenCount": "Les membres qui se connectent via SSO sont alors considérés comme utilisant l’authentification à deux facteurs.",
       "mostOwnersAndAdmins": "Nombre maximal de responsables et d’administrateurs",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance lit uniquement la liste des membres et n’écrit rien dans Slack.",
+      "noSSOInThisWorkspace": "Nous n’utilisons pas le SSO dans cet espace de travail Slack",
+      "noSSOThenTwoFactorOffFails": "Un membre dont l’authentification à deux facteurs est désactivée échoue alors aux tests à deux facteurs. Sans cela, Slack ne peut pas indiquer s’il se connecte via SSO et les tests restent indécis.",
       "ourIdentityProviderEnforcesMFA": "Notre fournisseur d’identité impose la MFA",
       "ownersAndAdminsUseTwoFactorAuthentication": "Les responsables et administrateurs utilisent l’authentification à deux facteurs",
       "ownersAndAdminsWithinTheLimit": "Le nombre de responsables et d’administrateurs respecte la limite",

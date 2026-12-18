@@ -54,9 +54,10 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 
 ## Shape and depth
 
-- Radius tokens only: `--radius-inner` 6 (chips) < `--radius-element` 8 (controls, filter chips) <
+- Radius tokens only: `--radius-inner` 6 (chips) < `--radius-element` 8 (fields, rail and menu rows) <
   `--radius-container` 12 (cards, rows, popovers, the page panel) < menus `--oc-radius-menu` 14 and dialogs `--oc-radius-dialog` 16;
-  `--radius-full` for pills. A child is never rounder
+  `--radius-full` for pills: chips and every pressable control (buttons, icon buttons, toggles, segmented controls,
+  tabs, the filter row's search, chips and tokens; DESIGN.md "Pills"). A child is never rounder
   than its parent.
 - Elevation: only a layer that floats over the page casts a shadow (Geist "no ornamental shadows"). `--shadow-low`
   popover, menu, combobox list, tooltip, hint, the selection toolbar while held over rows; `--shadow-med` toast;

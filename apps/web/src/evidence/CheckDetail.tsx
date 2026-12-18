@@ -530,15 +530,11 @@ export function CheckDetail({
 
         <PaneProperties>
           <Facts>
-          <CheckSourceFacts check={check} access={access} omitHealth={fixesSource} />
+          <CheckSourceFacts check={check} access={access} omitHealth={fixesSource} omitGaps={sourceGap !== null} />
           <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
-          {notDemo && (
+          {notDemo && effectiveRetentionDueAt && (
             <MetadataListItem label={t("evidence.retentionDue")}>
-              {effectiveRetentionDueAt ? (
-                <DateText value={effectiveRetentionDueAt} withTime />
-              ) : (
-                <LifecycleText kind="retention" state="not_set" />
-              )}
+              <DateText value={effectiveRetentionDueAt} withTime />
             </MetadataListItem>
           )}
           </Facts>

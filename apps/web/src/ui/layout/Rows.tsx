@@ -15,6 +15,7 @@ import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
 import { withDestructiveLast } from "./menuOrder";
+import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
 export type RowsKind = "records" | "log" | "settings" | "links";
@@ -59,6 +60,7 @@ export function Rows({
   "aria-labelledby": ariaLabelledBy,
   children,
 }: RowsProps) {
+  useListKeyboard();
   return (
     <RowsKindContext.Provider value={kind}>
       <SizeProvider value={kind === "log" ? "sm" : null}>

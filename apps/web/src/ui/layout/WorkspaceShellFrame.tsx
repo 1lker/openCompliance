@@ -12,13 +12,13 @@ import { useIsCompact } from "../breakpoints";
 import {
   CommandMenu,
   followRailHref,
-  shortcutAria,
-  shortcutText,
+  ShortcutsDialog,
   useCommandMenuShortcut,
   type RecordCommand,
   type ShellCommand,
 } from "../CommandMenu";
 import type { NavIcon } from "../../workspace-nav";
+import { shortcuts } from "../shortcuts";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
 import { TopBarBackSlotContext, TopBarTrailSlotContext } from "./TopBarTrail";
@@ -168,9 +168,14 @@ export function WorkspaceShellFrame({
     if (open) setMoreOpen(false);
     setCommandMenuOpen(open);
   }, []);
-  useCommandMenuShortcut(hasCommandMenu && !commandMenuOpen, openCommandMenu);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  useCommandMenuShortcut(hasCommandMenu && !commandMenuOpen && !shortcutsOpen, openCommandMenu, openShortcuts);
   useEffect(() => {
-    if (!hasCommandMenu) setCommandMenuOpen(false);
+    if (!hasCommandMenu) {
+      setCommandMenuOpen(false);
+      setShortcutsOpen(false);
+    }
   }, [hasCommandMenu]);
 
   const allCommands = useMemo<readonly ShellCommand[]>(() => {
@@ -203,8 +208,15 @@ export function WorkspaceShellFrame({
       group: t("theme.group"),
       hint: command.hint && t("theme.current"),
     } : command);
-    return [...pages, ...localized, ...layout];
-  }, [t, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+    return [...pages, ...localized, ...layout, {
+      id: "shell:shortcuts",
+      label: t("shell.keyboardShortcuts"),
+      group: t("shell.layout"),
+      icon: "info",
+      keywords: [shortcuts["shell:shortcuts"].text],
+      run: openShortcuts,
+    }];
+  }, [t, openShortcuts, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     if (open) return;
@@ -223,7 +235,7 @@ export function WorkspaceShellFrame({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return;
-      if (event.key.toLowerCase() !== "b" || !(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toUpperCase() !== shortcuts["shell:rail"].key || !(event.metaKey || event.ctrlKey)) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true'], dialog")) return;
       event.preventDefault();
@@ -302,14 +314,14 @@ export function WorkspaceShellFrame({
         <header className="oc-inset-header">
           <ShortcutTooltip
             label={isCompact ? t("shell.openNavigation") : t("shell.toggle")}
-            keys={shortcutText().replace("K", "B")}
+            keys={shortcuts["shell:rail"].text}
           >
             <button
               ref={mobileToggleRef}
               type="button"
               className="oc-sb-trigger"
               aria-label={t("shell.toggle")}
-              aria-keyshortcuts={shortcutAria().replace("K", "B")}
+              aria-keyshortcuts={shortcuts["shell:rail"].aria}
               aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
               onClick={toggleSidebar}
             >
@@ -343,6 +355,7 @@ export function WorkspaceShellFrame({
           </TopBarBackSlotContext>
         </div>
         {overlays}
+        {hasCommandMenu && <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
         {hasCommandMenu && (
           <CommandMenu
             commands={allCommands}

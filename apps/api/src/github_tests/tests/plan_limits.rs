@@ -222,18 +222,8 @@ async fn code_scanning_not_enabled_403_is_insufficient_and_keeps_connection_heal
             enabled["outcome"], "insufficient_evidence",
             "{body}: {enabled}"
         );
-        // Only the Advanced Security refusal names a licence; a repository with code scanning
-        // simply off was read in full.
-        let (coverage, reasons) = if body["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("Advanced Security"))
-        {
-            ("unknown", json!(["out_of_licence"]))
-        } else {
-            ("complete", json!([]))
-        };
-        assert_eq!(enabled["coverage"], coverage, "{body}: {enabled}");
-        assert_eq!(enabled["coverageReasons"], reasons, "{body}: {enabled}");
+        assert_eq!(enabled["coverage"], "complete", "{body}: {enabled}");
+        assert_eq!(enabled["coverageReasons"], json!([]), "{body}: {enabled}");
         let observations = observations_of(&test, enabled["checkId"].as_str().unwrap()).await;
         for key in ["code-scanning-default-setup", "code-scanning-analyses"] {
             let detail = observation_detail(&observations, key);

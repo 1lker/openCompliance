@@ -103,7 +103,7 @@ export default {
       ${site.demoUrl ? markup`<a class="btn btn-ghost btn-lg" href="${site.demoUrl}">Try the live demo</a>` : markup`<a class="btn btn-ghost btn-lg" href="#install">Install in 5 minutes</a>`}
     </div>
     <ul class="hero-facts" aria-label="Highlights">
-      <li><b>29</b> frameworks</li>
+      <li><b>${frameworks.length}</b> frameworks</li>
       <li><b>43</b> connectors</li>
       <li><b>171</b> starter controls</li>
       <li><b>$0</b> per seat</li>

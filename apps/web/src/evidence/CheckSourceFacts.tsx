@@ -157,12 +157,15 @@ export function CheckSourceFacts({
   access,
   omitSubject = false,
   omitHealth = false,
+  omitGaps = false,
 }: {
   check: Check;
   access?: WorkspaceAccess;
   omitSubject?: boolean;
   /** The page already says what is wrong with the connection, with a link to it. */
   omitHealth?: boolean;
+  /** The page already says why the source could not be read in full, so the coverage fact names only its state. */
+  omitGaps?: boolean;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const reported = check.selfReported;
@@ -187,7 +190,7 @@ export function CheckSourceFacts({
     </MetadataListItem>
   );
   if (!source) return location;
-  const gaps = source.coverageReasons
+  const gaps = omitGaps ? "" : source.coverageReasons
     .map((reason) => formatReason(reason, source.unsetSettings, source.overlappingSettings))
     .join(", ");
   const hasSettingsGap = (source.coverageReasons.includes("setting_not_set") && (source.unsetSettings?.length ?? 0) > 0)

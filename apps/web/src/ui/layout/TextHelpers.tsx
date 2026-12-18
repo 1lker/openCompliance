@@ -319,6 +319,7 @@ export function SelectionToolbarFrame({
             {startContent}
             <IconButton
               icon={<Icon icon="close" />}
+              data-oc-clear-selection=""
               label={clearLabel}
               tooltip={clearLabel}
               variant="ghost"

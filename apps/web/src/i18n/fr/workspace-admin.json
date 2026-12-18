@@ -2105,7 +2105,7 @@
     "clearSearch": "Effacer la recherche",
     "empty": "Pas encore d’entrées du périmètre",
     "emptyRetired": "Aucune entrée retirée du périmètre",
-    "emptyHint": "Ajoutez les systèmes, les entités organisationnelles et les environnements couverts par le programme.",
+    "emptyHint": "La plupart des programmes commencent par la société (Acme SAS), chaque produit ou compte cloud (payments-api, compte AWS principal) et la production.",
     "emptyRetiredHint": "Les entrées retirées apparaissent ici avec leurs dates dans le périmètre.",
     "kind": {
       "system": "Système",
@@ -2116,6 +2116,16 @@
       "system": "Un produit, service, dépôt ou compte cloud.",
       "entity": "Une société, filiale ou unité opérationnelle.",
       "environment": "Où tournent les systèmes, comme la production."
+    },
+    "nameExample": {
+      "system": "payments-api ou compte AWS principal",
+      "entity": "Acme SAS",
+      "environment": "Production"
+    },
+    "descriptionExample": {
+      "system": "L’API avec laquelle les clients paient",
+      "entity": "La société auditée",
+      "environment": "Là où sont les données clients"
     },
     "name": "Nom",
     "type": "Type",
