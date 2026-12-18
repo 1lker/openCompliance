@@ -22,6 +22,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFact,
   InlineFacts,
   NarrowFilters,
@@ -507,11 +508,12 @@ export function DataSubjectRequestsPage({
   const activeFacetCount = [filters.queueState, filters.requestType, filters.verificationStatus, filters.outcome]
     .filter(Boolean).length;
   // The list's search, filters and count sit at the right end of the Privacy sections row (tabs.md, toolbar.md).
+  const showFooter = filtered && listQuery.data && !listQuery.isPlaceholderData && listQuery.data.total < listQuery.data.counts.total;
   const filterBar = page ? (
     <FilterBar
       label={t("dsr.filter")}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
-      endContent={filtered && requests.length > 0 ? (
+      endContent={filtered && !showFooter && requests.length > 0 ? (
         <Button label={t("dsr.clearFilters")} variant="secondary" onClick={clearFilters} />
       ) : undefined}
     >
@@ -746,6 +748,7 @@ export function DataSubjectRequestsPage({
                 }
               />
             )}
+            {showFooter && <FilterFooter total={page.counts.total} matching={page.total} onClear={page.total ? clearFilters : undefined} />}
           </ContentStack>
         ) : null}
       </Page>

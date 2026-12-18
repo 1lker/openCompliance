@@ -19,6 +19,7 @@ import {
   DividerRows,
   EmptyState,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   InlineRow,
   ListRow,
@@ -395,6 +396,9 @@ export default function PolicyHistory({
           <Rows aria-label={t("policies.policyVersionsInForce")}>
             {displayedTimelineVersions.map(versionRow)}
           </Rows>
+        )}
+        {mode !== "all" && timeline && !incompleteQuery && !invalidPeriod && timelineStatus !== "error" && (
+          <FilterFooter total={timeline.versions.length} matching={displayedTimelineVersions.length} onClear={() => setMode("all")} />
         )}
       </ContentStack>
     </Region>

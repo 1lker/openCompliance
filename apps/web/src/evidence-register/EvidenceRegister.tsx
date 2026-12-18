@@ -51,6 +51,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   FilterBar,
+  FilterFooter,
   InlineFacts,
   InlineRow,
   Page,
@@ -285,7 +286,7 @@ function Filters({
     </>
   );
   return (
-    <FilterBar label={t("evidence.filterEvidenceRequests")} count={countText}>
+    <FilterBar committedSearch={filters.q} label={t("evidence.filterEvidenceRequests")} count={countText}>
       <TextInput
         label={t("evidence.searchRequests")}
         isLabelHidden
@@ -892,6 +893,11 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           )}
           {isAutoHeight && toolbar}
           {rows.length === 0 && pagination}
+          {/* Counts already include every filter except State. Only State alone has an unfiltered baseline. */}
+          {filters.state.length > 0 && !hasActiveRegisterFilters({ ...filters, state: [] }) && !register.isPlaceholderData && (
+            <FilterFooter total={page.counts.total} matching={page.matching}
+              onClear={page.matching ? () => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true }) : undefined} />
+          )}
         </ContentStack>
       ) : !register.isError && <PageSkeleton kind="register" label={t("evidence.loadingEvidenceRequests")} rows={3} />}
     </Page>

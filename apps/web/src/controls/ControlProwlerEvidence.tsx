@@ -25,6 +25,7 @@ import {
   DividerRows,
   Facts,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineFacts,
   InlineRow,
@@ -734,6 +735,11 @@ export default function ControlProwlerEvidence({
               }
             />
           ) : null}
+
+          {showRevisionFilter && nextBefore === null && !legacyBusy && !formOpen && (
+            <FilterFooter total={vm.listState.page.evidence.length} matching={vm.visibleEvidence.length}
+              onClear={() => vm.changeRevisionFilter("all")} />
+          )}
 
           {vm.listState.pagingStatus === "error" && (
             <PageFailure

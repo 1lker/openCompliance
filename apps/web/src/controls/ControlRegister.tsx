@@ -30,6 +30,7 @@ import {
   Actions,
   ContentStack,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   Page,
   PageFailure,
@@ -764,7 +765,8 @@ export default function ControlRegister({
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
         />
       )}
-      <Selector
+      <FilterSelector
+        isScope={narrow && route.owner === access.memberId}
         label={t("owner")}
         isLabelHidden
         options={ownerOptions}
@@ -839,7 +841,7 @@ export default function ControlRegister({
     <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
   );
   const filterBar = showToolbar ? (
-    <FilterBar foldOnNarrow label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar foldOnNarrow committedSearch={route.q} label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden
@@ -853,7 +855,7 @@ export default function ControlRegister({
         onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
-        <NarrowFilters activeCount={secondaryFilterCount} activeInTab={route.owner === access.memberId}>
+        <NarrowFilters activeCount={secondaryFilterCount}>
           {secondaryFilterControls}
           {clearAction}
         </NarrowFilters>

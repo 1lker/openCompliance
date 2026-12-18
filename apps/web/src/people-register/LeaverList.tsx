@@ -15,6 +15,7 @@ import {
   CountLinks,
   EmptyState,
   FilterBar,
+  FilterFooter,
   FilterSelector,
   InlineFacts,
   PageFailure,
@@ -231,6 +232,11 @@ export default function LeaverList({
         </>
       )}
 
+      {/* Summary covers the selected period before the state filter. */}
+      {route.period === "all" && hasFilters && data && !query.isPlaceholderData && (
+        <FilterFooter total={data.summary.leavers} matching={data.total}
+          onClear={records.length ? () => onNavigate({ period: "all", leaverState: "all", ...FIRST_PAGE }) : undefined} />
+      )}
       <OverlayPresence value={route.peek}>
         {() => (
           <LeaverPeek

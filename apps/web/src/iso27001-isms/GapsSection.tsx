@@ -25,6 +25,7 @@ import {
   ContentStack,
   EmptyState,
   FilterBar,
+  FilterFooter,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -96,6 +97,11 @@ export default function GapsSection({
     onNavigate({ q: nextQ || null }, true);
   }, [onNavigate]);
   const searchField = useDebouncedSearch(route.q ?? "", commitQuery);
+
+  function clearFilters() {
+    searchField.reset("");
+    onNavigate({ gapKind: null, q: null }, true);
+  }
 
   const filteredGaps = useMemo(() => {
     const term = searchField.draft.trim().toLowerCase();
@@ -286,10 +292,7 @@ export default function GapsSection({
               <Button
                 label={t("clearFilters")}
                 variant="secondary"
-                onClick={() => {
-                  searchField.reset("");
-                  onNavigate({ gapKind: null, q: null }, true);
-                }}
+                onClick={clearFilters}
               />
             )}
           >
@@ -303,6 +306,7 @@ export default function GapsSection({
             {t("noOpenISMSGapsFound")}</EmptyState>
         )}
       />
+      <FilterFooter total={gaps.length} matching={filteredGaps.length} onClear={filteredGaps.length ? clearFilters : undefined} />
 
       <OverlayPresence value={linkingPolicyControlId ?? null}>
         {(controlId) => (
