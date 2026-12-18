@@ -135,8 +135,9 @@ function changesOf(fields: readonly ConnectorSettingField[], draft: Draft, remov
 
 /** Whether the form holds a value for the field after this submit: one entered now, or a saved one that is not being removed. */
 function isFilled(field: ConnectorSettingField, draft: Draft, removed: ReadonlySet<string>): boolean {
-  if ((draft[field.key] ?? "").trim() !== "") return true;
-  return field.source !== "unset" && !(removed.has(field.key) && isRemovable(field));
+  // A removed field's box is disabled: text typed before the removal is not sent.
+  if (removed.has(field.key) && isRemovable(field)) return false;
+  return (draft[field.key] ?? "").trim() !== "" || field.source !== "unset";
 }
 
 /**

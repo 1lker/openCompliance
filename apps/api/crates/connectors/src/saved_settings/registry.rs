@@ -230,17 +230,17 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "With a client secret or certificate"
             ),
-            either_secret(
+            optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE",
                 "Client secret",
                 "From the app registration's Certificates & secrets page in Microsoft Entra"
             ),
-            either_secret(
+            optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
             ),
-            either_secret(
+            optional_secret(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
                 "Personal access token",
                 "From User settings > Personal access tokens; read-only, one organization; instead of an app"
