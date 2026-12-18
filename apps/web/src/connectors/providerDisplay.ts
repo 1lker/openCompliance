@@ -338,13 +338,13 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
   },
   tailscale: {
     get label() { return connectorText("connectors.tailscale"); },
-    get resources() { return connectorText("connectors.devicesAndKeyExpiry"); },
+    get resources() { return connectorText("connectors.tailnet"); },
     category: "devices",
     get setup() { return connectorSetup("tailscale", connectorText("connectors.openTailscale"), "tailscale-setup"); },
   },
   sentinelone: {
     get label() { return connectorText("connectors.sentinelone"); },
-    get resources() { return connectorText("connectors.endpointAgentsAndProtectionMode"); },
+    get resources() { return connectorText("connectors.managementConsole"); },
     category: "security",
     get setup() { return connectorSetup("sentinelone", connectorText("connectors.openSentinelone"), "sentinelone-setup"); },
   },
