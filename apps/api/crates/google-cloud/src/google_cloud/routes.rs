@@ -223,7 +223,12 @@ async fn read_connection(
             next_run_at: saved.next_run_at.filter(|_| !disconnected),
             ..saved
         });
-    let health = health::current(&mut *tx, workspace, Provider::GoogleCloud).await?;
+    // Its settings are present here: with no health recorded yet it is set up and not checked, never "not
+    // connected", which is what the page showed while the Connectors list said otherwise.
+    let health = match health::current(&mut *tx, workspace, Provider::GoogleCloud).await? {
+        HealthState::NotConfigured => HealthState::Configured,
+        recorded => recorded,
+    };
     let in_scope = match &config.scope {
         Scope::Projects(ids) => Some(ids.clone()),
         Scope::Organization(_) => {
