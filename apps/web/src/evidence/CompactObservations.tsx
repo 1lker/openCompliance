@@ -5,16 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Observation } from "../api";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, Rows } from "../ui/layout";
+import { partOf } from "./checkFinding";
 import { ObservationDetailText } from "./ObservationDetailText";
-
-/** The closing sentence some connectors write on each part of a check: the part's own outcome. */
-const PART_OUTCOME = /\s*This part (passed|did not pass)\.\s*$/;
-
-function partOf(detail: string): { text: string; passed?: boolean } {
-  const match = PART_OUTCOME.exec(detail);
-  if (!match) return { text: detail };
-  return { text: detail.slice(0, match.index), passed: match[1] === "passed" };
-}
 
 function sameMinute(a: string, b: string): boolean {
   return Math.floor(Date.parse(a) / 60_000) === Math.floor(Date.parse(b) / 60_000);

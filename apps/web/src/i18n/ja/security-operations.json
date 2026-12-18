@@ -428,6 +428,8 @@
     "disconnected": "{{provider}}は未接続です",
     "sharedEvidence": "共有証拠",
     "openSettings": "テスト設定を開く",
+    "openCheck": "チェックを開く",
+    "proposeException": "例外を提案",
     "range": "{{min}}～{{max}}",
     "overrideDate": "{{identifier}}: {{date}}",
     "unset": "未設定",
