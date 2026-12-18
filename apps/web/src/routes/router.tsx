@@ -424,7 +424,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const githubRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.github,
-    validateSearch: searchParams("code", "state", "tests"),
+    validateSearch: searchParams("code", "state", "tests", "installation_id", "setup_action"),
     ...screenOptions("github", () => import("./screens/GitHubScreen")),
   });
   const inboxRoute = createRoute({

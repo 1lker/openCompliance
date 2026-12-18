@@ -307,20 +307,37 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
 /// How long a reload waits so the request that asked for it is answered first.
 const RELOAD_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
-/// Serves `router` on `listener` until `stop` is set, then finishes the requests it has accepted.
+/// How long a stop waits for accepted requests. A connection that stays open (a slow download, a
+/// browser that keeps its connection) must not keep the listener closed: a reload after a saved
+/// connector setting answered nothing for over a minute that way.
+const DRAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Serves `router` on `listener` until `stop` is set, then finishes the requests it has accepted,
+/// for at most [`DRAIN_LIMIT`].
 async fn serve_until_stopped(
     listener: TcpListener,
     router: Router,
     mut stop: watch::Receiver<bool>,
 ) -> io::Result<()> {
-    axum::serve(
+    let mut stopping = stop.clone();
+    let served = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
         let _ = stop.wait_for(|stopping| *stopping).await;
     })
-    .await
+    .into_future();
+    tokio::select! {
+        result = served => result,
+        () = async {
+            let _ = stopping.wait_for(|stopping| *stopping).await;
+            tokio::time::sleep(DRAIN_LIMIT).await;
+        } => {
+            tracing::warn!("Stopped waiting for open connections");
+            Ok(())
+        }
+    }
 }
 
 /// Serves the Trust Center site next to the app, stopping when `stop` is set like the app does.

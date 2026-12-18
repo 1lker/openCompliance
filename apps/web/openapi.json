@@ -19470,6 +19470,87 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/github/app-installations": {
+      "post": {
+        "tags": [
+          "github_tests::manifest"
+        ],
+        "operationId": "findGitHubAppInstallations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindGitHubAppInstallationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Where the saved GitHub App is installed, read from GitHub as the App, so the installation ID is not copied by hand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppInstallations"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub refused the App's key or could not be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/github/app-manifest": {
       "get": {
         "tags": [
@@ -131847,6 +131928,22 @@
           }
         }
       },
+      "FindGitHubAppInstallationsRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Finding": {
         "type": "object",
         "required": [
@@ -134195,6 +134292,54 @@
         },
         "additionalProperties": false
       },
+      "GitHubAppInstallation": {
+        "type": "object",
+        "required": [
+          "id",
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization or account the App is installed on."
+          },
+          "id": {
+            "type": "string",
+            "description": "The installation's numeric ID, as a decimal string, for\n`OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID`."
+          }
+        }
+      },
+      "GitHubAppInstallations": {
+        "type": "object",
+        "required": [
+          "appSaved",
+          "appUrl",
+          "installations"
+        ],
+        "properties": {
+          "appSaved": {
+            "type": "boolean",
+            "description": "Whether an App ID and private key are saved, so the App could be asked."
+          },
+          "appUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it."
+          },
+          "installations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubAppInstallation"
+            },
+            "description": "Where the saved App is installed and not suspended. Empty until it is installed."
+          }
+        }
+      },
       "GitHubAppManifest": {
         "type": "object",
         "required": [
@@ -136344,7 +136489,8 @@
         "type": "object",
         "required": [
           "latest",
-          "health"
+          "health",
+          "refusals"
         ],
         "properties": {
           "health": {
@@ -136360,6 +136506,13 @@
                 "type": "null"
               }
             ]
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleReadRefusal"
+            },
+            "description": "What Google refused in the collection now running or last run since the server started,\nwith the cause Google named. Not evidence: it tells the screen what to ask for."
           }
         }
       },
@@ -136371,6 +136524,41 @@
           "roles_changed",
           "returned",
           "found_at_upgrade"
+        ]
+      },
+      "GoogleReadRefusal": {
+        "type": "object",
+        "description": "One refused Google service, once per cause.",
+        "required": [
+          "kind",
+          "service",
+          "project"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GoogleReadRefusalKind"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number of the Google Cloud project Google named, when it named one."
+          },
+          "service": {
+            "type": "string",
+            "description": "The Google service that refused, such as `admin.googleapis.com`."
+          }
+        }
+      },
+      "GoogleReadRefusalKind": {
+        "type": "string",
+        "description": "Why Google refused a read.",
+        "enum": [
+          "api_disabled",
+          "scope_missing",
+          "not_authorized",
+          "other"
         ]
       },
       "GoogleRecordedRun": {

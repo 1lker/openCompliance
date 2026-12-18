@@ -11,6 +11,7 @@ pub mod devices;
 pub mod oauth;
 pub mod policy;
 pub mod portable;
+pub mod refusals;
 pub mod system_alerts;
 pub mod users;
 
@@ -725,12 +726,14 @@ struct GoogleErrorReason {
 struct GoogleErrorInfo {
     #[serde(default)]
     reason: Option<String>,
+    #[serde(default)]
+    metadata: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The reason words Google gave for a refusal (`SERVICE_DISABLED`, `accessNotConfigured`,
-/// `forbidden`...), for the log only. Free text such as `message` is never read: it can name a
-/// person or a project.
-fn refusal_reasons(body: &[u8]) -> String {
+/// `forbidden`...) and the number of the Google Cloud project it named. Free text such as
+/// `message` is never read: it can name a person or a project.
+fn refusal_reasons(body: &[u8]) -> (Vec<String>, Option<String>) {
     let word = |value: Option<String>| {
         value.filter(|value| {
             (1..=64).contains(&value.len())
@@ -740,20 +743,33 @@ fn refusal_reasons(body: &[u8]) -> String {
         })
     };
     let Ok(envelope) = serde_json::from_slice::<GoogleErrorEnvelope>(body) else {
-        return String::new();
+        return (Vec::new(), None);
     };
+    let mut project = None;
     let mut reasons: Vec<String> = match envelope.error {
         Some(GoogleErrorField::Code(code)) => word(Some(code)).into_iter().collect(),
-        Some(GoogleErrorField::Detail(detail)) => word(detail.status)
-            .into_iter()
-            .chain(detail.errors.into_iter().filter_map(|e| word(e.reason)))
-            .chain(detail.details.into_iter().filter_map(|e| word(e.reason)))
-            .collect(),
+        Some(GoogleErrorField::Detail(detail)) => {
+            // `consumer` is `projects/<number>` where Google names the project.
+            project = detail.details.iter().find_map(|info| {
+                let number = info
+                    .metadata
+                    .get("consumer")?
+                    .as_str()?
+                    .strip_prefix("projects/")?;
+                ((1..=20).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| number.to_owned())
+            });
+            word(detail.status)
+                .into_iter()
+                .chain(detail.errors.into_iter().filter_map(|e| word(e.reason)))
+                .chain(detail.details.into_iter().filter_map(|e| word(e.reason)))
+                .collect()
+        }
         None => Vec::new(),
     };
     reasons.dedup();
     reasons.truncate(6);
-    reasons.join(",")
+    (reasons, project)
 }
 
 /// Says in the server log which Google read was refused and with which reason words, so an
@@ -772,11 +788,20 @@ fn log_refusal(url: &Url, status: u16, body: Option<&[u8]>, error: &SourceError)
         })
         .collect::<Vec<_>>()
         .join("/");
+    let (reasons, project) = body.map(refusal_reasons).unwrap_or_default();
+    let host = url.host_str().unwrap_or_default();
+    if *error == SourceError::ScopeDenied && !host.is_empty() {
+        refusals::record(refusals::Refusal {
+            kind: refusals::kind(&reasons),
+            service: host.to_owned(),
+            project,
+        });
+    }
     tracing::warn!(
-        host = url.host_str().unwrap_or_default(),
+        host,
         path,
         status,
-        reasons = body.map(refusal_reasons).unwrap_or_default(),
+        reasons = reasons.join(","),
         outcome = ?error,
         "Google refused a read"
     );

@@ -368,6 +368,11 @@ pub fn configure_with(
     {
         return Ok(None);
     }
+    // An App saved from the page and not installed yet is a connection still being made, not a
+    // refused one: the page asks for the install, which brings the installation's ID.
+    if installation_id.is_none() && app_id.is_some() && repo.is_none() {
+        return Ok(None);
+    }
     if policy.public_demo {
         return Err(io::Error::other(
             "GitHub capture is unavailable in public demo mode",

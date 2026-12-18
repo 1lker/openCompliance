@@ -86,9 +86,13 @@ export type GoogleNewAdministratorCause = Schemas["GoogleNewAdministratorCause"]
 export type GoogleRosterDecisionEntry = Schemas["GoogleRosterDecisionEntry"];
 export type GoogleRosterDecisionRecord = Schemas["GoogleRosterDecisionRecord"];
 
+/** One Google service that refused a read in the latest collection, with the cause Google named. */
+export type GoogleReadRefusal = Schemas["GoogleReadRefusal"];
+
 export type NarrowedGoogleLatestRun = {
   latest: NarrowedGoogleRecordedRun | null;
   health: GoogleConnectorHealth;
+  refusals: GoogleReadRefusal[];
 };
 
 export type VerifiedGoogleDirectoryExport = {
@@ -130,6 +134,8 @@ export type GoogleWorkspaceViewState =
       connector: Connector | undefined;
       latest: NarrowedGoogleRecordedRun | null;
       health: GoogleConnectorHealth;
+      /** What Google refused in the latest collection since the server started, with its cause. */
+      refusals: GoogleReadRefusal[];
       /** Null when the server has no Google Workspace settings for this workspace. */
       status: GoogleWorkspaceStatus | null;
       loadedAt: string;
