@@ -31,7 +31,7 @@ export default function EvidenceScreen() {
   // A member whose work is only what is assigned to them reads the checks their tasks name, and no documents.
   const readsDocuments = access?.role === "operator" && reachesSection(access, "evidenceDocuments");
   const documentsAvailable = readsDocuments && access.workspaceId !== "demo";
-  const checksTabs = documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined;
+  const checksTabs = documentsAvailable ? <EvidenceSections current="checks" /> : undefined;
 
   if (session.evidenceDocuments && readsDocuments) {
     return (
@@ -123,7 +123,7 @@ export default function EvidenceScreen() {
         openDetail={session.requested !== undefined}
         restoreSelectionFocus={session.restoreSelectionFocus}
         tabs={(checkFilters) => (documentsAvailable || checkFilters
-          ? <EvidenceSections current="checks" hasDivider={false} showSections={documentsAvailable} end={checkFilters} />
+          ? <EvidenceSections current="checks" showSections={documentsAvailable} end={checkFilters} />
           : undefined)}
         onFocusRestored={session.clearSelectionFocus}
         onEvidenceSynced={session.syncReviewedEvidence}

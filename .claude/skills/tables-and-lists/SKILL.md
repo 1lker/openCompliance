@@ -29,7 +29,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   Pass no `hasDividers`, and never put an interactive Astryx `ListItem` or a raw `Table` in a screen. Never add a
   hairline between rows, and never draw a row as a card; no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
 - A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
-  runs from content edge to content edge, level with the tab line and the hairlines, and the text sits `--spacing-3`
+  runs from content edge to content edge, level with the tab row and the hairlines, and the text sits `--spacing-3`
   inside; inside a card the text stays on the card's content line and the fill reaches `--spacing-3` past it. Never
   give a row a negative margin, a square fill or a fill wider than its column (`--oc-row-reach`, `--oc-row-inset`).
 - Row title: medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
@@ -46,7 +46,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Groups
 
-- `RowSections` > `RowSection`: a plain header on a hairline (transparent, 1 px bottom border, medium label, count as
+- `RowSections` > `RowSection`: a filled bar with no line under it, as Linear's (rounded muted fill, no border, medium label, count as
   tabular secondary text, subtle hover). Needs-action group first and open; groups with nothing to do folded.
 - The group label names the state, so its rows drop that chip. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.

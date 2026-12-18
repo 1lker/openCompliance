@@ -62,9 +62,8 @@
   font-weight: var(--font-weight-semibold, 600);
 }
 
-/* ── Pill tabs on a hairline: every page tab row (record tabs, area tabs such as Audits and Settings) ── */
+/* ── Pill tabs, no line under the row: every page tab row (record tabs, area tabs such as Audits and Settings) ── */
 .oc-page-tabs {
-  border-block-end: 1px solid var(--color-border);
   padding-block-end: var(--spacing-2);
 }
 .oc-page-tabs .astryx-tab-strip {
