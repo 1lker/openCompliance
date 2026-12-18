@@ -283,6 +283,3 @@ pub async fn change(
         settings,
     }))
 }
-
-#[cfg(test)]
-mod tests {}

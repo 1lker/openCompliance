@@ -471,5 +471,3 @@ pub async fn collect_with_settings(
 
 #[cfg(test)]
 mod client_tests;
-#[cfg(test)]
-mod tests;

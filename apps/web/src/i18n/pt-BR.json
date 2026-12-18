@@ -210,6 +210,8 @@
     "assets": "Entre para ver os ativos",
     "trust-center": "Entre para gerenciar a Central de Confiança",
     "github": "Entre para ver a conexão com o GitHub",
+    "dpias": "Entre para ver as DPIAs",
+    "transfer-assessments": "Entre para ver as avaliações de transferência",
     "processing-activities": "Entre para ver as atividades de tratamento",
     "data-subject-requests": "Entre para ver as solicitações dos titulares",
     "vulnerabilities": "Entre para ver as vulnerabilidades",
@@ -217,7 +219,8 @@
     "privacy": "Entre para ver a área de privacidade",
     "audits": "Entre para ver as auditorias",
     "governance": "Entre para gerenciar os registros de governança",
-    "cookie-banner": "Entre para gerenciar os cookies"
+    "cookie-banner": "Entre para gerenciar os cookies",
+    "task-sync": "Entre para ver a sincronização de tarefas"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

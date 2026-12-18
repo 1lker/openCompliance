@@ -453,6 +453,3 @@ pub(crate) async fn send_destination(
     };
     within_timeout(execute_http_post(request)).await
 }
-
-#[cfg(test)]
-mod tests {}

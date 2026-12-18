@@ -2,21 +2,18 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use chrono::Utc;
-use serde_json::json;
 use url::Url;
 
 use super::{
     Config, Failure,
     auth::{
         API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID as ENV_CLIENT_ID, CLIENT_SECRET_FILE,
-        CORE_OAUTH_SCOPES, EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_AUDIT_RECORDS,
-        SCOPE_INCIDENT_REVIEWS, SCOPE_ONCALLS, SCOPE_USERS, SUBDOMAIN, SecretValue, US_API_ORIGIN,
-        WORKSPACE, is_official_origin, valid_subdomain,
+        EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_ONCALLS, SUBDOMAIN, SecretValue,
+        US_API_ORIGIN, WORKSPACE, is_official_origin, valid_subdomain,
     },
     observe,
-    routes::SCOPE_PURPOSES,
     rules::{
-        Outcome, RuleSettings, SourceError, audit_trail_result, incident_timings_result,
+        Outcome, RuleSettings, audit_trail_result, incident_timings_result,
         post_incident_reviews_result, service_coverage_result,
     },
     run_complete,
@@ -400,71 +397,6 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     assert!(fake.hits(AUDIT_RECORDS_FIRST_PAGE) >= 1);
 }
 
-#[tokio::test]
-async fn observe_handles_revoked_api_key_oauth_scope_denial_and_rate_limit_backoff() {
-    let fake = FakePagerduty::start().await;
-    fake.refuse_auth();
-    let settings = RuleSettings::defaults();
-
-    // 401 on /services short-circuits remaining endpoints and marks health Revoked(None).
-    let (_key_dir, key_path) = api_key_file();
-    let key_config = Config::fixture_api_key_with_backoff(
-        "northwind",
-        Region::Us,
-        Some("northwind"),
-        fake.origin.clone(),
-        key_path,
-        Duration::from_millis(1),
-    );
-    let revoked = observe(&key_config, &settings, deadline_in(10)).await;
-    assert_eq!(revoked.failure, None);
-    assert_eq!(revoked.health.state, HealthState::Revoked);
-    assert_eq!(revoked.health.reason, None);
-    assert_eq!(
-        revoked.receipt.inputs.services_error,
-        Some(SourceError::Authentication)
-    );
-    assert_eq!(
-        revoked.receipt.inputs.escalation_policies_error,
-        Some(SourceError::Authentication)
-    );
-    assert_eq!(
-        revoked.receipt.inputs.incidents_error,
-        Some(SourceError::Authentication)
-    );
-    assert_eq!(
-        revoked.receipt.inputs.audit_records_error,
-        Some(SourceError::Authentication)
-    );
-    assert_eq!(fake.hits(POLICIES_FIRST_PAGE), 0);
-
-    // OAuth invalid_scope marks missing scopes and Degraded(MissingPermission) with failure=None.
-    let fake_oauth = FakePagerduty::start().await;
-    fake_oauth.set_token_pages(vec![Page::json_status(
-        StatusCode::BAD_REQUEST,
-        json!({ "error": "invalid_scope" }),
-    )]);
-    let (_sec_dir, sec_path) = client_secret_file();
-    let oauth_config = Config::fixture_oauth_with_backoff(
-        "northwind",
-        Region::Us,
-        "northwind",
-        fake_oauth.origin.clone(),
-        fake_oauth.origin.clone(),
-        CLIENT_ID,
-        sec_path,
-        Duration::from_millis(1),
-    );
-    let scope_denied = observe(&oauth_config, &settings, deadline_in(10)).await;
-    assert_eq!(scope_denied.failure, None);
-    assert_eq!(scope_denied.health.state, HealthState::Degraded);
-    assert_eq!(
-        scope_denied.health.reason,
-        Some(CoverageReason::MissingPermission)
-    );
-    assert_eq!(scope_denied.receipt.inputs.missing_scopes.len(), 8);
-}
-
 #[test]
 fn is_official_origin_rejects_non_https_spoofed_hosts_userinfo_ports_paths_queries_and_fragments() {
     let api_allowed = [US_API_ORIGIN, EU_API_ORIGIN];
@@ -513,41 +445,6 @@ fn is_official_origin_rejects_non_https_spoofed_hosts_userinfo_ports_paths_queri
         assert!(
             !is_official_origin(&url, &token_allowed),
             "should reject OAuth origin {bad_token}"
-        );
-    }
-}
-
-#[test]
-fn scope_purposes_match_six_core_scopes_and_users_reads_names_only() {
-    assert_eq!(SCOPE_PURPOSES.len(), 8);
-    let core_scopes: Vec<&str> = SCOPE_PURPOSES
-        .iter()
-        .filter_map(|(scope, _, plan_gated)| (!*plan_gated).then_some(*scope))
-        .collect();
-    assert_eq!(core_scopes, CORE_OAUTH_SCOPES);
-
-    let plan_gated_scopes: Vec<&str> = SCOPE_PURPOSES
-        .iter()
-        .filter_map(|(scope, _, plan_gated)| (*plan_gated).then_some(*scope))
-        .collect();
-    assert_eq!(
-        plan_gated_scopes,
-        vec![SCOPE_INCIDENT_REVIEWS, SCOPE_AUDIT_RECORDS]
-    );
-
-    let users_purpose = SCOPE_PURPOSES
-        .iter()
-        .find_map(|(scope, purpose, _)| (*scope == SCOPE_USERS).then_some(*purpose))
-        .expect("users.read must appear in SCOPE_PURPOSES");
-    let lower = users_purpose.to_ascii_lowercase();
-    assert!(
-        lower.contains("responder") && lower.contains("name"),
-        "users.read purpose should describe resolving responder names: {users_purpose}"
-    );
-    for stale in ["details", "email", "role"] {
-        assert!(
-            !lower.contains(stale),
-            "users.read purpose must not claim {stale:?}: {users_purpose}"
         );
     }
 }

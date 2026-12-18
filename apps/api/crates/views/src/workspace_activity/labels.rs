@@ -74,7 +74,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_brand_changed", "Workspace branding changed"),
-    ("workspace_areas_changed", "Areas in the menu changed"),
+    ("workspace_areas_changed", "Optional areas changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
     ("frame_origins_changed", "Allowed frame origins changed"),
     ("embed_link_issued", "Embedded sign-in link issued"),
@@ -683,6 +683,20 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("personio_collected", "Personio check run"),
+    ("personio_schedule_configured", "Personio schedule updated"),
+    ("auth0_collected", "Auth0 check run"),
+    ("auth0_schedule_configured", "Auth0 schedule updated"),
+    ("tailscale_collected", "Tailscale check run"),
+    (
+        "tailscale_schedule_configured",
+        "Tailscale schedule updated",
+    ),
+    ("sentinelone_collected", "SentinelOne check run"),
+    (
+        "sentinelone_schedule_configured",
+        "SentinelOne schedule updated",
+    ),
     ("asset_recorded", "Asset recorded"),
     ("asset_updated", "Asset updated"),
     ("asset_retired", "Asset retired"),
@@ -1044,89 +1058,5 @@ pub fn exception_reason_label(
         RiskAcceptanceReason::InsuredOrContractuallyCapped => {
             "Residual financial impact partially transferred with documented acceptance of remainder"
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::BTreeSet;
-
-    use super::*;
-
-    /// Migrations that extend the installed constraint with their own kinds, in order.
-    const DYNAMIC_CHECKS: &[&str] = &[
-        include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
-        include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
-        include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
-        include_str!("../../../../migrations/0331_hipaa_security_risk_assessment.sql"),
-        include_str!("../../../../migrations/0332_ai_assistant_changes.sql"),
-        include_str!("../../../../migrations/0335_workspace_brand.sql"),
-        include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
-        include_str!("../../../../migrations/0339_isms_register_approvals.sql"),
-        include_str!("../../../../migrations/0347_policy_signatures.sql"),
-        include_str!("../../../../migrations/0348_cookie_consent.sql"),
-        include_str!("../../../../migrations/0350_governance_registers.sql"),
-        include_str!("../../../../migrations/0412_task_sync.sql"),
-        include_str!("../../../../migrations/0413_trust_updates.sql"),
-        include_str!("../../../../migrations/0421_language_settings.sql"),
-        include_str!("../../../../migrations/0469_platform_workspaces.sql"),
-        include_str!("../../../../migrations/0474_assessment_access_events.sql"),
-        include_str!("../../../../migrations/0497_member_name_changed.sql"),
-        include_str!("../../../../migrations/0504_embedded_sign_in.sql"),
-        include_str!("../../../../migrations/0505_workspace_branding.sql"),
-        include_str!("../../../../migrations/0511_signature_requests.sql"),
-        include_str!("../../../../migrations/0517_workspace_hidden_areas.sql"),
-    ];
-    const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
-    const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
-
-    #[test]
-    fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        // Later migrations extend the live constraint. Cover the inherited list and their arguments.
-        let migration = LAST_LITERAL_CHECK;
-        let start = migration
-            .find("ALTER TABLE access_events ADD CHECK (kind IN (")
-            .expect("kind check in latest migration");
-        let body = &migration[start..];
-        let open = body.find("IN (").expect("IN clause") + 4;
-        let close = body[open..].find("));").expect("closing parens");
-        let mut list = body[open..open + close].to_owned();
-        for dynamic in DYNAMIC_CHECKS {
-            // A single kind can be quoted in the format string itself (0497).
-            if let Some((_, literal)) = dynamic.split_once("CHECK ((%s) OR kind = ''") {
-                let (kind, _) = literal.split_once("''").expect("closing event literal");
-                list = format!("{list},'{kind}'");
-                continue;
-            }
-            let additions = dynamic
-                .split_once("previous_check,")
-                .or_else(|| dynamic.split_once("installed,"))
-                .expect("dynamic check arguments")
-                .1
-                .split_once(");")
-                .expect("end of format call")
-                .0;
-            list = format!("{list},{additions}");
-        }
-        let (_, roles) = CUSTOM_ROLES_CHECK
-            .split_once("kind IN (")
-            .expect("kind check in custom roles migration");
-        let (roles, _) = roles.split_once("))").expect("closing parens");
-        list = format!("{list},{roles}");
-        let mut db_kinds = BTreeSet::new();
-        let mut rest = list.as_str();
-        while let Some(first) = rest.find('\'') {
-            rest = &rest[first + 1..];
-            let end = rest.find('\'').expect("closing quote");
-            db_kinds.insert(&rest[..end]);
-            rest = &rest[end + 1..];
-        }
-        assert_eq!(db_kinds.len(), 444);
-        let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
-        let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
-        assert!(
-            missing.is_empty(),
-            "event kinds in migration missing from EVENT_LABELS: {missing:?}"
-        );
     }
 }

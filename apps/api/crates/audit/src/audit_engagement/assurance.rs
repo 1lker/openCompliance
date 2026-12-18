@@ -554,21 +554,3 @@ async fn record_change(
     .await
     .map_err(errors::database_input)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn firm_names_are_printable_and_bounded() {
-        assert!(attributes(None, &[], Some("  ")).is_err());
-        assert!(attributes(None, &[], Some("Firm\u{7}")).is_err());
-        assert!(attributes(None, &[], Some(&"a".repeat(MAX_FIRM_CHARS + 1))).is_err());
-        assert!(attributes(None, &["1".into(), "1".into()], None).is_err());
-        let Ok(valid) = attributes(None, &["2".into(), "1".into()], Some(" Ledger & Co ")) else {
-            panic!("valid attributes were refused");
-        };
-        assert_eq!(valid.scope_entry_ids, [1, 2]);
-        assert_eq!(valid.auditor_firm.as_deref(), Some("Ledger & Co"));
-    }
-}

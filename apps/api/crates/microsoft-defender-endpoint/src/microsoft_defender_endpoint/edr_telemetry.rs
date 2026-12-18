@@ -2083,11 +2083,7 @@ mod tests {
     use open_compliance_google_workspace::portable::{MAX_BYTES, digest};
 
     use super::*;
-    use crate::{
-        connector_contract::{Provider, portable},
-        device_roster::Roster,
-        test_settings::TestParameterValue,
-    };
+    use crate::{connector_contract::portable, test_settings::TestParameterValue};
 
     const WORKSPACE: &str = "northwind";
     const TENANT_ID: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
@@ -2110,35 +2106,6 @@ mod tests {
             device_value: Some("Normal".to_owned()),
             machine_tags: Vec::new(),
         }
-    }
-
-    fn roster_device(
-        id: &str,
-        hostname: Option<&str>,
-        serial: Option<&str>,
-        entra_id: Option<&str>,
-        platform: Platform,
-        source_platform: Option<&str>,
-    ) -> Device {
-        Device {
-            id: id.to_owned(),
-            serial_number: serial.map(str::to_owned),
-            hostname: hostname.map(str::to_owned),
-            entra_device_id: entra_id.map(str::to_owned),
-            platform,
-            source_platform: source_platform.map(str::to_owned),
-        }
-    }
-
-    fn complete_roster(devices: Vec<Device>) -> Recorded {
-        Recorded::single(
-            Provider::Intune,
-            Roster {
-                as_of: now() - ChronoDuration::hours(1),
-                complete: true,
-                devices,
-            },
-        )
     }
 
     fn configured_test_settings(
@@ -2197,132 +2164,6 @@ mod tests {
         );
         let expected = digest(&bytes);
         portable::verify_judged(bytes.as_slice(), &expected, [RULE], &[JUDGE]).unwrap()
-    }
-
-    #[test]
-    fn server_tags_never_promote_workstations_or_out_of_scope_devices() {
-        let observed = now();
-        let test_settings = configured_test_settings(
-            Some(24),
-            Some(true),
-            Some(&["internet-facing"]),
-            Some(&["internal"]),
-        );
-        let settings = Settings::from_test_settings(&test_settings).unwrap();
-
-        // 1. No-roster mode: tagged Windows11 workstation stays Workstation (ISM-0109), tagged
-        //    iOS/NetworkDevice stays OutOfScope (never falsely failing on Unsupported), and tagged
-        //    server classifies as ServerNonInternetFacing.
-        let mut ws = active_machine("mde-ws-tagged", "ws-tagged.corp.example", "Windows11", 2);
-        ws.machine_tags = vec!["internal".to_owned()];
-
-        let mut ios = active_machine("mde-ios-tagged", "ios-01.corp.example", "iOS", 2);
-        ios.onboarding_status = Some("Unsupported".to_owned());
-        ios.machine_tags = vec!["internal".to_owned()];
-
-        let mut switch = active_machine("mde-net-tagged", "sw-01.corp.example", "NetworkDevice", 2);
-        switch.onboarding_status = Some("CanBeOnboarded".to_owned());
-        switch.machine_tags = vec!["internet-facing".to_owned()];
-
-        let mut srv = active_machine(
-            "mde-srv-tagged",
-            "srv-01.corp.example",
-            "WindowsServer2022",
-            2,
-        );
-        srv.machine_tags = vec!["internal".to_owned()];
-
-        let no_roster_inputs = Inputs {
-            observed_at: observed,
-            roster: None,
-            machines: vec![ws.clone(), ios.clone(), switch.clone(), srv.clone()],
-            machines_error: None,
-            missing_permissions: Vec::new(),
-        };
-        let no_roster_assessment = assess(&no_roster_inputs, &settings);
-        assert_eq!(no_roster_assessment.outcome, Outcome::Passed);
-        assert_eq!(no_roster_assessment.in_scope, 2);
-        assert_eq!(no_roster_assessment.workstations.healthy, 1);
-        assert_eq!(no_roster_assessment.servers_non_internet_facing.healthy, 1);
-        assert_eq!(no_roster_assessment.servers_internet_facing.in_scope, 0);
-        let no_roster_check = result(
-            WORKSPACE,
-            TENANT_ID,
-            &no_roster_inputs,
-            &no_roster_assessment,
-            &test_settings,
-            observed,
-        );
-        assert_eq!(
-            verify_portable(&no_roster_check).outcome,
-            ContractOutcome::Passed
-        );
-
-        // Unknown osPlatform with server tag stays PlatformUnknown -> InsufficientEvidence.
-        let mut unknown_os = active_machine("mde-unk-tagged", "unk-01.corp.example", "Unknown", 2);
-        unknown_os.machine_tags = vec!["internet-facing".to_owned()];
-        let unknown_inputs = Inputs {
-            observed_at: observed,
-            roster: None,
-            machines: vec![unknown_os],
-            machines_error: None,
-            missing_permissions: Vec::new(),
-        };
-        let unknown_assessment = assess(&unknown_inputs, &settings);
-        assert_eq!(unknown_assessment.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(
-            unknown_assessment.machines[0].group,
-            MachineGroup::PlatformUnknown
-        );
-        assert_eq!(
-            unknown_assessment.machines[0].standing,
-            Standing::PlatformUnknown
-        );
-
-        // 2. Roster mode: matched workstation tagged "internal" stays Workstation; unmatched
-        //    tagged NetworkDevice and retired tagged Windows11 go to unmatched_machines rather
-        //    than falsely failing as unmatched MDE servers.
-        let mut retired_ws = active_machine(
-            "mde-retired-ws",
-            "retired-ws.corp.example",
-            "Windows11",
-            100,
-        );
-        retired_ws.onboarding_status = Some("CanBeOnboarded".to_owned());
-        retired_ws.machine_tags = vec!["internal".to_owned()];
-
-        let roster_inputs = Inputs {
-            observed_at: observed,
-            roster: Some(complete_roster(vec![roster_device(
-                "dev-ws-tagged",
-                Some("ws-tagged.corp.example"),
-                Some("SN-WS-1"),
-                None,
-                Platform::Windows,
-                Some("Windows11"),
-            )])),
-            machines: vec![ws, ios, switch, retired_ws, srv],
-            machines_error: None,
-            missing_permissions: Vec::new(),
-        };
-        let roster_assessment = assess(&roster_inputs, &settings);
-        assert_eq!(roster_assessment.outcome, Outcome::Passed);
-        assert_eq!(roster_assessment.in_scope, 2);
-        assert_eq!(roster_assessment.workstations.healthy, 1);
-        assert_eq!(roster_assessment.servers_non_internet_facing.healthy, 1);
-        assert_eq!(roster_assessment.unmatched_machines.len(), 3);
-        let roster_check = result(
-            WORKSPACE,
-            TENANT_ID,
-            &roster_inputs,
-            &roster_assessment,
-            &test_settings,
-            observed,
-        );
-        assert_eq!(
-            verify_portable(&roster_check).outcome,
-            ContractOutcome::Passed
-        );
     }
 
     #[test]

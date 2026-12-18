@@ -1605,6 +1605,22 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
+    // A control's manual evidence reads through the token, and only in its own workspace.
+    let evidence_path = format!("/api/v1/records?kind=evidence&controlId={id}");
+    let listed = send(&app, Method::GET, &evidence_path, read, None).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_eq!(listed.body["evidence"].as_array().map(Vec::len), Some(1));
+    let foreign_list = send(&app, Method::GET, &evidence_path, other_token, None).await;
+    assert_eq!(foreign_list.status, StatusCode::NOT_FOUND);
+    for path in [
+        "/api/v1/records?kind=evidence",
+        "/api/v1/records?kind=documents&controlId=1",
+        "/api/v1/records?kind=tasks&after=1",
+        "/api/v1/records?kind=controls&scope=everyone",
+    ] {
+        let refused = send(&app, Method::GET, path, read, None).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{path}");
+    }
     let _ = sign_in(&pool, &app, &other, "foreign-owner").await;
     record_writes::exercise(
         &pool,

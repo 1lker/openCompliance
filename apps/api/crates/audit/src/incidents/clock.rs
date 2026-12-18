@@ -57,6 +57,3 @@ pub(crate) fn compute_clock_state(
     }
     (Some(deadline), BreachClockState::Pending)
 }
-
-#[cfg(test)]
-mod tests {}

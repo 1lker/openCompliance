@@ -68,12 +68,22 @@ export const fileImportDisplay: Record<FileImportSource, {
   },
 };
 
+/** Task sync's row: it reads no evidence; it keeps owners and completion the same in a tracker and takes Slack commands. */
+export const TASK_SYNC_ROW = "task_sync";
+export const taskSyncDisplay: { label: string; resources: string; category: ConnectorCategory; href: string } = {
+  get label() { return connectorText("taskSync.title"); },
+  get resources() { return connectorText("taskSync.rowResources"); },
+  category: "code",
+  get href() { return workspaceHref("task-sync"); },
+};
+
 /** A list row's name, what it reads and its category, whichever kind of row it is. */
-export function listRowDisplay(provider: ConnectorProvider | FileImportSource): {
+export function listRowDisplay(provider: ConnectorProvider | FileImportSource | typeof TASK_SYNC_ROW): {
   label: string;
   resources: string;
   category: ConnectorCategory;
 } {
+  if (provider === TASK_SYNC_ROW) return taskSyncDisplay;
   return provider === "prowler" ? fileImportDisplay[provider] : providerDisplay[provider];
 }
 
@@ -335,6 +345,30 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     get resources() { return connectorText("connectors.hostsAndDiskEncryption"); },
     category: "devices",
     get setup() { return connectorSetup("fleet", connectorText("connectors.openFleet"), "fleet-setup"); },
+  },
+  personio: {
+    get label() { return connectorText("connectors.personio"); },
+    get resources() { return connectorText("connectors.company"); },
+    category: "people",
+    get setup() { return connectorSetup("personio", connectorText("connectors.openPersonio"), "personio-setup"); },
+  },
+  auth0: {
+    get label() { return connectorText("connectors.auth0"); },
+    get resources() { return connectorText("connectors.tenant"); },
+    category: "identity",
+    get setup() { return connectorSetup("auth0", connectorText("connectors.openAuth0"), "auth0-setup"); },
+  },
+  tailscale: {
+    get label() { return connectorText("connectors.tailscale"); },
+    get resources() { return connectorText("connectors.tailnet"); },
+    category: "devices",
+    get setup() { return connectorSetup("tailscale", connectorText("connectors.openTailscale"), "tailscale-setup"); },
+  },
+  sentinelone: {
+    get label() { return connectorText("connectors.sentinelone"); },
+    get resources() { return connectorText("connectors.managementConsole"); },
+    category: "security",
+    get setup() { return connectorSetup("sentinelone", connectorText("connectors.openSentinelone"), "sentinelone-setup"); },
   },
   people_joins: {
     get label() { return connectorText("connectors.peopleJoins"); },

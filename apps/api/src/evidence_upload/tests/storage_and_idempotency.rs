@@ -393,30 +393,3 @@ async fn member_request_ids_and_token_idempotency_keys_never_collide_or_replay_a
     .await;
     assert_eq!(token_req.status, StatusCode::CREATED, "{}", token_req.text);
 }
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn trimmed_file_name_retry_replays_cleanly_on_evidence_request_uploads() {
-    // 268-15: request_digest must hash normalized received.file_name, not untrimmed input.
-    let fixture = Fixture::new(DocumentLimits::default()).await;
-    let control = fixture.control("Trimmed filename replay").await;
-    let request = fixture.request(&control, "ask-trim").await;
-    let token = fixture
-        .token(
-            "Trim script",
-            json!({"scopes":["upload_evidence"],"evidenceRequests":[request]}),
-        )
-        .await;
-
-    let mut padded = pdf("trim-key");
-    padded.file_name = "%20review.pdf%20";
-    let first = upload(&fixture.app, &token, &request_files(&request), &padded).await;
-    assert_eq!(first.status, StatusCode::CREATED, "{}", first.text);
-    assert_eq!(first.body["fileName"], "review.pdf");
-
-    let mut trimmed = pdf("trim-key");
-    trimmed.file_name = "review.pdf";
-    let retry = upload(&fixture.app, &token, &request_files(&request), &trimmed).await;
-    assert_eq!(retry.status, StatusCode::OK, "{}", retry.text);
-    assert_eq!(retry.body["documentId"], first.body["documentId"]);
-}

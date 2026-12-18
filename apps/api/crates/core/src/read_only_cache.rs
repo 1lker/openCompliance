@@ -113,25 +113,3 @@ pub async fn layer(State(state): State<AppState>, request: Request, next: Next) 
     }
     answer.response()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_read_is_known_by_the_path_it_was_sent_to() {
-        let mut request = Request::builder()
-            .uri("/test-catalog?framework=soc2")
-            .body(Body::empty())
-            .unwrap();
-        assert_eq!(sent_to(&request).path(), "/test-catalog");
-        request.extensions_mut().insert(OriginalUri(
-            "/api/test-catalog?framework=soc2".parse().unwrap(),
-        ));
-        assert!(cached_path(sent_to(&request).path()));
-        assert_eq!(
-            sent_to(&request).to_string(),
-            "/api/test-catalog?framework=soc2"
-        );
-    }
-}

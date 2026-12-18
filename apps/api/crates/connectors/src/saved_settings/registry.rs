@@ -176,6 +176,28 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Auth0,
+        "Auth0",
+        "OPEN_COMPLIANCE_AUTH0_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_AUTH0_DOMAIN",
+                "Tenant domain",
+                "Such as example.eu.auth0.com"
+            ),
+            text(
+                "OPEN_COMPLIANCE_AUTH0_CLIENT_ID",
+                "Client ID",
+                "Of a machine-to-machine application"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",
+                "Client secret",
+                "Authorized for read:mfa_policies and read:guardian_factors"
+            ),
+        ]
+    ),
+    connection!(
         AzureDevops,
         "Azure DevOps",
         "OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE",
@@ -678,6 +700,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Personio,
+        "Personio",
+        "OPEN_COMPLIANCE_PERSONIO_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_PERSONIO_CLIENT_ID",
+                "Client ID",
+                "Of an API credential, from Settings > Integrations > API credentials"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE",
+                "Client secret",
+                "Of an API credential with read access to Persons"
+            ),
+        ]
+    ),
+    connection!(
         QualysVmdr,
         "Qualys VMDR",
         "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE",
@@ -718,6 +757,23 @@ pub const CONNECTIONS: &[Connection] = &[
             "API token",
             ""
         ),]
+    ),
+    connection!(
+        Sentinelone,
+        "SentinelOne",
+        "OPEN_COMPLIANCE_SENTINELONE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SENTINELONE_URL",
+                "Console address",
+                "Such as https://usea1-example.sentinelone.net"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
+                "API token",
+                "Of a service user with the Viewer role"
+            ),
+        ]
     ),
     connection!(
         Slack,
@@ -819,6 +875,28 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
                 "Scoped access token",
                 "Read-only, starts with sbp_"
+            ),
+        ]
+    ),
+    connection!(
+        Tailscale,
+        "Tailscale",
+        "OPEN_COMPLIANCE_TAILSCALE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_TAILSCALE_TAILNET",
+                "Tailnet name",
+                "Such as example.com, from Settings > General"
+            ),
+            text(
+                "OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID",
+                "OAuth client ID",
+                "Shown when the OAuth client is created"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                "Of an OAuth client with the devices:core:read scope"
             ),
         ]
     ),

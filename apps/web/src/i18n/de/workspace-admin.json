@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Eingebetteter Zugriff",
+    "off": "Keine Website kann diesen Arbeitsbereich in einem Frame anzeigen.",
+    "enabled": "Nur Websites auf der Zulassungsliste können diesen Arbeitsbereich anzeigen.",
+    "edit": "Websites verwalten",
+    "loading": "Zugelassene Websites werden geladen",
+    "save": "Websites speichern",
+    "saved": "Zugelassene Websites gespeichert",
+    "failed": "Die zugelassenen Websites konnten nicht geladen werden.",
+    "saveFailed": "Die Websites konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+    "origins": "Zugelassene HTTPS-Ursprünge",
+    "hint": "Geben Sie bis zu 16 Ursprünge ein, einen pro Zeile, etwa https://portal.example.org. Das Entfernen einer Website beendet ihre eingebetteten Sitzungen. Lassen Sie das Feld leer, um alle Websites zu blockieren.",
+    "invalid": "Verwenden Sie nur https://, gefolgt vom Host und einem optionalen Port. Entfernen Sie Pfade, abschließende Schrägstriche und Platzhalter."
+  },
   "cancel": "Abbrechen",
   "settings": {
     "drafting": "KI-Entwürfe",
@@ -1031,6 +1045,11 @@
     "restore_drill": {
       "passed": "Bestanden",
       "failed": "Fehlgeschlagen"
+    },
+    "task_sync_link": {
+      "waiting": "Wartet auf ersten Abgleich",
+      "in_sync": "Abgeglichen",
+      "conflict": "Abgleichskonflikt"
     }
   },
   "grants": {
@@ -1445,6 +1464,12 @@
       "limited": "Lesen, kommentieren und Aufgaben erstellen",
       "limitedHint": "Datensätze besprechen und neue Aufgaben zuweisen.",
       "records": "Datensätze lesen und verwalten",
+      "extended": "Weitere Register verwalten",
+      "recordsSummary": "Zehn Arten von Datensätzen erstellen und bearbeiten.",
+      "extendedSummary": "Umfasst personenbezogene Daten, öffentliche Veröffentlichungen, E-Mails und Antworten an Auditoren.",
+      "includedRecords": "Enthaltene Datensätze",
+      "extendedDetails": "Zusätzliche Berechtigungen",
+      "extendedHint": "Personenbezogene Daten lesen und ändern, einschließlich Namen, E-Mail-Adressen, Anschriften und Telefonnummern. Cookie-Hinweise und Mitteilungen im Trust Center öffentlich veröffentlichen. E-Mails an Abonnenten und Beschäftigte senden, Richtlinienbestätigungen und Schulungen zuweisen, die Antwortbibliothek bearbeiten, Audit-Grundgesamtheiten freigeben und Auditoren antworten.",
       "recordsHint": "Zusätzlich Maßnahmen, Richtlinien, Risiken, Anbieter, Aufgaben, Korrekturmaßnahmen, Vorfälle, Nachweisanfragen, Audits und Zugriffsüberprüfungen verwalten. Genehmigungen und Freigaben bleiben in der App.",
       "manage": "Datensätze verwalten",
       "comment": "Kommentare und neue Aufgaben"
@@ -2506,5 +2531,29 @@
     "basics": "Grundlagen",
     "ownershipAndSchedule": "Zuständigkeit und Zeitplan",
     "checks": "Prüfungen"
+  },
+  "branding": {
+    "title": "Branding des Arbeitsbereichs",
+    "hint": "Legen Sie den Produktnamen und die Akzentfarbe für diesen Arbeitsbereich fest.",
+    "edit": "Branding bearbeiten",
+    "save": "Branding speichern",
+    "saved": "Branding des Arbeitsbereichs gespeichert",
+    "name": "Produktname",
+    "nameHint": "Lassen Sie das Feld leer, um den üblichen Namen in der Seitenleiste und im Browser-Tab zu verwenden.",
+    "accent": "Akzentfarbe",
+    "accentHint": "Jede Farbe hat helle und dunkle Abstufungen, die den Text lesbar halten.",
+    "personal": "Einstellung jedes Mitglieds verwenden",
+    "failed": "Das Branding konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "nameError": "Verwenden Sie eine Zeile mit höchstens 64 Zeichen.",
+    "contrast": "Wählen Sie eine aufgeführte Farbe. Akzenttext braucht im hellen und im dunklen Modus einen Kontrast von mindestens 4,5 zu 1.",
+    "green": "Grün",
+    "indigo": "Indigo",
+    "monochrome": "Monochrom",
+    "blue": "Blau",
+    "teal": "Petrol",
+    "cyan": "Cyan",
+    "pink": "Pink",
+    "orange": "Orange",
+    "amber": "Bernstein"
   }
 }

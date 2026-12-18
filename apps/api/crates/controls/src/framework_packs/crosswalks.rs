@@ -462,6 +462,3 @@ pub async fn read(
         sources,
     }))
 }
-
-#[cfg(test)]
-mod tests {}

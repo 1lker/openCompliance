@@ -719,6 +719,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("fleet", () => import("./screens/FleetScreen")),
   });
+  const personioRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.personio,
+    validateSearch: searchParams(),
+    ...screenOptions("personio", () => import("./screens/PersonioScreen")),
+  });
+  const auth0Route = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.auth0,
+    validateSearch: searchParams(),
+    ...screenOptions("auth0", () => import("./screens/Auth0Screen")),
+  });
+  const tailscaleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.tailscale,
+    validateSearch: searchParams(),
+    ...screenOptions("tailscale", () => import("./screens/TailscaleScreen")),
+  });
+  const sentineloneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.sentinelone,
+    validateSearch: searchParams(),
+    ...screenOptions("sentinelone", () => import("./screens/SentinelOneScreen")),
+  });
   const sophosCentralRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["sophos-central"],
@@ -784,6 +808,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["prowler-scans"],
     validateSearch: searchParams("after", "page", "tab"),
     ...screenOptions("prowler-scans", () => import("./screens/ProwlerScansScreen")),
+  });
+  const taskSyncRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["task-sync"],
+    validateSearch: searchParams("provider"),
+    ...screenOptions("task-sync", () => import("./screens/TaskSyncScreen")),
   });
   const prowlerScanRecordRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -1105,6 +1135,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       linearRoute,
       snykRoute,
       fleetRoute,
+      personioRoute,
+      auth0Route,
+      tailscaleRoute,
+      sentineloneRoute,
       sophosCentralRoute,
       snowflakeRoute,
       tenableVmRoute,
@@ -1116,6 +1150,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       prowlerScansRoute,
+      taskSyncRoute,
       prowlerScanRecordRoute,
       connectorCoverageRoute,
       assetsRoute,

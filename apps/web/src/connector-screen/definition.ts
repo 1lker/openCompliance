@@ -57,6 +57,11 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   tests: readonly { ruleId: string; titleKey: string }[];
   /** The scope the test catalogue records results under, to find this connection's own latest check. */
   targetId: (connection: C) => string | null;
+  /**
+   * Set when `targetId` is exactly the target the server records each check under: a test then never shows a result
+   * recorded for another target (a team or account the connector read before it was pointed elsewhere).
+   */
+  exactTarget?: boolean;
   /** The account facts of the Properties panel, before the schedule facts every connector has. */
   accountFacts: (connection: C) => readonly { label: string; value: ReactNode }[];
   access: {
@@ -77,8 +82,19 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   parameterNames: Record<string, string>;
   /** What stays undecided while a required parameter is unset. */
   unsetParameterAdvice: string;
-  /** The regions under Tests that show what the latest run read. */
-  Details: (props: { connection: C; run: NonNullable<C["latestRun"]> | null }) => ReactNode;
+  /** What a refused credential means when the server recorded no reason and the latest run did not fail on it. */
+  revoked?: RunFailureText;
+  /** Checks the connector's own part of the payload; a false answer is a load failure, not a broken page. */
+  isValid?: (payload: Record<string, unknown>) => boolean;
+  /** What the Tests heading says beside it while no run is in progress, `11 tests`. */
+  testsMeta?: (count: number) => string;
+  /**
+   * A standing caution about the connection itself: the page's notice when nothing more pressing is, and otherwise
+   * the Access region's description, so it never leaves the page. Null when there is none.
+   */
+  advisory?: (connection: C) => RunFailureText | null;
+  /** The regions under Tests that show what the latest run read; omitted when the tests are all the connector records. */
+  Details?: (props: { connection: C; run: NonNullable<C["latestRun"]> | null }) => ReactNode;
 };
 
 const healthStates: ReadonlySet<string> = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
@@ -105,7 +121,9 @@ function isRun(value: unknown): boolean {
  * Checks the part of a connection the shared screen acts on (state, schedule, run times); the connector's own
  * assessment is typed by the generated contract.
  */
-function decodeConnection<C extends BaseConnection>(payload: unknown, label: string): C {
+function decodeConnection<C extends BaseConnection>(
+  payload: unknown, label: string, isValid?: (payload: Record<string, unknown>) => boolean,
+): C {
   if (
     !isRecord(payload)
     || typeof payload.configured !== "boolean"
@@ -114,8 +132,9 @@ function decodeConnection<C extends BaseConnection>(payload: unknown, label: str
     || !isSchedule(payload.schedule)
     || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
-    || !isRecord(payload.parameters)
+    || !(payload.parameters === undefined || isRecord(payload.parameters))
     || !(payload.latestRun === null || isRun(payload.latestRun))
+    || (isValid !== undefined && !isValid(payload))
   ) {
     throw new Error(`Invalid ${label} connection`);
   }
@@ -132,18 +151,22 @@ function post(access: WorkspaceAccess, path: string, body: object) {
 
 export async function loadConnection<C extends BaseConnection>(
   access: WorkspaceAccess, path: string, label: string, signal: AbortSignal,
+  isValid?: (payload: Record<string, unknown>) => boolean,
 ): Promise<C> {
-  return decodeConnection<C>(await requestControlPayload(path, access, { signal }), label);
+  return decodeConnection<C>(await requestControlPayload(path, access, { signal }), label, isValid);
 }
 
 /** Starts a run; the connection it answers shows the run in progress. */
-export async function startRun<C extends BaseConnection>(access: WorkspaceAccess, path: string, label: string): Promise<C> {
-  return decodeConnection<C>(await post(access, `${path}/runs`, {}), label);
+export async function startRun<C extends BaseConnection>(
+  access: WorkspaceAccess, path: string, label: string, isValid?: (payload: Record<string, unknown>) => boolean,
+): Promise<C> {
+  return decodeConnection<C>(await post(access, `${path}/runs`, {}), label, isValid);
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
 export async function saveSchedule<C extends BaseConnection>(
   access: WorkspaceAccess, path: string, label: string, intervalHours: number, enabled: boolean,
+  isValid?: (payload: Record<string, unknown>) => boolean,
 ): Promise<C> {
-  return decodeConnection<C>(await post(access, `${path}/schedule`, { intervalHours, enabled }), label);
+  return decodeConnection<C>(await post(access, `${path}/schedule`, { intervalHours, enabled }), label, isValid);
 }

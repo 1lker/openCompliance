@@ -1,4 +1,9 @@
 {
+  "uploads": "Beveiligingsvragenlijsten",
+  "uploadsHint": "Laat bezoekers CSV- of XLSX-bestanden sturen. Het team ontvangt elke vragenlijst in de inbox.",
+  "uploadsAdmin": "Alleen beheerders van de werkruimte kunnen wijzigen wie vragenlijsten mag sturen.",
+  "uploadsEnabled": "Uploaden van vragenlijsten ingeschakeld",
+  "uploadsDisabled": "Uploaden van vragenlijsten uitgeschakeld",
   "activityPublished": "Trust Center-update gepubliceerd",
   "privacyRequests": "Privacyverzoeken",
   "privacyDescription": "Laat bezoekers verzoeken van betrokkenen indienen. Bij elk verzoek start een antwoordtermijn en krijgt een lid met toegang tot privacygegevens het verzoek toegewezen.",

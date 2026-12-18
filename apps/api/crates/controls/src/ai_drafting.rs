@@ -133,6 +133,61 @@ impl Settings {
     }
 }
 
+/// The workspace's own model, for a draft made outside this module (a check follow-up).
+pub(crate) struct WorkspaceModel {
+    settings: Settings,
+    key: Option<WipedString>,
+    secure: bool,
+}
+
+impl WorkspaceModel {
+    pub(crate) fn name(&self) -> &str {
+        &self.settings.model
+    }
+
+    pub(crate) async fn complete(
+        &self,
+        instructions: &str,
+        input: &str,
+    ) -> Result<String, AppError> {
+        ChatCompletions {
+            settings: &self.settings,
+            key: self
+                .key
+                .as_ref()
+                .map(|key| WipedString::new(key.as_str().to_owned())),
+            secure: self.secure,
+        }
+        .complete(instructions, input)
+        .await
+    }
+}
+
+/// `None` unless an administrator turned drafting on with settings the server can use.
+pub(crate) async fn workspace_model(
+    db: &mut PgConnection,
+    state: &AppState,
+    workspace: &str,
+) -> Result<Option<WorkspaceModel>, AppError> {
+    let settings = Settings::load(db, workspace).await?;
+    let secure = state.access.secure();
+    if !settings.enabled
+        || state.access.approval_example
+        || state.access.read_only
+        || provider::endpoint(&settings.base_url, secure).is_err()
+    {
+        return Ok(None);
+    }
+    let Ok(key) = settings.key(workspace) else {
+        return Ok(None);
+    };
+    Ok(Some(WorkspaceModel {
+        settings,
+        key,
+        secure,
+    }))
+}
+
 async fn log(db: &mut PgConnection, member: &Member, kind: &str) -> Result<(), AppError> {
     access::event(db, &member.workspace_id, &member.member_id, kind, None)
         .await
@@ -329,10 +384,8 @@ async fn run(
         secure: state.access.secure(),
         key: settings.key(&member.workspace_id)?,
     };
-    let completion = provider.complete(
-        instructions,
-        json!({"untrustedQuestion":question,"records":records}),
-    );
+    let input = json!({"untrustedQuestion":question,"records":records}).to_string();
+    let completion = provider.complete(instructions, &input);
     // Bound the whole probe, including DNS resolution and reading the response body.
     let text = if testing {
         tokio::time::timeout(CONNECTION_TEST_TIMEOUT, completion)

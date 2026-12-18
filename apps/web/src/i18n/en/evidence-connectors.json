@@ -725,6 +725,10 @@
     "openTenableVM": "Open Tenable VM",
     "openQualysVMDR": "Open Qualys VMDR",
     "openFleet": "Open Fleet",
+    "openSentinelone": "Open SentinelOne",
+    "openTailscale": "Open Tailscale",
+    "openAuth0": "Open Auth0",
+    "openPersonio": "Open Personio",
     "openSnyk": "Open Snyk",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpoints",
@@ -736,7 +740,13 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts and vulnerability detections",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
+    "auth0": "Auth0",
+    "personio": "Personio",
     "hostsAndDiskEncryption": "Hosts and disk encryption",
+    "managementConsole": "Management Console",
+    "tailnet": "Tailnet",
     "hrRosterScreeningAndTrainingImports": "HR roster, screening and training imports",
     "openPeopleJoins": "Open People joins",
     "needsHRRosterAndImports": "Needs HR roster and imports",
@@ -1294,6 +1304,46 @@
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
         "hint": "Of an API-only user with the Observer role"
+      },
+      "SENTINELONE_URL": {
+        "label": "Console address",
+        "hint": "Such as https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "API token",
+        "hint": "Of a service user with the Viewer role"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet name",
+        "hint": "Such as example.com, from Settings > General"
+      },
+      "TAILSCALE_CLIENT_ID": {
+        "label": "OAuth client ID",
+        "hint": "Shown when the OAuth client is created"
+      },
+      "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuth client secret",
+        "hint": "Of an OAuth client with the devices:core:read scope"
+      },
+      "AUTH0_DOMAIN": {
+        "label": "Tenant domain",
+        "hint": "Such as example.eu.auth0.com"
+      },
+      "AUTH0_CLIENT_ID": {
+        "label": "Client ID",
+        "hint": "Of a machine-to-machine application"
+      },
+      "AUTH0_CLIENT_SECRET_FILE": {
+        "label": "Client secret",
+        "hint": "Authorized for read:mfa_policies and read:guardian_factors"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "Client ID",
+        "hint": "Of an API credential, from Settings > Integrations > API credentials"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "Client secret",
+        "hint": "Of an API credential with read access to Persons"
       },
       "GITHUB_APP_ID": {
         "label": "App ID",
@@ -5906,5 +5956,117 @@
       "vercelTests": "Vercel tests",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall enabled on every project"
     }
+  },
+  "taskSync": {
+    "title": "Task sync",
+    "provider": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack"
+    },
+    "tab": {
+      "linear": "Linear",
+      "asana": "Asana",
+      "slack": "Slack commands"
+    },
+    "connection": "Connection",
+    "connect": "Connect {{name}}",
+    "editConnection": "Edit {{name}} connection",
+    "editConnectionAction": "Edit connection",
+    "saveConnection": "Save connection",
+    "notConnected": "{{name}} is not connected",
+    "what": {
+      "linear": "Linked tasks and corrective actions keep the same owner and completion in Linear and here.",
+      "asana": "Linked tasks and corrective actions keep the same owner and completion in Asana and here.",
+      "slack": "People see what is due and complete their tasks with the /compliance command."
+    },
+    "token": {
+      "linear": "Linear API key",
+      "asana": "Asana access token"
+    },
+    "tokenHint": {
+      "linear": "It must be able to read and update the linked issues.",
+      "asana": "It must be able to read and update the linked tasks."
+    },
+    "signingSecret": "Signing secret",
+    "secretHint": {
+      "linear": "The signing secret of the Linear webhook, at least 16 characters.",
+      "asana": "Save a random value of at least 32 characters, register the webhook, then save the X-Hook-Secret Asana returned.",
+      "slack": "The signing secret of the Slack app."
+    },
+    "savedLeaveEmptyToKeep": "Saved. Leave empty to keep it.",
+    "secretTooShort": "Enter at least 16 characters.",
+    "enter": "{{name}} is required.",
+    "workflowStates": "Workflow states",
+    "workflowStatesHint": "The IDs of the team's states for open and completed work. An issue in any other state is not synced.",
+    "openState": "Open state ID",
+    "doneState": "Completed state ID",
+    "statesMustDiffer": "Use a different state for completed work.",
+    "slackTeam": "Slack workspace",
+    "teamId": "Team ID",
+    "teamIdHint": "The ID of the Slack workspace the command is installed in, such as T0123ABCD.",
+    "addPerson": "Add person",
+    "member": "Member",
+    "chooseMember": "Choose a member.",
+    "userId": "{{name}} user ID",
+    "userIdHint": "The provider's permanent ID for this person, not their name or email.",
+    "userAlreadyMapped": "This user ID is already mapped.",
+    "memberAlreadyMapped": "Already mapped",
+    "linkRecord": "Link record",
+    "record": "Task or corrective action",
+    "recordHint": "Give both the same owner and status before you link them.",
+    "chooseRecord": "Choose a record",
+    "recordOption": {
+      "task": "Task · {{title}}",
+      "action": "Corrective action · {{title}}"
+    },
+    "remoteId": "{{name}} record ID",
+    "remoteIdHint": "The issue or task ID from the provider: letters, digits and hyphens.",
+    "remoteIdShape": "Use only letters, digits and hyphens.",
+    "remoteAlreadyLinked": "This record is already linked.",
+    "nothingToLink": "There is no open task or corrective action left to link.",
+    "setByTheServerFile": "The server's file sets task sync",
+    "setByTheServerFileDetail": "Change it in the file named by OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE, or remove that setting to manage task sync here.",
+    "aValueIsMissingOrAlreadyUsed": "A value is missing, too long or already used.",
+    "theChangeWasNotSaved": "The change was not saved. Try again.",
+    "couldNotBeLoaded": "Task sync could not be loaded",
+    "enterTheSecretsAgain": "The server's encryption secret changed. Edit the connection and enter the {{name}} secrets again.",
+    "webhookUrl": "Webhook URL",
+    "requestUrl": "Request URL",
+    "secrets": "Credentials",
+    "secretsSaved": "Saved, encrypted",
+    "actions": "{{name}} actions",
+    "disconnect": "Disconnect {{name}}",
+    "disconnectAction": "Disconnect",
+    "disconnectConsequence": "Linked records stop syncing and {{name}} deliveries are refused. The people mapping and the links are removed. Activity keeps the history.",
+    "disconnectSlackConsequence": "The /compliance command stops working. The people mapping is removed. Activity keeps the history.",
+    "people": "People",
+    "peopleCount_one": "{{amount}} person",
+    "peopleCount_other": "{{amount}} people",
+    "noPeople": "Nobody is mapped yet",
+    "noPeopleHint": "Sync starts once a {{name}} user is mapped to a member.",
+    "noPeopleHintSlack": "A person can use the command once their Slack user is mapped to a member.",
+    "removePerson": "Remove mapping",
+    "personAdded": "Person added",
+    "personRemoved": "Mapping removed",
+    "linkedRecords": "Linked records",
+    "linkCount_one": "{{amount}} record",
+    "linkCount_other": "{{amount}} records",
+    "noLinks": "No records linked yet",
+    "noLinksHint": "Link a task or corrective action to a {{name}} record to keep both in step.",
+    "removeLink": "Remove link",
+    "recordLinked": "Record linked",
+    "linkRemoved": "Link removed",
+    "recordGone": "Record no longer exists",
+    "kind": {
+      "task": "Task",
+      "action": "Corrective action"
+    },
+    "connected": "{{name}} connected",
+    "connectionSaved": "{{name}} connection saved",
+    "disconnected": "{{name}} disconnected",
+    "rowKind": "Two-way sync",
+    "rowResources": "Linear, Asana and Slack commands",
+    "rowWritesOnly": "Writes owner and completion only"
   }
 }

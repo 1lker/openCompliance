@@ -18,10 +18,29 @@ export type DataFailure = {
   retry: () => void;
 };
 
+/** Whether something more pressing than the definition's standing caution takes the page's one notice. */
+export function hasPressingNotice<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>, connection: C, dataFailure: DataFailure | null,
+): boolean {
+  const run = connection.latestRun;
+  return Boolean(
+    (dataFailure && (dataFailure.connectionRefetchFailed || dataFailure.testsRefetchFailed || dataFailure.testsLoadFailed))
+    || connection.disconnected
+    || run?.failure
+    || definition.access.grants(connection).some((item) => item.granted === false)
+    || connection.healthReason?.trim()
+    || (connection.health === "revoked" && definition.revoked)
+    || (run && definition.tests.some((test) => (
+      definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? []
+    ).length > 0)),
+  );
+}
+
 /**
  * The one notice a connection page shows, the most pressing first: a refresh or catalogue load failure, a
- * disconnected connection, a run that read nothing, a refused permission, a degraded or revoked credential, then a
- * required test parameter that is not set.
+ * disconnected connection, a run that read nothing, a revoked credential the connector has its own words for, a
+ * refused permission, a degraded or revoked credential the server explained, a required test parameter that is not
+ * set, then the connector's own standing caution.
  */
 export default function ConnectorScreenNotice<C extends BaseConnection>({ definition, connection, dataFailure }: {
   definition: ConnectorScreenDefinition<C>;
@@ -104,6 +123,10 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     );
   }
 
+  if (!diagnostic && connection.health === "revoked" && definition.revoked) {
+    return <Banner status="error" role="alert" title={definition.revoked.title} description={definition.revoked.description} />;
+  }
+
   const refused = definition.access.grants(connection).filter((item) => item.granted === false).map((item) => grantLabel(item.permission));
   if (refused.length > 0) {
     return (
@@ -148,6 +171,9 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
       );
     }
   }
+
+  const advisory = definition.advisory?.(connection);
+  if (advisory) return <Banner status="warning" role="status" title={advisory.title} description={advisory.description} />;
 
   return null;
 }

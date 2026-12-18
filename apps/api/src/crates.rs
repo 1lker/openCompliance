@@ -18,8 +18,6 @@ pub(crate) use open_compliance_github::{github_schedule_store, github_window_sto
 pub(crate) use open_compliance_github_client::{github_approval, github_transport};
 pub(crate) use open_compliance_google::google_schedule;
 pub(crate) use open_compliance_identity::{first_setup, oidc_routes};
-#[cfg(test)]
-pub(crate) use open_compliance_views::test_catalog_view;
 pub(crate) use open_compliance_views::{
     check_routes, connector_inventory_routes, connector_settings_routes, isms_suggestions,
     iso27001_isms, needs_attention, policy_reminders, test_catalog_routes, test_owners,

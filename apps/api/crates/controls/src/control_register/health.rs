@@ -333,6 +333,3 @@ pub(crate) fn health_join(
         ) current_health ON TRUE"
     )
 }
-
-#[cfg(test)]
-mod tests {}

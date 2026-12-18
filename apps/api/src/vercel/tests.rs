@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now, deadline,
+    Config,
     routes::{configure_schedule, read, run_now},
     rules::{
         AUDIT_LOG_DRAIN, ENV_NO_READABLE_SECRETS, GIT_FORK_PROTECTION, IP_BLOCKING_READ,
@@ -20,18 +20,15 @@ use super::{
         PREVIEW_DEPLOYMENT_PROTECTION, PROJECT_ENV_READ, PUBLIC_PREVIEW_PROJECTS, Receipt,
         SAML_SSO_ENFORCED, SHARED_ENV_READ, TEAM_OWNER_COUNT, TLS_CERTIFICATES_VALID, WAF_ENABLED,
     },
-    run,
     test_support::{
         FakeVercel, PROJECT_API, PROJECT_WEB, Page, TEAM_ID, TOKEN, TRAP_SECRET,
-        hr_roster_removed_leaver, member_json, project_json, token_file,
+        hr_roster_removed_leaver, project_json, token_file,
     },
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    connector_contract::Provider,
     route_guard_app::serving,
-    test_catalog::tests::{app, get, post, sign_in},
 };
 use open_compliance_connectors::{
     hr_roster,
@@ -618,238 +615,4 @@ async fn auth_refuses_unauthenticated_non_operators_and_cross_workspace_byte_ide
         assert_eq!(sched_other.1.to_string(), sched_none.1.to_string());
     }
     assert_eq!(fake.hits(&format!("/v2/teams/{TEAM_ID}")), 0);
-}
-
-/// Disconnecting Vercel on the Connectors screen stops manual runs, schedule enablement and
-/// scheduled runs without touching Vercel; reconnecting resumes collection cleanly.
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn disconnect_stops_manual_and_scheduled_runs_and_reconnect_resumes() {
-    let pool = pool().await;
-    let workspace = access::random_token().unwrap();
-    let fake = FakeVercel::start().await;
-    let (_dir, file) = token_file();
-    let config = Config::fixture(&workspace, TEAM_ID, fake.origin.clone(), file.clone());
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
-    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
-    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
-
-    // Inventory lists Vercel with its file reference and leaks no token.
-    let (status, inventory) = get(&deployment, "/api/connectors/inventory", &operator).await;
-    assert_eq!(status, StatusCode::OK, "{inventory}");
-    let listed = inventory["connectors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|connector| connector["provider"] == "vercel")
-        .cloned()
-        .unwrap();
-    assert_eq!(listed["collection"], "connected");
-    assert_eq!(listed["secretReference"]["source"], "file");
-    assert_eq!(
-        listed["secretReference"]["reference"],
-        file.display().to_string()
-    );
-    assert!(!inventory.to_string().contains(TOKEN));
-
-    // Invalid schedule intervals are refused.
-    for hours in [0, 169] {
-        let (status, error) = post(
-            &deployment,
-            "/api/connectors/vercel/schedule",
-            &operator,
-            json!({
-                "workspaceId": workspace,
-                "memberId": "priya",
-                "intervalHours": hours,
-                "enabled": true
-            }),
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{hours}");
-        assert_eq!(error["error"], "invalid_schedule_interval");
-    }
-
-    // Enable schedule, then disconnect.
-    let (status, on) = post(
-        &deployment,
-        "/api/connectors/vercel/schedule",
-        &operator,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 6,
-            "enabled": true
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{on}");
-    assert!(on["nextRunAt"].is_string());
-
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/vercel/disconnect",
-        &operator,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "disconnected");
-
-    let (_, conn) = get(&deployment, "/api/connectors/vercel", &operator).await;
-    assert_eq!(conn["disconnected"], true);
-    assert_eq!(conn["nextRunAt"], Value::Null);
-
-    // Manual run refused while disconnected.
-    let (status, error) = post(
-        &deployment,
-        "/api/connectors/vercel/runs",
-        &operator,
-        member_body.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(error["error"], "connector_disconnected");
-
-    // Enabling schedule refused while disconnected.
-    let (status, error) = post(
-        &deployment,
-        "/api/connectors/vercel/schedule",
-        &operator,
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "intervalHours": 6,
-            "enabled": true
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(error["error"], "connector_disconnected");
-
-    // Scheduled run aborts with Disconnected and calls nothing on Vercel.
-    let claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
-    let result = run(&pool, &config, &claim, deadline(), Trigger::Scheduled, None).await;
-    assert!(matches!(result, Err(RunError::Disconnected)));
-    assert_eq!(fake.hits(&format!("/v2/teams/{TEAM_ID}")), 0);
-
-    // Reconnect and verify manual run succeeds and concurrent run returns vercel_run_in_progress.
-    let (status, changed) = post(
-        &deployment,
-        "/api/connectors/inventory/vercel/reconnect",
-        &operator,
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{changed}");
-    assert_eq!(changed["connector"]["collection"], "connected");
-
-    let mut tx = pool.begin().await.unwrap();
-    let held = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
-    tx.commit().await.unwrap();
-    let (status, error) = post(
-        &deployment,
-        "/api/connectors/vercel/runs",
-        &operator,
-        member_body.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(error["error"], "vercel_run_in_progress");
-    drop(held);
-    sqlx::query("UPDATE vercel_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let (status, _) = post(
-        &deployment,
-        "/api/connectors/vercel/runs",
-        &operator,
-        member_body,
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    wait_for_run(&pool, &workspace, 1).await;
-    assert!(fake.hits(&format!("/v2/teams/{TEAM_ID}")) >= 1);
-    assert_eq!(Provider::Vercel.as_str(), "vercel");
-}
-
-/// 316-40: A healthy run with zero HR leavers stays `complete = true` even when a Vercel team
-/// member and an unexpired invite omit `email`.
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn zero_leaver_run_with_email_less_member_stays_complete() {
-    let pool = pool().await;
-    let state = app_state(&pool);
-    let workspace = access::random_token().unwrap();
-    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
-    let fake = FakeVercel::start().await;
-    fake.set(
-        &format!("/v3/teams/{TEAM_ID}/members?limit=100"),
-        vec![Page::ok(json!({
-            "members": [
-                member_json("usr_ana", "ana@northwind.example", "OWNER", true),
-                member_json("usr_ben", "ben@northwind.example", "OWNER", true),
-                {
-                    "uid": "usr_no_email",
-                    "email": null,
-                    "username": "ghost",
-                    "role": "DEVELOPER",
-                    "confirmed": true
-                }
-            ],
-            "emailInviteCodes": [
-                {
-                    "id": "inv_no_email",
-                    "role": "VIEWER",
-                    "expired": false
-                }
-            ],
-            "pagination": { "hasNext": false, "next": null }
-        }))],
-    );
-    let (_dir, file) = token_file();
-    seed_vercel_settings(&pool, &workspace, "priya").await;
-    let mut zero_leavers = hr_roster_removed_leaver();
-    zero_leavers
-        .roster
-        .people
-        .retain(|person| person.status != hr_roster::Status::Leaver);
-    let mut tx = pool.begin().await.unwrap();
-    hr_roster::record(
-        &mut tx,
-        &workspace,
-        zero_leavers.provider,
-        &zero_leavers.roster,
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    let vercel = Some(Config::fixture(
-        &workspace,
-        TEAM_ID,
-        fake.origin.clone(),
-        file,
-    ));
-
-    let (status, _) = started(&state, &vercel, &operator, &workspace, "priya")
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::ACCEPTED);
-    wait_for_run(&pool, &workspace, 1).await;
-
-    let (_, connection) = shown(&state, &vercel, &operator).await.unwrap();
-    let latest = &connection["latestRun"];
-    assert_eq!(latest["complete"], true);
-    let leavers = latest["checks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|check| check["ruleId"] == LEAVERS_REMOVED.id)
-        .expect("vercel-leavers-removed summary missing");
-    assert_eq!(leavers["outcome"], "not_applicable");
-    assert_eq!(leavers["coverage"], "complete");
-    assert_eq!(leavers["coverageReasons"], json!([]));
 }

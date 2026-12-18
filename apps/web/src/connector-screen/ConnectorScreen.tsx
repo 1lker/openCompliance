@@ -7,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
@@ -50,7 +50,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import ConnectorScreenNotice, { type DataFailure } from "./ConnectorScreenNotice";
+import ConnectorScreenNotice, { hasPressingNotice, type DataFailure } from "./ConnectorScreenNotice";
 import {
   loadConnection,
   saveSchedule as postSchedule,
@@ -87,10 +87,11 @@ function timestampMs(value: string): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
-function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
+function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null, exact: boolean): TestScopeState | undefined {
   if (!entry || entry.scopes.length === 0) return undefined;
   const matching = targetId ? entry.scopes.filter((scope) => scope.targetId === targetId) : entry.scopes;
-  const scopes = matching.length > 0 ? matching : entry.scopes;
+  // Where the target is the recorded one, another target's result is never this connection's.
+  const scopes = matching.length > 0 || (exact && targetId) ? matching : entry.scopes;
   return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
@@ -107,7 +108,7 @@ function buildTestRows<C extends BaseConnection>(
 
   const toRow = (ruleId: string, title: string): TestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry, definition.targetId(connection));
+    const scope = latestScope(entry, definition.targetId(connection), definition.exactTarget ?? false);
     const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
 
     if (run && fromRun && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -258,6 +259,22 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
   );
 }
 
+const GRANT_SEPARATORS = /(?<=[:,])/;
+
+/** A long scope name (`read:team,project`) may wrap after its separators instead of overflowing a phone. */
+function Breakable({ value }: { value: string }) {
+  return (
+    <>
+      {value.split(GRANT_SEPARATORS).map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function AccessRegion({ label, grants, noun, description }: {
   label: string;
   grants: readonly AccessGrant[];
@@ -283,7 +300,8 @@ function AccessRegion({ label, grants, noun, description }: {
           return (
             <ListItem
               key={item.permission}
-              label={<MachineText>{grantLabel(item.permission)}</MachineText>}
+              align="first-line"
+              label={<MachineText><Breakable value={grantLabel(item.permission)} /></MachineText>}
               description={(
                 <TightStack>
                   <Text color="secondary">{grantPurpose(item)}</Text>
@@ -328,7 +346,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   // Read again while a run holds the lease, so its result appears when it ends.
   const query = useQuery(queryOptions({
     queryKey: keys.connection,
-    queryFn: ({ signal }) => loadConnection<C>(access, path, label, signal),
+    queryFn: ({ signal }) => loadConnection<C>(access, path, label, signal, definition.isValid),
     refetchInterval: (current) => (current.state.data?.running ? REVALIDATE_INTERVAL_MS : false),
   }));
   const connection = query.data;
@@ -368,11 +386,11 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   }, [keys, queryClient]);
 
   const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => postRun<C>(access, path, label),
+    mutationFn: () => postRun<C>(access, path, label, definition.isValid),
     onSuccess: setConnection,
   });
   const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) => postSchedule<C>(access, path, label, intervalHours, enabled),
+    mutationFn: ({ intervalHours, enabled }: ScheduleChange) => postSchedule<C>(access, path, label, intervalHours, enabled, definition.isValid),
     onSuccess: setConnection,
   });
   const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
@@ -611,6 +629,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   );
 
   const { Details } = definition;
+  const advisory = definition.advisory?.(connection) ?? null;
+  const displacedAdvisory = advisory && typeof advisory.description === "string"
+    && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
   return (
     <Page
       type="connection"
@@ -621,16 +642,19 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       facts={facts}
       overlays={overlays}
     >
-      <Region title={t("connections.tests")} meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}>
+      <Region
+        title={t("connections.tests")}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
+      >
         <TestsTable label={label} rows={testRows} running={running} />
       </Region>
-      <Details connection={connection} run={run && !run.failure ? run : null} />
+      {Details && <Details connection={connection} run={run && !run.failure ? run : null} />}
       {grants.length > 0 && (
         <AccessRegion
           label={label}
           grants={grants}
           noun={definition.access.noun}
-          description={definition.access.connectedDescription}
+          description={displacedAdvisory ?? definition.access.connectedDescription}
         />
       )}
     </Page>

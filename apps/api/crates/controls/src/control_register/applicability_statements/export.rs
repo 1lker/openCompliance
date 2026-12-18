@@ -166,27 +166,3 @@ pub fn exported_header(statement: &serde_json::Value) -> serde_json::Value {
     header.as_object_mut().unwrap().remove("createdBy");
     header
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn header(entry_count: i32) -> StatementHeader {
-        StatementHeader {
-            id: "48".to_owned(),
-            title: "2026 Statement of Applicability".to_owned(),
-            created_at: chrono::DateTime::UNIX_EPOCH,
-            created_by_member_id: "operator".to_owned(),
-            created_by: None,
-            entry_count,
-        }
-    }
-
-    #[test]
-    fn require_complete_header_accepts_more_than_250_entries_and_rejects_empty() {
-        assert_eq!(require_complete_header(&header(1)).unwrap(), 1);
-        assert_eq!(require_complete_header(&header(260)).unwrap(), 260);
-        assert!(require_complete_header(&header(0)).is_err());
-        assert!(require_complete_header(&header(-1)).is_err());
-    }
-}

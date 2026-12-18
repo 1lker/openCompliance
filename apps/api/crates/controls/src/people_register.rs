@@ -410,7 +410,7 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
          SELECT person.id, person.display_name, person.email, person.department,
                 manager.id AS manager_id, manager.display_name AS manager_name, manager.email AS manager_email,
                 CASE WHEN person.member_id IS NOT NULL THEN 'member'
-                     WHEN person.external_ref ~ '^(rippling|bamboohr|deel):' THEN 'hr_roster'
+                     WHEN person.external_ref ~ '^(rippling|bamboohr|deel|personio):' THEN 'hr_roster'
                      ELSE 'manual' END AS source,
                 account.role AS member_role,
                 person.active, person.joined_on, person.left_on,

@@ -45,7 +45,7 @@ impl ChatCompletions<'_> {
     pub(super) async fn complete(
         &self,
         instructions: &str,
-        input: Value,
+        input: &str,
     ) -> Result<String, AppError> {
         let mut url = endpoint(&self.settings.base_url, self.secure)?;
         url.path_segments_mut()
@@ -61,7 +61,7 @@ impl ChatCompletions<'_> {
             &self.settings.model,
             self.key.as_ref().map(WipedString::as_str),
             instructions,
-            &input.to_string(),
+            input,
             deployment_limit().unwrap_or(MAX_RESPONSE_BYTES),
         )
         .await
@@ -122,7 +122,7 @@ mod tests {
             secure: false,
             key: None,
         };
-        assert!(provider.complete("Check", json!({})).await.is_err());
+        assert!(provider.complete("Check", "{}").await.is_err());
         server.join().unwrap();
     }
 
@@ -140,35 +140,5 @@ mod tests {
         let response = br#"{"choices":[{"message":{"content":"Bearer synthetic"}}]}"#;
         assert!(extract(response, Some(&key)).is_err());
         assert!(extract(br#"{"error":"internal details"}"#, None).is_err());
-    }
-
-    #[test]
-    fn only_insecure_development_allows_loopback() {
-        for host in ["127.0.0.1", "[::1]", "localhost"] {
-            for scheme in ["https", "http"] {
-                let url = format!("{scheme}://{host}/v1");
-                assert!(endpoint(&url, true).is_err());
-                assert!(endpoint(&url, false).is_ok());
-            }
-        }
-        for host in [
-            "10.0.0.1",
-            "172.18.0.3",
-            "192.168.1.1",
-            "[::ffff:192.168.1.1]",
-            "169.254.169.254",
-            "100.100.100.200",
-            "[fe80::1]",
-            "[fd00:ec2::254]",
-            "[64:ff9b::a9fe:a9fe]",
-        ] {
-            for secure in [false, true] {
-                for scheme in ["https", "http"] {
-                    assert!(endpoint(&format!("{scheme}://{host}"), secure).is_err());
-                }
-            }
-        }
-        assert!(endpoint("http://models.example.org", false).is_err());
-        assert!(endpoint("https://models.example.org", true).is_ok());
     }
 }

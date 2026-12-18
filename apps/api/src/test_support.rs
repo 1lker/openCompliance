@@ -36,18 +36,6 @@ pub(crate) async fn run_migrations_without_lock_timeout(pool: &PgPool, migrator:
         .unwrap();
 }
 
-/// Runs migrations at most once per steady-state default-`public`-schema database URL in this test
-/// binary process. Callers still own their per-test [`PgPool`].
-pub(crate) async fn migrate_once(url: &str, pool: &PgPool) {
-    open_compliance_core::test_support::migrate_once(
-        url,
-        pool,
-        &open_compliance_migrations::MIGRATOR,
-    )
-    .await
-    .unwrap();
-}
-
 /// Connects a fresh [`PgPool`] to the database URL stored in environment variable `var` with
 /// [`open_compliance_core::scratch_database::with_default_lock_timeout`] applied, and ensures
 /// migrations have run once for that URL in this process.

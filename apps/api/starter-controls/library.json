@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 77,
+  "version": 80,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -80,6 +80,15 @@
           "requirements": [
             "EXI 02",
             "EXI 04"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "4.1",
+            "4.2",
+            "4.3"
           ]
         }
       ]
@@ -219,6 +228,14 @@
           "requirements": [
             "5",
             "9"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "5.1",
+            "9.3"
           ]
         }
       ]
@@ -613,6 +630,13 @@
           "requirements": [
             "10"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "10.1"
+          ]
         }
       ]
     },
@@ -766,6 +790,13 @@
           "edition": "2.0",
           "requirements": [
             "EXI 16"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "9.2"
           ]
         }
       ]
@@ -1096,6 +1127,13 @@
           "edition": "2.0",
           "requirements": [
             "EXI 13"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "5.3"
           ]
         }
       ]
@@ -1657,6 +1695,13 @@
           "requirements": [
             "EXI 10"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "7.3"
+          ]
         }
       ]
     },
@@ -1689,7 +1734,8 @@
         "bamboohr.roster-complete@1",
         "deel.roster-complete@1",
         "aws-identity-center-leavers-deactivated@1",
-        "snowflake.leavers-disabled@1"
+        "snowflake.leavers-disabled@1",
+        "personio.roster-complete@1"
       ],
       "mappings": [
         {
@@ -2870,7 +2916,9 @@
         "onepassword-mfa-not-disabled@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
         "aws-codebuild-no-plaintext-aws-credentials@1",
-        "snowflake.users-mfa-or-sso@1"
+        "snowflake.users-mfa-or-sso@1",
+        "tailscale.device-key-expiry-enabled@1",
+        "auth0.mfa-required@1"
       ],
       "mappings": [
         {
@@ -4366,7 +4414,8 @@
         "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1",
         "microsoft-defender-endpoint-sensor-coverage@1",
-        "sophos-central-sensor-coverage@1"
+        "sophos-central-sensor-coverage@1",
+        "sentinelone.agent-protection-enabled@1"
       ],
       "mappings": [
         {
@@ -6253,6 +6302,13 @@
           "requirements": [
             "A.3.24"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.3.5"
+          ]
         }
       ]
     },
@@ -6330,6 +6386,13 @@
           "requirements": [
             "A1.1",
             "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.3.5"
           ]
         }
       ],
@@ -7398,6 +7461,13 @@
             "EXI 06",
             "EXI 14"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.1"
+          ]
         }
       ],
       "connectorTests": [
@@ -7750,6 +7820,14 @@
             "11.300(c)",
             "11.300(d)"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.4.2",
+            "8.4.3"
+          ]
         }
       ]
     },
@@ -8091,6 +8169,17 @@
           "requirements": [
             "A1.2",
             "A1.3"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.4.1",
+            "8.4.4",
+            "8.4.5",
+            "8.5",
+            "8.6"
           ]
         }
       ]
@@ -10424,6 +10513,13 @@
           "requirements": [
             "A1.2"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.3.5"
+          ]
         }
       ]
     },
@@ -10693,6 +10789,13 @@
           "requirements": [
             "A1.1",
             "A1.3"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "5.2"
           ]
         }
       ]
@@ -12309,6 +12412,13 @@
           "requirements": [
             "11.10(k)"
           ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "7.5"
+          ]
         }
       ]
     },
@@ -12899,6 +13009,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.29"
+          ]
+        },
+        {
+          "framework": "iso-22301",
+          "edition": "2019",
+          "requirements": [
+            "8.3.4"
           ]
         }
       ]

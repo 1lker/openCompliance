@@ -1057,6 +1057,3 @@ pub async fn send_destination_test(
         }),
     ))
 }
-
-#[cfg(test)]
-mod tests {}

@@ -260,6 +260,10 @@ define_error_codes! {
     FalsePositiveAlreadyDecided => "false_positive_already_decided",
     FalsePositivePending => "false_positive_pending",
     FleetRunInProgress => "fleet_run_in_progress",
+    PersonioRunInProgress => "personio_run_in_progress",
+    Auth0RunInProgress => "auth0_run_in_progress",
+    TailscaleRunInProgress => "tailscale_run_in_progress",
+    SentineloneRunInProgress => "sentinelone_run_in_progress",
     FollowUpAlreadyCompleted => "follow_up_already_completed",
     FollowUpResolved => "follow_up_resolved",
     FrameworkIdTaken => "framework_id_taken",
@@ -748,6 +752,3 @@ impl fmt::Display for ErrorCode {
         formatter.write_str(self.as_str())
     }
 }
-
-#[cfg(test)]
-mod tests {}

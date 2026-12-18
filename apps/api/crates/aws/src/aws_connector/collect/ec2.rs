@@ -405,6 +405,3 @@ pub(crate) async fn public_images<S: Source>(source: &S, regions: &[String]) -> 
         verdicts,
     )
 }
-
-#[cfg(test)]
-mod tests {}

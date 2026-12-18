@@ -77,9 +77,12 @@
     "connectors": "Connecteurs",
     "notifications": "Notifications",
     "tests": "Tests",
+    "prowler": "Prowler",
     "connectorCoverage": "Couverture des connecteurs",
     "assets": "Actifs",
     "privacy": "Vie privée",
+    "dpiaAssessments": "AIPD",
+    "transferAssessments": "Évaluations de transfert",
     "processingActivities": "Activités de traitement",
     "dataSubjectRequests": "Demandes d’exercice des droits",
     "vulnerabilities": "Vulnérabilités",
@@ -100,7 +103,8 @@
     "sophosCentral": "Sophos Central",
     "snowflake": "Snowflake",
     "tenableVm": "Tenable VM",
-    "qualysVmdr": "Qualys VMDR"
+    "qualysVmdr": "Qualys VMDR",
+    "taskSync": "Synchronisation des tâches"
   },
   "loading": {
     "pageNotFound": "Page introuvable",
@@ -178,6 +182,8 @@
     "loadingNotifications": "Chargement des notifications",
     "loadingConnectorCoverage": "Chargement de la couverture des connecteurs",
     "loadingAssets": "Chargement des actifs",
+    "dpiaAssessments": "Chargement des AIPD",
+    "transferAssessments": "Chargement des évaluations de transfert",
     "loadingProcessingActivities": "Chargement des activités de traitement",
     "loadingDataSubjectRequests": "Chargement des demandes d’exercice des droits",
     "loadingVulnerabilities": "Chargement des vulnérabilités",
@@ -192,7 +198,8 @@
     "sophosCentral": "Chargement de Sophos Central",
     "snowflake": "Chargement de Snowflake",
     "tenableVm": "Chargement de Tenable VM",
-    "qualysVmdr": "Chargement de Qualys VMDR"
+    "qualysVmdr": "Chargement de Qualys VMDR",
+    "loadingTaskSync": "Chargement de la synchronisation des tâches"
   },
   "shell": {
     "failed": "Échec",
@@ -635,6 +642,7 @@
     "offboardingOverdue": "Procédure de départ en retard"
   },
   "inbox": {
+    "trustQuestionnaire": "Nouveau questionnaire de sécurité reçu du Trust Center",
     "new": "Nouveau",
     "earlierToday": "Plus tôt aujourd’hui",
     "older": "Plus anciens",
@@ -871,6 +879,7 @@
     "document_downloaded": "a téléchargé un document",
     "document_access_denied": "s’est vu refuser l’accès à un document",
     "audit_request_answer_prepared": "a préparé une réponse à une demande d’audit",
+    "audit_phase_dates_changed": "a modifié les dates des phases d’audit",
     "audit_engagement_created": "a créé une mission d’audit",
     "audit_engagement_assurance_set": "a actualisé le type et le périmètre de l’audit",
     "audit_engagement_evidence_added": "a ajouté des preuves à une mission d’audit",
@@ -1080,6 +1089,8 @@
     "processing_dpia_screened": "a enregistré une évaluation préalable à une DPIA",
     "processing_dpia_recorded": "a enregistré une analyse d’impact (DPIA)",
     "processing_register_exported": "a exporté le registre des activités de traitement",
+    "audit_privacy_assessment_selected": "a partagé une version d’évaluation de protection des données avec une mission d’audit",
+    "audit_privacy_assessment_withdrawn": "a retiré une version d’évaluation de protection des données d’une mission d’audit",
     "audit_processing_export_selected": "a partagé un export du registre des traitements avec une mission d’audit",
     "audit_processing_export_removed": "a retiré un export du registre des traitements d’une mission d’audit",
     "audit_processing_export_read": "a consulté un export du registre des traitements",
@@ -1276,6 +1287,7 @@
     "document_downloaded": "a téléchargé <target/>",
     "document_access_denied": "s’est vu refuser l’accès à <target/>",
     "audit_request_answer_prepared": "a préparé une réponse à une demande d’audit pour <target/>",
+    "audit_phase_dates_changed": "a modifié les dates des phases de <target/>",
     "audit_engagement_created": "a créé <target/>",
     "audit_engagement_assurance_set": "a actualisé le type et le périmètre de l’audit pour <target/>",
     "audit_engagement_evidence_added": "a ajouté des preuves à <target/>",
@@ -1483,6 +1495,8 @@
     "processing_dpia_screened": "a enregistré une évaluation préalable à une DPIA · <target/>",
     "processing_dpia_recorded": "a enregistré une analyse d’impact (DPIA) · <target/>",
     "processing_register_exported": "a exporté le registre des activités de traitement · <target/>",
+    "audit_privacy_assessment_selected": "a partagé une version d’évaluation de protection des données avec <target/>",
+    "audit_privacy_assessment_withdrawn": "a retiré une version d’évaluation de protection des données de <target/>",
     "audit_processing_export_selected": "a partagé un export du registre des traitements avec une mission d’audit · <target/>",
     "audit_processing_export_removed": "a retiré un export du registre des traitements d’une mission d’audit · <target/>",
     "audit_processing_export_read": "a consulté un export du registre des traitements · <target/>",
@@ -1704,6 +1718,19 @@
     "record": "{{author}} vous a mentionné dans un commentaire sur la fiche {{title}}."
   },
   "destinations": {
+    "recordEvents": "Événements de fiche",
+    "recordHint": "Envoie l’ID de l’espace de travail, le type de fiche, l’ID, la version et le lien, sans le contenu de la fiche.",
+    "evidence_submitted": "Preuve soumise",
+    "evidence_decided": "Preuve examinée",
+    "control_created": "Mesure créée",
+    "control_updated": "Mesure mise à jour",
+    "risk_updated": "Risque mis à jour",
+    "policy_published": "Politique publiée",
+    "vendor_updated": "Fournisseur mis à jour",
+    "task_completed": "Tâche terminée",
+    "connector_health_changed": "État du connecteur modifié",
+    "check_result_changed": "Résultat de vérification modifié",
+    "audit_phase_changed": "Phase d’audit modifiée",
     "signature": "Votre point de terminaison vérifie l’en-tête <signatureHeader>{{headerName}}</signatureHeader> de chaque requête : un HMAC-SHA256 calculé avec ce secret sur l’en-tête d’horodatage, un point et le corps de la requête.",
     "more_one": "{{labels}} et {{value}} de plus",
     "more_other": "{{labels}} et {{value}} de plus",

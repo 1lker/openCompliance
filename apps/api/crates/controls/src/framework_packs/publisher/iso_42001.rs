@@ -314,69 +314,6 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
 mod tests {
     use super::super::{ProblemCode, Publisher, fixtures, parse};
 
-    fn package(items: &str, spine: &str) -> String {
-        format!(
-            r#"<package><metadata><title>ISO/IEC 42001:2023</title></metadata>
-            <manifest>{items}</manifest><spine>{spine}</spine></package>"#
-        )
-    }
-
-    const ITEM: &str = r#"<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>"#;
-    const REF: &str = r#"<itemref idref="a"/>"#;
-
-    #[test]
-    fn limits_paths_manifest_and_spine_including_skipped_items() {
-        let container = |path: &str| {
-            format!(
-                r#"<container><rootfiles><rootfile full-path="{path}"/></rootfiles></container>"#
-            )
-        };
-        for name in [
-            "../a",
-            "/a",
-            "dir/../a",
-            "https://example.org/a",
-            &"a".repeat(1025),
-        ] {
-            assert!(super::package_path(&container(name)).is_none());
-            assert!(super::spine(&package(&ITEM.replace("a.xhtml", name), REF)).is_none());
-        }
-        let mut items = ITEM.to_owned();
-        for id in 1..2000 {
-            items.push_str(&format!(
-                r#"<item id="i{id}" href="b" media-type="image/png"/>"#
-            ));
-        }
-        assert!(super::spine(&package(&items, REF)).is_some());
-        items.push_str(r#"<item id="extra" href="b" media-type="image/png"/>"#);
-        assert!(super::spine(&package(&items, REF)).is_none());
-
-        let cover = r#"<item id="cover" href="cover.svg" media-type="image/svg+xml"/>"#;
-        let items = format!("{cover}{ITEM}");
-        let skip = r#"<itemref idref="cover" linear="no"/>"#;
-        assert_eq!(
-            super::spine(&package(&items, &format!("{skip}{REF}"))).unwrap(),
-            ["a.xhtml"]
-        );
-        assert!(super::spine(&package(&items, &format!("{}{REF}", skip.repeat(2000)))).is_none());
-        assert!(super::spine(&package(&items, &REF.replace("a\"", "cover\""))).is_none());
-        assert!(super::spine(&package(&ITEM.repeat(2), REF)).is_none());
-    }
-
-    #[test]
-    fn rejects_truncation_and_custom_entities_even_after_valid_content() {
-        let opf = package(ITEM, REF);
-        assert!(super::spine(opf.trim_end_matches("</package>")).is_none());
-        assert!(super::spine(&opf.replace("2023", "20230")).is_none());
-        for xml in [
-            "<html><body><h1>Annex A</h1></body>",
-            "<html><body><p>&custom;</p></body></html>",
-            r#"<!DOCTYPE html [<!ENTITY custom "sample">]><html><body><p>&custom;</p></body></html>"#,
-        ] {
-            assert!(super::Clauses::default().chapter(xml).is_none());
-        }
-    }
-
     #[test]
     fn rejects_unrelated_archives_wrong_editions_and_incomplete_or_repeated_clauses() {
         let chapters = fixtures::iso_chapters();

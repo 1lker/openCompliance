@@ -22164,6 +22164,94 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "sentinelone.agent-protection-enabled",
+      "source": {
+        "file": "tests-sentinelone.json",
+        "test": "sentinelone-agent-protection-enabled"
+      },
+      "review": "Evidences that every installed SentinelOne agent the service user can read (GET /web/api/v2.1/agents, outside excluded machine types) is not disabled, runs its threat policy in Protect mode, and was active within the operator's window. Directly evidences that deployed endpoint protection is enforcing rather than only detecting (CC6.8, A.8.7, 3.1.5.1); it does not evidence that every managed computer has an agent.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "tailscale.device-key-expiry-enabled",
+      "source": {
+        "file": "tests-tailscale.json",
+        "test": "tailscale-device-key-expiry-enabled"
+      },
+      "review": "Evidences that every authorized user device of the tailnet (GET /api/v2/tailnet/{tailnet}/devices, outside tagged devices, devices shared in from another tailnet and excluded operating systems) keeps key expiry on, so its owner must sign in again through the identity provider when the node key expires. Directly evidences enforced re-authentication for network access (CC6.1, A.8.5); it does not evidence the length of the expiry period or the identity provider's own sign-in policy.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "auth0.mfa-required",
+      "source": {
+        "file": "tests-auth0.json",
+        "test": "auth0-mfa-required"
+      },
+      "review": "Evidences that the Auth0 tenant's multi-factor authentication policy is Always (GET /api/v2/guardian/policies) and that at least one second factor other than email and recovery codes is enabled (GET /api/v2/guardian/factors), so every sign-in through the tenant is asked for a second factor (CC6.1, A.8.5). It does not read Actions, per-user enrollment or per-organization overrides, so it is not mapped to requirements about administrators specifically.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "personio.roster-complete",
+      "source": {
+        "file": "tests-personio.json",
+        "test": "personio-roster-complete"
+      },
+      "review": "Evidences only that the Personio people listing was read in full, that every active person has an email recorded and that no person has an unspecified status; no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
     }
   ]
 }

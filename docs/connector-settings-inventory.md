@@ -16,6 +16,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Connector | Server inputs and existing sealed connections | Workspace binding | Iterates? | Additional work in multi mode |
 | --- | --- | --- | --- | --- |
 | 1Password | `BASE_URL`, `ACCOUNT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE` | No | Bind the regional client to its account and local people roster. |
+| Auth0 | `DOMAIN`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_AUTH0_WORKSPACE` | No | Keep the tenant domain and client ID with the secret. |
 | AWS | `ACCOUNT_ID`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY_FILE`, `ROLE_ARN`, `EXTERNAL_ID`, `REGIONS`. Extra `PROFILE` | `OPEN_COMPLIANCE_AWS_WORKSPACE` | No | Isolate account, regions and role assumption. Exclude the host credential chain. |
 | Azure | `TENANT_ID`, `SUBSCRIPTIONS`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`. Extra `USE_AZURE_CLI` | `OPEN_COMPLIANCE_AZURE_WORKSPACE` | No | Use a tenant-specific app secret or certificate and subscription list. Exclude the host CLI login. |
 | Azure DevOps | `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`, `PAT_FILE`. Extra `DELEGATED_TOKEN_FILE`, `MANAGED_IDENTITY`. Sealed in DB — credential material for file modes | `OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE` | No | Bind tenant, organization and credential type together. Exclude host managed identity. |
@@ -45,14 +46,17 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Netlify | `ACCOUNT_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_NETLIFY_WORKSPACE` | No | Bind the account slug to the token. |
 | Okta | `ORG_URL`, `CLIENT_ID`, `PRIVATE_KEY_FILE`, `KEY_ID` | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | No | Pair the signing key and key ID with the organization's client. |
 | PagerDuty | `REGION`, `API_KEY_FILE`, `SUBDOMAIN`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | No | Keep region and subdomain with the selected key or OAuth client. |
+| Personio | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PERSONIO_WORKSPACE` | No | Keep the client ID with the secret. |
 | Qualys VMDR | `PLATFORM`, `USERNAME_FILE`, `PASSWORD_FILE` | `OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE` | No | Rotate both files together for the selected platform. |
 | Render | `TOKEN_FILE`, `ORG_ID`, `ORG_AUDIT_TOKEN_FILE`. Sealed in DB — owner and optional audit tokens | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | No | Separate owner access from optional organization audit access. |
 | Rippling | `TOKEN_FILE` | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | No | Use only this workspace's token for people and device data. |
+| SentinelOne | `URL`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTINELONE_WORKSPACE` | No | Keep the console address with the token. |
 | Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
 | Snyk | `REGION`, `API_TOKEN_FILE`, `ORG_ID` | `OPEN_COMPLIANCE_SNYK_WORKSPACE` | No | Limit repository matching to this workspace's source-control connections. |
 | Sophos Central | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE` | No | Scope discovered tenants to the authenticated client. |
 | Supabase | `ORG_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | No | Keep the organization slug with its token. |
+| Tailscale | `TAILNET`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_TAILSCALE_WORKSPACE` | No | Keep the tailnet name and client ID with the secret. |
 | Tenable VM | `ACCESS_KEY_FILE`, `SECRET_KEY_FILE`, `DEPLOYMENT` | `OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE` | No | Keep both keys with their deployment. |
 | Vercel | `TEAM_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | No | Validate the team against the token. |
 
@@ -63,7 +67,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Email domain | Public DNS, no credentials. Domains are workspace records. | None | Yes, [claims the next due workspace](../apps/api/crates/email-domain/src/email_domain/store.rs) | Keep the claim fence and workspace filter. |
 | People joins | Workspace imports and roster data, no provider secret | None | No worker, [on demand](../apps/api/crates/hr/src/people_joins/routes.rs) | Keep imports, settings and results scoped to the caller. |
 | [Prowler](../apps/api/crates/controls/src/control_register/prowler.rs) | Uploaded scans, expected account from `OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT` | `OPEN_COMPLIANCE_PROWLER_WORKSPACE` | No worker | Store the expected account per workspace and enforce it before accepting a scan. |
-| [Task sync and Slack commands](task-sync.md) | `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE` holds write credentials, signing secrets and mappings separate from read-only connectors | One workspace inside the file, no separate selector | No cross-workspace worker | Scope mappings, signatures and replay protection together. Keep write access separate. |
+| [Task sync and Slack commands](task-sync.md) | Saved in the app per workspace (`task_sync_settings`, secrets sealed), or `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE`, which wins. Write credentials, signing secrets and mappings stay separate from read-only connectors | The saving administrator's workspace, or the one inside the file. The app routes answer 404 in `multi` | No cross-workspace worker | Scope mappings, signatures and replay protection together. Keep write access separate. |
 | [Public Trust Center](../apps/api/crates/core/src/trust_center_site.rs) | No provider login. `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` selects the site, `OPEN_COMPLIANCE_TRUST_CENTER_BIND` its optional listener. | `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` defaults to `default` for a configured site | Request routing only | Resolve a verified, unique hostname to one published workspace. Reject unknown hosts without fallback, including for downloads and access links. |
 
 ## Migration boundaries

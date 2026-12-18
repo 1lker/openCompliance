@@ -27,6 +27,7 @@ export const frameworks = [
   { name: "BİG Rehberi", detail: "Türkiye's Information and Communication Security Guide 1.1", region: "Türkiye", requirements: 661 },
   { name: "PCI DSS", detail: "Version 4.0.1", region: "Global", requirements: 279 },
   { name: "ISO/IEC 27701", detail: "2025 edition, privacy information management", region: "Global", requirements: 85 },
+  { name: "ISO 22301", detail: "2019 edition with Amendment 1:2024, business continuity", region: "Global", requirements: 36 },
   { name: "ISO/IEC 42001", detail: "2023 edition, AI management system", region: "Global", requirements: 45 },
   { name: "PIPEDA", detail: "Canada's federal privacy law, as of March 2025", region: "Canada", requirements: 29 },
   { name: "HDS", detail: "Version 2.0, French health data hosting", region: "France", requirements: 31 },

@@ -196,6 +196,10 @@
     "linear": "Linear’ı açmak için giriş yapın",
     "snyk": "Snyk’i açmak için giriş yapın",
     "fleet": "Fleet bağlantısını görmek için giriş yapın",
+    "sentinelone": "SentinelOne bağlantısını görmek için giriş yapın",
+    "tailscale": "Tailscale bağlantısını görmek için giriş yapın",
+    "auth0": "Auth0 bağlantısını görmek için giriş yapın",
+    "personio": "Personio bağlantısını görmek için giriş yapın",
     "sophos-central": "Sophos Central bağlantısını görmek için giriş yapın",
     "snowflake": "Snowflake bağlantısını görmek için giriş yapın",
     "tenable-vm": "Tenable VM bağlantısını görmek için giriş yapın",
@@ -218,7 +222,8 @@
     "privacy": "Gizlilik sayfasını açmak için giriş yapın",
     "audits": "Denetimleri görmek için giriş yapın",
     "governance": "Yönetişim kayıtlarını yönetmek için oturum açın",
-    "cookie-banner": "Çerezleri yönetmek için giriş yapın"
+    "cookie-banner": "Çerezleri yönetmek için giriş yapın",
+    "task-sync": "Görev eşitlemeyi görmek için giriş yapın"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

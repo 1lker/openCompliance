@@ -10,7 +10,6 @@ A release is cut about once a week from `main`, after a maintainer has read the 
 
 - **A fuller public demo and a shorter first run.** The [live demo](https://compliance.secoa.ai) gets a richer library of example documents ([#1322](https://github.com/1lker/openCompliance/issues/1322)) and example data that stays fresh ([#1318](https://github.com/1lker/openCompliance/issues/1318)).
 - **Interface consistency.** One pattern for links, badges and cards ([#1071](https://github.com/1lker/openCompliance/issues/1071)), shared page states ([#1059](https://github.com/1lker/openCompliance/issues/1059)) and data screens that work well on phones ([#1060](https://github.com/1lker/openCompliance/issues/1060)).
-- **Optional AI drafting** of policy text and questionnaire answers, off by default ([#1088](https://github.com/1lker/openCompliance/issues/1088)).
 
 ## Next
 

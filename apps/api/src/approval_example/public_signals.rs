@@ -64,6 +64,3 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     tx.commit().await?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {}

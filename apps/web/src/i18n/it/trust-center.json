@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Incorpora i documenti pubblicati",
+    "hint": "Copiare lo snippet nel proprio sito web per elencare titoli e riepiloghi pubblici.",
+    "code": "Copia codice di incorporamento",
+    "json": "Visualizza JSON",
+    "copied": "Codice di incorporamento copiato"
+  },
   "link": {
     "subject": "{{title}}: documenti richiesti",
     "body": "Buongiorno {{name}},\n\npuò consultare i documenti richiesti al seguente link:\n{{link}}\n",
@@ -397,7 +404,13 @@
     "index": "Indicizzazione nei motori di ricerca",
     "indexHint": "Consenti ai motori di ricerca di indicizzare la pagina visibile quando contiene contenuti pubblici.",
     "frameworks": "Mostra framework",
-    "frameworksHint": "Elenca i framework attivi e il relativo stato sulla pagina pubblica."
+    "frameworksHint": "Elenca i framework attivi e il relativo stato sulla pagina pubblica.",
+    "sections": {
+      "commitments": "Mostra impegni di sicurezza",
+      "faqs": "Mostra domande e risposte",
+      "links": "Mostra link"
+    },
+    "sectionHint": "Disattivare per non mostrare questa sezione nella pagina pubblica. Quanto scritto viene conservato."
   },
   "edit": "Modifica",
   "icon": {
@@ -522,5 +535,48 @@
       "in_use": "In uso",
       "ended": "Terminata"
     }
-  }
+  },
+  "commitment": {
+    "title": "Impegni di sicurezza",
+    "public": "Impegni di sicurezza nella pagina pubblica",
+    "add": "Aggiungi impegno",
+    "edit": "Modifica impegno",
+    "save": "Salva impegno",
+    "name": "Titolo",
+    "nameHint": "Una breve affermazione, ad esempio «I dati sono cifrati a riposo».",
+    "description": "Descrizione",
+    "missingName": "Inserire un titolo.",
+    "line": "Il titolo deve stare su una sola riga.",
+    "missingDescription": "Inserire una descrizione.",
+    "editItem": "Modifica {{title}}",
+    "actions": "Azioni per {{title}}",
+    "empty": "Nessun impegno per ora. Descrivere in poche schede brevi come vengono protetti i dati, così i visitatori lo leggono prima di aprire un documento.",
+    "remove": "Rimuovere questo impegno?",
+    "removeHint": "«{{title}}» non sarà più nella pagina pubblica.",
+    "removeAction": "Rimuovi impegno",
+    "added": "Impegno aggiunto",
+    "saved": "Impegno salvato",
+    "removed": "Impegno rimosso",
+    "group": "Gruppo",
+    "groupHint": "Le schede adiacenti con lo stesso gruppo condividono un’intestazione nella pagina pubblica, ad esempio «Controllo degli accessi».",
+    "label": "Etichetta",
+    "labelHint": "Una o due parole sopra il titolo, ad esempio «Cifratura».",
+    "icon": "Icona",
+    "oneLine": "Usare una sola riga.",
+    "icons": {
+      "shield": "Scudo",
+      "lock": "Lucchetto",
+      "key": "Chiave",
+      "eye": "Occhio",
+      "server": "Server",
+      "database": "Database",
+      "cloud": "Cloud",
+      "code": "Codice",
+      "bug": "Bug",
+      "people": "Persone",
+      "document": "Documento",
+      "monitoring": "Monitoraggio"
+    }
+  },
+  "cancel": "Annulla"
 }

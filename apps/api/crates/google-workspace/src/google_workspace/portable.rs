@@ -119,6 +119,3 @@ pub fn verify(reader: impl Read, expected: &str) -> io::Result<Evaluation> {
         .map_err(|_| invalid())?
         .replay()
 }
-
-#[cfg(test)]
-mod tests {}

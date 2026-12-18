@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ToggleCard } from "../ui/layout/SettingRow";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,9 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { useWorkspaceRead } from "./workspaceReads";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
-import { draftingKey, readDrafting, saveDrafting, testDrafting, type DraftingSettings } from "./aiDrafting";
+import {
+  draftingKey, draftingProviderOf, draftingProviders, readDrafting, saveDrafting, testDrafting, type DraftingSettings,
+} from "./aiDrafting";
 
 export default function AiDraftingSettings({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation("workspace-admin");
@@ -92,6 +95,14 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
   const { t } = useTranslation("workspace-admin");
   const [enabled, setEnabled] = useState(saved.enabled);
   const [baseUrl, setBaseUrl] = useState(saved.baseUrl);
+  const [provider, setProvider] = useState<string | undefined>(() => draftingProviderOf(saved.baseUrl));
+  const hosted = draftingProviders.find((option) => option.value === provider);
+  const chooseProvider = (value: string) => {
+    setProvider(value);
+    // Returning to the saved provider restores its address, so the saved key is kept.
+    setBaseUrl(draftingProviders.find((option) => option.value === value)?.baseUrl
+      ?? (draftingProviderOf(saved.baseUrl) === "other" ? saved.baseUrl : ""));
+  };
   const [model, setModel] = useState(saved.model);
   const [apiKey, setApiKey] = useState("");
   const cache = useQueryClient();
@@ -133,11 +144,18 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
       isSubmitDisabled={!dirty || !baseUrl.trim() || !model.trim()}>
       <ToggleCard title={t("settings.enable")} checked={enabled} onChange={setEnabled} disabled={busy}
         description={t("settings.disclosure")} />
-      <TextInput label={t("settings.baseUrl")} value={baseUrl} onChange={setBaseUrl}
-        placeholder={t("settings.exampleUrl")} isRequired isDisabled={busy} />
-      <TextInput label={t("settings.model")} value={model} onChange={setModel} isRequired isDisabled={busy} />
+      <Selector label={t("settings.provider")} placeholder={t("settings.chooseProvider")} value={provider}
+        options={[...draftingProviders.map(({ value, label }) => ({ value, label })),
+          { value: "other", label: t("settings.otherProvider") }]}
+        onChange={chooseProvider} isRequired isDisabled={busy}
+        description={hosted ? t("settings.sentTo", { address: hosted.baseUrl }) : undefined} />
+      {provider === "other" && <TextInput label={t("settings.baseUrl")} value={baseUrl} onChange={setBaseUrl}
+        placeholder={t("settings.exampleUrl")} description={t("settings.baseUrlHelp")} isRequired isDisabled={busy} />}
+      <TextInput label={t("settings.model")} value={model} onChange={setModel} description={t("settings.modelHelp")}
+        isRequired isDisabled={busy} />
       <TextInput label={t("settings.key")} type="password" autoComplete="new-password" value={apiKey}
-        onChange={setApiKey} isDisabled={busy} />
+        onChange={setApiKey} isDisabled={busy}
+        description={saved.hasKey && !changedEndpoint ? t("settings.keyKept") : undefined} />
       {saved.hasKey && !apiKey && changedEndpoint && <Text>{t("settings.changeEndpoint")}</Text>}
     </FormDrawer>
   );

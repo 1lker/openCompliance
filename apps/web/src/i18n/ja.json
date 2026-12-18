@@ -209,6 +209,8 @@
     "assets": "サインインして資産を表示",
     "trust-center": "サインインしてトラストセンターを管理",
     "github": "サインインしてGitHubの接続を表示",
+    "dpias": "DPIA を表示するにはサインインしてください",
+    "transfer-assessments": "移転評価を表示するにはサインインしてください",
     "processing-activities": "サインインして処理活動を表示",
     "data-subject-requests": "サインインしてデータ主体からの請求を表示",
     "vulnerabilities": "サインインして脆弱性を表示",
@@ -216,7 +218,8 @@
     "privacy": "サインインしてプライバシー情報を表示",
     "audits": "サインインして監査を表示",
     "governance": "サインインしてガバナンス記録を管理",
-    "cookie-banner": "サインインしてCookieを管理"
+    "cookie-banner": "サインインしてCookieを管理",
+    "task-sync": "サインインしてタスク同期を表示"
   },
   "saml": {
     "urlPlaceholder": "https://idp.example.com/metadata",

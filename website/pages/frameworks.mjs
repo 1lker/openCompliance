@@ -7,8 +7,8 @@ const total = frameworks.reduce((sum, f) => sum + f.requirements, 0);
 
 export default {
   path: "/frameworks",
-  title: "29 compliance frameworks in one open-source platform | Open Compliance",
-  socialTitle: "29 compliance frameworks, ready to activate",
+  title: "30 compliance frameworks in one open-source platform | Open Compliance",
+  socialTitle: "30 compliance frameworks, ready to activate",
   description:
     "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act, NIST CSF, CMMC, FedRAMP and more: every framework pack Open Compliance ships, with what each contains.",
   schema: [
@@ -27,7 +27,7 @@ export default {
 <section class="page-head">
   <div class="wrap">
     <p class="eyebrow">Frameworks</p>
-    <h1>29 frameworks, one program</h1>
+    <h1>30 frameworks, one program</h1>
     <p class="lead">Every framework is a versioned pack of requirements. Activate the ones that apply to you, map each control once, and see your readiness per framework. ${total.toLocaleString("en-US")} requirements in total.</p>
   </div>
 </section>

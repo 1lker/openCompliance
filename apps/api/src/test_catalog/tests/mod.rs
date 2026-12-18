@@ -1,9 +1,4 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    num::NonZeroU64,
-    path::Path,
-    sync::Arc,
-};
+use std::{collections::BTreeSet, num::NonZeroU64, path::Path, sync::Arc};
 
 use axum::{
     Extension, Router,
@@ -18,13 +13,12 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, RuleVersion, SHIPPED, direct, find, parameters, replay_judges,
-    replayable_rules, rule_of, rule_parameters, validate,
+    CatalogProblem, SHIPPED, direct, find, parameters, replay_judges, replayable_rules, rule_of,
+    validate,
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    aws_connector::{self, rules::CATALOG_GUARDDUTY},
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Outcome, Provider,
         RuleIdentity, Target, github, google,
@@ -34,20 +28,12 @@ use crate::{
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     github_approval,
     github_routes::Connection,
-    github_tests::{
-        evaluate::{self, OrganizationFacts},
-        rules::ORGANIZATION_RULES,
-        run,
-    },
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
-    test_catalog_view::{self as view, Sources, Viewer},
 };
 
 mod catalog;
-mod comments;
 mod mappings;
-mod owners;
 mod settings;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -57,14 +43,6 @@ const GITHUB: &str = "github.change-approval";
 const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
 
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-
-const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
-
-const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
-
-const CODE_SCANNING: &str = "github.code-scanning-enabled";
-
-const CODE_SCANNING_VERSION: &str = "github.code-scanning-enabled@2";
 
 const RETIRED: RuleIdentity = RuleIdentity {
     id: "github.retired-branch-protection",
@@ -429,40 +407,12 @@ fn shipped_library() -> &'static Library {
     library::require_valid().unwrap()
 }
 
-/// The library entry that names `rule` as its automated test.
-fn naming_entry<'a>(library: &'a Library, rule: &str) -> &'a LibraryEntry {
-    library
-        .entries
-        .iter()
-        .find(|entry| entry.automated_rule.as_deref() == Some(rule))
-        .unwrap()
-}
-
 fn naming_entry_mut<'a>(library: &'a mut Library, rule: &str) -> &'a mut LibraryEntry {
     library
         .entries
         .iter_mut()
         .find(|entry| entry.automated_rule.as_deref() == Some(rule))
         .unwrap()
-}
-
-/// Every `(framework, edition, code)` the library entries naming `rule` map to.
-fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, String)> {
-    library
-        .entries
-        .iter()
-        .filter(|entry| entry.named_rules().any(|named| named == rule))
-        .flat_map(|entry| &entry.mappings)
-        .flat_map(|mapping| {
-            mapping.requirements.iter().map(|code| {
-                (
-                    mapping.framework.clone(),
-                    mapping.edition.clone(),
-                    code.clone(),
-                )
-            })
-        })
-        .collect()
 }
 
 /// Every `(framework, edition, code)` the shipped direct mappings give `rule`.

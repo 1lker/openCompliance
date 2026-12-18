@@ -451,6 +451,38 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/personio.yaml",
+            &[(
+                "OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE",
+                "personio_client_secret",
+                "/run/secrets/personio_client_secret",
+            )],
+        ),
+        (
+            "deploy/compose/auth0.yaml",
+            &[(
+                "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",
+                "auth0_client_secret",
+                "/run/secrets/auth0_client_secret",
+            )],
+        ),
+        (
+            "deploy/compose/tailscale.yaml",
+            &[(
+                "OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE",
+                "tailscale_client_secret",
+                "/run/secrets/tailscale_client_secret",
+            )],
+        ),
+        (
+            "deploy/compose/sentinelone.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SENTINELONE_API_TOKEN_FILE",
+                "sentinelone_api_token",
+                "/run/secrets/sentinelone_api_token",
+            )],
+        ),
+        (
             "deploy/compose/snyk.yaml",
             &[(
                 "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",

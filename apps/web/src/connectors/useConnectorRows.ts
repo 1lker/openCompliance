@@ -15,6 +15,8 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay, type FileImportSource } from "./providerDisplay";
 import { isInventoryProvider, type Connector, type ConnectorProvider, type InventoryProvider } from "./transport";
+import { TASK_SYNC_PROVIDERS, taskSyncSettingsQuery, type TaskSyncProvider } from "../task-sync/transport";
+import { TASK_SYNC_ROW } from "./providerDisplay";
 
 /** What a connector's own read says of its credential, for the Secret reference column. */
 export type OwnCredential =
@@ -64,8 +66,14 @@ export type FileImportRead =
  */
 export type FileImportRow = { provider: FileImportSource; kind: "file_import"; read: FileImportRead };
 
-/** Every row the Connectors list draws: the release's connectors, then the file-import sources the member may open. */
-export type ConnectorListRow = ConnectorRow | FileImportRow;
+/**
+ * Task sync's row, for a member who may open its page: which of Linear, Asana and Slack commands are connected. It
+ * collects no evidence, so it has no run and no tests.
+ */
+export type TaskSyncRow = { provider: typeof TASK_SYNC_ROW; kind: "task_sync"; connected: readonly TaskSyncProvider[] };
+
+/** Every row the Connectors list draws: the release's connectors, then the file-import sources and task sync where the member may open them. */
+export type ConnectorListRow = ConnectorRow | FileImportRow | TaskSyncRow;
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 
@@ -174,6 +182,19 @@ function useFileImportRows(access: WorkspaceAccess) {
   };
 }
 
+/**
+ * Task sync's row, read through the query its page uses. It is drawn once the read answers; a server that does not
+ * offer task sync (one that hosts several workspaces) answers with a refusal, and the row is left out.
+ */
+function useTaskSyncRows(access: WorkspaceAccess): TaskSyncRow[] {
+  const enabled = access.workspaceId !== "demo"
+    && !isRoleRestricted(access, "task-sync") && !lacksViewCapability(access, "task-sync");
+  const settings = useQuery({ ...taskSyncSettingsQuery(access), enabled, retry: false, meta: { shellBackground: true } });
+  if (!enabled || !settings.data) return [];
+  const data = settings.data;
+  return [{ provider: TASK_SYNC_ROW, kind: "task_sync", connected: TASK_SYNC_PROVIDERS.filter((provider) => data[provider] !== undefined) }];
+}
+
 function exampleRead(entries: readonly TestCatalogEntry[] | undefined, provider: ConnectorProvider): OwnRead {
   if (!entries) return { status: "loading" };
   return {
@@ -194,6 +215,7 @@ export function useConnectorRows(
 ) {
   const own = useOwnConnections(access);
   const fileImports = useFileImportRows(access);
+  const taskSyncRows = useTaskSyncRows(access);
   const { isExampleWorkspace } = useExampleIdentity(access);
   const exampleTests = useQuery(exampleTestsQuery(access, isExampleWorkspace));
   const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
@@ -214,6 +236,8 @@ export function useConnectorRows(
     rows,
     /** The file-import sources this member may open, listed after the connectors. */
     fileImportRows: fileImports.rows,
+    /** Task sync, listed with them for a member who may open its page. */
+    taskSyncRows,
     failed: own.failed,
     failedFileImports: fileImports.failed,
     retry: () => { own.retry(); fileImports.retry(); },

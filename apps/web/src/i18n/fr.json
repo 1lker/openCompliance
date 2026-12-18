@@ -152,6 +152,8 @@
     "assets": "Connectez-vous pour voir les actifs",
     "trust-center": "Connectez-vous pour gérer le Trust Center",
     "github": "Connectez-vous pour voir la connexion GitHub",
+    "dpias": "Connectez-vous pour consulter les AIPD",
+    "transfer-assessments": "Connectez-vous pour consulter les évaluations de transfert",
     "processing-activities": "Connectez-vous pour consulter les activités de traitement",
     "data-subject-requests": "Connectez-vous pour consulter les demandes d’exercice des droits",
     "vulnerabilities": "Connectez-vous pour consulter les vulnérabilités",
@@ -160,7 +162,8 @@
     "audits": "Connectez-vous pour consulter les audits",
     "governance": "Connectez-vous pour gérer les fiches de gouvernance",
     "cookie-banner": "Connectez-vous pour gérer les cookies",
-    "scim": "Connectez-vous pour gérer le provisionnement SCIM"
+    "scim": "Connectez-vous pour gérer le provisionnement SCIM",
+    "task-sync": "Connectez-vous pour voir la synchronisation des tâches"
   },
   "signIn": {
     "loading": "Chargement des options de connexion",
