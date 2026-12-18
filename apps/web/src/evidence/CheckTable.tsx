@@ -18,7 +18,6 @@ import {
 import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
@@ -228,18 +227,21 @@ export function CheckTable({
     return (
       <ListRow
         key={check.id}
-        // The source's logo leads the title, like a test's row; the subject and date stay on the line under it.
-        title={check.provider ? <Mark kind="connector" id={check.provider}>{check.title}</Mark> : check.title}
-        meta={(
-          <InlineRow><CheckResultBadge result={check.status} size="supporting" /><InlineFacts
-            items={[
-              <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
-              // At most three facts: a self-reported check says so in place of its date, which the open check shows.
-              check.selfReported ? t("evidence.selfReported") : <DateText key="checked" value={check.checkedAt} />,
-            ]}
-          /></InlineRow>
+        // One line, as in Linear: the source's logo leads the title; what was checked, when, and the result end the
+        // line. Below 640 px the row's end slot drops under the title by itself, so a phone keeps two lines.
+        title={check.provider ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{check.title}</Mark> : check.title}
+        status={(
+          <InlineRow wrap="nowrap">
+            <InlineFacts
+              items={[
+                <bdi key="subject">{check.repository}</bdi>,
+                // A self-reported check says so in place of its date, which the open check shows.
+                check.selfReported ? t("evidence.selfReported") : <DateText key="checked" value={check.checkedAt} />,
+              ]}
+            />
+            <CheckResultBadge result={check.status} size="supporting" />
+          </InlineRow>
         )}
-        metaTitle={check.selfReported ? t("evidence.rowMeta", { subject: check.repository, source: t("evidence.selfReported") }) : check.repository}
         href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
         activateLabel={label}
         isCurrent={selected}

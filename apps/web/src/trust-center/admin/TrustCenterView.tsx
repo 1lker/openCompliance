@@ -1452,7 +1452,7 @@ export default function TrustCenterView({
               />
             )}
           >
-            <FilterBar committedSearch={list.q}>{list.input}</FilterBar>
+            {(overview.settings.faqs.length > 0 || list.q) && <FilterBar committedSearch={list.q}>{list.input}</FilterBar>}
             {overview.settings.faqs.length > 0 && !faqs.length ? (
               <EmptyState variant="no-results" />
             ) : faqs.length > 0 ? (
@@ -1479,7 +1479,7 @@ export default function TrustCenterView({
                   />
                 ))}
               </Rows>
-            ) : <Text color="secondary">{tc("faq.empty")}</Text>}
+            ) : <EmptyState variant="first-use">{tc("faq.empty")}</EmptyState>}
           </Region>
         </>
       )}

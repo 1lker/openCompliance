@@ -39,7 +39,7 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, type PersonRecord } from "../ui/Person";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
 import { RecordRegression } from "./RecordRegression";
@@ -431,7 +431,7 @@ export function FindingDetailSheet({
         <>
           <Region title={t("reportReceipts")} headingId="finding-report-receipts-heading" level={2}>
             {details.reports.length === 0 ? (
-              <Text color="secondary">{t("noReportReceiptsRecordedYet")}</Text>
+              <OcEmptyState variant="first-use">{t("noReportReceiptsRecordedYet")}</OcEmptyState>
             ) : (
               <DividerRows>
                 {details.reports.map((report) => (

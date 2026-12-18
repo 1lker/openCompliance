@@ -37,7 +37,7 @@ import {
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, personName } from "../ui/Person";
-import { Pager } from "../ui/states";
+import { Pager, EmptyState } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { truncateMiddle } from "../ui/truncate";
@@ -589,7 +589,7 @@ export function DsrDetailRetentionSection({
               />
             )}
             {events.length === 0 && !pageFailed ? (
-              <Text color="secondary">{t("dsr.noEvents")}</Text>
+              <EmptyState variant="first-use">{t("dsr.noEvents")}</EmptyState>
             ) : (
               <ContentStack>
                 {events.length > 0 && (
