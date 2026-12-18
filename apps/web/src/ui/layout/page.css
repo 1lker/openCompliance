@@ -1691,7 +1691,25 @@ button.oc-list-row-trigger {
   }
 
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
-    flex: 1 1 10rem;
+    flex: 1 1 var(--oc-filter-search-basis, 10rem);
+  }
+
+  /* Leave room for the result count beside Filters on phone rows that fold all facets. */
+  .oc-filter-bar[data-fold-facets="true"] {
+    --oc-filter-search-basis: 6rem;
+  }
+
+  /* Keep the selected scope and applied facets distinct from resting controls when filters fold. */
+  .oc-page-layout:has(.oc-filter-bar[data-fold-facets="true"]) .oc-area-nav {
+    --oc-current-bg: var(--color-accent-muted);
+    --oc-current-ink: var(--color-text-accent);
+  }
+
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-overflow-trigger:is([data-active="true"], [aria-expanded="true"]),
+  .oc-filter-bar[data-fold-facets="true"] .oc-filter-applied > *,
+  .oc-filter-bar[data-fold-facets="true"] [role="radio"][aria-checked="true"] {
+    background-color: var(--color-accent-muted);
+    color: var(--color-text-accent);
   }
 
   /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
