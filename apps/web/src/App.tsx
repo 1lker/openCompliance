@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -424,6 +426,7 @@ function WorkspaceNavigationLayer({
 }: {
   appearanceMenu: ReactNode;
 }) {
+  const { i18n } = useTranslation("shell-home");
   const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
   const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
   const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
@@ -441,9 +444,12 @@ function WorkspaceNavigationLayer({
   return (
     <NavigationRoot>
       <NavigationLinkProvider>
-        <LayerProvider>
-          <WorkspaceApp appearanceMenu={appearanceMenu} />
-        </LayerProvider>
+        {/* LayerProvider renders the toast viewport alongside the workspace shell. */}
+        <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
+          <LayerProvider>
+            <WorkspaceApp appearanceMenu={appearanceMenu} />
+          </LayerProvider>
+        </InternationalizationProvider>
       </NavigationLinkProvider>
     </NavigationRoot>
   );
