@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -280,6 +281,7 @@ export function PeekPanel({
   focusKey,
   children,
 }: PeekPanelProps) {
+  const { t } = useTranslation("shell-home");
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const narrow = useIsNarrow();
   const compact = useIsCompact();
@@ -750,16 +752,16 @@ export function PeekPanel({
   const navButtons = showNav ? (
     <>
       <IconButton
-        label="Previous"
-        tooltip={effectiveOpen ? "Previous (K)" : undefined}
+        label={t("shell.peekPrevious")}
+        tooltip={effectiveOpen ? t("shell.peekPreviousShortcut") : undefined}
         variant="ghost"
         icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
         isDisabled={!onPrevious || isBusy || !effectiveOpen}
         onClick={() => onPrevious?.()}
       />
       <IconButton
-        label="Next"
-        tooltip={effectiveOpen ? "Next (J)" : undefined}
+        label={t("shell.peekNext")}
+        tooltip={effectiveOpen ? t("shell.peekNextShortcut") : undefined}
         variant="ghost"
         icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
         isDisabled={!onNext || isBusy || !effectiveOpen}
@@ -814,7 +816,7 @@ export function PeekPanel({
             {activeHeaderEndContent}
             {!isBusy && (
               <IconButton
-                label="Close"
+                label={t("shell.peekClose")}
                 variant="ghost"
                 icon={<Icon icon="close" size="sm" color="inherit" />}
                 onClick={() => close(false)}
