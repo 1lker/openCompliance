@@ -276,6 +276,8 @@ fn all_three_rules_fail_and_replay_offline_on_violations() {
     // 2. Devices: ChromeOS past autoUpdateExpiration (ISM-1501) and Android 15 (ISM-1407)
     reading.devices.chromeos.as_mut().unwrap()[0].auto_update_expiration =
         Some(at("2026-01-01T00:00:00Z").timestamp_millis().to_string());
+    let [_, expired, _, _] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(expired.failing_resources()[0].id, "chromeos/cb-1");
     reading.devices.mobile.as_mut().unwrap()[0].os = Some("Android 15".to_owned());
     reading.devices.mobile.as_mut().unwrap()[0].release_version = Some("15".to_owned());
     // 3. Chrome reports: flagged unsupported extension installed
@@ -304,13 +306,17 @@ fn all_three_rules_fail_and_replay_offline_on_violations() {
             "{}",
             result.collection().rule.id
         );
-        assert!(
-            !result.failing_resources().is_empty(),
-            "{}",
-            result.collection().rule.id
-        );
         assert_eq!(replay(result), Outcome::Failed);
     }
+    let [policies, support, apps, currency] = out;
+    assert_eq!(policies.failing_resources()[0].id, "orgUnits/03phroot");
+    // Android 15 has no published support date, but its release currency is known.
+    assert!(support.failing_resources().is_empty());
+    assert_eq!(currency.failing_resources()[0].id, "mobile/m-1");
+    assert_eq!(
+        apps.failing_resources()[0].id,
+        format!("chrome-app/{BAD_EXT_ID}")
+    );
 }
 
 #[test]
