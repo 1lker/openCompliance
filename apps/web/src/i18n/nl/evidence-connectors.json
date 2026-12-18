@@ -835,6 +835,8 @@
     "connected": "Verbonden",
     "needsAttention": "Aandacht nodig",
     "finishConnecting": "Verbinding afronden",
+    "openToFinish": "Openen om af te ronden",
+    "oneStepLeftOnItsPage": "Nog één stap op de eigen pagina",
     "allCategories": "Alle categorieën",
     "noNewRunStartsIncludingScheduledRuns": "Er starten geen nieuwe uitvoeringen, ook geen geplande. Je kunt alle eerdere uitvoeringen, controles en ontvangstbewijzen blijven lezen en exporteren.",
     "disconnectGoogle": "{{base}} Je kunt later opnieuw verbinding maken. Open Compliance trekt ook het opgeslagen Google-token in en wist het. Als je opnieuw verbinding maakt, moet een operator in Google opnieuw toestemming geven.",

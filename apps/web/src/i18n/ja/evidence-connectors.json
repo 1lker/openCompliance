@@ -835,6 +835,8 @@
     "connected": "接続済み",
     "needsAttention": "要確認",
     "finishConnecting": "接続を完了",
+    "openToFinish": "開いて完了する",
+    "oneStepLeftOnItsPage": "専用ページで残り1ステップ",
     "allCategories": "すべてのカテゴリー",
     "noNewRunStartsIncludingScheduledRuns": "定期実行を含む新たな実行を停止します。過去の実行、チェック、受領証はすべて引き続き閲覧・エクスポートできます。",
     "disconnectGoogle": "{{base}}後で再接続できます。Open Complianceは保存済みのGoogleトークンも取り消して削除します。再接続時に運用担当者がGoogleで再度アクセスを承認する必要があります。",

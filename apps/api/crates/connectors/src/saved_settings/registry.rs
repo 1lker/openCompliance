@@ -508,13 +508,17 @@ pub const CONNECTIONS: &[Connection] = &[
             text(
                 "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
                 "Customer ID",
-                "Such as C01234567"
+                "Google Admin console, Account, Account settings. Such as C01234567"
             ),
-            text("OPEN_COMPLIANCE_GOOGLE_CLIENT_ID", "OAuth client ID", ""),
+            text(
+                "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
+                "OAuth client ID",
+                "Google Cloud console, APIs & Services, Credentials: an OAuth client of type Web application"
+            ),
             secret(
                 "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
                 "OAuth client secret",
-                ""
+                "Shown with the client ID when the OAuth client is created"
             ),
         ]
     ),
