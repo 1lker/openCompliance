@@ -193,6 +193,9 @@ pub struct InstallationResponse {
 pub struct InstallationsResponse {
     /// Whether an App ID and private key are saved, so the App could be asked.
     app_saved: bool,
+    /// The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it.
+    #[schema(required = true)]
+    app_url: Option<String>,
     /// Where the saved App is installed and not suspended. Empty until it is installed.
     installations: Vec<InstallationResponse>,
 }
@@ -231,14 +234,20 @@ pub async fn installations(
             crate::config::setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE")
                 .and_then(|file| std::fs::read(file).ok())
         });
+    let mut app_url = None;
     let found = match (app_id, key) {
         (Some(app_id), Some(key)) => {
             let transport = GitHubTransport::new()
                 .map_err(|_| AppError::bad_gateway(ErrorCode::SourceUnavailable))?;
-            let found =
-                tokio::time::timeout(PREPARE_TIMEOUT, transport.app_installations(app_id, &key))
-                    .await
-                    .map_err(|_| AppError::bad_gateway(ErrorCode::SourceTimeout))?;
+            let (found, page) = tokio::time::timeout(PREPARE_TIMEOUT, async {
+                tokio::join!(
+                    transport.app_installations(app_id, &key),
+                    transport.app_page(app_id, &key)
+                )
+            })
+            .await
+            .map_err(|_| AppError::bad_gateway(ErrorCode::SourceTimeout))?;
+            app_url = page.ok();
             Some(found)
         }
         _ => None,
@@ -265,6 +274,7 @@ pub async fn installations(
         .collect();
     let mut response = Json(InstallationsResponse {
         app_saved,
+        app_url,
         installations,
     })
     .into_response();

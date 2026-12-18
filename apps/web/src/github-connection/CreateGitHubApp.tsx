@@ -234,13 +234,15 @@ export function useCreateGitHubApp(
   const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
   // The App is saved and no installation is: the page finds the installation itself, or asks for the install.
   const awaitsInstall = settings.data !== undefined && lacksInstallation(settings.data);
-  const installHref = awaitsInstall ? rememberedInstallUrl() : null;
+  const [foundInstallUrl, setFoundInstallUrl] = useState<string | null>(null);
+  const installHref = awaitsInstall ? foundInstallUrl ?? rememberedInstallUrl() : null;
   const install = useMutation({
     mutationFn: async () => {
       const current = await queryClient.fetchQuery(connectorSettingsQueryOptions(access, "github"));
       // Only the step the page is waiting for: an installation the server took is never replaced.
       if (!lacksInstallation(current)) return "set" as const;
-      const { appSaved, installations } = await findInstallations(scope, withRequestTimeout());
+      const { appSaved, installUrl, installations } = await findInstallations(scope, withRequestTimeout());
+      setFoundInstallUrl(installUrl);
       const [found, ...others] = installations;
       if (!appSaved || found === undefined) return "none" as const;
       if (others.length > 0) return "several" as const;
