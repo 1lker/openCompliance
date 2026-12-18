@@ -1136,7 +1136,16 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    rule_support::fitting_result(workspace, listed.len(), keeping)
+    let result = rule_support::fitting_result(workspace, listed.len(), keeping);
+    rule_support::name_failures(
+        workspace,
+        result,
+        assessment.unclassified_alerts == 0 && assessment.corrupt_timestamp_alerts == 0,
+        assessment
+            .overdue_alerts
+            .iter()
+            .map(|alert| ("alert", alert.composite_id.as_str())),
+    )
 }
 
 #[cfg(test)]
@@ -1693,6 +1702,18 @@ mod tests {
         let (check, bundle, verified) =
             verify_portable_alerts(&collected.receipt.inputs, &settings, collected.started_at);
         assert_eq!(verified.outcome, ContractOutcome::Failed);
+        assert_eq!(check.failing_resources()[0].id, "alert/cid:alert-000");
+        let mut mixed = collected.receipt.inputs.clone();
+        let mut invalid = mixed
+            .alerts
+            .iter()
+            .find(|a| a.composite_id == "cid:alert-000")
+            .unwrap()
+            .clone();
+        invalid.composite_id = "invalid\nalert".into();
+        mixed.alerts.push(invalid);
+        let (mixed_check, _, _) = verify_portable_alerts(&mixed, &settings, collected.started_at);
+        assert!(mixed_check.failing_resources().is_empty());
 
         let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
         let check_json = serde_json::to_string(&check).unwrap();
