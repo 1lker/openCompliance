@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "Um eine interne Integration anzulegen, brauchen Sie in der Sentry-Organisation die Rolle Manager oder Owner.",
-    "create": "Öffnen Sie in Sentry Settings > Custom Integrations > Create New Integration > Internal Integration.",
+    "create": "Öffnen Sie in Sentry oben links das Organisationsmenü und wählen Sie Organization settings, nicht Account settings. Öffnen Sie dort in der Seitenleiste Custom Integrations > Create New Integration > Internal Integration.",
     "permissions": "Nennen Sie sie Open Compliance, setzen Sie Member auf Read, lassen Sie alle anderen Berechtigungen auf No Access und speichern Sie. Kopieren Sie das Token unter Tokens.",
     "slug": "Organization slug: der Name in Ihrer Sentry-Adresse, etwa example in example.sentry.io.",
     "connect": "Wählen Sie „Sentry verbinden“, lassen Sie die Sentry-Adresse für sentry.io leer, füllen Sie Slug und Token aus und speichern Sie."
@@ -87,9 +87,9 @@
     "connect": "Wählen Sie „Datadog verbinden“. Site ist die Domain in Ihrer Datadog-Adresse, etwa datadoghq.com, datadoghq.eu oder us5.datadoghq.com. Beide Schlüssel einfügen und speichern."
   },
   "linear": {
-    "create": "Öffnen Sie in Linear Settings > API > OAuth Applications > New OAuth application. Nennen Sie sie Open Compliance und aktivieren Sie Client credentials.",
-    "scope": "Geben Sie ihr nur den Scope read und Zugriff auf jedes private Team, das sie lesen muss. Kopieren Sie Client ID und Client secret. Persönliche API-Schlüssel (lin_api_…) werden abgelehnt.",
-    "connect": "Wählen Sie „Linear verbinden“. Die Organisation ist der Teil nach linear.app/ in Ihrer Linear-Adresse. Füllen Sie Client-ID und Secret aus und speichern Sie."
+    "create": "Öffnen Sie in Linear Settings > Account > Security & Access und wählen Sie unter Personal API keys New API key. Nennen Sie ihn Open Compliance. Können Sie keinen erstellen, erlaubt es ein Linear-Admin unter Settings > Administration > API > Member API keys.",
+    "scope": "Geben Sie ihm nur die Berechtigung Read, keinen Vollzugriff, und beschränken Sie ihn bei Bedarf auf die Teams, deren Issues die Tests lesen. Erstellen Sie den Schlüssel und kopieren Sie ihn. Er liest in Ihrem Namen und funktioniert nicht mehr, wenn Ihr Linear-Konto entfernt wird.",
+    "connect": "Wählen Sie „Linear verbinden“. Die Organisation ist der Teil nach linear.app/ in Ihrer Linear-Adresse. Fügen Sie den Schlüssel bei API-Schlüssel ein, lassen Sie die OAuth-Felder leer und speichern Sie."
   },
   "confluence": {
     "site": "Site: der erste Teil Ihrer Confluence-Adresse, example für https://example.atlassian.net.",

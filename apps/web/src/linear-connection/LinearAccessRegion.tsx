@@ -19,7 +19,7 @@ const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
 
 function authModeLabel(authMode: LinearAuthMode | null): string {
   if (authMode === "oauth_app") return connectorText("providers.linear.oauth20ClientCredentials");
-  if (authMode === "token_file") return connectorText("providers.common.oauth20BearerToken");
+  if (authMode === "token_file") return connectorText("providers.linear.apiKeyOrOAuthAccessToken");
   return connectorText("providers.common.notConfigured");
 }
 

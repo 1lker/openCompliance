@@ -66,7 +66,7 @@
   },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
-    "create": "Sentry'de Settings > Custom Integrations > Create New Integration > Internal Integration'ı açın.",
+    "create": "Sentry'de sol üstteki kuruluş menüsünü açın ve Account settings'i değil, Organization settings'i seçin. Oradaki yan panelde Custom Integrations > Create New Integration > Internal Integration'ı açın.",
     "permissions": "Adını Open Compliance koyun, Member'ı Read yapın, diğer tüm izinleri No Access bırakıp kaydedin. Tokens altındaki belirteci kopyalayın.",
     "slug": "Kuruluş kısa adı: Sentry adresinizdeki ad; örneğin example.sentry.io içindeki example.",
     "connect": "“Sentry bağlantısını kur”u seçin, sentry.io için Sentry adresini boş bırakın, kısa adı ve belirteci girip kaydedin."
@@ -88,9 +88,9 @@
     "connect": "“Datadog bağlantısını kur” seçeneğine tıklayın. Site alanına https:// ve app. ön eklerini eklemeden datadoghq.com, datadoghq.eu veya us5.datadoghq.com gibi bir site değeri girin. İki anahtarı da yapıştırıp “Kaydet ve bağlan” seçeneğine tıklayın."
   },
   "linear": {
-    "create": "Linear'da Settings > API > OAuth Applications > New OAuth application'ı açın. Adını Open Compliance koyun ve Client credentials'ı açın.",
-    "scope": "Yalnızca read kapsamını ve okuması gereken özel takımlara erişim verin. Client ID ile Client secret'ı kopyalayın. Kişisel API anahtarları (lin_api_…) reddedilir.",
-    "connect": "“Linear bağlantısını kur”u seçin. Kuruluş, Linear adresinizde linear.app/ sonrasındaki kısımdır. İstemci kimliğini ve gizli anahtarı girip kaydedin."
+    "create": "Linear'da Settings > Account > Security & Access'i açın ve Personal API keys altında New API key'i seçin. Adını Open Compliance koyun. Oluşturamıyorsanız bir Linear yöneticisi Settings > Administration > API > Member API keys'ten izin verir.",
+    "scope": "Tam erişim değil, yalnızca Read iznini verin; isterseniz testlerin okuyacağı takımlarla sınırlayın. Anahtarı oluşturup kopyalayın. Sizin adınıza okur; Linear hesabınız kaldırılırsa çalışmaz.",
+    "connect": "“Linear bağlantısını kur”u seçin. Kuruluş, Linear adresinizde linear.app/ sonrasındaki kısımdır. Anahtarı API anahtarı alanına yapıştırın, OAuth alanlarını boş bırakın ve kaydedin."
   },
   "confluence": {
     "site": "Site: Confluence adresinizin ilk kısmı; https://example.atlassian.net için example.",

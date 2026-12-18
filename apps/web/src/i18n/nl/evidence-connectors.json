@@ -590,7 +590,6 @@
     "apiClientSecret": "API-clientgeheim",
     "administratorAPIKey": "API-sleutel voor beheerders",
     "reportingAPIKey": "API-sleutel voor rapportage",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth-clientgeheim (optioneel), OAuth-toegangstoken (optioneel)",
     "serviceAccountSecret": "Geheim voor serviceaccount",
     "personalAccessToken": "Persoonlijk toegangstoken",
     "readOnlyAPIKeyOptionalOAuthClient": "API-sleutel met alleen leesrechten (optioneel), OAuth-clientgeheim (optioneel)",
@@ -809,6 +808,11 @@
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
     "aValueIsEmptyTooLongOr": "Een waarde is leeg, te lang of staat op meerdere regels.",
     "setOnTheServerSoItIs": "Ingesteld op de server. Je kunt dit daar wijzigen.",
+    "savedValueRemovedWhenYouSave": "Wordt verwijderd bij het opslaan.",
+    "removeTheSavedValue": "Opgeslagen waarde verwijderen",
+    "keepTheSavedValue": "Opgeslagen waarde behouden",
+    "removeTheSavedValueOf": "Opgeslagen waarde van {{name}} verwijderen",
+    "keepTheSavedValueOf": "Opgeslagen waarde van {{name}} behouden",
     "savedLeaveEmptyToKeepItOr": "Opgeslagen. Laat het veld leeg om de huidige waarde te behouden of voer een nieuwe waarde in om deze te vervangen.",
     "settingsSavedTheServerIsConnectingIt": "Instellingen voor {{name}} opgeslagen. De server maakt verbinding.",
     "settingsCouldNotBeSaved": "Kan de instellingen voor {{name}} niet opslaan.",
@@ -1464,15 +1468,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Uit Settings > API > OAuth Applications in Linear, met een client-secret; of hieronder een token"
+        "hint": "Alleen voor een Linear-OAuth-app, met het client-secret; laat leeg als u een API-sleutel gebruikt"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
         "hint": "Van een Linear-OAuth-app met Client credentials aan en alleen de scope read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth-toegangstoken",
-        "hint": "Met het bereik read"
+        "label": "API-sleutel",
+        "hint": "Uit Settings > Account > Security & Access in Linear, gemaakt met alleen Read; of een OAuth-toegangstoken met het bereik read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant-ID",
@@ -4872,6 +4876,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Er zijn geen gegevens uit het OAuth-token- of GraphQL-eindpunt van Linear gelezen. Controleer de netwerkverbinding en voer de controles opnieuw uit.",
       "nothingWasReadFromLinearTheTokenMay": "Er zijn geen gegevens uit Linear gelezen. Het token is mogelijk verlopen of ingetrokken of hoort bij een andere Linear-werkruimte. Vraag de serverbeheerder om het bij te werken en voer de controles opnieuw uit.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Er zijn geen gegevens uit het GraphQL-eindpunt van Linear gelezen. Controleer de netwerkverbinding en voer de controles opnieuw uit.",
+      "apiKeyOrOAuthAccessToken": "API-sleutel of OAuth-toegangstoken",
       "oauth20ClientCredentials": "OAuth 2.0-clientreferenties",
       "planSupport": "Ondersteunde abonnementen",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "GraphQL-leestoegang tot de identiteit van de werkruimte, toegankelijke teams, actieve en gearchiveerde issues in ingestelde teams, wijzigingen van workflowstatussen en bijlagen van pull requests.",

@@ -590,7 +590,6 @@
     "apiClientSecret": "API client secret",
     "administratorAPIKey": "Administrator API key",
     "reportingAPIKey": "Reporting API key",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth client secret (optional), OAuth access token (optional)",
     "serviceAccountSecret": "Service account secret",
     "personalAccessToken": "Personal access token",
     "readOnlyAPIKeyOptionalOAuthClient": "Read-only API key (optional), OAuth client secret (optional)",
@@ -819,6 +818,11 @@
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
     "aValueIsEmptyTooLongOr": "A value is empty, too long, or not on one line.",
     "setOnTheServerSoItIs": "Set on the server, so it is changed there.",
+    "savedValueRemovedWhenYouSave": "Removed when you save.",
+    "removeTheSavedValue": "Remove the saved value",
+    "keepTheSavedValue": "Keep the saved value",
+    "removeTheSavedValueOf": "Remove the saved value of {{name}}",
+    "keepTheSavedValueOf": "Keep the saved value of {{name}}",
     "savedLeaveEmptyToKeepItOr": "Saved. Leave empty to keep it, or enter a new one to replace it.",
     "settingsRefused": "Settings refused",
     "settingsSavedTheServerIsConnectingIt": "{{name}} settings saved. The server is connecting it.",
@@ -1518,15 +1522,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
+        "hint": "Only for a Linear OAuth app, with its client secret; leave empty when you use an API key"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
         "hint": "Of a Linear OAuth app with Client credentials turned on and the read scope only"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth access token",
-        "hint": "With the read scope"
+        "label": "API key",
+        "hint": "From Settings > Account > Security & Access in Linear, created with Read only; or an OAuth access token with the read scope"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant ID",
@@ -4918,6 +4922,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Nothing was read from Linear's OAuth token or GraphQL endpoint. Check network reachability and run again.",
       "nothingWasReadFromLinearTheTokenMay": "Nothing was read from Linear. The token may have expired, been revoked, or belong to another Linear workspace; ask the server administrator to update it, then run again.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Nothing was read from the Linear GraphQL endpoint. Check network reachability and run again.",
+      "apiKeyOrOAuthAccessToken": "API key or OAuth access token",
       "oauth20ClientCredentials": "OAuth 2.0 client credentials",
       "planSupport": "Plan support",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Read-only GraphQL access to workspace identity, accessible teams, active and archived issues in configured teams, workflow state transitions, and pull request attachments.",
