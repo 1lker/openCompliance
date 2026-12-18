@@ -278,7 +278,7 @@ async function expectSignedInOwner(scope: Page | Locator, fieldLabel: string) {
 }
 
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {
-  await scope.getByLabel(label).fill(isoDate);
+  await scope.getByRole("combobox", { name: label }).fill(isoDate);
 }
 
 async function openRecord(page: Page, title: string) {
