@@ -77,8 +77,10 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   parameterNames: Record<string, string>;
   /** What stays undecided while a required parameter is unset. */
   unsetParameterAdvice: string;
-  /** The regions under Tests that show what the latest run read. */
-  Details: (props: { connection: C; run: NonNullable<C["latestRun"]> | null }) => ReactNode;
+  /** What a refused credential means when the server recorded no reason and the latest run did not fail on it. */
+  revoked?: RunFailureText;
+  /** The regions under Tests that show what the latest run read; omitted when the tests are all the connector records. */
+  Details?: (props: { connection: C; run: NonNullable<C["latestRun"]> | null }) => ReactNode;
 };
 
 const healthStates: ReadonlySet<string> = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
@@ -114,7 +116,7 @@ function decodeConnection<C extends BaseConnection>(payload: unknown, label: str
     || !isSchedule(payload.schedule)
     || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
-    || !isRecord(payload.parameters)
+    || !(payload.parameters === undefined || isRecord(payload.parameters))
     || !(payload.latestRun === null || isRun(payload.latestRun))
   ) {
     throw new Error(`Invalid ${label} connection`);

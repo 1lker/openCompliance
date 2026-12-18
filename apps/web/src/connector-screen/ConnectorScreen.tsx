@@ -7,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
@@ -258,6 +258,22 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
   );
 }
 
+const GRANT_SEPARATORS = /(?<=[:,])/;
+
+/** A long scope name (`read:team,project`) may wrap after its separators instead of overflowing a phone. */
+function Breakable({ value }: { value: string }) {
+  return (
+    <>
+      {value.split(GRANT_SEPARATORS).map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function AccessRegion({ label, grants, noun, description }: {
   label: string;
   grants: readonly AccessGrant[];
@@ -283,7 +299,8 @@ function AccessRegion({ label, grants, noun, description }: {
           return (
             <ListItem
               key={item.permission}
-              label={<MachineText>{grantLabel(item.permission)}</MachineText>}
+              align="first-line"
+              label={<MachineText><Breakable value={grantLabel(item.permission)} /></MachineText>}
               description={(
                 <TightStack>
                   <Text color="secondary">{grantPurpose(item)}</Text>
@@ -624,7 +641,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       <Region title={t("connections.tests")} meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}>
         <TestsTable label={label} rows={testRows} running={running} />
       </Region>
-      <Details connection={connection} run={run && !run.failure ? run : null} />
+      {Details && <Details connection={connection} run={run && !run.failure ? run : null} />}
       {grants.length > 0 && (
         <AccessRegion
           label={label}

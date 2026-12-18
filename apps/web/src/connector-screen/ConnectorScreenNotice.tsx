@@ -127,6 +127,10 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     );
   }
 
+  if (connection.health === "revoked" && definition.revoked) {
+    return <Banner status="error" role="alert" title={definition.revoked.title} description={definition.revoked.description} />;
+  }
+
   if (run) {
     for (const test of definition.tests) {
       const missing = definition.runResult(run as NonNullable<C["latestRun"]>, test.ruleId)?.missingParameters ?? [];
