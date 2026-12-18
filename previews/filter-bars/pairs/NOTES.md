@@ -1,6 +1,6 @@
 # Filter bar: before and after pairs
 
-Before (left): main 3e47b79. After (right): claude/project-thread-4pn9p1 at b40577f5322f.
+Before (left): main 3e47b79. After (right): claude/project-thread-4pn9p1 at b40577f5322f; the five Controls pairs are reshot at 6a8f1ef5a842 (measurements in `checks-controls-6a8f1ef5.json`).
 Sizes: 1440x1000, 1100x1000, 360x780 (touch, mobile). Example data. `checks.json` holds the measurements per shot
 (`appliedTokens`, `appliedLines`, `rowLines`, `endLines`, bar height, control heights, date panel bounds, console errors).
 
@@ -23,6 +23,18 @@ Vulnerabilities keeps "Severity: High" and "Found: Last 30 days" on two lines be
 - No console error, no sideways page scroll, no control outside the viewport in any of the 50 shots. Control heights unchanged (32 px desktop, 44 px phone).
 
 ## What looks wrong
-- Controls at 1440 and 1100 with the chips line present: the "All / Yours" tabs left of the bar centre against the two-line bar, so they sit about 8 px below the search row instead of on it.
 - Changes at 360: the sort button still sits alone on its own line between the search and the chips.
 - Changes with any date preset shows an empty list: the example changes are planned after today (example data, not the bar).
+
+## Controls tabs at 6a8f1ef5 (vertical centre, px from the top of the page)
+
+| Shot | Tabs, main | Search, main | Tabs, after | Search, after |
+|---|---|---|---|---|
+| rest 1440 | 145 | 145 | 145 | 145 |
+| three filters 1440 (chips line) | 145 | 145 | 143 | 145 |
+| two filters 1100 (chips line) | 145 | 145 | 143 | 145 |
+| rest 360 | 132 | 178 | 132 | 178 |
+| three filters 360 | 132 | 178 | 132 | 178 |
+
+With the chips line the tabs are on the search row's line: top-aligned, so their centre is 2 px above the search's
+(at b40577f5 they sat about 8 px below it). Without the chips line, and at 360, the tabs are the same as on main.

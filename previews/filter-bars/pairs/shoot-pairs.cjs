@@ -14,7 +14,7 @@ if (!BEFORE || !AFTER || !OUT) { console.error("usage: node shoot-pairs.cjs <BEF
 fs.mkdirSync(OUT, { recursive: true });
 const DATE_CHIP = ".oc-filter-date-trigger:visible";
 // facets: [filter label, option text or null for "first option that keeps rows"]; date: preset button.
-const PAGES = [
+const ALL_PAGES = [
   { slug: "vulnerabilities", path: "/vulnerabilities", facets: [["Severity", "High"]], date: "Last 30 days", widths: [1440, 360], states: ["rest", "applied", "date-open", "filters-open"] },
   { slug: "changes", path: "/changes", facets: [["State", "Draft"]], date: "This year", widths: [1440, 360], states: ["rest", "applied"] },
   { slug: "settings-activity", path: "/settings/activity", facets: [["Actor", "ilker"]], date: "Last 90 days", widths: [1440, 360], states: ["rest", "applied"] },
@@ -24,6 +24,7 @@ const PAGES = [
   { slug: "vulnerabilities", path: "/vulnerabilities", key: "vulnerabilities-two", facets: [["Severity", "High"], ["Status", "Open"]], widths: [1100], states: ["applied"] },
   { slug: "controls", path: "/controls", key: "controls-two", facets: [["Framework", null], ["Owner", null]], widths: [1100], states: ["applied"] },
 ];
+const PAGES = process.env.ONLY ? ALL_PAGES.filter((pg) => process.env.ONLY.split(',').includes(pg.slug)) : ALL_PAGES;
 const HEIGHT = (w) => (w < 600 ? 780 : 1000);
 const checks = [];
 const queries = {};
@@ -75,6 +76,8 @@ const queries = {};
       appliedLines: applied && vis(applied) ? new Set([...applied.children].filter(vis).map((el) => Math.round(el.getBoundingClientRect().top))).size : null,
       rowLines: new Set([...bar.querySelectorAll('.oc-filter-bar-item, .oc-filter-bar-end')].filter(vis).filter((el) => !el.closest(".oc-filter-applied")).map((el) => Math.round((el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 16))).size,
       endLines: end && vis(end) ? new Set([...end.children].filter(vis).map((el) => Math.round((el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 16))).size : null,
+      tabsCentre: (() => { const t = document.querySelector('.oc-view-tabs > .oc-area-nav'); if (!t || !vis(t)) return null; const b = t.getBoundingClientRect(); return Math.round((b.top + b.bottom) / 2 * 10) / 10; })(),
+      searchCentre: search ? Math.round((search.getBoundingClientRect().top + search.getBoundingClientRect().bottom) / 2 * 10) / 10 : null,
       rowLabels: [...bar.querySelectorAll('.oc-filter-bar-item[data-oc-filter-slot="filter"]')].filter(vis).map((el) => (el.innerText || "").replace(/\s+/g, " ").trim()),
       endText: (end?.innerText || "").replace(/\s+/g, " ").trim(),
       datePanel: pr ? { left: Math.round(pr.left), right: Math.round(pr.right), top: Math.round(pr.top), bottom: Math.round(pr.bottom), outside: pr.left < 0 || pr.top < 0 || pr.right > window.innerWidth || pr.bottom > window.innerHeight } : null,

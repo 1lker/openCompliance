@@ -1,0 +1,353 @@
+{
+  "before": "http://127.0.0.1:4911",
+  "after": "http://127.0.0.1:4912",
+  "shotAt": "2026-12-18T00:20:19.199Z",
+  "queries": {
+    "controls": "?framework=3&owner=example-operator&evidence=continuous_automated",
+    "controls-two": "?framework=3&owner=example-operator"
+  },
+  "checks": [
+    {
+      "step": "apply-through-ui",
+      "page": "controls",
+      "side": "after",
+      "width": 1440,
+      "query": "?framework=3&owner=example-operator&evidence=continuous_automated",
+      "log": [
+        "Framework = GDPR (from the row)",
+        "Owner = ilker (from the row)",
+        "Evidence type = Automated test A connected source checks this control. Its results are the evidence. (from the Filters popover)",
+        "count: 2 controls Due first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "step": "apply-through-ui",
+      "page": "controls-two",
+      "side": "after",
+      "width": 1440,
+      "query": "?framework=3&owner=example-operator",
+      "log": [
+        "Framework = GDPR (from the row)",
+        "Owner = ilker (from the row)",
+        "count: 50 controls Due first"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-rest-1440.png",
+      "side": "before",
+      "page": "controls",
+      "state": "rest",
+      "width": 1001,
+      "url": "/controls",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 1,
+      "endLines": 1,
+      "tabsCentre": 145,
+      "searchCentre": 145,
+      "rowLabels": [
+        "Framework Framework",
+        "Owner Owner",
+        "Review Review",
+        "Evidence state Evidence"
+      ],
+      "endText": "93 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-applied-1440.png",
+      "side": "before",
+      "page": "controls",
+      "state": "applied",
+      "width": 1000,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (1)",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 1,
+      "endLines": 1,
+      "tabsCentre": 145,
+      "searchCentre": 145,
+      "rowLabels": [
+        "Framework GDPR",
+        "Owner ilker"
+      ],
+      "endText": "2 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-rest-360.png",
+      "side": "before",
+      "page": "controls",
+      "state": "rest",
+      "width": 312,
+      "url": "/controls",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 1,
+      "endLines": null,
+      "tabsCentre": 132,
+      "searchCentre": 178,
+      "rowLabels": [],
+      "endText": "93 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-applied-360.png",
+      "side": "before",
+      "page": "controls",
+      "state": "applied",
+      "width": 312,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 96,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 2,
+      "endLines": null,
+      "tabsCentre": 132,
+      "searchCentre": 178,
+      "rowLabels": [],
+      "endText": "2 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "before-controls-two-filters-1100.png",
+      "side": "before",
+      "page": "controls-two",
+      "state": "applied",
+      "width": 660,
+      "url": "/controls?framework=3&owner=example-operator",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 1,
+      "endLines": 1,
+      "tabsCentre": 145,
+      "searchCentre": 145,
+      "rowLabels": [],
+      "endText": "50 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-rest-1440.png",
+      "side": "after",
+      "page": "controls",
+      "state": "rest",
+      "width": 1001,
+      "url": "/controls",
+      "bar": true,
+      "height": 32,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 1,
+      "endLines": 1,
+      "tabsCentre": 145,
+      "searchCentre": 145,
+      "rowLabels": [
+        "Framework Framework",
+        "Owner Owner",
+        "Review Review",
+        "Evidence state Evidence"
+      ],
+      "endText": "93 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-applied-1440.png",
+      "side": "after",
+      "page": "controls",
+      "state": "applied",
+      "width": 1000,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 64,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (1)",
+      "appliedTokens": [
+        "Evidence type: Automated test"
+      ],
+      "appliedLines": 1,
+      "rowLines": 1,
+      "endLines": 1,
+      "tabsCentre": 143,
+      "searchCentre": 145,
+      "rowLabels": [
+        "Framework GDPR",
+        "Owner ilker"
+      ],
+      "endText": "2 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-rest-360.png",
+      "side": "after",
+      "page": "controls",
+      "state": "rest",
+      "width": 312,
+      "url": "/controls",
+      "bar": true,
+      "height": 44,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters",
+      "appliedTokens": null,
+      "appliedLines": null,
+      "rowLines": 1,
+      "endLines": null,
+      "tabsCentre": 132,
+      "searchCentre": 178,
+      "rowLabels": [],
+      "endText": "93 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-applied-360.png",
+      "side": "after",
+      "page": "controls",
+      "state": "applied",
+      "width": 312,
+      "url": "/controls?framework=3&owner=example-operator&evidence=continuous_automated",
+      "bar": true,
+      "height": 160,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        42,
+        44
+      ],
+      "sortOnSearchLine": null,
+      "filtersButton": "Filters (3)",
+      "appliedTokens": [
+        "Framework: GDPR",
+        "Owner: ilker",
+        "Evidence type: Automated test"
+      ],
+      "appliedLines": 2,
+      "rowLines": 2,
+      "endLines": null,
+      "tabsCentre": 132,
+      "searchCentre": 178,
+      "rowLabels": [],
+      "endText": "2 controls",
+      "datePanel": null,
+      "consoleErrors": []
+    },
+    {
+      "file": "after-controls-two-filters-1100.png",
+      "side": "after",
+      "page": "controls-two",
+      "state": "applied",
+      "width": 660,
+      "url": "/controls?framework=3&owner=example-operator",
+      "bar": true,
+      "height": 64,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "controlHeights": [
+        20,
+        32
+      ],
+      "sortOnSearchLine": true,
+      "filtersButton": "Filters (2)",
+      "appliedTokens": [
+        "Framework: GDPR",
+        "Owner: ilker"
+      ],
+      "appliedLines": 1,
+      "rowLines": 1,
+      "endLines": 1,
+      "tabsCentre": 143,
+      "searchCentre": 145,
+      "rowLabels": [],
+      "endText": "50 controls Due first",
+      "datePanel": null,
+      "consoleErrors": []
+    }
+  ]
+}
