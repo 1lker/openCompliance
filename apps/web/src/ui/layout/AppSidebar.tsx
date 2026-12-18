@@ -172,14 +172,15 @@ function Section({
         {collapsed && (
           <DropdownMenuGroup title={group.title}>
             {group.items.map((item) => (
-              <DropdownMenuItem
-                key={item.key}
-                href={item.href}
-                label={item.label}
-                aria-current={item.isSelected ? "page" : undefined}
-                className="oc-flyout-item"
-                onClick={onNavigate}
-              />
+              <ShortcutTooltip key={item.key} label={item.label} keys={goShortcut(item.key)} placement="end">
+                <DropdownMenuItem
+                  href={item.href}
+                  label={item.label}
+                  aria-current={item.isSelected ? "page" : undefined}
+                  className="oc-flyout-item"
+                  onClick={onNavigate}
+                />
+              </ShortcutTooltip>
             ))}
           </DropdownMenuGroup>
         )}

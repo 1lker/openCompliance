@@ -249,7 +249,7 @@
     "signOut": "Çıkış yap",
     "keyboardShortcuts": "Klavye kısayolları",
     "shortcutTab": "Sayfa sekmesini değiştir",
-    "shortcutSequence": "Önce {{first}}, ardından {{next}}",
+    "shortcutThen": "ardından",
     "shortcutSearch": "Arama",
     "shortcutLists": "Listeler",
     "shortcutPreview": "Önizleme",

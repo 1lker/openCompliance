@@ -1,3 +1,4 @@
+import { useNavigationShortcuts } from "./useNavigationShortcuts";
 import { InternationalizationProvider } from "@astryxdesign/core/i18n";
 import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { useTranslation } from "react-i18next";
@@ -218,7 +219,9 @@ export function WorkspaceShellFrame({
     }];
   }, [t, openShortcuts, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
 
-  useCommandMenuShortcut(hasCommandMenu && !commandMenuOpen && !shortcutsOpen, openCommandMenu, openShortcuts, allCommands);
+  const shortcutsEnabled = hasCommandMenu && !commandMenuOpen && !shortcutsOpen;
+  useCommandMenuShortcut(shortcutsEnabled, openCommandMenu, openShortcuts);
+  useNavigationShortcuts(shortcutsEnabled, allCommands);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     if (open) return;

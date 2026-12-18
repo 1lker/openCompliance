@@ -249,7 +249,7 @@
     "signOut": "Sign out",
     "keyboardShortcuts": "Keyboard shortcuts",
     "shortcutTab": "Switch page tab",
-    "shortcutSequence": "{{first}} then {{next}}",
+    "shortcutThen": "then",
     "shortcutSearch": "Search",
     "shortcutLists": "Lists",
     "shortcutPreview": "Preview",

@@ -7,12 +7,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
-import { pageTabSelector } from "./layout/HeaderShortcuts";
-import { goPrefix, pageTabKeys } from "./shortcuts";
 import { listKeyLabel, listShortcuts } from "./layout/useListKeyboard";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
-import { commandShortcut, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
+import { commandShortcut, pageTabKeys, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
 
@@ -88,53 +86,7 @@ function isModalOpen(): boolean {
   });
 }
 
-export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void, onHelp: () => void, commands: readonly ShellCommand[]) {
-  // Resolve G sequences before the list sees a single key such as C or X.
-  const pending = useRef(0);
-  useEffect(() => {
-    if (!enabled) return;
-    const reset = () => { pending.current = 0; };
-    const navigate = (event: KeyboardEvent) => {
-      const prefixed = performance.now() < pending.current;
-      reset();
-      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey
-        || event.metaKey || event.shiftKey || event.key.length !== 1) return;
-      const key = event.key.toUpperCase();
-      const index = pageTabKeys.indexOf(key);
-      if (!prefixed && key !== goPrefix && index < 0) return;
-      const target = event.target;
-      if (!(target instanceof HTMLElement) || target.isContentEditable || target.closest(
-        'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [role="spinbutton"]',
-      )) return;
-      if (document.documentElement.hasAttribute("data-oc-peek-open") || hasOpenMenuOrListbox()
-        || document.querySelector('dialog[open], [role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]')) return;
-      if (prefixed) {
-        const command = commands.find(({ sequence }) => sequence === `${goPrefix} ${key}`);
-        if (command) {
-          event.preventDefault();
-          command.run();
-        }
-      } else if (key === goPrefix) {
-        event.preventDefault();
-        pending.current = performance.now() + 1200;
-      } else {
-        const tab = document.querySelectorAll<HTMLElement>(pageTabSelector)[index];
-        if (!tab || !tab.checkVisibility() || tab.matches(':disabled, [aria-disabled="true"]')) return;
-        event.preventDefault();
-        tab.focus();
-        tab.click();
-      }
-    };
-    window.addEventListener("keydown", navigate, true);
-    window.addEventListener("blur", reset);
-    window.addEventListener("pointerdown", reset);
-    return () => {
-      window.removeEventListener("keydown", navigate, true);
-      window.removeEventListener("blur", reset);
-      window.removeEventListener("pointerdown", reset);
-    };
-  }, [enabled, commands]);
-
+export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void, onHelp: () => void) {
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -195,7 +147,7 @@ export function ShortcutsDialog({ isOpen, onClose, commands }: {
         <ShortcutGroup title={t("shell.goTo")} rows={[
           { label: t("shell.shortcutTab"), text: `${pageTabKeys[0]}–${pageTabKeys[8]}, ${pageTabKeys[9]}` },
           ...commands.flatMap(({ label, sequence }) => sequence
-            ? [{ label, text: t("shell.shortcutSequence", { first: goPrefix, next: sequence.split(" ")[1] }) }]
+            ? [{ label, text: sequence.replace(" ", ` ${t("shell.shortcutThen")} `) }]
             : []),
         ]} />
         <ShortcutGroup title={t("shell.shortcutPreview")} rows={Object.values(previewShortcuts).map(shellRow)} />
