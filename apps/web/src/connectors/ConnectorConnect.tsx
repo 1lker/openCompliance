@@ -58,7 +58,8 @@ function fieldDescription(field: ConnectorSettingField, name: string): string {
   const notes = [field.hint ? connectorText(`connectors.fields.${name}.hint`, { defaultValue: field.hint }) : ""];
   if (field.source === "environment") notes.push(connectorText("connectors.setOnTheServerSoItIs"));
   else if (field.secret && field.source === "app") notes.push(connectorText("connectors.savedLeaveEmptyToKeepItOr"));
-  return notes.filter((note) => note.length > 0).join(" ");
+  // A hint has no closing period of its own, so one is added before the note that follows it.
+  return notes.filter((note) => note.length > 0).map((note, index, all) => index < all.length - 1 && !/[.!?。]$/.test(note) ? `${note}.` : note).join(" ");
 }
 
 /** The changes a submit sends: each field whose entry differs from what the server holds. A secret left empty keeps its saved value. */
