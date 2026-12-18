@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Text } from "@astryxdesign/core/Text";
 import { useState, type Ref } from "react";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
@@ -12,6 +11,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import type { AuditEngagement, EngagementReviewer } from "./types";
+import { EmptyState } from "../ui/states";
 
 function reviewerSupport(reviewer: EngagementReviewer) {
   if (reviewer.removedAt) {
@@ -75,9 +75,9 @@ export function EngagementTeamSection({
       actions={inviteAction}
     >
       {ordered.length === 0 ? (
-        <Text as="p" color="secondary">
+        <EmptyState variant="first-use">
           {canManage ? auditT("noReviewersYetInviteTheAuditFirmSReviewers") : auditT("noReviewersYet")}
-        </Text>
+        </EmptyState>
       ) : (
         <Rows aria-labelledby="audit-team-heading">
           {ordered.map((reviewer) => (
