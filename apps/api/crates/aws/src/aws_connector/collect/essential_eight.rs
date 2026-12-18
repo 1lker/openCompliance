@@ -2394,6 +2394,22 @@ pub(crate) fn downgrade_empty_pass(
     evaluation
 }
 
+/// Nothing of the kind the test checks exists and every listing finished: the test does not
+/// apply, whatever its settings. A gap keeps the result undecided.
+pub(crate) fn not_applicable_when_none(
+    mut evaluation: Evaluation,
+    key: &str,
+    label: &str,
+    detail: &str,
+    source: &str,
+) -> Evaluation {
+    evaluation.facts.push(fact(key, label, detail, source));
+    if evaluation.coverage.state() == crate::connector_contract::CoverageState::Complete {
+        evaluation.outcome = Outcome::NotApplicable;
+    }
+    evaluation
+}
+
 /// Like [`downgrade_empty_pass`], for a required test setting that is not set: records
 /// `setting_not_set` in coverage and the blocking parameter key when the outcome cannot be decided.
 pub(crate) fn downgrade_missing_setting(

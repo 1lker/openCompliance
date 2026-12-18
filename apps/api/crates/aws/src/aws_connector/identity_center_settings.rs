@@ -302,6 +302,7 @@ pub(crate) fn unreadable_judged(rule_id: &str) -> Option<serde_json::Value> {
         Some(
             serde_json::to_value(JudgedPrivilegedAccess {
                 has_active_instance: false,
+                no_instance: false,
                 read_incomplete: true,
                 unproven: false,
                 admin_principals: Vec::new(),
@@ -313,6 +314,7 @@ pub(crate) fn unreadable_judged(rule_id: &str) -> Option<serde_json::Value> {
         Some(
             serde_json::to_value(JudgedIdentityCenterLeavers {
                 has_active_instance: false,
+                no_instance: false,
                 read_incomplete: true,
                 roster_ready: false,
                 users_listed: 0,
@@ -327,6 +329,7 @@ pub(crate) fn unreadable_judged(rule_id: &str) -> Option<serde_json::Value> {
         Some(
             serde_json::to_value(JudgedSessionDuration {
                 has_active_instance: false,
+                no_instance: false,
                 read_incomplete: true,
                 unproven: false,
                 permission_set_count: 0,
@@ -347,6 +350,10 @@ pub(crate) fn unreadable_judged(rule_id: &str) -> Option<serde_json::Value> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct JudgedPrivilegedAccess {
     pub(crate) has_active_instance: bool,
+    /// The read finished and found no AWS IAM Identity Center instance at all, so the rule has
+    /// nothing to judge. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_instance: bool,
     pub(crate) read_incomplete: bool,
     pub(crate) unproven: bool,
     /// Each entry is the sorted, strictly increasing, non-empty list of 16-hex-char
@@ -364,6 +371,9 @@ pub(crate) struct JudgedPrivilegedAccess {
 
 impl JudgedPrivilegedAccess {
     fn consistent(&self) -> bool {
+        if self.no_instance && (self.has_active_instance || self.read_incomplete) {
+            return false;
+        }
         if !self.has_active_instance
             && (!self.admin_principals.is_empty() || self.omitted_admin_principals > 0)
         {
@@ -401,6 +411,9 @@ fn judge_privileged_access(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<JudgedPrivilegedAccess>(judged.judged.clone())
         .ok()
         .filter(JudgedPrivilegedAccess::consistent)?;
+    if inputs.no_instance {
+        return Some(Outcome::NotApplicable);
+    }
     let Some(approved) = judged.settings.names(APPROVED_ADMIN_PRINCIPALS.key) else {
         return Some(Outcome::InsufficientEvidence);
     };
@@ -435,6 +448,10 @@ fn judge_privileged_access(judged: &Judged<'_>) -> Option<Outcome> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct JudgedIdentityCenterLeavers {
     pub(crate) has_active_instance: bool,
+    /// The read finished and found no AWS IAM Identity Center instance at all, so the rule has
+    /// nothing to judge. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_instance: bool,
     pub(crate) read_incomplete: bool,
     pub(crate) roster_ready: bool,
     pub(crate) users_listed: usize,
@@ -447,6 +464,9 @@ pub(crate) struct JudgedIdentityCenterLeavers {
 
 impl JudgedIdentityCenterLeavers {
     fn consistent(&self) -> bool {
+        if self.no_instance && (self.has_active_instance || self.read_incomplete) {
+            return false;
+        }
         if !self.has_active_instance && self.users_listed != 0 {
             return false;
         }
@@ -480,6 +500,9 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<JudgedIdentityCenterLeavers>(judged.judged.clone())
         .ok()
         .filter(JudgedIdentityCenterLeavers::consistent)?;
+    if inputs.no_instance {
+        return Some(Outcome::NotApplicable);
+    }
     let grace = leavers::grace_days(&judged.settings);
     let today = judged.finished_at.date_naive();
     let mut any_failed = false;
@@ -527,6 +550,10 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<Outcome> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct JudgedSessionDuration {
     pub(crate) has_active_instance: bool,
+    /// The read finished and found no AWS IAM Identity Center instance at all, so the rule has
+    /// nothing to judge. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_instance: bool,
     pub(crate) read_incomplete: bool,
     pub(crate) unproven: bool,
     pub(crate) permission_set_count: usize,
@@ -536,6 +563,9 @@ pub(crate) struct JudgedSessionDuration {
 
 impl JudgedSessionDuration {
     fn consistent(&self) -> bool {
+        if self.no_instance && (self.has_active_instance || self.read_incomplete) {
+            return false;
+        }
         if let Some(secs) = self.max_duration_secs
             && (secs == 0 || self.permission_set_count == 0 || !self.has_active_instance)
         {
@@ -563,6 +593,9 @@ fn judge_session_duration(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<JudgedSessionDuration>(judged.judged.clone())
         .ok()
         .filter(JudgedSessionDuration::consistent)?;
+    if inputs.no_instance {
+        return Some(Outcome::NotApplicable);
+    }
     let Some(max_hours) =
         test_settings::parse_hours_setting(&judged.settings, MAX_SESSION_DURATION_HOURS.key)
     else {

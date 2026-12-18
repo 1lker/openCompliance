@@ -17,7 +17,9 @@ use tokio::time::Instant;
 
 use super::{
     Evaluation, Gap, RegionVerdict, all_pages, by, cached_s3_buckets,
-    essential_eight::{downgrade_empty_pass, downgrade_missing_setting, settle_region},
+    essential_eight::{
+        downgrade_empty_pass, downgrade_missing_setting, not_applicable_when_none, settle_region,
+    },
     fact,
     iam::Authorizations,
     policy::{global_exposure, statements as resource_statements},
@@ -649,6 +651,10 @@ fn principal_backup_grants(
     }
 }
 
+const NO_VAULTS_DETAIL: &str =
+    "No AWS Backup vault exists in any selected Region, so this test does not apply.";
+const BACKUP_UNUSED_DETAIL: &str = "The selected Regions do not use AWS Backup (no backup vault, plan or protected resource), so this test does not apply.";
+
 /// #2 `aws-backup-vault-access-controls`
 /// (`ISM-1705`, `ISM-1706`, `ISM-1707`, `ISM-1812`, `ISM-1813`, `ISM-1814`).
 pub(crate) fn backup_vault_access_controls(
@@ -1066,7 +1072,16 @@ pub(crate) fn backup_vault_access_controls(
         "AWS Backup ListBackupVaults, DescribeBackupVault, GetBackupVaultAccessPolicy and IAM GetAccountAuthorizationDetails",
         verdicts,
     );
-    if approved_set.is_none() {
+    let none_exist = total_vaults == 0 && !any_list_error;
+    if none_exist {
+        eval = not_applicable_when_none(
+            eval,
+            "no-backup-vaults",
+            "AWS Backup vaults",
+            NO_VAULTS_DETAIL,
+            BACKUP_VAULTS_CALL,
+        );
+    } else if approved_set.is_none() {
         eval = downgrade_missing_setting(
             eval,
             "backup-admin-principals",
@@ -1083,6 +1098,7 @@ pub(crate) fn backup_vault_access_controls(
         );
     }
     let inputs = BackupVaultAccessInputs {
+        none_exist,
         account_id: account_id.to_owned(),
         region_count,
         any_region_list_error: any_list_error,
@@ -1427,36 +1443,52 @@ pub(crate) fn backup_plan_coverage_and_jobs(
         "AWS Backup ListBackupPlans, GetBackupPlan, ListBackupSelections, GetBackupSelection, ListProtectedResources and ListBackupJobs",
         verdicts,
     );
-    if min_retention_days.is_none() {
-        eval = downgrade_missing_setting(
-            eval,
-            "backup-min-retention-days",
-            "Minimum backup retention",
-            &PLAN_BACKUP_MIN_RETENTION_DAYS,
-        );
-    }
-    if max_job_age_days.is_none() {
-        eval = downgrade_missing_setting(
-            eval,
-            "backup-max-job-age-days",
-            "Maximum backup job age",
-            &BACKUP_MAX_JOB_AGE_DAYS,
-        );
-    }
-    if min_retention_days.is_some()
-        && max_job_age_days.is_some()
-        && (total_plans == 0 || total_protected == 0)
+    let none_exist = total_plans == 0
+        && total_protected == 0
         && !any_list_error
-    {
-        eval = downgrade_empty_pass(
+        && !any_gap_or_unproven
+        && unconditional_failures == 0;
+    if none_exist {
+        eval = not_applicable_when_none(
             eval,
             "no-backup-plans",
             "AWS Backup plans and protected resources",
-            "No AWS Backup plans or no protected resources exist in any selected Region.",
+            BACKUP_UNUSED_DETAIL,
             BACKUP_PLANS_CALL,
         );
+    } else {
+        if min_retention_days.is_none() {
+            eval = downgrade_missing_setting(
+                eval,
+                "backup-min-retention-days",
+                "Minimum backup retention",
+                &PLAN_BACKUP_MIN_RETENTION_DAYS,
+            );
+        }
+        if max_job_age_days.is_none() {
+            eval = downgrade_missing_setting(
+                eval,
+                "backup-max-job-age-days",
+                "Maximum backup job age",
+                &BACKUP_MAX_JOB_AGE_DAYS,
+            );
+        }
+        if min_retention_days.is_some()
+            && max_job_age_days.is_some()
+            && (total_plans == 0 || total_protected == 0)
+            && !any_list_error
+        {
+            eval = downgrade_empty_pass(
+                eval,
+                "no-backup-plans",
+                "AWS Backup plans and protected resources",
+                "No AWS Backup plans or no protected resources exist in any selected Region.",
+                BACKUP_PLANS_CALL,
+            );
+        }
     }
     let inputs = BackupPlanCoverageInputs {
+        none_exist,
         region_count,
         total_plans,
         total_protected,
@@ -1767,10 +1799,20 @@ pub(crate) fn backup_restore_testing(
         "AWS Backup ListProtectedResources and ListRestoreJobs",
         verdicts,
     );
-    if interval_days_setting.is_none() && eval.outcome == Outcome::InsufficientEvidence {
+    let none_exist =
+        total_protected == 0 && !any_list_error && !recorded_regions.iter().any(|r| r.unproven);
+    if none_exist {
+        eval = not_applicable_when_none(
+            eval,
+            "no-protected-resources",
+            "AWS Backup protected resources",
+            "AWS Backup protects no resource in any selected Region, so there is nothing to restore and this test does not apply.",
+            BACKUP_PROTECTED_CALL,
+        );
+    } else if interval_days_setting.is_none() && eval.outcome == Outcome::InsufficientEvidence {
         eval = eval.setting_not_set(true, [RESTORE_TEST_INTERVAL_DAYS.key]);
     }
-    if interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
+    if !none_exist && interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
         eval = downgrade_empty_pass(
             eval,
             "no-protected-resources",
@@ -1780,6 +1822,7 @@ pub(crate) fn backup_restore_testing(
         );
     }
     let inputs = BackupRestoreTestingInputs {
+        none_exist,
         total_protected,
         any_list_error,
         regions: recorded_regions,
@@ -1949,7 +1992,16 @@ pub(crate) fn backup_vault_lock_immutability(
         "AWS Backup ListBackupVaults and DescribeBackupVault",
         verdicts,
     );
-    if min_retention_days.is_none() {
+    let none_exist = total_vaults == 0 && !any_list_error && !any_gap_or_unproven;
+    if none_exist {
+        eval = not_applicable_when_none(
+            eval,
+            "no-backup-vaults",
+            "AWS Backup vaults",
+            NO_VAULTS_DETAIL,
+            BACKUP_VAULTS_CALL,
+        );
+    } else if min_retention_days.is_none() {
         eval = downgrade_missing_setting(
             eval,
             "vault-lock-min-retention-days",
@@ -1966,6 +2018,7 @@ pub(crate) fn backup_vault_lock_immutability(
         );
     }
     let inputs = BackupVaultLockInputs {
+        none_exist,
         region_count,
         total_vaults,
         any_list_error,
@@ -2286,36 +2339,48 @@ pub(crate) async fn backup_vault_security_and_resilience<S: Source>(
         "AWS Backup ListBackupVaults, DescribeBackupVault, ListRecoveryPointsByBackupVault, ListBackupPlans and GetBackupPlan",
         verdicts,
     );
-    if resilience_mode.is_none() {
-        eval = downgrade_missing_setting(
-            eval,
-            "backup-resilience-mode",
-            "Backup resilience mode",
-            &BACKUP_RESILIENCE_MODE,
-        );
-    }
-    if require_cmk.is_none() {
-        eval = downgrade_missing_setting(
-            eval,
-            "backup-require-cmk",
-            "Require customer-managed KMS key",
-            &BACKUP_REQUIRE_CMK,
-        );
-    }
-    if resilience_mode.is_some()
-        && require_cmk.is_some()
-        && (total_vaults == 0 || total_plans == 0)
-        && !any_list_error
-    {
-        eval = downgrade_empty_pass(
+    let none_exist = total_vaults == 0 && total_plans == 0 && !any_list_error && !any_gap;
+    if none_exist {
+        eval = not_applicable_when_none(
             eval,
             "no-backup-vaults-or-plans",
             "AWS Backup vaults and plans",
-            "At least one AWS Backup vault and backup plan must exist in the selected Regions.",
+            BACKUP_UNUSED_DETAIL,
             BACKUP_VAULTS_CALL,
         );
+    } else {
+        if resilience_mode.is_none() {
+            eval = downgrade_missing_setting(
+                eval,
+                "backup-resilience-mode",
+                "Backup resilience mode",
+                &BACKUP_RESILIENCE_MODE,
+            );
+        }
+        if require_cmk.is_none() {
+            eval = downgrade_missing_setting(
+                eval,
+                "backup-require-cmk",
+                "Require customer-managed KMS key",
+                &BACKUP_REQUIRE_CMK,
+            );
+        }
+        if resilience_mode.is_some()
+            && require_cmk.is_some()
+            && (total_vaults == 0 || total_plans == 0)
+            && !any_list_error
+        {
+            eval = downgrade_empty_pass(
+                eval,
+                "no-backup-vaults-or-plans",
+                "AWS Backup vaults and plans",
+                "At least one AWS Backup vault and backup plan must exist in the selected Regions.",
+                BACKUP_VAULTS_CALL,
+            );
+        }
     }
     let inputs = BackupVaultResilienceInputs {
+        none_exist,
         region_count,
         total_vaults,
         total_plans,

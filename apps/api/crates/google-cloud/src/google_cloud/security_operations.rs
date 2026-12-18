@@ -87,8 +87,8 @@ pub const CATALOG_SCC_THREAT_DETECTION_ENABLED: CatalogRule = CatalogRule {
         version: SCC_THREAT_DETECTION_ENABLED.version,
         checks: "Lists the project's Security Command Center services with the Security Center Management API and reads the effective enablement state of Event Threat Detection and Virtual Machine Threat Detection, and lists Compute Engine VMs to know whether VM Threat Detection is needed. Running VMs are counted as internet-facing (an external IP) or internal.",
         passes_when: "Event Threat Detection is effectively ENABLED, and Virtual Machine Threat Detection is effectively ENABLED or the project runs no Compute Engine VM.",
-        fails_when: "Event Threat Detection is not effectively enabled (DISABLED or INGEST_ONLY), or Virtual Machine Threat Detection is not effectively enabled while VMs run.",
-        insufficient_when: "The Security Center Management API is not enabled or unreadable, the project's Security Command Center tier does not list a needed service (Standard tier has neither), a service's state is unspecified, or VM Threat Detection is off and the Compute Engine VM list could not be read. The result names what was not read and does not pass.",
+        fails_when: "Event Threat Detection is not effectively enabled (DISABLED or INGEST_ONLY, or not offered by the project's tier: Standard has neither service), or Virtual Machine Threat Detection is not effectively enabled while VMs run.",
+        insufficient_when: "The Security Center Management API is not enabled or unreadable, the service listing stopped before a needed service, a service's state is unspecified, or VM Threat Detection is off and the Compute Engine VM list could not be read. The result names what was not read and does not pass.",
     }],
 };
 
@@ -232,15 +232,28 @@ fn judge_service(
     facts: &mut Vec<Fact>,
 ) -> ServiceVerdict {
     let Some(item) = service_state(snapshot, service) else {
+        // A full listing that leaves the service out means the project's tier does not have it
+        // (Standard has no threat detection), so it is off; a partial listing proves nothing.
+        let listed_in_full = snapshot.scc_services.gaps.is_empty();
         facts.push(Fact {
             key: format!("service-not-listed-{service}"),
             label: "Threat detection service not listed",
-            detail: format!(
-                "Security Command Center did not list {display} ({service}) for the project. The Standard tier has no threat detection services; Premium or Enterprise is needed."
-            ),
+            detail: if listed_in_full {
+                format!(
+                    "Security Command Center does not offer {display} ({service}) for the project, so it is off. The Standard tier has no threat detection services; Premium or Enterprise is needed."
+                )
+            } else {
+                format!(
+                    "Security Command Center did not list {display} ({service}) for the project before the listing stopped."
+                )
+            },
             source: SCC_SERVICES_SOURCE,
         });
-        return ServiceVerdict::Unknown;
+        return if listed_in_full {
+            ServiceVerdict::Off
+        } else {
+            ServiceVerdict::Unknown
+        };
     };
     let effective = item["effectiveEnablementState"]
         .as_str()

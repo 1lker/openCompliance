@@ -445,6 +445,10 @@ impl EssentialEightTestSettings {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ChromePolicyInputs {
+    /// The browser reports were read in full and Google Workspace manages no Chrome browser, so
+    /// the test does not apply. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    none_managed: bool,
     /// Sorted, strictly unique mandatory Chrome policy schema names recorded once and referenced
     /// by index from `org_units`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1058,6 +1062,10 @@ impl RecordedChromeMajor {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ChromeReportsV2Inputs {
     catalog_version: String,
+    /// The browser reports were read in full and Google Workspace manages no Chrome browser, so
+    /// the test does not apply. Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    none_managed: bool,
     read: bool,
     total_active_browsers: u64,
     observed_majors: Vec<RecordedChromeMajor>,
@@ -1075,6 +1083,7 @@ impl ChromeReportsV2Inputs {
     fn unread(catalog_version: String) -> Self {
         Self {
             catalog_version,
+            none_managed: false,
             read: false,
             total_active_browsers: 0,
             observed_majors: Vec::new(),
@@ -1158,6 +1167,9 @@ fn listed(settings: &Settings, key: &str) -> Option<Vec<String>> {
 }
 
 fn chrome_policy_outcome(inputs: &ChromePolicyInputs, settings: &Settings) -> Outcome {
+    if inputs.none_managed {
+        return Outcome::NotApplicable;
+    }
     let total_policies: usize = inputs.org_units.iter().fold(0usize, |acc, ou| {
         acc.saturating_add(ou.resolved_policy_count)
     });
@@ -1439,6 +1451,8 @@ fn chrome_reports_v2_outcome(
 
     if any_unsupported_browser || any_flagged_ext || inputs.flash_player_apps > 0 {
         Outcome::Failed
+    } else if inputs.none_managed {
+        Outcome::NotApplicable
     } else if inputs.total_active_browsers == 0
         || inputs.unparseable_versions > 0
         || any_indeterminate_browser
@@ -1744,6 +1758,18 @@ fn format_violation(violation: &Violation) -> String {
     }
 }
 
+const NO_MANAGED_BROWSERS_DETAIL: &str = "Google Workspace manages no Chrome browser, so this test does not apply. Enroll browsers in Chrome Browser Cloud Management to have them checked.";
+
+/// The browser reports were read in full and report no active managed Chrome browser.
+fn no_managed_browsers(reading: &EssentialEightReading) -> bool {
+    reading.chrome_reports.as_ref().is_ok_and(|snapshot| {
+        let evaluation = chrome_reports::evaluate(snapshot, &chrome_reports::Parameters::default());
+        evaluation.total_active_browsers == 0
+            && evaluation.unparseable_versions.is_empty()
+            && !evaluation.count_overflow
+    })
+}
+
 fn chrome_policies_result(
     run: &Run<'_>,
     reading: &EssentialEightReading,
@@ -1754,6 +1780,7 @@ fn chrome_policies_result(
         Ok(snapshot) => snapshot,
         Err(error) => {
             let inputs = ChromePolicyInputs {
+                none_managed: false,
                 schemas: Vec::new(),
                 extensions: Vec::new(),
                 org_units: Vec::new(),
@@ -1842,10 +1869,17 @@ fn chrome_policies_result(
             }
         })
         .collect();
+    let none_managed = no_managed_browsers(reading);
     let inputs = ChromePolicyInputs {
+        none_managed,
         schemas,
         extensions,
         org_units: recorded_ous,
+    };
+    let outcome = if none_managed {
+        Outcome::NotApplicable
+    } else {
+        evaluated(evaluation.outcome)
     };
 
     let mut facts = vec![obs(
@@ -1861,7 +1895,15 @@ fn chrome_policies_result(
         ),
         CHROME_POLICY_SOURCE.to_owned(),
     )];
-    if evaluation.org_units_evaluated == 0 || evaluation.resolved_policy_count == 0 {
+    if none_managed {
+        facts.push(obs(
+            run,
+            "no-managed-browsers".to_owned(),
+            "No managed Chrome browsers",
+            NO_MANAGED_BROWSERS_DETAIL.to_owned(),
+            CHROME_REPORTS_SOURCE.to_owned(),
+        ));
+    } else if evaluation.org_units_evaluated == 0 || evaluation.resolved_policy_count == 0 {
         facts.push(obs(
             run,
             "evidence-gap-cbcm".to_owned(),
@@ -1887,7 +1929,7 @@ fn chrome_policies_result(
     }
     let mut coverage = Coverage::complete();
     let mut blocking_settings: Vec<&'static str> = Vec::new();
-    if evaluation.outcome == workspace::Outcome::InsufficientEvidence
+    if outcome == Outcome::InsufficientEvidence
         && evaluation.org_units_evaluated > 0
         && evaluation.resolved_policy_count > 0
         && (evaluation.missing_ad_blocker_setting || evaluation.missing_required_schemas_setting)
@@ -1918,7 +1960,7 @@ fn chrome_policies_result(
             CHROME_POLICY_COLLECTOR_VERSION,
             coverage,
         ),
-        evaluated(evaluation.outcome),
+        outcome,
         facts,
         format!(
             "Managed Chrome browser policies across {} organizational units of Google Workspace {customer}.",
@@ -2889,6 +2931,9 @@ fn chrome_reports_result(
         .count();
     let inputs = ChromeReportsV2Inputs {
         catalog_version: catalog.catalog_version.clone(),
+        none_managed: evaluation.total_active_browsers == 0
+            && evaluation.unparseable_versions.is_empty()
+            && !evaluation.count_overflow,
         read: true,
         total_active_browsers: evaluation.total_active_browsers,
         observed_majors: observed_majors.into_values().collect(),
@@ -2916,7 +2961,15 @@ fn chrome_reports_result(
         ),
         CHROME_REPORTS_SOURCE.to_owned(),
     )];
-    if evaluation.total_active_browsers == 0 {
+    if inputs.none_managed {
+        facts.push(obs(
+            run,
+            "no-managed-browsers".to_owned(),
+            "No managed Chrome browsers",
+            NO_MANAGED_BROWSERS_DETAIL.to_owned(),
+            CHROME_REPORTS_SOURCE.to_owned(),
+        ));
+    } else if evaluation.total_active_browsers == 0 {
         facts.push(obs(
             run,
             "evidence-gap-browsers".to_owned(),

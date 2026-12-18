@@ -1941,9 +1941,9 @@ pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-access-controls@2",
             checks: "Every AWS Backup vault's access policy and Vault Lock state in each selected Region, cross-checked against IAM GetAccountAuthorizationDetails to verify that no principal outside the approved backup admin principals setting can read, restore, modify, or delete backups (ISM-1705, ISM-1706, ISM-1707, ISM-1812, ISM-1813, ISM-1814).",
-            passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault.",
+            passes_when: "Approved backup admin principals is set (or confirmed none) on this test's Settings page, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault. Not applicable when no AWS Backup vault exists in any selected Region.",
             fails_when: "A vault access policy allows everyone without narrowing conditions, or any IAM principal outside the approved backup admin principals list holds effective read, restore, modify, or delete access to a vault without an explicit vault-policy Deny (or Compliance Vault Lock for modify/delete).",
-            insufficient_when: "Approved backup admin principals is not set on this test's Settings page (while no public vault exposure is found), no AWS Backup vaults exist in any selected Region, a vault or IAM policy document cannot be parsed, or an AWS Backup or IAM call could not be read.",
+            insufficient_when: "Approved backup admin principals is not set on this test's Settings page (while no public vault exposure is found), a vault or IAM policy document cannot be parsed, or an AWS Backup or IAM call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-vault-access-controls@1",
@@ -2055,9 +2055,9 @@ pub const CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-plan-coverage-and-jobs@2",
             checks: "AWS Backup plans, rules, lifecycle retention (DeleteAfterDays), selections, protected resources, and backup jobs from the last 30 days across every selected Region against backup_min_retention_days and backup_max_job_age_days set on this test's Settings page (ISM-1511).",
-            passes_when: "Both backup_min_retention_days and backup_max_job_age_days are set on this test's Settings page, active backup plans exist with lifecycle retention meeting or exceeding the minimum (or indefinite), every protected resource is covered by a resolvable plan selection, and each protected resource's latest finished backup job within the window is COMPLETED.",
+            passes_when: "Both backup_min_retention_days and backup_max_job_age_days are set on this test's Settings page, active backup plans exist with lifecycle retention meeting or exceeding the minimum (or indefinite), every protected resource is covered by a resolvable plan selection, and each protected resource's latest finished backup job within the window is COMPLETED. Not applicable when the selected Regions have no backup plan and no protected resource.",
             fails_when: "Any active backup plan rule has DeleteAfterDays below backup_min_retention_days, any protected resource is excluded or uncovered by active selections, or any protected resource's latest finished backup job is FAILED, EXPIRED, ABORTED, or PARTIAL, or older than backup_max_job_age_days.",
-            insufficient_when: "backup_min_retention_days or backup_max_job_age_days is not set on this test's Settings page (while no other failure is found), no backup plans or protected resources exist, a selection relies solely on unresolved tag/condition filters, no finished backup job exists in the 30-day API window, or an AWS Backup call could not be read.",
+            insufficient_when: "backup_min_retention_days or backup_max_job_age_days is not set on this test's Settings page (while no other failure is found), backup plans exist without protected resources or protected resources without plans, a selection relies solely on unresolved tag/condition filters, no finished backup job exists in the 30-day API window, or an AWS Backup call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-plan-coverage-and-jobs@1",
@@ -2077,9 +2077,9 @@ pub const CATALOG_BACKUP_RESTORE_TESTING: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-restore-testing@2",
             checks: "AWS Backup protected resource types from ListProtectedResources against ListRestoreJobs in each selected Region within restore_test_interval_days set on this test's Settings page (ISM-1515).",
-            passes_when: "restore_test_interval_days is set on this test's Settings page, protected resources exist, and every protected resource type's newest restore job within the interval is COMPLETED with ValidationStatus SUCCESSFUL (when reported).",
+            passes_when: "restore_test_interval_days is set on this test's Settings page, protected resources exist, and every protected resource type's newest restore job within the interval is COMPLETED with ValidationStatus SUCCESSFUL (when reported). Not applicable when AWS Backup protects no resource in any selected Region.",
             fails_when: "A protected resource type has no COMPLETED restore job within restore_test_interval_days (with none currently VALIDATING), or its newest restore job within the interval reports status FAILED/ABORTED or ValidationStatus FAILED/TIMED_OUT.",
-            insufficient_when: "restore_test_interval_days is not set on this test's Settings page, the connector role lacks backup:ListRestoreJobs, no protected resources exist in any selected Region, a restore job is still running or VALIDATING with no newer passing restore in the window, or an AWS Backup call could not be read.",
+            insufficient_when: "restore_test_interval_days is not set on this test's Settings page, the connector role lacks backup:ListRestoreJobs, a restore job is still running or VALIDATING with no newer passing restore in the window, or an AWS Backup call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-restore-testing@1",
@@ -2099,9 +2099,9 @@ pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@2",
             checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region against backup_min_retention_days set on this test's Settings page (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
-            passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days.",
+            passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days. Not applicable when no AWS Backup vault exists in any selected Region.",
             fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or enforces no minimum retention (no MinRetentionDays) or MinRetentionDays below backup_min_retention_days.",
-            insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), no AWS Backup vaults exist in any selected Region, a vault is still CREATING or omits required lock state, or an AWS Backup call could not be read.",
+            insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), a vault is still CREATING or omits required lock state, or an AWS Backup call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@1",
@@ -2121,9 +2121,9 @@ pub const CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = catalog(
         RuleVersion {
             version: "aws-backup-vault-security-and-resilience@2",
             checks: "Vault encryption keys (EncryptionKeyArn, EncryptionKeyType), recovery point encryption (IsEncrypted), and backup plan rule CopyActions and target vault types across every selected Region against backup_resilience_mode and backup_require_cmk set on this test's Settings page (ISM-1811).",
-            passes_when: "Both backup_resilience_mode and backup_require_cmk are set on this test's Settings page, at least one vault and backup plan exist, every vault has an encryption key (customer-managed KMS when backup_require_cmk is true), every recovery point is encrypted, and every backup plan rule satisfies backup_resilience_mode.",
+            passes_when: "Both backup_resilience_mode and backup_require_cmk are set on this test's Settings page, at least one vault and backup plan exist, every vault has an encryption key (customer-managed KMS when backup_require_cmk is true), every recovery point is encrypted, and every backup plan rule satisfies backup_resilience_mode. Not applicable when the selected Regions have no AWS Backup vault and no backup plan.",
             fails_when: "Any recovery point is unencrypted (IsEncrypted false), any vault lacks an encryption key (or lacks a customer-managed KMS key when backup_require_cmk is true), or any backup plan rule does not satisfy backup_resilience_mode.",
-            insufficient_when: "backup_resilience_mode or backup_require_cmk is not set on this test's Settings page (while no encryption or configured policy failure is found), no AWS Backup vaults or plans exist, a CopyAction destination ARN cannot be parsed, or an AWS Backup call could not be read.",
+            insufficient_when: "backup_resilience_mode or backup_require_cmk is not set on this test's Settings page (while no encryption or configured policy failure is found), vaults exist without plans or plans without vaults, a CopyAction destination ARN cannot be parsed, or an AWS Backup call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-vault-security-and-resilience@1",
@@ -2277,9 +2277,9 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
     &[RuleVersion {
         version: "aws-identity-center-privileged-access-approved@1",
         checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
-        passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
+        passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals. Not applicable when the selected Regions have no IAM Identity Center instance at all.",
         fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
-        insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full.",
+        insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions while a non-active instance does (or an instance's primary Region is outside the selected Regions), any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full.",
     }],
 );
 
@@ -2290,9 +2290,9 @@ pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-identity-center-leavers-deactivated@1",
         checks: "Checks that people marked as leavers on the HR people roster have their AWS IAM Identity Center account disabled or removed within the grace period.",
-        passes_when: "At least one active IAM Identity Center instance with listed users and a complete HR people roster exist, every leaver on the roster has no matching Identity Store account or a disabled account (or an enabled account still within its grace period alongside at least one disabled or removed leaver), and no enabled user lacks an email address.",
+        passes_when: "At least one active IAM Identity Center instance with listed users and a complete HR people roster exist, every leaver on the roster has no matching Identity Store account or a disabled account (or an enabled account still within its grace period alongside at least one disabled or removed leaver), and no enabled user lacks an email address. Not applicable when the selected Regions have no IAM Identity Center instance at all.",
         fails_when: "Any leaver on the HR people roster still holds an enabled AWS Identity Store account past their end date plus Leaver grace days.",
-        insufficient_when: "No active IAM Identity Center instance exists (or an instance's primary Region is outside the selected Regions), a non-active instance exists, Identity Store lists zero users or no matchable email addresses, an enabled user (or an unknown-status user when a leaver has no matched account) has no email address, the HR people roster is missing or incomplete, or records conflict across connected HR systems, Leaver grace days is unset while a leaver remains enabled past their end date, a matched user does not report a known account status, a leaver lacks a work email or end date or matches ambiguously, or Identity Center or Identity Store could not be read in full. Returns not applicable when the complete HR roster lists no leavers or every leaver is still within the grace period.",
+        insufficient_when: "No active IAM Identity Center instance exists while a non-active one does (or an instance's primary Region is outside the selected Regions), Identity Store lists zero users or no matchable email addresses, an enabled user (or an unknown-status user when a leaver has no matched account) has no email address, the HR people roster is missing or incomplete, or records conflict across connected HR systems, Leaver grace days is unset while a leaver remains enabled past their end date, a matched user does not report a known account status, a leaver lacks a work email or end date or matches ambiguously, or Identity Center or Identity Store could not be read in full. Returns not applicable when the complete HR roster lists no leavers or every leaver is still within the grace period.",
     }],
 );
 
@@ -2303,9 +2303,9 @@ pub const CATALOG_IDENTITY_CENTER_SESSION_DURATION: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-identity-center-session-duration@1",
         checks: "Checks that every AWS IAM Identity Center permission set limits session duration to the configured maximum.",
-        passes_when: "Maximum session duration is set, at least one active IAM Identity Center instance with permission sets enabled and at least one permission set exist, and every permission set reports a valid session duration at or below Maximum session duration.",
+        passes_when: "Maximum session duration is set, at least one active IAM Identity Center instance with permission sets enabled and at least one permission set exist, and every permission set reports a valid session duration at or below Maximum session duration. Not applicable when the selected Regions have no IAM Identity Center instance at all.",
         fails_when: "Maximum session duration is set and any permission set reports a session duration longer than Maximum session duration.",
-        insufficient_when: "Maximum session duration is unset, no active IAM Identity Center instance with permission sets enabled or no permission set exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set omits its session duration or reports an unreadable duration, or IAM Identity Center could not be read in full.",
+        insufficient_when: "Maximum session duration is unset, no permission set exists in the active IAM Identity Center instances, only a non-active instance exists (or an instance's primary Region is outside the selected Regions), a permission set omits its session duration or reports an unreadable duration, or IAM Identity Center could not be read in full.",
     }],
 );
 
