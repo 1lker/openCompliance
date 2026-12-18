@@ -8,7 +8,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
+import { ArrowUpRight, FilePlus, Pencil } from "lucide-react";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -678,14 +679,13 @@ export default function ControlRegister({
   const rowActions = (control: Control) => {
     if (!changesRow(control)) return null;
     return (
-      <MoreMenu
-        alignment="end"
+      <RegisterRowMenu
         label={t("actionsFor1", { value: control.title })}
         items={[
-          { label: t("editControl"), onClick: () => setForm(control) },
-          { label: t("requestEvidence"), onClick: () => setRequestingEvidence(control) },
+          { label: t("editControl"), icon: <Pencil size={16} />, onClick: () => setForm(control) },
+          { label: t("requestEvidence"), icon: <FilePlus size={16} />, onClick: () => setRequestingEvidence(control) },
           {
-            label: t("openFullRecord"),
+            label: t("openFullRecord"), icon: <ArrowUpRight size={16} />,
             onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
           },
         ]}

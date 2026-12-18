@@ -681,6 +681,10 @@
  * rows without a page of their own is revealed on hover and focus; it is always visible on coarse pointers, narrow
  * screens, or while it is busy (`data-busy`, set by `RowHoverActions`).
  */
+.oc-row-hover-actions > [data-oc-row-context] {
+  position: absolute;
+}
+
 .oc-row-hover-actions {
   display: inline-flex;
   align-items: center;
@@ -690,7 +694,7 @@
 }
 
 @media (hover: hover) and (width >= 40rem) {
-  .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
+  .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template, [data-oc-row-context])),
   .oc-divider-row .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
   .oc-list-row-item .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
     opacity: 0;

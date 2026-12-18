@@ -1326,6 +1326,7 @@
     "matrices": "Risk matrisleri",
     "matrixColours": "Risk matrisi renkleri",
     "levelRisk": "{{level}} risk",
+    "actionsFor": "{{title}} için diğer işlemler",
     "moreActions": "Diğer risk işlemleri",
     "risk": "Risk",
     "riskRevision": "Risk · Sürüm {{revision}}",

@@ -5,6 +5,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
+import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
+import { Calendar, Upload, UserRound } from "lucide-react";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
@@ -618,11 +620,11 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     if (!request.awaitingSubmission) return [];
     const items: MenuItem[] = [];
     if (request.assigneeActive && request.assigneeMemberId === access.memberId) {
-      items.push({ label: evidenceText("evidence.submitEvidence"), onClick: () => openRowSubmit(request) });
+      items.push({ label: evidenceText("evidence.submitEvidence"), icon: <Upload size={16} />, onClick: () => openRowSubmit(request) });
     }
     if (canManage) {
-      items.push({ label: evidenceText("evidence.reassign"), onClick: () => openForRequests("reassign", [request]) });
-      items.push({ label: evidenceText("evidence.changeDueDate"), onClick: () => openForRequests("due", [request]) });
+      items.push({ label: evidenceText("evidence.reassign"), icon: <UserRound size={16} />, onClick: () => openForRequests("reassign", [request]) });
+      items.push({ label: evidenceText("evidence.changeDueDate"), icon: <Calendar size={16} />, onClick: () => openForRequests("due", [request]) });
     }
     return items;
   }
@@ -661,7 +663,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
-              ? <MoreMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} alignment="end" items={items} />
+              ? <RegisterRowMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} items={items} />
               : undefined}
             keepsMenuSlot
             columns={[
