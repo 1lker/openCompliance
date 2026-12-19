@@ -57,7 +57,7 @@
   },
   "sentinelone": {
     "admin": "You need an Admin role on the account (or the site) to create service users.",
-    "user": "In the Management Console, open Settings > Users > Service Users > Create New Service User. Give it the Viewer role on the account (or on the one site to read) and pick an expiry date.",
+    "user": "In the Management Console, open Settings > Users > Service Users > Create Service User. Give it the Viewer role on the account (or on the one site to read) and pick an expiry date.",
     "connect": "Copy the API token shown, choose Connect SentinelOne, enter the console address without a path (such as https://usea1-example.sentinelone.net), paste the token and choose Save and connect.",
     "renew": "Replace the token before its expiry date."
   },
