@@ -172,6 +172,7 @@ pub struct Listing<T> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Endpoint {
+    Identity,
     Indexes,
     Archives,
     SecurityRules,
@@ -667,6 +668,50 @@ impl fmt::Debug for Datadog {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        self.account_for(self.active_credential().await?).await
+    }
+
+    pub(super) async fn active_credential(&self) -> Option<(ApiKey, AppKey)> {
+        open_compliance_connectors::saved_settings::secret_pair(
+            open_compliance_connectors::connector_contract::Provider::Datadog,
+            (super::API_KEY_FILE, &self.api_key_file),
+            (super::APP_KEY_FILE, &self.app_key_file),
+            |a, b| Some((ApiKey::new(a)?, AppKey::new(b)?)),
+        )
+        .await
+    }
+
+    pub async fn accepts_replacement(
+        &self,
+        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
+        expected: &str,
+    ) -> bool {
+        let Some(value) = candidate.pair(super::API_KEY_FILE, super::APP_KEY_FILE, |a, b| {
+            Some((ApiKey::new(a)?, AppKey::new(b)?))
+        }) else {
+            return false;
+        };
+        self.account_for(value).await.as_deref() == Some(expected)
+    }
+
+    async fn account_for(&self, (api, app): (ApiKey, AppKey)) -> Option<String> {
+        let until = super::deadline();
+        let url = self.datadog.endpoint_url("/api/v2/current_user");
+        let bytes = self
+            .datadog
+            .fetch_json(url, Endpoint::Identity, &api, &app, until)
+            .await
+            .ok()?;
+        let reply: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let org = reply.pointer("/data/relationships/org/data")?;
+        (org["type"] == "orgs").then_some(())?;
+        Some(org["id"].as_str()?.to_owned())
+    }
+}
+
 impl Datadog {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
@@ -857,7 +902,7 @@ impl Datadog {
                         Endpoint::Indexes | Endpoint::Archives | Endpoint::SecurityRules => {
                             SourceError::PlanNotIncluded
                         }
-                        Endpoint::Monitors => SourceError::Unavailable,
+                        Endpoint::Monitors | Endpoint::Identity => SourceError::Unavailable,
                     });
                 }
                 StatusCode::TOO_MANY_REQUESTS => {

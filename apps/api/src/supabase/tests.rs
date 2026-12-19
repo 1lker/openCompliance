@@ -289,7 +289,7 @@ async fn verify_all_recorded_checks_offline(
     }
 }
 
-/// An operator reads, runs and schedules Supabase checks: all 11 checks pass, both Receipt::replay
+/// An operator reads, runs and schedules Supabase checks: all 15 checks pass, both Receipt::replay
 /// and portable::verify_judged reproduce every outcome offline, Activity events are recorded, and
 /// no secret ever appears in HTTP responses, DB rows, check records or debug output.
 #[tokio::test]
@@ -347,7 +347,7 @@ async fn an_operator_runs_supabase_checks_and_every_check_replays_offline_withou
     assert_eq!(connection["latestRun"]["complete"], true);
     assert_eq!(connection["latestRun"]["failure"], Value::Null);
     let checks = connection["latestRun"]["checks"].as_array().unwrap();
-    assert_eq!(checks.len(), 11);
+    assert_eq!(checks.len(), 15);
     assert!(checks.iter().all(|check| check["outcome"] == "passed"));
     assert!(
         connection["permissions"]
@@ -366,7 +366,7 @@ async fn an_operator_runs_supabase_checks_and_every_check_replays_offline_withou
             .unwrap();
     let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
     let replayed = receipt.replay(&workspace).unwrap();
-    assert_eq!(replayed.len(), 11);
+    assert_eq!(replayed.len(), 15);
     for (orig, rep) in receipt.checks.iter().zip(&replayed) {
         assert_eq!(orig.outcome.as_str(), rep.outcome().as_str());
     }
@@ -397,7 +397,7 @@ async fn an_operator_runs_supabase_checks_and_every_check_replays_offline_withou
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(db_records.len(), 11);
+    assert_eq!(db_records.len(), 15);
     for text in [
         connection.to_string(),
         stored_receipt.to_string(),
@@ -503,6 +503,7 @@ async fn fail_plan_gated_missing_permission_and_token_refused_record_accurately(
         SSL_ENFORCEMENT_ENABLED.id,
         DATABASE_BACKUPS_ENABLED.id,
         DATABASE_PITR_ENABLED.id,
+        super::rules::AUTH_LEAKED_PASSWORDS.id,
         SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id,
     ] {
         let check = find_check(&free_conn, rule_id);

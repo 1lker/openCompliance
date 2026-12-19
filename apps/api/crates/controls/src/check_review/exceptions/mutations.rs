@@ -31,6 +31,27 @@ use crate::{
     validation::{multiline_text, positive_id},
 };
 
+/// The resource IDs a proposal accepts, sorted and without repeats: `None` accepts the whole rule
+/// and target. An empty list, more than 100 IDs or an ID that is blank or longer than 256
+/// characters is refused.
+fn accepted_input(input: Option<&[String]>) -> Result<Option<Vec<String>>, AppError> {
+    let Some(input) = input else {
+        return Ok(None);
+    };
+    let mut ids = input.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty()
+        || ids.len() > crate::connector_contract::FAILING_RESOURCES_MAX
+        || ids
+            .iter()
+            .any(|id| id.trim().is_empty() || id.chars().count() > 256)
+    {
+        return Err(invalid());
+    }
+    Ok(Some(ids))
+}
+
 #[utoipa::path(
     post, path = "/api/checks/{id}/exceptions", operation_id = "proposeCheckException",
     params(("id" = String, Path, description = "Workspace check ID")), request_body = ProposeException,
@@ -74,6 +95,7 @@ pub async fn propose(
         .as_deref()
         .map(positive_id)
         .transpose()?;
+    let accepted = accepted_input(input.accepted_resources.as_deref())?;
     let mut control_pin = None;
     let mut control_available = true;
     if let Some(control) = &input.compensating_control {
@@ -118,6 +140,16 @@ pub async fn propose(
                     .map(|control| (control.control_id.as_str(), control.control_revision))
             || saved.risk_id != input.risk_id
             || saved.renews_exception_id != input.renews_exception_id
+            || saved.accepted_resources.as_ref().map(|resources| {
+                let mut ids: Vec<&str> = resources
+                    .iter()
+                    .map(|resource| resource.id.as_str())
+                    .collect();
+                ids.sort_unstable();
+                ids
+            }) != accepted
+                .as_ref()
+                .map(|ids| ids.iter().map(String::as_str).collect())
         {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
@@ -135,6 +167,16 @@ pub async fn propose(
         require_not_retired(&mut tx, &member, control_id).await?;
     }
     let revision = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
+    if let Some(accepted) = &accepted {
+        let failing =
+            super::coverage::failing_resources(&mut tx, &member.workspace_id, &id).await?;
+        if !accepted
+            .iter()
+            .all(|id| failing.iter().any(|resource| &resource.id == id))
+        {
+            return Err(invalid());
+        }
+    }
     let renews_check = match renews {
         None if by_revision(&mut tx, &member, &id, &digest)
             .await?
@@ -183,12 +225,12 @@ pub async fn propose(
     sqlx::query(
         "INSERT INTO check_exception_proposals (workspace_id,check_id,evidence_revision_digest,owner_member_id,
              reason_code,reason,expires_at,proposed_by_member_id,request_id,compensating_control_id,compensating_control_revision,
-             risk_id,renews_exception_id,renews_check_id,proposed_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)"
+             risk_id,renews_exception_id,renews_check_id,proposed_at,accepted_resources)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)"
     ).bind(&member.workspace_id).bind(&id).bind(&digest).bind(&input.owner_member_id)
       .bind(input.reason_code.as_str()).bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
       .bind(control_pin.map(|(control_id,_)|control_id)).bind(control_pin.map(|(_,revision)|revision))
-      .bind(risk).bind(renews).bind(renews_check).bind(bounds.now)
+      .bind(risk).bind(renews).bind(renews_check).bind(bounds.now).bind(&accepted)
       .execute(&mut *tx).await.map_err(database_write_error)?;
     access::event(
         &mut tx,

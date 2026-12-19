@@ -16,6 +16,9 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
+    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+};
+use crate::{
     auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
@@ -34,7 +37,6 @@ use crate::{
     },
     test_settings, vercel,
 };
-use crate::{confluence, notion, sentry, zendesk};
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
 
@@ -170,7 +172,13 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
+        Provider::Oci => ScopeKind::Server,
+        Provider::Anthropic => ScopeKind::Server,
+        Provider::Openai => ScopeKind::Server,
+        Provider::Clerk => ScopeKind::Server,
+        Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
+        Provider::Posthog => ScopeKind::Server,
         Provider::Notion => ScopeKind::Server,
         Provider::Confluence => ScopeKind::Server,
         Provider::Zendesk => ScopeKind::Server,
@@ -220,7 +228,13 @@ pub(super) struct Configured {
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
+    oci_decided: BTreeSet<&'static str>,
+    anthropic_decided: BTreeSet<&'static str>,
+    openai_decided: BTreeSet<&'static str>,
+    clerk_decided: BTreeSet<&'static str>,
+    kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
+    posthog_decided: BTreeSet<&'static str>,
     notion_decided: BTreeSet<&'static str>,
     confluence_decided: BTreeSet<&'static str>,
     zendesk_decided: BTreeSet<&'static str>,
@@ -507,6 +521,69 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentinelone, Listed::Only(sentinelone_scopes)));
+        let mut oci_scopes = BTreeSet::new();
+        let mut oci_decided = BTreeSet::new();
+        if let Some(config) = oci::routes::configured_for(&platforms.oci, workspace) {
+            oci_scopes.insert(config.target().to_owned());
+            for rule in oci::rules::RULES {
+                if oci::rule_scope_decided(connection, workspace, config.target(), rule.id).await? {
+                    oci_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Oci, Listed::Only(oci_scopes)));
+        let mut anthropic_scopes = BTreeSet::new();
+        let mut anthropic_decided = BTreeSet::new();
+        if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
+            anthropic_scopes.insert(config.target().to_owned());
+            for rule in anthropic::rules::RULES {
+                if anthropic::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    anthropic_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Anthropic, Listed::Only(anthropic_scopes)));
+        let mut openai_scopes = BTreeSet::new();
+        let mut openai_decided = BTreeSet::new();
+        if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
+            openai_scopes.insert(config.target().to_owned());
+            for rule in openai::rules::RULES {
+                if openai::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    openai_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Openai, Listed::Only(openai_scopes)));
+        let mut clerk_scopes = BTreeSet::new();
+        let mut clerk_decided = BTreeSet::new();
+        if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
+            clerk_scopes.insert(config.target().to_owned());
+            for rule in clerk::rules::RULES {
+                if clerk::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    clerk_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
+        let mut kubernetes_scopes = BTreeSet::new();
+        let mut kubernetes_decided = BTreeSet::new();
+        if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
+            kubernetes_scopes.insert(config.target().to_owned());
+            for rule in kubernetes::rules::RULES {
+                if kubernetes::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    kubernetes_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Kubernetes, Listed::Only(kubernetes_scopes)));
         let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
         if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
@@ -520,6 +597,13 @@ impl Configured {
             }
         }
         listed.push((Provider::Sentry, Listed::Only(sentry_scopes)));
+        let mut posthog_scopes = BTreeSet::new();
+        let mut posthog_decided = BTreeSet::new();
+        if let Some(config) = posthog::routes::configured_for(&platforms.posthog, workspace) {
+            posthog_scopes.insert(config.target().to_owned());
+            posthog_decided.extend(posthog::rules::RULES.map(|rule| rule.id));
+        }
+        listed.push((Provider::Posthog, Listed::Only(posthog_scopes)));
         let mut notion_scopes = BTreeSet::new();
         let mut notion_decided = BTreeSet::new();
         if let Some(config) = notion::routes::configured_for(&platforms.notion, workspace) {
@@ -1117,7 +1201,13 @@ impl Configured {
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
+            oci_decided,
+            anthropic_decided,
+            openai_decided,
+            clerk_decided,
+            kubernetes_decided,
             sentry_decided,
+            posthog_decided,
             notion_decided,
             confluence_decided,
             zendesk_decided,
@@ -1179,7 +1269,13 @@ impl Configured {
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),
+            Provider::Oci => self.oci_decided.contains(rule_id),
+            Provider::Anthropic => self.anthropic_decided.contains(rule_id),
+            Provider::Openai => self.openai_decided.contains(rule_id),
+            Provider::Clerk => self.clerk_decided.contains(rule_id),
+            Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
+            Provider::Posthog => self.posthog_decided.contains(rule_id),
             Provider::Notion => self.notion_decided.contains(rule_id),
             Provider::Confluence => self.confluence_decided.contains(rule_id),
             Provider::Zendesk => self.zendesk_decided.contains(rule_id),

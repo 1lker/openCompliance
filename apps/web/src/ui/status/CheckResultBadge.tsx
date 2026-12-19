@@ -36,8 +36,9 @@ export function CheckResultBadge({ result, size }: { result: CheckResult; size?:
  */
 export function CheckResultText({ result, size }: { result: CheckResult; size?: StatusTextSize }) {
   const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
-  if (spec.form !== "badge") return <StatusMark form={spec.form} label={spec.label} size={size} appearance="plain" />;
-  return spec.tone === "error"
+  if (spec.form === "done") return <StatusMark form="done" label={spec.label} size={size} appearance="plain" />;
+  const tone = spec.form === "badge" ? spec.tone : "neutral";
+  return tone === "error"
     ? <StatusMark form="failure" label={spec.label} size={size} appearance="plain" />
-    : <StatusMark form="plain" icon="oc:evidenceGap" label={spec.label} size={size} appearance="plain" />;
+    : <StatusMark form="badge" tone={tone} label={spec.label} size={size} appearance="plain" />;
 }

@@ -6,7 +6,8 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
 import { Text } from "@astryxdesign/core/Text";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { ContentStack, RowWithAction } from "../ui/layout";
+import { DocumentSelection } from "../ui/forms/ReviewFields";
+import { ContentStack } from "../ui/layout";
 import type { DocumentVersionChoice } from "../controls/DocumentVersionPicker";
 
 /** Which document slot of a vendor review is currently choosing or uploading a version. */
@@ -67,7 +68,8 @@ export function DocumentField({ id, label, description, isOptional = true, value
     <Field label={label} inputID={id} labelID={labelId} isGroupLabel isOptional={isOptional} description={description}
       status={status} isDisabled={isDisabled}>
       <ContentStack role="group" aria-labelledby={labelId} aria-describedby={describedBy || undefined}>
-        <RowWithAction
+        <DocumentSelection
+          empty={!value}
           summary={<DocumentVersionText value={value} />}
           action={(
             <>

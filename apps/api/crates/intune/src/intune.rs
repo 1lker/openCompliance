@@ -102,6 +102,16 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Request access using the fixed tenant and application from this connection.
+    pub async fn verify_credential(&self) -> bool {
+        let Ok(client) = graph_client() else {
+            return false;
+        };
+        auth::graph_token(&client, &self.tenant_id, &self.credentials)
+            .await
+            .is_ok_and(|token| !token.trim().is_empty())
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }

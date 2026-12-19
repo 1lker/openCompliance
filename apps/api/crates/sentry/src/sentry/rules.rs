@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
         rebuilt_coverage,
@@ -669,6 +669,36 @@ fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observ
     }]
 }
 
+fn failing_resources(assessment: &Assessment) -> Option<Vec<FailingResource>> {
+    if assessment.outcome != Outcome::Failed
+        || assessment.coverage != CoverageState::Complete
+        || assessment.undecided != 0
+    {
+        return None;
+    }
+
+    assessment
+        .members
+        .iter()
+        .filter(|member| member.standing.failed())
+        .map(|member| {
+            // Keep names and email addresses out of the exception record.
+            let id = &member.member_id;
+            if id.is_empty()
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return None;
+            }
+            Some(FailingResource::new(
+                format!("member/{id}"),
+                format!("Member {id}"),
+            ))
+        })
+        .collect()
+}
+
 /// Builds the connector-contract [`CheckResult`] for `sentry.members-two-factor`, trimming
 /// per-member observations only when needed so portable exports stay within
 /// `portable::MAX_BYTES`.
@@ -695,6 +725,7 @@ pub fn check_result(
         observed_at: finished_at,
     }];
     facts.extend(error_observations(inputs, finished_at));
+    let resources = failing_resources(assessment);
     let judged = serde_json::to_value(CheckJudged::of(inputs, assessment)).unwrap_or_default();
     let mut listed: Vec<&MemberResult> = assessment
         .members
@@ -753,6 +784,7 @@ pub fn check_result(
                 assessment.in_scope, inputs.target
             ),
         )
+        .with_failing_resources(resources.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
     };

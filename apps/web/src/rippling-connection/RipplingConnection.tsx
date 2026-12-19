@@ -1,4 +1,5 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -6,20 +7,21 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { isControlDate } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
+import { testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -28,7 +30,6 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  InlineRow,
   MachineText,
   Page,
   PageFailure,
@@ -40,10 +41,9 @@ import {
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -59,7 +59,6 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const RIPPLING_MARK = { kind: "connector", id: "rippling" } as const;
 
@@ -375,91 +374,12 @@ function PageNotice({ connection, dataFailure }: {
 
 function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  const resultCell = (row: RipplingTestRow) => {
-    if (row.status === "loading") {
-      return <CellPendingSkeleton />;
-    }
-    if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    }
-    return (
-      <TightStack>
-        <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
-          />
-        )}
-      </TightStack>
-    );
-  };
-  const checkedTime = (row: RipplingTestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running && row.ruleId !== GOOGLE_LEAVERS_RULE_ID && row.ruleId !== SLACK_LEAVERS_RULE_ID
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
-  );
-  const checkedCell = (row: RipplingTestRow) => {
-    if (row.status === "loading") {
-      return <CellPendingSkeleton />;
-    }
-    if (row.status === "unavailable") {
-      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    }
-    return row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-      </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
-  };
-  const narrowColumns: TableColumn<RipplingTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          <Text type="supporting" color="secondary">
-            {row.relation}{time && <> · {time}</>}
-          </Text>
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-  const columns: TableColumn<RipplingTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          <Text type="supporting" color="secondary">{row.relation}</Text>
-        </TightStack>
-      ),
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.rippling.ripplingTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.rippling.ripplingTests")}
+      rows={rows.map((row) => ({ ...row, facts: [row.relation] }))}
+      running={running}
+      runningFor={(ruleId) => ruleId !== GOOGLE_LEAVERS_RULE_ID && ruleId !== SLACK_LEAVERS_RULE_ID}
     />
   );
 }
@@ -636,6 +556,7 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
 export default function RipplingConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "rippling");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -646,6 +567,7 @@ export default function RipplingConnection({ access }: {
 
   const queryClient = useQueryClient();
   const query = useQuery(ripplingConnectionQuery(access));
+  const credentials = useCredentialChange(access, "rippling", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
@@ -809,7 +731,7 @@ export default function RipplingConnection({ access }: {
           },
           { type: "divider" as const },
         ] : []),
-        ...connectionHeaderLinks,
+        ...credentials.items,
         { type: "divider" as const },
         ...(disconnected
           ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -820,6 +742,7 @@ export default function RipplingConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(disconnected),
       ]} />
     </>
   );
@@ -873,6 +796,8 @@ export default function RipplingConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="rippling" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle={t("providers.rippling.scheduledRunsReadTheCompanyAtThisInterval")}

@@ -227,6 +227,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("vendors");
+  const processingRoleOptions = Object.entries(processingRoleLabels).map(([value, label]) => ({
+    value, label, description: t(`processingRoleHint.${value}`),
+  }));
   const [opened] = useState<FormFields>(() => ({
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
@@ -414,7 +417,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       <FieldPair>
       <Selector label={t("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
-      <Selector label={t("processingRole")} value={fields.processingRole} options={options(processingRoleLabels)}
+      <Selector label={t("processingRole")} value={fields.processingRole} options={processingRoleOptions}
         labelTooltip={t("subprocessorHint")}
         onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
       </FieldPair>

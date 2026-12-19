@@ -284,7 +284,7 @@ export default function ExternalFindings({
       <Page
         type="register"
         primaryAction={vm.isOperator ? (
-          <Button
+          <Button data-create-action="true"
             label={t("newFinding")}
             variant="primary"
             onClick={vm.createForm.open}

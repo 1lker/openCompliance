@@ -49,7 +49,7 @@ export function frameworkHeaderAction(search: string, { onImportPack, onAddStart
     <>
       <Button id={IMPORT_PACK_BUTTON_ID} variant="secondary" label={translate("importCustomPack")}
         onClick={(event) => { event.currentTarget.focus(); onImportPack(); }} />
-      <Button id={ADD_STARTER_CONTROLS_BUTTON_ID} variant="primary" label={translate("addStarterControls")}
+      <Button data-create-action="true" id={ADD_STARTER_CONTROLS_BUTTON_ID} variant="primary" label={translate("addStarterControls")}
         onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
     </>
   );

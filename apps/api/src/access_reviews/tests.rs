@@ -319,6 +319,9 @@ async fn a_review_freezes_the_members_it_started_with() {
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"], "request_id_reused");
+
+    a_members_review_lists_working_service_accounts_and_their_owners_never_decide_them(&fixture)
+        .await;
 }
 
 /// Creates a service account as Priya, who administers the workspace, and returns its ID.
@@ -349,12 +352,14 @@ async fn service_account(fixture: &Fixture, request: &str, name: &str) -> String
         .to_owned()
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_members_review_lists_working_service_accounts_and_their_owners_never_decide_them() {
-    let fixture = fixture().await;
-    let nightly = service_account(&fixture, "nightly", "Nightly export").await;
-    let retired = service_account(&fixture, "retired", "Old sync").await;
+/// The rest of `a_review_freezes_the_members_it_started_with`, on its fixture: a members review
+/// freezes the working service accounts too, and neither the creator nor the responsible member
+/// decides on one.
+async fn a_members_review_lists_working_service_accounts_and_their_owners_never_decide_them(
+    fixture: &Fixture,
+) {
+    let nightly = service_account(fixture, "nightly", "Nightly export").await;
+    let retired = service_account(fixture, "retired", "Old sync").await;
     let (status, body) = call(
         &fixture.app,
         &format!("/api/service-accounts/{retired}/revoke"),
@@ -382,7 +387,10 @@ async fn a_members_review_lists_working_service_accounts_and_their_owners_never_
     let review = detail["review"]["id"].as_str().unwrap().to_owned();
     let service = format!("service:{nightly}");
     // A revoked account is not reviewed.
-    assert_eq!(accounts(&detail), ["dana", "priya", service.as_str()]);
+    assert_eq!(
+        accounts(&detail),
+        ["dana", "lee", "priya", service.as_str()]
+    );
     let row = detail["accounts"]
         .as_array()
         .unwrap()

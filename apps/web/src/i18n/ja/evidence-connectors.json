@@ -514,7 +514,6 @@
     "requestFallback": "依頼",
     "skippedPrompt": "{{prompt}}：{{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}、{{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "・バージョン",
     "revisionNumber": "第{{revision}}版",
@@ -590,7 +589,6 @@
     "apiClientSecret": "APIクライアントシークレット",
     "administratorAPIKey": "管理者APIキー",
     "reportingAPIKey": "Reporting APIキー",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuthクライアントシークレット（任意）、OAuthアクセストークン（任意）",
     "serviceAccountSecret": "サービスアカウントのシークレット",
     "personalAccessToken": "個人アクセストークン",
     "readOnlyAPIKeyOptionalOAuthClient": "読み取り専用APIキー（任意）、OAuthクライアントシークレット（任意）",
@@ -809,6 +807,11 @@
     "thisServerDoesNotConnectRealAccounts": "このサーバーでは実際のアカウントに接続できません。",
     "aValueIsEmptyTooLongOr": "空欄、長すぎる値、または複数行の値があります。",
     "setOnTheServerSoItIs": "サーバーで設定されているため、サーバー側で変更してください。",
+    "savedValueRemovedWhenYouSave": "保存時に削除されます。",
+    "removeTheSavedValue": "保存済みの値を削除",
+    "keepTheSavedValue": "保存済みの値を保持",
+    "removeTheSavedValueOf": "{{name}} の保存済みの値を削除",
+    "keepTheSavedValueOf": "{{name}} の保存済みの値を保持",
     "savedLeaveEmptyToKeepItOr": "保存済みです。保持するには空欄にし、置き換えるには新しい値を入力してください。",
     "settingsSavedTheServerIsConnectingIt": "{{name}}の設定を保存しました。サーバーが接続しています。",
     "settingsCouldNotBeSaved": "{{name}}の設定を保存できませんでした。",
@@ -824,6 +827,7 @@
     "secretChanged": "保存後にサーバーの暗号化用シークレットが変更されました。キーを再入力してください。",
     "keysAreEncryptedOnTheServerAnd": "キーはサーバーで暗号化され、再表示されません。",
     "enterThe": "{{name}}を入力してください。",
+    "fillInOneOf": "次のいずれかが必要です: {{names}}。",
     "turnOff": "無効にする",
     "enterEachRepositoryAsOwnerNameOne": "各リポジトリを「owner/name」の形式で1行に1つずつ入力してください。",
     "enterAFileNameOrPathInside": "コネクタ用シークレットディレクトリ内のファイル名またはパスを入力してください。",
@@ -845,9 +849,6 @@
     "disconnectJumpCloud": "{{base}}後で再接続できます。Open Complianceは暗号化済みのJumpCloud APIキー、保存済みの接続とスケジュールも削除します。再接続後にJumpCloudページでもう一度JumpCloudに接続してください。",
     "disconnectAndDelete": "{{base}}保存済みの認証情報を削除します。収集を再開するには{{name}}ページで再接続してください。",
     "disconnectLater": "{{base}}後で再接続できます。",
-    "validation": "{{name}}の検証",
-    "installationChecked": "リポジトリがまだ選択されていないため、アプリのインストール先をチェックしました。応答内容を表に示します。",
-    "needs": "必要な権限（{{permissions}}）",
     "couldNotBeTurnedOff": "{{name}}を無効にできませんでした。",
     "jumpCloudReconnected": "JumpCloudに再接続しました。APIキーを暗号化して実行を再開するには、JumpCloudページでもう一度接続してください。",
     "isConnectedAgain": "{{name}}に再接続しました。",
@@ -864,7 +865,6 @@
     "searchConnectors": "コネクタを検索",
     "status": "状態",
     "category": "カテゴリー",
-    "validate": "{{name}}を検証",
     "backToList": "一覧に戻る",
     "addConnector": "コネクタを追加",
     "clearSearch": "検索をクリア",
@@ -897,7 +897,6 @@
     "notScheduled": "予定なし",
     "lastAttempt": "最終試行",
     "reconnect": "再接続",
-    "validateDetail": "検証",
     "connectDetail": "接続",
     "lastRunDate": "最終実行{{date}}",
     "tests": "テスト（{{status}}）",
@@ -1469,15 +1468,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "Linear の Settings > API > OAuth Applications から。クライアントシークレットと一緒に。または下にトークン"
+        "hint": "Linear の OAuth アプリを使う場合のみ。クライアントシークレットと一緒に。APIキーを使う場合は空のまま"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
         "hint": "Client credentials を有効にし、read スコープのみを持つ Linear OAuth アプリのもの"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuthアクセストークン",
-        "hint": "readスコープ付き"
+        "label": "APIキー",
+        "hint": "Linear の Settings > Account > Security & Access から、Read のみで作成。または read スコープの OAuth アクセストークン"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "テナントID",
@@ -3999,6 +3998,8 @@
       "rosterAccounts": "名簿のアカウント",
       "savesARosterDecisionKeepsItAndRecords": "名簿に関する判断を保存して保持し、アクティビティログに記録します。",
       "scheduleDisabled": "スケジュールを無効にしました。",
+      "runStarted": "実行を開始しました。結果は約1分後にここに表示されます。",
+      "couldNotStartTheRunTryAgain": "実行を開始できませんでした。もう一度お試しください。",
       "scheduleSaved2": "スケジュールを保存しました。",
       "scheduledCollection": "定期収集",
       "scheduledCollectionIsNotSetUpOnThis": "このサーバーには定期収集が設定されていないため、承認は今回の収集にのみ使われます。Open Complianceはトークンを保持しません。",
@@ -4040,7 +4041,8 @@
       "unexpected": "想定外",
       "value2StepVerification": "2段階認証プロセス",
       "value2StepVerificationEnforced": "2段階認証プロセスを強制",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。"
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。",
+      "signInAndRun": "Google にログインして実行"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Herokuはすでに実行中です。",
@@ -4875,6 +4877,7 @@
       "nothingWasReadFromLinearSOAuthToken": "LinearのOAuthトークンまたはGraphQLエンドポイントから何も読み取れませんでした。ネットワーク接続を確認し、もう一度実行してください。",
       "nothingWasReadFromLinearTheTokenMay": "Linearから何も読み取れませんでした。トークンが期限切れになったか取り消されたか、別のLinearワークスペースのものかもしれません。サーバー管理者に更新を依頼し、もう一度実行してください。",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "LinearのGraphQLエンドポイントから何も読み取れませんでした。ネットワーク接続を確認し、もう一度実行してください。",
+      "apiKeyOrOAuthAccessToken": "APIキーまたはOAuthアクセストークン",
       "oauth20ClientCredentials": "OAuth 2.0クライアント認証情報",
       "planSupport": "対応プラン",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "ワークスペースの識別情報、アクセス可能なチーム、設定済みチームの有効な課題とアーカイブ済み課題、ワークフローの状態遷移、添付されたプルリクエストにGraphQLで読み取り専用アクセスします。",

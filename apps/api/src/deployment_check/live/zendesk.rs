@@ -1,5 +1,5 @@
 //! Setup check of the Zendesk connector: every required setting is present and valid, and the
-//! configured API token file is a readable regular file (within 64 KiB) holding a usable token.
+//! configured credential file is a readable regular file (within 64 KiB) holding a usable token.
 
 use std::{path::Path, sync::Arc};
 
@@ -90,7 +90,7 @@ pub(super) async fn probes(
     }
 }
 
-/// Checks that the API token file is a readable regular file (<= 64 KiB) holding a usable token,
+/// Checks that the credential file is a readable regular file (<= 64 KiB) holding a usable token,
 /// without printing or logging its contents.
 pub(crate) async fn token_readable(path: &Path) -> bool {
     secret_file_parses(path, |token| Credential::new("check@example.com", token)).await
@@ -99,13 +99,16 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::ZendeskConnection;
     if token_readable(Path::new(&config.token_file())).await {
-        Probe::ok(id, "configured")
-            .with_hint("Reads the API token from OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE.")
+        Probe::ok(id, "configured").with_hint(if config.secret_setting() == API_TOKEN_FILE {
+            "Reads the API token from OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE."
+        } else {
+            "Reads the OAuth secret from OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE."
+        })
     } else {
         Probe::failed(
             id,
             "token_unreadable",
-            "The Zendesk API token file cannot be read, is not a regular file, exceeds 64 KiB, or holds no usable token. Check OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE names a readable, non-empty regular file on the server.",
+            "The Zendesk credential file cannot be read, is not a regular file, exceeds 64 KiB, or holds no usable token. Check that the selected secret setting names a readable, non-empty regular file on the server.",
         )
     }
 }

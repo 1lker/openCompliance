@@ -3,11 +3,13 @@
 //! port a security group allows from the whole internet; and the test that finds a Redshift
 //! Serverless workgroup that is publicly accessible.
 
+use super::Failure;
 use tokio::time::Instant;
 
 use super::{
     Evaluation, Gap, RegionVerdict, all_pages, by,
     ec2::{GroupRules, RULES_CALL, open_rules},
+    empty_or,
     rds::counted,
     regional,
 };
@@ -48,7 +50,7 @@ pub(crate) async fn clusters<S: Source>(
 
 /// A Region's verdict from what it found: each failure stands next to any gap, and a gap is
 /// never a pass.
-fn verdict(failures: Vec<String>, gaps: Vec<Gap>, passes: String) -> RegionVerdict {
+fn verdict(failures: Vec<Failure>, gaps: Vec<Gap>, passes: String) -> RegionVerdict {
     if failures.is_empty() && gaps.is_empty() {
         RegionVerdict::Pass(passes)
     } else {
@@ -75,10 +77,10 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
                     for cluster in clusters {
                         match cluster.public {
                             Some(false) => {}
-                            Some(true) => failures.push(format!(
+                            Some(true) => failures.push(Failure::of(format!("redshift-cluster/{region}/{}", cluster.id), format!("Redshift cluster {} ({region})", cluster.id), format!(
                                 "The cluster {} is publicly accessible.",
                                 cluster.id
-                            )),
+                            ))),
                             None => gaps.push(Gap::unreadable_for(
                                 CLUSTERS_CALL,
                                 format!(
@@ -96,7 +98,7 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
                             counted(clusters.len(), "cluster")
                         )
                     };
-                    verdict(failures, gaps, passes)
+                    empty_or(verdict(failures, gaps, passes), clusters.is_empty())
                 }
             };
             (region.clone(), verdict)
@@ -114,9 +116,10 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
 /// Redshift did not name is a gap, and so is one whose Region's security group rules could not
 /// be read.
 fn cluster_port(
+    region: &str,
     cluster: &RedshiftCluster,
     rules: Option<&Result<Vec<SecurityGroupRule>, CallError>>,
-    failures: &mut Vec<String>,
+    failures: &mut Vec<Failure>,
     gaps: &mut Vec<Gap>,
 ) {
     let name = format!("cluster {}", cluster.id);
@@ -152,10 +155,10 @@ fn cluster_port(
                 .cloned()
                 .collect();
             for (group, found) in open_rules(&attached, &[port]) {
-                failures.push(format!(
+                failures.push(Failure::of(format!("redshift-cluster/{region}/{}", cluster.id), format!("Redshift cluster {} ({region})", cluster.id), format!(
                     "The {name} accepts its port {port} from the whole internet through security group {group}: {}.",
                     found.join("; ")
-                ));
+                )));
             }
         }
         Some(Err(error)) => gaps.push(Gap::call_for(RULES_CALL, &name, *error)),
@@ -182,7 +185,7 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
                     let mut failures = Vec::new();
                     let mut gaps = Vec::new();
                     for cluster in clusters {
-                        cluster_port(cluster, region_rules, &mut failures, &mut gaps);
+                        cluster_port(region, cluster, region_rules, &mut failures, &mut gaps);
                     }
                     let passes = if clusters.is_empty() {
                         "No cluster.".to_owned()
@@ -192,7 +195,7 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
                             counted(clusters.len(), "cluster")
                         )
                     };
-                    verdict(failures, gaps, passes)
+                    empty_or(verdict(failures, gaps, passes), clusters.is_empty())
                 }
             };
             (region.clone(), verdict)
@@ -228,10 +231,10 @@ pub(crate) async fn workgroups_not_public<S: Source>(
                 for workgroup in &workgroups {
                     match workgroup.public {
                         Some(false) => {}
-                        Some(true) => failures.push(format!(
+                        Some(true) => failures.push(Failure::of(format!("redshift-serverless-workgroup/{region}/{}", workgroup.name), format!("Redshift Serverless workgroup {} ({region})", workgroup.name), format!(
                             "The workgroup {} is publicly accessible.",
                             workgroup.name
-                        )),
+                        ))),
                         None => gaps.push(Gap::unreadable_for(
                             WORKGROUPS_CALL,
                             format!(
@@ -249,7 +252,7 @@ pub(crate) async fn workgroups_not_public<S: Source>(
                         counted(workgroups.len(), "workgroup")
                     )
                 };
-                verdict(failures, gaps, passes)
+                empty_or(verdict(failures, gaps, passes), workgroups.is_empty())
             }
         };
         verdicts.push((region.clone(), verdict));

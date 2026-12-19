@@ -14,7 +14,7 @@
     "large": "En fazla {{size}} MB boyutunda bir dosya seçin.",
     "unavailable": "Bu Güven Merkezi artık anket kabul etmiyor.",
     "invalid": "İletişim bilgilerinizi ve dosyayı kontrol edin. Sorular için ayrı bir sütun kullanın veya her satıra tek bir soru yazın.",
-    "failure": "Anket gönderilemedi. Yeniden deneyin."
+    "failure": "Anket gönderilemedi. Tekrar deneyin."
   },
   "trustCenter": "Güven Merkezi",
   "notFound": "Güven Merkezi bulunamadı",

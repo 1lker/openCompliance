@@ -117,6 +117,7 @@ fn items(status: &str) -> String {
                JOIN check_exception_decisions d
                  ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
                WHERE (p.workspace_id,p.check_id)=(recorded.workspace_id,recorded.id) AND d.decision='approved'
+                 AND check_exception_accepts_run(p.workspace_id,p.check_id,p.accepted_resources)
            )
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_coverage coverage

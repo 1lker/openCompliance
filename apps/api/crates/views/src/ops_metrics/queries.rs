@@ -40,7 +40,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 50] = [
+pub const ALL_PROVIDERS: [Provider; 56] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -87,7 +87,13 @@ pub const ALL_PROVIDERS: [Provider; 50] = [
     Provider::Auth0,
     Provider::Tailscale,
     Provider::Sentinelone,
+    Provider::Oci,
+    Provider::Anthropic,
+    Provider::Openai,
+    Provider::Clerk,
+    Provider::Kubernetes,
     Provider::Sentry,
+    Provider::Posthog,
     Provider::Notion,
     Provider::Confluence,
     Provider::Zendesk,
@@ -1301,6 +1307,131 @@ pub(crate) async fn connector_snapshots(
                     AND inv.disconnected_at IS NOT NULL
               )
         ),
+        oci_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM oci_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM oci_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM oci_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'oci'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        anthropic_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM anthropic_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM anthropic_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM anthropic_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'anthropic'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        openai_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM openai_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM openai_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM openai_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'openai'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        clerk_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM clerk_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM clerk_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM clerk_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'clerk'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        kubernetes_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM kubernetes_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM kubernetes_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM kubernetes_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'kubernetes'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
         sentry_sched AS (
             SELECT s.workspace_id,
                    s.next_due_at,
@@ -1323,6 +1454,31 @@ pub(crate) async fn connector_snapshots(
                   SELECT 1 FROM connector_inventory inv
                   WHERE inv.workspace_id = s.workspace_id
                     AND inv.provider = 'sentry'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        posthog_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM posthog_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM posthog_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM posthog_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'posthog'
                     AND inv.disconnected_at IS NOT NULL
               )
         ),
@@ -2561,6 +2717,140 @@ pub(crate) async fn connector_snapshots(
 
         UNION ALL
 
+        SELECT 'oci'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM oci_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM oci_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM oci_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM oci_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'openai'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM openai_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM openai_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM openai_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM openai_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'kubernetes'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM kubernetes_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM kubernetes_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM kubernetes_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM kubernetes_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'anthropic'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM anthropic_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM anthropic_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM anthropic_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM anthropic_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+        SELECT 'clerk'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM clerk_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM clerk_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM clerk_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM clerk_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
         SELECT 'sentry'::text,
                COALESCE((
                    SELECT max(GREATEST(
@@ -2583,6 +2873,33 @@ pub(crate) async fn connector_snapshots(
                 WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM sentry_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'posthog'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM posthog_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM posthog_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM posthog_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM posthog_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
 

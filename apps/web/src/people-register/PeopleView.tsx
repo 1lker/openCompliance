@@ -83,7 +83,7 @@ export default function PeopleView({
   };
 
   const primaryAction = route.tab === "trainings"
-    ? <Button label={t("peopleView.newTraining")} variant="primary" onClick={() => setCreating("blank")} />
+    ? <Button data-create-action="true" label={t("peopleView.newTraining")} variant="primary" onClick={() => setCreating("blank")} />
     : route.tab === "leavers"
       ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? t("peopleView.offboardingSettings") : t("peopleView.systemsDeadline")}
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />

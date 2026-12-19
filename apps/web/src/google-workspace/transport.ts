@@ -74,6 +74,7 @@ const LATEST_PATH = "/api/connectors/google-workspace/latest";
 const START_PATH = "/api/connectors/google-workspace/start";
 const STATUS_PATH = "/api/connectors/google-workspace/status";
 const SCHEDULE_PATH = "/api/connectors/google-workspace/schedule";
+const RUN_PATH = "/api/connectors/google-workspace/run";
 const DISCONNECT_PATH = "/api/connectors/google-workspace/disconnect";
 const ROSTER_PATH = "/api/connectors/google-workspace/roster";
 const MAX_SELECTED_ACCOUNTS = 25;
@@ -872,12 +873,13 @@ function decodeDifferenceView(value: unknown): GoogleRosterDifferenceView {
 
 /** The connection, schedule and roster of the workspace's Google Workspace connector. */
 export function decodeGoogleWorkspaceStatus(value: unknown): GoogleWorkspaceStatus {
-  if (!isRecord(value) || Object.keys(value).length !== 7) {
+  if (!isRecord(value) || Object.keys(value).length !== 8) {
     throw new GooglePayloadError("Invalid Google Workspace status");
   }
-  const { unattended, requestedScopes, missingScopes, health, roster } = value;
+  const { unattended, requestedScopes, missingScopes, health, roster, runRequested } = value;
   if (
-    (unattended !== "available" && unattended !== "not_set_up")
+    typeof runRequested !== "boolean"
+    || (unattended !== "available" && unattended !== "not_set_up")
     || !isScopeList(requestedScopes)
     || !isScopeList(missingScopes)
     || typeof health !== "string"
@@ -898,6 +900,7 @@ export function decodeGoogleWorkspaceStatus(value: unknown): GoogleWorkspaceStat
     missingScopes: [...missingScopes],
     health: health as GoogleWorkspaceStatus["health"],
     schedule: decodeSchedule(value.schedule),
+    runRequested,
     roster: {
       entries: roster.entries.map(decodeRosterEntry),
       differences: roster.differences.map(decodeDifferenceView),
@@ -950,6 +953,14 @@ export async function saveGoogleWorkspaceSchedule(
   signal: AbortSignal,
 ): Promise<GoogleWorkspaceStatus> {
   return decodeGoogleWorkspaceStatus(await requestJson(access, SCHEDULE_PATH, "PUT", signal, schedule));
+}
+
+/** Asks the server to run a collection under the stored grant; it starts within its next poll. */
+export async function requestGoogleWorkspaceRun(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<GoogleWorkspaceStatus> {
+  return decodeGoogleWorkspaceStatus(await requestJson(access, RUN_PATH, "POST", signal));
 }
 
 export async function decideGoogleRosterDifference(

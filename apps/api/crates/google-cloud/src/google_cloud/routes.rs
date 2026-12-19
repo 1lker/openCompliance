@@ -155,10 +155,28 @@ fn tests() -> Vec<TestView> {
         .collect()
 }
 
-fn configured_for(config: Option<Extension<Arc<Config>>>, workspace: &str) -> Option<Arc<Config>> {
+pub fn configured_for(
+    config: Option<Extension<Arc<Config>>>,
+    workspace: &str,
+) -> Option<Arc<Config>> {
     config
         .map(|Extension(config)| config)
         .filter(|config| config.workspace == workspace)
+}
+
+impl Config {
+    /// Use the same read-only target checks as Verify without persisting a health observation.
+    pub async fn verify_credential(&self) -> bool {
+        let Ok(client) = schedule::client() else {
+            return false;
+        };
+        let Ok(auth) = auth::tokens_with_identity(&client, &self.credentials).await else {
+            return false;
+        };
+        let (projects, complete) =
+            verify_with(&Google::new(client, auth.tokens), &self.scope).await;
+        verified_health(&projects, complete).state == HealthState::Verified
+    }
 }
 
 #[utoipa::path(

@@ -682,6 +682,10 @@ pub(crate) fn parse_security_hub_threat_finding(
         .filter(|t| !t.is_empty())
         .map(str::to_owned);
     Ok(SecurityHubThreatFinding {
+        source_digest: crate::aws_connector::collect::resource_digest(&format!(
+            "{}\0{raw_id}",
+            finding.product_arn().unwrap_or_default()
+        )),
         id,
         product_name: non_empty_trimmed(finding.product_name()),
         title: non_empty_trimmed(finding.title()),

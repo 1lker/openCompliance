@@ -24,7 +24,7 @@ use super::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+        FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
@@ -1395,6 +1395,29 @@ fn service_observation(row: &ServiceCoverageRow, observed_at: DateTime<Utc>) -> 
     }
 }
 
+// Use the service or incident the rule judged, never a responder or a mutable title.
+fn failing_resources<'a>(
+    outcome: Outcome,
+    coverage: CoverageState,
+    kind: &str,
+    ids: impl Iterator<Item = &'a str>,
+) -> Option<Vec<FailingResource>> {
+    if outcome != Outcome::Failed || coverage != CoverageState::Complete {
+        return None;
+    }
+    ids.map(|id| {
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return None;
+        }
+        Some(FailingResource::new(format!("{kind}/{id}"), id))
+    })
+    .collect()
+}
+
 /// Builds the portable [`CheckResult`] for Rule 1 (`pagerduty-service-oncall-coverage`), attaching
 /// compact `.with_judged(...)` on every run and binary-searching per-service observations so the
 /// exported bundle stays within `portable::MAX_BYTES` (64 KiB).
@@ -1409,6 +1432,17 @@ pub fn service_coverage_result(
     let finished_at = inputs.observed_at;
     let (_, judged_inputs) = evaluate_service_coverage(inputs);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
+
+    let resources = failing_resources(
+        assessment.outcome,
+        assessment.coverage,
+        "service",
+        assessment
+            .services
+            .iter()
+            .filter(|row| row.status != ServiceCoverageStatus::Covered)
+            .map(|row| row.service_id.as_str()),
+    );
 
     let summary_detail = if !judged_inputs.complete {
         service_error_detail(inputs)
@@ -1522,6 +1556,7 @@ pub fn service_coverage_result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(resources.clone())
         .with_judged(judged.clone())
     };
 
@@ -1538,7 +1573,7 @@ pub fn service_coverage_result(
             over = middle;
         }
     }
-    keeping(fitting)
+    portable::without_unfit_resources(workspace, keeping(fitting))
 }
 
 fn incident_display_title(incident: &Incident) -> String {
@@ -2216,6 +2251,17 @@ pub fn incident_timings_result(
     let (_, judged_inputs) = evaluate_incident_timings(inputs, settings);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
+    let resources = failing_resources(
+        assessment.outcome,
+        assessment.coverage,
+        "incident",
+        assessment
+            .incidents
+            .iter()
+            .filter(|row| row.timing_status == IncidentTimingStatus::MissingLifecycleTimestamps)
+            .map(|row| row.incident_id.as_str()),
+    );
+
     let summary_detail = if !judged_inputs.complete {
         incident_timings_error_detail(inputs, assessment)
     } else if assessment.total_incidents == 0 {
@@ -2332,6 +2378,7 @@ pub fn incident_timings_result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(resources.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
     };
@@ -2349,7 +2396,7 @@ pub fn incident_timings_result(
             over = middle;
         }
     }
-    keeping(fitting)
+    portable::without_unfit_resources(workspace, keeping(fitting))
 }
 
 /// Review and follow-up compliance status of one resolved major PagerDuty incident in Rule 3.
@@ -2973,6 +3020,17 @@ pub fn post_incident_reviews_result(
     let (_, judged_inputs) = evaluate_post_incident_reviews(inputs, settings);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
+    let resources = failing_resources(
+        assessment.outcome,
+        assessment.coverage,
+        "incident",
+        assessment
+            .incidents
+            .iter()
+            .filter(|row| row.status != ReviewCheckStatus::Completed)
+            .map(|row| row.incident_id.as_str()),
+    );
+
     let summary_detail = if !judged_inputs.complete {
         post_incident_reviews_error_detail(inputs, assessment)
     } else if assessment.major_incidents == 0 {
@@ -3094,6 +3152,7 @@ pub fn post_incident_reviews_result(
             observations,
             description.clone(),
         )
+        .with_failing_resources(resources.clone())
         .with_judged(judged.clone())
         .with_settings(settings.clone())
     };
@@ -3111,7 +3170,7 @@ pub fn post_incident_reviews_result(
             over = middle;
         }
     }
-    keeping(fitting)
+    portable::without_unfit_resources(workspace, keeping(fitting))
 }
 
 /// Assessment of Rule 4 (`pagerduty-audit-trail-available`).

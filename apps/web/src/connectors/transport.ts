@@ -32,7 +32,13 @@ export const INVENTORY_PROVIDERS = [
   "auth0",
   "tailscale",
   "sentinelone",
+  "oci",
+  "anthropic",
+  "openai",
+  "clerk",
+  "kubernetes",
   "sentry",
+  "posthog",
   "notion",
   "confluence",
   "zendesk",
@@ -92,7 +98,7 @@ function isConnector(value: unknown): value is Connector {
     && (value.disconnected === null || (isRecord(value.disconnected) && isNullableTimestamp(value.disconnected.at)
       && isRecord(value.disconnected.by) && typeof value.disconnected.by.id === "string"
       && typeof value.disconnected.by.displayName === "string" && typeof value.disconnected.by.active === "boolean"))
-    && isRecord(value.actions) && typeof value.actions.validate === "boolean"
+    && isRecord(value.actions)
     && typeof value.actions.changeScope === "boolean" && typeof value.actions.rotateSecret === "boolean";
 }
 
@@ -145,10 +151,6 @@ export async function loadInventoryRead(access: WorkspaceAccess, signal: AbortSi
 
 export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {
   return (await loadInventoryRead(access, signal)).connectors;
-}
-
-export async function validateConnector(access: WorkspaceAccess, provider: ConnectorProvider): Promise<Validation> {
-  return decodeValidation(await write(access, actionPath(provider, "validate"), "POST"));
 }
 
 export async function changeScope(access: WorkspaceAccess, provider: ConnectorProvider, resources: string[]): Promise<Connector> {

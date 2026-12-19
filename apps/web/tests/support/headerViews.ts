@@ -1706,7 +1706,13 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/connectors/auth0", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, scopeId: null, permissions: [], parameters: {} });
   ok("/api/connectors/tailscale", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, scopeId: null, permissions: [], parameters: { excludedOperatingSystems: [] } });
   ok("/api/connectors/sentinelone", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, scopeId: null, permissions: [], parameters: { excludedMachineTypes: [], maxDaysSinceLastActive: null } });
+  ok("/api/connectors/oci", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: {  } });
+  ok("/api/connectors/anthropic", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: { maxKeyAgeDays: null, leaverGraceDays: null, maxRosterAgeDays: null } });
+  ok("/api/connectors/openai", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [] });
+  ok("/api/connectors/clerk", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [] });
+  ok("/api/connectors/kubernetes", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: { excludedMembers: [], ssoEnforcesMfa: false } });
   ok("/api/connectors/sentry", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: { excludedMembers: [], ssoEnforcesMfa: false } });
+  ok("/api/connectors/posthog", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [] });
   ok("/api/connectors/notion", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: { allowedEmailDomains: [] } });
   ok("/api/connectors/confluence", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: { excludedSpaces: [] } });
   ok("/api/connectors/zendesk", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, target: null, permissions: [], parameters: { excludedMembers: [] } });
@@ -1721,7 +1727,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/connectors/github/settings", {
     access: operator,
     provider: "github",
-    fields: [{ key: "OPEN_COMPLIANCE_GITHUB_APP_ID", label: "App ID", hint: "", secret: false, optional: false, source: "unset" }],
+    fields: [{ key: "OPEN_COMPLIANCE_GITHUB_APP_ID", label: "App ID", hint: "", secret: false, optional: false, alternative: false, source: "unset" }],
     turnedOff: false,
     canSaveSecrets: true,
     unreadable: [],

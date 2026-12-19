@@ -1,4 +1,4 @@
-//! Unit tests for the Supabase collector, client, config, all 11 rules, plan gating,
+//! Unit tests for the Supabase collector, client, config, all 15 rules, plan gating,
 //! permissions, rate limits and offline replay. No test calls live Supabase.
 
 use std::time::Duration;
@@ -13,8 +13,8 @@ use super::{
         ORGANIZATION_PROJECTS_READ, Receipt, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
     },
     test_support::{
-        BRANCH_PROJECT, FakeSupabase, ORG_SLUG, TOKEN, hr_person, hr_roster_recorded, run_settings,
-        token_file,
+        BRANCH_PROJECT, FakeSupabase, ORG_SLUG, PROD_PROJECT, TOKEN, hr_person, hr_roster_recorded,
+        run_settings, token_file,
     },
 };
 use crate::{
@@ -61,7 +61,7 @@ fn default_hr_roster() -> crate::hr_roster::Recorded {
 }
 
 #[tokio::test]
-async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secrets() {
+async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secrets() {
     let fake = FakeSupabase::start().await;
     let (_dir, file) = token_file();
     let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
@@ -130,7 +130,7 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
         assert_eq!(orig_bundle.check_id, rep_bundle.check_id);
     }
 
-    // Portable verification across all 11 rules (judged + non-judged).
+    // Portable verification across all 15 rules (judged + non-judged).
     verify_all_portable(&collected.results);
 
     // No token or auth config secrets anywhere in receipt or exports.
@@ -145,6 +145,131 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
                 serde_json::to_string(&portable::export(WORKSPACE, result).unwrap()).unwrap();
             assert!(!exported.contains(secret), "export leaked {secret}");
         }
+    }
+
+    // Historical receipts keep their original check set and portable identities.
+    let mut historical = roundtrip.clone();
+    historical.checks.truncate(11);
+    historical.rule_versions.insert(
+        rules::AUTH_MFA_ENABLED.id.to_owned(),
+        rules::AUTH_MFA_ENABLED_V1.version.to_owned(),
+    );
+    for rule in &ALL[11..] {
+        historical.rule_versions.remove(rule.id);
+    }
+    assert_eq!(historical.replay(WORKSPACE).unwrap().len(), 11);
+
+    // Disabled settings fail independently of an incomplete reading.
+    for (setting, outcome) in [
+        (Some(false), Outcome::Failed),
+        (None, Outcome::InsufficientEvidence),
+    ] {
+        let mut inputs = roundtrip.inputs.clone();
+        for snapshot in inputs.project_snapshots.values_mut() {
+            if let Some(auth) = &mut snapshot.auth_config {
+                auth.mfa_max_enrolled_factors = setting.map(|_| 0);
+                auth.password_hibp_enabled = setting;
+                auth.password_min_length = setting.map(|_| 7);
+                auth.mailer_autoconfirm = setting.map(|_| true);
+                auth.refresh_token_rotation_enabled = setting;
+            }
+        }
+        let results = rules::evaluate_all(WORKSPACE, &inputs);
+        for check in &results[10..] {
+            assert_eq!(check.outcome(), outcome);
+            if outcome == Outcome::Failed {
+                assert_eq!(check.failing_resources()[0].id, "project/proj-prod-01");
+            } else {
+                assert!(check.failing_resources().is_empty());
+            }
+        }
+        verify_all_portable(&results);
+    }
+
+    // Two accounts for one leaver and two tables in one project must remain independently selectable.
+    let mut inputs = roundtrip.inputs.clone();
+    for member in &mut inputs.members {
+        member.mfa_enabled = Some(false);
+        member.primary_email = Some("cleo@northwind.example".into());
+    }
+    let snapshot = inputs.project_snapshots.get_mut(PROD_PROJECT).unwrap();
+    snapshot
+        .network_restrictions
+        .as_mut()
+        .unwrap()
+        .db_allowed_cidrs
+        .push("0.0.0.0/0".into());
+    snapshot.ssl_enforcement.as_mut().unwrap().database_enforced = Some(false);
+    snapshot.backups.as_mut().unwrap().walg_enabled = Some(false);
+    snapshot.storage_buckets.as_mut().unwrap()[0].public = Some(true);
+    let report = snapshot.security_advisors.as_mut().unwrap();
+    for entity in ["public.orders", "public.items"] {
+        report.lints.push(rules::AdvisorLint {
+            name: "rls_disabled_in_public".into(),
+            level: Some("ERROR".into()),
+            entity: Some(entity.into()),
+            categories: vec![],
+            title: None,
+            detail: None,
+            cache_key: None,
+            remediation: None,
+        });
+    }
+    let (receipt, results) = Receipt::build(WORKSPACE, inputs.clone());
+    verify_all_portable(&results);
+    let replay = receipt.replay(WORKSPACE).unwrap();
+    for (check, rerun) in results.iter().zip(replay).take(10) {
+        let rule = check.collection().rule.id;
+        let expected: &[&str] = match rule {
+            "supabase-org-admins-mfa" => &["member/usr-ana"],
+            "supabase-org-members-mfa" | "supabase-org-leavers-removed" => {
+                &["member/usr-ana", "member/usr-ben"]
+            }
+            "supabase-security-advisor-rls-protected"
+            | "supabase-security-advisor-no-critical-findings" => &[
+                "entity/proj-prod-01/public.items",
+                "entity/proj-prod-01/public.orders",
+            ],
+            "supabase-storage-buckets-not-public" => &["bucket/proj-prod-01/private-docs"],
+            _ => &["project/proj-prod-01"],
+        };
+        assert_eq!(
+            check
+                .failing_resources()
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            expected,
+            "{rule}"
+        );
+        assert_eq!(check.failing_resources(), rerun.failing_resources());
+    }
+
+    // A failed receipt recorded before resource lists keeps its original check ID.
+    let mut old = receipt;
+    let original = results[1].clone().with_failing_resources(None);
+    old.checks[1].check_id = portable::export(WORKSPACE, &original).unwrap().check_id;
+    let restored = old.replay(WORKSPACE).unwrap();
+    assert_eq!(
+        portable::export(WORKSPACE, &restored[1]).unwrap().check_id,
+        old.checks[1].check_id
+    );
+
+    // A single unnamed failure or unread source invalidates the entire selection.
+    inputs
+        .project_snapshots
+        .get_mut(PROD_PROJECT)
+        .unwrap()
+        .security_advisors
+        .as_mut()
+        .unwrap()
+        .lints[0]
+        .entity = None;
+    inputs.members[1].mfa_enabled = None;
+    let incomplete = rules::evaluate_all(WORKSPACE, &inputs);
+    for index in [1, 6, 7] {
+        assert_eq!(incomplete[index].outcome(), Outcome::Failed);
+        assert!(incomplete[index].failing_resources().is_empty());
     }
 
     // Unknown receipt version refuses replay.
@@ -269,7 +394,7 @@ fn config_validates_env_vars_refuses_demo_and_unshared_oidc_and_hides_secrets() 
 
     // Check every constant permission is declared in PERMISSIONS and covered by rules.
     assert_eq!(rules::PERMISSIONS.len(), 9);
-    assert_eq!(rules::CATALOG.len(), 11);
+    assert_eq!(rules::CATALOG.len(), 15);
     assert!(rules::PERMISSIONS.contains(&ORGANIZATION_ADMIN_READ));
     assert!(!rules::PERMISSIONS.contains(&"organizations_read"));
     assert!(rules::PERMISSIONS.contains(&ORGANIZATION_PROJECTS_READ));

@@ -16,7 +16,6 @@ use std::time::Duration;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
@@ -135,6 +134,25 @@ pub(crate) fn api_origin(value: &str) -> Option<Url> {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ApiToken::new(value) else {
+            return false;
+        };
+        let until = deadline();
+        self.kandji
+            .list_device_information(&token, until)
+            .await
+            .error
+            .is_none()
+            && self
+                .kandji
+                .list_filevault(&token, until)
+                .await
+                .error
+                .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -311,8 +329,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the Kandji (Iru) tenant API for one run with no database: loads the Bearer token through
-/// `secret_file::read`, pages `prism/device_information` and `prism/filevault`, and evaluates
+/// Reads the Kandji (Iru) tenant API for one run without holding a transaction: loads the Bearer token through
+/// the active credential source, pages `prism/device_information` and `prism/filevault`, and evaluates
 /// `kandji.filevault-enabled@1` under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -333,10 +351,13 @@ pub async fn observe(
         filevault_error: None,
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|secret| ApiToken::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Kandji,
+        API_TOKEN_FILE,
+        &config.token_file,
+        ApiToken::new,
+    )
+    .await;
 
     let failure = match token {
         None => {

@@ -114,7 +114,7 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
     <Page
       type="register"
       toolbar={toolbar}
-      primaryAction={<Button variant="primary" label={t("programme.new")} onClick={add} />}
+      primaryAction={<Button data-create-action="true" variant="primary" label={t("programme.new")} onClick={add} />}
       overlays={editor && (
         <PlanDrawer
           editor={editor}

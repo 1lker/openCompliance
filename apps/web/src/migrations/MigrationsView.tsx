@@ -283,7 +283,7 @@ export default function MigrationsView({
     <Page
       type="settings"
       title={t("migrations.import")}
-      primaryAction={<Button label={t("migrations.newImport")} variant="primary" icon={<Icon icon="oc:add" />} onClick={openNew} />}
+      primaryAction={<Button data-create-action="true" label={t("migrations.newImport")} variant="primary" icon={<Icon icon="oc:add" />} onClick={openNew} />}
       notice={notice}
     >
       {storageNotSetUp && (

@@ -15,6 +15,7 @@ import {
   GooglePayloadError,
   loadGoogleWorkspaceStatus,
   loadLatestGoogleWorkspaceRun,
+  requestGoogleWorkspaceRun,
   saveGoogleWorkspaceSchedule,
   startGoogleWorkspaceConsent,
 } from "./transport";
@@ -401,6 +402,18 @@ export function useGoogleWorkspaceConnector(
     [access, change, t],
   );
 
+  const requestRun = useCallback(
+    () =>
+      void change(
+        "run",
+        (signal) => requestGoogleWorkspaceRun(access, signal),
+        t("providers.googleWorkspace.runStarted"),
+        t("providers.googleWorkspace.couldNotStartTheRunTryAgain"),
+        false,
+      ),
+    [access, change, t],
+  );
+
   const disableSchedule = useCallback(
     (intervalHours: number) =>
       void change(
@@ -484,6 +497,7 @@ export function useGoogleWorkspaceConnector(
     startConsent,
     exportRun,
     saveSchedule,
+    requestRun,
     disableSchedule,
     decide,
     disconnect,

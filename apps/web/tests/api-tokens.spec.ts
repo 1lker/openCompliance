@@ -133,11 +133,30 @@ test("administrators create an API token and see its value once", async ({ brows
   await context.close();
 });
 
-test("administrators revoke an API token from its menu and disambiguate duplicate names", async ({ page }) => {
+test("administrators revoke an API token, disambiguate duplicate names and hand a service account to another member", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   const twin: Row = { ...nightly, id: "9", hint: "oct_9a8b7c6d5e4f3021" };
-  await mockRegister(page, [twin, nightly], writes);
+  const dana = { id: "dana", displayName: "Dana Lee", active: false };
+  const sam = { id: "sam", displayName: "Sam Rivera", active: true };
+  const account: Row = {
+    ...nightly, id: "11", serviceAccountId: "10", name: "Build reports", hint: "oct_5f4e3d2c1b0a9988", createdBy: dana,
+    responsible: dana, lastRotatedAt: "2026-12-04T09:00:00Z",
+  };
+  await mockRegister(page, [twin, nightly, account], writes);
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator, memberIds: ["owner", "sam"], nextAfter: null,
+      members: [
+        { memberId: "owner", displayName: olivia.displayName, role: "operator" },
+        { memberId: "sam", displayName: sam.displayName, role: "operator" },
+      ],
+    },
+  }));
+  await page.route(/\/api\/service-accounts\/10\/responsible$/, (route) => {
+    writes.push({ path: "/api/service-accounts/10/responsible", body: route.request().postDataJSON() });
+    return route.fulfill({ json: { access: operator, token: { ...account, responsible: sam } } });
+  });
   await page.goto("/?view=api-tokens");
   const table = page.getByRole("table", { name: "API tokens" });
   await expect(table.getByText(`${nightly.hint}…`)).toBeVisible();
@@ -164,33 +183,9 @@ test("administrators revoke an API token from its menu and disambiguate duplicat
   await expect(notifications(page)).toContainText("API token revoked");
   await expect(table.getByRole("row").filter({ hasText: nightly.hint }).getByText(/^Revoked\b/)).toBeVisible();
   await expect(targetMenu).toHaveCount(0);
-});
 
-test("administrators hand a service account whose creator left to another member", async ({ page }) => {
-  await mockSession(page);
-  const writes: Array<{ path: string; body: unknown }> = [];
-  const dana = { id: "dana", displayName: "Dana Lee", active: false };
-  const sam = { id: "sam", displayName: "Sam Rivera", active: true };
-  const account: Row = {
-    ...nightly, id: "11", serviceAccountId: "10", name: "Build reports", createdBy: dana, responsible: dana,
-    lastRotatedAt: "2026-12-04T09:00:00Z",
-  };
-  await mockRegister(page, [account], writes);
-  await page.route("**/api/workspace/members*", (route) => route.fulfill({
-    json: {
-      access: operator, memberIds: ["owner", "sam"], nextAfter: null,
-      members: [
-        { memberId: "owner", displayName: olivia.displayName, role: "operator" },
-        { memberId: "sam", displayName: sam.displayName, role: "operator" },
-      ],
-    },
-  }));
-  await page.route(/\/api\/service-accounts\/10\/responsible$/, (route) => {
-    writes.push({ path: "/api/service-accounts/10/responsible", body: route.request().postDataJSON() });
-    return route.fulfill({ json: { access: operator, token: { ...account, responsible: sam } } });
-  });
-  await page.goto("/?view=api-tokens");
-  const row = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Build reports" });
+  // A service account whose creator left is handed to another member from its access panel.
+  const row = table.getByRole("row").filter({ hasText: "Build reports" });
   await expect(row).toContainText("Responsible: Dana Lee (left the workspace)");
 
   await row.getByText("Manage access").click();
@@ -199,7 +194,10 @@ test("administrators hand a service account whose creator left to another member
   await panel.getByLabel("Responsible member: Dana Lee").click();
   await page.getByRole("option", { name: /Sam Rivera/ }).click();
   await expect(notifications(page)).toContainText("Responsible member changed");
-  expect(writes).toEqual([{ path: "/api/service-accounts/10/responsible", body: { memberId: "sam" } }]);
+  expect(writes).toEqual([
+    { path: "/api/api-tokens/7/revoke", body: null },
+    { path: "/api/service-accounts/10/responsible", body: { memberId: "sam" } },
+  ]);
   await expect(panel.getByLabel("Responsible member: Sam Rivera")).toBeVisible();
   await expect(panel).not.toContainText("nobody answers for this account");
   await expect(row).toContainText("Responsible: Sam Rivera");

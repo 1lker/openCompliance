@@ -76,9 +76,11 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("jira.connect") },
   ],
   linear: () => [
-    { text: text("linear.create"), link: { href: "https://linear.app/settings/api", label: text("links.linearApi") } },
+    { text: text("linear.create"), link: { href: "https://linear.app/settings/account/security", label: text("links.linearApi") } },
     { text: text("linear.scope") },
+    { text: text("linear.oauth"), link: { href: "https://linear.app/settings/api/applications/new", label: text("links.linearOAuth") } },
     { text: text("linear.connect") },
+    { text: text("linear.teams") },
   ],
   slack: () => [
     { text: text("slack.role") },
@@ -92,7 +94,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("notion.owner") },
     {
       text: text("notion.create"),
-      link: { href: "https://www.notion.so/profile/integrations", label: text("links.notionIntegrations") },
+      link: { href: "https://app.notion.com/developers/connections", label: text("links.notionIntegrations") },
     },
     { text: text("notion.capabilities") },
     { text: text("notion.connect") },
@@ -105,9 +107,38 @@ export const workToolsSetupSteps: SetupSteps = {
   zendesk: () => [
     { text: text("zendesk.admin") },
     { text: text("zendesk.subdomain") },
-    { text: text("zendesk.turnOn") },
+    { text: text("zendesk.turnOn"), link: { href: "https://developer.zendesk.com/documentation/authentication/oauth-migration/", label: text("zendesk.guide") } },
     { text: text("zendesk.token") },
     { text: text("zendesk.connect") },
+    { text: text("zendesk.legacy") },
+  ],
+  anthropic: () => [
+    { text: text("anthropic.role") },
+    { text: text("anthropic.create") },
+    { text: text("anthropic.permissions") },
+    { text: text("anthropic.organization") },
+    { text: text("anthropic.connect") },
+  ],
+  openai: () => [
+    { text: text("openai.role") },
+    { text: text("openai.create") },
+    { text: text("openai.permissions") },
+    { text: text("openai.slug") },
+    { text: text("openai.connect") },
+  ],
+  clerk: () => [
+    { text: text("clerk.role") },
+    { text: text("clerk.create") },
+    { text: text("clerk.permissions") },
+    { text: text("clerk.instance") },
+    { text: text("clerk.connect") },
+  ],
+  kubernetes: () => [
+    { text: text("kubernetes.role") },
+    { text: text("kubernetes.create") },
+    { text: text("kubernetes.permissions") },
+    { text: text("kubernetes.slug") },
+    { text: text("kubernetes.connect") },
   ],
   sentry: () => [
     { text: text("sentry.role") },
@@ -115,6 +146,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("sentry.permissions") },
     { text: text("sentry.slug") },
     { text: text("sentry.connect") },
+  ],
+  posthog: () => [
+    { text: text("posthog.role") },
+    { text: text("posthog.create") },
+    { text: text("posthog.permissions") },
+    { text: text("posthog.ids") },
+    { text: text("posthog.connect") },
   ],
   pagerduty: () => [
     { text: text("pagerduty.role") },
@@ -126,7 +164,8 @@ export const workToolsSetupSteps: SetupSteps = {
   datadog: () => [
     { text: text("datadog.admin") },
     { text: text("datadog.plan") },
-    { text: text("datadog.serviceAccount"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.role"), link: guideLink("datadog-permissions") },
+    { text: text("datadog.serviceAccount") },
     { text: text("datadog.appKey") },
     { text: text("datadog.apiKey") },
     { text: text("datadog.connect") },

@@ -21,7 +21,7 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::{ApiKey, KnowBe4},
+    client::KnowBe4,
     rules::{Endpoint, Inputs, Outcome, Receipt, RecordedRoster, SourceError},
 };
 use crate::{
@@ -293,10 +293,7 @@ pub async fn observe_latest(
         observed_any: false,
     };
 
-    let key = tokio::fs::read_to_string(&config.api_key_file)
-        .await
-        .ok()
-        .and_then(|value| ApiKey::new(&value));
+    let key = config.active_credential().await;
 
     let failure = match key {
         None => {

@@ -1032,7 +1032,7 @@ export default function IncidentDetailPage({
   const primaryAction = canManage && incident.state !== "closed"
     ? incident.state === "resolved"
       ? <Button label={closeLabel} variant="primary" onClick={() => openDrawer("close")} />
-      : <Button label={t("addTimelineEntry")} variant="primary" onClick={() => openDrawer("timeline")} />
+      : <Button data-create-action="true" label={t("addTimelineEntry")} variant="primary" onClick={() => openDrawer("timeline")} />
     : undefined;
 
   const hasAnyLinks = incident.affectedSystems.length > 0

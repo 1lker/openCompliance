@@ -516,6 +516,7 @@ export default function ProcessingActivitiesPage({
         isLabelHidden
         value={route.status}
         defaultValue="active"
+        isViewSwitch
         options={[
           { value: "active", label: t(processingActivityStatusKeys.active) },
           { value: "retired", label: t(processingActivityStatusKeys.retired) },
@@ -734,7 +735,7 @@ export default function ProcessingActivitiesPage({
       <Page
         type="register"
         primaryAction={(
-          <Button
+          <Button data-create-action="true"
             label={t("processing.newActivity")}
             variant="primary"
             onClick={() => setOverlay({ kind: "create" })}

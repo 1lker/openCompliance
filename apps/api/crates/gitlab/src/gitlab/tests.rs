@@ -35,7 +35,7 @@ use super::{
 use crate::{
     access::{self},
     connector_contract::{
-        CoverageReason, CoverageState, Provider,
+        CoverageReason, CoverageState, FailingResource, Provider,
         health::{self, HealthState},
         portable,
         schedule::LEASE_SECONDS,
@@ -460,10 +460,33 @@ async fn token_never_appears_in_debug_receipts_observations_or_logs() {
     assert!(raw.bytes().all(|b| b == 0));
     assert!(!raw.contains(secret));
 
-    let result = rules::evaluate_merged_mr_approved(
-        &base_window(vec![base_mr()]),
-        Settings::defaults(&MERGED_MR_PARAMETERS),
+    let mut failed = base_mr();
+    failed.approvers.clear();
+    let mut second = failed.clone();
+    second.mr_iid = 18;
+    let settings = Settings::defaults(&MERGED_MR_PARAMETERS);
+    let mut window = base_window(vec![
+        failed,
+        second,
+        MrReceipt {
+            mr_iid: 19,
+            ..base_mr()
+        },
+    ]);
+    let result = rules::evaluate_merged_mr_approved(&window, settings.clone());
+    assert_eq!(
+        result.failing_resources(),
+        &[
+            FailingResource::new("merge-request/101/17", "!17"),
+            FailingResource::new("merge-request/101/18", "!18"),
+        ]
     );
+    window.merge_requests[1].head_sha = None;
+    let mixed = rules::evaluate_merged_mr_approved(&window, settings.clone());
+    assert_eq!(mixed.outcome(), crate::connector_contract::Outcome::Failed);
+    assert!(mixed.failing_resources().is_empty());
+
+    let result = rules::evaluate_merged_mr_approved(&base_window(vec![base_mr()]), settings);
     let exported = serde_json::to_string(&portable::export("northwind", &result).unwrap()).unwrap();
     assert!(!exported.contains(secret));
 }
@@ -1821,6 +1844,16 @@ async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_s
         "/api/v4/projects/101/approval_rules",
         FakePage::ok(json!([])),
     );
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::ok(json!({
+            "reset_approvals_on_push": false,
+            "selective_code_owner_removals": false,
+            "merge_requests_author_approval": true,
+            "merge_requests_disable_committers_approval": false,
+            "disable_overriding_approvers_per_merge_request": true
+        })),
+    );
     let w5 = ExplicitWindow {
         from: ts("2026-12-04T06:00:00Z"),
         until: ts("2026-12-05T00:00:00Z"),
@@ -1844,6 +1877,22 @@ async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_s
         rule_chk5.outcome, "failed",
         "merge_request_approvers_available=true with empty /approval_rules must fail, not OutOfLicence"
     );
+    for rule in [
+        APPROVAL_RULE_ON_PRODUCTION_BRANCH,
+        AUTHOR_AND_COMMITTERS_CANNOT_APPROVE,
+        APPROVALS_RESET_ON_PUSH,
+    ] {
+        let check = r5.checks.iter().find(|c| c.rule_id == rule.id).unwrap();
+        let resources: serde_json::Value = sqlx::query_scalar(
+            "SELECT record->'failingResources' FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&workspace)
+        .bind(&check.check_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(resources, json!([{"id": "project/101", "name": "101"}]));
+    }
 }
 
 // ---- 325-58 (P2): Catch-up RUN_BUDGET_REACHED incomplete + production_branch switch purge ----

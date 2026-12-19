@@ -4,10 +4,11 @@
 
 | Use | What Open Compliance stores or verifies |
 | --- | --- |
-| Member sign-in | Open Compliance stores no member sign-in passwords. For single sign-on, the identity provider signs the OpenID Connect ID token or SAML assertion. Open Compliance verifies the signature. |
+| Member sign-in | For single sign-on, the identity provider signs the OpenID Connect ID token or SAML assertion. Open Compliance verifies the signature and stores no password. |
+| Member passwords (servers without an identity provider) | A member's own password is brought to one Unicode form (NFKC) and stored as an Argon2id hash (19 MiB of memory, 2 passes, 1 lane, a 16-byte random salt, a 32-byte result; the parameters are kept with each hash). The authenticator secret is 160 random bits, used for six-digit time-based codes (RFC 6238, HMAC-SHA-1, 30 seconds) and stored under AES-256-GCM with its own derived key when the server has an encryption secret, and as it is otherwise. Each recovery code carries about 50 random bits; the database stores only a SHA-256 digest bound to the member. |
 | Sign-in codes, identity invitations and sessions | Each code or session token contains 256 random bits. The database stores only its SHA-256 digest. |
 | API tokens | Each token has a public identifier and a 256-bit random secret. The database keeps the identifier and an HMAC-SHA256 digest of the secret. |
-| Stored secrets | AES-256-GCM protects saved connector credentials, SMTP passwords, webhook secrets and private handoff signing keys. HKDF-SHA256 derives a separate key for each purpose from the server encryption secret. Each encryption uses a fresh random nonce. |
+| Stored secrets | AES-256-GCM protects saved connector credentials, SMTP passwords, webhook secrets, members' authenticator secrets and private handoff signing keys. HKDF-SHA256 derives a separate key for each purpose from the server encryption secret. Each encryption uses a fresh random nonce. |
 | Evidence and backups | SHA-256 digests cover evidence objects, the capture and recorded check in a verification bundle, and the database dump and optional evidence archive in a workspace backup. |
 | Custom notification webhooks | HMAC-SHA256 authenticates the timestamp and request body with the shared webhook secret. |
 | Handoff packages | The workspace signs each version 2 manifest with Ed25519 and ML-DSA-65 (FIPS 204). Version 1 used Ed25519 alone. The manifest lists SHA-256 digests of the files. To [verify the origin](offline-verification.md), obtain both signing key fingerprints independently. |

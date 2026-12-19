@@ -316,6 +316,40 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
         .unwrap();
     assert_eq!(verified_failed.outcome, ContractOutcome::Failed);
 
+    assert!(failed_check.failing_resources().is_empty());
+
+    // Remove the two undecided devices from both listings, keeping all four failure kinds.
+    let mut inputs = failed.receipt.inputs.clone();
+    inputs
+        .devices
+        .retain(|d| !matches!(d.device_id.as_str(), MAC_MISSING_SERIAL | MAC_STALE));
+    inputs
+        .filevault
+        .retain(|d| !matches!(d.device_id.as_str(), MAC_MISSING_SERIAL | MAC_STALE));
+    inputs.expected_total_devices = Some(inputs.devices.len());
+    inputs.expected_total_filevault = Some(inputs.filevault.len());
+    let check = filevault_result(
+        "northwind",
+        &inputs,
+        &super::rules::assess_filevault(&inputs),
+        &settings,
+        failed.started_at,
+    );
+    let resources = check.failing_resources();
+    assert_eq!(resources.len(), 4);
+    for id in [
+        MAC_UNENCRYPTED,
+        MAC_KEY_NOT_ESCROWED,
+        MAC_MISSING_REPORT,
+        MAC_MISSING_FROM_ROSTER,
+    ] {
+        assert!(
+            resources
+                .iter()
+                .any(|r| r.id == format!("device/{id}") && r.name == id)
+        );
+    }
+
     // 3. Unreadable listing (403 Forbidden on filevault) -> InsufficientEvidence naming FileVault.
     fake.all_passing();
     fake.set_filevault_page(0, vec![Page::status(StatusCode::FORBIDDEN)]);

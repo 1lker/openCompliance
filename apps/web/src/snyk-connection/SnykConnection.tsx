@@ -7,7 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection } from "../connectors/runCoverage";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -187,6 +189,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 
 /** The Snyk Enterprise connection this workspace reads: its two checks, scanned repositories, findings, and read-only access. */
 export default function SnykConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "snyk");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -197,6 +200,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   const queryClient = useQueryClient();
   const query = useQuery(snykConnectionQuery(access));
+  const credentials = useCredentialChange(access, "snyk", Boolean(query.data?.configured && !query.data.disconnected), !query.data?.orgId);
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching
@@ -380,7 +384,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -393,6 +397,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -448,6 +453,8 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="snyk" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

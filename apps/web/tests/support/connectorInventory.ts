@@ -29,7 +29,7 @@ export function connector(provider: Connector["provider"], overrides: Partial<Co
     nextRunAt: "2026-12-04T06:00:00Z",
     collectedResource: github ? { resource: "example/dispatch", selected: true } : null,
     secretProblem: null,
-    actions: { validate: true, changeScope: true, rotateSecret: true },
+    actions: { changeScope: true, rotateSecret: true },
     ...overrides,
   };
 }
@@ -40,7 +40,7 @@ export function disconnected(provider: Connector["provider"]): Connector {
     health: "disconnected",
     nextRunAt: null,
     disconnected: disconnection,
-    actions: { validate: false, changeScope: false, rotateSecret: false },
+    actions: { changeScope: false, rotateSecret: false },
   });
 }
 

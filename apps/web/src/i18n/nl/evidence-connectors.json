@@ -514,7 +514,6 @@
     "requestFallback": "Een verzoek",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Versie",
     "revisionNumber": "Versie {{revision}}",
@@ -590,7 +589,6 @@
     "apiClientSecret": "API-clientgeheim",
     "administratorAPIKey": "API-sleutel voor beheerders",
     "reportingAPIKey": "API-sleutel voor rapportage",
-    "oauthClientSecretOptionalOAuthAccessToken": "OAuth-clientgeheim (optioneel), OAuth-toegangstoken (optioneel)",
     "serviceAccountSecret": "Geheim voor serviceaccount",
     "personalAccessToken": "Persoonlijk toegangstoken",
     "readOnlyAPIKeyOptionalOAuthClient": "API-sleutel met alleen leesrechten (optioneel), OAuth-clientgeheim (optioneel)",
@@ -809,6 +807,11 @@
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
     "aValueIsEmptyTooLongOr": "Een waarde is leeg, te lang of staat op meerdere regels.",
     "setOnTheServerSoItIs": "Ingesteld op de server. Je kunt dit daar wijzigen.",
+    "savedValueRemovedWhenYouSave": "Wordt verwijderd bij het opslaan.",
+    "removeTheSavedValue": "Opgeslagen waarde verwijderen",
+    "keepTheSavedValue": "Opgeslagen waarde behouden",
+    "removeTheSavedValueOf": "Opgeslagen waarde van {{name}} verwijderen",
+    "keepTheSavedValueOf": "Opgeslagen waarde van {{name}} behouden",
     "savedLeaveEmptyToKeepItOr": "Opgeslagen. Laat het veld leeg om de huidige waarde te behouden of voer een nieuwe waarde in om deze te vervangen.",
     "settingsSavedTheServerIsConnectingIt": "Instellingen voor {{name}} opgeslagen. De server maakt verbinding.",
     "settingsCouldNotBeSaved": "Kan de instellingen voor {{name}} niet opslaan.",
@@ -824,6 +827,7 @@
     "secretChanged": "Het versleutelingsgeheim van de server is sinds het opslaan gewijzigd. Voer de sleutel opnieuw in.",
     "keysAreEncryptedOnTheServerAnd": "De server versleutelt de sleutels en toont ze daarna nooit meer.",
     "enterThe": "Voer {{name}} in.",
+    "fillInOneOf": "Een van deze is nodig: {{names}}.",
     "turnOff": "Uitschakelen",
     "enterEachRepositoryAsOwnerNameOne": "Voer elke repository in als owner/name, één per regel.",
     "enterAFileNameOrPathInside": "Voer een bestandsnaam of pad binnen de map voor connectorgeheimen in.",
@@ -845,9 +849,6 @@
     "disconnectJumpCloud": "{{base}} Je kunt later opnieuw verbinding maken. Open Compliance wist ook de versleutelde JumpCloud-API-sleutel, de opgeslagen verbinding en de planning. Koppel JumpCloud daarna opnieuw op de pagina JumpCloud.",
     "disconnectAndDelete": "{{base}} Opgeslagen toegangsgegevens worden gewist. Maak op de pagina {{name}} opnieuw verbinding om weer gegevens te verzamelen.",
     "disconnectLater": "{{base}} Je kunt later opnieuw verbinding maken.",
-    "validation": "Validatie van {{name}}",
-    "installationChecked": "Er is nog geen repository geselecteerd. Daarom is de installatie van de app gecontroleerd. De tabel toont het antwoord.",
-    "needs": "Vereist {{permissions}}",
     "couldNotBeTurnedOff": "Kan {{name}} niet uitschakelen.",
     "jumpCloudReconnected": "Opnieuw verbonden met JumpCloud. Koppel JumpCloud opnieuw op de pagina JumpCloud om de API-sleutel te versleutelen en de uitvoeringen te hervatten.",
     "isConnectedAgain": "{{name}} is weer verbonden.",
@@ -864,7 +865,6 @@
     "searchConnectors": "Connectors doorzoeken",
     "status": "Status",
     "category": "Categorie",
-    "validate": "{{name}} valideren",
     "backToList": "Terug naar de lijst",
     "addConnector": "Connector toevoegen",
     "clearSearch": "Zoekopdracht wissen",
@@ -897,7 +897,6 @@
     "notScheduled": "Niet gepland",
     "lastAttempt": "Laatste poging",
     "reconnect": "Opnieuw verbinden",
-    "validateDetail": "Valideren",
     "connectDetail": "Verbinden",
     "lastRunDate": "Laatste uitvoering op {{date}}",
     "tests": "Tests ({{status}})",
@@ -1469,15 +1468,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Uit Settings > API > OAuth Applications in Linear, met een client-secret; of hieronder een token"
+        "hint": "Alleen voor een Linear-OAuth-app, met het client-secret; laat leeg als u een API-sleutel gebruikt"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
         "hint": "Van een Linear-OAuth-app met Client credentials aan en alleen de scope read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "OAuth-toegangstoken",
-        "hint": "Met het bereik read"
+        "label": "API-sleutel",
+        "hint": "Uit Settings > Account > Security & Access in Linear, gemaakt met alleen Read; of een OAuth-toegangstoken met het bereik read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant-ID",
@@ -3999,6 +3998,8 @@
       "rosterAccounts": "Accounts op de beheerderslijst",
       "savesARosterDecisionKeepsItAndRecords": "Bewaart je beslissing over de beheerderslijst en legt deze vast in het activiteitenlogboek.",
       "scheduleDisabled": "Planning uitgeschakeld.",
+      "runStarted": "Run gestart. De resultaten verschijnen hier over ongeveer een minuut.",
+      "couldNotStartTheRunTryAgain": "De run kon niet worden gestart. Probeer het opnieuw.",
       "scheduleSaved2": "Planning opgeslagen.",
       "scheduledCollection": "Geplande gegevensverzameling",
       "scheduledCollectionIsNotSetUpOnThis": "Geplande gegevensverzameling is niet ingesteld op deze server. Deze goedkeuring geldt daarom alleen voor deze verzameling. Open Compliance bewaart geen token.",
@@ -4040,7 +4041,8 @@
       "unexpected": "Onverwacht",
       "value2StepVerification": "Verificatie in 2 stappen",
       "value2StepVerificationEnforced": "Verificatie in 2 stappen verplicht",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was al beheerder toen deze installatie de rollen voor het eerst uitlas, maar staat niet op de beheerderslijst."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was al beheerder toen deze installatie de rollen voor het eerst uitlas, maar staat niet op de beheerderslijst.",
+      "signInAndRun": "Aanmelden bij Google en uitvoeren"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "Er loopt al een Heroku-uitvoering.",
@@ -4875,6 +4877,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Er zijn geen gegevens uit het OAuth-token- of GraphQL-eindpunt van Linear gelezen. Controleer de netwerkverbinding en voer de controles opnieuw uit.",
       "nothingWasReadFromLinearTheTokenMay": "Er zijn geen gegevens uit Linear gelezen. Het token is mogelijk verlopen of ingetrokken of hoort bij een andere Linear-werkruimte. Vraag de serverbeheerder om het bij te werken en voer de controles opnieuw uit.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Er zijn geen gegevens uit het GraphQL-eindpunt van Linear gelezen. Controleer de netwerkverbinding en voer de controles opnieuw uit.",
+      "apiKeyOrOAuthAccessToken": "API-sleutel of OAuth-toegangstoken",
       "oauth20ClientCredentials": "OAuth 2.0-clientreferenties",
       "planSupport": "Ondersteunde abonnementen",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "GraphQL-leestoegang tot de identiteit van de werkruimte, toegankelijke teams, actieve en gearchiveerde issues in ingestelde teams, wijzigingen van workflowstatussen en bijlagen van pull requests.",

@@ -1,19 +1,18 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -21,21 +20,16 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineFacts,
-  InlineRow,
   Page,
   PageFailure,
   PageHeaderMenu,
   Region,
-  RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -57,8 +51,6 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const BAMBOOHR_MARK = { kind: "connector", id: "bamboohr" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -234,86 +226,12 @@ function buildTestRows(
 
 function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[]; running: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  const resultCell = (row: BamboohrTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return (
-      <TightStack>
-        <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
-          />
-        )}
-      </TightStack>
-    );
-  };
-
-  const checkedTime = (row: BamboohrTestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running && row.ruleId === ROSTER_COMPLETE_RULE_ID
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
-  );
-
-  const checkedCell = (row: BamboohrTestRow) => {
-    if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
-    return row.checkedAt ? (
-      <TightStack>
-        <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
-      </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
-  };
-
-  const narrowColumns: TableColumn<BamboohrTestRow>[] = [{
-    key: "test",
-    header: t("providers.common.test"),
-    width: proportional(1),
-    renderCell: (row) => {
-      const time = checkedTime(row);
-      return (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          <InlineFacts items={[row.relation, row.summary, time]} />
-          <InlineRow>
-            {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
-          </InlineRow>
-        </TightStack>
-      );
-    },
-  }];
-
-  const columns: TableColumn<BamboohrTestRow>[] = [
-    {
-      key: "test",
-      header: t("providers.common.test"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => (
-        <TightStack>
-          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
-          <InlineFacts items={[row.relation, row.summary]} />
-        </TightStack>
-      ),
-    },
-    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
-  ];
-
   return (
-    <RegisterTable
-      kind="log"
-      aria-label={t("providers.bamboohr.bamboohrTests")}
-      data={rows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
+    <ConnectorTestsTable
+      label={t("providers.bamboohr.bamboohrTests")}
+      rows={rows.map((row) => ({ ...row, facts: [row.relation] }))}
+      running={running}
+      runningFor={(ruleId) => ruleId === ROSTER_COMPLETE_RULE_ID}
     />
   );
 }
@@ -341,6 +259,7 @@ function peopleFactValue(connection: Connection): string {
 export default function BambooHRConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "bamboohr");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -362,6 +281,7 @@ export default function BambooHRConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
+  const credentials = useCredentialChange(access, "bamboohr", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const canReadCatalog = !lacksViewCapability(access, "tests");
   const testsQuery = useQuery(bamboohrTestsQuery(access, configured));
@@ -588,7 +508,7 @@ export default function BambooHRConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -601,6 +521,7 @@ export default function BambooHRConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -651,6 +572,8 @@ export default function BambooHRConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="bamboohr" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

@@ -1028,6 +1028,15 @@ pub fn alert_center_result(
             .then_with(|| a.alert.alert_id.cmp(&b.alert.alert_id))
     });
 
+    let mut resources = super::Failures::new(
+        !decision.unreadable_gap
+            && cfg.min_severity.is_some_and(|min| {
+                [Severity::High, Severity::Medium, Severity::Low]
+                    .into_iter()
+                    .filter(|severity| severity.meets_threshold(min))
+                    .all(|severity| cfg.sla_for(severity).is_some())
+            }),
+    );
     let mut overdue_count: usize = 0;
     let mut empty_open_count: usize = 0;
 
@@ -1090,6 +1099,7 @@ pub fn alert_center_result(
             AlertStatus::Closed => None,
         };
         if let Some(limit_hours) = violated_limit {
+            resources.add("alert", &parsed.alert.alert_id);
             let idx = overdue_count;
             overdue_count = overdue_count.saturating_add(1);
             let severity_note = match parsed.severity {
@@ -1204,7 +1214,10 @@ pub fn alert_center_result(
         result = result.with_blocking_settings(decision.blocking_settings);
     }
 
-    within_export(run, result, settings)
+    if empty_open_count > 0 {
+        resources.invalidate();
+    }
+    resources.attach(run.workspace, within_export(run, result, settings))
 }
 
 #[cfg(test)]

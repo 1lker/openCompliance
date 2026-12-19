@@ -1019,6 +1019,7 @@ enum AlertRuleEnabled {
 }
 
 struct ParsedAlertRule {
+    arm_id: Option<String>,
     display_label: String,
     obs_key: String,
     names: Vec<String>,
@@ -1304,6 +1305,7 @@ pub(super) fn evaluate(
             .to_owned();
 
         parsed_rules.push(ParsedAlertRule {
+            arm_id: rule_item["id"].as_str().map(str::to_owned),
             display_label,
             obs_key: rule_key,
             names: names_set.into_iter().collect(),
@@ -1423,7 +1425,7 @@ pub(super) fn evaluate(
                 problems.push("scopes is empty");
             }
             if !problems.is_empty() {
-                eval.fail();
+                eval.fail_id(pr.arm_id.as_deref());
                 failing_facts.push((
                     pr.obs_key.clone(),
                     "Inactive or unrouted Scheduled Query Rule".to_owned(),
@@ -1696,7 +1698,7 @@ pub(super) fn evaluate(
                     ),
                 ));
             } else {
-                eval.fail();
+                eval.fail_resource(vm);
                 if !checked_inc(&mut counts.non_compliant) {
                     has_source_gap = true;
                 }
@@ -1812,7 +1814,7 @@ pub(super) fn evaluate(
                     ),
                 ));
             } else {
-                eval.fail();
+                eval.fail_resource(vm);
                 if !checked_inc(&mut counts.non_compliant) {
                     has_source_gap = true;
                 }
@@ -1840,7 +1842,7 @@ pub(super) fn evaluate(
                     ),
                 ));
             } else {
-                eval.fail();
+                eval.fail_resource(vm);
                 if !checked_inc(&mut counts.non_compliant) {
                     has_source_gap = true;
                 }
@@ -1917,6 +1919,7 @@ pub(super) fn evaluate(
     // Record SettingNotSet blocking settings ONLY when the check did not already fail
     // (portable::Bundle::replay_judged forbids CoverageReason::SettingNotSet with Outcome::Failed).
     if saw_windows_vm && policy.windows_xpaths.is_none() {
+        eval.undecided();
         if eval.outcome != Outcome::Failed {
             eval.missing_setting_or_none(&REQUIRED_WINDOWS_EVENT_XPATHS, true);
         } else {
@@ -1931,6 +1934,7 @@ pub(super) fn evaluate(
         }
     }
     if saw_linux_vm && policy.linux_facilities.is_none() {
+        eval.undecided();
         if eval.outcome != Outcome::Failed {
             eval.missing_setting_or_none(&REQUIRED_LINUX_SYSLOG_FACILITIES, true);
         } else {
@@ -1945,8 +1949,8 @@ pub(super) fn evaluate(
         }
     }
     if !alerting_configured {
+        eval.undecided();
         if eval.outcome != Outcome::Failed {
-            eval.undecided();
             eval.note_setting_not_set(REQUIRED_SCHEDULED_QUERY_RULES.key);
             eval.note_setting_not_set(SIEM_LOG_ANALYTICS_WORKSPACE_IDS.key);
             eval.fact(

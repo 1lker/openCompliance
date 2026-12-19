@@ -524,7 +524,6 @@
     "requestFallback": "Una richiesta",
     "skippedPrompt": "{{prompt}}: {{reason}}",
     "bytes": "{{amount}} B",
-    "rowMeta": "{{subject}}, {{source}}",
     "rowTitle": "{{title}} {{subject}} {{source}}",
     "fileVersion": "· Versione",
     "revisionNumber": "Revisione {{revision}}",
@@ -601,7 +600,6 @@
     "apiClientSecret": "Segreto client API",
     "administratorAPIKey": "Chiave API amministratore",
     "reportingAPIKey": "Chiave API per i report",
-    "oauthClientSecretOptionalOAuthAccessToken": "Segreto client OAuth (facoltativo), token di accesso OAuth (facoltativo)",
     "serviceAccountSecret": "Segreto dell’account di servizio",
     "personalAccessToken": "Token di accesso personale",
     "readOnlyAPIKeyOptionalOAuthClient": "Chiave API in sola lettura (facoltativa), segreto client OAuth (facoltativo)",
@@ -820,6 +818,11 @@
     "thisServerDoesNotConnectRealAccounts": "Questo server non consente di connettere account reali.",
     "aValueIsEmptyTooLongOr": "Un valore è vuoto, troppo lungo o su più righe.",
     "setOnTheServerSoItIs": "Impostato sul server. Per modificarlo, intervenire sul server.",
+    "savedValueRemovedWhenYouSave": "Verrà rimosso al salvataggio.",
+    "removeTheSavedValue": "Rimuovi il valore salvato",
+    "keepTheSavedValue": "Mantieni il valore salvato",
+    "removeTheSavedValueOf": "Rimuovi il valore salvato di {{name}}",
+    "keepTheSavedValueOf": "Mantieni il valore salvato di {{name}}",
     "savedLeaveEmptyToKeepItOr": "Valore salvato. Lasciare vuoto per mantenerlo o inserirne uno nuovo per sostituirlo.",
     "settingsSavedTheServerIsConnectingIt": "Impostazioni di {{name}} salvate. Il server sta stabilendo la connessione.",
     "settingsCouldNotBeSaved": "Impossibile salvare le impostazioni di {{name}}.",
@@ -835,6 +838,7 @@
     "secretChanged": "Il segreto di crittografia del server è cambiato dopo il salvataggio. Inserire di nuovo la chiave.",
     "keysAreEncryptedOnTheServerAnd": "Le chiavi vengono cifrate sul server e non vengono più mostrate.",
     "enterThe": "Compilare il campo «{{name}}».",
+    "fillInOneOf": "Ne serve uno: {{names}}.",
     "turnOff": "Disattiva",
     "enterEachRepositoryAsOwnerNameOne": "Inserire un repository per riga nel formato owner/name.",
     "enterAFileNameOrPathInside": "Inserire il nome o il percorso di un file nella directory dei segreti dei connettori.",
@@ -856,9 +860,6 @@
     "disconnectJumpCloud": "{{base}} È possibile riconnettersi in seguito. Open Compliance elimina anche la chiave API cifrata di JumpCloud, la connessione salvata e la pianificazione. Dopo la riconnessione, connettere di nuovo JumpCloud nella pagina JumpCloud.",
     "disconnectAndDelete": "{{base}} Le credenziali salvate vengono eliminate. Per riprendere la raccolta, riconnettersi nella pagina {{name}}.",
     "disconnectLater": "{{base}} È possibile riconnettersi in seguito.",
-    "validation": "Convalida di {{name}}",
-    "installationChecked": "Nessun repository ancora selezionato. È stata quindi verificata l’installazione dell’app. La tabella mostra la risposta.",
-    "needs": "Autorizzazioni necessarie: {{permissions}}",
     "couldNotBeTurnedOff": "Impossibile disattivare {{name}}.",
     "jumpCloudReconnected": "JumpCloud riconnesso. Connetterlo di nuovo nella pagina JumpCloud per cifrare la chiave API e riprendere le esecuzioni.",
     "isConnectedAgain": "{{name}} è di nuovo connesso.",
@@ -875,7 +876,6 @@
     "searchConnectors": "Cerca connettori",
     "status": "Stato",
     "category": "Categoria",
-    "validate": "Convalida {{name}}",
     "backToList": "Torna all’elenco",
     "addConnector": "Aggiungi connettore",
     "clearSearch": "Cancella ricerca",
@@ -908,7 +908,6 @@
     "notScheduled": "Non pianificato",
     "lastAttempt": "Ultimo tentativo",
     "reconnect": "Riconnetti",
-    "validateDetail": "Convalida",
     "connectDetail": "Connetti",
     "lastRunDate": "Ultima esecuzione {{date}}",
     "tests": "Test: {{status}}",
@@ -1499,15 +1498,15 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
-        "hint": "Da Settings > API > OAuth Applications in Linear, con un segreto client; oppure un token qui sotto"
+        "hint": "Solo per un’app OAuth di Linear, con il suo segreto client; lascia vuoto se usi una chiave API"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Segreto client OAuth",
         "hint": "Di un’app OAuth di Linear con Client credentials attivo e solo l’ambito read"
       },
       "LINEAR_TOKEN_FILE": {
-        "label": "Token di accesso OAuth",
-        "hint": "Con l’ambito read"
+        "label": "Chiave API",
+        "hint": "Da Settings > Account > Security & Access in Linear, creata solo con Read; oppure un token di accesso OAuth con l’ambito read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "ID tenant",
@@ -4077,6 +4076,8 @@
       "rosterAccounts": "Account nell’elenco",
       "savesARosterDecisionKeepsItAndRecords": "Salva e conserva una decisione sull’elenco e la registra nel Registro attività.",
       "scheduleDisabled": "Pianificazione disattivata.",
+      "runStarted": "Esecuzione avviata. I risultati compariranno qui tra circa un minuto.",
+      "couldNotStartTheRunTryAgain": "Impossibile avviare l'esecuzione. Riprova.",
       "scheduleSaved2": "Pianificazione salvata.",
       "scheduledCollection": "Raccolta pianificata",
       "scheduledCollectionIsNotSetUpOnThis": "La raccolta pianificata non è configurata su questo server. L’approvazione vale solo per questa raccolta e Open Compliance non conserva alcun token.",
@@ -4118,7 +4119,8 @@
       "unexpected": "Inatteso",
       "value2StepVerification": "Verifica in due passaggi",
       "value2StepVerificationEnforced": "Verifica in due passaggi obbligatoria",
-      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Era già amministratore alla prima lettura dei ruoli in questa installazione, ma non è nell’elenco."
+      "wasAlreadyAnAdministratorWhenThisInstallFirst": "Era già amministratore alla prima lettura dei ruoli in questa installazione, ma non è nell’elenco.",
+      "signInAndRun": "Accedi a Google ed esegui"
     },
     "heroku": {
       "aHerokuRunIsAlreadyInProgress": "È già in corso un’esecuzione di Heroku.",
@@ -4962,6 +4964,7 @@
       "nothingWasReadFromLinearSOAuthToken": "Nessun dato letto dall’endpoint del token OAuth o dall’endpoint GraphQL di Linear. Verificare la connettività di rete e ripetere l’esecuzione.",
       "nothingWasReadFromLinearTheTokenMay": "Nessun dato letto da Linear. Il token potrebbe essere scaduto, essere stato revocato o appartenere a un’altra area di lavoro Linear. Chiedere all’amministratore del server di aggiornarlo, quindi ripetere l’esecuzione.",
       "nothingWasReadFromTheLinearGraphQLEndpoint": "Nessun dato letto dall’endpoint GraphQL di Linear. Verificare la connettività di rete e ripetere l’esecuzione.",
+      "apiKeyOrOAuthAccessToken": "Chiave API o token di accesso OAuth",
       "oauth20ClientCredentials": "Credenziali client OAuth 2.0",
       "planSupport": "Piani supportati",
       "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Accesso GraphQL in sola lettura all’identità dell’area di lavoro, ai team accessibili, ai ticket attivi e archiviati dei team configurati, alle transizioni di stato del flusso di lavoro e agli allegati delle pull request.",

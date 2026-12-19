@@ -298,6 +298,7 @@ export default function Iso27001IsmsWorkspace({
         if (!data.soaSummary.activeDraft && canManageSoa) {
           return (
             <Button
+              data-create-action="true"
               label={t("newDraft")}
               icon={<Icon icon="oc:add" />}
               variant="primary"

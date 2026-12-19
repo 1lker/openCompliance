@@ -134,7 +134,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
   const manager = canManage(access);
   const create =
     manager && (!record || (row && !row.superseded)) ? (
-      <Button
+      <Button data-create-action="true"
         variant="primary"
         label={record ? t("assessment.edit") : t(`assessment.new_${kind}`)}
         onClick={() => setEditing(true)}

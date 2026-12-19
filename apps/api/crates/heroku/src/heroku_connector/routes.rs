@@ -41,6 +41,42 @@ pub fn configured_for(ext: &HerokuExtension, workspace: &str) -> Option<Arc<Conf
         .filter(|config| config.workspace() == workspace)
 }
 
+async fn verify_token(
+    config: &Config,
+    token: &AccessToken,
+    run_deadline: tokio::time::Instant,
+) -> Result<super::client::Account, AppError> {
+    // Verify both `identity` (`GET /account`) and `read` (`GET /apps` with `Range: id ..; max=1;`)
+    // scopes before sealing and persisting the token.
+    let map_verify_err = |err| match err {
+        SourceError::Authentication => errors::conflict(ErrorCode::HerokuTokenRefused),
+        SourceError::PermissionDenied => errors::conflict(ErrorCode::HerokuScopeMissing),
+        _ => AppError::bad_gateway(ErrorCode::HerokuUnavailable),
+    };
+    let account = config
+        .heroku()
+        .account(token, run_deadline)
+        .await
+        .map_err(map_verify_err)?;
+    config
+        .heroku()
+        .verify_read_scope(token, run_deadline)
+        .await
+        .map_err(map_verify_err)?;
+
+    Ok(account)
+}
+
+/// Check a candidate without changing the connection or recording a health observation.
+pub async fn replacement(config: &Config, target: &str, value: &str) -> Option<Vec<u8>> {
+    let token = AccessToken::parse(value)?;
+    let account = verify_token(config, &token, super::deadline()).await.ok()?;
+    if account.id != target {
+        return None;
+    }
+    config.seal().seal(config.workspace(), target, &token)
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = HerokuScope)]
@@ -256,23 +292,7 @@ pub async fn connect(
         .ok_or_else(|| errors::conflict(ErrorCode::HerokuTokenUnreadable))?;
 
     let run_deadline = super::deadline();
-    // Verify both `identity` (`GET /account`) and `read` (`GET /apps` with `Range: id ..; max=1;`)
-    // scopes before sealing and persisting the token.
-    let map_verify_err = |err| match err {
-        SourceError::Authentication => errors::conflict(ErrorCode::HerokuTokenRefused),
-        SourceError::PermissionDenied => errors::conflict(ErrorCode::HerokuScopeMissing),
-        _ => AppError::bad_gateway(ErrorCode::HerokuUnavailable),
-    };
-    let account = config
-        .heroku()
-        .account(&token, run_deadline)
-        .await
-        .map_err(map_verify_err)?;
-    config
-        .heroku()
-        .verify_read_scope(&token, run_deadline)
-        .await
-        .map_err(map_verify_err)?;
+    let account = verify_token(&config, &token, run_deadline).await?;
 
     let plan = match payload.plan {
         Some(plan) => plan,
@@ -339,7 +359,7 @@ pub async fn connect(
         &member.workspace_id,
         Provider::Heroku,
         HealthChange {
-            state: HealthState::Configured,
+            state: HealthState::Verified,
             reason: None,
         },
     )

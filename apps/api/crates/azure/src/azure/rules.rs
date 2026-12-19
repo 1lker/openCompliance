@@ -93,18 +93,20 @@ pub const JUDGES: [crate::connector_contract::portable::Judge; 12] = [
     server_log_alerts::JUDGE,
 ];
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
     ALERT_SEVERITIES, Parameters, TLS_VERSIONS,
-    collect::{Snapshot, resource_name},
+    collect::{Snapshot, normalize_arm_id, resource_name},
     source::{Listing, SourceError},
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FAILING_RESOURCES_MAX,
+        FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         portable,
     },
@@ -475,6 +477,8 @@ pub const CATALOG: [CatalogRule; 32] = [
 /// What one rule found in one subscription.
 pub(super) struct Evaluation {
     pub(super) outcome: Outcome,
+    /// Canonical ARM ID to display ID. None once any part is unnamed or undecidable.
+    failures: Option<BTreeMap<String, String>>,
     pub(super) coverage: Coverage,
     pub(super) facts: Vec<(String, String, String)>,
     /// Detailed per-item observations trimmed to the longest prefix that fits
@@ -494,6 +498,7 @@ impl Evaluation {
     pub(super) fn new() -> Self {
         Self {
             outcome: Outcome::Passed,
+            failures: Some(BTreeMap::new()),
             coverage: Coverage::complete(),
             facts: Vec::new(),
             trimmable: Vec::new(),
@@ -512,6 +517,7 @@ impl Evaluation {
     }
 
     pub(super) fn note_gap(&mut self, has_items: bool, reason: CoverageReason) {
+        self.failures = None;
         self.coverage =
             std::mem::replace(&mut self.coverage, Coverage::complete()).and(has_items, reason);
     }
@@ -552,10 +558,63 @@ impl Evaluation {
 
     pub(super) fn fail(&mut self) {
         self.outcome = Outcome::Failed;
+        self.failures = None;
+    }
+
+    fn fail_resource(&mut self, resource: &Value) {
+        self.fail_id(resource["id"].as_str());
+    }
+
+    fn fail_id(&mut self, id: Option<&str>) {
+        self.outcome = Outcome::Failed;
+        let Some(failures) = &mut self.failures else {
+            return;
+        };
+        let Some(raw) =
+            id.filter(|id| id.chars().count() <= 256 && !id.chars().any(char::is_control))
+        else {
+            self.failures = None;
+            return;
+        };
+        // ARM IDs already include the provider and resource kind. Never use a name,
+        // observation index or truncated ID as a substitute for a resource path.
+        let key = normalize_arm_id(raw);
+        let parts: Vec<_> = key.split('/').collect();
+        let path = match parts.as_slice() {
+            [
+                "",
+                "subscriptions",
+                _,
+                "resourcegroups",
+                _,
+                "providers",
+                path @ ..,
+            ]
+            | ["", "subscriptions", _, "providers", path @ ..] => path,
+            _ => &[],
+        };
+        if path.len() < 3
+            || path.len().is_multiple_of(2)
+            || !path[0].starts_with("microsoft.")
+            || parts.iter().skip(1).any(|part| {
+                part.is_empty()
+                    || matches!(*part, "." | "..")
+                    || part.trim() != *part
+                    || part.contains(['?', '#', '\\', '%', '@', '&', '='])
+            })
+        {
+            self.failures = None;
+            return;
+        }
+        failures.entry(key).or_insert_with(|| raw.to_owned());
+        if failures.len() > FAILING_RESOURCES_MAX {
+            self.failures = None;
+        }
     }
 
     /// Something the rule could not decide; a failure elsewhere still stands.
     pub(super) fn undecided(&mut self) {
+        self.failures = None;
         if self.outcome != Outcome::Failed {
             self.outcome = Outcome::InsufficientEvidence;
         }
@@ -674,7 +733,7 @@ fn defender_plans(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
         for (name, pricing) in checked {
             match pricing {
                 Some("Standard") => {}
-                Some("Free") => eval.fail(),
+                Some("Free") => eval.fail_id(tier(name).and_then(|plan| plan["id"].as_str())),
                 _ => eval.undecided(),
             }
             eval.fact(
@@ -820,7 +879,7 @@ fn storage(
         let (passes, detail) = verdict(properties(account));
         match passes {
             Some(true) => {}
-            Some(false) => eval.fail(),
+            Some(false) => eval.fail_resource(account),
             None => eval.undecided(),
         }
         let name = resource_name(account);
@@ -966,7 +1025,7 @@ fn nsg_exposure(
                 .filter(|port| ranges.iter().any(|range| covers(range, *port)))
                 .collect();
             if inbound_allow && tcp && from_internet && !matched.is_empty() {
-                eval.fail();
+                eval.fail_resource(group);
                 let rule_name = resource_name(rule);
                 eval.fact(
                     format!("rule-{group_name}-{rule_name}"),
@@ -1043,7 +1102,7 @@ fn sql_public_network(snapshot: &Snapshot, parameters: &Parameters) -> Evaluatio
             }
         }
         if !open.is_empty() {
-            eval.fail();
+            eval.fail_resource(server);
         } else if rules.gap.is_some() {
             eval.undecided();
         }
@@ -1075,7 +1134,7 @@ fn key_vault_recoverable(snapshot: &Snapshot) -> Evaluation {
         let soft_delete = props["enableSoftDelete"] != Value::Bool(false);
         let purge_protection = props["enablePurgeProtection"] == Value::Bool(true);
         if !soft_delete || !purge_protection {
-            eval.fail();
+            eval.fail_resource(vault);
         }
         let name = resource_name(vault);
         eval.fact(
@@ -1384,7 +1443,7 @@ pub(crate) fn results(
             let settings = eval.settings;
             let blocking_settings = eval.blocking_settings;
             let judged = eval.judged;
-            fit_observations(
+            let result = fit_observations(
                 workspace,
                 |observations| {
                     let mut result = CheckResult::new(
@@ -1409,7 +1468,19 @@ pub(crate) fn results(
                 trimmable,
                 &source,
                 finished_at,
-            )
+            );
+            let Some(failures) = eval.failures.filter(|ids| !ids.is_empty()) else {
+                return result;
+            };
+            let scope = format!("/subscriptions/{}/", subscription.id.to_ascii_lowercase());
+            let resources = failures
+                .into_iter()
+                .map(|(id, name)| {
+                    id.starts_with(&scope)
+                        .then(|| FailingResource::new(id, name))
+                })
+                .collect();
+            portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
         })
         .collect()
 }

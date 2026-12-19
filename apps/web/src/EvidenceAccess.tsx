@@ -7,11 +7,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
+import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
+import { loadPasswordOffered } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
+import { SignInBlocked } from "./workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
@@ -33,16 +36,21 @@ export function EvidenceSignIn({
   const [saml, setSaml] = useState(false);
   const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // A person who opened a sign-in link signs in with it; otherwise the password comes first where the server has it.
+  const [way, setWay] = useState<"password" | "link">(invitationCode ? "link" : "password");
+  const [passwordOffered, setPasswordOffered] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
-    void loadSignInOptions(signal).then(
-      (options) => {
+    // Without an answer on the password, the link alone is offered: it always signs a member in.
+    void Promise.all([loadSignInOptions(signal), loadPasswordOffered(signal).catch(() => false)]).then(
+      ([options, password]) => {
         if (controller.signal.aborted) return;
         setSaml(options.saml);
         setKnownWorkspace(options.workspaceId);
+        setPasswordOffered(password);
         setMethod(options.oidc ? "oidc" : "code");
       },
       () => {
@@ -72,19 +80,15 @@ export function EvidenceSignIn({
         <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
           invitationCode={invitationCode} secondary={saml} />
       )}
-      {method === "code" && (
-        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml} />
+      {method === "code" && passwordOffered && way === "password" && (
+        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} secondary={saml} />
+      )}
+      {method === "code" && !(passwordOffered && way === "password") && (
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}
+          onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
       )}
     </ContentStack>
   );
-}
-
-/**
- * One line above a sign-in form's submit while it cannot be pressed, saying what it needs. It sits with the submit,
- * as a form drawer's footer sets its reason, not between the submit and the field.
- */
-function SignInBlocked({ id, children }: { id: string; children: string }) {
-  return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
 }
 
 function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; returnTo?: string; level: 2 | 3 }) {
@@ -175,11 +179,13 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary }: {
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, onUsePassword }: {
   secondary: boolean;
   headingLevel: 2 | 3;
   onSuccess: () => void;
   invitationCode?: string;
+  /** Shows the password form in this one's place, where the server signs members in with one. */
+  onUsePassword?: () => void;
 }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(invitationCode ?? "");
@@ -243,6 +249,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary }
             <Actions>
               <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.submit")} isLoading={busy} isDisabled={!code.trim()}
                 aria-describedby={blocked ? blockedId : undefined} />
+              {onUsePassword && <Button variant="secondary" label={t("signIn.usePassword")} isDisabled={busy} onClick={onUsePassword} />}
             </Actions>
           </TightStack>
         </ContentStack>

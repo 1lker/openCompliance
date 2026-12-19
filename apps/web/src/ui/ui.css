@@ -1560,6 +1560,14 @@ a:has(.oc-break-at-separators) {
   inline-size: var(--size-element-sm);
 }
 
+/* The (i) stays on the title's line at every width; only the count goes under the title on a phone. */
+.oc-region-title-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
 .oc-region-description {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -1762,19 +1770,19 @@ a:has(.oc-break-at-separators) {
 
 /*
  * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
- * var(--spacing-11) in both directions. A link inside running text, a paragraph or the inline span an Astryx Text
- * renders, keeps its line (WCAG 2.5.8 exempts it).
+ * var(--spacing-11) in both directions. A link inside running text, a paragraph, the inline span an Astryx Text
+ * renders or a notice's description, keeps its line (WCAG 2.5.8 exempts it).
  */
 @media (width < 40rem), (pointer: coarse) {
   :where(
     button, summary, select, input[type="search"], [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="combobox"],
-    a[href]:not(:is(p, span) a)
+    a[href]:not(:is(p, span, .astryx-banner-description) a)
   ) {
     min-block-size: var(--spacing-11);
     min-inline-size: var(--spacing-11);
   }
 
-  :where(a[href]:not(:is(p, span) a)) {
+  :where(a[href]:not(:is(p, span, .astryx-banner-description) a)) {
     display: inline-flex;
     align-items: center;
   }
@@ -1805,7 +1813,7 @@ a:has(.oc-break-at-separators) {
 }
 
 @media (width < 40rem), (pointer: coarse) {
-  a[href]:not(:is(p, span) a):has(.oc-break-at-separators) {
+  a[href]:not(:is(p, span, .astryx-banner-description) a):has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
 
@@ -2371,7 +2379,7 @@ a:has(.oc-break-at-separators) {
   margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
-/* RegisterTable: the visible label beside a one-column list's select-all checkbox. */
+/* SelectAllRow: the visible label beside the select-all checkbox of a list drawn as several tables. */
 .oc-select-all-label {
   color: var(--color-text-secondary);
   font-size: var(--text-supporting-size);

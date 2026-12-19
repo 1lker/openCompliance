@@ -29,13 +29,13 @@ use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CheckResult, Provider,
+        CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
-    installation_identity, secret_file,
+    installation_identity,
     test_settings::{self, Settings},
     ticketing_approval,
 };
@@ -99,6 +99,15 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(header) = ApiToken::parse(value)
+            .and_then(|token| token.authorization_header(self.account_email()).ok())
+        else {
+            return false;
+        };
+        self.client.probe(&header, deadline()).await.is_ok()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -699,12 +708,16 @@ pub async fn observe_all(
     let mut change_inputs = empty_inputs(started_at);
     let mut access_inputs = empty_inputs(started_at);
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|buffer| ApiToken::parse(buffer.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        Provider::Jira,
+        TOKEN_FILE,
+        &config.token_file,
+        ApiToken::parse,
+    )
+    .await;
 
     let mut state = CollectState::default();
+    let mut probe: Option<Result<(), SourceError>> = None;
     let change_params = Parameters::from_settings(&settings.change).normalized();
     let access_params = AccessParameters::from_settings(&settings.access).normalized();
     let change_ready =
@@ -719,6 +732,29 @@ pub async fn observe_all(
             state.failure = Some(Failure::TokenUnreadable);
         }
         Some(token) => {
+            // With no test set up yet the run still makes one small read: it proves the credential
+            // and the site, so the connection is not left unchecked. Nothing goes into the inputs.
+            if !(change_ready || access_ready) {
+                match token.authorization_header(config.account_email()) {
+                    Err(_) => state.failure = Some(Failure::TokenUnreadable),
+                    Ok(auth) => {
+                        let answer = config.client.probe(&auth, deadline).await;
+                        match answer {
+                            Err(SourceError::Authentication) => {
+                                state.failure = Some(Failure::TokenRefused);
+                            }
+                            Err(SourceError::RateLimited) => {
+                                set_transient_failure(&mut state.failure, Failure::RateLimited);
+                            }
+                            Err(SourceError::Unavailable) => {
+                                set_transient_failure(&mut state.failure, Failure::Unavailable);
+                            }
+                            _ => {}
+                        }
+                        probe = Some(answer);
+                    }
+                }
+            }
             if change_ready || access_ready {
                 match token.authorization_header(config.account_email()) {
                     Err(_) => {
@@ -801,7 +837,26 @@ pub async fn observe_all(
     let observed_at = Utc::now().max(started_at);
     change_inputs.observed_at = observed_at;
     access_inputs.observed_at = observed_at;
-    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), state.failure);
+    let mut health = rules::run_health_all(&change_inputs, Some(&access_inputs), state.failure);
+    // Neither test was ready, so the inputs say nothing about the connection: the one small read does.
+    if health.state == HealthState::Configured {
+        match probe {
+            Some(Ok(())) => health.state = HealthState::Verified,
+            Some(Err(SourceError::ScopeDenied)) => {
+                health = HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(CoverageReason::MissingPermission),
+                };
+            }
+            Some(Err(_)) => {
+                health = HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(CoverageReason::SourceUnavailable),
+                };
+            }
+            None => {}
+        }
+    }
     let (receipt, judged, access_judged) = Receipt::build_with_access(
         change_inputs,
         &settings.change,

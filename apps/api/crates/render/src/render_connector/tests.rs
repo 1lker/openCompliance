@@ -924,10 +924,13 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     );
     let mut fail = base.clone();
     fail.services[0].auto_deploy_trigger = Some("commit".to_owned());
+    let deploy = check_of(&fail, "render-services-deploy-after-ci-or-manual");
+    assert_eq!(deploy.outcome(), Outcome::Failed);
     assert_eq!(
-        check_of(&fail, "render-services-deploy-after-ci-or-manual").outcome(),
-        Outcome::Failed
+        deploy.failing_resources()[0].id,
+        format!("service/{SVC_WEB_ID}")
     );
+    assert_replays_all(&fail);
     let mut multi_env_unset = base.clone();
     multi_env_unset.parameters.production_environment_ids = None;
     multi_env_unset.parameters.production_service_ids = None;
@@ -1381,6 +1384,37 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
             "{rule_id}"
         );
     }
+
+    let rule = "render-all-members-mfa";
+    let mut failed = compliant_inputs();
+    for member in &mut failed.members {
+        member.mfa_enabled = Some(false);
+    }
+    let result = check_of(&failed, rule);
+    assert_eq!(
+        result
+            .failing_resources()
+            .iter()
+            .map(|r| (r.id.as_str(), r.name.as_str()))
+            .collect::<Vec<_>>(),
+        [("member/usr-ana", "usr-ana"), ("member/usr-ben", "usr-ben")]
+    );
+    unknown_status.members[0].mfa_enabled = Some(false);
+    let partial = check_of(&unknown_status, rule);
+    assert_eq!(partial.outcome(), Outcome::Failed);
+    assert!(partial.failing_resources().is_empty());
+    for invalid in [String::new(), "usr-abc\n".to_owned(), "x".repeat(250)] {
+        failed.members[1].user_id = invalid;
+        assert!(check_of(&failed, rule).failing_resources().is_empty());
+    }
+
+    failed.members = (0..=100)
+        .map(|i| TeamMember {
+            user_id: format!("usr-{i}"),
+            ..failed.members[0].clone()
+        })
+        .collect();
+    assert!(check_of(&failed, rule).failing_resources().is_empty());
 
     // 2) Rule 12 PITR: short window with absent created_at or immature DB -> InsufficientEvidence;
     //    unknown recoveryStatus -> InsufficientEvidence; BACKUP_NOT_READY w/ absent created_at -> InsufficientEvidence.

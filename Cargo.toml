@@ -32,6 +32,9 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json", "gzip"] }
 ring = "0.17"
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+qrcode = { version = "0.15", default-features = false }
+unicode-normalization = "0.1"
 serde_json = "1.0.157"
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
 openidconnect = { version = "4.1", default-features = false, features = ["reqwest", "timing-resistant-secret-traits"] }
@@ -124,7 +127,13 @@ open-compliance-personio = { path = "apps/api/crates/personio" }
 open-compliance-auth0 = { path = "apps/api/crates/auth0" }
 open-compliance-tailscale = { path = "apps/api/crates/tailscale" }
 open-compliance-sentinelone = { path = "apps/api/crates/sentinelone" }
+open-compliance-oci = { path = "apps/api/crates/oci" }
+open-compliance-anthropic = { path = "apps/api/crates/anthropic" }
+open-compliance-openai = { path = "apps/api/crates/openai" }
+open-compliance-clerk = { path = "apps/api/crates/clerk" }
+open-compliance-kubernetes = { path = "apps/api/crates/kubernetes" }
 open-compliance-sentry = { path = "apps/api/crates/sentry" }
+open-compliance-posthog = { path = "apps/api/crates/posthog" }
 open-compliance-notion = { path = "apps/api/crates/notion" }
 open-compliance-confluence = { path = "apps/api/crates/confluence" }
 open-compliance-zendesk = { path = "apps/api/crates/zendesk" }

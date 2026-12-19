@@ -1922,6 +1922,10 @@ pub(crate) struct RecordedBackupVaultAccess {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupVaultAccessInputs {
+    /// Every listing finished and none of what this test checks exists, so it does not apply.
+    /// Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) none_exist: bool,
     pub(crate) account_id: String,
     pub(crate) region_count: usize,
     pub(crate) any_region_list_error: bool,
@@ -1935,6 +1939,15 @@ pub(crate) struct BackupVaultAccessInputs {
 
 impl BackupVaultAccessInputs {
     fn consistent(&self) -> bool {
+        if self.none_exist
+            && (self.region_count == 0
+                || self.any_region_list_error
+                || !self.iam_read
+                || self.any_iam_policy_unread
+                || !self.vaults.is_empty())
+        {
+            return false;
+        }
         if self.account_id.len() != 12 || !self.account_id.bytes().all(|b| b.is_ascii_digit()) {
             return false;
         }
@@ -1976,6 +1989,9 @@ fn backup_vault_access_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     let any_public = inputs.vaults.iter().any(|v| v.public_exposure);
     let Some(approved_list) = settings.names(BACKUP_ADMIN_PRINCIPALS.key) else {
         return if any_public {
@@ -2135,6 +2151,10 @@ pub(crate) struct SsmAppControlInputs {
     pub(crate) association_unproven: usize,
     pub(crate) server_failures: usize,
     pub(crate) server_unproven: usize,
+    /// Every selected Region was read in full and runs no EC2 or SSM-managed server, so the test
+    /// does not apply. Left out when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_servers: bool,
 }
 
 impl SsmAppControlInputs {
@@ -2155,7 +2175,19 @@ impl SsmAppControlInputs {
                 && self.association_failures == 0
                 && self.association_unproven == 0
                 && self.server_failures == 0
-                && self.server_unproven == 0;
+                && self.server_unproven == 0
+                && !self.no_servers;
+        }
+        if self.no_servers
+            && (self.region_count == 0
+                || self.regions_with_gaps > 0
+                || self.unenrolled_or_offline_servers > 0
+                || self.association_failures > 0
+                || self.association_unproven > 0
+                || self.server_failures > 0
+                || self.server_unproven > 0)
+        {
+            return false;
         }
         let expected_ct = ct.unwrap_or_else(|| "Association".to_owned());
         self.queried_compliance_type.as_deref() == Some(expected_ct.as_str())
@@ -2180,6 +2212,9 @@ fn judge_ssm_app_control(judged: &Judged<'_>) -> Option<Outcome> {
             }
             if inputs.queried_compliance_type.is_none() {
                 return Some(Outcome::InsufficientEvidence);
+            }
+            if inputs.no_servers {
+                return Some(Outcome::NotApplicable);
             }
             Some(
                 if inputs.association_failures > 0 || inputs.server_failures > 0 {
@@ -2221,6 +2256,10 @@ pub(crate) struct RecordedSsmOs {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SsmOsEolInputs {
     pub(crate) catalog_version: String,
+    /// Every selected Region was read in full and runs no EC2 or SSM-managed server, so the test
+    /// does not apply. Left out when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_servers: bool,
     pub(crate) region_count: usize,
     pub(crate) regions_with_gaps: usize,
     pub(crate) unenrolled_or_offline_servers: usize,
@@ -2232,6 +2271,15 @@ pub(crate) struct SsmOsEolInputs {
 impl SsmOsEolInputs {
     fn consistent(&self) -> bool {
         if self.catalog_version.is_empty() || self.regions_with_gaps > self.region_count {
+            return false;
+        }
+        if self.no_servers
+            && (self.region_count == 0
+                || self.regions_with_gaps > 0
+                || self.unenrolled_or_offline_servers > 0
+                || self.missing_os_fields > 0
+                || !self.observed_os.is_empty())
+        {
             return false;
         }
         for obs in &self.observed_os {
@@ -2269,6 +2317,9 @@ fn ssm_os_eol_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
+    if inputs.no_servers {
+        return Outcome::NotApplicable;
+    }
     let run_date = finished_at.date_naive();
     let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES.key);
     let mut any_unsupported = false;
@@ -2345,6 +2396,10 @@ pub(crate) struct RecordedSsmOsCurrency {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SsmOsCurrencyInputs {
     pub(crate) catalog_version: String,
+    /// Every selected Region was read in full and runs no EC2 or SSM-managed server, so the test
+    /// does not apply. Left out when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) no_servers: bool,
     pub(crate) region_count: usize,
     pub(crate) regions_with_gaps: usize,
     pub(crate) unenrolled_or_offline_servers: usize,
@@ -2356,6 +2411,15 @@ pub(crate) struct SsmOsCurrencyInputs {
 impl SsmOsCurrencyInputs {
     fn consistent(&self) -> bool {
         if self.catalog_version.is_empty() || self.regions_with_gaps > self.region_count {
+            return false;
+        }
+        if self.no_servers
+            && (self.region_count == 0
+                || self.regions_with_gaps > 0
+                || self.unenrolled_or_offline_servers > 0
+                || self.missing_os_fields > 0
+                || !self.observed_os.is_empty())
+        {
             return false;
         }
         for obs in &self.observed_os {
@@ -2389,6 +2453,9 @@ impl SsmOsCurrencyInputs {
 }
 
 fn ssm_os_currency_outcome(inputs: &SsmOsCurrencyInputs, settings: &Settings) -> Outcome {
+    if inputs.no_servers {
+        return Outcome::NotApplicable;
+    }
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES.key);
     let mut any_outdated = false;
@@ -2548,6 +2615,10 @@ fn judge_backup_plan_coverage(judged: &Judged<'_>) -> Option<Outcome> {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BackupVaultLockInputs {
+    /// Every listing finished and none of what this test checks exists, so it does not apply.
+    /// Absent on runs recorded before this field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) none_exist: bool,
     pub(crate) region_count: usize,
     pub(crate) total_vaults: usize,
     pub(crate) any_list_error: bool,
@@ -2562,6 +2633,14 @@ pub(crate) struct BackupVaultLockInputs {
 
 impl BackupVaultLockInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.none_exist
+            && (self.region_count == 0
+                || self.total_vaults > 0
+                || self.any_list_error
+                || self.any_gap_or_unproven)
+        {
+            return false;
+        }
         if self.total_vaults == 0 {
             return self.latest_lock_date.is_none()
                 && self.min_vault_retention_days.is_none()
@@ -2582,6 +2661,9 @@ fn backup_vault_lock_outcome(
     settings: &Settings,
     finished_at: DateTime<Utc>,
 ) -> Outcome {
+    if inputs.none_exist {
+        return Outcome::NotApplicable;
+    }
     let min_days = settings.days(VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS.key);
     let in_grace = inputs.latest_lock_date.is_some_and(|d| d > finished_at);
     let short_retention = match (min_days, inputs.min_vault_retention_days) {

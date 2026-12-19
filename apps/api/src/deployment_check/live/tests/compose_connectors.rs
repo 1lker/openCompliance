@@ -483,11 +483,66 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/oci.yaml",
+            &[(
+                "OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE",
+                "oci_private_key",
+                "/run/secrets/oci_private_key",
+            )],
+        ),
+        (
+            "deploy/compose/anthropic.yaml",
+            &[(
+                "OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE",
+                "anthropic_admin_key",
+                "/run/secrets/anthropic_admin_key",
+            )],
+        ),
+        (
+            "deploy/compose/openai.yaml",
+            &[(
+                "OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE",
+                "openai_admin_key",
+                "/run/secrets/openai_admin_key",
+            )],
+        ),
+        (
+            "deploy/compose/clerk.yaml",
+            &[(
+                "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+                "clerk_secret_key",
+                "/run/secrets/clerk_secret_key",
+            )],
+        ),
+        (
+            "deploy/compose/kubernetes.yaml",
+            &[
+                (
+                    "OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE",
+                    "kubernetes_auth_token",
+                    "/run/secrets/kubernetes_auth_token",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+                    "kubernetes_ca",
+                    "/run/secrets/kubernetes_ca",
+                ),
+            ],
+        ),
+        (
             "deploy/compose/sentry.yaml",
             &[(
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
                 "sentry_auth_token",
                 "/run/secrets/sentry_auth_token",
+            )],
+        ),
+        (
+            "deploy/compose/posthog.yaml",
+            &[(
+                "OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE",
+                "posthog_auth_token",
+                "/run/secrets/posthog_auth_token",
             )],
         ),
         (
@@ -512,6 +567,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
                 "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
                 "zendesk_api_token",
                 "/run/secrets/zendesk_api_token",
+            )],
+        ),
+        (
+            "deploy/compose/zendesk-oauth.yaml",
+            &[(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+                "zendesk_client_secret",
+                "/run/secrets/zendesk_client_secret",
             )],
         ),
         (

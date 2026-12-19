@@ -3,86 +3,89 @@
     "admin": "Erişim düzeyi ve kullanıcı oluşturmak için BambooHR'da tam yönetici (full admin) olmanız gerekir.",
     "user": "Her çalışanın durumunu, iş e-postasını, işe giriş ve çıkış tarihlerini, departmanını, unvanını ve yöneticisini görebilen özel bir View-only erişim düzeyiyle ayrı bir kullanıcı oluşturun.",
     "fieldsLink": "Görmesi gereken alanlar",
-    "key": "O kullanıcıyla oturum açıkken sağ üstteki hesap menüsü > API Keys > Add New Key'i açın. Adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir).",
-    "connect": "BambooHR bağlantısını kur'u seçin, şirket alt alan adınızı (.bamboohr.com'dan önceki kısım) girin, anahtarı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "key": "Bu kullanıcıyla oturum açın. Sol altta adınıza tıklayın ve API Keys > Add New Key yolunu izleyin. Anahtara Open Compliance adını verin ve yalnızca bir kez gösterilen anahtarı kopyalayın.",
+    "connect": "BambooHR bağlantısını kur düğmesine basın ve şirketinizin alt alan adını (.bamboohr.com öncesindeki kısmı) girin. API anahtarını veya employee kapsamına sahip mevcut OAuth erişim belirtecini yapıştırın. Diğer alanı boş bırakıp Kaydet ve bağlan düğmesine basın."
   },
   "deel": {
-    "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalı ve developer_center.manage izniniz olmalı.",
-    "token": "Deel'de Developer Center > Access tokens > Generate new token'ı açın ve Organization token seçin.",
-    "preset": "Read-only hazır ayarını seçin. Hide compensation data'yı açın, Hide personally identifiable information'ı kapalı bırakın: liste iş e-postalarına ihtiyaç duyar.",
-    "connect": "Token'ı kopyalayın, Deel bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Başka bir süre seçmediyseniz token 90 gün sonra sona erer."
+    "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalıdır. developer_center.manage iznine sahip bir Org Admin veya IT Developer Admin olarak oturum açın.",
+    "token": "Dişli simgesinden All Settings > Services > Developer > Tokens yolunu izleyin. Create token düğmesine (eski arayüzde Generate new token) basın. Token name alanına bir ad girin ve Organization token seçeneğini seçin.",
+    "preset": "Access bölümünde Read-only seçeneğini seçin. Limits and privacy bölümünde Hide compensation data seçeneğini açın. İş e-postalarının görünmesi için Hide personally identifiable information seçeneğini kapalı tutun. Expires alanındaki süreyi kontrol edin. Yeni arayüzde varsayılan süre 90 gündür.",
+    "connect": "Ayarları gözden geçirip Create token düğmesine basın. Deel belirteci yalnızca bir kez gösterir. Done düğmesine basmadan önce belirteci kopyalayın. Deel bağlantısını kur düğmesine basın, belirteci yapıştırın ve Kaydet ve bağlan seçeneğini seçin."
   },
   "personio": {
-    "admin": "API kimlik bilgilerini yönetebilen bir Personio yöneticisi olmanız gerekir.",
-    "credential": "Personio'da Settings > Integrations > API credentials > Generate new credential'ı açın ve adını Open Compliance koyun.",
-    "scope": "Yalnızca Persons için okuma erişimi verin (personio:persons:read). Başka bir şey gerekmez.",
-    "connect": "Personio bağlantısını kur'u seçin, Client ID ve Client secret'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "admin": "Personio Core Pro planı ve Marketplace Integration and API için düzenleme yetkisi gerekir.",
+    "credential": "Marketplace > Connected Integrations > Create custom integration yolunu izleyin. Entegrasyona Open Compliance adını verin.",
+    "scope": "Access rights bölümünde yalnızca Employees için Read iznini seçin (personio:persons:read). Readable employee attributes listesinden kişi kimliği, iş e-postası, kişi durumu, istihdam durumu, işe başlama ve iş bitiş tarihleri, fesih tarihi ve yönetici kimliği için ilgili alanları seçin.",
+    "connect": "Client ID ve API secret değerlerini kopyalayın. Personio bağlantısını kur düğmesine basın. Değerleri sırasıyla İstemci kimliği ve İstemci gizli anahtarı alanlarına yapıştırıp Kaydet ve bağlan düğmesine basın."
   },
   "rippling": {
-    "owner": "Create and manage API Tokens izni gerekir; hesap şirkette kalacak biri olmalı (tercihen ayrı bir hizmet yöneticisi) ve izin profili her çalışanı, departmanı ve cihazı görebilmeli. Sahibi ayrılınca Rippling token'ı iptal eder. Cihaz kontrolü için Rippling IT gerekir.",
-    "token": "Developer > API credentials > New API token'ı açın ve yalnızca şu kapsamları seçin, hiçbir read-write kapsamı seçmeyin:",
-    "connect": "Token'ı kopyalayın, Rippling bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Zamanlamayı açık tutun: 30 gün kullanılmayan token sona erer."
+    "owner": "Şirketinizde Rippling API paketi, cihaz kontrolü için de Rippling IT gerekir. Create and manage API Tokens izni olan ve tüm çalışanları, departmanları ve cihazları görebilen bir hesapla oturum açın. Tercihen bu işe ayrılmış bir yönetici hesabı kullanın. Hesap sahibi işten ayrıldığında Rippling belirteci iptal eder.",
+    "token": "Developer > API credentials > New API token yolunu izleyin. Name, Unique identifier ve API version alanlarını doldurun. Yalnızca şu okuma kapsamlarını seçin:",
+    "connect": "Create düğmesine basın ve belirteci hemen kopyalayın. Rippling belirteci yalnızca bir kez gösterir. Rippling bağlantısını kur düğmesine basın, belirteci API belirteci alanına yapıştırın ve Kaydet ve bağlan seçeneğini seçin. Zamanlamayı açık tutun. 30 günden uzun süre kullanılmayan belirteçlerin süresi dolar."
   },
   "knowbe4": {
-    "plan": "Reporting API için Platinum, Diamond, SAT Foundation veya SAT Advanced aboneliği gerekir ve KnowBe4 hesap yöneticisi olmanız gerekir.",
-    "token": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API'yi açın, Reporting API erişimini açın ve token'ı kopyalayın. User Event API anahtarını asla kullanmayın.",
+    "plan": "Reporting API için Platinum, Diamond, SAT Foundations veya SAT Advanced aboneliği gerekir. KnowBe4 hesap yöneticisi olarak oturum açın.",
+    "token": "KSAT’ta sağ üstteki e-posta adresinize tıklayıp Account Settings > Account Integrations > API yolunu izleyin. Enable Report API Access seçeneğini açın. Reporting API sekmesinde + Create New API Token düğmesine tıklayın. Bir ad girin, Status seçeneğini etkinleştirin ve Create Token düğmesine tıklayın. Pencereyi kapatmadan önce belirtece tıklayarak kopyalayın. User Event API anahtarını kullanmayın.",
     "connect": "KnowBe4 bağlantısını kur'u seçin, bölgenizin Reporting API adresini girin (us, eu, ca, uk veya de; örneğin https://eu.api.knowbe4.com), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
     "roster": "Eğitim kontrolü ayrıca BambooHR, Deel, Personio veya Rippling gibi bir İK bağlayıcısından kişi listesi ister."
   },
   "jamfPro": {
     "prereq": "Jamf Pro 11.30 veya sonrası ve API rollerini ve istemcilerini yönetebilen bir hesap gerekir.",
-    "role": "Settings > System > API roles and clients'ı açın. API Roles'da New'i seçin, adını Open Compliance read-only koyun ve yalnızca Read Computers yetkisini ekleyin.",
-    "client": "API Clients'ta New'i seçin, adını Open Compliance koyun, o rolü seçin, Enable API client'ı açın ve kaydedin. Ardından Generate client secret'ı seçin.",
-    "connect": "Jamf Pro bağlantısını kur'u seçin, Jamf Pro'yu açtığınız adresi girin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "role": "Settings > System > API Roles and Clients yolunu izleyin. API Roles sekmesinde New ile Open Compliance read-only adında bir rol oluşturun. Yalnızca Read Computers yetkisini ekleyip Save ile kaydedin.",
+    "client": "API Clients sekmesinde New ile Open Compliance adında bir istemci oluşturun. Bu rolü seçin ve Access Token Lifetime alanına süreyi saniye cinsinden girin. Save ile kaydedin. Sırasıyla Edit > Enable API Client > Save ve ardından Generate Client Secret > Create Secret seçeneklerini kullanın.",
+    "connect": "Jamf Pro bağlantısını kur seçeneğine tıklayın. Sunucunun HTTPS adresini girin, Client ID değerini ve yalnızca bir kez gösterilen Client Secret değerini yapıştırın. Kaydet ve bağlan seçeneğine tıklayın."
   },
   "kandji": {
     "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",
     "api": "Kiracınızda API erişimi açık olmalı. İlk okuma 404 dönerse Kandji (Iru) desteğinden açmasını isteyin.",
-    "token": "Settings > Access'i açın. Your organization's API URL'yi kopyalayın, sonra API Token altında Add Token'ı seçin, adını Open Compliance koyun ve token'ı kopyalayın (bir kez gösterilir).",
-    "permissions": "Manage API Permissions'ı seçin ve yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, bypass kodu veya yazma izni asla vermeyin.",
+    "token": "Settings > Access bölümünde ilk belirteç için Add API Token, sonraki belirteçler için Add Token seçeneğini kullanın. Ad olarak Open Compliance yazın, bir açıklama girin ve Create ile oluşturun. Yalnızca bir kez gösterilen belirteci Copy Token ile kopyalayın.",
+    "permissions": "Next ile ilerleyin ve Manage API Permissions altında Configure seçeneğine tıklayın. Prism için yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, atlama kodu veya yazma izni vermeyin. Save ile kaydedip kuruluşunuzun API adresini kopyalayın.",
     "connect": "Kandji (Iru) bağlantısını kur'u seçin, API URL'yi ve token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "fleet": {
     "admin": "Kullanıcı oluşturmak için Fleet'te Admin rolünüz olmalı.",
-    "user": "Observer rolüyle yalnızca API kullanıcısı oluşturun. fleetctl ile token'ı yazdırır; Fleet arayüzünde kullanıcıyı Settings > Users altında ekleyin.",
-    "team": "Yalnızca bir ekibi okumak için kullanıcıya bunun yerine o ekipte Observer verin ve ekibin numarasını sayfa adresinden (team_id=…) kopyalayın.",
-    "connect": "Fleet bağlantısını kur'u seçin, Fleet'i açtığınız adresi ve varsa ekip numarasını girin, token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "user": "Tüm ana makineler için aşağıdaki komutu yönetici olarak çalıştırıp belirteci kopyalayın. Arayüzde Settings > Users bölümünden API-only türünde bir kullanıcı ekleyip Observer rolünü seçin.",
+    "team": "Tek bir filo (Fleet 4’te ekip) için Fleet Premium gerekir. Genel erişim veren komutu çalıştırmak yerine kullanıcıya yalnızca o filoda Observer rolü verin. Filonun sayısal kimliğini kopyalayın.",
+    "connect": "Fleet bağlantısını kur seçeneğine tıklayın. Sunucunun HTTPS adresini girip belirteci yapıştırın. Fleet 4’te ekibe göre filtrelemek için Ekip kimliği alanına ekip numarasını girin. Fleet 5’te bu alanı boş bırakın. Kapsamı kullanıcının filo erişimi belirler. Kaydet ve bağlan seçeneğine tıklayın."
   },
   "crowdstrikeFalcon": {
     "admin": "API istemcisi oluşturmak için Falcon Administrator rolünüz olmalı.",
     "client": "Falcon konsolunda Support and resources > API clients and keys > Create API client'ı açın ve adını open-compliance-read-only koyun.",
-    "scopes": "Yalnızca şu Read kapsamlarını işaretleyin, hiçbir Write kapsamı işaretlemeyin: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities ve ağ taramalarını kontrol ediyorsanız Network scanning.",
+    "scopes": "Hosts, Alerts, Assets, Sensor update policies ve Vulnerabilities için Read iznini seçin. Ağ taramalarını zorunlu tutuyorsanız Network scanning için de Read iznini ekleyin. Hiçbir Write izni seçmeden Create ile istemciyi oluşturun.",
     "scopesLink": "Her kapsamın okuduğu",
     "connect": "CrowdStrike Falcon bağlantısını kur'u seçin, bulutunuzun API adresini girin (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com, US-GOV-1 https://api.laggar.gcw.crowdstrike.com), Client ID ve Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "sentinelone": {
     "admin": "Hizmet kullanıcısı oluşturmak için hesapta (veya sitede) Admin rolünüz olmalı.",
-    "user": "Management Console'da Settings > Users > Service Users > Create New Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
+    "user": "Management Console'da Settings > Users > Service Users > Create Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
     "connect": "Gösterilen API token'ı kopyalayın, SentinelOne bağlantısını kur'u seçin, konsol adresini yolsuz girin (örneğin https://usea1-example.sentinelone.net), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
     "renew": "Token'ı bitiş tarihinden önce yenileyin."
   },
   "sophosCentral": {
-    "admin": "API kimlik bilgilerini yönetmek için Sophos Central'da Super Admin rolünüz olmalı.",
-    "credential": "Sophos Central'da Global Settings > API Credentials Management > Add Credential'ı açın, adını Open Compliance koyun ve Service Principal Read-Only rolünü seçin.",
-    "connect": "Sophos Central bağlantısını kur'u seçin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin.",
+    "admin": "API kimlik bilgilerini yönetmek için Sophos Fusion Admin’de kuruluşunuzun hesabına Super Admin rolüyle giriş yapın.",
+    "credential": "Global Settings > Access Control > API Credentials > Add Credential yolunu izleyin. Ad olarak Open Compliance yazıp bir açıklama girin. Service Principal Read-Only rolünü seçip Add ile kaydedin.",
+    "connect": "Client ID değerini kopyalayın. Yalnızca bir kez gösterilen Client Secret değerini görüntüleyip kopyalayın. Sophos Central bağlantısını kur seçeneğine tıklayıp iki değeri de yapıştırın ve Kaydet ve bağlan seçeneğine tıklayın.",
     "renew": "Sophos süresi dolan kimlik bilgilerini uyarmadan siler, bu yüzden dolmadan yenileyin."
   },
   "qualysVmdr": {
-    "admin": "Kullanıcı eklemek için Qualys'te Manager olmanız ve aboneliğinizin API erişimini içermesi gerekir.",
-    "user": "Qualys'te Users > New User'ı açın. Reader rolü verin, API access'i açın ve kapsamdaki her host veya etiketi verin. Auditor'ı asla kullanmayın: taranan hostları göremez.",
-    "password": "Parolasını belirlemek için o kullanıcıyla bir kez oturum açın.",
-    "connect": "Qualys VMDR bağlantısını kur'u seçin, oturum açtığınız adrese göre platformunuzu seçin (qualysguard.qualys.com US1, qualysguard.qg2.apps.qualys.com US2, qualysguard.qualys.eu EU1 vb.), kullanıcı adı ve parolayı girin ve Kaydet ve bağlan'ı seçin."
+    "registration": "Qualys ilk oturum açma yönergeleri",
+    "admin": "Qualys aboneliğiniz API erişimini içermelidir. Manager, User Administrator veya Unit Manager rolündeki bir kişi kullanıcı ekleyebilir.",
+    "user": "VM/VMDR’de Users > Users > New > User yolunu izleyin. Reader rolünü verin, API erişimini açın ve kapsamdaki tüm sunucuları veya etiketleri ekleyin. VM tarama sonuçlarını göremeyen Auditor rolünü kullanmayın.",
+    "password": "Yeni hesabın kayıt e-postasını açın. Hesabın yalnızca API erişimi varsa bağlantı kurmadan önce hesap bilgileriyle /msp/acceptEULA.php üzerinden Qualys lisans sözleşmesini kabul edin. Web erişimi varsa oturum açıp First Login formunu doldurun.",
+    "connect": "“Qualys VMDR bağlantısını kur”u seçin. Kayıt e-postasındaki adrese karşılık gelen platform kodunu girin (qualysguard.qualys.com için US1, qualysguard.qg2.apps.qualys.com için US2 veya qualysguard.qualys.eu için EU1). Kullanıcı adını ve parolayı girip “Kaydet ve bağlan”ı seçin."
   },
   "tenableVm": {
+    "govCloud": "FedRAMP GovCloud (fedcloud) ortamında varlıkları dışa aktarmak için gereken Administrator rolü yoksa bu verilere bağlı kontrollerde “Yetersiz kanıt” görünür.",
+    "govCloudLink": "Tenable dışa aktarma",
     "admin": "Kullanıcıyı oluşturmak için Tenable Vulnerability Management'ta Administrator olmanız gerekir.",
-    "user": "Tenable Vulnerability Management'ta Basic rolü, All Assets üzerinde Can View ve taramalarda Can View olan ayrı bir kullanıcı oluşturun.",
+    "user": "Tenable VM’in ticari sürümünde ayrı bir kullanıcı oluşturun. Bu kullanıcıya Basic rolünü, All Assets ve kapsamdaki taramalar için Can View iznini verin.",
     "userLink": "En dar salt okunur rol",
-    "keys": "O kullanıcıyla oturum açıkken Settings > My Account > API Keys > Generate'i açın ve iki anahtarı da kopyalayın (bir kez gösterilir).",
+    "keys": "Bu kullanıcıyla oturum açıp kullanıcı menüsünden My Profile > API Keys yolunu izleyin. Generate düğmesine tıklayın. Bu işlem mevcut anahtarların yerini alır. Uyarıyı okuyun, tekrar Generate düğmesine tıklayın ve sekmeyi kapatmadan önce iki anahtarı da kopyalayın.",
     "connect": "Tenable VM bağlantısını kur'u seçin, iki anahtarı yapıştırın, cloud.tenable.com için Dağıtım'ı boş bırakın (veya fedcloud girin) ve Kaydet ve bağlan'ı seçin."
   },
   "snyk": {
-    "plan": "Snyk API'si ve hizmet hesapları Snyk Enterprise gerektirir; Group Admin rolünüz (tek kuruluş için Org Admin) olmalı.",
-    "account": "Snyk'te grubunuzun Settings > Service accounts sayfasını açın ve Group Viewer rolüyle bir hesap oluşturun (veya tek bir kuruluşun ayarlarında salt okunur özel rolle). Token'ı kopyalayın (bir kez gösterilir).",
+    "plan": "Hizmet hesapları için Snyk Enterprise gerekir. Group Admin, grup veya kuruluş için hesap oluşturabilir. Hem Group Member hem de Org Admin rolüne sahip olanlar ilgili kuruluş için hesap oluşturabilir.",
+    "account": "Grup veya kuruluşta Settings > Service accounts > Create a service account yolunu izleyin. Benzersiz bir ad girin. Grup için Group Viewer rolünü seçin. Tek bir kuruluş için yalnızca View Organization, View Projects ve View Project history izinlerini içeren özel bir rol kullanın. Create düğmesine basın ve pencereyi kapatmadan API belirtecini kopyalayın. Snyk belirteci yalnızca bir kez gösterir.",
     "connect": "Snyk bağlantısını kur'u seçin, bölgenizi seçin (app.snyk.io için SNYK-US-01, SNYK-US-02, SNYK-EU-01 veya SNYK-AU-01), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin. Yalnızca bir kuruluşu okumak için onun Settings > General sayfasındaki Organization ID'yi ekleyin."
   }
 }

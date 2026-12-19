@@ -370,11 +370,47 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     get setup() { return connectorSetup("sentinelone", connectorText("connectors.openSentinelone"), "sentinelone-setup"); },
   },
+  oci: {
+    get label() { return connectorText("connectors.oci"); },
+    get resources() { return connectorText("connectors.ociResources"); },
+    category: "cloud",
+    get setup() { return connectorSetup("oci", connectorText("connectors.openOci"), "oci-setup"); },
+  },
+  anthropic: {
+    get label() { return connectorText("connectors.anthropic"); },
+    get resources() { return connectorText("connectors.anthropicResources"); },
+    category: "code",
+    get setup() { return connectorSetup("anthropic", connectorText("connectors.openAnthropic"), "anthropic-setup"); },
+  },
+  openai: {
+    get label() { return connectorText("connectors.openai"); },
+    get resources() { return connectorText("connectors.openaiResources"); },
+    category: "code",
+    get setup() { return connectorSetup("openai", connectorText("connectors.openOpenai"), "openai-setup"); },
+  },
+  clerk: {
+    get label() { return connectorText("connectors.clerk"); },
+    get resources() { return connectorText("connectors.clerkResources"); },
+    category: "identity",
+    get setup() { return connectorSetup("clerk", connectorText("connectors.openClerk"), "clerk-setup"); },
+  },
+  kubernetes: {
+    get label() { return connectorText("connectors.kubernetes"); },
+    get resources() { return connectorText("connectors.kubernetesResources"); },
+    category: "cloud",
+    get setup() { return connectorSetup("kubernetes", connectorText("connectors.openKubernetes"), "kubernetes-setup"); },
+  },
   sentry: {
     get label() { return connectorText("connectors.sentry"); },
     get resources() { return connectorText("connectors.membersAndTwoFactor"); },
     category: "code",
     get setup() { return connectorSetup("sentry", connectorText("connectors.openSentry"), "sentry-setup"); },
+  },
+  posthog: {
+    get label() { return connectorText("connectors.posthog"); },
+    get resources() { return connectorText("connectors.posthogResources"); },
+    category: "code",
+    get setup() { return connectorSetup("posthog", connectorText("connectors.openPosthog"), "posthog-setup"); },
   },
   notion: {
     get label() { return connectorText("connectors.notion"); },

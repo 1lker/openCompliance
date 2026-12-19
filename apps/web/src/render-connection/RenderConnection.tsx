@@ -8,7 +8,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -121,6 +123,7 @@ function PageNotice({
 export default function RenderConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "render");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const narrow = useIsNarrow();
@@ -144,6 +147,7 @@ export default function RenderConnection({ access }: {
     saveSchedule,
     disconnect,
   } = useRenderConnection(access);
+  const credentials = useCredentialChange(access, "render", load.kind === "ready" && Boolean(load.connection.connection && !load.connection.disconnected));
 
   const openConnect = useCallback(() => {
     toast.clearFailures();
@@ -246,7 +250,7 @@ export default function RenderConnection({ access }: {
         isDisabled={busy !== ""}
         onClick={openConnect}
       />
-      <PageHeaderMenu label={t("providers.render.renderConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.render.renderConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
   ) : (
     <>
@@ -278,7 +282,7 @@ export default function RenderConnection({ access }: {
             },
           ] : []),
           { type: "divider" as const },
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           {
             label: t("providers.common.disconnect"),
@@ -286,6 +290,7 @@ export default function RenderConnection({ access }: {
             isDisabled: busy !== "",
             onClick: openDisconnect,
           },
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -327,6 +332,8 @@ export default function RenderConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
+      {credentials.isOpen && <ConnectorConnect provider="render" access={access} onReplacementClose={credentials.close} />}
       <ConnectRenderDrawer
         isOpen={connectOpen}
         details={isConnected ? details : null}

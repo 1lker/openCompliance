@@ -15,6 +15,9 @@ pub struct Field {
     pub secret: bool,
     /// The connector starts without it.
     pub optional: bool,
+    /// One of the form's alternatives: the connector needs one of them (an API key or an OAuth
+    /// app, a client secret or a certificate), so none is optional by itself.
+    pub alternative: bool,
     /// One line under the field: the shape of the value or where to find it.
     pub hint: &'static str,
 }
@@ -36,6 +39,7 @@ const fn text(key: &'static str, label: &'static str, hint: &'static str) -> Fie
         label,
         secret: false,
         optional: false,
+        alternative: false,
         hint,
     }
 }
@@ -46,6 +50,7 @@ const fn optional(key: &'static str, label: &'static str, hint: &'static str) ->
         label,
         secret: false,
         optional: true,
+        alternative: false,
         hint,
     }
 }
@@ -56,6 +61,7 @@ const fn secret(key: &'static str, label: &'static str, hint: &'static str) -> F
         label,
         secret: true,
         optional: false,
+        alternative: false,
         hint,
     }
 }
@@ -66,6 +72,19 @@ const fn optional_secret(key: &'static str, label: &'static str, hint: &'static 
         label,
         secret: true,
         optional: true,
+        alternative: false,
+        hint,
+    }
+}
+
+/// A secret that is one of the form's alternatives.
+const fn either_secret(key: &'static str, label: &'static str, hint: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        secret: true,
+        optional: true,
+        alternative: true,
         hint,
     }
 }
@@ -167,12 +186,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "Application (client) ID, on the app registration's Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
                 "Client secret",
                 "A client secret's Value, from Certificates & secrets. Or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key, instead of a secret"
@@ -238,12 +257,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Company subdomain",
                 "The part before .bamboohr.com"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
                 "API key",
                 "From the account menu > API Keys of a view-only user; or an access token below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
                 "OAuth access token",
                 "A Bearer token from your BambooHR OAuth app, instead of an API key"
@@ -364,6 +383,111 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Oci,
+        "Oracle Cloud Infrastructure",
+        "OPEN_COMPLIANCE_OCI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OCI_TENANCY",
+                "Tenancy OCID",
+                "From the API key configuration preview"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_USER",
+                "User OCID",
+                "The dedicated read-only user"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_REGION",
+                "Region",
+                "Commercial region identifier, such as eu-frankfurt-1"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OCI_FINGERPRINT",
+                "Fingerprint",
+                "The API signing key fingerprint"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE",
+                "Private key",
+                "Unencrypted RSA private key in PEM format"
+            ),
+        ]
+    ),
+    connection!(
+        Anthropic,
+        "Anthropic",
+        "OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION",
+                "Organization ID",
+                "The Claude Console organization ID"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE",
+                "Admin API key",
+                "This key can make changes. The connector only reads data."
+            ),
+        ]
+    ),
+    connection!(
+        Openai,
+        "OpenAI",
+        "OPEN_COMPLIANCE_OPENAI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OPENAI_ORGANIZATION",
+                "Organization ID",
+                "The organization ID in General settings"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE",
+                "Admin key",
+                "An organization admin key with read access only"
+            ),
+        ]
+    ),
+    connection!(
+        Clerk,
+        "Clerk",
+        "OPEN_COMPLIANCE_CLERK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
+                "Instance ID",
+                "The ID starting with ins_ returned by GET /v1/instance."
+            ),
+            secret(
+                "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+                "Secret key",
+                "Clerk has no read-only instance key. This key also allows writes. Open Compliance only sends GET requests."
+            ),
+        ]
+    ),
+    connection!(
+        Kubernetes,
+        "Kubernetes",
+        "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_KUBERNETES_URL",
+                "API server",
+                "HTTPS address with a DNS name and optional port"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+                "Cluster CA",
+                "PEM certificate for the API server"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE",
+                "ServiceAccount token",
+                "Bound to the view ClusterRole and the additional binding list rule"
+            ),
+        ]
+    ),
+    connection!(
         Sentry,
         "Sentry",
         "OPEN_COMPLIANCE_SENTRY_WORKSPACE",
@@ -382,6 +506,33 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE",
                 "Auth token",
                 "From Settings > Custom Integrations: an internal integration with Member set to Read"
+            ),
+        ]
+    ),
+    connection!(
+        Posthog,
+        "PostHog",
+        "OPEN_COMPLIANCE_POSTHOG_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_POSTHOG_URL",
+                "PostHog address",
+                "Leave empty for US Cloud, enter https://eu.posthog.com for EU Cloud or use your public HTTPS origin"
+            ),
+            text(
+                "OPEN_COMPLIANCE_POSTHOG_ORGANIZATION",
+                "Organization UUID",
+                "The ID of the organization that owns the project"
+            ),
+            text(
+                "OPEN_COMPLIANCE_POSTHOG_PROJECT",
+                "Project ID",
+                "Numeric ID from project settings"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE",
+                "Personal API key",
+                "Read scopes only: organization:read, organization_member:read, project:read, access_control:read"
             ),
         ]
     ),
@@ -434,15 +585,25 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Subdomain",
                 "The first part of your zendesk.com address, such as example"
             ),
-            text(
+            optional(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID",
+                "OAuth client ID",
+                "Identifier of the confidential OAuth client"
+            ),
+            either_secret(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                "Use the client secret with the client ID for users:read"
+            ),
+            optional(
                 "OPEN_COMPLIANCE_ZENDESK_EMAIL",
                 "Admin email",
-                "Of the admin the API token belongs to"
+                "Only for an existing API token"
             ),
-            secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
                 "API token",
-                "From Admin Center > Apps and integrations > APIs > Zendesk API"
+                "Use an existing token with the admin email instead of OAuth"
             ),
         ]
     ),
@@ -642,20 +803,20 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Organization",
                 "The part after linear.app/ in your Linear address"
             ),
+            either_secret(
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                "API key",
+                "From Settings > Account > Security & Access in Linear, created with Read only; or an OAuth access token with the read scope"
+            ),
             optional(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
                 "OAuth client ID",
-                "From Settings > API > OAuth Applications in Linear, with a client secret; or a token below"
+                "Only for a Linear OAuth app, with its client secret; leave empty when you use an API key"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
                 "OAuth client secret",
                 "Of a Linear OAuth app with Client credentials turned on and the read scope only"
-            ),
-            optional_secret(
-                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
-                "OAuth access token",
-                "With the read scope"
             ),
         ]
     ),
@@ -674,12 +835,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "The Application (client) ID on the same Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
                 "Client secret",
                 "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
@@ -701,12 +862,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "The Application (client) ID on the same Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
                 "Client secret",
                 "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
@@ -728,12 +889,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Client ID",
                 "The Application (client) ID on the same Overview page"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
                 "Client secret",
                 "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
                 "Client certificate",
                 "PEM with the private key"
@@ -816,7 +977,7 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Region",
                 "us, or eu if your PagerDuty address ends in .eu.pagerduty.com"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
                 "Read-only API key",
                 "From Integrations > API Access Keys, read-only; or an OAuth app below"
@@ -831,7 +992,7 @@ pub const CONNECTIONS: &[Connection] = &[
                 "OAuth client ID",
                 "Of a private OAuth app, from Integrations > App Registration in PagerDuty"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
                 "OAuth client secret",
                 "Shown when that app's OAuth credentials are created"
@@ -941,12 +1102,12 @@ pub const CONNECTIONS: &[Connection] = &[
                 "App client ID",
                 "From the app's Basic Information > App Credentials, with a client secret; or a token below"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
                 "App client secret",
                 "Needs an HTTPS address"
             ),
-            optional_secret(
+            either_secret(
                 "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
                 "User OAuth token",
                 "From the app's Install App page; starts with xoxp-"

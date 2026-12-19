@@ -73,12 +73,11 @@ export default function QuestionnaireList({
       type="register"
       title={t("questionnaires.title")}
       primaryAction={library
-        ? <Button label={t("questionnaires.addAnswer")} variant="primary" onClick={() => setAdding(true)} />
+        ? <Button data-create-action="true" label={t("questionnaires.addAnswer")} variant="primary" onClick={() => setAdding(true)} />
         : <Button label={t("questionnaires.uploadQuestionnaire")} variant="primary" onClick={() => setUploading(true)} />}
       toolbar={(
         <ViewTabs
           label={t("questionnaires.views")}
-          level="secondary"
           tabs={[
             { id: "open", label: t("questionnaires.state.open"), href: questionnairesHref({ status: "open" }) },
             { id: "completed", label: t("questionnaires.state.completed"), href: questionnairesHref({ status: "completed" }) },

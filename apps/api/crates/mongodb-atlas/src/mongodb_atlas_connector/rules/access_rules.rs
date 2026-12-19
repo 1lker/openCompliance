@@ -6,8 +6,8 @@ use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 
 use super::{
     AccessListEntry, ActivityEvent, CustomDbRole, EvalCtx, Facts, LeaverStanding, OrgUser,
-    ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr,
-    parse_mongo_version, slug,
+    ServiceAccount, SourceError, access_entry, catalog, coverage_reason, database_user,
+    error_detail, is_wildcard_cidr, parse_mongo_version, resource, slug,
 };
 use crate::connector_contract::leavers::leaver_key;
 use crate::{
@@ -281,6 +281,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
         if unapproved {
             violations = violations.saturating_add(1);
             facts.push_failure(
+                resource("org-user", &[&user.id], &user.username),
                 format!("org-owner-user-{}", slug(&user.id)),
                 "Unapproved ORG_OWNER user",
                 format!(
@@ -312,6 +313,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             if !approved {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("api-key", &[&key.id], &key.id),
                     format!("org-owner-apikey-{}", slug(&key.id)),
                     "Unapproved ORG_OWNER API key",
                     format!(
@@ -346,6 +348,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             if !approved {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("service-account", &[&account.client_id], &account.name),
                     format!("org-owner-sa-{}", slug(&account.client_id)),
                     "Unapproved ORG_OWNER Service Account",
                     format!(
@@ -537,6 +540,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             if owner_count > max {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    None,
                     "org-owner-bounds",
                     "ORG_OWNER count exceeds maximum",
                     format!(
@@ -558,6 +562,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             } else if owner_count < min {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    None,
                     "org-owner-bounds",
                     "ORG_OWNER count below minimum",
                     format!("Active human ORG_OWNER count is {owner_count}, below [{min}, {max}]."),
@@ -829,7 +834,8 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         }
     }
 
-    let mut db_users_by_email: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
+    let mut db_users_by_email: BTreeMap<String, Vec<(&str, &super::DatabaseUser)>> =
+        BTreeMap::new();
     if check_db_users {
         for group in &ctx.inputs.groups {
             for db_user in &group.database_users {
@@ -838,7 +844,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
                     db_users_by_email
                         .entry(email)
                         .or_default()
-                        .push((group.id.as_str(), db_user.username.as_str()));
+                        .push((group.id.as_str(), db_user));
                 }
             }
         }
@@ -898,8 +904,11 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
                 "Atlas org user {} (status {}, roles {:?})",
                 user.id, user.org_membership_status, user.org_roles
             )
-        } else if let Some((group_id, username)) = db_matches.first() {
-            format!("Atlas database user {username} in project {group_id}")
+        } else if let Some((group_id, user)) = db_matches.first() {
+            format!(
+                "Atlas database user {} in project {group_id}",
+                user.username
+            )
         } else {
             "no matching Atlas account".to_owned()
         };
@@ -926,7 +935,18 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         match standing {
             LeaverStanding::ActiveAfterGrace => {
                 failed_count = failed_count.saturating_add(1);
-                facts.push_failure(key, label, detail, obs_source);
+                let mut accounts = org_matches
+                    .iter()
+                    .map(|user| resource("org-user", &[&user.id], &user.id))
+                    .chain(
+                        db_matches
+                            .iter()
+                            .map(|(group, user)| database_user(group, user)),
+                    );
+                facts.push_failure(accounts.next().flatten(), key, label, detail, obs_source);
+                for account in accounts {
+                    facts.record_resource(account);
+                }
             }
             LeaverStanding::NoAccount => {
                 passed_count = passed_count.saturating_add(1);
@@ -1057,6 +1077,7 @@ pub(super) fn eval_org_api_access_list_required(ctx: &EvalCtx<'_>) -> CheckResul
             Some(false) => {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    None,
                     "api-access-list-required",
                     "API IP access list not required",
                     "OrganizationSettings.apiAccessListRequired is false.",
@@ -1219,6 +1240,15 @@ fn check_credential_access_list(
         {
             *violations = violations.saturating_add(1);
             facts.push_failure(
+                access_entry(
+                    if prefix == "org-apikey" {
+                        "api-key-access-list"
+                    } else {
+                        "service-account-access-list"
+                    },
+                    credential_id,
+                    cidr,
+                ),
                 format!("wildcard-{prefix}-{}-{}", slug(credential_id), slug(cidr)),
                 "Wildcard API CIDR entry",
                 format!("Credential {credential_id} ({prefix}) permits unrestricted CIDR {cidr}."),
@@ -1319,6 +1349,7 @@ pub(super) fn eval_database_users_least_privilege(ctx: &EvalCtx<'_>) -> CheckRes
             if !high_priv_held.is_empty() && !is_approved {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    database_user(&group.id, user),
                     format!("priv-db-user-{}-{}", slug(&group.id), slug(&user.username)),
                     "Unapproved high-privilege database user",
                     format!(
@@ -1335,6 +1366,7 @@ pub(super) fn eval_database_users_least_privilege(ctx: &EvalCtx<'_>) -> CheckRes
             if require_scopes && !is_approved && user.scopes.is_empty() {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    database_user(&group.id, user),
                     format!(
                         "unscoped-db-user-{}-{}",
                         slug(&group.id),
@@ -1506,6 +1538,7 @@ pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
         if domain.is_none_or(|domain| !allowed_domains.contains(domain)) {
             violations = violations.saturating_add(1);
             facts.push_failure(
+                resource("org-user", &[&user.id], &user.username),
                 format!("unapproved-domain-{}", slug(&user.id)),
                 "Out-of-domain organization user",
                 format!(
@@ -1637,6 +1670,7 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
                     if now.signed_duration_since(last_auth) > max_inactive {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            resource("org-user", &[&user.id], &user.username),
                             format!("dormant-user-{}", slug(&user.id)),
                             "Dormant active user",
                             format!(
@@ -1672,6 +1706,7 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
                     if now.signed_duration_since(created) > max_invite {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            resource("org-user", &[&user.id], &user.username),
                             format!("stale-invite-{}", slug(&user.id)),
                             "Stale pending invitation",
                             format!(
@@ -1838,6 +1873,7 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
             Some(cap) => {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    None,
                     "org-secret-validity-cap",
                     "Service Account secret validity cap too high",
                     format!(
@@ -1849,6 +1885,7 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
             None => {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    None,
                     "org-secret-validity-cap",
                     "Service Account secret validity cap unset",
                     "OrganizationSettings.maxServiceAccountSecretValidityInHours is not configured.",
@@ -1927,6 +1964,7 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
         if !approved_legacy.contains(key.id.as_str()) {
             violations = violations.saturating_add(1);
             facts.push_failure(
+                resource("api-key", &[&key.id], &key.id),
                 format!("legacy-apikey-{}", slug(&key.id)),
                 "Unapproved legacy HTTP Digest API key",
                 format!(
@@ -1970,6 +2008,7 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
                     Some(ts) if now.signed_duration_since(ts) > limit => {
                         violations = violations.saturating_add(1);
                         facts.push_failure(
+                            entry.resource("api-key-access-list", &key.id),
                             format!("dormant-apikey-entry-{}", slug(&key.id)),
                             "Dormant legacy API key access list entry",
                             format!(
@@ -2043,6 +2082,11 @@ fn evaluate_sa_secrets(
             Some(expires_at) if expires_at <= now => {
                 *violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource(
+                        "service-account-secret",
+                        &[&account.client_id, &secret.id],
+                        &secret.id,
+                    ),
                     format!(
                         "expired-secret-{scope_prefix}-{}-{}",
                         slug(&account.client_id),
@@ -2080,6 +2124,7 @@ fn evaluate_sa_secrets(
             Some(created_at) if now.signed_duration_since(created_at) > max_age => {
                 *violations = violations.saturating_add(1);
                 facts.push_failure(
+                    resource("service-account-secret", &[&account.client_id, &secret.id], &secret.id),
                     format!(
                         "aged-secret-{scope_prefix}-{}-{}",
                         slug(&account.client_id),
@@ -2118,6 +2163,7 @@ fn evaluate_sa_secrets(
                 Some(reference) if now.signed_duration_since(reference) > limit => {
                     *violations = violations.saturating_add(1);
                     facts.push_failure(
+                        resource("service-account-secret", &[&account.client_id, &secret.id], &secret.id),
                         format!(
                             "unused-secret-{scope_prefix}-{}-{}",
                             slug(&account.client_id),
@@ -2312,6 +2358,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>, v1: bool) -> Ch
                         Some(not_after) if not_after.signed_duration_since(now) < threshold => {
                             violations = violations.saturating_add(1);
                             facts.push_failure(
+                                database_user(&group.id, user),
                                 format!(
                                     "expiring-cert-{}-{}-{}",
                                     slug(&group.id),
@@ -2416,6 +2463,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>, v1: bool) -> Ch
                     )
                 };
                 facts.push_failure(
+                    database_user(&group.id, user),
                     format!("scram-user-{}-{}", slug(&group.id), slug(&user.username)),
                     "Unapproved static SCRAM database user",
                     detail,
@@ -2608,6 +2656,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
         Some(seconds) => {
             violations = violations.saturating_add(1);
             facts.push_failure(
+                None,
                 "idle-timeout",
                 "Idle session timeout exceeds limit",
                 format!("idleSessionTimeoutInSeconds = {seconds}s, exceeding {max_idle}s."),
@@ -2617,6 +2666,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
         None => {
             violations = violations.saturating_add(1);
             facts.push_failure(
+                None,
                 "idle-timeout",
                 "Idle session timeout unset",
                 "idleSessionTimeoutInSeconds is null (no idle timeout enforced on Atlas Commercial).",
@@ -2633,6 +2683,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
     if abs > max_abs {
         violations = violations.saturating_add(1);
         facts.push_failure(
+            None,
             "absolute-timeout",
             "Absolute session timeout exceeds limit",
             format!("Effective absoluteSessionTimeoutInSeconds = {abs}s, exceeding {max_abs}s."),
@@ -2658,6 +2709,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
             Some(false) => {
                 violations = violations.saturating_add(1);
                 facts.push_failure(
+                    None,
                     "restrict-employee-access",
                     "MongoDB Support access not restricted",
                     "OrganizationSettings.restrictEmployeeAccess is false while requireRestrictEmployeeAccess is true.",
@@ -2693,6 +2745,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
     if !has_contact {
         violations = violations.saturating_add(1);
         facts.push_failure(
+            None,
             "security-contact",
             "Security contact missing",
             "OrganizationSettings.securityContact is empty.",
@@ -2840,6 +2893,7 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
             if !remediated {
                 violations = violations.saturating_add(1);
                 facts.push_failure_at(
+                    resource("event", &[&weak.id], &weak.id),
                     format!("unremediated-{}", slug(weakening)),
                     "Unremediated control-plane security downgrade",
                     format!(

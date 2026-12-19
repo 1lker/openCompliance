@@ -1,0 +1,364 @@
+//! Verify against the running connector, never an endpoint supplied in the save.
+//! The settings and inventory versions must still match after the provider replies.
+
+use crate::{
+    AppError, ErrorCode, connector_contract::Provider, connector_inventory as inventory, errors,
+    test_catalog_routes::PlatformConfigs,
+};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::saved_settings::{Change, Connection};
+use open_compliance_connectors::{account_identity, saved_settings::Candidate};
+
+type Versions = Vec<(String, DateTime<Utc>)>;
+pub(super) struct Fence {
+    inventory: Option<DateTime<Utc>>,
+    settings: Versions,
+    identity: Option<(i64, String)>,
+}
+
+fn changed() -> AppError {
+    errors::conflict(ErrorCode::ConnectorScopeChanged)
+}
+
+async fn versions(conn: &mut sqlx::PgConnection, provider: Provider) -> Result<Versions, AppError> {
+    sqlx::query_as("SELECT setting, updated_at FROM connector_settings WHERE provider=$1 ORDER BY setting FOR UPDATE")
+        .bind(provider.as_str()).fetch_all(conn).await.map_err(errors::database_unavailable)
+}
+
+impl Fence {
+    // A save requests a fresh background check. Keep the identity just verified
+    // with the proposed credential on that new revision in the same transaction.
+    pub(super) async fn confirm_identity(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<(), AppError> {
+        if let Some((_, account)) = &self.identity {
+            let result=sqlx::query("UPDATE connector_account_identities SET account_id=$3, verified_at=statement_timestamp()
+                WHERE workspace_id=$1 AND provider=$2 AND pending AND NOT conflicted AND account_id IS NULL")
+                .bind(workspace).bind(provider.as_str()).bind(account).execute(conn).await.map_err(errors::database_unavailable)?;
+            if result.rows_affected() != 1 {
+                return Err(changed());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn check(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<(), AppError> {
+        inventory::lock_provider(conn, workspace, provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if !inventory::connected_since(conn, workspace, provider, self.inventory)
+            .await
+            .map_err(errors::database_unavailable)?
+            || versions(conn, provider).await? != self.settings
+            || (self.identity.is_some()
+                && account_identity::verified(conn, workspace, provider, true)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    != self.identity)
+            || open_compliance_connectors::saved_settings::turned_off(&mut *conn, provider)
+                .await
+                .map_err(errors::database_unavailable)?
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+}
+
+pub(super) async fn verify(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    connection: &'static Connection,
+    changes: &[(String, Change)],
+    configs: &PlatformConfigs,
+) -> Result<Option<Fence>, AppError> {
+    let provider = connection.provider;
+    // First setup and repair of a connector that failed to load stay on the setup path.
+    let configured = match provider {
+        Provider::Cloudflare => configs.cloudflare.is_some(),
+        Provider::Vercel => configs.vercel.is_some(),
+        Provider::Supabase => configs.supabase.is_some(),
+        Provider::Netlify => configs.netlify.is_some(),
+        Provider::Sentry => configs.sentry.is_some(),
+        Provider::Auth0 => configs.auth0.is_some(),
+        Provider::Confluence => configs.confluence.is_some(),
+        Provider::Zendesk => configs.zendesk.is_some(),
+        Provider::Anthropic => configs.anthropic.is_some(),
+        Provider::Openai => configs.openai.is_some(),
+        Provider::Onepassword => configs.onepassword.is_some(),
+        Provider::Kandji => configs.kandji.is_some(),
+        Provider::Personio => configs.personio.is_some(),
+        Provider::Tailscale => configs.tailscale.is_some(),
+        Provider::Sentinelone => configs.sentinelone.is_some(),
+        Provider::Fleet => configs.fleet.is_some(),
+        Provider::JamfPro => configs.jamf_pro.is_some(),
+        Provider::CrowdstrikeFalcon => configs.crowdstrike_falcon.is_some(),
+        Provider::SophosCentral => configs.sophos_central.is_some(),
+        Provider::Snowflake => configs.snowflake.is_some(),
+        Provider::Jira => configs.jira.is_some(),
+        Provider::Linear => configs.linear.is_some(),
+        Provider::Bamboohr => configs.bamboohr.is_some(),
+        Provider::Okta => configs.okta.is_some(),
+        Provider::Azure => configs.azure.is_some(),
+        Provider::Entra => configs.entra.is_some(),
+        Provider::GoogleCloud => configs.google_cloud.is_some(),
+        Provider::Intune => configs.intune.is_some(),
+        Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
+        Provider::Clerk => configs.clerk.is_some(),
+        Provider::Posthog => configs.posthog.is_some(),
+        Provider::Aws => configs.aws.is_some(),
+        Provider::Oci => configs.oci.is_some(),
+        Provider::Datadog => configs.datadog.is_some(),
+        Provider::TenableVm => configs.tenable_vm.is_some(),
+        Provider::QualysVmdr => configs.qualys_vmdr.is_some(),
+        Provider::Notion => configs.notion.is_some(),
+        Provider::Deel => configs.deel.is_some(),
+        Provider::Rippling => configs.rippling.is_some(),
+        Provider::Knowbe4 => configs.knowbe4.is_some(),
+        Provider::Pagerduty => configs.pagerduty.is_some(),
+        Provider::Snyk => configs.snyk.is_some(),
+        Provider::Kubernetes => configs.kubernetes.is_some(),
+        _ => false,
+    };
+    if !configured {
+        return Ok(None);
+    }
+    let removing = changes
+        .iter()
+        .all(|(_, change)| matches!(change, Change::Clear));
+    let needs_identity = account_identity::tracked(provider)
+        && !(provider == Provider::Snyk
+            && configs.snyk.as_ref().is_some_and(|c| c.org_id().is_some()));
+    let fence = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        let settings = versions(&mut conn, provider).await?;
+        if !settings
+            .iter()
+            .any(|(name, _)| connection.field(name).is_some_and(|field| field.secret))
+        {
+            return Ok(None);
+        }
+        let inventory::ConnectedFence::Connected(inventory) =
+            inventory::connected_fence(&mut conn, workspace, provider)
+                .await
+                .map_err(errors::database_unavailable)?
+        else {
+            return Err(changed());
+        };
+        let identity = if needs_identity && !removing {
+            Some(
+                account_identity::verified(&mut conn, workspace, provider, false)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(changed)?,
+            )
+        } else {
+            None
+        };
+        Fence {
+            identity,
+            inventory,
+            settings,
+        }
+    };
+    // Removing all app-managed fields is distinct from rotating a credential. Keep
+    // the same fence for removal so a concurrent save cannot be silently erased.
+    if removing {
+        let saved = fence
+            .settings
+            .iter()
+            .filter(|(key, _)| connection.field(key).is_some());
+        let names: std::collections::BTreeSet<_> = changes.iter().map(|(key, _)| key).collect();
+        if names.len() != changes.len() || !saved.map(|(key, _)| key).eq(names) {
+            return Err(errors::invalid());
+        }
+        return Ok(Some(fence));
+    }
+    if let Some((_, account)) = &fence.identity {
+        let proposed = Candidate(changes);
+        let keys: Vec<_> = fence
+            .settings
+            .iter()
+            .filter_map(|(name, _)| connection.field(name).filter(|f| f.secret).map(|f| f.key))
+            .collect();
+        if keys.len() != changes.len() || !proposed.only(&keys) {
+            return Err(errors::invalid());
+        }
+        macro_rules! same_account {
+            ($name:ident) => {{
+                let config = &configs.$name.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed, account)).await
+            }};
+        }
+        let accepted = match provider {
+            Provider::Datadog => same_account!(datadog),
+            Provider::TenableVm => same_account!(tenable_vm),
+            Provider::QualysVmdr => same_account!(qualys_vmdr),
+            Provider::Notion => same_account!(notion),
+            Provider::Deel => same_account!(deel),
+            Provider::Rippling => same_account!(rippling),
+            Provider::Knowbe4 => same_account!(knowbe4),
+            Provider::Pagerduty => same_account!(pagerduty),
+            Provider::Snyk => same_account!(snyk),
+            _ => false,
+        };
+        if !accepted {
+            return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
+        }
+        return Ok(Some(fence));
+    }
+    if matches!(provider, Provider::Aws | Provider::Oci) {
+        let proposed = open_compliance_connectors::saved_settings::Candidate(changes);
+        // The public companion may already have changed in another save whose
+        // reload has not finished. Resolve an omitted ID from the fenced settings.
+        let id_key = if provider == Provider::Aws {
+            "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"
+        } else {
+            "OPEN_COMPLIANCE_OCI_FINGERPRINT"
+        };
+        let saved_id = open_compliance_connectors::saved_settings::current(pool, connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .find(|field| field.field.key == id_key)
+            .and_then(|field| field.value);
+        let id = proposed
+            .get(id_key)
+            .or(saved_id.as_deref())
+            .ok_or_else(changed)?;
+        let valid = match provider {
+            Provider::Aws => {
+                let config = &configs.aws.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed, id)).await
+            }
+            Provider::Oci => {
+                let config = &configs.oci.as_ref().ok_or_else(changed)?.0;
+                config.workspace() == workspace
+                    && Box::pin(config.accepts_replacement(&proposed, id)).await
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
+        }
+        return Ok(Some(fence));
+    }
+    let [(key, Change::Set(value))] = changes else {
+        return Err(errors::invalid());
+    };
+    // Keep the active authentication method. Do not silently switch between
+    // an OAuth application and a personal token or add a second credential.
+    if key == "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
+        || !connection.field(key).is_some_and(|field| field.secret)
+        || !fence.settings.iter().any(|(name, _)| name == key)
+    {
+        return Err(errors::invalid());
+    }
+    macro_rules! verify {
+        ($name:ident) => {{
+            let Some(config) = crate::$name::routes::configured_for(&configs.$name, workspace)
+            else {
+                return Err(changed());
+            };
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }};
+    }
+    macro_rules! verify_file {
+        ($config:expr) => {{
+            let config = $config.ok_or_else(changed)?;
+            Box::pin(open_compliance_connectors::saved_settings::verify_file(
+                key,
+                value.trim(),
+                config.verify_credential(),
+            ))
+            .await
+        }};
+    }
+    let accepted = match provider {
+        Provider::Clerk => verify!(clerk),
+        Provider::Azure => verify_file!(crate::azure::routes::configured_for(
+            configs.azure.clone(),
+            workspace
+        )),
+        Provider::Entra => verify_file!(crate::entra::routes::configured_for(
+            configs.entra.clone(),
+            workspace
+        )),
+        Provider::GoogleCloud => verify_file!(crate::google_cloud::routes::configured_for(
+            configs.google_cloud.clone(),
+            workspace
+        )),
+        Provider::Intune => verify_file!(crate::intune::routes::configured_for(
+            &configs.intune,
+            workspace
+        )),
+        Provider::MicrosoftDefenderEndpoint => {
+            verify_file!(crate::microsoft_defender_endpoint::routes::configured_for(
+                &configs.microsoft_defender_endpoint,
+                workspace
+            ))
+        }
+
+        Provider::Posthog => verify!(posthog),
+        Provider::Snyk => {
+            let config = crate::snyk::routes::configured_for(&configs.snyk, workspace)
+                .ok_or_else(changed)?;
+            Box::pin(
+                config
+                    .accepts_replacement(&Candidate(changes), config.org_id().ok_or_else(changed)?),
+            )
+            .await
+        }
+        Provider::Kubernetes => verify!(kubernetes),
+        Provider::Cloudflare => verify!(cloudflare),
+        Provider::Vercel => verify!(vercel),
+        Provider::Supabase => verify!(supabase),
+        Provider::Netlify => verify!(netlify),
+        Provider::Sentry => verify!(sentry),
+        Provider::Auth0 => verify!(auth0),
+        Provider::Confluence => verify!(confluence),
+        Provider::Zendesk => {
+            let config = crate::zendesk::routes::configured_for(&configs.zendesk, workspace)
+                .ok_or_else(changed)?;
+            if key != config.secret_setting() {
+                return Err(errors::invalid());
+            }
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }
+        Provider::Anthropic => verify!(anthropic),
+        Provider::Openai => verify!(openai),
+        Provider::Onepassword => verify!(onepassword),
+        Provider::Kandji => verify!(kandji),
+        Provider::Personio => verify!(personio),
+        Provider::Tailscale => verify!(tailscale),
+        Provider::Sentinelone => verify!(sentinelone),
+        Provider::Fleet => verify!(fleet),
+        Provider::JamfPro => verify!(jamf_pro),
+        Provider::CrowdstrikeFalcon => verify!(crowdstrike_falcon),
+        Provider::SophosCentral => verify!(sophos_central),
+        Provider::Snowflake => verify!(snowflake),
+        Provider::Jira => verify!(jira),
+        Provider::Linear => verify!(linear),
+        Provider::Bamboohr => verify!(bamboohr),
+        Provider::Okta => {
+            let config = crate::okta_connector::routes::configured_for(&configs.okta, workspace)
+                .ok_or_else(changed)?;
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }
+        _ => return Err(changed()),
+    };
+    if !accepted {
+        return Err(errors::conflict(ErrorCode::SecretReferenceUnverified));
+    }
+    Ok(Some(fence))
+}

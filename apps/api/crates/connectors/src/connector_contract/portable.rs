@@ -47,6 +47,9 @@ struct Record {
     overlapping_settings: Option<Vec<String>>,
     #[serde(default)]
     judged: Option<serde_json::Value>,
+    /// Read so a record that names them replays; replay judges the outcome, not the list.
+    #[serde(default, rename = "failingResources")]
+    _failing_resources: Vec<super::FailingResource>,
 }
 
 fn deserialize_present_string_vec<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -368,6 +371,16 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
     export(workspace_id, result)
         .and_then(|bundle| serde_json::to_vec(&bundle))
         .is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
+}
+
+/// `result` without its failing resources when its export would not fit within [`MAX_BYTES`]
+/// otherwise. Dropping the list fails closed: an exception that names resources then covers nothing.
+pub fn without_unfit_resources(workspace_id: &str, result: CheckResult) -> CheckResult {
+    if result.failing_resources().is_empty() || fits(workspace_id, &result) {
+        result
+    } else {
+        result.with_failing_resources(None)
+    }
 }
 
 /// Builds a [`CheckResult`] whose portable export fits within [`MAX_BYTES`], binary-searching the

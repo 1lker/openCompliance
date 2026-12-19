@@ -60,7 +60,13 @@ pub(crate) struct Report {
     auth0: OptionalConfiguration,
     tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
+    oci: OptionalConfiguration,
+    anthropic: OptionalConfiguration,
+    openai: OptionalConfiguration,
+    clerk: OptionalConfiguration,
+    kubernetes: OptionalConfiguration,
     sentry: OptionalConfiguration,
+    posthog: OptionalConfiguration,
     notion: OptionalConfiguration,
     confluence: OptionalConfiguration,
     zendesk: OptionalConfiguration,
@@ -123,7 +129,13 @@ impl Report {
             && self.auth0.valid()
             && self.tailscale.valid()
             && self.sentinelone.valid()
+            && self.oci.valid()
+            && self.anthropic.valid()
+            && self.openai.valid()
+            && self.clerk.valid()
+            && self.kubernetes.valid()
             && self.sentry.valid()
+            && self.posthog.valid()
             && self.notion.valid()
             && self.confluence.valid()
             && self.zendesk.valid()
@@ -285,7 +297,13 @@ pub(crate) async fn inspect() -> Report {
         auth0,
         tailscale,
         sentinelone,
+        oci,
+        anthropic,
+        openai,
+        clerk,
+        kubernetes,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,
@@ -431,7 +449,13 @@ pub(crate) async fn inspect() -> Report {
         auth0,
         tailscale,
         sentinelone,
+        oci,
+        anthropic,
+        openai,
+        clerk,
+        kubernetes,
         sentry,
+        posthog,
         notion,
         confluence,
         zendesk,

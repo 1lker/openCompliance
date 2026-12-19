@@ -334,6 +334,7 @@ pub(super) fn logging_bucket_and_sink_immutability(
     snapshot: &Snapshot,
     settings: &Settings,
 ) -> RuleEvaluation {
+    let mut resources = super::Resources::default();
     let named = settings.names(LOG_BUCKETS.key);
     let approved = settings.names(APPROVED_LOG_ADMIN_PRINCIPALS.key);
     let min_days = settings.days(MIN_LOG_RETENTION_DAYS.key);
@@ -380,12 +381,19 @@ pub(super) fn logging_bucket_and_sink_immutability(
                     record.min_retention_days =
                         Some(record.min_retention_days.map_or(days, |min| min.min(days)));
                     match min_days {
-                        Some(min) if days < u32::from(min) => (
-                            "Log retention too short",
-                            format!(
-                                "Log bucket {id} in {location} is locked but keeps logs for {days} days, under the {min}-day minimum."
-                            ),
-                        ),
+                        Some(min) if days < u32::from(min) => {
+                            resources.nested(
+                                &snapshot.project,
+                                &["locations", "buckets"],
+                                bucket["name"].as_str(),
+                            );
+                            (
+                                "Log retention too short",
+                                format!(
+                                    "Log bucket {id} in {location} is locked but keeps logs for {days} days, under the {min}-day minimum."
+                                ),
+                            )
+                        }
                         _ => (
                             "Locked log bucket",
                             format!(
@@ -396,6 +404,11 @@ pub(super) fn logging_bucket_and_sink_immutability(
                 }
                 (Some(state), _, _) if state != "ACTIVE" => {
                     record.unprotected += 1;
+                    resources.nested(
+                        &snapshot.project,
+                        &["locations", "buckets"],
+                        bucket["name"].as_str(),
+                    );
                     (
                         "Log bucket not active",
                         format!("Log bucket {id} in {location} is in state {state}."),
@@ -403,6 +416,11 @@ pub(super) fn logging_bucket_and_sink_immutability(
                 }
                 (_, Some(false), _) => {
                     record.unprotected += 1;
+                    resources.nested(
+                        &snapshot.project,
+                        &["locations", "buckets"],
+                        bucket["name"].as_str(),
+                    );
                     (
                         "Log bucket not locked",
                         format!(
@@ -426,6 +444,9 @@ pub(super) fn logging_bucket_and_sink_immutability(
                 detail,
                 source: BUCKETS_SOURCE,
             });
+        }
+        if record.found == 0 || record.unreadable > 0 {
+            resources.unknown();
         }
         if record.found == 0 {
             facts.push(Fact {
@@ -487,6 +508,7 @@ pub(super) fn logging_bucket_and_sink_immutability(
                     let retention = parse_retention_seconds(&policy["retentionPeriod"]);
                     if !policy.is_object() || policy["isLocked"] != Value::Bool(true) {
                         sink_buckets.unlocked += 1;
+                        resources.child(&snapshot.project, "buckets", Some(target));
                         (
                             "Sink bucket not locked",
                             format!(
@@ -504,6 +526,7 @@ pub(super) fn logging_bucket_and_sink_immutability(
                             .and_then(|days| days_to_seconds(i64::from(days)))
                             .is_some_and(|min| seconds < min);
                         if seconds == 0 || short {
+                            resources.child(&snapshot.project, "buckets", Some(target));
                             (
                                 "Sink bucket retention too short",
                                 format!(
@@ -603,6 +626,7 @@ pub(super) fn logging_bucket_and_sink_immutability(
                 ),
                 source: IAM_SOURCE,
             });
+            resources.principal(&snapshot.project, &member);
             unapproved.insert(principal);
         }
     }
@@ -616,6 +640,10 @@ pub(super) fn logging_bucket_and_sink_immutability(
         public_admin,
         unapproved_admins: unapproved.len(),
     };
+    if public_admin || !iam_read || sink_buckets.unreadable > 0 || sink_buckets.outside_project > 0
+    {
+        resources.unknown();
+    }
     let outcome = log_protection_outcome(&inputs, settings);
 
     let mut blocking = Vec::new();
@@ -648,7 +676,8 @@ pub(super) fn logging_bucket_and_sink_immutability(
         || !snapshot.logging_sinks.items.is_empty()
         || snapshot.iam_policy.is_ok();
     with_setting_not_set(
-        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs),
+        finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs)
+            .with_resources(resources),
         blocking,
         observed_any,
     )

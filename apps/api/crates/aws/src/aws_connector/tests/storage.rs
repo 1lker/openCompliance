@@ -162,6 +162,19 @@ async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a
         assert_eq!(evaluation.unread, vec![US.to_owned()]);
     }
 
+    // A failure alone names its group, which an exception can accept one by one.
+    fake.replication_groups.insert(
+        (US.to_owned(), None),
+        page(vec![replication_group(PLAIN_CACHE, Some("none"), None)]),
+    );
+    let evaluation = evaluated(&fake, rules::ELASTICACHE_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let named = evaluation
+        .failing_resources
+        .expect("the failing group is named");
+    assert_eq!(named.len(), 1);
+    assert!(named[0].id.contains(PLAIN_CACHE), "{named:?}");
+
     fake.replication_groups.insert(
         (US.to_owned(), None),
         page(vec![

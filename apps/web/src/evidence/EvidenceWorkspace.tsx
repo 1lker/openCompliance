@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
+import type { ApiError, Check, CheckCursor, CheckPage, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { RetentionBlocker } from "../evidence-retention/types";
@@ -11,6 +11,7 @@ import { ContentStack, Page, PageFailure } from "../ui/layout";
 import { RecordNotFound } from "../ui/states";
 import { CheckDetail } from "./CheckDetail";
 import CheckPeek from "./CheckPeek";
+import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { CheckFilters, CheckTable, type CheckSearchBridge } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, openCheckSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
@@ -21,6 +22,7 @@ function focusCompactDetail(target: HTMLElement | null) {
 
 export default function EvidenceWorkspace({
   checks,
+  resultCounts,
   cursor,
   nextCursor,
   filters = EMPTY_EVIDENCE_FILTERS,
@@ -49,6 +51,7 @@ export default function EvidenceWorkspace({
   onAccessChange,
 }: {
   checks: CheckSummary[];
+  resultCounts?: CheckPage["resultCounts"];
   /** The cursor this page starts after; null on the newest page. */
   cursor: CheckCursor | null;
   nextCursor: CheckCursor | null;
@@ -98,6 +101,9 @@ export default function EvidenceWorkspace({
   const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
+  const groups = usePageGroups(access ?? { workspaceId: "demo", memberId: "demo" }, "evidence", {
+    rows: checks, keyOf: (check) => check.status, peekId,
+  });
   const searchBridge = useRef<CheckSearchBridge | null>(null);
   useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail ? check?.title : undefined);
 
@@ -223,12 +229,14 @@ export default function EvidenceWorkspace({
       onFiltersChange={onFiltersChange}
     />
   ) : undefined;
-  const peekIndex = peekId ? checks.findIndex((item) => item.id === peekId) : -1;
-  const peekSummary = peekIndex >= 0 ? checks[peekIndex] : undefined;
+  const peekIndex = peekId ? groups.visible.findIndex((item) => item.id === peekId) : -1;
+  const peekSummary = peekIndex >= 0 ? groups.visible[peekIndex] : undefined;
 
   return (
     <Page type="register" tabs={tabs?.(checkFilters)}>
       <CheckTable
+        groups={groups}
+        resultCounts={resultCounts}
         checks={checks}
         cursor={cursor}
         selectedId={peekId ?? ""}
@@ -252,9 +260,9 @@ export default function EvidenceWorkspace({
           fallbackTitle={peekSummary?.title}
           focusKey={peekId}
           omitRowFacts
-          hasNavigation={checks.length > 1 && peekIndex >= 0}
-          onPrevious={peekIndex > 0 ? () => onPeekChange?.(checks[peekIndex - 1]!.id) : undefined}
-          onNext={peekIndex >= 0 && peekIndex < checks.length - 1 ? () => onPeekChange?.(checks[peekIndex + 1]!.id) : undefined}
+          hasNavigation={groups.visible.length > 1 && peekIndex >= 0}
+          onPrevious={peekIndex > 0 ? () => onPeekChange?.(groups.visible[peekIndex - 1]!.id) : undefined}
+          onNext={peekIndex >= 0 && peekIndex < groups.visible.length - 1 ? () => onPeekChange?.(groups.visible[peekIndex + 1]!.id) : undefined}
           onAccessError={onAccessChange}
           onClose={() => onPeekChange?.(null)}
         />

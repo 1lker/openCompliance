@@ -59,6 +59,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "argon2"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "cpufeatures 0.3.1",
+ "password-hash",
+]
+
+[[package]]
 name = "array-const-fn-init"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1138,6 +1150,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "blake2"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
+dependencies = [
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -3235,6 +3256,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-anthropic"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-api"
 version = "0.1.0"
 dependencies = [
@@ -3249,12 +3289,14 @@ dependencies = [
  "lopdf",
  "nornir-auth-saml",
  "oauth2",
+ "open-compliance-anthropic",
  "open-compliance-audit",
  "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
  "open-compliance-bitbucket",
+ "open-compliance-clerk",
  "open-compliance-cloudflare",
  "open-compliance-confluence",
  "open-compliance-connectors",
@@ -3281,16 +3323,20 @@ dependencies = [
  "open-compliance-jumpcloud",
  "open-compliance-kandji",
  "open-compliance-knowbe4",
+ "open-compliance-kubernetes",
  "open-compliance-linear",
  "open-compliance-microsoft-defender-endpoint",
  "open-compliance-migrations",
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-notion",
+ "open-compliance-oci",
  "open-compliance-okta",
  "open-compliance-onepassword",
+ "open-compliance-openai",
  "open-compliance-pagerduty",
  "open-compliance-personio",
+ "open-compliance-posthog",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
@@ -3506,6 +3552,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-clerk"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-cloudflare"
 version = "0.1.0"
 dependencies = [
@@ -3583,11 +3648,13 @@ dependencies = [
  "csv",
  "flate2",
  "lopdf",
+ "open-compliance-anthropic",
  "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
  "open-compliance-bitbucket",
+ "open-compliance-clerk",
  "open-compliance-cloudflare",
  "open-compliance-confluence",
  "open-compliance-connectors",
@@ -3611,17 +3678,21 @@ dependencies = [
  "open-compliance-jumpcloud",
  "open-compliance-kandji",
  "open-compliance-knowbe4",
+ "open-compliance-kubernetes",
  "open-compliance-linear",
  "open-compliance-microsoft-defender-endpoint",
  "open-compliance-migrations",
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-notion",
+ "open-compliance-oci",
  "open-compliance-okta",
  "open-compliance-onepassword",
+ "open-compliance-openai",
  "open-compliance-pagerduty",
  "open-compliance-parsers",
  "open-compliance-personio",
+ "open-compliance-posthog",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
  "open-compliance-sentinelone",
@@ -3988,12 +4059,15 @@ dependencies = [
 name = "open-compliance-identity"
 version = "0.1.0"
 dependencies = [
+ "argon2",
  "axum",
  "base64 0.23.1",
  "chrono",
  "nornir-auth-saml",
  "open-compliance-core",
+ "qrcode",
  "reqwest",
+ "ring",
  "roxmltree",
  "serde",
  "serde_json",
@@ -4001,6 +4075,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "unicode-normalization",
  "url",
  "utoipa",
 ]
@@ -4131,6 +4206,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-kubernetes"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-linear"
 version = "0.1.0"
 dependencies = [
@@ -4245,6 +4338,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-oci"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-okta"
 version = "0.1.0"
 dependencies = [
@@ -4288,6 +4401,25 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-openai"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
  "url",
  "utoipa",
 ]
@@ -4348,6 +4480,27 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-posthog"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-migrations",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
  "tokio",
  "tracing",
  "url",
@@ -4619,12 +4772,14 @@ dependencies = [
  "chrono",
  "hmac 0.13.0",
  "lettre",
+ "open-compliance-anthropic",
  "open-compliance-audit",
  "open-compliance-auth0",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
  "open-compliance-bitbucket",
+ "open-compliance-clerk",
  "open-compliance-cloudflare",
  "open-compliance-confluence",
  "open-compliance-connectors",
@@ -4648,15 +4803,19 @@ dependencies = [
  "open-compliance-jumpcloud",
  "open-compliance-kandji",
  "open-compliance-knowbe4",
+ "open-compliance-kubernetes",
  "open-compliance-linear",
  "open-compliance-microsoft-defender-endpoint",
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-notion",
+ "open-compliance-oci",
  "open-compliance-okta",
  "open-compliance-onepassword",
+ "open-compliance-openai",
  "open-compliance-pagerduty",
  "open-compliance-personio",
+ "open-compliance-posthog",
  "open-compliance-qualys-vmdr",
  "open-compliance-remediation",
  "open-compliance-render",
@@ -4811,6 +4970,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "password-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
+dependencies = [
+ "phc",
+]
+
+[[package]]
 name = "pdf-writer"
 version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4865,6 +5033,16 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "phc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
+dependencies = [
+ "base64ct",
+ "ctutils",
+]
 
 [[package]]
 name = "pin-project-lite"
@@ -5036,6 +5214,12 @@ name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+
+[[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quick-error"

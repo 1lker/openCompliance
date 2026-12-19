@@ -62,12 +62,14 @@ pub enum Purpose {
     NotificationWebhookSecret,
     /// The connector secrets (tokens, keys, passwords) an administrator saved in the app.
     ConnectorSetting,
+    /// The members' authenticator app secrets, the second step of a password sign-in.
+    MemberTotpSecret,
 }
 
 impl Purpose {
     /// Every AEAD sealing purpose.
     #[cfg(test)]
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::DocumentSealKey,
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
@@ -84,6 +86,7 @@ impl Purpose {
         Self::NotificationDestinationUrl,
         Self::NotificationWebhookSecret,
         Self::ConnectorSetting,
+        Self::MemberTotpSecret,
     ];
 
     /// The HKDF info string that binds a derived AES-256-GCM key to this use.
@@ -105,6 +108,7 @@ impl Purpose {
             Self::NotificationDestinationUrl => b"open-compliance/notification-destination-url/v1",
             Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
             Self::ConnectorSetting => b"open-compliance/connector-setting/v1",
+            Self::MemberTotpSecret => b"open-compliance/member-totp-secret/v1",
         }
     }
 }
@@ -211,7 +215,8 @@ impl EncryptionSecret {
             | Purpose::NotificationSmtpPassword
             | Purpose::NotificationDestinationUrl
             | Purpose::NotificationWebhookSecret
-            | Purpose::ConnectorSetting => (!plain.is_empty()).then_some(()),
+            | Purpose::ConnectorSetting
+            | Purpose::MemberTotpSecret => (!plain.is_empty()).then_some(()),
         })
         .is_some()
     }

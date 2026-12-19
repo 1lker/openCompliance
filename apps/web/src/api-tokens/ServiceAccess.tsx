@@ -54,7 +54,9 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   return (
     <InfoDrawer isOpen title={token.name} subtitle={t("serviceAccount")} onClose={onClose} isBusy={busy}>
       <FormSection isDescriptionShown title={t("access")} description={token.evidenceRequests.length || token.controls.length ? t("persistentGrant") : undefined}>
-        <Person person={token.createdBy} secondary={t("serviceCreator")} />
+        {token.responsible && token.responsible.id !== token.createdBy.id && (
+          <Person person={token.createdBy} secondary={t("serviceCreator")} />
+        )}
         <InlineFacts items={token.scopes.map((scope) => apiTokenScopes[scope].label)} />
       </FormSection>
       <FormSection

@@ -31,8 +31,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        RuleIdentity, Target, portable,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FailingResource,
+        Observation, Outcome, RuleIdentity, Target, portable,
     },
     hr_roster,
     test_settings::{Settings, State},
@@ -561,10 +561,62 @@ pub(crate) enum Weight {
     Info,
 }
 
+/// Keep full provider identifiers out of receipts when observations use only the suffix.
+pub(super) fn resource_digest(id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    open_compliance_core::canonical_json::hex_lower(Sha256::digest(id.as_bytes()))
+}
+
+/// One failure a test found: what fails and, when it is one resource, which one, so an
+/// exception can accept that resource alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Failure {
+    resource: Option<FailingResource>,
+    text: String,
+}
+
+impl Failure {
+    // Names and many AWS IDs are unique only within a Region.
+    fn regional(kind: &str, region: &str, id: &str, text: String) -> Self {
+        if id.trim().is_empty() {
+            return Self::from(text);
+        }
+        Self::of(
+            format!("{kind}/{region}/{id}"),
+            format!("{id} ({region})"),
+            text,
+        )
+    }
+
+    /// A failure of the resource `id` (an ARN, or a name unique in the account), called `name`.
+    pub(crate) fn of(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            resource: Some(FailingResource::new(id, name)),
+            text: text.into(),
+        }
+    }
+}
+
+/// A failure that names no resource: an exception can accept it only with its whole test.
+impl From<String> for Failure {
+    fn from(text: String) -> Self {
+        Self {
+            resource: None,
+            text,
+        }
+    }
+}
+
 /// One sentence of a fact that lists what a Region held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Sentence {
     weight: Weight,
+    /// For a failure, the resource that fails, when it names one.
+    resource: Option<FailingResource>,
     /// For a read that left a gap, the call that could not be read and why: a call refused, one
     /// limited and one whose answer could not be read are three calls that failed.
     call: Option<(String, CoverageReason)>,
@@ -612,9 +664,28 @@ pub(crate) struct Evaluation {
     pub(crate) blocking_settings: Vec<&'static str>,
     /// Compact judged inputs recorded on judged `@2` rules for offline replay.
     pub(crate) judged: Option<serde_json::Value>,
+    /// Every resource a failed test failed on; `None` when any failure names no resource or any
+    /// part could not be judged.
+    pub(crate) failing_resources: Option<Vec<FailingResource>>,
 }
 
 impl Evaluation {
+    /// These checks judge account facts after the regional reads. Include both sets of
+    /// failures, or neither if a gap or an unnamed failure prevents a complete list.
+    fn resources_from_facts(&mut self, complete: bool) {
+        if self.outcome != Outcome::Failed || !complete || self.coverage != Coverage::complete() {
+            self.failing_resources = None;
+            return;
+        }
+        self.failing_resources = self
+            .facts
+            .iter()
+            .flat_map(|fact| &fact.sentences)
+            .filter(|s| matches!(s.weight, Weight::Failure | Weight::Unproven))
+            .map(|s| s.resource.clone())
+            .collect();
+    }
+
     pub(crate) fn account(outcome: Outcome, facts: Vec<Fact>) -> Self {
         Self {
             outcome,
@@ -624,6 +695,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            failing_resources: None,
         }
     }
 
@@ -664,6 +736,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            failing_resources: None,
         }
     }
 
@@ -741,22 +814,17 @@ impl Gap {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RegionVerdict {
     Pass(String),
+    /// The Region was read in full and holds nothing this test judges. When every Region is
+    /// empty the test does not apply: Not applicable, not a pass.
+    Empty(String),
     Fail(String),
     Insufficient(String),
     Unread(CallError, String),
-    /// Reads of the Region that left gaps. A failure the other reads found stands; `read`
-    /// says whether any read of the Region answered. It is [`RegionVerdict::Findings`] with
-    /// nothing unproven, and `gaps` is never empty.
-    Gaps {
-        failure: Option<String>,
-        read: bool,
-        gaps: Vec<Gap>,
-    },
     /// What the reads of a Region found: the resources that fail, the ones the test cannot
     /// judge and the reads that left gaps, any of which can stand next to the others, each
     /// as one sentence. `read` says whether any read of the Region answered.
     Findings {
-        failures: Vec<String>,
+        failures: Vec<Failure>,
         unproven: Vec<String>,
         read: bool,
         gaps: Vec<Gap>,
@@ -764,7 +832,7 @@ pub(crate) enum RegionVerdict {
     /// Like [`RegionVerdict::Findings`], plus informational sentences (such as per-server
     /// lifecycle provenance) kept in the Region observation and trimmed first if oversized.
     Detailed {
-        failures: Vec<String>,
+        failures: Vec<Failure>,
         unproven: Vec<String>,
         read: bool,
         gaps: Vec<Gap>,
@@ -783,12 +851,25 @@ struct Listed {
 }
 
 impl Listed {
-    fn new(failures: Vec<String>, unproven: Vec<String>, gaps: Vec<Gap>) -> Self {
+    fn new(failures: Vec<Failure>, unproven: Vec<String>, gaps: Vec<Gap>) -> Self {
         Self::with_info(failures, unproven, gaps, Vec::new())
     }
 
+    /// The resources its failures name; `None` when any failure names none, or when any part could not be
+    /// judged: a resource-scoped exception must never hide a resource nobody could judge.
+    fn resources(&self) -> Option<Vec<FailingResource>> {
+        if self.unproven {
+            return None;
+        }
+        self.sentences
+            .iter()
+            .filter(|sentence| sentence.weight == Weight::Failure)
+            .map(|sentence| sentence.resource.clone())
+            .collect()
+    }
+
     fn with_info(
-        failures: Vec<String>,
+        failures: Vec<Failure>,
         unproven: Vec<String>,
         gaps: Vec<Gap>,
         info: Vec<String>,
@@ -799,23 +880,27 @@ impl Listed {
             gaps: gaps.iter().map(|gap| gap.reason).collect(),
             sentences: failures
                 .into_iter()
-                .map(|text| Sentence {
+                .map(|failure| Sentence {
                     weight: Weight::Failure,
+                    resource: failure.resource,
                     call: None,
-                    text,
+                    text: failure.text,
                 })
                 .chain(unproven.into_iter().map(|text| Sentence {
                     weight: Weight::Unproven,
+                    resource: None,
                     call: None,
                     text,
                 }))
                 .chain(gaps.into_iter().map(|gap| Sentence {
                     weight: Weight::Gap,
+                    resource: None,
                     call: Some((gap.call, gap.reason)),
                     text: gap.detail,
                 }))
                 .chain(info.into_iter().map(|text| Sentence {
                     weight: Weight::Info,
+                    resource: None,
                     call: None,
                     text,
                 }))
@@ -824,33 +909,58 @@ impl Listed {
     }
 }
 
+/// A Region that passed only because it holds none of what the test judges is empty.
+fn empty_or(verdict: RegionVerdict, none_listed: bool) -> RegionVerdict {
+    match verdict {
+        RegionVerdict::Pass(detail) if none_listed => RegionVerdict::Empty(detail),
+        verdict => verdict,
+    }
+}
+
+/// [`empty_or`] with its own sentence for the empty Region.
+fn empty_as(verdict: RegionVerdict, none_listed: bool, detail: String) -> RegionVerdict {
+    match verdict {
+        RegionVerdict::Pass(_) if none_listed => RegionVerdict::Empty(detail),
+        verdict => verdict,
+    }
+}
+
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
     let read_any = verdicts.iter().any(|(_, verdict)| match verdict {
         RegionVerdict::Unread(..) => false,
-        RegionVerdict::Gaps { read, .. }
-        | RegionVerdict::Findings { read, .. }
-        | RegionVerdict::Detailed { read, .. } => *read,
+        RegionVerdict::Findings { read, .. } | RegionVerdict::Detailed { read, .. } => *read,
         _ => true,
     });
+    let all_empty = !verdicts.is_empty()
+        && verdicts
+            .iter()
+            .all(|(_, verdict)| matches!(verdict, RegionVerdict::Empty(_)));
     let mut coverage = Coverage::complete();
     let mut outcome = if verdicts.is_empty() {
         Outcome::InsufficientEvidence
+    } else if all_empty {
+        Outcome::NotApplicable
     } else {
         Outcome::Passed
     };
     let mut facts = Vec::new();
     let mut unread = Vec::new();
+    // The resources every Region's failures name; `None` once a failure names none or any part
+    // could not be judged.
+    let mut resources = Some(Vec::new());
     for (region, verdict) in verdicts {
         let (detail, listed) = match verdict {
-            RegionVerdict::Pass(detail) => (detail, None),
+            RegionVerdict::Pass(detail) | RegionVerdict::Empty(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
                 outcome = Outcome::Failed;
+                resources = None;
                 (detail, None)
             }
             RegionVerdict::Insufficient(detail) => {
                 if outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
+                resources = None;
                 (detail, None)
             }
             RegionVerdict::Unread(error, call) => {
@@ -858,10 +968,6 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 unread.push(region.clone());
                 (format!("{call} {}.", error.describe()), None)
             }
-            RegionVerdict::Gaps { failure, gaps, .. } => (
-                String::new(),
-                Some(Listed::new(failure.into_iter().collect(), Vec::new(), gaps)),
-            ),
             RegionVerdict::Findings {
                 failures,
                 unproven,
@@ -882,8 +988,15 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         let (detail, sentences) = match listed {
             None => (detail, Vec::new()),
             Some(listed) => {
+                if listed.unproven {
+                    resources = None;
+                }
                 if listed.failed {
                     outcome = Outcome::Failed;
+                    resources = resources.zip(listed.resources()).map(|(mut all, named)| {
+                        all.extend(named);
+                        all
+                    });
                 } else if listed.unproven && outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
@@ -913,6 +1026,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         });
     }
     Evaluation {
+        failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
         outcome,
         coverage,
         facts,
@@ -955,7 +1069,7 @@ fn account_findings(
     label: &str,
     source: &str,
     read_any: bool,
-    failures: Vec<String>,
+    failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,
     passes: String,
@@ -980,6 +1094,7 @@ fn account_findings(
         .collect::<Vec<_>>()
         .join(" ");
     Evaluation {
+        failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
         outcome,
         coverage,
         facts: vec![Fact {
@@ -1046,6 +1161,13 @@ struct TrailFacts {
 }
 
 impl TrailFacts {
+    fn resource(&self) -> FailingResource {
+        FailingResource::new(
+            format!("trail/{}", self.trail.arn),
+            format!("{} ({})", self.trail.name, self.trail.home_region),
+        )
+    }
+
     fn covering(&self) -> bool {
         matches!(&self.read, Ok((status, all)) if status.logging && status.delivery_error.is_none() && *all)
     }
@@ -1120,6 +1242,8 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
             }
         }
     }
+    let mut failing_trails = Vec::new();
+    let mut named = trails.values().all(|trail| trail.read.is_ok());
     let verdicts = listed
         .into_iter()
         .map(|(region, arns)| {
@@ -1140,8 +1264,10 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
                     } else if let Some((error, call)) = unread {
                         RegionVerdict::Unread(*error, (*call).to_owned())
                     } else if facts.is_empty() {
+                        named = false;
                         RegionVerdict::Fail("No trail covers this Region.".to_owned())
                     } else {
+                        failing_trails.extend(facts.iter().map(|trail| trail.resource()));
                         RegionVerdict::Fail(format!(
                             "No covering trail is logging without a delivery error. {}.",
                             facts
@@ -1189,7 +1315,12 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
             }
         } else {
             evaluation.outcome = Outcome::Failed;
+            named &= !multi_region.is_empty();
+            failing_trails.extend(multi_region.iter().map(|trail| trail.resource()));
         }
+    }
+    if named && evaluation.outcome == Outcome::Failed && evaluation.unread.is_empty() {
+        evaluation.failing_resources = Some(failing_trails);
     }
     evaluation
 }
@@ -1364,6 +1495,7 @@ pub(crate) fn password_policy(
                 settings: None,
                 blocking_settings: Vec::new(),
                 judged: None,
+                failing_resources: None,
             };
         }
     }
@@ -1514,9 +1646,25 @@ pub(crate) async fn access_analyzer<S: Source>(source: &S, regions: &[String]) -
                             .to_owned(),
                     )
                 } else {
-                    RegionVerdict::Fail(
-                        "Every external access analyzer is disabled or failed.".to_owned(),
-                    )
+                    RegionVerdict::Findings {
+                        failures: external
+                            .into_iter()
+                            .map(|a| {
+                                Failure::regional(
+                                    "access-analyzer",
+                                    region,
+                                    &a.name,
+                                    format!(
+                                        "External access analyzer {} is disabled or failed.",
+                                        a.name
+                                    ),
+                                )
+                            })
+                            .collect(),
+                        unproven: Vec::new(),
+                        read: true,
+                        gaps: Vec::new(),
+                    }
                 }
             }
         };
@@ -1529,25 +1677,31 @@ pub(crate) async fn access_analyzer<S: Source>(source: &S, regions: &[String]) -
     )
 }
 
-fn config_verdict(state: &ConfigState) -> RegionVerdict {
+fn config_verdict(region: &str, state: &ConfigState) -> RegionVerdict {
     let Some(recorder) = &state.recorder else {
         return RegionVerdict::Fail("No AWS Config recorder exists.".to_owned());
     };
     let name = &recorder.name;
+    let failed = |text| RegionVerdict::Findings {
+        failures: vec![Failure::regional("config-recorder", region, name, text)],
+        unproven: Vec::new(),
+        read: true,
+        gaps: Vec::new(),
+    };
     if !recorder.recording {
-        RegionVerdict::Fail(format!("Recorder {name} is not recording."))
+        failed(format!("Recorder {name} is not recording."))
     } else if recorder.last_status == RecorderLastStatus::Failure {
-        RegionVerdict::Fail(format!("Recorder {name} reported a failed last status."))
+        failed(format!("Recorder {name} reported a failed last status."))
     } else if recorder.last_status == RecorderLastStatus::NoResult {
         RegionVerdict::Insufficient(format!(
             "Recorder {name} has not reported a recording result yet."
         ))
     } else if !state.delivery_channel {
-        RegionVerdict::Fail(format!("Recorder {name} has no delivery channel."))
+        failed(format!("Recorder {name} has no delivery channel."))
     } else if INCLUDE_CONFIG_SERVICE_LINKED_ROLE_CHECK
         && !recorder.role_arn.ends_with(CONFIG_SERVICE_LINKED_ROLE)
     {
-        RegionVerdict::Fail(format!(
+        failed(format!(
             "Recorder {name} does not use the AWS Config service-linked role."
         ))
     } else if !recorder.all_supported {
@@ -1567,7 +1721,7 @@ pub(crate) async fn config_recorder<S: Source>(source: &S, regions: &[String]) -
                 error,
                 "AWS Config DescribeConfigurationRecorders".to_owned(),
             ),
-            Ok(state) => config_verdict(&state),
+            Ok(state) => config_verdict(region, &state),
         };
         verdicts.push((region.clone(), verdict));
     }
@@ -2171,6 +2325,30 @@ pub(crate) fn recorded(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
+    portable::without_unfit_resources(
+        workspace,
+        recorded_whole(
+            workspace,
+            account,
+            regions,
+            rule,
+            evaluation,
+            started_at,
+            finished_at,
+        ),
+    )
+}
+
+/// [`recorded`] before a failing-resource list that would not fit is dropped.
+fn recorded_whole(
+    workspace: &str,
+    account: &str,
+    regions: &[String],
+    rule: RuleIdentity,
+    evaluation: Evaluation,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
     let fit_observations = |eval: &Evaluation, floor: Option<&HashSet<(usize, usize)>>| {
         let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
             build(account, regions, rule, eval, kept, started_at, finished_at)
@@ -2630,5 +2808,15 @@ fn build(
     if let Some(judged) = &evaluation.judged {
         result = result.with_judged(judged.clone());
     }
-    result
+    // A redaction placeholder cannot distinguish two different source resources.
+    let resources = evaluation.failing_resources.as_ref().filter(|items| {
+        evaluation.coverage == Coverage::complete()
+            && items.iter().all(|item| {
+                !item.id.chars().any(char::is_control)
+                    && !item.name.chars().any(char::is_control)
+                    && !item.name.contains("redacted-access-key")
+                    && !item.name.starts_with("iam-access-key (")
+            })
+    });
+    result.with_failing_resources(resources.cloned())
 }
