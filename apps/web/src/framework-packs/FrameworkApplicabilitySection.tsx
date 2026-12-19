@@ -110,7 +110,7 @@ export function WorkspaceApplicabilitySection({
     () => ({
       title: t("frameworks"),
       emptyDescription: t("documentWhichControlsApplyToYourProgramAnd"),
-      listDocumentTitle: t("applicabilityStatementsFrameworks"),
+      listDocumentTitle: t("applicabilityStatements"),
       detailListLabel: t("applicabilityStatements"),
       routes: applicabilityRoutes(),
       tabs,

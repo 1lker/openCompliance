@@ -124,7 +124,7 @@
 }
 
 /* ── Content and Properties columns ──
- * The panel is first in the DOM (reading and focus order). The columns answer the page column's own width (a container
+ * Stack in reading and focus order. The columns answer the page column's own width (a container
  * query), so a narrow window with the rail open stacks them before the content column gets cramped. */
 .oc-detail-page .oc-page-regions:has(> .oc-record-columns) {
   container-type: inline-size;
@@ -132,7 +132,6 @@
 .oc-record-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "properties" "main";
   gap: var(--spacing-4);
   align-items: start;
 }
@@ -143,13 +142,16 @@
     grid-template-areas: "main properties";
     gap: var(--spacing-6);
   }
+  .oc-record-main {
+    grid-area: main;
+  }
   .oc-record-properties {
+    grid-area: properties;
     position: sticky;
     inset-block-start: 0;
   }
 }
 .oc-record-main {
-  grid-area: main;
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
@@ -161,7 +163,6 @@
 }
 /* Properties are a frameless column beside the content, as in Linear (product owner, 18 Dec 2026): no card, no hairlines. */
 .oc-record-properties {
-  grid-area: properties;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);

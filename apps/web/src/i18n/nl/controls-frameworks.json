@@ -936,7 +936,6 @@
   "frameworks": "Normenkaders",
   "applicabilityStatements1": "Verklaringen van toepasselijkheid · {{value}}",
   "applicabilityStatements": "Verklaringen van toepasselijkheid",
-  "applicabilityStatementsFrameworks": "Verklaringen van toepasselijkheid · Normenkaders",
   "systemAccessAndSafeguards": "Systeemtoegang en beveiligingsmaatregelen",
   "serviceUptimeAndRecovery": "Beschikbaarheid en herstel van diensten",
   "protectingConfidentialData": "Bescherming van vertrouwelijke gegevens",
