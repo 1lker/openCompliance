@@ -456,6 +456,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/clerk"),
         (Method::POST, "/api/connectors/clerk/runs"),
         (Method::POST, "/api/connectors/clerk/schedule"),
+        (Method::GET, "/api/connectors/kubernetes"),
+        (Method::POST, "/api/connectors/kubernetes/runs"),
+        (Method::POST, "/api/connectors/kubernetes/schedule"),
         (Method::GET, "/api/connectors/sentry"),
         (Method::POST, "/api/connectors/oci/runs"),
         (Method::POST, "/api/connectors/sentry/runs"),
@@ -1063,6 +1066,7 @@ const OCI: &str = "/api/connectors/oci";
 const ANTHROPIC: &str = "/api/connectors/anthropic";
 const OPENAI: &str = "/api/connectors/openai";
 const CLERK: &str = "/api/connectors/clerk";
+const KUBERNETES: &str = "/api/connectors/kubernetes";
 const SENTRY: &str = "/api/connectors/sentry";
 const NOTION: &str = "/api/connectors/notion";
 const CONFLUENCE: &str = "/api/connectors/confluence";
@@ -1114,7 +1118,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 222] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 225] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1297,6 +1301,15 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 222] = [
     (Preset::Administrator, "GET", CLERK, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", CLERK, Pinned::Refused),
     (Preset::Contributor, "GET", CLERK, Pinned::Refused),
+    // And Kubernetes.
+    (Preset::Administrator, "GET", KUBERNETES, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        KUBERNETES,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", KUBERNETES, Pinned::Refused),
     // And Sentry.
     (Preset::Administrator, "GET", OCI, Pinned::Admitted),
     (Preset::Administrator, "GET", SENTRY, Pinned::Admitted),

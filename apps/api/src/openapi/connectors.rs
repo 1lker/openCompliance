@@ -1,6 +1,6 @@
 //! OpenAPI paths for external connector integrations.
 
-use crate::{anthropic, clerk, confluence, notion, oci, openai, sentry, zendesk};
+use crate::{anthropic, clerk, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare, crowdstrike_falcon,
     datadog, deel, digitalocean_connector, email_domain, entra, fleet, github_remediation,
@@ -154,14 +154,17 @@ define_openapi! {
         clerk::routes::read,
         clerk::routes::run_now,
         clerk::routes::configure_schedule,
+        kubernetes::routes::read,
         sentry::routes::read,
         oci::routes::run_now,
         anthropic::routes::run_now,
         openai::routes::run_now,
+        kubernetes::routes::run_now,
         sentry::routes::run_now,
         oci::routes::configure_schedule,
         anthropic::routes::configure_schedule,
         openai::routes::configure_schedule,
+        kubernetes::routes::configure_schedule,
         sentry::routes::configure_schedule,
         notion::routes::read,
         notion::routes::run_now,

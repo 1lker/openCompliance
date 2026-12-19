@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -378,6 +379,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const removal = useConnectionRemoval(access, "google_cloud");
   const { t } = useTranslation("evidence-connectors");
   const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
     useGoogleCloudConnection(access, onAccessChange);
@@ -451,6 +453,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             { type: "divider" as const },
           ] : []),
           ...credentials.items,
+          ...removal.items(disconnected, true),
         ]}
       />
     </>
@@ -509,7 +512,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         />
       )}
       facts={facts}
-      overlays={<>{overlays}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
+      overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
     >
       <Region
         title={t("providers.common.tests")}

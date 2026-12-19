@@ -11,6 +11,7 @@ import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -270,6 +271,7 @@ export default function AzureConnection({ access }: {
   access: WorkspaceAccess;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const removal = useConnectionRemoval(access, "azure");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
@@ -364,6 +366,7 @@ export default function AzureConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(connection.disconnected),
       ]} />
     </>
   );
@@ -380,6 +383,7 @@ export default function AzureConnection({ access }: {
   const overlays = (
     <>
       {credentials.isOpen && <ConnectorConnect provider="azure" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

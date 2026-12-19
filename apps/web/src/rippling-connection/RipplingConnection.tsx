@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
@@ -636,6 +637,7 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
 export default function RipplingConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "rippling");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -820,6 +822,7 @@ export default function RipplingConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(disconnected),
       ]} />
     </>
   );
@@ -873,6 +876,7 @@ export default function RipplingConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle={t("providers.rippling.scheduledRunsReadTheCompanyAtThisInterval")}

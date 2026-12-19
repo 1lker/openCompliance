@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -332,6 +333,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
 export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "aws");
   const { t } = useTranslation("evidence-connectors");
   const toast = useActionToast();
   const headingId = useId();
@@ -554,6 +556,7 @@ export default function AwsConnection({ access }: {
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -619,6 +622,7 @@ export default function AwsConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={scheduleOpen}>
         <ScheduleDialog
           enabled={scheduleOn}

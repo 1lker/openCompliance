@@ -31,7 +31,7 @@ use crate::{
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     test_owners, vercel,
 };
-use crate::{anthropic, clerk, confluence, notion, oci, openai, sentry, zendesk};
+use crate::{anthropic, clerk, confluence, kubernetes, notion, oci, openai, sentry, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "test_catalog::routes";
@@ -70,6 +70,7 @@ pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
 pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
 pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
+pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
@@ -121,6 +122,7 @@ pub struct PlatformConfigs {
     pub anthropic: AnthropicConfig,
     pub openai: OpenaiConfig,
     pub clerk: ClerkConfig,
+    pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
     pub notion: NotionConfig,
     pub confluence: ConfluenceConfig,
@@ -263,6 +265,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             clerk: parts
                 .extensions
                 .get::<Arc<clerk::Config>>()
+                .cloned()
+                .map(Extension),
+            kubernetes: parts
+                .extensions
+                .get::<Arc<kubernetes::Config>>()
                 .cloned()
                 .map(Extension),
             sentry: parts
@@ -920,6 +927,14 @@ pub(crate) async fn sources(
         "clerk_check_schedules",
     )
     .await?;
+    let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Kubernetes,
+        kubernetes::routes::configured_for(&platforms.kubernetes, workspace).is_some(),
+        "kubernetes_check_schedules",
+    )
+    .await?;
     let (sentry, sentry_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1546,6 +1561,7 @@ pub(crate) async fn sources(
             (Provider::Anthropic, anthropic),
             (Provider::Openai, openai),
             (Provider::Clerk, clerk),
+            (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
             (Provider::Notion, notion),
             (Provider::Confluence, confluence),
@@ -1599,6 +1615,7 @@ pub(crate) async fn sources(
         anthropic_interval_hours,
         openai_interval_hours,
         clerk_interval_hours,
+        kubernetes_interval_hours,
         sentry_interval_hours,
         notion_interval_hours,
         confluence_interval_hours,
