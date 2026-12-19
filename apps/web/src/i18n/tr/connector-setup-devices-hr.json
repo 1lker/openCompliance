@@ -7,7 +7,7 @@
     "connect": "BambooHR bağlantısını kur düğmesine basın ve şirketinizin alt alan adını (.bamboohr.com öncesindeki kısmı) girin. API anahtarını veya employee kapsamına sahip mevcut OAuth erişim belirtecini yapıştırın. Diğer alanı boş bırakıp Kaydet ve bağlan düğmesine basın."
   },
   "deel": {
-    "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalıdır. developer_center.manage iznine sahip bir Org Admin veya IT Developer Admin olarak oturum açın.",
+    "prereq": "Kuruluşunuzun Customer Due Diligence doğrulaması tamamlanmış olmalıdır. developer_center.manage iznine sahip bir Org Admin veya IT Developer Admin olarak oturum açın.",
     "token": "Dişli simgesinden All Settings > Services > Developer > Tokens yolunu izleyin. Create token düğmesine (eski arayüzde Generate new token) basın. Token name alanına bir ad girin ve Organization token seçeneğini seçin.",
     "preset": "Access bölümünde Read-only seçeneğini seçin. Limits and privacy bölümünde Hide compensation data seçeneğini açın. İş e-postalarının görünmesi için Hide personally identifiable information seçeneğini kapalı tutun. Expires alanındaki süreyi kontrol edin. Yeni arayüzde varsayılan süre 90 gündür.",
     "connect": "Ayarları gözden geçirip Create token düğmesine basın. Deel belirteci yalnızca bir kez gösterir. Done düğmesine basmadan önce belirteci kopyalayın. Deel bağlantısını kur düğmesine basın, belirteci yapıştırın ve Kaydet ve bağlan seçeneğini seçin."
@@ -19,7 +19,7 @@
     "connect": "Client ID ve API secret değerlerini kopyalayın. Personio bağlantısını kur düğmesine basın. Değerleri sırasıyla İstemci kimliği ve İstemci gizli anahtarı alanlarına yapıştırıp Kaydet ve bağlan düğmesine basın."
   },
   "rippling": {
-    "owner": "Şirketinizde Rippling API paketi, cihaz kontrolü için de Rippling IT gerekir. Create and manage API Tokens izni olan ve tüm çalışanları, departmanları ve cihazları görebilen bir hesapla oturum açın. Tercihen bu işe ayrılmış bir yönetici hesabı kullanın. Hesap sahibi işten ayrıldığında Rippling belirteci iptal eder.",
+    "owner": "Şirketinizde Rippling API paketi, cihaz doğrulaması için de Rippling IT gerekir. Create and manage API Tokens izni olan ve tüm çalışanları, departmanları ve cihazları görebilen bir hesapla oturum açın. Tercihen bu işe ayrılmış bir yönetici hesabı kullanın. Hesap sahibi işten ayrıldığında Rippling belirteci iptal eder.",
     "token": "Developer > API credentials > New API token yolunu izleyin. Name, Unique identifier ve API version alanlarını doldurun. Yalnızca şu okuma kapsamlarını seçin:",
     "connect": "Create düğmesine basın ve belirteci hemen kopyalayın. Rippling belirteci yalnızca bir kez gösterir. Rippling bağlantısını kur düğmesine basın, belirteci API belirteci alanına yapıştırın ve Kaydet ve bağlan seçeneğini seçin. Zamanlamayı açık tutun. 30 günden uzun süre kullanılmayan belirteçlerin süresi dolar."
   },
@@ -75,7 +75,7 @@
     "connect": "“Qualys VMDR bağlantısını kur”u seçin. Kayıt e-postasındaki adrese karşılık gelen platform kodunu girin (qualysguard.qualys.com için US1, qualysguard.qg2.apps.qualys.com için US2 veya qualysguard.qualys.eu için EU1). Kullanıcı adını ve parolayı girip “Kaydet ve bağlan”ı seçin."
   },
   "tenableVm": {
-    "govCloud": "FedRAMP GovCloud (fedcloud) ortamında varlıkları dışa aktarmak için gereken Administrator rolü yoksa bu verilere bağlı kontrollerde “Yetersiz kanıt” görünür.",
+    "govCloud": "FedRAMP GovCloud (fedcloud) ortamında varlıkları dışa aktarmak için gereken Administrator rolü yoksa bu verilere bağlı doğrulamalarda “Yetersiz kanıt” görünür.",
     "govCloudLink": "Tenable dışa aktarma",
     "admin": "Kullanıcıyı oluşturmak için Tenable Vulnerability Management'ta Administrator olmanız gerekir.",
     "user": "Tenable VM’in ticari sürümünde ayrı bir kullanıcı oluşturun. Bu kullanıcıya Basic rolünü, All Assets ve kapsamdaki taramalar için Can View iznini verin.",

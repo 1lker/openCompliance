@@ -111,14 +111,14 @@
   },
   "pagerduty": {
     "role": "API anahtarı oluşturmak için PagerDuty'de Admin veya Account Owner rolüne sahip olmanız gerekir.",
-    "plan": "Denetim kayıtları için Business, Enterprise for Incident Management veya eski Digital Operations planı gerekir. Olay sonrası incelemeler Professional, Business ve Enterprise for Incident Management ile PD Reliability Platform planlarında sunulur. Planınıza dahil olmayan özelliklerin kontrollerinde “Yetersiz kanıt” görünür.",
+    "plan": "Denetim kayıtları için Business, Enterprise for Incident Management veya eski Digital Operations planı gerekir. Olay sonrası incelemeler Professional, Business ve Enterprise for Incident Management ile PD Reliability Platform planlarında sunulur. Planınıza dahil olmayan özelliklerin doğrulamalarında “Yetersiz kanıt” görünür.",
     "create": "PagerDuty’de Integrations > Developer Tools > API Access Keys yolunu izleyip Create New API Key seçeneğini seçin.",
     "key": "Description alanına Open Compliance yazın, Read-only API Key kutusunu işaretleyip Create Key düğmesine tıklayın. Pencereyi kapatmadan önce anahtarı kopyalayın. Bunun yerine Scoped OAuth uygulaması kullanacaksanız kılavuzu izleyin.",
     "connect": "“PagerDuty bağlantısını kur”u seçin. Bölge us'tir; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu. Anahtarı yapıştırıp kaydedin."
   },
   "datadog": {
     "admin": "Datadog’da Service Account Write iznine sahip bir hesapla oturum açın. Rol oluşturmak için User Access Manage, API anahtarı oluşturmak için API Keys Write izni gerekir.",
-    "plan": "Günlük kontrolleri için Log Management gerekir. Bu özellik etkin değilse sonuç “Yetersiz kanıt” olur. Cloud SIEM isteğe bağlıdır.",
+    "plan": "Günlük doğrulamaları için Log Management gerekir. Bu özellik etkin değilse sonuç “Yetersiz kanıt” olur. Cloud SIEM isteğe bağlıdır.",
     "role": "Organization Settings > Roles > New Role adımında yalnızca logs_read_config, logs_read_archives, security_monitoring_rules_read ve monitors_read izinlerini verin. Kontrol edeceğiniz arşivlerde erişim kısıtlaması varsa bu role erişim verin.",
     "serviceAccount": "Organization Settings > Service Accounts > New Service Account adımında hesap adı olarak open-compliance-read-only yazın ve bir e-posta adresi girin. Assign Roles altında rolü seçip Create Service Account seçeneğine tıklayın.",
     "appKey": "Hizmet hesabını seçin. Application Keys altında New Key seçeneğine tıklayın. Anahtara bir ad verip kapsamını bu dört okuma izniyle sınırlayın. Create Key seçeneğine tıklayıp pencereyi kapatmadan anahtarı kopyalayın. Datadog Read Only Role ile kullanılan sınırsız bir anahtar ham günlükleri okuyabilir.",

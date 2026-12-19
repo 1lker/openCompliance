@@ -66,7 +66,7 @@
   },
   "netlify": {
     "teamSlug": "Ekip kısa adını kopyalayın: ekibinizin Netlify adresinde /teams/ sonrasındaki kısım.",
-    "access": "Tüm kontroller için Team Owner rolüne sahip ayrı bir hesap kullanın. Developer rolünün erişimi sınırlıdır. Ekip denetim günlükleri için Pro veya Enterprise planı gerekir. Ekip SSO gerektiriyorsa önce SSO ile oturum açın.",
+    "access": "Tüm doğrulamalar için Team Owner rolüne sahip ayrı bir hesap kullanın. Developer rolünün erişimi sınırlıdır. Ekip denetim günlükleri için Pro veya Enterprise planı gerekir. Ekip SSO gerektiriyorsa önce SSO ile oturum açın.",
     "createToken": "Applications > Personal access tokens bölümünde New access token seçeneğini seçip bir ad girin. Belirteç sizinle aynı yetkilere sahiptir. Open Compliance yalnızca okuma yapar.",
     "openTokens": "Erişim belirteçlerini aç",
     "saml": "SAML kullanan ekipler için Allow access to my SAML-based Netlify team kutusunu işaretleyin. Expiration alanında son kullanma tarihini belirleyin, Generate token düğmesine basın ve sayfadan ayrılmadan belirteci (nfp_…) kopyalayın.",

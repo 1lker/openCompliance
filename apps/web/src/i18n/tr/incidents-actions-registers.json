@@ -491,7 +491,7 @@
   "howLongRecoveryMayTakeFromTheContinuityPlan": "Süreklilik planına göre kurtarmanın ne kadar sürebileceği ve ne kadar sürdüğü.",
   "howMuchDataMayBeLostFromTheContinuityPlan": "Süreklilik planına göre ne kadar veri kaybedilebileceği ve ne kadar kaybedildiği.",
   "attachLogsAndScreenshotsAsLinkedDocuments": "Günlükler, ekran görüntüleri ve sağlama toplamları kayda kanıt belgesi olarak bağlanır.",
-  "pasteTheOutputOfVerifyRecovery": "Geri yükleme kontrolünün çıktısını yapıştırın, örneğin verify-recovery.",
+  "pasteTheOutputOfVerifyRecovery": "Geri yükleme doğrulamasının çıktısını yapıştırın, örneğin verify-recovery.",
   "item_one": "{{length}} madde",
   "item_other": "{{length}} madde",
   "due": "Son tarih",

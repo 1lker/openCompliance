@@ -1656,7 +1656,7 @@
   "outsidePeriod": "dönem dışında",
   "periodNotStarted": "Dönem başlamadı",
   "checkingPeriod": "Dönem kontrol ediliyor",
-  "periodCheckFailed": "Dönem kontrolü başarısız",
+  "periodCheckFailed": "Dönem doğrulaması başarısız",
   "refusedOnSubmit": "Gönderim reddedildi",
   "connected": "Bağlı",
   "notConnected": "Bağlı değil",
