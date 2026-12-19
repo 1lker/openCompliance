@@ -1,3 +1,5 @@
+import { ScheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -6,7 +8,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -25,7 +27,6 @@ import {
   EmptyState,
   Facts,
   MachineText,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -35,7 +36,6 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -59,11 +59,8 @@ import {
   type JumpcloudRegion,
   type JumpcloudRunFailure,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { TextLink } from "../ui/layout/TextLink";
-
-const JUMPCLOUD_MARK = { kind: "connector", id: "jumpcloud" } as const;
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
@@ -306,7 +303,6 @@ function PageNotice({
 export default function JumpcloudConnection({ access }: { access: WorkspaceAccess }) {
   const removal = useConnectionRemoval(access, "jumpcloud");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const [connectDrawer, setConnectDrawer] = useState<ConnectDrawerMode | null>(null);
@@ -484,28 +480,26 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   if (load.kind === "loading") return <WorkspacePending view="jumpcloud" />;
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={JUMPCLOUD_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.jumpcloud.couldNotLoadTheJumpCloudConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
-          onRetry={() => refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="jumpcloud"
+        failure={{
+          title: t("providers.jumpcloud.couldNotLoadTheJumpCloudConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultCouldNot"),
+          onRetry: () => refresh(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={JUMPCLOUD_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="jumpcloud"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.jumpcloud.jumpcloudTestsCannotRunUntilAnAdministratorConfigures")}
-          permissions={connection.scopes.length > 0 && (
+      <ConnectorScreen
+        provider="jumpcloud"
+        setup={{
+          access,
+          consequence: t("providers.jumpcloud.jumpcloudTestsCannotRunUntilAnAdministratorConfigures"),
+          permissions: connection.scopes.length > 0 && (
             <Region
               title={t("providers.common.access")}
               meta={t("providers.common.scopes", { count: connection.scopes.length, amount: connectorCount(connection.scopes.length) })}
@@ -536,9 +530,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
                 })}
               </Rows>
             </Region>
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
@@ -574,54 +568,45 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       />
     </>
   ) : (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={busy || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={startingRun || running}
-        isDisabled={busy || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.jumpcloud.jumpcloudConnectionActions")}
-        items={[
-          { label: t("providers.common.verifyConnection"), isDisabled: busy || disconnected, onClick: verifyNow },
-          { label: t("providers.common.editConnection"), isDisabled: busy || disconnected, onClick: () => openConnect("update") },
-          ...(scheduleOn ? [
-            { type: "divider" as const },
-            { label: t("providers.common.editSchedule"), isDisabled: busy || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: busy,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+    <ScheduledHeader
+      label={t("providers.jumpcloud.jumpcloudConnectionActions")}
+      run={{
+        label: runLabel,
+        loading: startingRun || running,
+        disabled: busy || running || disconnected,
+        start: runNow,
+      }}
+      schedule={{
+        enabled: scheduleOn,
+        editDisabled: busy || disconnected,
+        disableDisabled: busy,
+        edit: openSchedule,
+        disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+      }}
+      divideSchedule={false}
+      beforeSchedule={[
+        { label: t("providers.common.verifyConnection"), isDisabled: busy || disconnected, onClick: verifyNow },
+        { label: t("providers.common.editConnection"), isDisabled: busy || disconnected, onClick: () => openConnect("update") },
+        ...(scheduleOn ? [{ type: "divider" as const }] : []),
+      ]}
+      items={[
+        { type: "divider" as const },
+        ...credentials.items,
+        { type: "divider" as const },
+        ...(disconnected
+          ? [{ label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect }]
+          : [{
+            label: t("providers.common.disconnect"),
+            variant: "destructive" as const,
+            isDisabled: busy,
+            onClick: () => {
+              setDisconnectError("");
+              setConfirmingDisconnect(true);
             },
-          ] : []),
-          { type: "divider" as const },
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: busy,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
+          }]),
+        ...removal.items(disconnected),
+      ]}
+    />
   );
 
   const notice = (
@@ -729,10 +714,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         : t("providers.jumpcloud.theLatestResultsForThisSingleOrganizationTenant");
 
   return (
-    <Page
-      type="connection"
-      mark={JUMPCLOUD_MARK}
-      status={<ConnectorHealthText state={!details || disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="jumpcloud"
+      health={!details || disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -854,6 +838,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           })}
         </Rows>
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
