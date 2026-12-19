@@ -106,6 +106,7 @@ struct Inner {
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
     called_paths: Vec<String>,
+    accepted_keys: Option<(String, String)>,
     workspace_revoked: bool,
     org_audit_revoked: bool,
     pause: Option<(String, Arc<Notify>, Arc<Notify>)>,
@@ -188,6 +189,10 @@ impl FakeRender {
             .unwrap()
             .pages
             .insert(key.to_owned(), pages);
+    }
+
+    pub fn accept_only(&self, workspace: &str, audit: &str) {
+        self.inner.lock().unwrap().accepted_keys = Some((workspace.to_owned(), audit.to_owned()));
     }
 
     pub fn revoke_workspace(&self) {
@@ -665,8 +670,14 @@ async fn handle(
     let auth = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
-    let workspace_auth = format!("Bearer {WORKSPACE_TOKEN}");
-    let org_auth = format!("Bearer {ORG_AUDIT_TOKEN}");
+    let (workspace, audit) = inner
+        .accepted_keys
+        .as_ref()
+        .map_or((WORKSPACE_TOKEN, ORG_AUDIT_TOKEN), |(w, a)| {
+            (w.as_str(), a.as_str())
+        });
+    let workspace_auth = format!("Bearer {workspace}");
+    let org_auth = format!("Bearer {audit}");
 
     let is_org_audit = path.starts_with("/v1/organizations/");
     let is_ws_audit = path.ends_with("/audit-logs") && !is_org_audit;

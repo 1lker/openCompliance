@@ -15,7 +15,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 ];
 
 /** Only providers that verify and replace the active token in the settings transaction. */
-export function useCredentialChange(access: WorkspaceAccess, provider: "digitalocean" | "heroku", connected: boolean) {
+export function useCredentialChange(access: WorkspaceAccess, provider: "digitalocean" | "heroku" | "render" | "jumpcloud" | "mongodb_atlas" | "azure_devops" | "bitbucket" | "gitlab", connected: boolean) {
   const [open, setOpen] = useState(false);
   const { settled, isExampleWorkspace } = useExampleIdentity(access);
   const enabled = connected && settled && !isExampleWorkspace && !isRoleRestricted(access, "setup-check");

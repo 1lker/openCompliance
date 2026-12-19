@@ -1005,6 +1005,7 @@ async fn observe(
 fn build_run_target(
     stored: &StoredConnection,
     config: &Config,
+    replacement: Option<SecretMaterial>,
 ) -> Result<(Hosts, Credentials), Failure> {
     if !client::valid_organization(&stored.organization) {
         return Err(Failure::CredentialUnreadable);
@@ -1041,19 +1042,22 @@ fn build_run_target(
                 .ok_or(Failure::CredentialUnreadable)?;
             let _ = (tid, cid);
         }
-        let seal = config.seal().ok_or(Failure::CredentialUnreadable)?;
-        let sealed = stored
-            .sealed_secret
-            .as_deref()
-            .ok_or(Failure::CredentialUnreadable)?;
-        let opened = seal
-            .open(
+        let opened = if let Some(material) = replacement {
+            material
+        } else {
+            let seal = config.seal().ok_or(Failure::CredentialUnreadable)?;
+            let sealed = stored
+                .sealed_secret
+                .as_deref()
+                .ok_or(Failure::CredentialUnreadable)?;
+            seal.open(
                 &stored.workspace_id,
                 &stored.organization,
                 auth_kind,
                 sealed,
             )
-            .ok_or(Failure::CredentialUnreadable)?;
+            .ok_or(Failure::CredentialUnreadable)?
+        };
         (
             stored.tenant_id.clone(),
             stored.client_id.clone(),
@@ -1424,7 +1428,7 @@ pub async fn run(
         )
     };
 
-    let (hosts, credentials) = match build_run_target(&stored, config) {
+    let (hosts, credentials) = match build_run_target(&stored, config, None) {
         Ok(target) => target,
         Err(failure) => {
             return record_failed_run(
@@ -2396,7 +2400,7 @@ pub async fn review_accounts(
     if stored.is_disconnected() {
         return None;
     }
-    let (hosts, credentials) = build_run_target(&stored, config).ok()?;
+    let (hosts, credentials) = build_run_target(&stored, config, None).ok()?;
     let deadline = Instant::now() + std::time::Duration::from_secs(45);
     let client = AdoClient::connect(hosts, stored.organization, &credentials, deadline)
         .await

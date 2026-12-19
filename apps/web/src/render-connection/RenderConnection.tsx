@@ -9,7 +9,8 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -146,6 +147,7 @@ export default function RenderConnection({ access }: {
     saveSchedule,
     disconnect,
   } = useRenderConnection(access);
+  const credentials = useCredentialChange(access, "render", load.kind === "ready" && Boolean(load.connection.connection && !load.connection.disconnected));
 
   const openConnect = useCallback(() => {
     toast.clearFailures();
@@ -280,7 +282,7 @@ export default function RenderConnection({ access }: {
             },
           ] : []),
           { type: "divider" as const },
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           {
             label: t("providers.common.disconnect"),
@@ -331,6 +333,7 @@ export default function RenderConnection({ access }: {
   const overlays = (
     <>
       {removal.dialog}
+      {credentials.isOpen && <ConnectorConnect provider="render" access={access} onReplacementClose={credentials.close} />}
       <ConnectRenderDrawer
         isOpen={connectOpen}
         details={isConnected ? details : null}

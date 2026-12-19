@@ -2,6 +2,7 @@
 //! Service Account (`ORG_READ_ONLY`), verify credentials, run all 25 checks now, configure the
 //! schedule, and disconnect.
 
+use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -41,6 +42,62 @@ pub fn configured_for(ext: &MongodbAtlasExt, workspace: &str) -> Option<Arc<Conf
     ext.as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
+}
+
+/// Verify the proposed credentials against the existing target. Drop the pool lease
+/// before calling the provider and leave all writes to the guarded settings transaction.
+pub async fn prepare_replacement(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    ext: &Option<Extension<Arc<Config>>>,
+    candidate: &Candidate<'_>,
+) -> Result<Option<CredentialUpdate>, AppError> {
+    let stored = {
+        let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+        store::connection(&mut conn, workspace, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
+    let Some(stored) = stored else {
+        return Ok(None);
+    };
+    let config = configured_for(ext, workspace)
+        .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
+    let field = "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE";
+    let client = "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID";
+    if !candidate.only(&[field, client]) {
+        return Err(errors::invalid());
+    }
+    let client_id = candidate.get(client).unwrap_or(&stored.client_id);
+    if !valid_client_id(client_id) {
+        return Err(errors::invalid());
+    }
+    let secret = candidate
+        .get(field)
+        .and_then(super::client::ClientSecret::parse)
+        .ok_or_else(refused)?;
+    let until = deadline();
+    let token = config
+        .atlas()
+        .exchange_token(client_id, &secret, until)
+        .await
+        .map_err(|_| refused())?;
+    let identity = config
+        .atlas()
+        .verify_org(&token, &stored.target_id, until)
+        .await
+        .map_err(|_| refused())?;
+    if identity.id != stored.target_id {
+        return Err(refused());
+    }
+    let sealed = config
+        .seal()
+        .seal(workspace, &identity.id, &secret)
+        .ok_or_else(refused)?;
+    Ok(Some(sqlx::query("UPDATE mongodb_atlas_connections SET sealed_client_secret = $3, client_id = $4,
+        claim_fence = nextval('mongodb_atlas_connection_fence') WHERE workspace_id = $1 AND claim_fence = $2")
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed).bind(client_id.to_owned())))
 }
 
 fn invalid_atlas_request() -> AppError {
