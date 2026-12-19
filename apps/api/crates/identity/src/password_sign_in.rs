@@ -1658,11 +1658,11 @@ pub async fn finish(
             .await
             .map_err(errors::database_unavailable)?;
         let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
-        let committed = tx.commit().await;
+        // Recorded before anything is awaited, so a request given up now cannot lose it.
         if let Some(summary) = limit_reached {
             record_limit(&state, summary);
         }
-        committed.map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(refused());
     };
 
