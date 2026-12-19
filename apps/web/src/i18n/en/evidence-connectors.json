@@ -8,12 +8,12 @@
       "region": "The check failed in {{failing}} of {{total}} regions: {{items}}.",
       "unreadRegions": "Evidence is incomplete in {{failing}} of {{total}} regions: {{items}}.",
       "more": "+{{amount}} more",
-      "consoleUser_one": "Of {{total}} IAM users with a console password, {{failing}} has no MFA: {{items}}.",
-      "consoleUser_other": "Of {{total}} IAM users with a console password, {{failing}} have no MFA: {{items}}.",
-      "administrator_one": "Of {{total}} IAM administrators, {{failing}} has no MFA: {{items}}.",
-      "administrator_other": "Of {{total}} IAM administrators, {{failing}} have no MFA: {{items}}.",
-      "policy_one": "Of {{total}} policies, {{failing}} allows all actions on every resource: {{items}}.",
-      "policy_other": "Of {{total}} policies, {{failing}} allow all actions on every resource: {{items}}."
+      "consoleUser_one": "{{failing}} of {{total}} IAM users with a console password has no MFA: {{items}}.",
+      "consoleUser_other": "{{failing}} of {{total}} IAM users with a console password have no MFA: {{items}}.",
+      "administrator_one": "{{failing}} of {{total}} IAM administrators has no MFA: {{items}}.",
+      "administrator_other": "{{failing}} of {{total}} IAM administrators have no MFA: {{items}}.",
+      "policy_one": "{{failing}} of {{total}} policies allows all actions on every resource: {{items}}.",
+      "policy_other": "{{failing}} of {{total}} policies allow all actions on every resource: {{items}}."
     },
     "checks_one": "{{total}} check",
     "checks_other": "{{total}} checks",

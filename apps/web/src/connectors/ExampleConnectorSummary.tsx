@@ -5,6 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
+import { FailingFinding } from "../evidence/FailingFinding";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
@@ -65,7 +66,7 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
 
-type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
+type TestRow = { findingId?: string | null; ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
 
 /**
  * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
@@ -79,9 +80,18 @@ export function titleWithoutProvider(title: string, provider: string) {
 }
 
 /** The connector's tests as one compact table (DESIGN.md 4.3): the test, its latest result, how long ago it was checked. */
-function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }) {
+function TestsTable({ rows, label, access }: { access: WorkspaceAccess; rows: readonly TestRow[]; label: string }) {
   const { t } = useTranslation("evidence-connectors");
-  const title = (row: TestRow) => <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
+  const title = (row: TestRow) => {
+    const link = <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
+    if (!row.findingId) return link;
+    return (
+      <TightStack>
+        {link}
+        <FailingFinding access={access} checkId={row.findingId} />
+      </TightStack>
+    );
+  };
   const checked = (row: TestRow) => (
     <Text type="supporting" color="secondary">
       {row.checkedAt ? <RelativeTime value={row.checkedAt} isCompact /> : t("connectors.noRunYet")}
@@ -177,12 +187,19 @@ export function ExampleConnectorSummary({ provider, access }: {
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
   const rows: TestRow[] = entries
-    .map((entry) => ({
-      ruleId: entry.ruleId,
-      title: titleWithoutProvider(entry.title, display.label),
-      result: testEntryResult(entry) ?? "not_run",
-      checkedAt: latestCheckedAt([entry]),
-    }))
+    .map((entry): TestRow => {
+      const result = testEntryResult(entry) ?? "not_run";
+      const findingId = provider === "aws" && (result === "failed" || result === "insufficient_evidence")
+        ? entry.scopes.find((scope) => scope.result === result && scope.checkId)?.checkId
+        : null;
+      return {
+        ruleId: entry.ruleId,
+        title: titleWithoutProvider(entry.title, display.label),
+        result,
+        findingId,
+        checkedAt: latestCheckedAt([entry]),
+      };
+    })
     // Catalog order within each result: `sort` is stable.
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
   const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
@@ -228,7 +245,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
+            <TestsTable access={access} rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
           </ContentStack>
         )}
       </Region>
