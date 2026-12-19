@@ -19263,6 +19263,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             description: string;
+            finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
             observations: components["schemas"]["Observation"][];
             repository: string;
@@ -19383,6 +19384,13 @@ export interface components {
             state: components["schemas"]["ExceptionState"];
             verifiedRetest?: components["schemas"]["VerifiedRetest"] | null;
             withdrawal?: components["schemas"]["ExceptionWithdrawal"] | null;
+        };
+        /** @description A sample of evidence, independent of the exhaustive list used for exceptions. */
+        CheckFinding: {
+            failing: number;
+            itemLabels: string[];
+            total: number;
+            unit: components["schemas"]["FindingUnit"];
         };
         /**
          * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
@@ -26225,6 +26233,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description The population the connector actually judged. A target is one account or project.
+         * @enum {string}
+         */
+        FindingUnit: "target" | "region" | "bucket" | "consoleUser" | "administrator" | "policy";
         /**
          * @description Exported offline verification receipt returned by
          *     `GET /api/prowler-imports/{id}/findings/{finding_id}/verification`.

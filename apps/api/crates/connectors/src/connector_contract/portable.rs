@@ -50,8 +50,7 @@ struct Record {
     /// Read so a record that names them replays; replay judges the outcome, not the list.
     #[serde(default, rename = "failingResources")]
     _failing_resources: Vec<super::FailingResource>,
-    #[serde(default, rename = "finding")]
-    _finding: Option<super::CheckFinding>,
+    finding: Option<super::CheckFinding>,
 }
 
 fn deserialize_present_string_vec<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -248,6 +247,10 @@ impl Bundle {
                 .run
                 .window_from
                 .is_some_and(|from| from > record.run.as_of)
+            || record
+                .finding
+                .as_ref()
+                .is_some_and(|finding| !finding.valid_for(record.outcome))
             || !observed_in_run
             || !unique_observation_keys(&record.observations)
             || (coverage.state == CoverageState::Complete) != coverage.reasons.is_empty()

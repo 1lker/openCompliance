@@ -263,6 +263,21 @@ export function isOptionalSelfReported(value: unknown): boolean {
   }
 }
 
+type CheckFinding = NonNullable<Check["finding"]>;
+
+function decodeFinding(value: unknown): CheckFinding {
+  if (!isRecord(value)
+    || typeof value.failing !== "number" || !Number.isSafeInteger(value.failing) || value.failing <= 0
+    || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < value.failing
+    || !Array.isArray(value.itemLabels) || value.itemLabels.length > value.failing
+    || !value.itemLabels.every((label) => typeof label === "string")
+    || (value.unit !== "target" && value.unit !== "region" && value.unit !== "bucket" && value.unit !== "consoleUser"
+      && value.unit !== "administrator" && value.unit !== "policy")) {
+    throw new Error("Invalid check finding");
+  }
+  return { unit: value.unit, failing: value.failing, total: value.total, itemLabels: value.itemLabels };
+}
+
 function decodeCheck(value: unknown): Check {
   if (
     !isRecord(value)
@@ -290,6 +305,7 @@ function decodeCheck(value: unknown): Check {
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
     rule: value.rule,
+    ...(value.finding != null ? { finding: decodeFinding(value.finding) } : {}),
     observations: value.observations.map(decodeObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
     ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),

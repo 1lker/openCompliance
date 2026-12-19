@@ -69,6 +69,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
     get description() { return text(description); },
   });
   return {
+    tokenChecks: true,
     provider: options.provider,
     view: options.view,
     path: options.path,

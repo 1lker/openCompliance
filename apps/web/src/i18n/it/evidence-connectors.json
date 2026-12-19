@@ -1,5 +1,17 @@
 {
   "evidence": {
+    "finding": {
+      "bucket": "Bucket S3 che non hanno superato la verifica ({{failing}} su {{total}}): {{items}}.",
+      "unreadBuckets": "Bucket S3 con evidenze incomplete ({{failing}} su {{total}}): {{items}}.",
+      "target": "La verifica non è riuscita per {{items}}.",
+      "unreadTarget": "Le evidenze per {{items}} sono incomplete.",
+      "region": "La verifica non è riuscita in {{failing}} regioni su {{total}}: {{items}}.",
+      "unreadRegions": "Le evidenze sono incomplete in {{failing}} regioni su {{total}}: {{items}}.",
+      "consoleUser": "Utenti IAM con password della console senza MFA ({{failing}} su {{total}}): {{items}}.",
+      "administrator": "Amministratori IAM senza MFA ({{failing}} su {{total}}): {{items}}.",
+      "policy": "Policy che consentono tutte le azioni su tutte le risorse ({{failing}} su {{total}}): {{items}}.",
+      "more": "+{{amount}} in più"
+    },
     "checks_one": "{{total}} verifica",
     "checks_many": "{{total}} verifiche",
     "checks_other": "{{total}} verifiche",

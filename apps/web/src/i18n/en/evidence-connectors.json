@@ -1,5 +1,20 @@
 {
   "evidence": {
+    "finding": {
+      "bucket": "S3 buckets that failed the check ({{failing}} of {{total}}): {{items}}.",
+      "unreadBuckets": "S3 buckets with incomplete evidence ({{failing}} of {{total}}): {{items}}.",
+      "target": "The check failed for {{items}}.",
+      "unreadTarget": "Evidence is incomplete for {{items}}.",
+      "region": "The check failed in {{failing}} of {{total}} regions: {{items}}.",
+      "unreadRegions": "Evidence is incomplete in {{failing}} of {{total}} regions: {{items}}.",
+      "more": "+{{amount}} more",
+      "consoleUser_one": "Of {{total}} IAM users with a console password, {{failing}} has no MFA: {{items}}.",
+      "consoleUser_other": "Of {{total}} IAM users with a console password, {{failing}} have no MFA: {{items}}.",
+      "administrator_one": "Of {{total}} IAM administrators, {{failing}} has no MFA: {{items}}.",
+      "administrator_other": "Of {{total}} IAM administrators, {{failing}} have no MFA: {{items}}.",
+      "policy_one": "Of {{total}} policies, {{failing}} allows all actions on every resource: {{items}}.",
+      "policy_other": "Of {{total}} policies, {{failing}} allow all actions on every resource: {{items}}."
+    },
     "checks_one": "{{total}} check",
     "checks_other": "{{total}} checks",
     "documents_one": "{{total}} document",

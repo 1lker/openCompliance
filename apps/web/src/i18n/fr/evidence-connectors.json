@@ -1,5 +1,17 @@
 {
   "evidence": {
+    "finding": {
+      "bucket": "Compartiments S3 en échec ({{failing}} sur {{total}}) : {{items}}.",
+      "unreadBuckets": "Compartiments S3 avec preuves incomplètes ({{failing}} sur {{total}}) : {{items}}.",
+      "target": "Échec de la vérification pour {{items}}.",
+      "unreadTarget": "Les preuves sont insuffisantes pour {{items}}.",
+      "region": "La vérification a échoué dans {{failing}} régions sur {{total}} : {{items}}.",
+      "unreadRegions": "Les preuves sont insuffisantes dans {{failing}} régions sur {{total}} : {{items}}.",
+      "consoleUser": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "administrator": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "policy": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
+      "more": "+{{amount}} de plus"
+    },
     "checks_one": "{{total}} vérification",
     "checks_other": "{{total}} vérifications",
     "checks_many": "{{total}} vérifications",

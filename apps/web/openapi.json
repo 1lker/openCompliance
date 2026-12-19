@@ -113019,6 +113019,16 @@
           "description": {
             "type": "string"
           },
+          "finding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -113443,6 +113453,36 @@
             ]
           }
         }
+      },
+      "CheckFinding": {
+        "type": "object",
+        "description": "A sample of evidence, independent of the exhaustive list used for exceptions.",
+        "required": [
+          "unit",
+          "failing",
+          "total",
+          "itemLabels"
+        ],
+        "properties": {
+          "failing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itemLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FindingUnit"
+          }
+        },
+        "additionalProperties": false
       },
       "CheckGap": {
         "type": "object",
@@ -137354,6 +137394,18 @@
             "type": "string"
           }
         }
+      },
+      "FindingUnit": {
+        "type": "string",
+        "description": "The population the connector actually judged. A target is one account or project.",
+        "enum": [
+          "target",
+          "region",
+          "bucket",
+          "consoleUser",
+          "administrator",
+          "policy"
+        ]
       },
       "FindingVerificationReceipt": {
         "type": "object",

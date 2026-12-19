@@ -1,5 +1,17 @@
 {
   "evidence": {
+    "finding": {
+      "bucket": "S3-buckets waarvoor de controle is mislukt ({{failing}} van {{total}}): {{items}}.",
+      "unreadBuckets": "S3-buckets met onvolledig bewijs ({{failing}} van {{total}}): {{items}}.",
+      "target": "De controle voor {{items}} is mislukt.",
+      "unreadTarget": "Het bewijs voor {{items}} is onvolledig.",
+      "region": "De controle is mislukt in {{failing}} van {{total}} regio’s: {{items}}.",
+      "unreadRegions": "Het bewijs is onvolledig in {{failing}} van {{total}} regio’s: {{items}}.",
+      "consoleUser": "IAM-gebruikers met een consolewachtwoord zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "administrator": "IAM-beheerders zonder MFA ({{failing}} van {{total}}): {{items}}.",
+      "policy": "Beleidsregels die alle acties op alle bronnen toestaan ({{failing}} van {{total}}): {{items}}.",
+      "more": "+{{amount}} meer"
+    },
     "checks_one": "{{total}} controle",
     "checks_other": "{{total}} controles",
     "documents_one": "{{total}} document",

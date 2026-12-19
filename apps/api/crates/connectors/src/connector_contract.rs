@@ -509,6 +509,7 @@ pub struct Collection {
 pub enum FindingUnit {
     Target,
     Region,
+    Bucket,
     ConsoleUser,
     Administrator,
     Policy,
@@ -549,14 +550,38 @@ impl CheckFinding {
         }
     }
 
+    fn valid_for(&self, outcome: Outcome) -> bool {
+        matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence)
+            && self.failing > 0
+            && self.failing <= self.total
+            && self.item_labels.len() == self.failing.min(open_compliance_core::limits::PAGE_SIZE)
+            && self
+                .item_labels
+                .iter()
+                .all(|label| !label.trim().is_empty() && !label.chars().any(char::is_control))
+    }
+
     fn target(collection: &Collection, outcome: Outcome) -> Option<Self> {
-        matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence).then(|| {
-            Self::new(
-                FindingUnit::Target,
-                1,
-                std::slice::from_ref(&collection.target.name),
-            )
-        })
+        // Token-check connectors judge one account. AWS refines this where it counted a population.
+        if !matches!(
+            collection.rule.provider,
+            Provider::Aws
+                | Provider::Vercel
+                | Provider::Netlify
+                | Provider::Cloudflare
+                | Provider::Supabase
+        ) {
+            return None;
+        }
+        matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence)
+            .then(|| {
+                Self::new(
+                    FindingUnit::Target,
+                    1,
+                    std::slice::from_ref(&collection.target.name),
+                )
+            })
+            .filter(|finding| finding.valid_for(outcome))
     }
 }
 
@@ -613,15 +638,7 @@ impl CheckResult {
                 .without_setting_not_set()
                 .without_overlapping_settings();
         }
-        // Token-check connectors judge one target. AWS can refine this to users or Regions.
-        let finding = match collection.rule.provider {
-            Provider::Aws
-            | Provider::Vercel
-            | Provider::Netlify
-            | Provider::Cloudflare
-            | Provider::Supabase => CheckFinding::target(&collection, outcome),
-            _ => None,
-        };
+        let finding = CheckFinding::target(&collection, outcome);
         Self {
             finding,
             outcome,
@@ -637,12 +654,7 @@ impl CheckResult {
     }
 
     pub fn with_finding(mut self, finding: CheckFinding) -> Self {
-        if matches!(
-            self.outcome,
-            Outcome::Failed | Outcome::InsufficientEvidence
-        ) && finding.failing > 0
-            && finding.failing <= finding.total
-        {
+        if finding.valid_for(self.outcome) {
             self.finding = Some(finding);
         }
         self
@@ -770,8 +782,7 @@ impl CheckResult {
             .coverage
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
-        self.finding =
-            CheckFinding::target(&self.collection, self.outcome).filter(|_| self.finding.is_some());
+        self.finding = CheckFinding::target(&self.collection, self.outcome);
         self.with_observations(observations)
     }
 

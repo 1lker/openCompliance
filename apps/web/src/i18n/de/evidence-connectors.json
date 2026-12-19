@@ -1,5 +1,17 @@
 {
   "evidence": {
+    "finding": {
+      "bucket": "S3-Buckets mit fehlgeschlagener Prüfung ({{failing}} von {{total}}): {{items}}.",
+      "unreadBuckets": "S3-Buckets mit unvollständigen Nachweisen ({{failing}} von {{total}}): {{items}}.",
+      "target": "Die Prüfung für {{items}} ist fehlgeschlagen.",
+      "unreadTarget": "Für {{items}} fehlen Nachweise.",
+      "region": "Die Prüfung ist in {{failing}} von {{total}} Regionen fehlgeschlagen: {{items}}.",
+      "unreadRegions": "In {{failing}} von {{total}} Regionen fehlen Nachweise: {{items}}.",
+      "consoleUser": "Bei {{failing}} von {{total}} IAM-Benutzern mit Konsolenpasswort fehlt MFA: {{items}}.",
+      "administrator": "Bei {{failing}} von {{total}} IAM-Administratoren fehlt MFA: {{items}}.",
+      "policy": "{{failing}} von {{total}} Richtlinien erlauben alle Aktionen für alle Ressourcen: {{items}}.",
+      "more": "+{{amount}} weitere"
+    },
     "checks_one": "{{total}} Prüfung",
     "checks_other": "{{total}} Prüfungen",
     "documents_one": "{{total}} Dokument",

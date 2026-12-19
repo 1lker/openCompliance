@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { FailingFinding } from "../evidence/FailingFinding";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
@@ -187,7 +188,8 @@ function rowReason(row: TestRow, settingsNamed: boolean): string | null {
   return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
 }
 
-function TestsTable({ label, rows, running, settingsNamedFor }: {
+function TestsTable({ label, rows, running, settingsNamedFor, findingAccess }: {
+  findingAccess?: WorkspaceAccess;
   label: string;
   rows: readonly TestRow[];
   running: boolean;
@@ -236,6 +238,11 @@ function TestsTable({ label, rows, running, settingsNamedFor }: {
     return [row.summary, reason].filter((item): item is string => Boolean(item));
   };
 
+  const finding = (row: TestRow) => findingAccess && row.checkId
+    && (row.result === "failed" || row.result === "insufficient_evidence")
+    ? <FailingFinding access={findingAccess} checkId={row.checkId} />
+    : null;
+
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
     header: t("connections.test"),
@@ -245,6 +252,7 @@ function TestsTable({ label, rows, running, settingsNamedFor }: {
       return (
         <TightStack>
           <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {finding(row)}
           {(subline(row).length > 0 || time) && <InlineFacts items={[...subline(row), time]} />}
           <InlineRow>
             {resultCell(row)}
@@ -265,6 +273,7 @@ function TestsTable({ label, rows, running, settingsNamedFor }: {
         return (
           <TightStack>
             <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+            {finding(row)}
             {facts.length > 0 && <InlineFacts items={facts} />}
           </TightStack>
         );
@@ -773,7 +782,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         title={t("connections.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : definition.testsMeta?.(testRows.length)}
       >
-        <TestsTable label={label} rows={testRows} running={running} settingsNamedFor={settingsNamedFor} />
+        <TestsTable findingAccess={definition.tokenChecks ? access : undefined} label={label} rows={testRows} running={running} settingsNamedFor={settingsNamedFor} />
       </Region>
       {Details && <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />}
       {grants.length > 0 && (

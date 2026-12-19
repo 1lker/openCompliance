@@ -955,32 +955,16 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     let mut failed = Vec::new();
     let mut uncertain = Vec::new();
     for (region, verdict) in verdicts {
-        match &verdict {
-            RegionVerdict::Fail(_) => failed.push(region.clone()),
-            RegionVerdict::Unread(..) | RegionVerdict::Insufficient(_) => {
-                uncertain.push(region.clone())
-            }
-            RegionVerdict::Findings { failures, .. } | RegionVerdict::Detailed { failures, .. }
-                if !failures.is_empty() =>
-            {
-                failed.push(region.clone())
-            }
-            RegionVerdict::Findings { unproven, gaps, .. }
-            | RegionVerdict::Detailed { unproven, gaps, .. }
-                if !unproven.is_empty() || !gaps.is_empty() =>
-            {
-                uncertain.push(region.clone())
-            }
-            _ => {}
-        }
         let (detail, listed) = match verdict {
             RegionVerdict::Pass(detail) | RegionVerdict::Empty(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
+                failed.push(region.clone());
                 outcome = Outcome::Failed;
                 resources = None;
                 (detail, None)
             }
             RegionVerdict::Insufficient(detail) => {
+                uncertain.push(region.clone());
                 if outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
@@ -988,6 +972,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 (detail, None)
             }
             RegionVerdict::Unread(error, call) => {
+                uncertain.push(region.clone());
                 coverage = coverage.and(read_any, error.reason());
                 unread.push(region.clone());
                 (format!("{call} {}.", error.describe()), None)
@@ -1014,6 +999,11 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
             Some(listed) => {
                 if listed.unproven {
                     resources = None;
+                }
+                if listed.failed {
+                    failed.push(region.clone());
+                } else if listed.unproven || !listed.gaps.is_empty() {
+                    uncertain.push(region.clone());
                 }
                 if listed.failed {
                     outcome = Outcome::Failed;

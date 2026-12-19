@@ -1,5 +1,17 @@
 {
   "evidence": {
+    "finding": {
+      "bucket": "S3 バケット {{total}} 件のうち {{failing}} 件がチェックに失敗しました（{{items}}）。",
+      "unreadBuckets": "S3 バケット {{total}} 件のうち {{failing}} 件で証拠が不足しています（{{items}}）。",
+      "target": "{{items}} のチェックに失敗しました。",
+      "unreadTarget": "{{items}} の証拠が不足しています。",
+      "region": "{{total}} リージョン中 {{failing}} 件でチェックに失敗しました（{{items}}）。",
+      "unreadRegions": "{{total}} リージョン中 {{failing}} 件で証拠が不足しています（{{items}}）。",
+      "consoleUser": "コンソールパスワードを持つ IAM ユーザー {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",
+      "administrator": "IAM 管理者 {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",
+      "policy": "{{total}} 件中 {{failing}} 件のポリシーが全リソースへの全操作を許可しています（{{items}}）。",
+      "more": "ほか {{amount}} 件"
+    },
     "checks_one": "チェック{{total}}件",
     "checks_other": "チェック{{total}}件",
     "documents_one": "文書{{total}}件",
