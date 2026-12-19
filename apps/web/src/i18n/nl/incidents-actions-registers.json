@@ -788,6 +788,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "Kan het datalek pas sluiten als de meldingsdocumentatie compleet is: {{value}}",
   "addAtMostFollowUpItemsWhen": "Voeg bij het sluiten van een incident maximaal {{limit}} vervolgacties toe.",
   "resolvedTime": "Tijdstip van oplossing",
+  "resolvedDateLabel": "Datum van oplossing (UTC)",
+  "resolvedTimeLabel": "Tijd van oplossing (UTC)",
   "incidentClosed": "{{reference}} gesloten.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Leg de grondoorzaak, corrigerende maatregelen en vervolgacties vast.",
   "openBreachAssessment": "Datalekbeoordeling openen",

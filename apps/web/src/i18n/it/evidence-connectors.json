@@ -1334,7 +1334,7 @@
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "Token di accesso OAuth",
-        "hint": "Un token Bearer della tua app OAuth di BambooHR, invece di una chiave API"
+        "hint": "Un token Bearer della propria app OAuth di BambooHR, invece di una chiave API"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Token API con ambiti definiti",
@@ -1350,7 +1350,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Indirizzo API",
-        "hint": "L'indirizzo API del vostro cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
+        "hint": "L'indirizzo API del cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID client",
@@ -1362,7 +1362,7 @@
       },
       "DATADOG_SITE": {
         "label": "Sito",
-        "hint": "Il dominio del tuo indirizzo Datadog, come datadoghq.com o datadoghq.eu"
+        "hint": "Il dominio dell'indirizzo Datadog, come datadoghq.com o datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Chiave API",
@@ -1410,7 +1410,7 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug dell'organizzazione",
-        "hint": "Il nome nel tuo indirizzo Sentry, come example in example.sentry.io"
+        "hint": "Il nome nell'indirizzo Sentry, come example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Token di autenticazione",
@@ -1426,7 +1426,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Sito",
-        "hint": "La prima parte del tuo indirizzo atlassian.net, ad esempio example"
+        "hint": "La prima parte dell'indirizzo atlassian.net, ad esempio example"
       },
       "CONFLUENCE_EMAIL": {
         "label": "Email dell'account",
@@ -1438,7 +1438,7 @@
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Sottodominio",
-        "hint": "La prima parte del tuo indirizzo zendesk.com, ad esempio example"
+        "hint": "La prima parte dell'indirizzo zendesk.com, ad esempio example"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "ID client OAuth",
@@ -1530,7 +1530,7 @@
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Chiave API amministratore",
-        "hint": "Dal menu del tuo account > My API Key nel JumpCloud Admin Portal"
+        "hint": "Dal menu del proprio account > My API Key nel JumpCloud Admin Portal"
       },
       "JUMPCLOUD_REGION": {
         "label": "Regione",
@@ -1538,7 +1538,7 @@
       },
       "KANDJI_URL": {
         "label": "Indirizzo API",
-        "hint": "L'API URL della vostra organizzazione, in Settings > Access, come https://example.api.kandji.io"
+        "hint": "L'API URL dell'organizzazione, in Settings > Access, come https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token API",
@@ -1554,7 +1554,7 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organizzazione",
-        "hint": "La parte dopo linear.app/ nel tuo indirizzo Linear"
+        "hint": "La parte dopo linear.app/ nell'indirizzo Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
@@ -1630,7 +1630,7 @@
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Slug del team",
-        "hint": "Il nome dopo /teams/ nell’indirizzo app.netlify.com del tuo team"
+        "hint": "Il nome dopo /teams/ nell’indirizzo app.netlify.com del proprio team"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Token di accesso personale",
@@ -1654,7 +1654,7 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Regione",
-        "hint": "us, oppure eu se il tuo indirizzo PagerDuty finisce con .eu.pagerduty.com"
+        "hint": "us, oppure eu se l'indirizzo PagerDuty finisce con .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Chiave API in sola lettura",
@@ -1690,7 +1690,7 @@
       },
       "RENDER_ORG_ID": {
         "label": "ID organizzazione",
-        "hint": "L'ID della tua organizzazione Render, solo con una chiave di audit log"
+        "hint": "L'ID della propria organizzazione Render, solo con una chiave di audit log"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "Chiave API per il log di audit",
@@ -1758,7 +1758,7 @@
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Slug dell’organizzazione",
-        "hint": "Il nome dopo /org/ nell’indirizzo della dashboard Supabase della tua organizzazione"
+        "hint": "Il nome dopo /org/ nell’indirizzo della dashboard Supabase della propria organizzazione"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token di accesso con ambiti definiti",

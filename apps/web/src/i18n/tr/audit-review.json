@@ -431,7 +431,7 @@
   "signingKeyRotated": "İmzalama anahtarları yenilendi",
   "signingKeyCreated": "İmzalama anahtarları oluşturuldu",
   "loadingSigningKeys": "İmzalama anahtarları yükleniyor",
-  "notAvailable": "Kullanılamıyor",
+  "notAvailable": "Bilgi yok",
   "noSigningKeyYet": "Henüz imzalama anahtarı yok",
   "theFirstHandoffExportCreatesOneOrCreate": "İlk teslim paketi dışa aktarıldığında her iki anahtar da oluşturulur. Parmak izlerini önceden paylaşmak için anahtarları şimdi oluşturabilirsiniz.",
   "signingKeys": "İmzalama anahtarları",
