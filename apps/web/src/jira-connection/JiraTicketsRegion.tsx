@@ -369,7 +369,7 @@ export default function JiraTicketsRegion({
 }) {
   const { t } = useTranslation("evidence-connectors");
   // A setting the notice already names as missing is left out here, not said again.
-  const unset = (key: string) => settingsNamed && (assessment?.missingParameters.includes(key) ?? false);
+  const unset = (key: string) => settingsNamed && isMissing(assessment?.missingParameters, key);
   const { parameters, latestRun: run } = connection;
   const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
     ? run.assessment
@@ -438,7 +438,7 @@ export function JiraAccessRequestsRegion({
 }) {
   const { t } = useTranslation("evidence-connectors");
   // A setting the notice already names as missing is left out here, not said again.
-  const unset = (key: string) => settingsNamed && (assessment?.missingParameters.includes(key) ?? false);
+  const unset = (key: string) => settingsNamed && isMissing(assessment?.missingParameters, key);
   const { accessRequestParameters: parameters, latestRun: run } = connection;
   const accessRun = run?.accessRequests ?? null;
   const assessment = accessRun && (run?.failure === null || accessRun.assessment.tickets.length > 0)
@@ -482,4 +482,10 @@ export function JiraAccessRequestsRegion({
       )}
     </Region>
   );
+}
+
+/** Whether `key` (snake case, as the API names settings) is among the missing settings, also in its camel case form. */
+function isMissing(missing: readonly string[] | undefined, key: string): boolean {
+  const camel = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return missing?.some((name) => name === key || name === camel) ?? false;
 }
