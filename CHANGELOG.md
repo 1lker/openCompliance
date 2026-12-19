@@ -15,40 +15,61 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   by default); a workspace administrator chooses both. Upgrade applies migrations `0538_session_lifetime`,
   `0556_password_sign_in`, `0557_passkeys` and `0558_password_reset`.
 - Server encryption secret: `open-compliance-api rotate-encryption-secret` re-encrypts everything the secret
-  protects in one offline step ([Rotate the server encryption secret](docs/encryption-rotation.md)), and the
-  secret can be unwrapped with a cloud key service ([Server encryption](docs/server-encryption.md)).
+  protects in one step with the app stopped; unsubscribe links issued before it may stop working
+  ([Rotate the server encryption secret](docs/encryption-rotation.md)). The secret can also be unwrapped with
+  a cloud key service ([Server encryption](docs/server-encryption.md)).
 - Connectors: SentinelOne, Tailscale, Auth0, Personio, Sentry, Notion, Confluence, Zendesk, OpenAI,
   Anthropic, Oracle Cloud Infrastructure, Clerk, Kubernetes and PostHog, each read-only and connected from
-  Connectors ([Connector setup](docs/connector-setup.md) has one guide per connector). Personio's roster
-  counts for the leaver and account-linking tests, and Zendesk can sign in with read-only OAuth. Upgrade
-  applies migrations `0520_sentinelone_connector`, `0521_tailscale_connector`, `0522_auth0_connector`,
+  Connectors, with one setup guide per connector under [Connector setup](docs/connector-setup.md) and the
+  steps to connect on each connector's page. Personio's roster counts for the leaver and account-linking
+  tests, Zendesk can sign in with read-only OAuth, Supabase checks password, email and refresh token
+  protections, and Clerk checks MFA for organisation administrators. Upgrade applies migrations
+  `0520_sentinelone_connector`, `0521_tailscale_connector`, `0522_auth0_connector`,
   `0523_personio_connector`, `0524_sentry_notion_confluence_zendesk_connectors`,
   `0528_personio_people_roster`, `0544_openai_connector`, `0545_anthropic_connector`,
   `0548_oci_connector`, `0549_connector_constraints`, `0551_clerk_connector`, `0552_kubernetes_connector`
   and `0553_posthog_connector`.
-- Connector credentials: a connection records the account it verified after setup and each collection, and
-  replacing a credential is accepted only when the new one reaches the same account. Upgrade applies
-  migration `0554_verified_connector_identities`.
-- Checks and tests: a workspace, or one connector, follows only the tests its active frameworks need or every
-  test; a test left out still records its runs. A check exception can accept only some of the resources a run
-  failed on (a bucket, a repository, a user). Slack can record that nobody signs in through SSO. A control's
-  own tests are read from each target's latest run. Evidence groups checks by result across pages. Upgrade
-  applies migrations `0515_live_connector_heads`, `0530_test_selection`, `0531_slack_sso_not_used`,
-  `0532_exception_accepted_resources` and `0534_live_connector_heads_rule`.
+- Connector credentials: an operator can replace a saved credential without disconnecting, and for most
+  connectors the replacement is accepted only when it reaches the same account. A connection can be removed
+  from its own page. Datadog, Tenable, Qualys, Rippling, Deel, KnowBe4, Notion, PagerDuty and Snyk record the
+  verified account after setup and each collection. Upgrade applies migration
+  `0554_verified_connector_identities`.
+- Results change after the upgrade:
+  - a workspace, or one connector, counts only the tests its active frameworks need, which is the default
+    also for an upgraded workspace; a test left out still records its runs, and every test can be chosen
+    instead;
+  - a control's own passing tests count as its evidence without anyone attaching them, and a result older
+    than 8 days stops counting, so framework and control progress may move.
+  Upgrade applies migrations `0515_live_connector_heads`, `0530_test_selection` and
+  `0534_live_connector_heads_rule`.
+- Check exceptions: every connector names the resources a check failed on, and an exception can accept only
+  some of them (a bucket, a repository, a user). A failed test shows why it failed and can propose an
+  exception. Slack can record that nobody signs in through SSO, so two-factor off fails on every plan.
+  Upgrade applies migrations `0531_slack_sso_not_used` and `0532_exception_accepted_resources`.
 - Google Workspace: an operator's Run again runs under the stored grant on the next scheduler tick, whether or
   not the schedule is on. Upgrade applies migration `0537_google_workspace_run_request`.
-- Task sync with Linear, Asana and Slack commands is set up in the app under Connectors instead of a server
-  file, and a workspace can hide optional areas from the navigation (their pages and records stay). Upgrade
-  applies migrations `0516_task_sync_settings` and `0517_workspace_hidden_areas`.
-- Trust Center: the public address is chosen in the app, and Settings shows how the server's own
-  certificate request for it went. Upgrade applies migration `0529_trust_center_domain_certificate`.
+- Task sync with Linear, Asana and Slack commands is set up in the app under Connectors; a server that sets
+  `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE` keeps that file and the page reads it only. A workspace can hide
+  optional areas from the navigation (their pages and records stay). Upgrade applies migrations
+  `0516_task_sync_settings` and `0517_workspace_hidden_areas`.
+- Trust Center: on a server installed from `deploy/cloud`, an administrator chooses the public address in
+  the app and the server gets its certificate, and Settings shows how that request went; with Docker
+  Compose nothing changes. Publishing, updating and withdrawing Trust Center documents now needs a member
+  signed in directly: API tokens, the AI assistant and embedded sessions are refused. Upgrade applies
+  migration `0529_trust_center_domain_certificate`.
 - Frameworks: ISO 22301 (business continuity) ships as a pack, with summaries written for this project and
   starter controls mapped to it. The CIS Controls (version 8 and 8.1) can be imported from your own copy of
   the CIS Excel workbook under Import custom pack; their licence does not let this project ship them.
-- Configuration: a blank setting counts as not set, and `check-deployment` checks connectors without
-  requiring OIDC sign-in.
-- Every connector's page uses the same screen, and every connector's setup steps were checked against the
-  vendor's current documentation.
+- Also new: AI drafting picks its provider in Settings (OpenAI, Anthropic, Gemini, Mistral or OpenRouter);
+  `oc` lists and shows tasks, evidence, evidence requests and documents; People shows reporting lines in an
+  organisation chart; the vendor catalog starts with 21 AI providers; Evidence groups checks by result.
+- Interface: keyboard shortcuts for lists and rows, register columns sorted from their headers, applied
+  filters always shown, one display menu for grouping and ordering, bulk actions at the bottom of a
+  selection, Indigo as the default accent, and pages that say each fact once. Every connector's page uses
+  the same screen, and the setup steps of most connectors were checked against the vendor's current
+  documentation.
+- Configuration: a blank setting counts as not set, and `check-deployment` reports connectors as configured
+  under built-in sign-in without requiring OIDC.
 
 ## 0.1.3 (2026-12-18)
 
