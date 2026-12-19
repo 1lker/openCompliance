@@ -1219,7 +1219,7 @@
     "recordId": "Kayıt kimliği",
     "onTrack": "Süresi içinde",
     "dueSoon": "Süresi yaklaşıyor",
-    "overdue": "Süresi geçti",
+    "overdue": "Gecikmiş",
     "closedOnTime": "Zamanında kapatıldı",
     "closedLate": "Geç kapatıldı",
     "notNeeded": "Gerekli değil",

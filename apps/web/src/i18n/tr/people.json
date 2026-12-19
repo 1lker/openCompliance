@@ -60,7 +60,7 @@
     "everyState": "Tüm durumlar",
     "incomplete": "Eksik",
     "notRemovedYet": "Henüz kaldırılmadı",
-    "overdue": "Süresi geçti",
+    "overdue": "Gecikmiş",
     "late": "Geç",
     "removedLate": "Geç kaldırıldı",
     "onTime": "Zamanında",
@@ -352,7 +352,7 @@
     "activeAndLeft": "Etkin ve ayrılmış kişiler",
     "everyone": "Herkes",
     "somethingOverdue": "Süresi geçen görevi olanlar",
-    "overdue": "Süresi geçti",
+    "overdue": "Gecikmiş",
     "inProgress": "Devam ediyor",
     "complete": "Tamamlandı",
     "nothingAssigned": "Atama yok",
@@ -414,7 +414,7 @@
     "trainingToolRecords": "Eğitim aracı kayıtları",
     "connectorTraining": {
       "completed": "Tamamlandı",
-      "past_due": "Süresi geçti",
+      "past_due": "Gecikmiş",
       "incomplete": "Tamamlanmadı",
       "cancelled": "İptal edildi",
       "unknown": "Bilinmiyor"
@@ -919,7 +919,7 @@
     "training": {
       "complete": "Tamamlandı",
       "due": "Tamamlanması gerekiyor",
-      "overdue": "Süresi geçti",
+      "overdue": "Gecikmiş",
       "excluded": "Kapsam dışı"
     },
     "screening": {
@@ -932,13 +932,13 @@
       "on_time": "Zamanında kaldırıldı",
       "late": "Geç kaldırıldı",
       "open": "Açık",
-      "overdue": "Süresi geçti"
+      "overdue": "Gecikmiş"
     },
     "offboarding_checklist": {
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
-      "overdue": "Süresi geçti"
+      "overdue": "Gecikmiş"
     },
     "people_joins_roster": {
       "partial_export": "Kısmi dışa aktarım",

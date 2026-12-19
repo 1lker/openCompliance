@@ -73,12 +73,12 @@
     },
     "engagement": {
       "draft": "Taslak",
-      "access_scheduled": "Yayınlandı",
-      "released": "Yayınlandı",
+      "access_scheduled": "Yayımlandı",
+      "released": "Yayımlandı",
       "in_review": "İncelemede",
       "completed": "Tamamlandı",
       "access_ended": "Erişim sona erdi",
-      "reviewer_removed": "Denetçi çıkarıldı"
+      "reviewer_removed": "Denetçi kaldırıldı"
     },
     "vendor": {
       "proposed": "Önerildi",
@@ -128,7 +128,7 @@
     },
     "access_review": {
       "in_review": "İncelemede",
-      "overdue": "Süresi geçti",
+      "overdue": "Gecikmiş",
       "completed": "Onaylandı"
     },
     "access_review_account": {
@@ -163,7 +163,7 @@
     "engagement_at_export": {
       "open": "Dışa aktarıldığında açıktı",
       "completed": "Dışa aktarıldığında tamamlanmıştı",
-      "revoked": "Dışa aktarıldığında erişim kaldırılmıştı"
+      "revoked": "Dışa aktarıldığında erişim iptal edilmişti"
     },
     "two_step_enrollment": {
       "enrolled": "Kayıtlı",
@@ -229,7 +229,7 @@
     },
     "intune_antimalware": {
       "compliant": "Politikaya uyuyor",
-      "non_compliant": "Uyumsuz",
+      "non_compliant": "Politikaya uymuyor",
       "not_assigned": "Politika atanmadı",
       "status_stale": "Durum çok eski",
       "status_undecided": "Durum belirsiz",
@@ -335,7 +335,7 @@
     "knowbe4_person": {
       "completed": "Tamamlandı",
       "within_onboarding_grace": "İşe uyum ek süresi içinde",
-      "overdue": "Süresi geçti",
+      "overdue": "Gecikmiş",
       "not_enrolled": "Kayıtlı değil",
       "incomplete": "Tamamlanmadı",
       "no_work_email": "İş e-postası yok",
@@ -406,7 +406,7 @@
       "granted": "İzin verildi",
       "missing": "Eksik",
       "plan_gated": "Bu planda yok",
-      "unchecked": "Henüz kontrol edilmedi"
+      "unchecked": "Henüz doğrulanmadı"
     },
     "ticketing_approval": {
       "approved": "Onaylandı",
@@ -452,18 +452,18 @@
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
-      "overdue": "Süresi geçti"
+      "overdue": "Gecikmiş"
     },
     "offboarding": {
       "on_time": "Zamanında kaldırıldı",
       "late": "Geç kaldırıldı",
       "open": "Açık",
-      "overdue": "Süresi geçti"
+      "overdue": "Gecikmiş"
     },
     "training": {
       "complete": "Tamamlandı",
       "due": "Yapılması bekleniyor",
-      "overdue": "Süresi geçti",
+      "overdue": "Gecikmiş",
       "excluded": "Hariç tutuldu"
     },
     "screening": {

@@ -1223,7 +1223,7 @@
     "connector_scope": {
       "granted": "İzin verildi",
       "missing": "Eksik",
-      "unchecked": "Henüz kontrol edilmedi"
+      "unchecked": "Henüz doğrulanmadı"
     },
     "connector_run": {
       "running": "Çalıştırılıyor"
