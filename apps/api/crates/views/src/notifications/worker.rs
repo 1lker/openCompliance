@@ -64,7 +64,7 @@ pub async fn run_once_with_seal(
 /// Claim one directory recipient at a time. Only the lease and attempt count survive a
 /// restart. Generate the link after claiming, and release all locks before contacting SMTP.
 async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
-    use crate::control_register::policies::{ACKNOWLEDGEMENT_LINK_DAYS, acknowledgement_links};
+    use crate::control_register::policies::acknowledgement_links;
     sqlx::query("DELETE FROM policy_acknowledgement_links WHERE expires_at <= now()")
         .execute(&state.pool)
         .await?;
@@ -75,17 +75,18 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         return Ok(());
     };
     for _ in 0..PAGE_SIZE {
-        let claimed: Option<(String, i64, i32, DateTime<Utc>)> = sqlx::query_as(
+        let claimed: Option<(String, i64, i32, DateTime<Utc>, String)> = sqlx::query_as(
             "WITH due AS (
                 SELECT workspace_id,id FROM policy_distribution_recipients
                 WHERE link_mail_due<=now() ORDER BY link_mail_due LIMIT 1 FOR UPDATE SKIP LOCKED
              )
              UPDATE policy_distribution_recipients r SET link_mail_due=now()+make_interval(secs=>$1),
-                 link_mail_attempts=link_mail_attempts+1 FROM due
+                 link_mail_attempts=link_mail_attempts+1
+             FROM due JOIN workspaces w ON w.id=due.workspace_id
              WHERE (r.workspace_id,r.id)=(due.workspace_id,due.id)
-             RETURNING r.workspace_id,r.id,r.link_mail_attempts,r.link_mail_due")
+             RETURNING r.workspace_id,r.id,r.link_mail_attempts,r.link_mail_due,w.default_language")
            .bind(f64::from(LEASE_SECONDS)).fetch_optional(&state.pool).await?;
-        let Some((workspace, id, attempt, lease)) = claimed else {
+        let Some((workspace, id, attempt, lease, language)) = claimed else {
             break;
         };
         let mut tx = state.pool.begin().await?;
@@ -95,20 +96,11 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         let retry = match issued {
             Ok((link, Some(to))) => {
                 tx.commit().await?;
-                let body = format!(
-                    "Read and accept this policy.\nOne use only. Expires in {ACKNOWLEDGEMENT_LINK_DAYS} days.\n\n{link}"
-                );
-                transport::send_email(
-                    smtp,
-                    &to,
-                    "Policy acknowledgement requested".to_owned(),
-                    body,
-                    None,
-                    None,
-                )
-                .await
-                .result
-                .is_err()
+                let (subject, body) = super::message::policy_link_email(&language, &link);
+                transport::send_email(smtp, &to, subject.to_owned(), body, None, None)
+                    .await
+                    .result
+                    .is_err()
             }
             Ok((_, None)) => {
                 tx.rollback().await?;
