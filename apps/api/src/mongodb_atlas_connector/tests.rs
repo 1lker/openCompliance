@@ -562,7 +562,7 @@ async fn mongodb_atlas_mid_flight_connect_claim_fence_rejects_stale_run_and_veri
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(latest_health, "configured");
+    assert_eq!(latest_health, "verified");
 }
 
 #[tokio::test]
