@@ -179,7 +179,7 @@ const ROW_COLUMNS_MIN_PX = 1040;
 function factsAreCut(container: HTMLElement): boolean {
   const isCut = (fact: HTMLElement) => {
     if (fact.classList.contains("oc-list-row-status")) {
-      // The status ends on the row's end, so what does not fit leaves its place at the start: measure its content.
+      // Measure the full status content even if it extends past its column.
       const first = fact.firstElementChild?.getBoundingClientRect();
       const last = fact.lastElementChild?.getBoundingClientRect();
       return first !== undefined && last !== undefined
