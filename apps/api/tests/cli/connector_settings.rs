@@ -739,6 +739,71 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             )
             .await;
             assert!(run.failure.is_some());
+            use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint::{
+                self as defender, test_support as md,
+            };
+            let api = md::FakeDefender::start().await;
+            let key = "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE";
+            let config = defender::Config::fixture(
+                "acme",
+                md::TENANT_ID,
+                md::CLIENT_ID,
+                api.origin.clone(),
+                api.origin.clone(),
+                defender::FixtureCredentials::ClientSecret(runtime.join(key)),
+            );
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    api.accept_only(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    md::CLIENT_SECRET
+                };
+                let mut changes = vec![json!({"key":key, "value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID","value":md::TENANT_ID}));
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID","value":md::CLIENT_ID}));
+                }
+                let seen = api.observed_secrets().len();
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/microsoft_defender_endpoint/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(&next) && !body.contains(md::CLIENT_SECRET));
+                if replace {
+                    let observed = api.observed_secrets();
+                    assert!(observed[seen..].iter().any(|s| s == &next));
+                    assert!(!observed[seen..].iter().any(|s| s == md::CLIENT_SECRET));
+                }
+                let run =
+                    defender::observe(&config, None, &md::default_settings(), defender::deadline())
+                        .await;
+                assert!(run.failure.is_none());
+            }
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),

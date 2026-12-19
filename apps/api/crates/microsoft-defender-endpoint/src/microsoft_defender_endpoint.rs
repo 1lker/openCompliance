@@ -147,6 +147,19 @@ fn build_credentials(
 }
 
 impl Config {
+    /// Request access using the fixed tenant and application from this connection.
+    pub async fn verify_credential(&self) -> bool {
+        let until = deadline();
+        let Ok(token) = self
+            .defender
+            .token(&self.tenant_id, &self.credentials, until)
+            .await
+        else {
+            return false;
+        };
+        self.defender.machines(&token, until).await.error.is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }

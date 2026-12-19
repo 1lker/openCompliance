@@ -8,7 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -389,6 +390,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     setEditingSchedule(true);
   }, [toast]);
 
+  const credentials = useCredentialChange(access, "google_cloud", state.kind === "ready" && state.connection.configured && !state.connection.disconnected);
   if (state.kind === "loading") return <WorkspacePending view="google-cloud" />;
   if (state.kind === "error") {
     return (
@@ -448,7 +450,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
         ]}
       />
     </>
@@ -507,7 +509,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         />
       )}
       facts={facts}
-      overlays={overlays}
+      overlays={<>{overlays}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
     >
       <Region
         title={t("providers.common.tests")}
