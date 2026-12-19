@@ -1,7 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { translate } from "../i18n/securityOperations";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
@@ -47,29 +46,10 @@ async function read(path: string, access: WorkspaceAccess, signal: AbortSignal) 
   return payload;
 }
 
-// Records and both peeks read the same field. Resolve it on access so a language
-// change also updates entries already loaded in the catalogue.
-function localizedEntry(entry: TestCatalogEntry): TestCatalogEntry {
-  const { current } = entry;
-  const sentence = current.whyItMatters?.trim();
-  if (!sentence) return entry;
-  const key = current.version.replaceAll(".", "-");
-  return {
-    ...entry,
-    current: {
-      ...current,
-      get whyItMatters() {
-        return translate(`tests.rationale.${key}`, { defaultValue: sentence });
-      },
-    },
-  };
-}
-
 export async function readCatalog(access: WorkspaceAccess, signal: AbortSignal): Promise<TestCatalog> {
   const payload = await read(catalogPath, access, signal);
   if (!Array.isArray(payload.entries) || !Array.isArray(payload.unknown)) throw new ApiError(500);
-  const catalog = payload as TestCatalog;
-  return { ...catalog, entries: catalog.entries.map(localizedEntry) };
+  return payload as TestCatalog;
 }
 
 export async function readRule(access: WorkspaceAccess, ruleId: string, after: string | null, signal: AbortSignal): Promise<TestRuleDetail> {
@@ -84,8 +64,7 @@ export async function readRule(access: WorkspaceAccess, ruleId: string, after: s
   } catch {
     throw new ApiError(500);
   }
-  const detail = payload as Omit<TestRuleDetail, "settings">;
-  return { ...detail, entry: localizedEntry(detail.entry), settings };
+  return { ...(payload as Omit<TestRuleDetail, "settings">), settings };
 }
 
 export type TestOwner = components["schemas"]["TestOwner"];

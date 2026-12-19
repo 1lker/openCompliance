@@ -10,7 +10,7 @@ import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import type { TestStatusFilter } from "./route";
-import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRun, TestScopeState } from "./transport";
+import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRuleVersion, TestRun, TestScopeState } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
@@ -50,6 +50,14 @@ export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "con
   // People joins is not connected as such: an HR roster and imports set it up, so its screen keeps its own label.
   if (entry.provider === "people_joins") return provider.setup.label;
   return entry.connectorHealth === "not_configured" ? translate("tests.connect", { provider: provider.label }) : provider.setup.label;
+}
+
+/** Resolve on render so cached catalogue entries follow the interface language. */
+export function whyItMatters(current: TestRuleVersion) {
+  const sentence = current.whyItMatters?.trim();
+  if (!sentence) return undefined;
+  const key = current.version.replaceAll(".", "-");
+  return translate(`tests.rationale.${key}`, { defaultValue: sentence });
 }
 
 export function testHref(ruleId?: string) {

@@ -68,6 +68,7 @@ import {
   runInsufficientReason,
   setupActionLabel,
   versionLabel,
+  whyItMatters,
 } from "./display";
 import { LatestFinding } from "./LatestFinding";
 import { formatPermission } from "./permissions";
@@ -629,7 +630,7 @@ export default function TestRecord({
   const { entry } = loaded;
   const { current } = entry;
   const summary = firstSentence(current.checks);
-  const why = current.whyItMatters?.trim();
+  const why = whyItMatters(current);
   const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
@@ -775,7 +776,6 @@ export default function TestRecord({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
-      summary={why ? undefined : summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (
@@ -792,22 +792,28 @@ export default function TestRecord({
       facts={facts}
       compactOnPhone
     >
-      {why && (
-        <Tile>
+      {(summary || why) && (
+        <Tile variant="record">
           {summary && <WrittenText as="p">{summary}</WrittenText>}
-          <Text type="label">{t("tests.whyItMatters")}</Text>
-          <WrittenText as="p">{why}</WrittenText>
+          {why && (
+            <TightStack>
+              <Text type="supporting" color="secondary">{t("tests.whyItMatters")}</Text>
+              <WrittenText as="p">{why}</WrittenText>
+            </TightStack>
+          )}
         </Tile>
       )}
       {activeTab === "runs" && (
-        <Region title={t("tests.runs")} isTitleHidden={!why}>
-          {activePageError && detail.status !== "error" && (
+        <Region
+          title={t("tests.runs")}
+          notice={activePageError && detail.status !== "error" && (
             <PageFailure
               kind="load"
               title={activePageError.direction === "newer" ? t("tests.newerError") : t("tests.olderError")}
               onRetry={() => void goToRunsPage(activePageError.target)}
             />
           )}
+        >
           <Runs
             entry={entry}
             runs={runs}

@@ -161,6 +161,10 @@
 .oc-record-main > [role="tabpanel"] {
   gap: var(--spacing-4);
 }
+/* Separate the summary card from the first region by the page region gap. */
+.oc-record-main > [role="tabpanel"] > .oc-record-tile + .oc-region {
+  margin-block-start: calc(var(--spacing-6) - var(--spacing-4));
+}
 /* Properties are a frameless column beside the content, as in Linear (product owner, 18 Dec 2026): no card, no hairlines. */
 .oc-record-properties {
   display: flex;
