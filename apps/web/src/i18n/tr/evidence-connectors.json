@@ -1803,7 +1803,7 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
-        "hint": "Salt okunur, sbp_ ile başlar, Account Settings > Access Tokens'tan"
+        "hint": "Salt okunur, sbp_fc ile başlar, Account Settings > Access Tokens'tan"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Erişim anahtarı",
