@@ -31079,7 +31079,6 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            /** @description Why the latest run left the connection degraded or refused, when it recorded a reason. */
             healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
             latestRun: components["schemas"]["LinearRun"] | null;
             /**
@@ -31200,6 +31199,7 @@ export interface components {
             /** Format: date-time */
             approvalAt: string | null;
             approver: components["schemas"]["LinearActor"] | null;
+            assignee?: components["schemas"]["LinearActor"] | null;
             currentState: string;
             /** @description Configured emergency label matched on this issue, if any. */
             emergencyLabelMatched: string | null;
