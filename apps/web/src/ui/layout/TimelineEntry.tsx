@@ -74,7 +74,7 @@ export function TimelineEntry({
     : <Text weight="semibold">{title}</Text>;
   if (isMetaInline) {
     return (
-      <div className="oc-timeline-entry">
+      <div className="oc-timeline-entry" data-meta-inline="">
         <ContentStack>
           <InlineRow vAlign="center">{heading}<InlineFacts items={meta} /></InlineRow>
           {children}

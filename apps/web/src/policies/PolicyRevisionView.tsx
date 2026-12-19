@@ -160,7 +160,7 @@ export function PolicySignOff({
   ] : [];
   return (
     <Region title={t("policies.signOff")}>
-      <DividerRows kind="log" aria-label={t("policies.signOff")}>
+      <DividerRows aria-label={t("policies.signOff")}>
         <TimelineEntry title={t("policies.drafted")} isMetaInline meta={signed(revision.createdBy, revision.createdAt)}>
           {change && (
             <TightStack>
