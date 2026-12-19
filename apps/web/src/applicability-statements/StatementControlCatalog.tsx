@@ -367,6 +367,7 @@ export default function StatementControlCatalog({
               }
             }}
             compactFilters
+            liveSearch
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}

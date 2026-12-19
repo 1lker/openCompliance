@@ -195,6 +195,8 @@ const footerMoreLabel = (): string => commonText("dialog.otherActions");
 
 export type OverlayFooterActionsProps =
   | {
+      /** Keep a short Cancel/submit pair in reading order at natural widths on a phone. */
+      inlinePair?: boolean;
       cancelAction?: ReactNode;
       secondaryActions?: ReactNode;
       primaryAction?: ReactNode;
@@ -239,14 +241,15 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
 
   const isChildrenMode = "children" in props && props.children !== undefined;
   const peekFooterBelowNarrow = isChildrenMode && narrow && "foldBelowNarrow" in props && props.foldBelowNarrow === true;
-  const rowBelowNarrow = peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2;
+  const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2)
+    || (narrow && "inlinePair" in props && props.inlinePair && !props.secondaryActions);
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;
   const hasPrimary = !isChildrenMode && collectKeyedActionNodes(props.primaryAction).length > 0;
   const keepCancelBeforeCompactMenu =
     !isChildrenMode && narrow && !hasPrimary && Boolean(props.cancelAction) && isCompactOnlyNode(props.secondaryActions);
-  const structuredPrimaryFirst = !isChildrenMode && narrow && !keepCancelBeforeCompactMenu;
+  const structuredPrimaryFirst = !isChildrenMode && narrow && !rowBelowNarrow && !keepCancelBeforeCompactMenu;
 
   const orderSignature = keyedChildren
     ? `children:${keyedChildren.map((item) => item.key).join("\0")}${fold ? `\0${FOOTER_MORE_KEY}` : ""}`

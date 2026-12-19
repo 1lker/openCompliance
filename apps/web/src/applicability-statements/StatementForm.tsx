@@ -253,6 +253,7 @@ export default function StatementForm({
       onClose={cancel}
       onSubmit={() => void submit()}
       submitLabel={t("saveStatement")}
+      inlineFooterActions
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
@@ -293,9 +294,8 @@ export default function StatementForm({
         />
         {confirmation && (
           <ConfirmDialog
-            title={t("saveStatement")}
+            title={t("confirmStatementRevisions", { count: changed.length, value: formatCount(changed.length) })}
             description={<ContentStack>
-              {revisionNote}
               {changed.map((entry) => <bdi key={entry.control.id}>{entry.control.title} · {t(statementChange(entry).applicability)}</bdi>)}
             </ContentStack>}
             actionLabel={t("saveStatement")}

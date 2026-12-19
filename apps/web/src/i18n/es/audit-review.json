@@ -150,6 +150,8 @@
   "statementSaved": "Declaración guardada.",
   "thisRequestConflictsWithAnExistingStatementTry": "Esta solicitud entra en conflicto con una declaración existente. Vuelva a intentar guardarla.",
   "couldNotSaveTheStatementTryAgain": "No se pudo guardar la declaración. Inténtelo de nuevo.",
+  "confirmStatementRevisions_one": "¿Guardar la declaración y {{value}} revisión de control?",
+  "confirmStatementRevisions_other": "¿Guardar la declaración y {{value}} revisiones de controles?",
   "alsoSavesRevisions_one": "También guarda {{value}} revisión de control",
   "alsoSavesRevisions_other": "También guarda {{value}} revisiones de controles",
   "statementTooLarge": "La declaración supera los 3 MiB. Acorta las notas o selecciona menos controles y vuelve a intentarlo.",

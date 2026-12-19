@@ -113,7 +113,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawer({
   title, subtitle, size = "default", frameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), isSubmitting,
-  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
+  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
   title: string;
@@ -139,6 +139,7 @@ export function FormDrawer({
   disabledReason?: string;
   /** Keeps the primary from submitting while something loads and nothing is missing. */
   isSubmitDisabled?: boolean;
+  inlineFooterActions?: boolean;
   /** Actions between Cancel and the primary, such as `Back` in a stepped drawer. */
   secondaryActions?: ReactNode;
   /** Sizes the fields; the footer buttons keep the default size. */
@@ -654,6 +655,7 @@ export function FormDrawer({
           <Text type="supporting" color="secondary" role="status" className="oc-overlay-footer-reason">{retained.disabledReason}</Text>
         )}
         <OverlayFooterActions
+          inlinePair={inlineFooterActions}
           cancelAction={
             <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
           }

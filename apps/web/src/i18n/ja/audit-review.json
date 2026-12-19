@@ -134,6 +134,8 @@
   "statementSaved": "宣言書を保存しました。",
   "thisRequestConflictsWithAnExistingStatementTry": "このリクエストは既存の宣言書と競合します。再度保存してください。",
   "couldNotSaveTheStatementTryAgain": "宣言書を保存できませんでした。再試行してください。",
+  "confirmStatementRevisions_one": "宣言書と管理策の改訂版{{value}}件を保存しますか？",
+  "confirmStatementRevisions_other": "宣言書と管理策の改訂版{{value}}件を保存しますか？",
   "alsoSavesRevisions_one": "管理策の改訂版も{{value}}件保存します",
   "alsoSavesRevisions_other": "管理策の改訂版も{{value}}件保存します",
   "statementTooLarge": "適用宣言書が 3 MiB を超えています。メモを短くするか、選択する管理策を減らしてから、もう一度お試しください。",

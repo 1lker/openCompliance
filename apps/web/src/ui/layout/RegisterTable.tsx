@@ -551,6 +551,14 @@ export function RegisterTable<T extends Record<string, unknown>>({
       if (!container) return;
       const width = boxWidth(container);
       if (width <= 0) return;
+      if (showsRowColumns) {
+        const actions = container.querySelectorAll<HTMLElement>(".oc-list-row-action[data-reserved] > button");
+        if (actions.length) {
+          // Reserve only the widest translated action, including on rows without one.
+          const width = Math.max(...Array.from(actions, (action) => action.offsetWidth));
+          container.style.setProperty("--oc-row-action-width", `${width}px`);
+        }
+      }
       if (sortHeaders?.facts.length) alignSortHeader(container);
       const wide = width >= ROW_COLUMNS_MIN_PX;
       // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles

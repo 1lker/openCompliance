@@ -1740,8 +1740,7 @@ button.oc-list-row-trigger {
   }
 
   /* Leave room for the result count beside Filters on phone rows that fold all facets. */
-  .oc-filter-bar[data-fold-facets="true"],
-  [data-compact-picker] .oc-filter-bar {
+  .oc-filter-bar[data-fold-facets="true"] {
     --oc-filter-search-basis: 6rem;
   }
 
@@ -1967,6 +1966,47 @@ button.oc-list-row-trigger {
 }
 
 .oc-list-row-action[data-reserved] {
-  inline-size: 13.5rem;
+  inline-size: var(--oc-row-action-width, auto);
   justify-content: flex-start;
+}
+
+@media (width < 40rem) {
+  /* Keep the action beside the wrapping title, and the menu beside the status. */
+  .oc-list-row-head[data-labeled-action] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .oc-list-row-head[data-labeled-action]:has(> .oc-list-row-action)::after {
+    content: none;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-action {
+    grid-area: 1 / 2;
+    order: 2;
+    margin-inline-start: auto;
+    margin-block: 0;
+    max-inline-size: 100%;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-action > button {
+    min-block-size: var(--spacing-8) !important;
+    block-size: var(--spacing-8);
+    padding-inline: var(--spacing-2);
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-title {
+    grid-area: 1 / 1;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-status {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
+  }
+
+  .oc-list-row-head[data-labeled-action] > .oc-list-row-menu {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
 }

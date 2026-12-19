@@ -150,6 +150,8 @@
   "statementSaved": "Declaração salva.",
   "thisRequestConflictsWithAnExistingStatementTry": "Esta solicitação conflita com uma declaração existente. Tente salvar novamente.",
   "couldNotSaveTheStatementTryAgain": "Não foi possível salvar a declaração. Tente novamente.",
+  "confirmStatementRevisions_one": "Salvar a declaração e {{value}} revisão de controle?",
+  "confirmStatementRevisions_other": "Salvar a declaração e {{value}} revisões de controles?",
   "alsoSavesRevisions_one": "Também salva {{value}} revisão de controle",
   "alsoSavesRevisions_other": "Também salva {{value}} revisões de controles",
   "statementTooLarge": "A declaração excede 3 MiB. Encurte as notas ou selecione menos controles e tente novamente.",

@@ -172,8 +172,9 @@ export function RecordPicker({
   /** Domain-specific headings for the table columns; omitted fields default to Record, Result, Date. */
   columns?: PickerColumns;
   /** Content kind of the second column (`record.result`). Default `"status"` sizes status and date columns to their content; `"prose"` gives a descriptive second column balanced width alongside the title. */
-  compactFilters?: boolean;
   resultKind?: "status" | "prose";
+  /** Keep labeled search and facet controls together in the drawer. */
+  compactFilters?: boolean;
   records: readonly PickerRecord[];
   selectedKeys: ReadonlySet<string>;
   /** Rows whose choice is still being confirmed by the server. */
@@ -343,7 +344,7 @@ export function RecordPicker({
   return (
     <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })} data-compact-picker={compactFilters || undefined}>
       {compactFilters ? (
-        <FilterBar label={label}>{searchField}{facets}</FilterBar>
+        <FilterBar label={label} committedSearch={liveSearch ? "" : undefined}>{searchField}{facets}</FilterBar>
       ) : (
         <>
           {searchField}
@@ -364,7 +365,7 @@ export function RecordPicker({
         </VStack>
       ) : records.length === 0 ? (
         !error && (narrowed
-          ? <EmptyState variant="no-results" placement="region">{noMatchText}</EmptyState>
+          ? <EmptyState variant="no-results" placement={compactFilters ? "page" : "region"}>{noMatchText}</EmptyState>
           : <EmptyState variant="first-use" placement="region">{emptyText}</EmptyState>)
       ) : (
         <>

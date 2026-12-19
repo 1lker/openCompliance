@@ -253,6 +253,10 @@
   border-block-end: var(--border-width) solid var(--color-border);
 }
 
+.oc-form-section:has(> .oc-form-section-fields .oc-inline-field-tip) > .oc-form-section-heading {
+  border-block-end: none;
+}
+
 .oc-form-section-heading-text {
   flex: 1 1 auto;
   display: flex;
