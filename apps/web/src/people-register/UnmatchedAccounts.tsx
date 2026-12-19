@@ -13,23 +13,27 @@ type Account = TrainingListResult["unmatched"][number];
 function AccountCourses({ account }: { account: Account }) {
   const { t } = useTranslation("people");
   const wide = useRowColumns();
-  const email = <Text><bdi><BreakAtSeparators value={account.email} /></bdi></Text>;
+  const address = <bdi><BreakAtSeparators value={account.email} /></bdi>;
+  const stackedCourses = !wide && account.records.length > 0;
   return (
     <TightStack>
+      {stackedCourses && <Text role="heading" aria-level={3} weight="medium">{address}</Text>}
       {(account.records.length ? account.records : [null]).map((record, index) => {
         const course = record ? record.contentName : t("trainingList.noEnrolment");
         const date = record?.completedOn ? <DateText value={record.completedOn} /> : null;
         return (
           <RowSummary
             key={index}
-            title={index === 0 ? email : wide ? null : <Text>{course ?? account.source}</Text>}
+            title={stackedCourses
+              ? <Text>{course ?? t("trainingList.training")}</Text>
+              : index === 0 ? <Text>{address}</Text> : null}
             status={record && <ConnectorTrainingState record={record} />}
             columns={[
               { key: "course", size: "date", content: course },
               { key: "source", size: "short", content: account.source },
               { key: "completed", size: "time", content: date },
             ]}
-            meta={<InlineFacts items={[index === 0 || course ? account.source : null, index === 0 ? course : null, date]} />}
+            meta={<InlineFacts items={[account.source, record ? date : course]} />}
           />
         );
       })}
