@@ -688,6 +688,7 @@ define_error_codes! {
     SeverityFixed => "severity_fixed",
     SignInAgainRequired => "sign_in_again_required",
     SignInMethodUnavailable => "sign_in_method_unavailable",
+    SignInProviderUnreachable => "sign_in_provider_unreachable",
     SignInRequired => "sign_in_required",
     SlackConnectionChanged => "slack_connection_changed",
     SlackEnterpriseInstallUnavailable => "slack_enterprise_install_unavailable",

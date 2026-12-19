@@ -2821,6 +2821,13 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({}),
         event: None,
     };
+    let sign_in_provider = Writer {
+        name: "remove a sign-in provider",
+        method: Method::DELETE,
+        path: "/api/workspace/sign-in-providers/google",
+        body: |_, _| json!({}),
+        event: Some("sign_in_providers_changed"),
+    };
     // A member's own password: every change to it is a write under the sign-in mode it was
     // admitted in, so none of them lands once the server signs in another way.
     let own_password = [
@@ -2891,7 +2898,13 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
     for writer in writers()
         .into_iter()
         .chain(template_writers())
-        .chain([branding, areas, session_length, session_activity])
+        .chain([
+            branding,
+            areas,
+            session_length,
+            session_activity,
+            sign_in_provider,
+        ])
         .chain(own_password)
     {
         // Every writer starts from a signed-in operator in preview mode, the old mode.

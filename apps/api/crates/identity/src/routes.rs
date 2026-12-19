@@ -168,6 +168,32 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/sign-in/provider",
+            route_guard::post(
+                Public("the start of a sign-in at a connected provider, before any session exists"),
+                password_sign_in::providers::start,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/sign-in/provider/callback",
+            route_guard::get(
+                Public("the provider sends the browser back here, before any session exists"),
+                password_sign_in::providers::callback,
+            )
+            .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
+        )
+        .route(
+            "/workspace/sign-in-providers",
+            route_guard::get(Members(ADMINISTER), password_sign_in::providers::read)
+                .put(DirectMembers(ADMINISTER), password_sign_in::providers::save)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/workspace/sign-in-providers/{kind}",
+            route_guard::delete(DirectMembers(ADMINISTER), password_sign_in::providers::remove),
+        )
+        .route(
             "/sign-in/passkey",
             route_guard::post(
                 Public("the start of a passkey sign-in, before any session exists"),

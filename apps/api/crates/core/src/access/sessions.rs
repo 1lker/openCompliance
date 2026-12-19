@@ -306,6 +306,10 @@ pub enum LocalMethod {
     /// A passkey: the member's device signed the server's challenge after checking it is them
     /// (a fingerprint, a face or the device's PIN), so one step holds both factors.
     Passkey,
+    /// An identity provider a workspace administrator connected in Settings (Google, or any
+    /// OpenID Connect provider). It carries what the provider said about a second factor:
+    /// whether one was used, or nothing when it did not say.
+    Provider(Option<bool>),
 }
 
 impl LocalMethod {
@@ -313,6 +317,16 @@ impl LocalMethod {
         match self {
             Self::Password => "password",
             Self::Passkey => "passkey",
+            Self::Provider(_) => "provider",
+        }
+    }
+
+    /// Whether the sign-in had a second factor. A password sign-in always owes a second step
+    /// and a passkey holds both; a provider keeps its own, and says so or does not.
+    const fn second_factor(self) -> Option<bool> {
+        match self {
+            Self::Password | Self::Passkey => Some(true),
+            Self::Provider(second_factor) => second_factor,
         }
     }
 }
@@ -467,15 +481,16 @@ pub async fn open_local_session(
     event(connection, workspace, member, "signed_in", None)
         .await
         .map_err(errors::database_unavailable)?;
-    // Both steps were proved here, so the member's latest sign-in had a second factor.
+    // What is known of the second factor of the member's latest sign-in.
     sqlx::query(
         "INSERT INTO member_sign_in_factors (workspace_id, member_id, second_factor)
-         VALUES ($1, $2, true)
+         VALUES ($1, $2, $3)
          ON CONFLICT (workspace_id, member_id) DO UPDATE
-         SET second_factor = true, signed_in_at = statement_timestamp()",
+         SET second_factor = EXCLUDED.second_factor, signed_in_at = statement_timestamp()",
     )
     .bind(workspace)
     .bind(member)
+    .bind(method.second_factor())
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

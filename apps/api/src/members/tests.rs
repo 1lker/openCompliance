@@ -2592,6 +2592,227 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (changed, by_password) = (after_reset, by_reset);
 
+    // An administrator connects an identity provider in Settings. Its button is on the sign-in
+    // page from then on, and it signs in only the member whose email the provider confirms.
+    use crate::oidc_store::tests::{
+        IdpPersonClaims, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OidcIdpFixture,
+    };
+    // What an earlier run left when it stopped half-way; no other test connects a provider.
+    sqlx::query("DELETE FROM workspace_sign_in_providers")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let idp =
+        OidcIdpFixture::start_for("http://localhost:3000/api/sign-in/provider/callback").await;
+    let (idp, router) = (&idp, &app);
+    let providers_path = "/api/workspace/sign-in-providers";
+    let connection = |secret: Option<&str>, issuer: &str| {
+        let mut body = json!({"kind": "oidc", "issuer": issuer, "label": "Keycloak", "clientId": OIDC_CLIENT_ID});
+        if let Some(secret) = secret {
+            body["clientSecret"] = json!(secret);
+        }
+        body
+    };
+    assert_eq!(options(app.clone()).await["providers"], json!([]));
+    // A connection is kept only once the provider has answered at its issuer, and never without
+    // its secret.
+    let (status, body) = call(
+        &app,
+        "PUT",
+        providers_path,
+        &by_password,
+        Some(connection(
+            Some(OIDC_CLIENT_SECRET),
+            "http://127.0.0.1:9/realms/none",
+        )),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "sign_in_provider_unreachable"})
+        )
+    );
+    let (status, _) = call(
+        &app,
+        "PUT",
+        providers_path,
+        &by_password,
+        Some(connection(None, &idp.issuer)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, saved) = call(
+        &app,
+        "PUT",
+        providers_path,
+        &by_password,
+        Some(connection(Some(OIDC_CLIENT_SECRET), &idp.issuer)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["providers"][0]["kind"], "oidc");
+    assert_eq!(
+        saved["redirectUrl"],
+        "http://localhost:3000/api/sign-in/provider/callback"
+    );
+    // The secret is never read back, and it is kept sealed.
+    assert!(!saved.to_string().contains(OIDC_CLIENT_SECRET));
+    let (kept, sealed): (Vec<u8>, bool) = sqlx::query_as(
+        "SELECT client_secret, secret_sealed FROM workspace_sign_in_providers WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(sealed && kept != OIDC_CLIENT_SECRET.as_bytes());
+    // The saved secret stays with its issuer: another issuer needs it typed again.
+    let (status, _) = call(
+        &app,
+        "PUT",
+        providers_path,
+        &by_password,
+        Some(connection(None, "https://other-issuer.example.test")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        options(app.clone()).await["providers"],
+        json!([{"kind": "oidc", "label": "Keycloak"}])
+    );
+    // A sign-in goes to the provider and comes back to the browser that started it.
+    let started = || async {
+        let (status, cookies, body) = signed_out(
+            router,
+            "/api/sign-in/provider",
+            None,
+            json!({"kind": "oidc"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let address = url::Url::parse(body["url"].as_str().unwrap()).unwrap();
+        assert!(address.as_str().starts_with(&idp.issuer));
+        let asked: std::collections::BTreeMap<String, String> =
+            address.query_pairs().into_owned().collect();
+        let cookie = cookies[0].split(';').next().unwrap().to_owned();
+        assert!(cookie.starts_with("oc_loopback_provider_flow="));
+        (asked, cookie)
+    };
+    let came_back = |state: String, cookie: Option<String>| async move {
+        let mut request = Request::get(format!(
+            "/api/sign-in/provider/callback?state={state}&code=fixture-code"
+        ));
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        let response = router
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+        let session = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .map(|cookie| cookie.split(';').next().unwrap().to_owned())
+            .find(|cookie| !cookie.contains("provider_flow=") && !cookie.ends_with('='));
+        (
+            response.headers()[header::LOCATION]
+                .to_str()
+                .unwrap()
+                .to_owned(),
+            session,
+        )
+    };
+    let through_provider = |subject: &'static str, account: String, verified: bool| async move {
+        let (asked, cookie) = started().await;
+        idp.prepare(
+            &asked["code_challenge"],
+            &asked["nonce"],
+            subject,
+            &IdpPersonClaims {
+                email: Some(&account),
+                email_verified: Some(verified),
+                ..IdpPersonClaims::default()
+            },
+        );
+        came_back(asked["state"].clone(), Some(cookie)).await
+    };
+    // An email the provider does not confirm links nobody, and neither does somebody else's.
+    assert_eq!(
+        through_provider("account-of-pat", email.clone(), false).await,
+        ("/?signIn=provider_no_member".to_owned(), None)
+    );
+    assert_eq!(
+        through_provider("account-of-nobody", format!("nobody-{email}"), true).await,
+        ("/?signIn=provider_no_member".to_owned(), None)
+    );
+    // Another browser cannot finish a sign-in, and the browser that started it finishes it once.
+    let (asked, cookie) = started().await;
+    idp.prepare(
+        &asked["code_challenge"],
+        &asked["nonce"],
+        "account-of-pat",
+        &IdpPersonClaims {
+            email: Some(&email),
+            email_verified: Some(true),
+            ..IdpPersonClaims::default()
+        },
+    );
+    assert_eq!(
+        came_back(asked["state"].clone(), None).await,
+        ("/?signIn=provider_failed".to_owned(), None)
+    );
+    let (landed, by_provider) = came_back(asked["state"].clone(), Some(cookie.clone())).await;
+    assert_eq!(landed, "/");
+    let by_provider = by_provider.expect("the provider sign-in opened a session");
+    let (status, read) = call(&app, "GET", "/api/session", &by_provider, None).await;
+    assert_eq!((status, &read["memberId"]), (StatusCode::OK, &json!("pat")));
+    assert_eq!(
+        came_back(asked["state"].clone(), Some(cookie)).await,
+        ("/?signIn=provider_failed".to_owned(), None)
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "oidc_identity_linked").await,
+        1
+    );
+    // From then on the account is the member's, whatever email it shows; and the member's
+    // email brings in no second account.
+    let (landed, again) =
+        through_provider("account-of-pat", format!("renamed-{email}"), false).await;
+    assert_eq!((landed.as_str(), again.is_some()), ("/", true));
+    assert_eq!(
+        through_provider("another-account", email.clone(), true).await,
+        ("/?signIn=provider_no_member".to_owned(), None)
+    );
+    // Removing the connection takes the button away and ends the sessions it opened.
+    let (status, removed) = call(
+        &app,
+        "DELETE",
+        &format!("{providers_path}/oidc"),
+        &by_password,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(removed["providers"], json!([]));
+    assert_eq!(options(app.clone()).await["providers"], json!([]));
+    let (status, _) = call(&app, "GET", "/api/session", &by_provider, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&app, "GET", "/api/session", &by_password, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) =
+        signed_out(&app, "/api/sign-in/provider", None, json!({"kind": "oidc"})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "sign_in_providers_changed").await,
+        2
+    );
+
     // A password nobody remembers is replaced only right after a sign-in by an administrator's
     // link, and the old one is gone at once, with its app and its codes.
     let replaced = "a third phrase after forgetting";
@@ -2716,11 +2937,11 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     );
     assert_eq!(
         options(at_an_address).await,
-        json!({"password": true, "passkey": false, "passwordReset": false})
+        json!({"password": true, "passkey": false, "passwordReset": false, "providers": []})
     );
     assert_eq!(
         options(app.clone()).await,
-        json!({"password": true, "passkey": true, "passwordReset": false})
+        json!({"password": true, "passkey": true, "passwordReset": false, "providers": []})
     );
     let age_sessions = || {
         sqlx::query(

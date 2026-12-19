@@ -21,10 +21,24 @@ export const PASSWORD_CHECK_TIMEOUT_MS = 25_000;
 export const PASSWORD_MIN_LENGTH = 12;
 
 /** The ways this server signs members in by themselves. A failed read offers the link alone. */
-export type OwnSignInWays = { password: boolean; passkey: boolean; passwordReset: boolean };
+export type OwnSignInWays = {
+  password: boolean;
+  passkey: boolean;
+  passwordReset: boolean;
+  /** The identity providers a workspace administrator connected, each with a button of its own. */
+  providers: SignInProviderOption[];
+};
+
+/** A connected provider on the sign-in page: Google, or one named by the administrator who connected it. */
+export type SignInProviderOption = { kind: "google" | "oidc"; label: string | null };
 
 /** What the sign-in page offers when the server did not say: the link alone. */
-export const NO_OWN_SIGN_IN_WAYS: OwnSignInWays = { password: false, passkey: false, passwordReset: false };
+export const NO_OWN_SIGN_IN_WAYS: OwnSignInWays = { password: false, passkey: false, passwordReset: false, providers: [] };
+
+function isProviderOption(value: unknown): value is SignInProviderOption {
+  return isRecord(value) && (value.kind === "google" || value.kind === "oidc")
+    && (value.label === null || typeof value.label === "string");
+}
 
 export async function loadOwnSignInWays(signal?: AbortSignal): Promise<OwnSignInWays> {
   const response = await fetch("/api/sign-in", { signal, cache: "no-store" });
@@ -34,7 +48,22 @@ export async function loadOwnSignInWays(signal?: AbortSignal): Promise<OwnSignIn
     password: isRecord(options) && options.password === true,
     passkey: isRecord(options) && options.passkey === true,
     passwordReset: isRecord(options) && options.passwordReset === true,
+    providers: isRecord(options) && Array.isArray(options.providers) ? options.providers.filter(isProviderOption) : [],
   };
+}
+
+/**
+ * Starts a sign-in at a connected provider and sends the browser to it. The provider sends the browser back to the
+ * server, which opens the session or returns to this page with the reason. The promise settles only on a refusal.
+ */
+export async function signInWithProvider(kind: SignInProviderOption["kind"], returnTo?: string): Promise<never> {
+  const response = await post("/api/sign-in/provider", { kind, ...(returnTo ? { returnTo } : {}) });
+  if (!response.ok) throw new ApiError(response.status, await readErrorCode(response));
+  const answer: unknown = await response.json();
+  const url = isRecord(answer) && typeof answer.url === "string" ? new URL(answer.url) : undefined;
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) throw new Error("Invalid sign-in address");
+  window.location.assign(url);
+  return new Promise<never>(() => undefined);
 }
 
 async function post(path: string, body: unknown): Promise<Response> {

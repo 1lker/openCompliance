@@ -9,8 +9,9 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
 import { NewPassword } from "./password-sign-in/NewPassword";
 import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
+import { ProviderSignIn } from "./password-sign-in/ProviderSignIn";
 import { passkeysSupported } from "./password-sign-in/passkeys";
-import { loadOwnSignInWays, NO_OWN_SIGN_IN_WAYS } from "./password-sign-in/transport";
+import { loadOwnSignInWays, NO_OWN_SIGN_IN_WAYS, type SignInProviderOption } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
@@ -49,6 +50,7 @@ export function EvidenceSignIn({
   const [passwordOffered, setPasswordOffered] = useState(false);
   const [passkeyOffered, setPasskeyOffered] = useState(false);
   const [resetOffered, setResetOffered] = useState(false);
+  const [providers, setProviders] = useState<SignInProviderOption[]>([]);
   // The password form took the place of the reset form the person just left.
   const [leftReset, setLeftReset] = useState(false);
 
@@ -66,6 +68,7 @@ export function EvidenceSignIn({
         // A browser that cannot use a passkey is not offered one.
         setPasskeyOffered(own.passkey && passkeysSupported());
         setResetOffered(own.passwordReset);
+        setProviders(own.providers);
         setMethod(options.oidc ? "oidc" : "code");
       },
       () => {
@@ -76,6 +79,10 @@ export function EvidenceSignIn({
   }, [attempt]);
 
   const sectionLevel = showHeading ? 3 : 2;
+  // A person who opened a reset link chooses the new password first.
+  const providersShown = method === "code" && providers.length > 0 && !(way === "reset" && resetCode && passwordOffered);
+  // One primary action on the page: SAML's, else the first provider's, else the form's own.
+  const formsSecondary = saml || providersShown;
   return (
     <ContentStack as={showHeading ? "section" : "div"}>
       {showHeading && <Heading level={2}>{t("headings.evidence")}</Heading>}
@@ -95,6 +102,9 @@ export function EvidenceSignIn({
         <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
           invitationCode={invitationCode} secondary={saml} />
       )}
+      {providersShown && (
+        <ProviderSignIn headingLevel={sectionLevel} providers={providers} returnTo={returnTo} secondary={saml} />
+      )}
       {method === "code" && passwordOffered && way === "reset" && resetCode && (
         <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
           onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
@@ -104,10 +114,10 @@ export function EvidenceSignIn({
       )}
       {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
         <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
-          secondary={saml} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
+          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
       )}
       {method === "code" && !(passwordOffered && way !== "link") && (
-        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary}
           onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
       )}
     </ContentStack>

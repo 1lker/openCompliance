@@ -79,7 +79,8 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                  OR EXISTS (SELECT FROM sign_in_challenges)
                  OR EXISTS (SELECT FROM passkey_registrations)
                  OR EXISTS (SELECT FROM passkey_sign_ins)
-                 OR EXISTS (SELECT FROM password_resets),
+                 OR EXISTS (SELECT FROM password_resets)
+                 OR EXISTS (SELECT FROM provider_sign_ins),
                  ARRAY(SELECT DISTINCT digest FROM live_evidence_objects)",
         )
         .fetch_one(&mut *tx)

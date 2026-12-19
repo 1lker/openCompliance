@@ -463,6 +463,7 @@ macro_rules! saml_only {
 
 // After `saml_only!`, which the passkey and reset queries use too.
 pub mod passkeys;
+pub mod providers;
 pub mod reset;
 
 #[derive(sqlx::FromRow)]
@@ -553,6 +554,9 @@ pub struct SignInOptions {
     /// Whether a member who forgot their password can ask for a reset link by email: wherever
     /// they sign in with a password, when the server can send email.
     password_reset: bool,
+    /// The identity providers a workspace administrator connected in Settings, each with a
+    /// button on the sign-in page.
+    providers: Vec<providers::SignInProviderOption>,
 }
 
 #[utoipa::path(
@@ -578,10 +582,16 @@ pub async fn options(
         .map_err(errors::database_unavailable)?
         .unwrap_or(true);
     }
+    let providers = if password {
+        providers::offered_providers(&state.pool).await?
+    } else {
+        Vec::new()
+    };
     Ok(Json(SignInOptions {
         password,
         passkey: password && passkeys::passkeys_offered(&state),
         password_reset: password && mailer.is_some(),
+        providers,
     }))
 }
 
