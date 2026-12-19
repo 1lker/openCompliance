@@ -109,6 +109,7 @@ impl FrameOrigins {
                     | "oci"
                     | "anthropic"
                     | "openai"
+                    | "clerk"
                     | "sentry"
                     | "notion"
                     | "confluence"

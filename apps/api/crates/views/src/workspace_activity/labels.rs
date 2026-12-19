@@ -702,6 +702,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("oci_collected", "OCI check run"),
     ("anthropic_collected", "Anthropic check run"),
     ("openai_collected", "OpenAI check run"),
+    ("clerk_collected", "Clerk check run"),
+    ("clerk_schedule_configured", "Clerk schedule updated"),
     ("sentry_collected", "Sentry check run"),
     ("oci_schedule_configured", "OCI schedule updated"),
     (
