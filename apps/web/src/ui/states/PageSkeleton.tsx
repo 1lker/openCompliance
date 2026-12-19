@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { TileGrid } from "../layout/Grids";
+import { ListRow, Rows } from "../layout/Rows";
 import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
@@ -390,7 +391,16 @@ export function HomeSetupSkeleton({ expanded = false }: { expanded?: boolean }) 
           <VStack key={phase} gap={1}>
             <Control width="100%" height="var(--size-element-lg)" />
             {(expanded || phase === "getSetUp") && (
-              <SkeletonRows count={phaseSteps(phase).length + Number(phase === "getSetUp")} />
+              <Rows kind="steps">
+                {Array.from({ length: phaseSteps(phase).length + Number(phase === "getSetUp") }, (_, index) => (
+                  <ListRow
+                    key={index}
+                    leading={<Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius="rounded" />}
+                    title={<Line width={rowWidths(index)[0]} />}
+                    meta={<Line size="meta" width={rowWidths(index)[1]} />}
+                  />
+                ))}
+              </Rows>
             )}
           </VStack>
         ))}

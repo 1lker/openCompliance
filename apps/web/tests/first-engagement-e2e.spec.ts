@@ -4,6 +4,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import { signInCodeField } from "./support/signInCode";
 import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { connectorTables, openConnectorGroups } from "./support/connectorList";
+import { STEP_KEYS } from "../src/home/setupPhases";
 import { setup } from "../src/i18n/en/shell-home.json";
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
@@ -343,6 +344,7 @@ test(
 
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
+      expect(fresh.stages.flatMap((stage) => stage.steps.map((step) => step.key)).sort()).toEqual([...STEP_KEYS].sort());
       await showAllPhases(page);
       for (const key of AVAILABLE_STEPS) {
         await expect(stepRow(page, setup.step[key]).getByRole("link")).toHaveCount(1);
