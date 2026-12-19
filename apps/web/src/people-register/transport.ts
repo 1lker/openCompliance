@@ -201,6 +201,8 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
 const trainingsPath = "/api/program/trainings";
 
 export type TrainingListResult = {
+  pageSize: number;
+  unmatched: Schemas["UnmatchedTraining"][];
   trainings: Training[];
   /** What a material file may be; null when this server stores no files, so only links and videos can be used. */
   fileLimits: DocumentLimits | null;
@@ -213,10 +215,14 @@ function isFileLimits(value: unknown): value is DocumentLimits {
 
 export async function listTrainings(access: WorkspaceAccess, signal: AbortSignal): Promise<TrainingListResult> {
   operatorOnly(access);
-  const { trainings, fileLimits } = await send(trainingsPath, access, { signal });
+  const { trainings, fileLimits, unmatched, pageSize } = await send(trainingsPath, access, { signal });
   if (!Array.isArray(trainings) || !trainings.every(isTraining)
+    || !isNonNegativeSafeInteger(pageSize) || pageSize === 0
+    || !Array.isArray(unmatched) || !unmatched.every((account) =>
+      isRecord(account) && isNonBlankString(account.email) && isNonBlankString(account.source)
+      && Array.isArray(account.records) && account.records.every(isConnectorTraining))
     || !(fileLimits === null || isFileLimits(fileLimits))) throw new Error("Invalid trainings");
-  return { trainings, fileLimits };
+  return { trainings, fileLimits, unmatched, pageSize };
 }
 
 /**

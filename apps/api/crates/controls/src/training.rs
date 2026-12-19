@@ -187,6 +187,8 @@ impl NamesPeople for Training {
 pub struct TrainingList {
     pub access: Member,
     pub trainings: Vec<Training>,
+    pub unmatched: Vec<crate::people_register::UnmatchedTraining>,
+    pub page_size: i64,
     /// What a material file may be; null when private document storage is not set up, so only
     /// links and video addresses can be used.
     #[schema(required = true)]
@@ -1138,8 +1140,12 @@ pub async fn list(
 ) -> Result<Json<TrainingList>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let trainings = read_trainings(&mut tx, &member, None).await?;
+    let unmatched =
+        crate::people_register::unmatched_training(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrainingList {
+        unmatched,
+        page_size: crate::people_register::PAGE_SIZE,
         access: member,
         trainings,
         file_limits: evidence_documents::offered(&state, limits)
@@ -1882,7 +1888,7 @@ async fn material_upload_scope(
     headers: &HeaderMap,
     input: Option<&NewTrainingMaterial>,
 ) -> Result<(sqlx::Transaction<'static, sqlx::Postgres>, Member), AppError> {
-    let (tx, member) = access::guard(state, headers).await?;
+    let (tx, member) = evidence_documents::documents_operator(state, headers, None).await?;
     let input = input.ok_or_else(errors::invalid)?;
     evidence_documents::bind_request(
         &member,

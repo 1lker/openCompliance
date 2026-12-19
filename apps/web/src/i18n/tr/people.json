@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Grubun mevcut ve gelecekteki tüm üyeleri."
   },
   "trainingList": {
+    "assigned": "Atanan eğitimler",
+    "search": "Eğitimlerde ara",
+    "noSearchMatch": "Aramanızla eşleşen eğitim yok.",
+    "assignedGroup": "Atama yapılan grup",
+    "noGroupMatch": "Bu gruba atanmış eğitim yok.",
+    "unmatched": "Eşleşmeyen eğitim hesapları",
+    "unmatchedHint": "Bu hesaplar iş e-postası veya alternatif e-posta adresiyle tek bir aktif kişiyle eşleştirilemedi. Kayıtlar salt okunurdur.",
+    "noEnrolment": "Eğitim kaydı yok",
     "everyone": "Herkes",
     "peopleCount_one": "{{value}} kişi",
     "peopleCount_other": "{{value}} kişi",

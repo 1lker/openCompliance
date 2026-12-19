@@ -2,7 +2,7 @@
 //! KnowBe4) and read by `people-joins-training-completed-annually` without cross-connector crate
 //! coupling.
 //!
-//! Only normalized work email, opaque record identifier, optional content name, normalized
+//! Only normalized work addresses (including aliases), opaque record identifier, optional content name, normalized
 //! training status, and completion calendar date are stored — never raw API payloads or extra
 //! personal PII.
 
@@ -50,6 +50,9 @@ pub struct TrainingSnapshot {
     /// joins fail closed rather than trusting stale completions.
     pub complete: bool,
     pub records: Vec<TrainingRecord>,
+    /// One address set per active account, primary first. Older snapshots only have record emails.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub users: Vec<Vec<String>>,
 }
 
 /// Whether `provider` records training completion snapshots in `training_completion_snapshots`.
@@ -135,6 +138,19 @@ pub async fn latest(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<(Provider, TrainingSnapshot)>, sqlx::Error> {
+    let mut snapshots = latest_for_people(connection, workspace).await?;
+    // The annual check and its evidence need only the original enrollment records.
+    for (_, snapshot) in &mut snapshots {
+        snapshot.users.clear();
+    }
+    Ok(snapshots)
+}
+
+/// Includes the address sets for resolving directory matches without copying them to check evidence.
+pub async fn latest_for_people(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<(Provider, TrainingSnapshot)>, sqlx::Error> {
     let rows = sqlx::query_as::<_, (String, bool, Json<TrainingSnapshot>)>(
         "SELECT t.provider, t.complete, t.snapshot
          FROM training_completion_snapshots t
@@ -157,6 +173,7 @@ pub async fn latest(
         if !(col_complete && snapshot.complete) {
             snapshot.complete = false;
             snapshot.records.clear();
+            snapshot.users.clear();
         }
         snapshots.push((provider, snapshot));
     }

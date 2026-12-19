@@ -211,12 +211,14 @@ export function RowSections({ children, "aria-label": label }: { children?: Reac
 /**
  * Keep the optional create action outside the fold button so it works even on a folded group.
  */
-export function RowSection({ label, count, meta, add, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, add, help, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
   /** Muted facts after the label, for a section that is not a group of rows (the risk register's "Risk matrix  3 high"). */
   meta?: ReactNode;
+  /** Optional help beside the fold button, in the same slot as the create action. */
+  help?: ReactNode;
   add?: GroupAddAction;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
@@ -248,11 +250,11 @@ export function RowSection({ label, count, meta, add, defaultIsOpen = true, isOp
       {children}
     </Collapsible>
   );
-  if (!add) return section;
+  if (!add && !help) return section;
   return (
     <div className="oc-group-with-add">
-      <IconButton id={add.id} variant="ghost" icon={<Icon icon="oc:add" />}
-        label={add.label} tooltip={add.label} onClick={add.onClick} />
+      {add ? <IconButton id={add.id} variant="ghost" icon={<Icon icon="oc:add" />}
+        label={add.label} tooltip={add.label} onClick={add.onClick} /> : help}
       {section}
     </div>
   );
@@ -305,6 +307,11 @@ const RowColumnsContext = createContext(false);
 
 /** Set by `RegisterTable` while its box is wide enough for a row's facts to stand in columns and none of them is cut. */
 export const RowColumnsProvider = RowColumnsContext.Provider;
+
+/** Whether this register's facts fit in aligned columns, including the page-wide fit check. */
+export function useRowColumns() {
+  return useContext(RowColumnsContext);
+}
 
 type RowColumnsScopeValue = {
   /** A table of the page has a fact that does not fit its place: every table of the page keeps two-line rows. */
@@ -389,7 +396,7 @@ export type RowSummaryProps = {
 export function RowSummary({
   title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
 }: RowSummaryProps) {
-  const inColumns = useContext(RowColumnsContext) && columns !== undefined && columns.length > 0;
+  const inColumns = useRowColumns() && columns !== undefined && columns.length > 0;
   if (inColumns) {
     return (
       <div className="oc-list-row-summary">
