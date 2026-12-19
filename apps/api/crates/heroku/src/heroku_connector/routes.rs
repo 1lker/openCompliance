@@ -359,7 +359,7 @@ pub async fn connect(
         &member.workspace_id,
         Provider::Heroku,
         HealthChange {
-            state: HealthState::Configured,
+            state: HealthState::Verified,
             reason: None,
         },
     )

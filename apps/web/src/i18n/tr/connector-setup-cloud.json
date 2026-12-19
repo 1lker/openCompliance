@@ -29,12 +29,12 @@
     "connect": "Connect Azure'u seçin. Kiracı ve istemci kimliğini çıktıdan, sırrı cat open-compliance-azure-client-secret ile kopyalayın, aynı abonelik kimliklerini girip kaydedin. Sonra dosyayı silin."
   },
   "cloudflare": {
-    "access": "Hesap API belirteci oluşturmak için Cloudflare hesabında Super Administrator rolü gerekir.",
-    "createToken": "Cloudflare panosunda Manage account > Account API tokens > Create token > Start from scratch'i açın.",
+    "access": "Super Administrator rolüne veya API Token Provisioning yetkisine sahip bir hesap üyesi olarak oturum açın. Yalnızca sahip olduğunuz izinleri verebilirsiniz.",
+    "createToken": "Cloudflare panosunda hesabınızı seçip Manage account > Settings > Account settings > Access management > Account API tokens yolunu izleyin. Create token’a tıklayın, ardından Permission policies altında Start from scratch seçeneğini seçin.",
     "openDashboard": "Cloudflare panosunu aç",
-    "permissions": "İki ilke ekleyin: Entire Account için Account Settings: Read, All Domains için Zone: Read, Zone Settings: Read ve Zone WAF: Read. Bir bitiş tarihi koyup belirteci oluşturun.",
+    "permissions": "Entire Account için Account Settings: Read iznini seçin. Account WAF: Read iznini yalnızca Enterprise planında hesap düzeyindeki WAF denetimi için ekleyin. Add policy > All Domains altında Zone: Read, Zone Settings: Read ve Zone WAF: Read izinlerini seçin. Bir geçerlilik süresi belirleyin. Review token > Create token adımlarını izleyip yalnızca bir kez gösterilen belirteci kopyalayın.",
     "accountId": "Hesap kimliğini kopyalayın: Ctrl+K'ye (Mac'te Cmd+K) basıp Copy account ID'yi seçin.",
-    "connect": "Connect Cloudflare'i seçin, hesap kimliğini ve belirteci girip kaydedin."
+    "connect": "“Cloudflare bağlantısını kur” düğmesini seçin, hesap kimliğini ve belirteci girip kaydedin."
   },
   "digitalocean": {
     "createToken": "DigitalOcean'da okunacak ekibe geçin, sonra API > Tokens > Generate New Token'ı açın.",

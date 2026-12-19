@@ -212,6 +212,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   anthropic: "connectors",
   openai: "connectors",
   clerk: "connectors",
+  kubernetes: "connectors",
   sentry: "connectors",
   notion: "connectors",
   confluence: "connectors",

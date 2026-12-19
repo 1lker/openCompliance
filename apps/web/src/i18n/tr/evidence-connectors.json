@@ -742,6 +742,9 @@
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openClerk": "Clerk sayfasını aç",
     "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
+    "openKubernetes": "Kubernetes’i aç",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
     "openSentry": "Sentry sayfasını aç",
     "openNotion": "Notion sayfasını aç",
     "openConfluence": "Confluence sayfasını aç",
@@ -1308,7 +1311,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
-        "hint": "Salt okunur, Manage account > Account API tokens'tan"
+        "hint": "Salt okunur belirteci şu bölümden alın: Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
@@ -1438,6 +1441,18 @@
         "label": "Gizli anahtar",
         "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
       },
+      "KUBERNETES_URL": {
+        "label": "API sunucusu",
+        "hint": "DNS adı ve isteğe bağlı bağlantı noktası içeren HTTPS adresi"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Küme sertifika yetkilisi",
+        "hint": "API sunucusunun PEM biçimindeki sertifika yetkilisi sertifikası"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount belirteci",
+        "hint": "view küme rolüne ve bağlamaları listeleme kuralına sahip hesap için"
+      },
       "SENTRY_URL": {
         "label": "Sentry adresi",
         "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
@@ -1512,7 +1527,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
+        "hint": "Google Yönetici konsolu > Hesap > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1740,7 +1755,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Kullanıcı OAuth belirteci",
-        "hint": "Uygulamanın Install App sayfasından; xoxp- ile başlar"
+        "hint": "OAuth & Permissions > OAuth Tokens bölümünde xoxp- ile başlayan kullanıcı belirtecini kullanın"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",

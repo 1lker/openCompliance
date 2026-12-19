@@ -86,6 +86,7 @@ mod jira;
 mod jumpcloud_connector;
 mod kandji;
 mod knowbe4;
+mod kubernetes;
 mod linear;
 mod member_handover;
 pub mod members;

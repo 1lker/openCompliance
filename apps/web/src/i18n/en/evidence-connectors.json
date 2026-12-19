@@ -742,6 +742,9 @@
     "anthropicResources": "Members, invitations, workspaces and API keys",
     "openClerk": "Open Clerk",
     "clerkResources": "Organization administrators and MFA",
+    "openKubernetes": "Open Kubernetes",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Cluster access, namespaces and pods",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -1308,7 +1311,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Account API token",
-        "hint": "Read-only, from Manage account > Account API tokens"
+        "hint": "Read-only, from Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
@@ -1438,6 +1441,18 @@
         "label": "Secret key",
         "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
       },
+      "KUBERNETES_URL": {
+        "label": "API server",
+        "hint": "HTTPS address with a DNS name and optional port"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Cluster CA",
+        "hint": "PEM certificate for the API server"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount token",
+        "hint": "Bound to the view ClusterRole and the additional binding list rule"
+      },
       "SENTRY_URL": {
         "label": "Sentry address",
         "hint": "Leave empty for sentry.io; a self-hosted Sentry such as https://sentry.example.com"
@@ -1512,7 +1527,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
+        "hint": "Google Admin console > Account > Account settings > Profile. Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
@@ -1740,7 +1755,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "User OAuth token",
-        "hint": "From the app's Install App page; starts with xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Use the user token starting with xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",
