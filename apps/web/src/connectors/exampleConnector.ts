@@ -3,7 +3,8 @@ import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
-import type { ConnectorProvider } from "./transport";
+import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import type { ConnectorHealth, ConnectorProvider } from "./transport";
 
 /**
  * The example workspace holds no connector credentials, so its server answers every connector as connected to a
@@ -34,3 +35,12 @@ export function latestCheckedAt(entries: readonly TestCatalogEntry[]): string | 
     .sort()
     .at(-1) ?? null;
 }
+
+/** The inventory's health, drawn as connection health. */
+export const INVENTORY_HEALTH: Record<ConnectorHealth, ConnectionHealthState> = {
+  unchecked: "configured",
+  healthy: "verified",
+  degraded: "degraded",
+  failing: "failing",
+  disconnected: "not_configured",
+};

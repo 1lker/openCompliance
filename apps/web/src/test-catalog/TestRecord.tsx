@@ -51,6 +51,8 @@ import { Mark } from "../ui/marks/Mark";
 import { Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -63,7 +65,6 @@ import {
   lastCompleteRun,
   restOfChecks,
   runInsufficientReason,
-  disabledReason,
   setupActionLabel,
   versionLabel,
 } from "./display";
@@ -729,12 +730,12 @@ export default function TestRecord({
     <Facts placement="page">
       {!reviewer && entry.state === "disabled" ? (
         <MetadataListItem label={t("tests.connection")}>
-          <Text>{t("tests.disabled")} · {disabledReason(entry)}</Text>
+          <ConnectorHealthText state={entry.connectorHealth} />
         </MetadataListItem>
       ) : (
         <MetadataListItem label={t("tests.latestResult")}>
           <TightStack>
-            <EntryState entry={entry} settingsHref={settingsHref} showReason={false} reviewer={reviewer} />
+            <EntryState entry={entry} settingsHref={settingsHref} fix={connects && setup.href && !connectorAction ? { href: setup.href, label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector") } : undefined} reviewer={reviewer} />
             <LatestFinding access={access} entry={entry} />
           </TightStack>
         </MetadataListItem>
@@ -764,6 +765,7 @@ export default function TestRecord({
       breadcrumbs={crumbs(entry.title)}
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
+      status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
       summary={summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}

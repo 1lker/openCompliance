@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
+import { connectionState, lastRunIncomplete } from "../connectors/connectionState";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import type { Connector } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -22,6 +23,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
 import GoogleDirectoryRunSection, { COVERAGE_REASONS } from "./GoogleDirectoryRunSection";
@@ -300,6 +302,7 @@ export default function GoogleWorkspaceConnector({
 
   const startingConsent = consentState.kind === "starting";
   const blocked = collectionBlock(viewState.connector) !== undefined;
+  const runIncomplete = viewState.connector ? lastRunIncomplete(viewState.connector) : false;
   const canConnect = canStartConsent && !blocked;
   const unattended = status?.unattended === "available";
   const revoked = status !== null && status.health === "revoked" && status.grant === null;
@@ -412,6 +415,7 @@ export default function GoogleWorkspaceConnector({
               : viewState.connector?.lastCompleteRunAt
                 ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
                 : t("providers.common.noRunYet")}
+            {runIncomplete && viewState.latest && <StatusMark form="attention" label={connectorText("connectors.lastRunIncomplete")} />}
           </InlineRow>
         </MetadataListItem>
         <MetadataListItem label={t("providers.common.nextRun")}>
@@ -479,7 +483,10 @@ export default function GoogleWorkspaceConnector({
     <ConnectorScreen
       provider="google_workspace"
       status={viewState.connector
-        ? <ConnectionStateText connector={viewState.connector} />
+        ? runIncomplete
+          // The Latest run fact names the incomplete run: the chip keeps to the connection's health.
+          ? <ConnectorHealthText state={connectionState(viewState.connector).state} />
+          : <ConnectionStateText connector={viewState.connector} />
         : <ConnectorHealthText state={status === null || consentState.kind === "unconfigured" ? "not_configured" : viewState.health} />}
       actions={headerActions}
       notice={(

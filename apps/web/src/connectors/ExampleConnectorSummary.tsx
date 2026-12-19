@@ -7,19 +7,18 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { testEntryResult, testHref } from "../test-catalog/display";
+import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, PageSlot, Region, RegisterTable, TightStack } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectionStateText } from "./ConnectionStateText";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
 import { connectionInventoryQuery } from "./queries";
-import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
+import { exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
 import type { Connector, ConnectorProvider } from "./transport";
 
@@ -132,7 +131,13 @@ function ExampleNotice() {
 
 /** The synthetic connection's health as the inventory reports it; connected when the inventory does not list it. */
 function ExampleHealth({ connector }: { connector: Connector | undefined }) {
-  return connector ? <ConnectionStateText connector={connector} /> : <ConnectorHealthText state="verified" />;
+  return (
+    <ConnectorHealthText
+      state={connector ? INVENTORY_HEALTH[connector.health] : "verified"}
+      reason={connector?.healthReason ? reasonText([connector.healthReason])
+        : connector?.lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : undefined}
+    />
+  );
 }
 
 /**

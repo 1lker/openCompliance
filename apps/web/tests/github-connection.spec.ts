@@ -90,7 +90,7 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   await page.getByRole("region", { name: "Connection verification" })
     .getByRole("button", { name: "Verify connection" })
     .click();
-  await expect(connectionFact).toHaveText("Connected");
+  await expect(connectionFact).toContainText("Verified");
 
   await header.getByRole("button", { name: "More GitHub connection actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toBeVisible();

@@ -9,7 +9,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
@@ -18,7 +18,7 @@ import { ConnectionSetOnServerError, removeConnection } from "../connectors/conn
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionCause, connectionState } from "../connectors/connectionState";
+import { connectionState } from "../connectors/connectionState";
 import { connectionInventoryQuery } from "../connectors/queries";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -382,7 +382,7 @@ type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
   setup?: Omit<React.ComponentProps<typeof ConnectorNotSetUp>, "provider" | "labelledBy">;
   health?: ConnectionHealthState;
   /** Why the connection is not healthy, shown beside its health in the title line. */
-  healthReason?: string;
+  healthReason?: ReactNode;
 };
 
 type DefinitionProps<C extends BaseConnection> = {
@@ -401,7 +401,7 @@ function ConnectionStatus({ provider, health }: { provider: ConnectorProvider; h
   const { access } = useWorkspaceRoute();
   if (!access || access.workspaceId === "demo" || isRoleRestricted(access, "connectors")
     || !isInventoryProvider(provider) || health === "not_configured" || health === "configured") {
-    return <ConnectorHealthText state={health} cause={connectionCause(health)} />;
+    return <ConnectorHealthText state={health} />;
   }
   return <InventoryStatus access={access} provider={provider} health={health} />;
 }
@@ -414,11 +414,10 @@ function InventoryStatus({ access, provider, health }: {
   const inventory = useQuery(connectionInventoryQuery(access));
   const connector = inventory.data?.connectors.find((item) => item.provider === provider);
   const status = connector && connectionState(connector);
-  if (status?.cause) return <ConnectorHealthText state={status.state} cause={status.cause} />;
-  if (status?.state === "verified" && health === "verified") {
-    return <ConnectorHealthText state={health} reason={status.detail} />;
-  }
-  return <ConnectorHealthText state={health} cause={connectionCause(health)} />;
+  // Never replace the provider's own health with the inventory's run coverage.
+  const reason = status?.state === health && (health !== "verified" || connector?.lastRunCoverage === "incomplete")
+    ? status.detail : undefined;
+  return <ConnectorHealthText state={health} reason={reason} />;
 }
 
 function ConnectionContent({ provider, health, healthReason, status, denied, failure, setup, ...page }: ConnectionPage) {
@@ -448,7 +447,7 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
       type="connection"
       mark={mark}
       status={health === undefined ? status : healthReason
-        ? <ConnectorHealthText state={health} cause={healthReason} />
+        ? <ConnectorHealthText state={health} reason={healthReason} />
         : <ConnectionStatus provider={provider} health={health} />}
     />
   );

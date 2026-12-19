@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
-import { isSourceGap, ResultLimitation, ResultWithCoverage } from "../connectors/ResultSource";
+import { ResultWithCoverage } from "../connectors/ResultSource";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
@@ -133,29 +133,21 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
  */
-export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provider, fixHref, showReason = true }: {
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
   scope: TestScopeState;
   showTarget: boolean;
   ruleKnown?: boolean;
-  showReason?: boolean;
-  provider?: TestCatalogEntry["provider"];
-  fixHref?: string;
   ruleId?: string;
 }) {
-  const partial = scope.coverage === "partial";
-  const reason = scope.coverage === "complete"
-    ? scopeReason(scope, ruleId)
-    : partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
+  const reason = scopeReason(scope, ruleId);
   return (
     <TightStack>
       <InlineRow>
-        <ResultWithCoverage result={scope.result} partial={partial} />
+        <ResultWithCoverage result={scope.result} partial={scope.coverage === "partial"} />
         {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
       </InlineRow>
-      {showReason && reason && (provider && scope.coverage !== "complete" && scope.coverageReasons.some(isSourceGap) ? (
-        <ResultLimitation providerShown provider={provider} reasons={scope.coverageReasons} detail={reason} href={fixHref} />
-      ) : <Text color="secondary">{reason}</Text>)}
-      {ruleKnown && !scope.versionKnown && <Text color="secondary">{LIFECYCLES.test_rule.unknown_version.label}</Text>}
+      {reason && <Text color="secondary">{reason}</Text>}
+      {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
   );
 }
@@ -201,15 +193,13 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
 export function EntryState({
   entry,
   settingsHref,
-  fixHref,
-  showReason = true,
+  fix,
   reviewer = false,
 }: {
   entry: TestCatalogEntry;
   settingsHref?: string;
-  /** The full record already explains the latest read in its run row. */
-  showReason?: boolean;
-  fixHref?: string;
+  /** Where the source's gap is fixed (its connector screen), shown when the latest run could not read everything. */
+  fix?: { href: string; label: string };
   reviewer?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -232,20 +222,25 @@ export function EntryState({
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
+  // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
+  // A missing people roster is fixed by connecting an HR system, not here.
+  const fixLink = fix && entry.scopes.some((scope) =>
+    scope.result !== "passed" && scope.coverageReasons.some((reason) =>
+      reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"))
+    ? fix
+    : undefined;
   return (
     <TightStack>
       {entry.scopes.map((scope) => (
         <ScopeResult
           key={scope.targetId}
-          showReason={showReason}
-          provider={entry.provider}
-          fixHref={fixHref}
           scope={scope}
           showTarget={entry.scopes.length > 1 || entry.provider === "github"}
           ruleId={entry.ruleId}
         />
       ))}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
+      {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
   );
 }

@@ -409,11 +409,7 @@ export function RowSummary({
             {columns.map((column) => (
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
-                  <Text type="supporting" color="secondary">
-                    {column.size === "target" && typeof column.content === "string"
-                      ? <span title={column.content}>{column.content}</span>
-                      : column.content}
-                  </Text>
+                  <Text type="supporting" color="secondary">{column.content}</Text>
                 )}
               </div>
             ))}

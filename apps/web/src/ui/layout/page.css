@@ -1270,7 +1270,7 @@ ol.oc-rows {
   --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
-/* A two-line row keeps its menu and state on the title line. Only the name may elide. */
+/* Keep the state beside the title. Long names and facts wrap without losing content. */
 .oc-list-row-head[data-inline-status] {
   flex-wrap: nowrap;
   gap: var(--spacing-1);
@@ -1292,9 +1292,14 @@ ol.oc-rows {
 
 .oc-list-row-head[data-inline-status] .oc-mark-name > :is(a, span) {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-head[data-inline-status] + .oc-list-row-meta-line .oc-facts-line,
+.oc-list-row-head[data-inline-status] + .oc-list-row-meta-line .oc-fact {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Keep the word spaces in short supporting labels at the font's natural spacing. */
@@ -1411,7 +1416,7 @@ ol.oc-rows {
 }
 
 /* A target can yield space to a translated status. Keep the preceding facts aligned and let
- * the right-aligned chip take its full width. Only the target may elide, with its full text on hover. */
+ * the right-aligned chip take its full width. Wrap the full target inside its column. */
 .oc-list-row-head[data-oc-row-columns]:has(.oc-list-row-column[data-size="target"]) > .oc-list-row-title {
   flex-grow: 0;
 }
@@ -1420,10 +1425,14 @@ ol.oc-rows {
   flex: 1 1 0;
 }
 
-.oc-list-row-column[data-size="target"] > * > span[title] {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.oc-list-row-column[data-size="target"] > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-column[data-size="target"] .oc-facts-line {
+  inline-size: auto;
+  flex-wrap: wrap;
 }
 
 .oc-list-row-head[data-oc-row-columns]:has(.oc-list-row-column[data-size="target"]) > .oc-list-row-status {

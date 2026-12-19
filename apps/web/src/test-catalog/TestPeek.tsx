@@ -11,7 +11,7 @@ import { GuideLinks } from "../ui/GuideLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
-import { connectorFixHref } from "../connectors/ResultSource";
+import { connectorFixHref, SourceAction } from "../connectors/ResultSource";
 import { DateText } from "../ui/DateText";
 import {
   Facts,
@@ -22,6 +22,8 @@ import {
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RecordSections } from "../ui/overlay/RecordSections";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { partitionRequirementGroups, type RequirementGroup } from "./activeFrameworks";
 import {
@@ -29,7 +31,6 @@ import {
   EntryState,
   firstSentence,
   lastCompleteRun,
-  disabledReason,
   setupActionLabel,
   versionLabel,
 } from "./display";
@@ -170,6 +171,7 @@ export default function TestPeek({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(entry.version) })}
+      status={!reviewer ? <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} /> : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -183,7 +185,7 @@ export default function TestPeek({
           {!reviewer && entry.state === "disabled" ? (
             <MetadataListItem label={t("tests.connection")}>
               <TightStack>
-                <Text>{t("tests.disabled")} · {disabledReason(entry)}</Text>
+                <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
                   <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(entry)} />
                 )}
@@ -192,7 +194,12 @@ export default function TestPeek({
           ) : (
             <MetadataListItem label={t("tests.latestResult")}>
               <TightStack>
-                <EntryState entry={entry} settingsHref={settingsHref} fixHref={fixHref} reviewer={reviewer} />
+                <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
+                <SourceAction
+                  provider={entry.provider}
+                  reasons={entry.scopes.flatMap((scope) => scope.coverage === "complete" ? [] : scope.coverageReasons)}
+                  href={fixHref}
+                />
                 <LatestFinding access={access} entry={entry} />
               </TightStack>
             </MetadataListItem>

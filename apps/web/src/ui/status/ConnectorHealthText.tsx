@@ -31,16 +31,14 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
   failing: { get label() { return NEEDS_ATTENTION.label; }, form: "badge", tone: "error" },
 };
 
-export function ConnectorHealthText({ state, cause, reason, size, appearance }: {
+export function ConnectorHealthText({ state, reason, size, appearance }: {
   state: ConnectionHealthState;
-  /** A specific cause replaces the generic attention label. */
-  cause?: string;
   reason?: ReactNode;
   size?: StatusTextSize;
   appearance?: StatusAppearance;
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
   return health.form === "badge"
-    ? <StatusMark form="badge" tone={health.tone} label={cause ?? health.label} detail={reason} size={size} />
+    ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />
     : <StatusMark form={health.form} appearance={appearance} label={health.label} detail={reason} size={size} />;
 }

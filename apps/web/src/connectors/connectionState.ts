@@ -3,22 +3,14 @@ import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { Connector, HealthReason, SecretProblem } from "./transport";
 import type { ConnectorListRow } from "./useConnectorRows";
 
-/** Keep the underlying health for grouping even when the chip reports an incomplete run. */
-export type ConnectionState = { state: ConnectionHealthState; cause?: string; detail?: string };
-
-/** Own-read providers may report a state without an inventory reason. */
-export function connectionCause(state: ConnectionHealthState): string | undefined {
-  if (state === "revoked") return connectorText("connectors.accessRefusedOrRevoked");
-  if (state === "degraded") return connectorText("connectors.partialRead");
-  if (state === "failing") return connectorText("connectors.connectionFailed");
-  return undefined;
-}
+/** A connection's state as one status and, where one applies, the supporting phrase that says which state it is. */
+export type ConnectionState = { state: ConnectionHealthState; detail?: string };
 
 /** Health state of one Connectors row, shared by the Health column, pin order, and Status filter. */
 export type ConnectorRowHealth = ConnectionHealthState | "loading" | "failed";
 
 /**
- * The chip label for each reason category a provider can report. A credential or grant that was refused
+ * The supporting phrase of each reason category a provider can report. A credential or grant that was refused
  * is a failing connection with a permission reason (GitHub refuses a removed installation the same way), so it
  * reads as refused there and as one missing permission when the rest of the source was read.
  */
@@ -31,7 +23,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   unconfirmed_roster: { get failing() { return connectorText("connectors.rosterNotConfirmed"); }, get degraded() { return connectorText("connectors.rosterNotConfirmed"); } },
   setting_not_set: { get failing() { return connectorText("connectors.aTestSettingIsNotSet"); }, get degraded() { return connectorText("connectors.aTestSettingIsNotSet"); } },
   overlapping_settings: { get failing() { return connectorText("connectors.testSettingsOverlap"); }, get degraded() { return connectorText("connectors.testSettingsOverlap"); } },
-  no_people_roster: { get failing() { return connectorText("connectors.missingRoster"); }, get degraded() { return connectorText("connectors.missingRoster"); } },
+  no_people_roster: { get failing() { return connectorText("connectors.noPeopleRoster"); }, get degraded() { return connectorText("connectors.noPeopleRoster"); } },
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
@@ -71,7 +63,7 @@ export function connectionState({
       return { state: "not_configured", detail: connectorText("connectors.disconnected") };
     case "connected":
       if (secretProblem && health !== "disconnected") {
-        return { state: "failing", cause: connectorText("connectors.secretProblem"), detail: secretProblemTexts[secretProblem] };
+        return { state: "failing", detail: secretProblemTexts[secretProblem] };
       }
       switch (health) {
         case "disconnected":
@@ -80,11 +72,11 @@ export function connectionState({
           // The status already reads "Not checked yet": no phrase repeats it.
           return { state: "configured" };
         case "healthy":
-          return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : undefined };
+          return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : connectorText("connectors.verified") };
         case "degraded":
-          return { state: "degraded", cause: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
+          return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
         case "failing":
-          return { state: "failing", cause: healthReason ? reasonDetails[healthReason].failing : connectionCause("failing") };
+          return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : connectorText("connectors.credentialsRefused") };
       }
   }
 }

@@ -11,15 +11,15 @@ import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineRow, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { ResultWithCoverage } from "../connectors/ResultSource";
+import { connectorFixHref, ResultWithCoverage, SourceAction } from "../connectors/ResultSource";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { checkGap, checkSubjectText } from "./CheckSourceFacts";
+import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { checkDetailQuery, CheckScopeError } from "./checkFinding";
 import { CompactObservations } from "./CompactObservations";
 import { PeekNotFound } from "../ui/states";
@@ -93,7 +93,6 @@ export default function CheckPeek({
   const title = check?.title
     ?? fallbackTitle
     ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
-  const gap = check && checkGap(check, access);
   // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const subtitle = omitRowFacts ? undefined : check
     ? (!check.selfReported && namesSubject(check.description, check.repository)
@@ -160,7 +159,6 @@ export default function CheckPeek({
         status={check ? (
           <InlineRow>
             <ResultWithCoverage result={check.status} partial={check.source?.coverage === "partial" || check.selfReported?.coverage === "incomplete"} />
-            {gap && <OriginScope origin={originLabel}>{gap}</OriginScope>}
           </InlineRow>
         ) : undefined}
         isOpen={!assignOpen}
@@ -192,23 +190,35 @@ export default function CheckPeek({
         />
       ) : (
         <>
-          {refreshFailed && (
-            <PageFailure
-              kind="refresh"
-              title={t("evidence.couldNotRefreshTheCheck")}
-              description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
-              loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
-              isRetrying={query.isRefetching}
-              onRetry={() => void query.refetch()}
-            />
-          )}
-          {!omitRowFacts && (
-            <Facts placement="peek">
-              <MetadataListItem label={t("evidence.checked")}>
-                <DateText value={check.checkedAt} withTime />
-              </MetadataListItem>
-            </Facts>
-          )}
+          <ContentStack>
+            {refreshFailed && (
+              <PageFailure
+                kind="refresh"
+                title={t("evidence.couldNotRefreshTheCheck")}
+                description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
+                loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+                isRetrying={query.isRefetching}
+                onRetry={() => void query.refetch()}
+              />
+            )}
+            <OriginScope origin={originLabel}>
+              <Facts placement="peek">
+                <CheckSourceFacts check={check} access={access} omitSubject />
+                {!omitRowFacts && (
+                  <MetadataListItem label={t("evidence.checked")}>
+                    <DateText value={check.checkedAt} withTime />
+                  </MetadataListItem>
+                )}
+              </Facts>
+              {check.source && check.source.coverage !== "complete" && (
+                <SourceAction
+                  provider={check.source.provider}
+                  reasons={check.source.coverageReasons}
+                  href={connectorFixHref(access, check.source.provider)}
+                />
+              )}
+            </OriginScope>
+          </ContentStack>
 
           {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
           {check.description && (
