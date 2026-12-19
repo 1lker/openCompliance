@@ -1,14 +1,12 @@
 # Self-hosting
 
 Everything you need to run Open Compliance on your own server: local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address and optional settings. To try role-by-role sign-in with synthetic data, see the [change approval example](approval-example.md).
-See [Rotate the server encryption secret](encryption-rotation.md) for downtime, verification and rollback.
 
+Choose [where to keep the server encryption secret](server-encryption.md) and plan [offline rotation and recovery](encryption-rotation.md).
 
 ## Install on a cloud
 
 Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`. `OPEN_COMPLIANCE_VERSION` chooses the image tag: `latest` (the default) is the newest release, `main` follows the main branch, and a release such as `1.2.3` stays on that release. `OPEN_COMPLIANCE_IMAGE` names another image, for example your own build.
-
-See [Where to keep the server encryption secret](server-encryption.md) for file, managed key and Kubernetes setups.
 
 ## Run locally
 
