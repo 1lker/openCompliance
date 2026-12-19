@@ -422,7 +422,7 @@
     "paginationGap": "一部のページを読み取れませんでした",
     "rateLimit": "プロバイダーがリクエストを制限しました",
     "sourceUnavailable": "取得元を利用できませんでした",
-    "licence": "プロバイダーのライセンス対象外",
+    "licence": "プロバイダーの有料プランまたはアドオンが必要です",
     "unconfirmedRoster": "名簿の差異が未判定です",
     "missingSetting": "テストの設定漏れ",
     "overlappingSettings": "テスト設定の重複",

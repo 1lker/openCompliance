@@ -54,6 +54,8 @@ pub(crate) const SOURCE: &str = "Supabase Management API";
 pub(crate) const COLLECTOR_VERSION: &str = "supabase-collector@1";
 
 const ACTIVE_HEALTHY: &str = "ACTIVE_HEALTHY";
+/// The shortest Auth minimum password length the password-length test accepts.
+const MIN_PASSWORD_LENGTH: i64 = 8;
 
 /// Historical `@1` RLS and Data API exposure lint names kept for offline replay of stored `@1`
 /// receipts.
@@ -1077,16 +1079,41 @@ fn evaluate_all_with_versions(
         evaluate_database_pitr(workspace, inputs),
         evaluate_auth_mfa(workspace, inputs, legacy),
         evaluate_auth_setting(workspace, inputs, AUTH_LEAKED_PASSWORDS, |auth| {
-            auth.password_hibp_enabled
+            auth.password_hibp_enabled.map(|on| {
+                (
+                    on,
+                    "Leaked password protection is off (password_hibp_enabled is false)."
+                        .to_owned(),
+                )
+            })
         }),
         evaluate_auth_setting(workspace, inputs, AUTH_PASSWORD_LENGTH, |auth| {
-            auth.password_min_length.map(|length| length >= 8)
+            auth.password_min_length.map(|length| {
+                (
+                    length >= MIN_PASSWORD_LENGTH,
+                    format!(
+                        "The minimum password length is {length} characters, below {MIN_PASSWORD_LENGTH}."
+                    ),
+                )
+            })
         }),
         evaluate_auth_setting(workspace, inputs, AUTH_EMAIL_CONFIRMATION, |auth| {
-            auth.mailer_autoconfirm.map(|auto| !auto)
+            auth.mailer_autoconfirm.map(|auto| {
+                (
+                    !auto,
+                    "New sign-ups are confirmed automatically (mailer_autoconfirm is true)."
+                        .to_owned(),
+                )
+            })
         }),
         evaluate_auth_setting(workspace, inputs, AUTH_REFRESH_ROTATION, |auth| {
-            auth.refresh_token_rotation_enabled
+            auth.refresh_token_rotation_enabled.map(|on| {
+                (
+                    on,
+                    "Refresh token rotation is off (refresh_token_rotation_enabled is false)."
+                        .to_owned(),
+                )
+            })
         }),
     ]
 }
@@ -3755,7 +3782,8 @@ fn evaluate_auth_setting(
     workspace: &str,
     inputs: &Inputs,
     rule: RuleIdentity,
-    enabled: impl Fn(&AuthConfig) -> Option<bool>,
+    // Whether the setting meets the check, with what a failing project reports.
+    enabled: impl Fn(&AuthConfig) -> Option<(bool, String)>,
 ) -> CheckResult {
     let description = format!("{} in Supabase organization {}.", rule.title, inputs.target);
     if rule.id == AUTH_LEAKED_PASSWORDS.id
@@ -3785,11 +3813,8 @@ fn evaluate_auth_setting(
                 .and_then(|s| s.auth_config.as_ref())
                 .and_then(&enabled)
             {
-                Some(true) => ProjectVerdict::Passed(format!("{}.", rule.title)),
-                Some(false) => ProjectVerdict::Failed(format!(
-                    "Setting does not meet the check: {}.",
-                    rule.title
-                )),
+                Some((true, _)) => ProjectVerdict::Passed(format!("{}.", rule.title)),
+                Some((false, reported)) => ProjectVerdict::Failed(reported),
                 None => ProjectVerdict::Insufficient(
                     CoverageReason::SourceUnavailable,
                     "The required Auth setting was missing or null.".to_owned(),
