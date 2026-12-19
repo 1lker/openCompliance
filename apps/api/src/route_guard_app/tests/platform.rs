@@ -274,6 +274,9 @@ pub(super) async fn exercise(pool: &PgPool) {
     )
     .await;
     send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    sqlx::query("INSERT INTO email_domains(workspace_id,name,sends_mail,selectors,added_by_member_id)
+                 VALUES ($1,'example.org',false,'{}','member'), ($1,'example.net',false,'{}','member')")
+        .bind(&id).execute(pool).await.unwrap();
     let usage_path = format!("{path}/usage");
     let budget_path = format!("{path}/budget");
     send(
@@ -308,7 +311,7 @@ pub(super) async fn exercise(pool: &PgPool) {
     assert_eq!(
         counts,
         json!({
-            "activeMembers": 2, "connectedConnectors": 0, "apiRequests": 2,
+            "activeMembers": 2, "connectedConnectors": 1, "apiRequests": 2,
             "storedEvidenceBytes": format!("agreement-{id}completion-{id}").len(), "requestsPerMinute": 1
         })
     );
