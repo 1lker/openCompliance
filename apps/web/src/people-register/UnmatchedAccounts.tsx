@@ -25,9 +25,9 @@ function AccountCourses({ account }: { account: Account }) {
             title={index === 0 ? email : wide ? null : <Text>{course ?? account.source}</Text>}
             status={record && <ConnectorTrainingState record={record} />}
             columns={[
-              { key: "course", size: "text", content: course },
+              { key: "course", size: "date", content: course },
               { key: "source", size: "short", content: account.source },
-              { key: "completed", size: "date", content: date },
+              { key: "completed", size: "time", content: date },
             ]}
             meta={<InlineFacts items={[index === 0 || course ? account.source : null, index === 0 ? course : null, date]} />}
           />

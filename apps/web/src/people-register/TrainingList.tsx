@@ -42,29 +42,29 @@ export function progressText(training: Training): string {
 
 const materialIcons = { video: "oc:inUse", link: "externalLink", file: "oc:policies", text: "oc:frameworks" } as const;
 
-function TrainingState({ training }: { training: Training }) {
-  const { t } = useTranslation("people");
-  const wide = useRowColumns();
-  const { overdue, complete, assigned, excluded } = training.counts;
-  if (overdue > 0) return <StatusMark form="attention" label={t("trainingList.overdueCount", { value: inlineCount(overdue) })} />;
-  if (assigned - excluded > 0 && complete === assigned - excluded) return <StatusMark form="done" label={t("trainingList.allComplete")} />;
-  return wide ? <Text type="supporting" color="secondary" hasTabularNumbers>{progressText(training)}</Text> : null;
+function trainingStatus({ counts }: Training) {
+  if (counts.overdue > 0) return "overdue";
+  if (counts.complete > 0 && counts.complete === counts.assigned - counts.excluded) return "complete";
+  return null;
 }
 
-function progressColumn(training: Training) {
-  const { assigned, excluded, complete, overdue } = training.counts;
+function TrainingState({ training }: { training: Training }) {
+  const { t } = useTranslation("people");
+  const progress = useRowColumns() ? progressText(training) : undefined;
+  switch (trainingStatus(training)) {
+    case "overdue":
+      return <StatusMark form="attention" label={t("trainingList.overdueCount", { value: inlineCount(training.counts.overdue) })} detail={progress} />;
+    case "complete":
+      return <StatusMark form="done" label={t("trainingList.allComplete")} detail={progress} />;
+    default:
+      return progress ? <Text type="supporting" color="secondary" hasTabularNumbers>{progress}</Text> : null;
+  }
+}
+
+function TrainingProgress({ training }: { training: Training }) {
+  const { assigned, excluded, complete } = training.counts;
   const total = assigned - excluded;
-  const hasStatus = overdue > 0 || (total > 0 && complete === total);
-  return {
-    key: "progress",
-    size: "date" as const,
-    content: total > 0 ? (
-      <InlineRow fill="start" wrap="nowrap">
-        <ProgressBar label={training.title} isLabelHidden value={complete} max={total} />
-        {hasStatus ? <Text type="supporting" color="secondary">{progressText(training)}</Text> : null}
-      </InlineRow>
-    ) : null,
-  };
+  return total > 0 ? <ProgressBar label={training.title} isLabelHidden value={complete} max={total} /> : null;
 }
 
 /**
@@ -111,6 +111,7 @@ export default function TrainingList({
   const peekIndex = route.peek ? trainings.findIndex((training) => training.id === route.peek) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
 
+  const hasStatus = trainings.some(trainingStatus);
   const columns: TableColumn<Training>[] = [{
     key: "training",
     header: t("trainingList.training"),
@@ -118,27 +119,28 @@ export default function TrainingList({
     renderCell: (training) => (
       <RowSummary
         title={(
-          <Link
-            href={peopleHref({ ...route, peek: training.id })}
-            aria-current={route.peek === training.id ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              open(training.id);
-            }}
-          >
-            <InlineRow as="span" wrap="nowrap">
-              <Icon icon={materialIcons[training.materialKind]} size="sm" color="secondary" />
+          <InlineRow wrap="nowrap">
+            <Icon icon={materialIcons[training.materialKind]} size="sm" color="secondary" />
+            <Link
+              href={peopleHref({ ...route, peek: training.id })}
+              aria-current={route.peek === training.id ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                open(training.id);
+              }}
+            >
               <bdi>{training.title}</bdi>
-            </InlineRow>
-          </Link>
+            </Link>
+          </InlineRow>
         )}
+        statusSize={hasStatus ? "long" : undefined}
         status={<TrainingState training={training} />}
         columns={[
-          { key: "audience", size: "text", content: audienceText(training) },
+          { key: "audience", size: "date", content: audienceText(training) },
           { key: "material", size: "short", content: materialLabels[training.materialKind] },
-          { key: "renewal", size: "text", content: renewalText(training.renewalMonths) },
-          progressColumn(training),
+          { key: "renewal", size: "short", content: renewalText(training.renewalMonths) },
+          { key: "progress", size: "person", content: <TrainingProgress training={training} /> },
         ]}
         meta={<InlineFacts items={[materialLabels[training.materialKind], renewalText(training.renewalMonths), audienceText(training)]} />}
         date={progressText(training)}
@@ -178,7 +180,7 @@ export default function TrainingList({
                 isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
             )}
             <RowSection label={t("trainingList.assigned")} count={trainings.length}>
-              <RegisterTable kind="log" aria-label={t("trainingList.trainings")} data={trainings} idKey="id" columns={columns} isOneColumnList />
+              <RegisterTable kind="records" aria-label={t("trainingList.trainings")} data={trainings} idKey="id" columns={columns} isOneColumnList />
             </RowSection>
           </>
         )}
