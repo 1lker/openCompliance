@@ -3762,8 +3762,8 @@ It sends only read-only `GET` requests to the PagerDuty REST API v2 and writes n
 The **Connect PagerDuty** form asks for **Region** and a **Read-only API key** (or an OAuth app's **Subdomain**, **OAuth client ID** and **OAuth client secret**).
 
 1. **Region:** `us`, or `eu` if your PagerDuty address ends in `.eu.pagerduty.com`.
-2. As an **Admin** or **Account Owner** in PagerDuty, go to **Integrations** > **API Access Keys** > **Create New API Key**. The audit trail check needs the Business or Enterprise plan and post-incident reviews need Professional or above; on other plans those checks read insufficient evidence.
-3. Tick **Read-only API Key**, name it `Open Compliance`, and copy the key (shown once).
+2. As an **Admin** or **Account Owner** in PagerDuty, go to **Integrations** > **Developer Tools** > **API Access Keys** > **Create New API Key**. Check the plan requirements below for Audit Trail and Post-Incident Reviews. Checks for unavailable features show insufficient evidence.
+3. Enter `Open Compliance` in **Description**, check **Read-only API Key** and select **Create Key**. Copy the key before choosing **Close**. It appears in full only once.
 4. In Open Compliance, open **Connectors** > **PagerDuty**, choose **Connect PagerDuty**, fill **Region** and the key, and choose **Save and connect**.
 
 For a scoped OAuth app instead, follow [Mode B — Scoped OAuth 2.0 Private App (`client_credentials`)](#mode-b--scoped-oauth-20-private-app-client_credentials). Connected looks like this: the **PagerDuty** row on **Connectors** reads **Connected** and the checks show results.
@@ -3783,13 +3783,13 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 
 #### Mode A — Read-only General Access REST API key
 
-1. In PagerDuty, go to **Integrations** > **API Access Keys** and choose **Create New API Key** ([PagerDuty API Access Keys](https://docs.pagerduty.com/account-admin/api-access-keys)).
-2. Check **Read-only API Key** (never create a full-access key for Open Compliance).
+1. In PagerDuty, go to **Integrations** > **Developer Tools** > **API Access Keys** and choose **Create New API Key** ([PagerDuty API Access Keys](https://docs.pagerduty.com/account-admin/api-access-keys)).
+2. Enter a **Description**, check **Read-only API Key**, select **Create Key** and copy the key before choosing **Close**.
 3. Place the key in a file outside the repository readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, optional `OPEN_COMPLIANCE_PAGERDUTY_REGION` / `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, and `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE`.
 
 #### Mode B — Scoped OAuth 2.0 Private App (`client_credentials`)
 
-1. In PagerDuty, go to **Integrations** > **App Registration** and create a **Private App** with **OAuth 2.0** (`client_credentials`) ([PagerDuty Private Apps](https://docs.pagerduty.com/developer/private-apps)).
+1. As a Manager, Global Admin or Account Owner, go to **Integrations** > **Developer Tools** > **App Registration**. On **My Apps**, choose **New App** and [register the app](https://docs.pagerduty.com/developer/register-an-app) with a name and description. Keep **App Type** set to **Private**. Under **Functionality**, select **Add** on the **OAuth** card and choose **Scoped OAuth** for the app token flow (`client_credentials`) ([PagerDuty Private Apps](https://docs.pagerduty.com/developer/private-apps)).
 2. Grant only the read-only scopes listed in the table below (never grant `.write` scopes).
 3. Each run requests a short-lived bearer token from `POST https://identity.pagerduty.com/oauth/token` (shared by both US and EU regions) using `scope=as_account-<region>.<subdomain>` plus the six core read-only scopes (`services.read`, `escalation_policies.read`, `schedules.read`, `oncalls.read`, `users.read`, `incidents.read`), and makes **separate, isolated** token requests for the optional plan-gated `incident_reviews.read` and `audit_records.read` scopes so a plan or app lacking either scope never blocks other PagerDuty checks. Returned OAuth token `scope` fields are verified before calling PagerDuty endpoints.
 4. Store the client secret in a server secret file readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, `OPEN_COMPLIANCE_PAGERDUTY_REGION`, `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID`, and `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE`.
@@ -3809,7 +3809,7 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 
 ### Plan availability and Post-Incident Reviews EOL notice
 
-- **REST API v2 core endpoints** (`/services`, `/escalation_policies`, `/schedules`, `/oncalls`, `/users`, `/incidents`, `/incidents/{id}/log_entries`): available on all PagerDuty plans.
+- **REST API v2 core endpoints** (`/services`, `/escalation_policies`, `/schedules`, `/oncalls`, `/users`, `/incidents`, `/incidents/{id}/log_entries`): available on [all current plans and some legacy plans](https://docs.pagerduty.com/account-admin/api-access-keys).
 - **Post-Incident Reviews** (`/incidents/reviews`, `/incidents/reviews/action_items`): included on PagerDuty **Professional, Business, and Enterprise Incident Management** plans, and on **PD Reliability Platform** plans (not included on Free). Legacy PagerDuty Postmortems reached end-of-life on **31 October 2026** and the standalone Jeli UI reaches end-of-life on **22 December 2026** ([Post-Incident Reviews and Postmortems](https://docs.pagerduty.com/incident-management/incidents/post-incident-reviews-and-postmortems)); Open Compliance reads exclusively from `/incidents/reviews` and `/incidents/reviews/action_items`. When the connected PagerDuty plan does not include Post-Incident Reviews (HTTP `402`, error code `2014`, or plan-gating `403`), `pagerduty-post-incident-reviews-completed@1` records **`insufficient_evidence`** (`out_of_licence`) stating `"Post-incident reviews are not on this PagerDuty plan."` — never a pass. If an OAuth app omits optional `incident_reviews.read`, Check 3 records **`insufficient_evidence`** (`missing_permission`) while Checks 1, 2, and 4 still complete normally.
 - **Audit Trail** (`/audit/records`): included on PagerDuty **Business, Enterprise for Incident Management, and legacy Digital Operations** plans (not included on Free or Professional plans) ([Audit Records API](https://docs.pagerduty.com/developer/audit-records-api)). When the connected plan does not include Audit Trail (HTTP `402`, error code `2014`, or plan-gating `403`), `pagerduty-audit-trail-available@1` records **`insufficient_evidence`** (`out_of_licence`) stating `"Audit trail is not on this PagerDuty plan."` — never a pass. If an OAuth app omits optional `audit_records.read`, Check 4 records **`insufficient_evidence`** (`missing_permission`) while Checks 1–3 still complete normally.
 
