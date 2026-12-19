@@ -31,9 +31,9 @@
   },
   "jamfPro": {
     "prereq": "Jamf Pro 11.30 veya sonrası ve API rollerini ve istemcilerini yönetebilen bir hesap gerekir.",
-    "role": "Settings > System > API roles and clients'ı açın. API Roles'da New'i seçin, adını Open Compliance read-only koyun ve yalnızca Read Computers yetkisini ekleyin.",
-    "client": "API Clients'ta New'i seçin, adını Open Compliance koyun, o rolü seçin, Enable API client'ı açın ve kaydedin. Ardından Generate client secret'ı seçin.",
-    "connect": "Jamf Pro bağlantısını kur'u seçin, Jamf Pro'yu açtığınız adresi girin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "role": "Settings > System > API Roles and Clients yolunu izleyin. API Roles sekmesinde New ile Open Compliance read-only adında bir rol oluşturun. Yalnızca Read Computers yetkisini ekleyip Save ile kaydedin.",
+    "client": "API Clients sekmesinde New ile Open Compliance adında bir istemci oluşturun. Bu rolü seçin ve Access Token Lifetime alanına süreyi saniye cinsinden girin. Save ile kaydedin. Sırasıyla Edit > Enable API Client > Save ve ardından Generate Client Secret > Create Secret seçeneklerini kullanın.",
+    "connect": "Jamf Pro bağlantısını kur seçeneğine tıklayın. Sunucunun HTTPS adresini girin, Client ID değerini ve yalnızca bir kez gösterilen Client Secret değerini yapıştırın. Kaydet ve bağlan seçeneğine tıklayın."
   },
   "kandji": {
     "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",

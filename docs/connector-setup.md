@@ -2818,10 +2818,10 @@ The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventor
 The **Connect Jamf Pro** form asks for **Server address**, **API client ID** and **API client secret**. Jamf Pro 11.30 or later is needed.
 
 1. **Server address:** the address you open Jamf Pro at, such as `https://example.jamfcloud.com`.
-2. In Jamf Pro, go to **Settings** > **System** > **API roles and clients**.
+2. In Jamf Pro, go to **Settings** > **System** > **API Roles and Clients**.
 3. On **API Roles**, choose **New**, name it `Open Compliance read-only`, add only the privilege **Read Computers**, and save.
-4. On **API Clients**, choose **New**, name it `Open Compliance`, pick that role, turn on **Enable API client**, and save.
-5. Choose **Generate client secret**. Copy the **Client ID** and **Client Secret** (shown once).
+4. On **API Clients**, choose **New**, name it `Open Compliance`, select that role, set **Access Token Lifetime** in seconds and choose **Save**. Choose **Edit** > **Enable API Client** > **Save**.
+5. Choose **Generate Client Secret** > **Create Secret**. Copy the **Client ID** and the **Client Secret** (shown only once).
 6. In Open Compliance, open **Connectors** > **Jamf Pro**, choose **Connect Jamf Pro**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Jamf Pro** row on **Connectors** reads **Connected** and the two checks show results.
