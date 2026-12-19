@@ -40,6 +40,7 @@ mod database;
 pub(crate) mod datadog;
 pub(crate) mod deel;
 pub(crate) mod digitalocean;
+pub(crate) mod doppler;
 pub(crate) mod entra;
 mod evidence;
 pub(crate) mod fleet;
@@ -156,7 +157,9 @@ pub(crate) enum ProbeId {
     AnthropicWorkspace,
     OpenaiConnection,
     ClerkConnection,
+    DopplerConnection,
     ClerkWorkspace,
+    DopplerWorkspace,
     KubernetesConnection,
     SentryConnection,
     PosthogConnection,
@@ -425,6 +428,7 @@ pub(crate) struct Target {
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
     pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
     pub(crate) clerk: ConnectorSetup<Arc<crate::clerk::Config>, clerk::Issue>,
+    pub(crate) doppler: ConnectorSetup<Arc<crate::doppler::Config>, doppler::Issue>,
     pub(crate) kubernetes: ConnectorSetup<Arc<crate::kubernetes::Config>, kubernetes::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
@@ -501,6 +505,7 @@ impl Target {
             anthropic: anthropic::load(policy),
             openai: openai::load(policy),
             clerk: clerk::load(policy),
+            doppler: doppler::load(policy),
             kubernetes: kubernetes::load(policy),
             sentry: sentry::load(policy),
             posthog: posthog::load(policy),
@@ -661,6 +666,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         anthropic,
         openai,
         clerk,
+        doppler,
         kubernetes,
         sentry,
         posthog,
@@ -687,6 +693,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         anthropic::probes(&target.anthropic, scope),
         openai::probes(&target.openai, scope),
         clerk::probes(&target.clerk, scope),
+        doppler::probes(&target.doppler, scope),
         kubernetes::probes(&target.kubernetes, scope),
         sentry::probes(&target.sentry, scope),
         posthog::probes(&target.posthog, scope),
@@ -714,6 +721,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(anthropic);
     probes.extend(openai);
     probes.extend(clerk);
+    probes.extend(doppler);
     probes.extend(kubernetes);
     probes.extend(sentry);
     probes.extend(posthog);

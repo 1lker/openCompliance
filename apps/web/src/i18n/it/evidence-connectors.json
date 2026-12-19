@@ -757,7 +757,9 @@
     "openAnthropic": "Apri Anthropic",
     "anthropicResources": "Membri, inviti, workspace e chiavi API",
     "openClerk": "Apri Clerk",
+    "openDoppler": "Apri Doppler",
     "clerkResources": "Amministratori dell’organizzazione e MFA",
+    "dopplerResources": "Workplace",
     "openKubernetes": "Apri Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Accesso al cluster, namespace e pod",
@@ -788,6 +790,7 @@
     "openaiResources": "Utenti, inviti e chiavi API di progetto",
     "openOpenai": "Apri OpenAI",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1861,6 +1864,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Chiave segreta",
         "hint": "Clerk non offre una chiave di istanza in sola lettura. La chiave segreta consente anche la scrittura. Open Compliance invia solo richieste GET."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "ID del workplace",
+        "hint": "La parte dopo dashboard.doppler.com/workplace/ nel tuo indirizzo Doppler."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Token di audit",
+        "hint": "Inizia con dp.audit. Sola lettura: non vede i segreti e non modifica nulla."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Token dell’account di servizio",
+        "hint": "Inizia con dp.sa. Solo per il test dei token; il suo ruolo richiede solo View Service Accounts e View Service Account API Tokens."
       },
       "KUBERNETES_URL": {
         "label": "Server API",

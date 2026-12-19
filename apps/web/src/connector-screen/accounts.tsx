@@ -60,13 +60,15 @@ function ResultTable({ rows, label, nameHeader, detailHeader }: {
 }
 
 /** The region of an account-listing connector: the test's settings, the latest run's figures, and the rows it judged. */
-export function ResultRegion({ provider, title, ruleId, disconnected, parameters, unsetNamed, resultNamed = false, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText, suggestion }: {
+export function ResultRegion({ provider, title, ruleId, disconnected, parameters, unsetNamed, hasSettings, resultNamed = false, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText, suggestion }: {
   provider: ConnectorProvider;
   title: string;
   ruleId: string;
   disconnected: boolean;
   parameters: readonly { label: string; value: string; isUnset?: boolean }[];
   unsetNamed?: boolean;
+  /** False when the test has no settings, so the region shows no `Test settings` link. */
+  hasSettings?: boolean;
   /** The page's notice names the setting the run waits for, so the region shows no result or reason under it. */
   resultNamed?: boolean;
   assessment: { coverage: string; reason: string } | null;
@@ -84,7 +86,7 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
     .filter((row) => row.inScope)
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "en"));
   return (
-    <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} unsetNamed={unsetNamed} suggestion={suggestion}>
+    <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} unsetNamed={unsetNamed} hasSettings={hasSettings} suggestion={suggestion}>
       {assessment && !resultNamed && (assessment.coverage === "unknown" ? (
         // The page's notice already says why nothing was read.
         sourceNamed ? null : <Quiet>{assessment.reason.trim() || unreadText}</Quiet>
