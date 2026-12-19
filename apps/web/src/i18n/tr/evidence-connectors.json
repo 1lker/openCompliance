@@ -617,7 +617,7 @@
     "rosterNotConfirmed": "Personel listesi doğrulanmadı",
     "aTestSettingIsNotSet": "Bir test ayarı yapılmadı",
     "testSettingsOverlap": "Test ayarları çakışıyor",
-    "noPeopleRoster": "Henüz hiçbir İK sistemi çalışan listesi paylaşmadı",
+    "noPeopleRoster": "İK sisteminden çalışan listesi yok",
     "lastRunIncomplete": "Son çalıştırma tamamlanmadı",
     "theSecretFileCannotBeRead": "Gizli bilgi dosyası okunamıyor.",
     "theSecretReferenceIsNotARegular": "Gizli bilgi referansı, gizli bilgiler dizinindeki normal bir dosyayı göstermiyor.",

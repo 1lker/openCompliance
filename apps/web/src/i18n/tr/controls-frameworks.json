@@ -1683,7 +1683,7 @@
   "undecidedRosterDifference": "karara bağlanmamış liste farkı",
   "testSettingNotSet": "test ayarı yapılmamış",
   "overlappingTestSettings": "çakışan test ayarları",
-  "noPeopleRoster": "henüz İK sisteminden çalışan listesi yok",
+  "noPeopleRoster": "İK sisteminden çalışan listesi yok",
   "selfReported": "Kişisel beyan",
   "subject": "Konu",
   "selfReportedThroughTheAPIToken": "API anahtarı üzerinden beyan edildi",

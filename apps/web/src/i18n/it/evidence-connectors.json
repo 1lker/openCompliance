@@ -628,7 +628,7 @@
     "rosterNotConfirmed": "Elenco non confermato",
     "aTestSettingIsNotSet": "Manca un’impostazione del test",
     "testSettingsOverlap": "Impostazioni del test sovrapposte",
-    "noPeopleRoster": "Nessun sistema HR ha ancora condiviso un elenco del personale",
+    "noPeopleRoster": "Nessun elenco del personale da un sistema HR",
     "lastRunIncomplete": "Ultima esecuzione incompleta",
     "theSecretFileCannotBeRead": "Impossibile leggere il file del segreto.",
     "theSecretReferenceIsNotARegular": "Il riferimento al segreto non indica un file regolare nella directory dei segreti.",

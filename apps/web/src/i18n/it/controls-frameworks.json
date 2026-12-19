@@ -1692,7 +1692,7 @@
   "undecidedRosterDifference": "discrepanza nell’elenco del personale da valutare",
   "testSettingNotSet": "impostazione del test non configurata",
   "overlappingTestSettings": "impostazioni del test sovrapposte",
-  "noPeopleRoster": "ancora nessun elenco del personale da un sistema HR",
+  "noPeopleRoster": "nessun elenco del personale da un sistema HR",
   "selfReported": "Autodichiarato",
   "subject": "Soggetto",
   "selfReportedThroughTheAPIToken": "Autodichiarato tramite il token API",

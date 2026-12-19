@@ -426,7 +426,7 @@
     "unconfirmedRoster": "Un écart entre les listes reste à examiner",
     "missingSetting": "Un paramètre de test n’est pas défini",
     "overlappingSettings": "Recoupement des paramètres de test",
-    "noPeopleRoster": "Aucun système RH n’a encore partagé de liste du personnel",
+    "noPeopleRoster": "Aucune liste du personnel d’un système RH",
     "connect": "Connecter {{provider}}",
     "version": "Version {{version}}",
     "onRequest": "Sur demande",

@@ -426,7 +426,7 @@
     "unconfirmedRoster": "Über eine Abweichung in der Liste wurde noch nicht entschieden",
     "missingSetting": "Testeinstellung fehlt",
     "overlappingSettings": "Testeinstellungen überschneiden sich",
-    "noPeopleRoster": "Noch kein HR-System hat eine Personalliste geteilt",
+    "noPeopleRoster": "Keine Personalliste aus einem HR-System",
     "connect": "{{provider}} verbinden",
     "version": "Version {{version}}",
     "onRequest": "Auf Anfrage",
