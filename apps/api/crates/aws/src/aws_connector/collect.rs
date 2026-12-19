@@ -671,6 +671,24 @@ pub(crate) struct Evaluation {
 }
 
 impl Evaluation {
+    /// A partial read can still prove a failure. Keep its named items independent of
+    /// the exhaustive exception list, which is deliberately cleared on coverage gaps.
+    fn item_finding(&self) -> Option<CheckFinding> {
+        let named = self
+            .facts
+            .iter()
+            .flat_map(|fact| &fact.sentences)
+            .filter(|part| part.weight == Weight::Failure)
+            .filter_map(|part| part.resource.as_ref());
+        CheckFinding::resources(
+            self.failing_resources
+                .iter()
+                .flatten()
+                .chain(named)
+                .filter(|item| displayable(item)),
+        )
+    }
+
     /// These checks judge account facts after the regional reads. Include both sets of
     /// failures, or neither if a gap or an unnamed failure prevents a complete list.
     fn resources_from_facts(&mut self, complete: bool) {
@@ -2777,6 +2795,13 @@ fn observations(
         .collect()
 }
 
+fn displayable(item: &FailingResource) -> bool {
+    !item.id.chars().any(char::is_control)
+        && !item.name.chars().any(char::is_control)
+        && !item.name.contains("redacted-access-key")
+        && !item.name.starts_with("iam-access-key (")
+}
+
 fn build(
     account: &str,
     regions: &[String],
@@ -2827,6 +2852,17 @@ fn build(
     if let Some(finding) = &evaluation.finding {
         result = result.with_finding(finding.clone());
     }
+    // IAM and bucket rules already count their own populations. For regional checks
+    // the failing resources are more specific than the Regions containing them.
+    if result.outcome() == Outcome::Failed
+        && evaluation
+            .finding
+            .as_ref()
+            .is_none_or(|finding| finding.unit() == FindingUnit::Region)
+        && let Some(finding) = evaluation.item_finding()
+    {
+        result = result.with_finding(finding);
+    }
     if let Some(settings) = &evaluation.settings {
         result = result.with_settings(settings.clone());
     }
@@ -2838,13 +2874,7 @@ fn build(
     }
     // A redaction placeholder cannot distinguish two different source resources.
     let resources = evaluation.failing_resources.as_ref().filter(|items| {
-        evaluation.coverage == Coverage::complete()
-            && items.iter().all(|item| {
-                !item.id.chars().any(char::is_control)
-                    && !item.name.chars().any(char::is_control)
-                    && !item.name.contains("redacted-access-key")
-                    && !item.name.starts_with("iam-access-key (")
-            })
+        evaluation.coverage == Coverage::complete() && items.iter().all(displayable)
     });
     result.with_failing_resources(resources.cloned())
 }

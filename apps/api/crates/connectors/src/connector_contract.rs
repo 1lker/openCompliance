@@ -503,11 +503,11 @@ pub struct Collection {
     pub coverage: Coverage,
 }
 
-/// The population the connector actually judged. A target is one account or project.
+/// The population the connector actually judged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum FindingUnit {
-    Target,
+    Resource,
     Region,
     Bucket,
     ConsoleUser,
@@ -521,7 +521,9 @@ pub enum FindingUnit {
 pub struct CheckFinding {
     unit: FindingUnit,
     failing: usize,
-    total: usize,
+    /// Absent when a connector names failures without counting the population.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
     item_labels: Vec<String>,
 }
 
@@ -541,7 +543,7 @@ impl CheckFinding {
         Self {
             unit,
             failing: labels.len(),
-            total,
+            total: Some(total),
             item_labels: labels
                 .iter()
                 .take(open_compliance_core::limits::PAGE_SIZE)
@@ -550,10 +552,18 @@ impl CheckFinding {
         }
     }
 
+    pub fn unit(&self) -> FindingUnit {
+        self.unit
+    }
+
     fn valid_for(&self, outcome: Outcome) -> bool {
         matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence)
             && self.failing > 0
-            && self.failing <= self.total
+            && self
+                .total
+                .map_or(self.unit == FindingUnit::Resource, |total| {
+                    self.failing <= total
+                })
             && self.item_labels.len() == self.failing.min(open_compliance_core::limits::PAGE_SIZE)
             && self
                 .item_labels
@@ -561,27 +571,25 @@ impl CheckFinding {
                 .all(|label| !label.trim().is_empty() && !label.chars().any(char::is_control))
     }
 
-    fn target(collection: &Collection, outcome: Outcome) -> Option<Self> {
-        // Token-check connectors judge one account. AWS refines this where it counted a population.
-        if !matches!(
-            collection.rule.provider,
-            Provider::Aws
-                | Provider::Vercel
-                | Provider::Netlify
-                | Provider::Cloudflare
-                | Provider::Supabase
-        ) {
-            return None;
+    /// One item per source ID, even when several requirements failed on the same resource.
+    /// The number of failures is not a denominator. Count before bounding the label sample.
+    pub fn resources<'a>(items: impl IntoIterator<Item = &'a FailingResource>) -> Option<Self> {
+        let mut resources = std::collections::BTreeMap::new();
+        for item in items {
+            if item.valid() && !item.name.chars().any(char::is_control) {
+                resources.insert(&item.id, &item.name);
+            }
         }
-        matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence)
-            .then(|| {
-                Self::new(
-                    FindingUnit::Target,
-                    1,
-                    std::slice::from_ref(&collection.target.name),
-                )
-            })
-            .filter(|finding| finding.valid_for(outcome))
+        (!resources.is_empty()).then(|| Self {
+            unit: FindingUnit::Resource,
+            failing: resources.len(),
+            total: None,
+            item_labels: resources
+                .into_values()
+                .take(open_compliance_core::limits::PAGE_SIZE)
+                .cloned()
+                .collect(),
+        })
     }
 }
 
@@ -638,9 +646,8 @@ impl CheckResult {
                 .without_setting_not_set()
                 .without_overlapping_settings();
         }
-        let finding = CheckFinding::target(&collection, outcome);
         Self {
-            finding,
+            finding: None,
             outcome,
             collection,
             observations,
@@ -666,6 +673,17 @@ impl CheckResult {
     pub fn with_failing_resources(mut self, resources: Option<Vec<FailingResource>>) -> Self {
         self.failing_resources = match resources {
             Some(mut resources) if self.outcome == Outcome::Failed => {
+                if self.finding.is_none()
+                    && matches!(
+                        self.collection.rule.provider,
+                        Provider::Vercel
+                            | Provider::Netlify
+                            | Provider::Cloudflare
+                            | Provider::Supabase
+                    )
+                {
+                    self.finding = CheckFinding::resources(&resources);
+                }
                 resources.sort();
                 resources.dedup_by(|a, b| a.id == b.id);
                 if resources.is_empty()
@@ -782,7 +800,7 @@ impl CheckResult {
             .coverage
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
-        self.finding = CheckFinding::target(&self.collection, self.outcome);
+        self.finding = None;
         self.with_observations(observations)
     }
 

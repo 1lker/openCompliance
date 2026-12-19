@@ -2133,9 +2133,7 @@ async fn a_denied_report_request_names_generate_credential_report() {
         );
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         let record = serde_json::to_value(result).unwrap();
-        assert_eq!(record["finding"]["unit"], "target");
-        assert_eq!(record["finding"]["failing"], 1);
-        assert_eq!(record["finding"]["total"], 1);
+        assert!(record.get("finding").is_none());
     }
 }
 

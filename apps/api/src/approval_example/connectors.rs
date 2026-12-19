@@ -181,6 +181,22 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
             &[administrators[0].to_owned()],
         ));
     }
+    if evaluated == Outcome::Failed {
+        let names: &[&str] = match rule.rule.id {
+            "aws-documentdb-cluster-encrypted-at-rest" => &["orders-db", "archive-db"],
+            "aws-lambda-function-url-auth" => &["publish-invoice"],
+            "aws-cloudwatch-log-group-protection" => &["/example/trail", "/example/flows"],
+            "aws-bedrockagentcore-gateway-authorizer" => &["tools-gateway"],
+            _ => &[],
+        };
+        let resources = names
+            .iter()
+            .map(|name| crate::connector_contract::FailingResource::new(*name, *name))
+            .collect::<Vec<_>>();
+        if let Some(finding) = crate::connector_contract::CheckFinding::resources(&resources) {
+            return result.with_finding(finding);
+        }
+    }
     result
 }
 
