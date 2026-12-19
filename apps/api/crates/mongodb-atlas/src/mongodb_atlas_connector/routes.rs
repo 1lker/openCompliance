@@ -437,7 +437,7 @@ pub async fn connect(
         &member.workspace_id,
         Provider::MongodbAtlas,
         HealthChange {
-            state: HealthState::Configured,
+            state: HealthState::Verified,
             reason: None,
         },
     )
