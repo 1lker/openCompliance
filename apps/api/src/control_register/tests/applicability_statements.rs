@@ -283,7 +283,7 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
 
     // Requests exceeding the 3 MiB body limit are refused without recording a statement.
     let mut oversized = small;
-    let change = json!({"controlId":control_id,"expectedRevision":3,"applicability":"excluded",
+    let change = json!({"controlId":control_id,"expectedRevision":4,"applicability":"excluded",
         "applicabilityRationale":"Retired service"});
     oversized["applicabilityChanges"] = json!([change]);
     oversized["requestId"] = json!("oversized-body");
@@ -331,9 +331,9 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     .unwrap();
     assert_eq!(counts, (0, 0, 0));
 
-    // The refused request left revision 3 current. A retry of the combined write pins 4 just once.
+    // The refused request left revision 4 current. A retry of the combined write pins 5 just once.
     let mut combined = json!({"workspaceId":workspace,"memberId":"operator","requestId":"combined",
-        "title":"Current scope","entries":[{"controlId":control_id,"controlRevision":3}],
+        "title":"Current scope","entries":[{"controlId":control_id,"controlRevision":4}],
         "applicabilityChanges":[change]});
     let (status, saved) = call(&app, STATEMENTS, Some(&operator), Some(combined.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{saved}");
@@ -345,7 +345,7 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
         saved["statement"]["id"].as_str().unwrap()
     );
     let (_, detail) = call(&app, &path, Some(&operator), None).await;
-    assert_eq!(detail["entries"][0]["controlRevision"], 4);
+    assert_eq!(detail["entries"][0]["controlRevision"], 5);
     assert_eq!(detail["entries"][0]["applicability"], "excluded");
     combined["applicabilityChanges"][0]["applicabilityRationale"] = json!("Different reason");
     assert_eq!(
