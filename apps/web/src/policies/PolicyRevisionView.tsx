@@ -160,8 +160,8 @@ export function PolicySignOff({
   ] : [];
   return (
     <Region title={t("policies.signOff")}>
-      <DividerRows aria-label={t("policies.signOff")}>
-        <TimelineEntry title={t("policies.drafted")} meta={signed(revision.createdBy, revision.createdAt)}>
+      <DividerRows kind="log" aria-label={t("policies.signOff")}>
+        <TimelineEntry title={t("policies.drafted")} isMetaInline meta={signed(revision.createdBy, revision.createdAt)}>
           {change && (
             <TightStack>
               <Text as="p" color="secondary">{change.class === "material" ? t("policies.materialAcknowledgement") : t("policies.minorChange")}</Text>
@@ -170,12 +170,12 @@ export function PolicySignOff({
           )}
         </TimelineEntry>
         {submission && (
-          <TimelineEntry title={t("policies.submitted")} meta={signed(submission.submittedBy, submission.submittedAt)} />
+          <TimelineEntry title={t("policies.submitted")} isMetaInline meta={signed(submission.submittedBy, submission.submittedAt)} />
         )}
         {review && (
           <TimelineEntry
             title={review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested")}
-            meta={signed(review.reviewedBy, review.reviewedAt)}
+            isMetaInline meta={signed(review.reviewedBy, review.reviewedAt)}
           >
             <ProseMeasure>
               <TightStack>
@@ -186,7 +186,7 @@ export function PolicySignOff({
           </TimelineEntry>
         )}
         {publication && (
-          <TimelineEntry title={t("policies.scheduled")} meta={signed(publication.publishedBy, publication.publishedAt)}>
+          <TimelineEntry title={t("policies.scheduled")} isMetaInline meta={signed(publication.publishedBy, publication.publishedAt)}>
             {scheduleFacts.length > 0 && <Facts placement="peek" aria-label={t("policies.scheduled")} items={scheduleFacts} />}
           </TimelineEntry>
         )}
