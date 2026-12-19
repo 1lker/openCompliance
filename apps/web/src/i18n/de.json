@@ -202,7 +202,7 @@
   "scopeReturn": {
     "action": "Wieder in den Geltungsbereich aufnehmen",
     "day": "Wieder im Geltungsbereich ab (UTC)",
-    "dateHint": "Wählen Sie den {{date}} oder ein späteres Datum. Frühere Zeiträume bleiben gespeichert.",
+    "dateHint": "Wählen Sie für den neuen Zeitraum den {{date}} oder einen späteren Tag.",
     "dateError": "Wählen Sie den {{date}} oder ein späteres Datum.",
     "reason": "Begründung",
     "reasonHint": "Begründen Sie, warum dieser Eintrag wieder zum Geltungsbereich gehört.",

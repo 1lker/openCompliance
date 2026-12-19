@@ -208,7 +208,7 @@
   "scopeReturn": {
     "action": "Volver a incluir en el alcance",
     "day": "Primer día de reincorporación al alcance (UTC)",
-    "dateHint": "Seleccione el {{date}} o una fecha posterior. Los períodos anteriores se conservan.",
+    "dateHint": "Elija el {{date}} o una fecha posterior para iniciar un nuevo período.",
     "dateError": "Seleccione una fecha a partir del {{date}}.",
     "reason": "Motivo",
     "reasonHint": "Explique por qué se vuelve a incluir esta entrada en el alcance.",

@@ -520,7 +520,7 @@
     "earlier_other": "Van {{number}} toepasselijke maatregelen zijn alleen eerdere versies gekoppeld.",
     "update": "Werk de koppelingen bij onder <controls/>.",
     "empty": "Er zijn geen maatregelen gekoppeld.",
-    "link": "Open <controls/>."
+    "link": "Ga naar <controls/>."
   },
   "setup": {
     "requiresSso": "Controle vereist eenmalige aanmelding.",
