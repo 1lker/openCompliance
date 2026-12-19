@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Alle aktuellen und künftigen Gruppenmitglieder."
   },
   "trainingList": {
+    "assigned": "Zugewiesene Schulungen",
+    "search": "Schulungen durchsuchen",
+    "noSearchMatch": "Keine Schulungen entsprechen Ihrer Suche.",
+    "assignedGroup": "Zugewiesene Gruppe",
+    "noGroupMatch": "Dieser Gruppe sind keine Schulungen zugewiesen.",
+    "unmatched": "Nicht zugeordnete Schulungskonten",
+    "unmatchedHint": "Diese Konten konnten über die geschäftliche E-Mail-Adresse oder einen Alias keiner einzelnen aktiven Person zugeordnet werden. Die Datensätze sind schreibgeschützt.",
+    "noEnrolment": "Keine Anmeldungen",
     "everyone": "Alle",
     "peopleCount_one": "{{value}} Person",
     "peopleCount_other": "{{value}} Personen",
@@ -826,6 +834,10 @@
     "upTo1000": "201–1.000"
   },
   "recordComments": {
+    "total_one": "{{value}} Kommentar",
+    "total_other": "{{value}} Kommentare",
+    "withOpen_one": "{{total}} · {{value}} offene Diskussion",
+    "withOpen_other": "{{total}} · {{value}} offene Diskussionen",
     "files_one": "{{value}} Datei",
     "files_other": "{{value}} Dateien",
     "wrongType": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte wegen eines unzulässigen Dateityps nicht angehängt werden.",

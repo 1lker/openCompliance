@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "グループの現在と今後の全員が対象です。"
   },
   "trainingList": {
+    "assigned": "割り当てられた研修",
+    "search": "研修を検索",
+    "noSearchMatch": "検索に一致する研修はありません。",
+    "assignedGroup": "割り当てグループ",
+    "noGroupMatch": "このグループに割り当てられた研修はありません。",
+    "unmatched": "照合できない研修アカウント",
+    "unmatchedHint": "これらのアカウントは、勤務先メールまたはエイリアスで一人の在籍者に紐付けられませんでした。レコードは読み取り専用です。",
+    "noEnrolment": "受講登録なし",
     "everyone": "全員",
     "peopleCount_one": "{{value}}人",
     "peopleCount_other": "{{value}}人",
@@ -826,6 +834,10 @@
     "upTo1000": "201–1,000"
   },
   "recordComments": {
+    "total_one": "コメント{{value}}件",
+    "total_other": "コメント{{value}}件",
+    "withOpen_one": "{{total}} · 未解決のスレッド{{value}}件",
+    "withOpen_other": "{{total}} · 未解決のスレッド{{value}}件",
     "files_one": "{{value}}ファイル",
     "files_other": "{{value}}ファイル",
     "wrongType": "コメントを追加しましたが、この形式は未対応のため{{files}}を添付できませんでした。",

@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Iedereen in de groep, nu en later."
   },
   "trainingList": {
+    "assigned": "Toegewezen trainingen",
+    "search": "Trainingen zoeken",
+    "noSearchMatch": "Geen trainingen komen overeen met uw zoekopdracht.",
+    "assignedGroup": "Toegewezen groep",
+    "noGroupMatch": "Er zijn geen trainingen aan deze groep toegewezen.",
+    "unmatched": "Niet-gekoppelde trainingsaccounts",
+    "unmatchedHint": "Deze accounts konden via werk-e-mail of alias niet aan één actieve persoon worden gekoppeld. De records zijn alleen-lezen.",
+    "noEnrolment": "Geen inschrijvingen",
     "everyone": "Iedereen",
     "peopleCount_one": "{{value}} persoon",
     "peopleCount_other": "{{value}} personen",
@@ -826,6 +834,10 @@
     "upTo1000": "201–1,000"
   },
   "recordComments": {
+    "total_one": "{{value}} opmerking",
+    "total_other": "{{value}} opmerkingen",
+    "withOpen_one": "{{total}} · {{value}} open discussie",
+    "withOpen_other": "{{total}} · {{value}} open discussies",
     "files_one": "{{value}} bestand",
     "files_other": "{{value}} bestanden",
     "wrongType": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. Dit bestandstype is niet toegestaan.",

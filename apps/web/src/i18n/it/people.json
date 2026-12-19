@@ -552,6 +552,14 @@
     "everyoneInTheGroupNowAndLater": "Tutti i membri del gruppo, attuali e futuri."
   },
   "trainingList": {
+    "assigned": "Corsi assegnati",
+    "search": "Cerca corsi",
+    "noSearchMatch": "Nessun corso corrisponde alla ricerca.",
+    "assignedGroup": "Gruppo assegnato",
+    "noGroupMatch": "Nessun corso è assegnato a questo gruppo.",
+    "unmatched": "Account di formazione non associati",
+    "unmatchedHint": "Questi account non sono stati collegati a un’unica persona attiva tramite email di lavoro o alias. I record sono di sola lettura.",
+    "noEnrolment": "Nessuna iscrizione",
     "everyone": "Tutti",
     "peopleCount_one": "{{value}} persona",
     "peopleCount_many": "{{value}} persone",
@@ -845,6 +853,12 @@
     "upTo1000": "201–1.000"
   },
   "recordComments": {
+    "total_one": "{{value}} commento",
+    "total_other": "{{value}} commenti",
+    "withOpen_one": "{{total}} · {{value}} discussione aperta",
+    "withOpen_other": "{{total}} · {{value}} discussioni aperte",
+    "withOpen_many": "{{total}} · {{value}} discussioni aperte",
+    "total_many": "{{value}} commenti",
     "files_one": "{{value}} file",
     "files_many": "{{value}} file",
     "files_other": "{{value}} file",

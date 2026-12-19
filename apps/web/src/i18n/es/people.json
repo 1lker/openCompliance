@@ -552,6 +552,14 @@
     "everyoneInTheGroupNowAndLater": "Todos los miembros actuales y futuros del grupo."
   },
   "trainingList": {
+    "assigned": "Formaciones asignadas",
+    "search": "Buscar formaciones",
+    "noSearchMatch": "Ninguna formación coincide con su búsqueda.",
+    "assignedGroup": "Grupo asignado",
+    "noGroupMatch": "No hay formaciones asignadas a este grupo.",
+    "unmatched": "Cuentas de formación sin vincular",
+    "unmatchedHint": "Estas cuentas no se pudieron vincular a una sola persona activa por correo de trabajo o alias. Los registros son de solo lectura.",
+    "noEnrolment": "Sin inscripciones",
     "everyone": "Todos",
     "peopleCount_one": "{{value}} persona",
     "peopleCount_many": "{{value}} personas",
@@ -845,6 +853,12 @@
     "upTo1000": "201–1000"
   },
   "recordComments": {
+    "total_one": "{{value}} comentario",
+    "total_other": "{{value}} comentarios",
+    "withOpen_one": "{{total}} · {{value}} hilo abierto",
+    "withOpen_other": "{{total}} · {{value}} hilos abiertos",
+    "withOpen_many": "{{total}} · {{value}} hilos abiertos",
+    "total_many": "{{value}} comentarios",
     "files_one": "{{value}} archivo",
     "files_many": "{{value}} archivos",
     "files_other": "{{value}} archivos",

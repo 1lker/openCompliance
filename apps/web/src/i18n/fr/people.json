@@ -552,6 +552,14 @@
     "everyoneInTheGroupNowAndLater": "Tous les membres actuels et futurs du groupe."
   },
   "trainingList": {
+    "assigned": "Formations attribuées",
+    "search": "Rechercher des formations",
+    "noSearchMatch": "Aucune formation ne correspond à votre recherche.",
+    "assignedGroup": "Groupe attribué",
+    "noGroupMatch": "Aucune formation n’est attribuée à ce groupe.",
+    "unmatched": "Comptes de formation non rapprochés",
+    "unmatchedHint": "Ces comptes n’ont pas pu être rattachés à une seule personne active par e-mail professionnel ou alias. Les enregistrements sont en lecture seule.",
+    "noEnrolment": "Aucune inscription",
     "everyone": "Tous",
     "peopleCount_one": "{{value}} personne",
     "peopleCount_other": "{{value}} personnes",
@@ -845,6 +853,12 @@
     "upTo1000": "201 à 1 000"
   },
   "recordComments": {
+    "total_one": "{{value}} commentaire",
+    "total_other": "{{value}} commentaires",
+    "withOpen_one": "{{total}} · {{value}} fil ouvert",
+    "withOpen_other": "{{total}} · {{value}} fils ouverts",
+    "withOpen_many": "{{total}} · {{value}} fils ouverts",
+    "total_many": "{{value}} commentaires",
     "files_one": "{{value}} fichier",
     "files_other": "{{value}} fichiers",
     "wrongType": "Votre commentaire a été ajouté, mais impossible de joindre {{files}} : format non accepté.",
