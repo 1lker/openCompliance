@@ -242,7 +242,9 @@ export function SettingsDialog({
       if (!dialog || event.defaultPrevented || !dialog.contains(event.target as Node)) return;
       if ((event.target as Element).closest(LAYER_SELECTOR) !== dialog) return;
       if (event.key === "Escape") {
-        // Escape closes the top layer first: an open menu, or a peek or drawer drawn over Settings.
+        // Let the focused info button's tooltip handle Escape before closing Settings.
+        const controlled = (event.target as Element).getAttribute("aria-controls");
+        if (controlled && document.getElementById(controlled)?.getAttribute("role") === "tooltip") return;
         if (hasOpenMenuOrListbox() || hasOpenLayerOver()) return;
         event.preventDefault();
         onClose();

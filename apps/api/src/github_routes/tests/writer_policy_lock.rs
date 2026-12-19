@@ -65,8 +65,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 257] {
+fn writers() -> [Writer; 258] {
     [
+        Writer {
+            name: "queue workspace recovery export",
+            method: Method::POST,
+            path: "/api/workspace-exports",
+            body: |_, _| Value::Null,
+            event: Some("workspace_export_queued"),
+        },
         Writer {
             name: "run Clerk MFA check",
             method: Method::POST,
@@ -2945,7 +2952,11 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .await
             .unwrap();
         let (workspace, member, cookie) = signed_in_operator(&pool, &base_router).await;
-        let (_jumpcloud_key_dir, app) = if writer.path.starts_with(SLACK_ROUTES) {
+        let (_jumpcloud_key_dir, app) = if writer.path == "/api/workspace-exports" {
+            let mut state = super::harness::app_state(&pool, None);
+            state.access.multi_workspace = true;
+            (None, crate::app(state, std::path::Path::new("unused")))
+        } else if writer.path.starts_with(SLACK_ROUTES) {
             connected_to_slack(&pool, &workspace, &cookie).await;
             (None, slack_router(&pool, &workspace, None).await.0)
         } else if writer.path.starts_with(JUMPCLOUD_ROUTES) {

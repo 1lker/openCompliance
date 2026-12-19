@@ -864,7 +864,7 @@
     "cancel": "Abbrechen",
     "close": "Schließen",
     "discardTitle": "Änderungen verwerfen?",
-    "discardBody": "Ihre Eingaben in {{subject}} gehen verloren.",
+    "discardBody": "Ihre Änderungen in „{{subject}}“ gehen verloren.",
     "discard": "Änderungen verwerfen",
     "keep": "Weiter bearbeiten"
   },

@@ -864,7 +864,7 @@
     "cancel": "Annuleren",
     "close": "Sluiten",
     "discardTitle": "Wijzigingen verwerpen?",
-    "discardBody": "Wat je in {{subject}} hebt ingevoerd, gaat verloren.",
+    "discardBody": "Je wijzigingen in ‘{{subject}}’ gaan verloren.",
     "discard": "Wijzigingen verwerpen",
     "keep": "Verder bewerken"
   },
