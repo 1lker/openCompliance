@@ -1680,7 +1680,7 @@ export default function PolicyAcknowledgements({
             description={
               inForceRevision && !retired
                 ? canManage
-                  ? t("ack.assignHint")
+                  ? t("ack.assignHint", { action: t("policies.assignPolicy") })
                   : undefined
                 : t("ack.acknowledgementsOpen")
             }
