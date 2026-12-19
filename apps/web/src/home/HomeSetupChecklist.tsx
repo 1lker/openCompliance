@@ -12,8 +12,9 @@ import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
+import { RowSection, RowSections } from "../ui/layout/Rows";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeCard, InlineRow, RowSection, RowSections, RowWithAction, TightStack } from "../ui/layout";
+import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, RowWithAction, TightStack } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -278,14 +279,27 @@ function roadmap(stages: SetupStage[]) {
   }).filter(({ rows }) => rows.length > 0);
 }
 
-function StepRow({ step, checklist, access }: { step: SetupStep; checklist: Checklist; access: WorkspaceAccess }) {
+function stepState(step: SetupStep): SetupStageState {
+  if (!isOpen(step)) return "done";
+  const started = step.counts.some((count) => count.done > 0);
+  return started ? "in_progress" : "not_started";
+}
+
+function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
+  // Each roadmap row covers one step. Only the first row in a run expands the stage heading.
+  const [step] = stage.steps;
+  if (!step) return null;
   const action = isOpen(step) && actionOf(step, checklist);
-  const state: SetupStageState = !isOpen(step) ? "done" : step.counts.some((count) => count.done > 0) ? "in_progress" : "not_started";
   const summary = (
-    <InlineRow>
-      <SetupStageText state={state} />
-      <Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>
-    </InlineRow>
+    <ItemLines
+      lead={expanded && stageTitles[stage.key]}
+      supporting={(
+        <InlineFacts separator="space">
+          <SetupStageText state={stepState(step)} />
+          <Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>
+        </InlineFacts>
+      )}
+    />
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
@@ -363,7 +377,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
           <DividerRowsSkeleton as="ol" label={t("setup.loadingTheSetupChecklist")} rows={phases.length} />
         )
       ) : (
-        <>
+        <TightStack>
           <ProgressBar
             label={t("setup.setupProgress")}
             value={doneStages.length}
@@ -390,19 +404,19 @@ export default function SetupChecklist({ access, onAccessChange }: {
                 <DividerRows as="ol" aria-label={t(title)}>
                   {rows.map(({ stage, step }, index) => (
                     <DividerRow key={step.key} aria-label={stageTitles[stage.key]}>
-                      <TightStack>
-                        {rows[index - 1]?.stage !== stage && (
-                          <Text type="label">{stageTitles[stage.key]}</Text>
-                        )}
-                        <StepRow step={step} checklist={data} access={access} />
-                      </TightStack>
+                      <StageRow
+                        stage={{ ...stage, steps: [step] }}
+                        checklist={data}
+                        access={access}
+                        expanded={rows[index - 1]?.stage !== stage}
+                      />
                     </DividerRow>
                   ))}
                 </DividerRows>
               </RowSection>
             ))}
           </RowSections>
-        </>
+        </TightStack>
       )}
     </HomeCard>
   );
