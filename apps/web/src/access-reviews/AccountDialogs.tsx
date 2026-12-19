@@ -139,7 +139,9 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
             {/* As it stood when the review started: `Left the workspace` if they had already left. */}
             <Person person={{ ...service.responsible, active: service.responsibleActive }} inline />
           </MetadataListItem>
-          <MetadataListItem label={t("createdBy")}><Person person={service.createdBy} inline /></MetadataListItem>
+          {service.createdBy.id !== service.responsible.id && (
+            <MetadataListItem label={t("createdBy")}><Person person={service.createdBy} inline /></MetadataListItem>
+          )}
           <MetadataListItem label={t("firstIssued")}><DateText value={service.createdAt} withTime /></MetadataListItem>
           <MetadataListItem label={t("lastRotated")}>
             {service.lastRotatedAt ? <DateText value={service.lastRotatedAt} withTime /> : t("neverRotated")}
