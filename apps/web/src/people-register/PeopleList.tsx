@@ -45,7 +45,7 @@ import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peopleKeys, peoplePageQuery, personTrainingRecordsQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
-import { PEOPLE_SECTIONS, type ConnectorTraining, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
+import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
