@@ -297,8 +297,6 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
 export type RowColumn = {
   key: string;
   size: "short" | "person" | "reference" | "text" | "date" | "time" | "long-time";
-  /** Keep a long title or list of references readable within its assigned place. */
-  wrap?: boolean;
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
 };
@@ -399,7 +397,7 @@ export function RowSummary({
           <div className="oc-list-row-title">{title}</div>
           <div className="oc-list-row-columns" id={metaId}>
             {columns.map((column) => (
-              <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size} data-wrap={column.wrap || undefined}>
+              <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
                   <Text type="supporting" color="secondary">{column.content}</Text>
                 )}

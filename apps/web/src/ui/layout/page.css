@@ -1298,10 +1298,6 @@ ol.oc-rows {
   text-overflow: ellipsis;
 }
 
-.oc-list-row-column[data-wrap] > * {
-  white-space: normal;
-}
-
 .oc-comment-total {
   display: inline-flex;
   align-items: center;

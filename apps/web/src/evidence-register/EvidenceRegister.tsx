@@ -667,9 +667,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               : undefined}
             keepsMenuSlot
             columns={[
-              { key: "control", size: "time", wrap: true, content: control },
+              { key: "control", size: "time", content: control },
               { key: "owner", size: "person", content: owner },
-              { key: "requirements", size: "reference", wrap: true, content: requirements },
+              { key: "requirements", size: "reference", content: requirements },
               ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
               { key: "due", size: "date", content: <DueFact request={request} /> },
             ]}
