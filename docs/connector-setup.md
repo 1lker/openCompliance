@@ -786,7 +786,7 @@ The **Connect Google Workspace** form asks for three values: **Customer ID**, **
 **1. Copy your Customer ID**
 
 1. Open the [Google Admin console](https://admin.google.com) as a super admin.
-2. Go to **Account** > **Account settings** > **Profile**.
+2. Go to [**Account** > **Account settings** > **Profile**](https://knowledge.workspace.google.com/admin/getting-started/find-your-customer-id). This requires the **Domain settings** privilege.
 3. Copy **Customer ID**, such as `C01234567`. Do not use `my_customer`.
 
 **2. Choose a Google Cloud project**
@@ -840,7 +840,7 @@ These APIs need no extra licence. Without the Chrome APIs only the Chrome and de
 2. In the Google Cloud console, go to **Google Auth Platform** > **Clients** (older consoles: **APIs & Services** > **Credentials** > **Create credentials** > **OAuth client ID**). Choose **Create client**.
 3. **Application type**: **Web application**. **Name**: `Open Compliance`.
 4. Under **Authorized redirect URIs**, choose **Add URI** and paste the address from the form. Leave **Authorized JavaScript origins** empty.
-5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google may not show the secret in full again.
+5. Choose **Create**. Copy the **Client ID** and the **Client secret** now: Google [shows the secret only at creation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 **6. Connect it in Open Compliance**
 
@@ -898,7 +898,7 @@ Google's [Alert Center API](https://developers.google.com/workspace/admin/alertc
 
 1. In your organization-owned Google Cloud project, enable the **Google Workspace Alert Center API** (`alertcenter.googleapis.com`).
 2. Create a dedicated service account with no Google Cloud IAM roles and download its JSON key file. Mount the key file read-only for the app container's UID 10001; it is read per run and wiped from memory after signing.
-3. In Google Admin console under **Security** > **Access and data control** > **API controls** > **Domain-wide delegation**, add the service account's unique Client ID and grant **only** `https://www.googleapis.com/auth/apps.alerts` (and no broader scope).
+3. In Google Admin console under **Security** > **Access and data control** > **API controls**, choose [**Manage Domain Wide Delegation**](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority) > **Add new** and add the service account's unique Client ID and grant **only** `https://www.googleapis.com/auth/apps.alerts` (and no broader scope).
 4. Set both server variables together:
    - `OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE`: container path to the service account JSON key file.
    - `OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN`: primary email of a Google Workspace administrator with Alert Center view privilege (used as the JWT `sub` claim).
@@ -1486,14 +1486,14 @@ The Slack connector reads the member list of one Slack workspace through a read-
 The **Connect Slack** form asks for **Team ID**, and either **App client ID** with **App client secret** (Open Compliance on HTTPS) or a **User OAuth token** (any address). You need a Slack workspace owner or admin: only their token sees each member's two-factor state.
 
 1. **Team ID:** open Slack in a browser. The address is `https://app.slack.com/client/T…/…`; the part that starts with `T` is the team ID. For an Enterprise organization install use the organization ID, which starts with `E`.
-2. Open [api.slack.com/apps](https://api.slack.com/apps) > **Create New App** > **From a manifest**, and pick your workspace.
-3. Paste [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json). Replace `https://compliance.example.com` in `redirect_urls` with your Open Compliance address. The **Connect Slack** form shows the full redirect address to use. Choose **Create**.
+2. Open [api.slack.com/apps](https://api.slack.com/apps) > **Create New App** > **From a manifest**. For an organization-wide Enterprise installation, use the [Enterprise path](#enterprise-organization-optional) instead.
+3. Paste [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json). Replace `https://compliance.example.com` in `redirect_urls` with your Open Compliance address. The **Connect Slack** form shows the full redirect address to use. Pick the workspace, choose **Next**, review the summary and choose **Create**.
 4. On **OAuth & Permissions**, check that the only **User Token Scopes** are `users:read` and `users:read.email`, and that there are no bot scopes.
 5. Choose one way to sign in:
    - **Open Compliance on HTTPS:** on **Basic Information** > **App Credentials**, copy **Client ID** and **Client Secret**.
-   - **Any address:** on **Install App**, choose **Install to Workspace** as an owner or admin and approve. Copy the **User OAuth Token** (`xoxp-…`).
+   - **Any address:** on **OAuth & Permissions**, choose **Install to Workspace** as an owner or admin and approve. Under **OAuth Tokens**, copy the **User OAuth Token** (`xoxp-…`).
 6. In Open Compliance, open **Connectors** > **Slack**, choose **Connect Slack**, fill **Team ID** and the values from step 5, and choose **Save and connect**.
-7. On the **Slack** page choose **Connect Slack**. With a client ID and secret, approve the install in Slack, then choose **Finish connecting Slack**.
+7. On the **Slack** page choose **Connect Slack**, then **Continue to Slack**. With a client ID and secret, approve the install in Slack, then choose **Finish connecting Slack**.
 
 Connected looks like this: the page reads **Connected** and the Slack tests show results. If the two-factor tests read insufficient evidence, the token belongs to someone who is not an owner or admin: install again as one.
 
@@ -1513,10 +1513,10 @@ Slack accepts only HTTPS redirect URLs, so the OAuth install needs a public HTTP
 
 ### Create the app from the manifest
 
-1. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**, and pick the workspace you want to test.
+1. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**.
 2. Paste `deploy/slack/app-manifest.json`. For the OAuth install, replace `https://compliance.example.com` in `redirect_urls` with your installation's exact public origin, so the URL ends in `/api/connectors/slack/callback`. For the token file, the redirect URL is never used; leave it.
-3. Create the app. Under **OAuth & Permissions** check that the only user token scopes are `users:read` and `users:read.email` and that there are no bot token scopes.
-4. Find the team ID: in Slack, open the workspace menu, **Tools & settings**, **Workspace settings**; the URL ends in the team ID (`T…`).
+3. Pick the workspace, choose **Next**, review the summary and choose **Create**. Under **OAuth & Permissions** check that the only user token scopes are `users:read` and `users:read.email` and that there are no bot token scopes.
+4. Find the team ID: [open Slack in a browser](https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID) and copy the `T…` segment after `/client/`.
 
 ### Install it (public HTTPS origin)
 
@@ -1529,8 +1529,8 @@ Install as a Slack workspace owner or admin: Slack shows each member's two-facto
 
 ### Install it (local run without HTTPS)
 
-1. On the app's **Install App** page choose **Install to Workspace** as a Slack workspace owner or admin, and approve.
-2. Copy the **User OAuth Token** (`xoxp-…`) into a private file and set `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` to its path, with `OPEN_COMPLIANCE_SLACK_WORKSPACE` and `OPEN_COMPLIANCE_SLACK_TEAM_ID`. Restart.
+1. On the app's **OAuth & Permissions** page choose **Install to Workspace** as a Slack workspace owner or admin, and approve.
+2. Under **OAuth Tokens**, copy the **User OAuth Token** (`xoxp-…`) into a private file and set `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` to its path, with `OPEN_COMPLIANCE_SLACK_WORKSPACE` and `OPEN_COMPLIANCE_SLACK_TEAM_ID`. Restart.
 3. In Open Compliance open **Slack** and choose **Connect Slack**. The connector checks the token's team against `OPEN_COMPLIANCE_SLACK_TEAM_ID`, seals the token and stores the connection.
 
 ### Enterprise organization (optional)
@@ -2016,7 +2016,7 @@ The **Connect Supabase** form asks for **Organization slug** and **Scoped access
 
 1. **Organization slug:** open your organization in the [Supabase Dashboard](https://supabase.com/dashboard). The slug is the part after `/org/` in the address.
 2. Open **Account Settings** > **Access Tokens** and create a [scoped personal access token](https://supabase.com/docs/guides/platform/personal-access-tokens) (`sbp_fc…`). Select only this organization and all its projects. Set an expiry. The token cannot extend the [member’s access](https://supabase.com/docs/guides/platform/access-control). A project subset can leave projects outside the connector’s view.
-3. Select **Read only** for the nine entries in [Supabase permissions](#supabase-permissions). Leave everything else unchecked, including secret permissions and every **Read and write** option. Never use a legacy full-access token.
+3. Start with **No access**. The [**Read-only** preset includes secrets](https://supabase.com/blog/scope-your-personal-access-tokens). Select **Read only** individually for the nine entries in [Supabase permissions](#supabase-permissions). Leave everything else unchecked, including secret permissions and every **Read and write** option. Never use a legacy full-access token.
 4. Copy the token into **Connectors** > **Supabase** > **Connect Supabase** along with the organization slug. Choose **Save and connect**. Confirm the project scope, permissions and results after the first run.
 5. For server configuration instead, put the token in a file outside the checkout readable only by the application user (for example mode `0400`). The connector reads this file at the start of each run.
 
@@ -2169,9 +2169,9 @@ The Cloudflare connector reads one Cloudflare account through a custom read-only
 The **Connect Cloudflare** form asks for **Account ID** and **Account API token**.
 
 1. **Account ID:** in the Cloudflare dashboard, press `Ctrl+K` (or `Cmd+K`) and choose **Copy account ID**. It is also the 32 characters after `dash.cloudflare.com/` in the address.
-2. Go to **Manage account** > **Account API tokens** > **Create token** > **Start from scratch**.
-3. Add two policies: one for **Entire Account** with **Account Settings: Read**, and one for **All Domains** with **Zone: Read**, **Zone Settings: Read** and **Zone WAF: Read**. Set an expiry. Choose **Review token** > **Create token**.
-4. Copy the token (it starts with `cfat_`).
+2. As a **Super Administrator** or a member with **API Token Provisioning**, open **Manage account > Settings > Account settings > Access management > Account API tokens**. Choose **Create token**, then **Start from scratch** under **Permission policies**. You can grant only permissions you have.
+3. Add two policies: one for **Entire Account** with **Account Settings: Read** (add **Account WAF: Read** only for the Enterprise account-level WAF fallback), and one for **All Domains** with **Zone: Read**, **Zone Settings: Read** and **Zone WAF: Read**. Set an expiry. Choose **Review token** > **Create token**.
+4. Copy the token now. It appears only once (it starts with `cfat_`).
 5. In Open Compliance, open **Connectors** > **Cloudflare**, choose **Connect Cloudflare**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Cloudflare** row on **Connectors** reads **Connected** and the checks show results.
@@ -2182,7 +2182,7 @@ Use an **Account API Token** (owned by the Cloudflare account, `cfat_...` prefix
 
 1. Sign in to the Cloudflare dashboard as a member holding **Super Administrator - All Privileges** or the **API Token Provisioning** role, and select the target account.
 2. Copy the 32-character hexadecimal **Account ID** via dashboard Quick Search (`CMD/CTRL + K` -> **Copy account ID**), a domain's **Overview > API** section, or **Workers & Pages > Overview** (or from the dashboard URL `https://dash.cloudflare.com/<account_id>`).
-3. Open **Manage account > Account API tokens** (or **Manage account > Settings > Account settings > Account API tokens**), choose **Create token**, and under **Permission policies** choose **Start from scratch**.
+3. Open **Manage account > Settings > Account settings > Access management > Account API tokens**, choose **Create token**, and under **Permission policies** choose **Start from scratch**.
 4. Give the token a descriptive name such as `open-compliance-read-only` and configure two read-only permission policies covering only the permissions in the table below (add **Account WAF > Read** if you deploy WAF managed rulesets at the account level for Enterprise-plan zones instead of per zone):
    - Policy 1 — scope **`Entire Account`**: **Account Settings > Read** *(and optional, Enterprise account-level WAF only: **Account WAF > Read**)*
    - Choose **Add policy** -> Policy 2 — scope **`All Domains`**: **Zone > Read**, **Zone Settings > Read**, and **Zone WAF > Read**
@@ -3326,9 +3326,9 @@ The GitLab connector reads GitLab.com, GitLab Self-Managed, and GitLab Dedicated
 
 The **Connect GitLab** form asks for one value: **Access token**, with the `read_api` scope only. Open Compliance refuses a token with any other scope.
 
-1. On GitLab Premium or Ultimate, open the group (or project) to read, then **Settings** > **Access tokens** > **Add new token**. You need the **Owner** role of the group (or **Maintainer** of the project). On GitLab.com Free, group and project tokens are not offered: use a dedicated user's **Preferences** > **Access tokens** instead, and the approval rule checks then read insufficient evidence.
+1. For a group (**Owner**) or project (**Maintainer** or **Owner**), choose **Settings** > **Access tokens** > **Add new token**. GitLab.com requires Premium or Ultimate. A trial allows one project token and no group tokens. Self-Managed and Dedicated support both on any license. On GitLab.com Free, sign in as a dedicated user and choose your avatar > **Edit profile** > **Access** > **Personal access tokens** > **Generate token** > **Legacy token**. Project approval rules and settings require Premium or Ultimate.
 2. Name it `Open Compliance`, set an expiry, choose the **Maintainer** role for a group or project token, and tick only `read_api`. Reading protected branches needs **Maintainer**: with **Reporter** or **Developer**, the production branch approval rule check reads insufficient evidence.
-3. Choose **Create** and copy the token (shown once).
+3. Choose **Create group access token**, **Create project access token** or **Generate token** for a personal token. Copy the token now. It is shown only once.
 4. In Open Compliance, open **Connectors** > **GitLab**, choose **Connect GitLab**, paste the token and choose **Save and connect**.
 5. On the **GitLab** page, choose **Connect GitLab** once more and enter your GitLab address if it is not `https://gitlab.com`. Then decide which projects are in scope.
 
@@ -3336,7 +3336,7 @@ Connected looks like this: the **GitLab** row on **Connectors** reads **Connecte
 
 ### Deployment settings, authentication, and scopes
 
-Create a **project access token** or **group access token** scoped to the in-scope projects with **only** the `read_api` scope ([GitLab access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/)) and store it in an operator-managed regular file on the server (raw tokens are never accepted in browser or JSON `connect` request bodies):
+For server-side setup, use a **project access token**, **group access token** or [dedicated user’s legacy personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/) with access to the selected projects and **only** the `read_api` scope ([GitLab access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/)) and store it in an operator-managed regular file on the server (the JSON `connect` request uses the configured credential):
 
 | Setting | Purpose |
 | --- | --- |
@@ -4329,6 +4329,37 @@ With Docker Compose, include `deploy/compose/clerk.yaml` to mount the file at `/
 The check (`clerk.admin-mfa@1`) pages through [organization memberships](https://clerk.com/docs/reference/backend/organization/get-instance-organization-membership-list) and reads [each distinct administrator](https://clerk.com/docs/reference/backend/user/get-user) once. A reported `two_factor_enabled: false` fails the check. A pass requires complete evidence and MFA enabled for every administrator. Missing users, missing MFA status, an empty administrator list or interrupted reads cannot produce a pass. Receipts retain administrator IDs, display names when available and MFA status for offline replay.
 
 This measures enrollment for the [built-in organization administrator role](https://clerk.com/docs/guides/organizations/control-access/role-sets). It excludes custom roles and Clerk Dashboard staff. The [Backend API](https://clerk.com/docs/reference/backend-api/2026-08-20) instance read does not expose instance-wide MFA enforcement, password policy or maximum session lifetime. Review those settings separately in Clerk Dashboard.
+
+## Kubernetes setup
+
+Connect one cluster to a private workspace using shared OIDC. The connector sends only HTTPS GET requests. It reads cluster-wide lists, so use it only where the workspace is permitted to see all namespaces. Pod lists can include environment values. The collector discards raw objects and keeps only names and policy facts. It never requests Secrets or pod logs.
+
+### Connect Kubernetes step by step
+
+1. Have a cluster administrator create a dedicated [ServiceAccount](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/) in an existing namespace. The examples use `evidence` and `oc-reader`. Run these commands against the intended cluster with a trusted kubectl context.
+
+   ```sh
+   kubectl -n evidence create serviceaccount oc-reader
+   kubectl create clusterrolebinding oc-reader-view --clusterrole=view --serviceaccount=evidence:oc-reader
+   kubectl create clusterrole oc-reader-bindings --verb=list --resource=clusterrolebindings.rbac.authorization.k8s.io
+   kubectl create clusterrolebinding oc-reader-bindings --clusterrole=oc-reader-bindings --serviceaccount=evidence:oc-reader
+   ```
+
+2. The built-in [view ClusterRole](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#user-facing-roles) covers namespaces, pods and NetworkPolicies. The last two commands grant just the additional `list` verb on `clusterrolebindings` in `rbac.authorization.k8s.io`. Without it the bindings check has insufficient evidence. Do not grant cluster-admin.
+3. In a trusted [kubeconfig](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/), find the selected cluster’s `server` and the PEM CA file referenced by `certificate-authority`. If embedded, decode `certificate-authority-data` from base64. Use an HTTPS DNS name with an optional port and no path. Private networks are supported for self-hosted clusters. Localhost, IP literals, link-local destinations and redirects are rejected.
+4. Issue a [short-lived token](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_token/) with `kubectl -n evidence create token oc-reader`. Keep it private and rotate it before expiry. In **Connectors** open **Kubernetes**, choose **Connect Kubernetes**, enter the server, CA and token and save. Run the checks and review each permission before enabling a schedule.
+
+### Kubernetes settings
+
+For server-managed configuration set `OPEN_COMPLIANCE_KUBERNETES_WORKSPACE` to the owning workspace ID and `OPEN_COMPLIANCE_KUBERNETES_URL` to the API origin. Set `OPEN_COMPLIANCE_KUBERNETES_CA_FILE` and `OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE` to paths outside the checkout. Add `-f deploy/compose/kubernetes.yaml` to the existing Compose invocation to mount both files read-only. Each run reads them again.
+
+| Check | Evidence and limits |
+| --- | --- |
+| `kubernetes.cluster-admin-bindings@1` | Names [ClusterRoleBindings](https://kubernetes.io/docs/reference/kubernetes-api/rbac/cluster-role-binding-v1/) referencing cluster-admin, including bootstrap bindings. Review them before changing any grant. |
+| `kubernetes.network-policies@1` | Compares [namespaces](https://kubernetes.io/docs/reference/kubernetes-api/core/namespace-v1/) with the complete [NetworkPolicy](https://kubernetes.io/docs/reference/kubernetes-api/networking/network-policy-v1/) list. Presence alone cannot establish traffic isolation. |
+| `kubernetes.privileged-pods@1` | Names [pods](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/) with privileged regular, init or ephemeral containers. |
+| `kubernetes.pod-security@1` | Checks the explicit [enforce label](https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/) for baseline or restricted. Cluster defaults and exemptions are outside the check. |
+| `kubernetes.secrets-encryption@1` | Always insufficient evidence. The resource API cannot verify [encryption at rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/). Ask the control plane administrator to verify storage separately. |
 
 ## Sentry setup
 

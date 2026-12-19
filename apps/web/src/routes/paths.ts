@@ -81,6 +81,7 @@ export const viewPaths = {
   anthropic: "/anthropic",
   openai: "/openai",
   clerk: "/clerk",
+  kubernetes: "/kubernetes",
   sentry: "/sentry",
   posthog: "/posthog",
   notion: "/notion",

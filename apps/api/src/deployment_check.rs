@@ -64,6 +64,7 @@ pub(crate) struct Report {
     anthropic: OptionalConfiguration,
     openai: OptionalConfiguration,
     clerk: OptionalConfiguration,
+    kubernetes: OptionalConfiguration,
     sentry: OptionalConfiguration,
     posthog: OptionalConfiguration,
     notion: OptionalConfiguration,
@@ -132,6 +133,7 @@ impl Report {
             && self.anthropic.valid()
             && self.openai.valid()
             && self.clerk.valid()
+            && self.kubernetes.valid()
             && self.sentry.valid()
             && self.posthog.valid()
             && self.notion.valid()
@@ -299,6 +301,7 @@ pub(crate) async fn inspect() -> Report {
         anthropic,
         openai,
         clerk,
+        kubernetes,
         sentry,
         posthog,
         notion,
@@ -450,6 +453,7 @@ pub(crate) async fn inspect() -> Report {
         anthropic,
         openai,
         clerk,
+        kubernetes,
         sentry,
         posthog,
         notion,

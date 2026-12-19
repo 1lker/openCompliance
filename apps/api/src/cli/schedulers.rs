@@ -21,7 +21,9 @@ use crate::{
     rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central,
     supabase, tailscale, tenable_vm, test_owners, vercel,
 };
-use crate::{anthropic, clerk, confluence, notion, oci, openai, posthog, sentry, zendesk};
+use crate::{
+    anthropic, clerk, confluence, kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+};
 
 pub(super) struct StartupExtensions {
     pub(super) prowler: Option<control_register::prowler::ImportScope>,
@@ -332,6 +334,10 @@ pub(super) async fn start_and_layer(
     let clerk_schedule = clerk
         .clone()
         .map(|config| tokio::spawn(clerk::schedule(state.pool.clone(), config)));
+    let kubernetes = enabled_or_off("Kubernetes", kubernetes::Config::load(&state.access, oidc));
+    let kubernetes_schedule = kubernetes
+        .clone()
+        .map(|config| tokio::spawn(kubernetes::schedule(state.pool.clone(), config)));
     let sentry = enabled_or_off("Sentry", sentry::Config::load(&state.access, oidc));
     let sentry_schedule = sentry
         .clone()
@@ -634,6 +640,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = clerk {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = kubernetes {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = sentry {
         router = router.layer(Extension(config));
     }
@@ -751,6 +760,7 @@ pub(super) async fn start_and_layer(
         anthropic_schedule,
         openai_schedule,
         clerk_schedule,
+        kubernetes_schedule,
         sentry_schedule,
         posthog_schedule,
         notion_schedule,

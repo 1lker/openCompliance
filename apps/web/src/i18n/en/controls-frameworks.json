@@ -1731,6 +1731,7 @@
   "anthropicOrganization": "Anthropic organization",
   "openaiOrganization": "OpenAI organization",
   "clerkInstance": "Clerk instance",
+  "kubernetesCluster": "Kubernetes cluster",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",
   "confluenceSite": "Confluence site",

@@ -54,6 +54,7 @@ pub(crate) mod jira;
 pub(crate) mod jumpcloud;
 pub(crate) mod kandji;
 pub(crate) mod knowbe4;
+pub(crate) mod kubernetes;
 pub(crate) mod linear;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
@@ -159,9 +160,11 @@ pub(crate) enum ProbeId {
     OpenaiConnection,
     ClerkConnection,
     ClerkWorkspace,
+    KubernetesConnection,
     SentryConnection,
     PosthogConnection,
     OpenaiWorkspace,
+    KubernetesWorkspace,
     SentryWorkspace,
     PosthogWorkspace,
     NotionConnection,
@@ -426,6 +429,7 @@ pub(crate) struct Target {
     pub(crate) anthropic: ConnectorSetup<Arc<crate::anthropic::Config>, anthropic::Issue>,
     pub(crate) openai: ConnectorSetup<Arc<crate::openai::Config>, openai::Issue>,
     pub(crate) clerk: ConnectorSetup<Arc<crate::clerk::Config>, clerk::Issue>,
+    pub(crate) kubernetes: ConnectorSetup<Arc<crate::kubernetes::Config>, kubernetes::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
     pub(crate) notion: ConnectorSetup<Arc<crate::notion::Config>, notion::Issue>,
@@ -502,6 +506,7 @@ impl Target {
             anthropic: anthropic::load(policy),
             openai: openai::load(policy),
             clerk: clerk::load(policy),
+            kubernetes: kubernetes::load(policy),
             sentry: sentry::load(policy),
             posthog: posthog::load(policy),
             notion: notion::load(policy),
@@ -664,6 +669,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         anthropic,
         openai,
         clerk,
+        kubernetes,
         sentry,
         posthog,
         notion,
@@ -689,6 +695,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         anthropic::probes(&target.anthropic, scope),
         openai::probes(&target.openai, scope),
         clerk::probes(&target.clerk, scope),
+        kubernetes::probes(&target.kubernetes, scope),
         sentry::probes(&target.sentry, scope),
         posthog::probes(&target.posthog, scope),
         notion::probes(&target.notion, scope),
@@ -715,6 +722,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(anthropic);
     probes.extend(openai);
     probes.extend(clerk);
+    probes.extend(kubernetes);
     probes.extend(sentry);
     probes.extend(posthog);
     probes.extend(notion);

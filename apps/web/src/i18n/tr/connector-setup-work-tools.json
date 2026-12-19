@@ -16,9 +16,9 @@
     "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “GitHub bağlantısını kur”u seçip bu çalışma alanına ait kurulum kimliğini girin."
   },
   "gitlab": {
-    "plan": "GitLab.com'da grup ve proje erişim belirteçleri Premium veya Ultimate ister. GitLab.com Free'de bunun yerine ayrı bir kullanıcının kişisel erişim belirtecini kullanın: onay kuralı kontrolleri o zaman yetersiz kanıt okur.",
-    "openTokens": "Okunacak grubu (veya projeyi) açın, sonra Settings > Access tokens > Add new token. Grubun Owner rolüne (projede Maintainer) sahip olmanız gerekir.",
-    "create": "Adını Open Compliance koyun, bir bitiş tarihi seçin, Maintainer rolünü seçin (Reporter ile korumalı dal kontrolü yetersiz kanıt okur) ve yalnızca read_api'yi işaretleyin: başka kapsamı olan belirteç reddedilir. Belirteci kopyalayın.",
+    "plan": "GitLab.com’da grup ve proje belirteçleri için Premium veya Ultimate gerekir. Deneme süresinde yalnızca bir proje belirteci oluşturabilirsiniz. GitLab.com Free’de bu iş için ayrılmış kullanıcının profil resmine tıklayıp Edit profile > Access > Personal access tokens > Generate token > Legacy token yolunu izleyin. Free planında proje onay kuralları ve ayarları yoktur.",
+    "openTokens": "Self-Managed ve Dedicated sürümlerinde tüm lisanslar grup ve proje belirteçlerini destekler. Grup için Owner, proje için Maintainer veya Owner rolüyle ilgili grubu ya da projeyi açıp Settings > Access tokens > Add new token yolunu izleyin.",
+    "create": "Belirtece Open Compliance adını verip bir son kullanma tarihi seçin. Grup veya proje belirteci için Maintainer rolünü seçin. Reporter rolüyle korumalı dallar için yeterli kanıt toplanamaz. Yalnızca read_api kapsamını seçin. Başka kapsamlar da içeren belirteçler reddedilir. Belirteç türüne göre Create group access token, Create project access token veya Generate token düğmesine tıklayıp belirteci hemen kopyalayın.",
     "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
@@ -46,11 +46,11 @@
   },
   "slack": {
     "role": "Slack çalışma alanının sahibi veya yöneticisi olmanız gerekir: her üyenin iki adımlı doğrulama durumunu yalnızca onların belirteci gösterir.",
-    "create": "Create New App > From a manifest'i seçin ve çalışma alanınızı seçin.",
-    "manifest": "Bu manifesti yapıştırıp Create'i seçin. HTTPS'te bu Open Compliance'ın yönlendirme adresi içinde hazırdır.",
-    "credentials": "Slack yalnızca HTTPS adrese geri gönderir. Bu adres HTTPS ise Basic Information > App Credentials'tan Client ID ve Client Secret'ı kopyalayın. Değilse Install App > Install to Workspace'i seçip User OAuth Token'ı (xoxp-…) kopyalayın.",
-    "teamId": "Team ID: Slack'i tarayıcıda açın. app.slack.com/client/T…/ adresinde T ile başlayan kısımdır (Enterprise kuruluşunda E).",
-    "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki değerleri girip kaydedin. İstemci kimliğiyle bağlandıysanız “Slack bağlantısını kur”u tekrar seçip kurulumu onaylayın."
+    "create": "Create New App > From a manifest’i seçin.",
+    "manifest": "Tek bir çalışma alanı için bu manifesti yapıştırın. HTTPS kullanıyorsanız yönlendirme adresiniz zaten eklenmiştir. Enterprise kuruluşunun tamamı için kurulum kılavuzundaki Enterprise manifestini kullanın. Çalışma alanınızı seçip Next’e basın, ayarları kontrol edip Create’i seçin.",
+    "credentials": "HTTPS üzerinden OAuth için Basic Information > App Credentials bölümünden Client ID ve Client Secret değerlerini kopyalayın. Herhangi bir adreste belirteç kullanmak için OAuth & Permissions > Install to Workspace’i seçin, onaylayın ve OAuth Tokens altındaki User OAuth Token’ı (xoxp-…) kopyalayın. Enterprise kurulumunu kuruluş sahibi veya yöneticisi tüm kuruluş için yapmalıdır.",
+    "teamId": "Team ID için tarayıcıda app.slack.com/client/T…/ adresindeki T ile başlayan çalışma alanı kimliğini kopyalayın. Yalnızca kuruluş genelindeki Enterprise kurulumunda E ile başlayan kuruluş kimliğini kullanın ve users:read ile users:read.email kapsamlarına admin.users:read kapsamını ekleyin.",
+    "connect": "“Slack bağlantısını kur”u seçin, Team ID ile 4. adımdaki bilgileri girip kaydedin. Yeniden “Slack bağlantısını kur”u seçin. Yalnızca kuruluş genelinde kurulum yapıyorsanız “Enterprise kuruluşu”nu işaretleyin. “Slack ile devam et”i seçin. OAuth kullanıyorsanız kurulumu onaylayıp Finish connecting Slack’i seçin."
   },
   "notion": {
     "owner": "Entegrasyon oluşturmak için Notion'da Workspace Owner olmanız gerekir.",
@@ -92,6 +92,13 @@
     "permissions": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
     "instance": "Sunucunuzda GET /v1/instance yanıtının id alanından ins_ ile başlayan örnek kimliğini kopyalayın.",
     "connect": "Clerk’i bağla seçeneğini seçin, örnek kimliğini ve gizli anahtarı girin, ardından kaydedip testi çalıştırın."
+  },
+  "kubernetes": {
+    "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
+    "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Bağlayıcı ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
+    "permissions": "cluster-admin bağlamaları için rbac.authorization.k8s.io grubundaki clusterrolebindings kaynağına yalnızca list izni veren ek bir ClusterRole atayın. Secret erişimi gerekmez.",
+    "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
+    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. Kubernetes bağlantısını açıp sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
   },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",

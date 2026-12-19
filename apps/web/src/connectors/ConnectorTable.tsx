@@ -148,6 +148,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   anthropic: ({ resources }) => resources[0] ?? providerDisplay.anthropic.resources,
   openai: ({ resources }) => resources[0] ?? providerDisplay.openai.resources,
   clerk: ({ resources }) => resources[0] ?? providerDisplay.clerk.resources,
+  kubernetes: ({ resources }) => resources[0] ?? providerDisplay.kubernetes.resources,
   sentry: ({ resources }) => resources[0] ?? providerDisplay.sentry.resources,
   posthog: ({ resources }) => resources[0] ?? providerDisplay.posthog.resources,
   notion: ({ resources }) => resources[0] ?? providerDisplay.notion.resources,

@@ -11,7 +11,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -64,6 +63,18 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        self.tailscale
+            .list_devices(&token, deadline())
+            .await
+            .error
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -215,8 +226,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the tailnet for one run with no database: loads the client secret through
-/// `secret_file::read`, lists `GET /api/v2/tailnet/{tailnet}/devices`, and evaluates
+/// Reads the tailnet for one run without holding a transaction: loads the client secret through
+/// the active credential source, lists `GET /api/v2/tailnet/{tailnet}/devices`, and evaluates
 /// `tailscale.device-key-expiry-enabled@1` under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -232,10 +243,13 @@ pub async fn observe(
         devices_error: None,
     };
 
-    let token = secret_file::read(&config.secret_file)
-        .await
-        .ok()
-        .and_then(|secret| ClientSecret::new(secret.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Tailscale,
+        CLIENT_SECRET_FILE,
+        &config.secret_file,
+        ClientSecret::new,
+    )
+    .await;
 
     let failure = match token {
         None => {

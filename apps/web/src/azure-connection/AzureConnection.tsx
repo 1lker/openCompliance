@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
@@ -269,6 +270,7 @@ export default function AzureConnection({ access }: {
   access: WorkspaceAccess;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const removal = useConnectionRemoval(access, "azure");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
@@ -362,6 +364,7 @@ export default function AzureConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(connection.disconnected),
       ]} />
     </>
   );
@@ -377,6 +380,7 @@ export default function AzureConnection({ access }: {
 
   const overlays = (
     <>
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

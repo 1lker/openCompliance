@@ -110,6 +110,7 @@ impl FrameOrigins {
                     | "anthropic"
                     | "openai"
                     | "clerk"
+                    | "kubernetes"
                     | "sentry"
                     | "posthog"
                     | "notion"

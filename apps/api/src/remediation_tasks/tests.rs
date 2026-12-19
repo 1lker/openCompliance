@@ -409,6 +409,75 @@ async fn remediation_routes_refuse_other_roles_and_workspaces() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+// Seed the 0216 rows directly. The live capture path also checks alert eligibility,
+// which reads accepted_resources starting with migration 0532.
+async fn seed_0216_capture(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    repository_id: u64,
+    number: u64,
+    snapshot: crate::github_approval::ApprovalSnapshot,
+) -> crate::github_store::StoredCapture {
+    use std::num::NonZeroU64;
+
+    use crate::connector_contract::github;
+
+    let repository = "acme/legacy";
+    let number = NonZeroU64::new(number).unwrap();
+    let evaluation = crate::github_approval::evaluate(&snapshot);
+    let record = json!({
+        "formatVersion": 1,
+        "repositoryId": repository_id,
+        "repository": repository,
+        "pullRequest": number,
+        "evaluation": evaluation,
+        "snapshot": snapshot,
+        "reviewFailure": null,
+        "dismissalFailure": null,
+    });
+    let (check_id, _) = crate::github_store::capture_identity(record.clone()).unwrap();
+    let outcome = evaluation.outcome;
+    let coverage = github::coverage(&snapshot, None, None);
+    let checked_at = sqlx::query_scalar(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Change approval', $3, $4, statement_timestamp(), $5::text::check_status,
+                 'Independent approval before merge')
+         RETURNING checked_at",
+    )
+    .bind(workspace)
+    .bind(&check_id)
+    .bind(crate::github_approval::explain(&snapshot, number))
+    .bind(repository)
+    .bind(github::outcome(&coverage, outcome).as_str())
+    .fetch_one(&mut *connection)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_change_captures (workspace_id, check_id, record) VALUES ($1, $2, $3)",
+    )
+    .bind(workspace)
+    .bind(&check_id)
+    .bind(record)
+    .execute(&mut *connection)
+    .await
+    .unwrap();
+
+    let mut collection = github::collection(
+        NonZeroU64::new(repository_id),
+        repository,
+        number,
+        coverage,
+        checked_at,
+    );
+    // Until 0217 the target was the repository, with the PR only in the requested scope.
+    collection.target.id = repository_id.to_string();
+    let result = github::result(collection, outcome, vec![]);
+    contract::record_capture(connection, workspace, &check_id, &result)
+        .await
+        .unwrap();
+    crate::github_store::StoredCapture { check_id, outcome }
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preserving_state_and_activity()
@@ -482,10 +551,6 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     f.login(&w, "owner1", Role::Operator, None).await;
     f.login(&w, "owner2", Role::Operator, None).await;
 
-    let repo = crate::github_transport::Repository {
-        owner: "acme",
-        name: "legacy",
-    };
     let failed_snap = |merged_at: &str| -> crate::github_approval::ApprovalSnapshot {
         serde_json::from_value(json!({
             "authorId": 1,
@@ -517,62 +582,11 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     .unwrap();
 
     let mut tx = pool.begin().await.unwrap();
-    let pr201 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(201).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8001),
-            snapshot: failed_snap("2026-01-15T12:00:00Z"),
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
-    let pr202 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(202).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8001),
-            snapshot: failed_snap("2026-01-16T12:00:00Z"),
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
-    let pr203 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(203).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8001),
-            snapshot: passed_snap,
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
-    // Simulate pre-0217 repository-only target_id values.
-    sqlx::query(
-        "UPDATE connector_check_records
-         SET target_id = '8001',
-             record = jsonb_set(record, '{target,id}', '\"8001\"'::jsonb, false)
-         WHERE workspace_id = $1",
-    )
-    .bind(&w)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
+    let pr201 =
+        seed_0216_capture(&mut tx, &w, 8001, 201, failed_snap("2026-01-15T12:00:00Z")).await;
+    let pr202 =
+        seed_0216_capture(&mut tx, &w, 8001, 202, failed_snap("2026-01-16T12:00:00Z")).await;
+    let pr203 = seed_0216_capture(&mut tx, &w, 8001, 203, passed_snap).await;
 
     // Seed scheduled runs and legacy github_scheduled_check tasks (one open, one verified).
     crate::github_schedule_store::configure(
@@ -962,10 +976,6 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     let owner1 = f.login(&w, "owner1", Role::Operator, None).await;
     f.login(&w, "owner2", Role::Operator, None).await;
 
-    let repo = crate::github_transport::Repository {
-        owner: "acme",
-        name: "legacy",
-    };
     let failed_snap = |merged_at: &str| -> crate::github_approval::ApprovalSnapshot {
         serde_json::from_value(json!({
             "authorId": 1,
@@ -982,21 +992,8 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     // Seed two captures of PR #401 (C1 earlier, C2 later), one capture of PR #402 (C_402), and
     // one capture of PR #403 (C_403) in the same repository (8002).
     let mut tx = pool.begin().await.unwrap();
-    let pr401_c1 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(401).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8002),
-            snapshot: failed_snap("2026-01-10T10:00:00Z"),
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
+    let pr401_c1 =
+        seed_0216_capture(&mut tx, &w, 8002, 401, failed_snap("2026-01-10T10:00:00Z")).await;
     // Second capture of the SAME PR #401 with a post-merge review event (still failed because the
     // review was submitted after merge, but produces a distinct check_id via capture_identity).
     let failed_post_merge_snap: crate::github_approval::ApprovalSnapshot =
@@ -1017,52 +1014,12 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
             "dismissals": []
         }))
         .unwrap();
-    let pr401_c2 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(401).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8002),
-            snapshot: failed_post_merge_snap,
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
+    let pr401_c2 = seed_0216_capture(&mut tx, &w, 8002, 401, failed_post_merge_snap).await;
     assert_ne!(pr401_c1.check_id, pr401_c2.check_id);
-    let pr402 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(402).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8002),
-            snapshot: failed_snap("2026-01-12T10:00:00Z"),
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
-    let pr403 = crate::github_store::store_capture(
-        &mut tx,
-        None,
-        &w,
-        &repo,
-        NonZeroU64::new(403).unwrap(),
-        crate::github_transport::Capture {
-            repository_id: NonZeroU64::new(8002),
-            snapshot: failed_snap("2026-01-13T10:00:00Z"),
-            review_failure: None,
-            dismissal_failure: None,
-        },
-    )
-    .await
-    .unwrap();
+    let pr402 =
+        seed_0216_capture(&mut tx, &w, 8002, 402, failed_snap("2026-01-12T10:00:00Z")).await;
+    let pr403 =
+        seed_0216_capture(&mut tx, &w, 8002, 403, failed_snap("2026-01-13T10:00:00Z")).await;
 
     // Give each check distinct checked_at timestamps.
     for (check_id, ts) in [
@@ -1081,17 +1038,6 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         .await
         .unwrap();
     }
-    // Simulate pre-0217 repository-only target_id values.
-    sqlx::query(
-        "UPDATE connector_check_records
-         SET target_id = '8002',
-             record = jsonb_set(record, '{target,id}', '\"8002\"'::jsonb, false)
-         WHERE workspace_id = $1",
-    )
-    .bind(&w)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
 
     crate::github_schedule_store::configure(
         &mut tx,
