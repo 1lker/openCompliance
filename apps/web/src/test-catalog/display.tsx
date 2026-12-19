@@ -117,7 +117,7 @@ export function runInsufficientReason(run: TestRun, ruleId?: string): string | u
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
-function scopeReason(scope: TestScopeState, ruleId?: string) {
+export function scopeReason(scope: TestScopeState, ruleId?: string) {
   const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
   if (scope.coverage === "complete") {

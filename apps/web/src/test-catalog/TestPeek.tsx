@@ -28,13 +28,11 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import { partitionRequirementGroups, type RequirementGroup } from "./activeFrameworks";
 import {
   cadenceText,
-  EntryState,
-  firstSentence,
   lastCompleteRun,
   setupActionLabel,
   versionLabel,
 } from "./display";
-import { LatestFinding } from "./LatestFinding";
+import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
 import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
@@ -74,7 +72,7 @@ function PeekRequirementGroup({ group }: { group: RequirementGroup }) {
 
 /**
  * Heavy-record side peek for a shipped test (DESIGN.md 1.2, 1.3 and 1.9): lifecycle state, key
- * facts (the frameworks it supports, active ones only), one-sentence summary, one link per record tab with its count, and an
+ * facts (the frameworks it supports, active ones only), result and rule, one link per record tab with its count, and an
  * `Open full record` link in the footer.
  */
 export default function TestPeek({
@@ -112,8 +110,6 @@ export default function TestPeek({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
-  const { current } = entry;
-  const summary = firstSentence(current.checks);
   const lastComplete = lastCompleteRun(entry.scopes);
   const reviewer = access.role === "reviewer";
   const provider = providerDisplay[entry.provider];
@@ -187,21 +183,15 @@ export default function TestPeek({
       focusKey={entry.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={fullRecordHref} />}
     >
+        <ResultPeek access={access} entry={entry} settingsHref={settingsHref} />
         <Facts placement="peek">
-          {!reviewer && entry.state === "disabled" ? (
+          {!reviewer && entry.state === "disabled" && (
             <MetadataListItem label={t("tests.connection")}>
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
                   <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(entry)} />
                 )}
-              </TightStack>
-            </MetadataListItem>
-          ) : (
-            <MetadataListItem label={t("tests.latestResult")}>
-              <TightStack>
-                <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
-                <LatestFinding access={access} entry={entry} />
               </TightStack>
             </MetadataListItem>
           )}
@@ -225,11 +215,6 @@ export default function TestPeek({
             </MetadataListItem>
           )}
         </Facts>
-      {summary && (
-        <PeekBlock title={t("vulnerabilities.summary")}>
-          <Text color="secondary">{summary}</Text>
-        </PeekBlock>
-      )}
       {!loaded && detail.status === "error" && (
         <PageFailure kind="load" title={t("tests.loadTestError")} onRetry={() => void detail.load()} />
       )}

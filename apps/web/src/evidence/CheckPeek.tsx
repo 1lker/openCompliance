@@ -10,6 +10,11 @@ import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { sessionScopeKey } from "../shared/access";
+import { STALE_TIME } from "../shared/queryTiming";
+import { withRequestTimeout } from "../shared/timeouts";
+import { ResultPeek } from "../test-catalog/ResultPeek";
+import { readCatalog } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
@@ -18,7 +23,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
-import { reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { checkDetailQuery, CheckScopeError } from "./checkFinding";
 import { CompactObservations } from "./CompactObservations";
@@ -100,6 +105,22 @@ export default function CheckPeek({
       : checkSubjectText({ repository: check.repository, selfReported: check.selfReported }))
     : fallbackSubtitle;
 
+  // A check usually has no rule ID. Only match a catalog scope by its exact check ID,
+  // never by the title, account, or the most recent result of another run.
+  const source = check?.source;
+  const catalog = useQuery({
+    queryKey: ["check-peek-catalog", ...sessionScopeKey(access)],
+    enabled: omitRowFacts && Boolean(source) && (access.role === "operator" || access.role === "reviewer")
+      && !lacksViewCapability(access, "tests"),
+    queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
+    select: ({ entries }) => entries.find((entry) => entry.provider === source?.provider
+      && (source.ruleId ? entry.ruleId === source.ruleId : entry.scopes.some((scope) =>
+        scope.checkId === checkId && scope.ruleVersion === entry.version))),
+    staleTime: STALE_TIME.standard,
+    retry: false,
+    meta: { shellBackground: true },
+  });
+
   const mayAssignRemediation = Boolean(
     check?.status === "failed"
     && check.source
@@ -156,7 +177,7 @@ export default function CheckPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
-        status={check ? <CheckResultBadge result={check.status} /> : undefined}
+        status={check && !omitRowFacts ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -186,6 +207,7 @@ export default function CheckPeek({
         />
       ) : (
         <>
+          {omitRowFacts && <ResultPeek access={access} check={check} entry={catalog.data} />}
           <ContentStack>
             {refreshFailed && (
               <PageFailure
@@ -199,7 +221,7 @@ export default function CheckPeek({
             )}
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
-                <CheckSourceFacts check={check} access={access} omitSubject />
+                <CheckSourceFacts check={check} access={access} omitSubject omitGaps={omitRowFacts && check.status === "insufficient_evidence"} />
                 {!omitRowFacts && (
                   <MetadataListItem label={t("evidence.checked")}>
                     <DateText value={check.checkedAt} withTime />
@@ -209,8 +231,7 @@ export default function CheckPeek({
             </OriginScope>
           </ContentStack>
 
-          {/* The summary is this run's finding; the test's fixed rule is on the test page, so the peek does not repeat it. */}
-          {check.description && (
+          {!omitRowFacts && check.description && (
             <PeekBlock isFramed>
               <WrittenText>{check.description}</WrittenText>
             </PeekBlock>
