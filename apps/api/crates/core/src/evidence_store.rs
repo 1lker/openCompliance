@@ -177,17 +177,24 @@ impl EvidenceStore {
     }
 
     pub async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {
+        self.referenced_bytes(digests).await.map(|_| ())
+    }
+
+    /// Sum validated metadata without opening any evidence content.
+    pub async fn referenced_bytes(&self, digests: Vec<String>) -> io::Result<i64> {
         if digests.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
         let store = self.clone();
         tokio::task::spawn_blocking(move || {
             let objects = store.required_objects()?;
+            let mut bytes = 0i64;
             for digest in digests {
                 validate_digest(&digest)?;
-                object_metadata(&objects.join(digest))?;
+                let size = object_metadata(&objects.join(digest))?.len();
+                bytes = bytes.saturating_add(i64::try_from(size).map_err(io::Error::other)?);
             }
-            Ok(())
+            Ok(bytes)
         })
         .await
         .map_err(io::Error::other)?

@@ -274,6 +274,72 @@ pub(super) async fn exercise(pool: &PgPool) {
     )
     .await;
     send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    sqlx::query("INSERT INTO email_domains(workspace_id,name,sends_mail,selectors,added_by_member_id)
+                 VALUES ($1,'example.org',false,'{}','member'), ($1,'example.net',false,'{}','member')")
+        .bind(&id).execute(pool).await.unwrap();
+    let usage_path = format!("{path}/usage");
+    let domains = send(&app, "GET", &usage_path, &key, Value::Null, S::OK).await;
+    assert_eq!(
+        domains["connectedConnectors"], 1,
+        "two domains share one provider"
+    );
+    // Only Rippling adds a second provider. BambooHR is disconnected.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+            (workspace_id,provider,resources,updated_by_member_id,disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'rippling',ARRAY['example'],'member',NULL,NULL),
+                ($1,'bamboohr',ARRAY['example'],'member','member',statement_timestamp())",
+    )
+    .bind(&id)
+    .execute(pool)
+    .await
+    .unwrap();
+    let budget_path = format!("{path}/budget");
+    send(
+        &app,
+        "GET",
+        &usage_path,
+        token,
+        Value::Null,
+        S::UNAUTHORIZED,
+    )
+    .await;
+    send(
+        &app,
+        "PUT",
+        &budget_path,
+        &key,
+        json!({"requestsPerMinute":1}),
+        S::NO_CONTENT,
+    )
+    .await;
+    let refused = send(
+        &app,
+        "GET",
+        "/api/v1/status",
+        token,
+        Value::Null,
+        S::TOO_MANY_REQUESTS,
+    )
+    .await;
+    assert_eq!(refused["error"], "rate_limited");
+    let counts = send(&app, "GET", &usage_path, &key, Value::Null, S::OK).await;
+    assert_eq!(
+        counts,
+        json!({
+            "activeMembers": 2, "connectedConnectors": 2, "apiRequests": 2,
+            "storedEvidenceBytes": format!("agreement-{id}completion-{id}").len(), "requestsPerMinute": 1
+        })
+    );
+    send(
+        &app,
+        "PUT",
+        &budget_path,
+        &key,
+        json!({"requestsPerMinute":null}),
+        S::NO_CONTENT,
+    )
+    .await;
     send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
     send(
         &app,

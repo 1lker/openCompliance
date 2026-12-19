@@ -1197,6 +1197,72 @@ fn code_host(
     }
 }
 
+/// Count the same connections as the inventory without loading run history or credentials.
+/// Multi mode rejects server-bound settings at startup, so its request and worker both
+/// have an empty set of deployment extensions. Workspace sources are read from the database.
+pub(crate) async fn connected_count(state: &AppState, workspace: &str) -> Result<i64, AppError> {
+    use connector_inventory::CollectionState;
+    use health::HealthState;
+
+    let mut db = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let selected = github_selection(&mut db, state, workspace).await?;
+    let inventory = bootstraps(
+        &mut db,
+        state,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &PlatformConfigs::default(),
+        workspace,
+        selected,
+        true,
+    )
+    .await?;
+    let mut count = 0;
+    for item in inventory {
+        let collection = connector_inventory::collection_state(
+            &mut db,
+            workspace,
+            item.provider,
+            item.has_connection,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        count += i64::from(collection == CollectionState::Connected);
+    }
+
+    // As on the Connectors screen, use each non-inventory provider's own read.
+    for provider in crate::connector_coverage::providers(crate::test_catalog::SHIPPED) {
+        if connector_inventory::example::in_inventory(provider) {
+            continue;
+        }
+        let connected = match provider {
+            Provider::EmailDomain => {
+                open_compliance_email_domain::email_domain::has_domains(&mut db, workspace).await
+            }
+            Provider::PeopleJoins => {
+                open_compliance_hr::people_joins::store::health_state(&mut db, workspace)
+                    .await
+                    .map(|state| state != HealthState::NotConfigured)
+            }
+            _ => health::current(&mut db, workspace, provider)
+                .await
+                .map(|state| state != HealthState::NotConfigured),
+        }
+        .map_err(errors::database_unavailable)?;
+        count += i64::from(connected);
+    }
+    Ok(count)
+}
+
 fn provider(value: &str) -> Result<Provider, AppError> {
     match value {
         "github" => Ok(Provider::Github),

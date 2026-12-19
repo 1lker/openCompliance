@@ -574,33 +574,39 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
         scope,
         write: writes(request.method()),
     };
-    match api_tokens::admit(&state, request.headers(), scope, settings).await {
-        Ok(token) => {
-            let answer = api_tokens::ADMISSION
-                .scope(admission, next.run(request))
-                .await;
-            // The guard records authentication and scope refusals. Record failed
-            // input and business-rule checks too, without logging request data.
-            if token.service_account_id.is_some()
-                && answer.status().is_client_error()
-                && !matches!(
-                    answer.status(),
-                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
-                )
-            {
-                let recorded = async {
-                    let mut conn = state.pool.acquire().await?;
-                    api_tokens::event(&mut conn, &token, "service_request_refused").await
+    let mut budget = None;
+    let mut response =
+        match api_tokens::admit(&state, request.headers(), scope, settings, &mut budget).await {
+            Ok(token) => {
+                let answer = api_tokens::ADMISSION
+                    .scope(admission, next.run(request))
+                    .await;
+                // The guard records authentication and scope refusals. Record failed
+                // input and business-rule checks too, without logging request data.
+                if token.service_account_id.is_some()
+                    && answer.status().is_client_error()
+                    && !matches!(
+                        answer.status(),
+                        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+                    )
+                {
+                    let recorded = async {
+                        let mut conn = state.pool.acquire().await?;
+                        api_tokens::event(&mut conn, &token, "service_request_refused").await
+                    }
+                    .await;
+                    if recorded.is_err() {
+                        tracing::error!("Could not record a refused service account request");
+                    }
                 }
-                .await;
-                if recorded.is_err() {
-                    tracing::error!("Could not record a refused service account request");
-                }
+                answer
             }
-            answer
-        }
-        Err(refusal) => refusal.into_response(),
+            Err(refusal) => refusal.into_response(),
+        };
+    if let Some(budget) = budget {
+        budget.headers(response.headers_mut());
     }
+    response
 }
 
 /// Why the guard refused a request: the status and error code of its answer. It rides on the

@@ -749,6 +749,63 @@ tokio::task_local! {
     pub static ADMISSION: Admission;
 }
 
+#[derive(sqlx::FromRow, Clone, Copy)]
+pub(crate) struct Budget {
+    ceiling: i32,
+    remaining: i64,
+    reset: i32,
+}
+
+impl Budget {
+    pub(crate) fn headers(self, headers: &mut HeaderMap) {
+        headers.insert("ratelimit-limit", HeaderValue::from(self.ceiling));
+        headers.insert(
+            "ratelimit-remaining",
+            HeaderValue::from(self.remaining.max(0)),
+        );
+        headers.insert("ratelimit-reset", HeaderValue::from(self.reset));
+    }
+
+    // Report the tighter constraint, using the longer reset to break ties.
+    fn tighter(self, other: Self) -> Self {
+        let priority = |b: Self| (b.remaining, std::cmp::Reverse(b.reset));
+        if priority(self) <= priority(other) {
+            self
+        } else {
+            other
+        }
+    }
+}
+
+// One statement charges the shared window and UTC day together. Concurrent servers
+// serialize on this workspace's window, independently of every other workspace.
+async fn charge_workspace(
+    connection: &mut PgConnection,
+    workspace: &str,
+    default: i32,
+) -> Result<Budget, AppError> {
+    sqlx::query_as(
+        "WITH charged AS (
+            INSERT INTO workspace_request_windows AS w(workspace_id, started_at, requests)
+            VALUES ($1, statement_timestamp(), 1)
+            ON CONFLICT (workspace_id) DO UPDATE SET
+              started_at = CASE WHEN w.started_at > statement_timestamp() - interval '1 minute'
+                                THEN w.started_at ELSE statement_timestamp() END,
+              requests = CASE WHEN w.started_at > statement_timestamp() - interval '1 minute'
+                              THEN w.requests + 1 ELSE 1 END
+            RETURNING started_at, requests
+        ), daily AS (
+            INSERT INTO workspace_daily_usage AS d(workspace_id, day, api_requests)
+            SELECT $1, (statement_timestamp() AT TIME ZONE 'UTC')::date, 1 FROM charged
+            ON CONFLICT (workspace_id, day) DO UPDATE SET api_requests = d.api_requests + 1
+        )
+        SELECT coalesce(requests_per_minute, $2) AS ceiling,
+               coalesce(requests_per_minute, $2) - requests AS remaining,
+               greatest(1, ceil(extract(epoch FROM started_at + interval '1 minute' - statement_timestamp())))::int AS reset
+        FROM charged CROSS JOIN workspace_lifecycle WHERE workspace_id=$1")
+        .bind(workspace).bind(default).fetch_one(connection).await.map_err(token_unavailable)
+}
+
 /// What counting a request in the token's current minute found.
 #[derive(sqlx::FromRow)]
 struct Counted {
@@ -835,6 +892,7 @@ pub(crate) async fn admit(
     headers: &HeaderMap,
     scope: Scope,
     settings: Settings,
+    budget: &mut Option<Budget>,
 ) -> Result<ApiToken, AppError> {
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
@@ -848,6 +906,13 @@ pub(crate) async fn admit(
     } else {
         settings.requests_per_minute
     };
+    if state.access.multi_workspace {
+        *budget = Some(Budget {
+            ceiling: limit,
+            remaining: i64::from(limit) - i64::from(counted.requests),
+            reset: counted.retry_after,
+        });
+    }
     let within_limit = counted.requests <= limit;
     // Only the rotation handler can prove an exact retry from the body.
     // Ordinary guard() still rejects every revoked credential.
@@ -864,8 +929,21 @@ pub(crate) async fn admit(
             .await
             .map_err(token_unavailable)?;
     }
+    // A token that has exhausted its own allowance cannot spend another token's slot.
     if !within_limit {
         return Err(token_rate_limited(counted.retry_after));
+    }
+    if let Some(token_budget) = *budget {
+        let shared = charge_workspace(
+            &mut connection,
+            &token.workspace_id,
+            state.access.workspace_requests_per_minute,
+        )
+        .await?;
+        *budget = Some(token_budget.tighter(shared));
+        if shared.remaining < 0 {
+            return Err(token_rate_limited(shared.reset));
+        }
     }
     if !token.scopes.contains(&scope) {
         record_refusal(&mut connection, &token, Lapse::OutOfScope).await;

@@ -309,7 +309,7 @@ pub struct Assembled {
 }
 
 /// Every connector the catalog's rules name, in catalog order.
-fn providers(rules: &[CatalogRule]) -> Vec<Provider> {
+pub(crate) fn providers(rules: &[CatalogRule]) -> Vec<Provider> {
     let mut providers: Vec<Provider> = Vec::new();
     for rule in rules {
         if !providers.contains(&rule.rule.provider) {

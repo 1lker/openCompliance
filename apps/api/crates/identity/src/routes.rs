@@ -459,6 +459,11 @@ pub fn platform_routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/platform/v1/workspaces/{id}/budget",
+            route_guard::put(Platform("budget"), platform::usage::set_budget)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/platform/v1/workspaces/{id}/suspend",
             route_guard::post(Platform("suspend"), platform::suspend),
         )
