@@ -19,7 +19,7 @@ Use an account allowed to register applications (for example, Application Develo
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Name it `open-compliance-defender`, select **Single tenant only** for your tenant, and choose **Register**. Use a separate app from the Entra ID connector.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](microsoft-defender-for-endpoint-setup.md#create-the-app-registration). Choose **Add permissions**, then use **Add a permission** > **Microsoft Graph** > **Application permissions** for the Graph reads.
+3. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search **WindowsDefenderATP**, choose **Application permissions**, and add the read permissions listed in [Create the app registration](#create-the-app-registration). Choose **Add permissions**, then use **Add a permission** > **Microsoft Graph** > **Application permissions** for the Graph reads.
 4. Choose **Grant admin consent for** your tenant.
 5. Open **Certificates & secrets** > **Client secrets** > **New client secret** and copy the **Value** (shown once).
 6. In Open Compliance, open **Connectors** > **Microsoft Defender for Endpoint**, choose **Connect Microsoft Defender for Endpoint**, fill the values and choose **Save and connect**.

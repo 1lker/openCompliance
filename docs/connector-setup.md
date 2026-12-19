@@ -121,11 +121,19 @@ Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes gr
 
 ### [Create the GitHub App in one step](connectors/github-app-setup.md#create-the-github-app-in-one-step)
 
+### [Create the GitHub App by hand](connectors/github-app-setup.md#create-the-github-app-by-hand)
+
 ### [Install the App and set the connection](connectors/github-app-setup.md#install-the-app-and-set-the-connection)
 
 ### [Select repositories](connectors/github-app-setup.md#select-repositories)
 
+### [Repository and organization settings tests](connectors/github-app-setup.md#repository-and-organization-settings-tests)
+
+### [Upgrade from one configured repository](connectors/github-app-setup.md#upgrade-from-one-configured-repository)
+
 ### [Read recorded coverage](connectors/github-app-setup.md#read-recorded-coverage)
+
+### [Collect a date window](connectors/github-app-setup.md#collect-a-date-window)
 
 ## Import a Prowler report
 
@@ -205,19 +213,37 @@ Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF version
 
 ## [Google Workspace setup](connectors/google-workspace-setup.md)
 
+### [Opt-in Alert Center service-account setup (domain-wide delegation)](connectors/google-workspace-setup.md#opt-in-alert-center-service-account-setup-domain-wide-delegation)
+
 ### [Consent and the encrypted refresh token](connectors/google-workspace-setup.md#consent-and-the-encrypted-refresh-token)
+
+### [Administrator roster](connectors/google-workspace-setup.md#administrator-roster)
+
+### [Tests over every user and the enforcement policy](connectors/google-workspace-setup.md#tests-over-every-user-and-the-enforcement-policy)
+
+### [Replay a connector check](connectors/google-workspace-setup.md#replay-a-connector-check)
 
 ## [Okta setup](connectors/okta-setup.md)
 
 ### [Create the API service app](connectors/okta-setup.md#create-the-api-service-app)
 
+### [Connect the server](connectors/okta-setup.md#connect-the-server)
+
 ## [Rippling setup](connectors/rippling-setup.md)
+
+### [Create the API token](connectors/rippling-setup.md#create-the-api-token)
 
 ## [Google Cloud setup](connectors/google-cloud-setup.md)
 
+### [Access the tests need](connectors/google-cloud-setup.md#access-the-tests-need)
+
 ### [Set up with the script](connectors/google-cloud-setup.md#set-up-with-the-script)
 
+### [The same steps with gcloud](connectors/google-cloud-setup.md#the-same-steps-with-gcloud)
+
 ## [Slack setup](connectors/slack-setup.md)
+
+### [Enterprise organization (optional)](connectors/slack-setup.md#enterprise-organization-optional)
 
 ## [Email domain setup](connectors/email-domain-setup.md)
 
@@ -259,7 +285,11 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## [JumpCloud setup](connectors/jumpcloud-setup.md)
 
+### [Required read-only scopes](connectors/jumpcloud-setup.md#required-read-only-scopes)
+
 ## [Supabase setup](connectors/supabase-setup.md)
+
+### [Supabase permissions](connectors/supabase-setup.md#supabase-permissions)
 
 ## [Vercel setup](connectors/vercel-setup.md)
 
@@ -269,9 +299,17 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## [Heroku setup](connectors/heroku-setup.md)
 
+### [Read-only OAuth scopes and RBAC presets](connectors/heroku-setup.md#read-only-oauth-scopes-and-rbac-presets)
+
 ## [Render setup](connectors/render-setup.md)
 
+### [1. Create a fine-grained workspace-scoped API key](connectors/render-setup.md#1-create-a-fine-grained-workspace-scoped-api-key)
+
+### [2. Optional: Organization Audit log API key (Scale / Enterprise)](connectors/render-setup.md#2-optional-organization-audit-log-api-key-scale--enterprise)
+
 ## [DigitalOcean setup](connectors/digitalocean-setup.md)
+
+### [2. Custom Read-Only Token Scopes & Mandatory Companion Scopes](connectors/digitalocean-setup.md#2-custom-read-only-token-scopes--mandatory-companion-scopes)
 
 ## [MongoDB Atlas setup](connectors/mongodb-atlas-setup.md)
 
@@ -292,6 +330,8 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 ## [Auth0 setup](connectors/auth0-setup.md)
 
 ## [Personio setup](connectors/personio-setup.md)
+
+### [Connect Personio step by step](connectors/personio-setup.md#connect-personio-step-by-step)
 
 ## [CrowdStrike Falcon setup](connectors/crowdstrike-falcon-setup.md)
 
@@ -317,11 +357,17 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## [Datadog setup](connectors/datadog-setup.md)
 
+### [Create a read-only service account and keys](connectors/datadog-setup.md#create-a-read-only-service-account-and-keys)
+
 ### [Datadog permissions](connectors/datadog-setup.md#datadog-permissions)
 
 ## [KnowBe4 setup](connectors/knowbe4-setup.md)
 
+### [Connect KnowBe4 step by step](connectors/knowbe4-setup.md#connect-knowbe4-step-by-step)
+
 ## [1Password setup](connectors/1password-setup.md)
+
+### [Create the OAuth 2.0 API client](connectors/1password-setup.md#create-the-oauth-20-api-client)
 
 ## [PagerDuty setup](connectors/pagerduty-setup.md)
 
@@ -360,6 +406,8 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 ## [Sentry setup](connectors/sentry-setup.md)
 
 ## [Notion setup](connectors/notion-setup.md)
+
+### [Connect Notion step by step](connectors/notion-setup.md#connect-notion-step-by-step)
 
 ## [Confluence setup](connectors/confluence-setup.md)
 
