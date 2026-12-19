@@ -33,6 +33,11 @@ const homeReads = createPageReads({
   get overduePolicies() { return t("home.theOverduePolicyAcknowledgements"); },
   get githubCoverage() { return t("home.theRecordedGitHubCoverage"); },
   get githubSchedule() { return t("home.theGitHubSchedule"); },
+}, {
+  loadTitle: {
+    get queue() { return t("home.queueUnavailable"); },
+    get checklist() { return t("home.checklistUnavailable"); },
+  },
 });
 
 /** Collects how each part of Home stands, so the page can say it once. */
