@@ -78105,6 +78105,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search item names, controls and providing roles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -78119,7 +78128,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid cursor or search",
             "content": {
               "application/json": {
                 "schema": {

@@ -294,9 +294,12 @@ export type RequiredDocumentPage = ScopePage<RequiredDocument> & {
 };
 
 export async function listRequiredDocuments(
-  access: WorkspaceAccess, after: string | null, signal: AbortSignal,
+  access: WorkspaceAccess, search: string, after: string | null, signal: AbortSignal,
 ): Promise<RequiredDocumentPage> {
-  const query = after ? `?${new URLSearchParams({ after })}` : "";
+  const params = new URLSearchParams();
+  if (after) params.set("after", after);
+  if (search) params.set("search", search);
+  const query = params.size ? `?${params}` : "";
   const { items, nextAfter, counts } = await requestControlPayload("/api/required-documents" + query, access, { signal });
   if (!Array.isArray(items) || !items.every(isRequiredDocument)
     || !isRecord(counts) || !isNonNegativeSafeInteger(counts.missing)

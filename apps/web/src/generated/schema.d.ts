@@ -109874,6 +109874,8 @@ export interface operations {
             query?: {
                 /** @description Use nextAfter from the preceding page */
                 after?: string;
+                /** @description Search item names, controls and providing roles */
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -109890,7 +109892,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequiredDocumentPage"];
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid cursor or search */
             400: {
                 headers: {
                     [name: string]: unknown;

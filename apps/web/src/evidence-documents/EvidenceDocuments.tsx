@@ -1,4 +1,4 @@
-import { evidenceText, evidenceCount } from "../evidence/messages";
+import { evidenceText } from "../evidence/messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
@@ -28,7 +28,9 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { RequiredDocuments } from "./RequiredDocuments";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { formatCount } from "../ui/format";
+import { RequiredDocuments, useRequiredDocuments } from "./RequiredDocuments";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
@@ -142,6 +144,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const toast = useActionToast();
   const list = vm.list;
+  const required = useRequiredDocuments(access, vm.filters.search, onAccessChange);
+  const [view, setView] = useState<"files" | "required" | null>(null);
+  const outstanding = required.counts && required.counts.missing + required.counts.dueOrStale;
   const storageSetUp = list.kind === "ready" ? list.value.limits !== null : null;
   const documentUnavailable = vm.detail.kind === "missing";
   const listDenied = list.kind === "denied";
@@ -160,6 +165,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   }, [storageSetUp, uploadUnavailable]);
 
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
+  const noFiles = list.kind === "ready" && list.value.total === 0 && !filtered;
+  const showRequired = view === "required" || (view === null && noFiles && !vm.selectedId
+    && (required.records.status !== "ready" || Boolean(required.records.page?.items.length)));
   const peekOpen = vm.selectedId !== null && !uploadUnavailable && target === null;
   const documents = list.kind === "ready" ? list.value.documents : [];
   const peekIndex = vm.selectedId ? documents.findIndex((item) => item.id === vm.selectedId) : -1;
@@ -197,7 +205,18 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         onRetry={vm.reload}
       />
     );
-  } else if (list.value.total === 0 && !filtered) {
+  } else if (showRequired) {
+    body = (
+      <RequiredDocuments access={access} data={required}
+        onUpload={storageSetUp ? (item) => setTarget({ kind: "new", item }) : undefined}
+        empty={(
+          <EmptyState headingLevel={2} variant="no-results" placement="region"
+            action={vm.filters.search ? <Button label={t("evidence.clearFilters")} variant="secondary" onClick={vm.clearFilters} /> : undefined}>
+            {t("evidence.noDocumentsMatch")}
+          </EmptyState>
+        )} />
+    );
+  } else if (noFiles) {
     body = storageSetUp === false ? null : (
       <EmptyState
         headingLevel={2}
@@ -243,13 +262,14 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     );
   }
 
-  // The list's quiet filters and count at the right end of the Evidence tabs row (toolbar spec), shown once the list
-  // has documents or a filter is on, as the filter row was.
-  const filterBar = !documentUnavailable && list.kind === "ready" && (list.value.total > 0 || filtered) ? (
-    <FilterBar foldOnNarrow
-      label={t("evidence.filterDocuments")}
-      count={evidenceCount("documents", list.value.total)}
-    >
+  const filterBar = !documentUnavailable && list.kind === "ready" ? (
+    <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}>
+      <SegmentedControl label={t("evidence.documents")} value={showRequired ? "required" : "files"}
+        onChange={(next) => setView(next === "required" ? "required" : "files")}>
+        <SegmentedControlItem value="files" label={t("evidence.filesCount", { countText: formatCount(list.value.total) })} />
+        <SegmentedControlItem value="required" label={outstanding === undefined ? t("evidence.required")
+          : t("evidence.requiredCount", { countText: formatCount(outstanding) })} />
+      </SegmentedControl>
       <TextInput
         label={t("evidence.searchDocuments")}
         isLabelHidden
@@ -258,10 +278,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         hasClear
         type="search"
         value={vm.searchDraft}
-        onChange={vm.setSearchInput}
+        onChange={(value) => {
+          setView(showRequired ? "required" : "files");
+          vm.setSearchInput(value);
+        }}
         onKeyDown={vm.onSearchKeyDown}
       />
-      <Selector
+      {!showRequired && <Selector
         label={t("evidence.classification")}
         isLabelHidden
         value={vm.filters.classification}
@@ -272,7 +295,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           value: key,
           label: classificationLabels[key],
         }))}
-      />
+      />}
     </FilterBar>
   ) : null;
 
@@ -353,14 +376,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           showSteps
         />
       )}
-      {!documentUnavailable && list.kind === "ready" ? (
-        <>
-          {list.value.total > 0 || filtered ? body : null}
-          <RequiredDocuments access={access} onAccessChange={onAccessChange}
-            onUpload={storageSetUp ? (item) => setTarget({ kind: "new", item }) : undefined}
-            empty={list.value.total === 0 && !filtered ? body : null} />
-        </>
-      ) : body}
+      {body}
     </Page>
   );
 }

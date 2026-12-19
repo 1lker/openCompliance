@@ -83,6 +83,8 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * narrower than 640 px, and when the wide columns would overflow that box or break a word.
    */
   narrowColumns?: TableColumn<T>[];
+  /** Later groups keep their column names for assistive technology only. */
+  hideColumnHeaders?: boolean;
   idKey: (keyof T & string) | ((item: T) => string | number);
   plugins?: Record<string, TablePlugin<T>>;
   rowIndexStart?: number;
@@ -482,6 +484,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   data,
   columns,
   narrowColumns,
+  hideColumnHeaders = false,
   idKey,
   plugins,
   rowIndexStart,
@@ -720,7 +723,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // its row menu column.
   const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
   const sorting = isOneColumnList && activeColumns.length === 1 && (sortHeaders?.title || sortHeaders?.facts.length) ? sortHeaders : undefined;
-  const hidesHeaderRow = !sorting && oneColumn && (!plugins || !hasSelectAll);
+  const hidesHeaderRow = !sorting && (oneColumn || hideColumnHeaders) && (!plugins || !hasSelectAll);
   const hidesHeaderLabel = !sorting && isOneColumnList && oneColumn && Boolean(plugins) && hasSelectAll;
   const dropsSelectAll = Boolean(plugins) && !hasSelectAll;
   const density = kind === "log" ? "compact" : "balanced";
