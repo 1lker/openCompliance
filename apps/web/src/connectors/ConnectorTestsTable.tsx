@@ -20,6 +20,8 @@ import { TestResultCell } from "../ui/status/TestResultCell";
 
 /** Space for the existing email-domain row menu. */
 const ACTIONS_COLUMN_WIDTH = 56;
+/** The compact date column used by the example and email-domain tables. */
+const CHECKED_COLUMN_WIDTH = 104;
 
 /** What a connector's own page knows about one of its tests. */
 export type ConnectorTestRow = {
@@ -108,6 +110,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
   };
 
   const testCell = (row: T, narrow = false) => {
+    const title = renderTitle ? renderTitle(row) : <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>;
     const failed = status(row) === "ready" && row.result === "failed";
     const reason = status(row) !== "ready" || row.result !== "insufficient_evidence"
       ? null
@@ -116,7 +119,9 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     const facts = [...(row.facts ?? []), summary, reason, narrow ? checkedTime(row) : null];
     return (
       <TightStack>
-        {renderTitle ? renderTitle(row) : <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>}
+        {narrow && actions ? (
+          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">{title}{actions(row)}</InlineRow>
+        ) : title}
         {failed && row.checkId && access && readsChecks(access) && <FailingFinding access={access} checkId={row.checkId} />}
         {failed && row.finding && <Text color="secondary" maxLines={2}>{row.finding}</Text>}
         {facts.some(Boolean) && <InlineFacts items={facts} />}
@@ -130,7 +135,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
-        {actions ? <InlineRow justify="between" vAlign="start">{testCell(row, true)}{actions(row)}</InlineRow> : testCell(row, true)}
+        {testCell(row, true)}
         <InlineRow>
           {resultCell(row)}
           {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
@@ -148,7 +153,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
       renderCell: (row) => testCell(row),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), renderCell: checkedCell },
   ];
 
   if (actions) {
