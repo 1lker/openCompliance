@@ -3253,6 +3253,6 @@ th[aria-sort] .oc-register-sort > button {
 /* Keep the full selection and revision labels together, including the selection count. */
 @media (width < 40rem) {
   [data-picker-tabs] .astryx-tab {
-    padding-inline: var(--spacing-1);
+    padding-inline: var(--spacing-1) !important;
   }
 }
