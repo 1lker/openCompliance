@@ -1,12 +1,12 @@
 {
   "googleWorkspace": {
-    "apis": "OAuth istemcisini oluşturacağınız Google Cloud projesinde beş API'yi açın: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management ve Alert Center. Bağlantı hepsini birden açar; ya da PROJECT_ID'yi değiştirip bunu Cloud Shell'e yapıştırın.",
+    "apis": "Kuruluşunuzun Google Cloud projesinde Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API’lerini etkinleştirin. Bağlantı ve komut, ayrı bir hizmet hesabı gerektiren isteğe bağlı Alert Center API’sini de etkinleştirir. Cloud Shell’de önce PROJECT_ID yerine proje kimliğini yazın.",
     "enableApis": "Beş API'yi aç",
-    "consentScreen": "Google Auth Platform'da hedef kitlesi Internal (Dahili) olan izin ekranını oluşturun. Data Access altında bu dokuz salt okunur kapsamı ekleyin.",
+    "consentScreen": "Google Auth Platform > Branding bölümünde istenirse Get Started’ı seçin. Audience için Internal’ı seçin. Data Access > Add or Remove Scopes bölümünde bu dokuz salt okunur kapsamı ekleyin.",
     "openAuthPlatform": "Google Auth Platform'u aç",
-    "client": "Clients altında Web application türünde bir istemci oluşturun. Connect formunun gösterdiği yönlendirme adresini yetkili yönlendirme URI'si olarak ekleyin, sonra istemci kimliğini ve gizli anahtarını kopyalayın.",
+    "client": "Clients > Create Client bölümünde Web application’ı seçin. Authorized redirect URIs altında Add URI’yi seçip bağlantı formundaki yönlendirme adresini yapıştırın. Create’i seçin ve istemci kimliğiyle gizli anahtarı hemen kopyalayın. Google gizli anahtarı yalnızca bir kez gösterir.",
     "openClients": "Clients sayfasını aç",
-    "customerId": "Süper yönetici olarak Google Yönetici konsolunu açın, Hesap ayarları > Profil'e gidin ve Müşteri kimliğini (örneğin C01234567) kopyalayın.",
+    "customerId": "Google Yönetici konsolunda Hesap > Hesap ayarları > Profil’e gidip müşteri kimliğini (örneğin C01234567) kopyalayın. Bunun için Alan ayarları ayrıcalığı gerekir.",
     "openAdminConsole": "Google Yönetici konsolunu aç",
     "connect": "{{button}} düğmesini seçin, Müşteri kimliğini, istemci kimliğini ve gizli anahtarı yapıştırıp kaydedin. Sonra {{pageButton}} düğmesini yeniden seçin ve süper yönetici olarak erişime izin verin."
   },
@@ -16,9 +16,9 @@
     "secret": "Certificates & secrets altında bir istemci gizli anahtarı oluşturun ve kimliğini değil Value değerini hemen kopyalayın: yalnızca bir kez gösterilir. Ya da bir RSA sertifikası yükleyip özel anahtarıyla birlikte PEM dosyasını kullanın."
   },
   "entra": {
-    "register": "App registrations altında yalnızca bu kuruluş için New registration'ı seçin. Overview'dan Uygulama (istemci) kimliğini ve Dizin (kiracı) kimliğini kopyalayın.",
-    "permissions": "API permissions altında bu Microsoft Graph uygulama izinlerini ekleyin. Kılavuz, diğer denetimleri açan izinleri de listeler.",
-    "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin. Sonra çalıştırın ve her yöneticiyi onaylayın veya hariç tutun."
+    "register": "Microsoft Entra yönetim merkezinde Entra ID > App registrations > New registration yolunu izleyin. Uygulamaya ad verin, kiracınız için Single tenant only seçeneğini seçip Register’a tıklayın. Overview sayfasındaki Application (client) ID ve Directory (tenant) ID değerlerini kopyalayın.",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissions yolunu izleyin. Yöneticilerin çok faktörlü kimlik doğrulamasını denetlemek için bu beş izni seçin. Diğer denetimler için yalnızca kılavuzda ilgili denetim için belirtilen izinleri ekleyin. Add permissions’a tıklayın.",
+    "connect": "{{button}} düğmesini seçin. Kiracı ve istemci kimliklerini girin. İstemci gizli değerini veya RSA özel anahtarını da içeren PEM biçimindeki sertifikayı kullanın. Kaydedip denetimi çalıştırın. Her yöneticiyi onaylayın veya kapsam dışında bırakın."
   },
   "intune": {
     "register": "App registrations altında yalnızca bu kuruluş için New registration'ı seçin. Overview'dan Uygulama (istemci) kimliğini ve Dizin (kiracı) kimliğini kopyalayın.",
@@ -31,10 +31,10 @@
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "okta": {
-    "app": "Okta Admin Console'da süper yönetici olarak Applications > Create App Integration'a gidin ve API Services'i seçin. Client ID'yi kopyalayın.",
-    "key": "Client authentication'ı Public key / Private key yapın, Generate new key ile bir anahtar ekleyip PEM olarak kopyalayın: Okta onu bir kez gösterir. DPoP gereksinimini kaldırın.",
+    "app": "Okta Admin Console’da Super Admin olarak Applications and Resources > Applications > Create App Integration yolunu izleyin. Integrator Free Plan dışında bir plan kullanıyorsanız Classic experience seçeneğini seçin. API Services’i seçip Next’e tıklayın. Uygulamaya ad verip Save’e tıklayın. General sekmesindeki Client ID değerini kopyalayın.",
+    "key": "General sekmesinde Client Credentials bölümünü Edit ile açıp Public key/Private key seçeneğini seçin. Save keys in Okta seçili kalsın. Add key > Generate new key > PEM yolunu izleyin. Özel anahtarı hemen kopyalayın. Okta bu anahtarı yalnızca bir kez gösterir. Done’a, ardından Save’e tıklayıp onaylayın. DPoP zorunluluğu seçiliyse işaretini kaldırın.",
     "scopes": "Okta API Scopes'ta bu dördüne izin verin. Günlük akışı denetimi için okta.logStreams.read'i de ekleyin.",
-    "roles": "Admin roles'te Read-only Administrator rolünü ve View roles, resources, and admin assignments iznine sahip özel bir rol atayın.",
+    "roles": "Admin Roles > Edit assignments bölümünde Read-only Administrator rolünü ve View roles, resources, and admin assignments iznine sahip özel bir rolü atayın. Save Changes’a tıklayın.",
     "connect": "{{button}} düğmesini seçin; -admin olmadan Okta adresinizi, istemci kimliğini ve PEM anahtarını girip kaydedin. Sonra çalıştırın ve her yöneticiyi onaylayın veya hariç tutun."
   },
   "auth0": {

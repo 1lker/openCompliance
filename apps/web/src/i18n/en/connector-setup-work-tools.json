@@ -10,10 +10,10 @@
   },
   "github": {
     "owner": "You need to be an owner of the GitHub organization, or use your personal account.",
-    "create": "Choose Create GitHub App at the top of this page. Enter the organization's login (empty for a personal account) and an App name with your company in it, then choose Continue to GitHub.",
+    "create": "Choose Create GitHub App at the top of this page. Enter the organization's login (leave it blank for a personal account) and a unique App name of up to 34 characters. Choose Continue to GitHub.",
     "save": "On GitHub, check the read-only permissions and choose Create GitHub App. Back here, choose Save to the connection.",
-    "install": "Choose Install the App, pick your organization, then Only select repositories with the ones in scope, and Install.",
-    "connect": "Copy the installation ID, the number at the end of the GitHub address you land on. Choose Connect GitHub, paste it and save."
+    "install": "Choose Install the App. On GitHub, select your organization or personal account, choose Only select repositories, pick the repositories in scope under Select repositories and choose Install.",
+    "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose Connect GitHub and enter the installation ID for this workspace."
   },
   "gitlab": {
     "plan": "On GitLab.com, group and project access tokens need Premium or Ultimate. On GitLab.com Free, use a dedicated user's personal access token instead: the approval rule checks then read insufficient evidence.",

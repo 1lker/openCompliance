@@ -1527,7 +1527,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Google Admin console > Account settings > Profile. Such as C01234567, not my_customer"
+        "hint": "Google Admin console > Account > Account settings > Profile. Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
