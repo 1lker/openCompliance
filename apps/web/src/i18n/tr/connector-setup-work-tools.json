@@ -25,7 +25,7 @@
   "bitbucket": {
     "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici denetimlerinde kanıt yetersiz görünebilir.",
     "openTokens": "O hesapla giriş yapıp Create API token with scopes'u seçin.",
-    "create": "Belirtece ad verin, son kullanma tarihini belirleyip Next'i seçin. Bitbucket'ı seçip Next'e tıklayın. Mümkünse erişimi ilgili çalışma alanıyla sınırlayın. Yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını seçin. İlk kapsam yorum eklemeye de izin verir ancak bağlayıcı yalnızca okuma yapar. Next'i seçin, izinleri gözden geçirip Create token'a tıklayın. Belirteç yalnızca bir kez gösterilir. Hemen kopyalayın.",
+    "create": "Belirtece ad verin, son kullanma tarihini belirleyip Next'i seçin. Bitbucket'ı seçip Next'e tıklayın. Mümkünse erişimi ilgili çalışma alanıyla sınırlayın. Yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını seçin. İlk kapsam yorum eklemeye de izin verir ancak entegrasyon yalnızca okuma yapar. Next'i seçin, izinleri gözden geçirip Create token'a tıklayın. Belirteç yalnızca bir kez gösterilir. Hemen kopyalayın.",
     "connect": "“Bitbucket Cloud bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "workspace": "“Çalışma alanını bağla”yı seçin; çalışma alanı kısa adını (bitbucket.org/ sonrası) ve belirtecin sahibi olan Atlassian hesabının e-postasını girin."
   },
@@ -77,7 +77,7 @@
   "anthropic": {
     "role": "Claude Console kuruluşunuzda yönetici olarak oturum açın. Bireysel hesaplarda yönetici API anahtarı oluşturulamaz.",
     "create": "platform.claude.com/keys/admin-keys sayfasında Create admin key seçeneğine tıklayın. Anahtara bir ad verin, sona erme tarihini seçin ve Add düğmesine basın. Yalnızca bir kez gösterilen anahtarı hemen kopyalayın.",
-    "permissions": "Yetki kapsamları ayrı ayrı seçilemez. Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir.",
+    "permissions": "Yetki kapsamları ayrı ayrı seçilemez. Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu entegrasyon yalnızca GET istekleri gönderir.",
     "organization": "Aynı Console kuruluşunda Settings > Organization bölümünden kuruluş kimliğini kopyalayın.",
     "connect": "Anthropic bağlantısını kurmak için kuruluş kimliğini ve anahtarı girin. Testler bölümünde anahtarın azami yaşını, işten ayrılma sonrası ek süreyi ve personel listesinin azami yaşını gün olarak belirleyin."
   },
@@ -97,7 +97,7 @@
   },
   "kubernetes": {
     "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
-    "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Bağlayıcı ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
+    "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Entegrasyon ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
     "permissions": "cluster-admin bağlamaları için rbac.authorization.k8s.io grubundaki clusterrolebindings kaynağına yalnızca list izni veren ek bir ClusterRole atayın. Secret erişimi gerekmez.",
     "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
     "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. Kubernetes bağlantısını açıp sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."

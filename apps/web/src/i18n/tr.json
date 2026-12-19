@@ -48,7 +48,7 @@
     "savingFailed": "Değerlendirme kaydedilemedi. Tekrar deneyin.",
     "stale": "Tedarikçi bilgileri değişti. Onaylamadan önce güncel kaydı yeniden açın.",
     "signer": "Kaydeden",
-    "revision": "Tedarikçi sürümü {{number}}",
+    "revision": "Tedarikçi revizyonu {{number}}",
     "loading": "Aktarım değerlendirmeleri yükleniyor",
     "missing": "Bu sürümde kaydedilmedi",
     "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek.",
@@ -60,7 +60,7 @@
     "scopes": "Yalnızca betiğin ihtiyaç duyduğu izinleri seçin. Dakikada en fazla {{count}} istek gönderilebilir. Anahtar bir kez gösterilir.",
     "read_records": {
       "label": "Kayıtları oku",
-      "description": "Kontrol sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
+      "description": "Doğrulama sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
     },
     "create_evidence": {
       "label": "Kanıt oluştur",
@@ -212,8 +212,8 @@
     "descriptionTitle": "Açıklama"
   },
   "setupCheck": {
-    "result": "Sunucu ve bağlayıcı kontrolleri",
-    "coverage": "Bu listede sunucu kontrolleri bağlayıcıya göre gruplandırılır. Slack, e-posta alan adları ve kişi eşleştirmeleri için sunucu kurulum kontrolü yoktur. Prowler, içe aktarma için bir çalışma alanı gerektiğinden burada yer alır."
+    "result": "Sunucu ve entegrasyon denetimleri",
+    "coverage": "Bu listede sunucu denetimleri entegrasyona göre gruplandırılır. Slack, e-posta alan adları ve kişi eşleştirmeleri için sunucu kurulum denetimi yoktur. Prowler, içe aktarma için bir çalışma alanı gerektiğinden burada yer alır."
   },
   "headings": {
     "overview": "Open Compliance’a giriş yapın",
@@ -564,7 +564,7 @@
     "unreadable": "Sahip etiketi okunamadı",
     "untagged": "Sahip etiketi yok",
     "partial": "Bazı AWS listeleri eksik.",
-    "retry": "Bağlayıcının okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
+    "retry": "Entegrasyonun okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
     "empty": "Varlıkları keşfetmek için bir kaynak bağlayın veya elle bir sistem ekleyin."
   },
   "riskHistory": {
@@ -589,7 +589,7 @@
     "inherent": "Doğal",
     "residual": "Artık",
     "unrated": "Değerlendirilmedi",
-    "revision": "Sürüm {{number}}",
+    "revision": "Revizyon {{number}}",
     "empty": "Bu tarihe kadar kaydedilmiş risk yok",
     "failed": "Geçmiş puanlar yüklenemedi.",
     "pages": "Puan sayfaları",

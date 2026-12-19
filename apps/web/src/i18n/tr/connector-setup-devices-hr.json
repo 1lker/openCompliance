@@ -27,7 +27,7 @@
     "plan": "Reporting API için Platinum, Diamond, SAT Foundations veya SAT Advanced aboneliği gerekir. KnowBe4 hesap yöneticisi olarak oturum açın.",
     "token": "KSAT’ta sağ üstteki e-posta adresinize tıklayıp Account Settings > Account Integrations > API yolunu izleyin. Enable Report API Access seçeneğini açın. Reporting API sekmesinde + Create New API Token düğmesine tıklayın. Bir ad girin, Status seçeneğini etkinleştirin ve Create Token düğmesine tıklayın. Pencereyi kapatmadan önce belirtece tıklayarak kopyalayın. User Event API anahtarını kullanmayın.",
     "connect": "KnowBe4 bağlantısını kur'u seçin, bölgenizin Reporting API adresini girin (us, eu, ca, uk veya de; örneğin https://eu.api.knowbe4.com), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
-    "roster": "Eğitim kontrolü ayrıca BambooHR, Deel, Personio veya Rippling gibi bir İK bağlayıcısından kişi listesi ister."
+    "roster": "Eğitim doğrulaması ayrıca BambooHR, Deel, Personio veya Rippling gibi bir İK entegrasyonundan kişi listesi ister."
   },
   "jamfPro": {
     "prereq": "Jamf Pro 11.30 veya sonrası ve API rollerini ve istemcilerini yönetebilen bir hesap gerekir.",

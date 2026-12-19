@@ -221,7 +221,7 @@
       "due_reminders": "Hatırlatmalar",
       "auditor_follow_ups": "Denetçi takip soruları",
       "failed_checks": "Başarısız kontroller",
-      "connector_health": "Bağlayıcı durumu",
+      "connector_health": "Entegrasyon durumu",
       "engagement_access": "Denetim erişimi"
     },
     "settings": "bildirim ayarlarından"
@@ -636,13 +636,13 @@
         "externalPolicy": "Drata’daki EXTERNAL türündeki politikalar harici bağlantılara başvurur ve içe aktarılabilecek düz metin içermez.",
         "invalidEncoding": "Paketteki HTML politika dosyasında geçersiz UTF-8 kodlaması var.",
         "archiveStatus": "Gereksinim düzeyindeki arşiv durumu ve gerekçesi Open Compliance’ta saklanmaz.",
-        "testLinks": "Drata izleme testi bağlantıları Open Compliance’ta canlı kontrol kanıtı oluşturamaz. Yerleşik bir bağlayıcı veya özel bir kural bağlayın.",
+        "testLinks": "Drata izleme testi bağlantıları Open Compliance’ta canlı doğrulama kanıtı oluşturamaz. Yerleşik bir entegrasyon veya özel bir kural bağlayın.",
         "frameworkFlag": "Drata çerçevesinin hazırlık işareti (isReady) yalnızca kaynak bilgisi olarak saklanır.",
         "controlFlag": "Drata kontrolünün hazırlık işareti (flags.isReady) yalnızca kaynak bilgisi olarak saklanır.",
         "duplicateAudit": "Drata denetimi anlık görüntüde tekrar yer aldı."
       }
     },
-    "boundary": "Kaynaktaki başarılı testler, olumlu uyum değerlendirmeleri ve hazırlık işaretleri yalnızca kaynak bilgisi olarak kaydedilir. Bunlardan başarılı kontrol sonuçları veya kontrole bağlı kanıtlar oluşturulmaz."
+    "boundary": "Kaynaktaki başarılı testler, olumlu uyum değerlendirmeleri ve hazırlık işaretleri yalnızca kaynak bilgisi olarak kaydedilir. Bunlardan başarılı doğrulama sonuçları veya doğrulamaya bağlı kanıtlar oluşturulmaz."
   },
   "connections": {
     "unavailable": "Kullanılamıyor",
@@ -896,7 +896,7 @@
     "anthropic": "Anthropic",
     "anthropicLeavers": "İşten ayrılanların erişimi",
     "anthropicKeys": "API anahtarlarının yaşı ve sahipliği",
-    "anthropicSetup": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu bağlayıcı yalnızca GET istekleri gönderir.",
+    "anthropicSetup": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu entegrasyon yalnızca GET istekleri gönderir.",
     "anthropicRefused": "Yönetici API anahtarının seçilen kuruluşa ait olduğunu doğrulayın.",
     "anthropicRequired": "Erişimi ve etkin API anahtarlarını kontrol etmek için Anthropic bağlantısını kurun.",
     "anthropicGrace": "İşten ayrılma sonrası ek süre (gün)",
@@ -947,7 +947,7 @@
     "zendeskSetup": "Bir yöneticinin oluşturduğu, yalnızca users:read izni olan gizli OAuth istemcisini veya mevcut bir yönetici API belirtecini kullanın.",
     "zendeskRefused": "Ekip üyelerinin iki adımlı doğrulama durumunu okumak için yönetici yetkisi gerekir.",
     "zendeskRequired": "Ekip üyelerinin iki adımlı doğrulama durumunu denetlemek için Zendesk’e OAuth veya mevcut bir yönetici API belirteciyle bağlanın.",
-    "zendeskAccess": "Bağlayıcı, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
+    "zendeskAccess": "Entegrasyon, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
     "zendeskUnreadable": "Zendesk kimlik bilgileri dosyası okunamadı",
     "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için bağlantı bilgilerini güncelleyin.",
     "notSet": "Ayarlanmadı",
@@ -1058,7 +1058,7 @@
     "noSerialAllowed": "Seri numarası olmayan bilgisayarlara izin veriliyor",
     "excludedSerial": "Hariç tutulan seri numaraları",
     "endpointsFailed": "Son çalıştırmada Sophos Central uç noktaları okunamadı.",
-    "incomplete": "Yönetilen cihaz listesi eksik olduğu için hiçbir bilgisayar eşleştirilemedi. Önce bir cihaz bağlayıcısı ekleyip çalıştırın.",
+    "incomplete": "Yönetilen cihaz listesi eksik olduğu için hiçbir bilgisayar eşleştirilemedi. Önce bir cihaz entegrasyonu ekleyip çalıştırın.",
     "protectionLatest": "Son çalıştırmada uç nokta koruması",
     "covered": "Korunuyor",
     "noEndpoint": "Uç nokta yok",
@@ -1183,7 +1183,7 @@
     "sensorDate": "Sensörün son görülme tarihi: <date/>",
     "loginDate": "Giriş tarihi: <date/>",
     "scanDate": "Tarama tarihi: <date/>",
-    "connectorLink": "Bağlayıcılar",
+    "connectorLink": "Entegrasyonlar",
     "settingsLink": "test ayarlarından",
     "allGranted": {
       "permission_one": "{{number}} izin verildi",
@@ -1367,7 +1367,7 @@
     },
     "clerk": {
       "label": "Clerk örneğinin gizli anahtarı",
-      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Bağlayıcı yalnızca GET istekleri gönderir."
+      "purpose": "Örnek kimliğini, kuruluş üyeliklerini ve yöneticilerin çok faktörlü kimlik doğrulama durumunu okur. Clerk salt okunur bir örnek anahtarı sunmaz. Entegrasyon yalnızca GET istekleri gönderir."
     },
     "fleet": {
       "label": "Observer",
@@ -1756,7 +1756,7 @@
         "engagement": "Denetim çalışması oluştur",
         "auditor_invited": "Denetçi davet et",
         "connect": "Kaynak bağla",
-        "connectors_working": "Bağlayıcıları kontrol et"
+        "connectors_working": "Entegrasyonları kontrol et"
       },
       "detail": {
         "frameworks_active": "{{total}} çerçeveden {{done}} tanesi etkin",
@@ -1776,8 +1776,8 @@
         "risks": "Henüz risk kaydedilmedi",
         "engagement": "Henüz denetim çalışması yok",
         "auditor_invited": "{{total}} denetim çalışmasından {{done}} tanesine denetçi atandı",
-        "connect": "Henüz bağlayıcı kurulmadı",
-        "connectors_working": "{{total}} bağlayıcıdan {{done}} tanesi çalışıyor"
+        "connect": "Henüz entegrasyon kurulmadı",
+        "connectors_working": "{{total}} entegrasyondan {{done}} tanesi çalışıyor"
       }
     },
     "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
@@ -1929,7 +1929,7 @@
     "presets": {
       "administrator": {
         "label": "Yönetici",
-        "description": "Üyeler, bağlayıcılar, yasal saklama kararları ve çalışma alanı ayarları."
+        "description": "Üyeler, entegrasyonlar, yasal saklama kararları ve çalışma alanı ayarları."
       },
       "compliance_manager": {
         "label": "Uyum yöneticisi",
@@ -1945,7 +1945,7 @@
       },
       "approver": {
         "label": "Onaylayan",
-        "description": "Politikaları, tedarikçileri, kontrol istisnalarını ve risk kabullerini onaylar."
+        "description": "Politikaları, tedarikçileri, doğrulama istisnalarını ve risk kabullerini onaylar."
       }
     },
     "customRole": "Özel rol · {{name}}",
@@ -2576,14 +2576,14 @@
     "title": "Kanıt saklama",
     "evidenceClass": "Kanıt sınıfı",
     "classes": {
-      "connector_receipts": "Bağlayıcı makbuzları",
+      "connector_receipts": "Entegrasyon makbuzları",
       "uploaded_documents": "Yüklenen belgeler",
       "people_records": "Kişi kayıtları",
       "activity_log": "Etkinlik kaydı",
       "all": "Tüm sınıflar"
     },
     "classesHint": {
-      "connector_receipts": "Otomatik kontrol sonuçları, bağlayıcı kayıtları ve inceleme makbuzları.",
+      "connector_receipts": "Otomatik doğrulama sonuçları, entegrasyon kayıtları ve inceleme makbuzları.",
       "uploaded_documents": "Yüklenen kanıt belgeleri ve dosya sürümleri.",
       "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
       "activity_log": "Çalışma alanındaki etkinlikler."
