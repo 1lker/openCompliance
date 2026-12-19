@@ -316,6 +316,7 @@
     "locationCrumb": "場所"
   },
   "setup": {
+    "showAllSteps": "すべての手順を表示",
     "getSetUp": "初期設定を行う",
     "bringTeam": "チームに参加してもらう",
     "closeGaps": "不足を補う",

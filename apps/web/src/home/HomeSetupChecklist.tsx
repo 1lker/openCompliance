@@ -10,12 +10,14 @@ import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
-import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
+import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, RowSection, RowSections, RowWithAction, TightStack } from "../ui/layout";
+import { ActionLink, DividerRow, DividerRows, HomeCard, InlineRow, ItemLines, RowSection, RowSections, TightStack } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
-import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { Icon } from "@astryxdesign/core/Icon";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
@@ -270,38 +272,94 @@ function hasAvailableStep(stage: SetupStage) {
 function roadmap(stages: SetupStage[]) {
   const entries = stages.flatMap((stage) => stage.steps
     .filter((step) => step.state !== "not_available")
-    .map((step) => ({ stage, step })));
+    .map((step) => ({ key: stage.key, step })));
   return phases.map(({ title, keys }) => {
     const rows = keys.flatMap((key) => entries.filter(({ step }) => step.key === key));
-    const done = rows.filter(({ step }) => !isOpen(step)).length;
-    return { title, rows, done };
-  }).filter(({ rows }) => rows.length > 0);
+    const groups = new Map<StageKey, SetupStep[]>();
+    for (const { key, step } of rows) {
+      const group = groups.get(key) ?? [];
+      group.push(step);
+      groups.set(key, group);
+    }
+    return { title, rows, groups };
+  });
 }
 
-function stepState(step: SetupStep): SetupStageState {
-  if (!isOpen(step)) return "done";
-  const started = step.counts.some((count) => count.done > 0);
-  return started ? "in_progress" : "not_started";
+function StepTitle({ title, done }: { title: string; done: boolean }) {
+  return (
+    <InlineRow>
+      {done && (
+        <>
+          <Icon icon="check" size="sm" color="success" />
+          <VisuallyHidden>{t("home.done")}</VisuallyHidden>
+        </>
+      )}
+      <Text type="label">{title}</Text>
+    </InlineRow>
+  );
 }
 
-function StepRow({ step, title, checklist, access }: {
-  step: SetupStep;
-  title?: string;
+function StepDetail({ step, checklist, access }: { step: SetupStep; checklist: Checklist; access: WorkspaceAccess }) {
+  const action = isOpen(step) && actionOf(step, checklist);
+  return (
+    <ItemLines supporting={<Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>}>
+      {action && (lacksViewCapability(access, action.view)
+        ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
+        : <ActionLink isFlush href={action.href} label={action.label} />)}
+    </ItemLines>
+  );
+}
+
+/** Profile belongs to the first phase, but is independent of the nine stages counted by the server. */
+function SetupRoadmap({ available, checklist, access }: {
+  available: ReturnType<typeof roadmap>;
   checklist: Checklist;
   access: WorkspaceAccess;
 }) {
-  const action = isOpen(step) && actionOf(step, checklist);
-  const summary = (
-    <InlineFacts separator="space">
-      {title && <Text type="label">{title}</Text>}
-      <SetupStageText state={stepState(step)} />
-      <Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>
-    </InlineFacts>
+  const canOpen = !lacksViewCapability(access, "program-profile");
+  const profile = useQuery({ ...programProfileQuery(access), enabled: canOpen });
+  const profileDone = profile.isSuccess && !firstOpenStep(profile.data);
+  return (
+    <RowSections>
+      {available.map(({ title, rows, groups }) => {
+        const withProfile = title === "setup.getSetUp" && canOpen && profile.isSuccess;
+        const total = rows.length + Number(withProfile);
+        if (!total) return null;
+        const done = rows.filter(({ step }) => !isOpen(step)).length + Number(withProfile && profileDone);
+        return (
+          <RowSection
+            key={title}
+            label={t(title)}
+            meta={(
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {t("setup.stepsDone", { done: formatCount(done), total: formatCount(total) })}
+              </Text>
+            )}
+          >
+            <DividerRows as="ol" aria-label={t(title)}>
+              {withProfile && (
+                <DividerRow aria-label={t("nav.companyProfile")}>
+                  <ItemLines lead={<StepTitle title={t("nav.companyProfile")} done={profileDone} />}>
+                    {!profileDone && (
+                      <ActionLink isFlush href={workspaceHref("program-profile")}
+                        label={profile.data ? t("home.continueProfile") : t("home.startProfile")} />
+                    )}
+                  </ItemLines>
+                </DividerRow>
+              )}
+              {Array.from(groups, ([key, steps]) => (
+                <DividerRow key={key} aria-label={stageTitles[key]}>
+                  <ItemLines lead={<StepTitle title={stageTitles[key]} done={!steps.some(isOpen)} />}>
+                    {steps.map((step) => <StepDetail key={step.key} step={step} checklist={checklist} access={access} />)}
+                  </ItemLines>
+                </DividerRow>
+              ))}
+            </DividerRows>
+          </RowSection>
+        );
+      })}
+    </RowSections>
   );
-  const act = action && (lacksViewCapability(access, action.view)
-    ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
-    : <ActionLink href={action.href} label={action.label} />);
-  return <RowWithAction summary={summary} action={act} />;
 }
 
 /**
@@ -334,10 +392,7 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   };
 }
 
-/**
- * Keep the server stage totals and completion flag. The first phase with open work expands by default,
- * while the existing setup-stages fragment opens the full roadmap.
- */
+/** Show just the next required step on Home. The setup-stages fragment opens the full roadmap. */
 export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
@@ -351,18 +406,19 @@ export default function SetupChecklist({ access, onAccessChange }: {
   const isStageDone = (stage: SetupStage) => stage.steps.every((step) => step.state !== "to_do");
   const doneStages = stages.filter(isStageDone);
   const available = roadmap(stages);
-  const current = available.find(({ rows, done }) => done < rows.length);
+  const next = available.flatMap(({ rows }) => rows).find(({ step }) => isOpen(step));
   return (
     <HomeCard
       title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
       meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
-      footer={stages.length > 0 && (
+      footer={next && (
         <Button
           variant="secondary"
-          label={expanded ? t("setup.showFewerDetails") : t("setup.show", { count: stages.length, value: formatCount(stages.length) })}
+          label={t("setup.showAllSteps")}
+          aria-haspopup="dialog"
           aria-expanded={expanded}
-          onClick={() => onNavigateSearch(search, { hash: expanded ? HEADING_ID : "setup-stages" })}
+          onClick={() => onNavigateSearch(search, { hash: "setup-stages" })}
         />
       )}
     >
@@ -375,43 +431,19 @@ export default function SetupChecklist({ access, onAccessChange }: {
       ) : (
         <TightStack>
           <ProgressBar
-            label={t("setup.setupProgress")}
+            label={t("setup.done", { done: formatCount(doneStages.length), total: formatCount(stages.length) })}
             value={doneStages.length}
             max={Math.max(stages.length, 1)}
-            hasValueLabel
-            formatValueLabel={() => t("setup.done", { done: formatCount(doneStages.length), total: formatCount(stages.length) })}
           />
-          <ProfilePromptRow access={access} />
-          <RowSections key={expanded ? "all" : current?.title}>
-            {available.map(({ title, rows, done }) => (
-              <RowSection
-                key={title}
-                label={t(title)}
-                defaultIsOpen={expanded || current?.title === title}
-                meta={(
-                  <InlineRow as="span">
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      {t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
-                    </Text>
-                    {current?.title === title && <Text as="span" type="supporting" aria-current="step">{t("setup.nextStep")}</Text>}
-                  </InlineRow>
-                )}
-              >
-                <DividerRows as="ol" aria-label={t(title)}>
-                  {rows.map(({ stage, step }, index) => (
-                    <DividerRow key={step.key} aria-label={stageTitles[stage.key]}>
-                      <StepRow
-                        step={step}
-                        checklist={data}
-                        access={access}
-                        title={rows[index - 1]?.stage !== stage ? stageTitles[stage.key] : undefined}
-                      />
-                    </DividerRow>
-                  ))}
-                </DividerRows>
-              </RowSection>
-            ))}
-          </RowSections>
+          {next && (
+            <ItemLines lead={stageTitles[next.key]}>
+              <StepDetail step={next.step} checklist={data} access={access} />
+            </ItemLines>
+          )}
+          <InfoDrawer title={t("setup.setupChecklist")} isOpen={expanded}
+            onClose={() => onNavigateSearch(search, { hash: HEADING_ID })}>
+            <SetupRoadmap available={available} checklist={data} access={access} />
+          </InfoDrawer>
         </TightStack>
       )}
     </HomeCard>

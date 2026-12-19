@@ -317,6 +317,7 @@
     "locationCrumb": "Posizione"
   },
   "setup": {
+    "showAllSteps": "Mostra tutti i passaggi",
     "getSetUp": "Avvia la configurazione",
     "bringTeam": "Coinvolgi il team",
     "closeGaps": "Colma le lacune",

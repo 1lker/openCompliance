@@ -316,6 +316,7 @@
     "locationCrumb": "Konum"
   },
   "setup": {
+    "showAllSteps": "Tüm adımları göster",
     "getSetUp": "Kuruluma başlayın",
     "bringTeam": "Ekibi sürece katın",
     "closeGaps": "Eksikleri giderin",

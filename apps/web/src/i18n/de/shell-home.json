@@ -316,6 +316,7 @@
     "locationCrumb": "Ort"
   },
   "setup": {
+    "showAllSteps": "Alle Schritte anzeigen",
     "getSetUp": "Einrichtung starten",
     "bringTeam": "Team einbinden",
     "closeGaps": "Lücken schließen",

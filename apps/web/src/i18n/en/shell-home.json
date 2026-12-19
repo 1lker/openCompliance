@@ -316,6 +316,7 @@
     "locationCrumb": "Location"
   },
   "setup": {
+    "showAllSteps": "Show all steps",
     "getSetUp": "Get set up",
     "bringTeam": "Bring the team in",
     "closeGaps": "Close gaps",

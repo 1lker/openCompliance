@@ -316,6 +316,7 @@
     "locationCrumb": "Locatie"
   },
   "setup": {
+    "showAllSteps": "Alle stappen tonen",
     "getSetUp": "Aan de slag",
     "bringTeam": "Betrek het team",
     "closeGaps": "Los tekortkomingen op",

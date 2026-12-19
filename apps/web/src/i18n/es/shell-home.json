@@ -317,6 +317,7 @@
     "locationCrumb": "Ubicación"
   },
   "setup": {
+    "showAllSteps": "Mostrar todos los pasos",
     "getSetUp": "Iniciar la configuración",
     "bringTeam": "Incorporar al equipo",
     "closeGaps": "Cerrar brechas",

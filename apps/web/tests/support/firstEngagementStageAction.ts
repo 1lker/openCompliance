@@ -5,7 +5,7 @@ export function checklistRegion(page: Page): Locator {
 }
 
 export function stageRow(page: Page, title: string): Locator {
-  return checklistRegion(page).getByRole("listitem", { name: title, exact: true });
+  return page.getByRole("dialog", { name: "Setup checklist" }).getByRole("listitem", { name: title, exact: true });
 }
 
 export async function clickStageAction(
