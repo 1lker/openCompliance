@@ -544,7 +544,8 @@ export function Page({
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
   const isConnector = type === "connection" && mark?.kind === "connector";
-  const typeWidth = asideFacts || isConnector ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  const useRecordColumns = Boolean(asideFacts) || isConnector;
+  const typeWidth = useRecordColumns ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   // One width for every tab of an area, whatever the type of the page a tab leads to.
   const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
   const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;
@@ -637,14 +638,16 @@ export function Page({
         {slotClaims.notice > 0 && <div ref={setNoticeSlot} className="oc-portal-slot" />}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {asideFacts ? (
+          {useRecordColumns ? (
             // The Properties panel comes first in reading order (a summary of the record), beside the content from the
             // container width where both fit, above it below that (record-page.css).
             <div className="oc-record-columns">
-              <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
-                <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-                <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
-              </aside>
+              {asideFacts && (
+                <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+                  <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
+                  <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+                </aside>
+              )}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
               </div>

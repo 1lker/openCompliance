@@ -136,6 +136,10 @@
   gap: var(--spacing-4);
   align-items: start;
 }
+/* Setup has no Properties row to separate from the steps when the columns stack. */
+.oc-record-columns:not(:has(> .oc-record-properties)) {
+  row-gap: 0;
+}
 @container (width >= 50rem) {
   .oc-record-columns {
     /* 340 px: the value column holds the longest status mark ("Required evidence missing", 182 px) on one line. */
