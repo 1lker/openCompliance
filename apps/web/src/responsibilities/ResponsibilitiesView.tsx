@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,13 +18,14 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DescriptionTip } from "../ui/DescriptionTip";
+import { DescriptionTip, usePageHelp } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, TableRowButton } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { HolderRow } from "../ui/people/HolderRow";
 import { OwnerField } from "../ui/people/OwnerField";
 import { memberLabel } from "../members/memberText";
@@ -91,6 +93,8 @@ export default function ResponsibilitiesView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const help = usePageHelp(t("responsibilities.title"), t("responsibilities.accountableHint"));
+  const [peekKey, setPeekKey] = useState<ProgramResponsibility["key"]>();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = responsibilityKeys.list(access);
@@ -210,7 +214,10 @@ export default function ResponsibilitiesView({
       // A directory outage must not block assignment. Access failures still close the picker.
       if (signal.aborted || isScopeFailure(failure)) throw failure;
     }
-    return ids.every((id) => labels.has(id)) ? labels : new Map<string, string>();
+    for (const id of ids) {
+      if (!labels.has(id)) labels.set(id, t("responsibilities.unknownRole"));
+    }
+    return labels;
   }
 
   const holder = (entry: ProgramResponsibility) => (
@@ -250,7 +257,10 @@ export default function ResponsibilitiesView({
   );
   const identity = (entry: ProgramResponsibility) => (
     <InlineRow wrap="nowrap">
-      <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+      <TableRowButton label={entry.name} selected={entry.key === peekKey} onClick={() => setPeekKey(entry.key)}>
+        <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+        <Icon icon="chevronRight" size="sm" color="secondary" />
+      </TableRowButton>
       <DescriptionTip opensBelow title={entry.name} description={entry.description} />
     </InlineRow>
   );
@@ -261,7 +271,7 @@ export default function ResponsibilitiesView({
     { key: "name", header: t("responsibilities.responsibility"), width: proportional(2.2, { minWidth: 0 }), renderCell: identity },
     { key: "holder", header: t("responsibilities.holder"), width: proportional(1.9, { minWidth: 0 }), renderCell: holder },
     { key: "since", header: t("responsibilities.since"), width: proportional(1, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{since(entry) ?? "—"}</Text> },
-    { key: "controls", header: t("responsibilities.starterControls"), width: proportional(1.2, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary">{controls(entry)}</Text> },
+    { key: "controls", header: t("responsibilities.starterControls"), align: "end", width: proportional(1.2, { minWidth: 0 }), renderCell: (entry) => <Text color="secondary" hasTabularNumbers>{controls(entry)}</Text> },
     { key: "actions", header: <VisuallyHidden>{t("responsibilities.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<ProgramResponsibility>[] = [{
@@ -278,7 +288,7 @@ export default function ResponsibilitiesView({
     ),
   }];
   const historyColumns: TableColumn<ResponsibilityChange>[] = [
-    { key: "when", header: t("responsibilities.when"), width: proportional(2.6, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
+    { key: "when", header: t("responsibilities.when"), width: proportional(2.6, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime hasRelativeHint /> },
     {
       key: "responsibility",
       header: t("responsibilities.responsibility"),
@@ -297,7 +307,7 @@ export default function ResponsibilitiesView({
         lead={<WrittenText>{changeText(change)}</WrittenText>}
         supporting={(
           <Text type="supporting" color="secondary">
-            <bdi>{names.get(change.key) ?? change.name}</bdi> · <DateText value={change.changedAt} withTime />
+            <bdi>{names.get(change.key) ?? change.name}</bdi> · <DateText value={change.changedAt} withTime hasRelativeHint />
           </Text>
         )}
       />
@@ -309,6 +319,15 @@ export default function ResponsibilitiesView({
   const moveTask = task?.kind === "move" ? task : null;
   const overlays = (
     <>
+      <OverlayPresence value={responsibilities.find((entry) => entry.key === peekKey) ?? null}>
+        {(entry) => (
+          <PeekPanel title={entry.name} isOpen onClose={() => setPeekKey(undefined)}>
+            <WrittenText>{entry.description}</WrittenText>
+            <Person person={entry.holder} emptyLabel={t("responsibilities.noHolder")} />
+            <InlineFacts items={[since(entry), controls(entry)]} />
+          </PeekPanel>
+        )}
+      </OverlayPresence>
       <OverlayPresence value={editTask}>
         {(active) => (
           <EditDrawer
@@ -394,7 +413,8 @@ export default function ResponsibilitiesView({
       type="settings"
       overlays={overlays}
       isBusy={query.isFetching}
-      status={<DescriptionTip opensBelow title={t("responsibilities.title")} description={t("responsibilities.accountableHint")} />}
+      status={help.trigger}
+      notice={help.notice}
     >
       <Region title={t("responsibilities.accountable")} isTitleHidden>
         <RegisterTable

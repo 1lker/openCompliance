@@ -1,9 +1,10 @@
 import "./ui.css";
 import { useTooltip } from "@astryxdesign/core/Tooltip";
+import { Text } from "@astryxdesign/core/Text";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
-import { useState, isValidElement, type ReactNode } from "react";
+import { useId, useState, isValidElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -60,4 +61,31 @@ function BelowTip({ label, description }: { label: string; description: string |
       {tip.renderTooltip(description)}
     </>
   );
+}
+
+/** The page notice participates in layout so help never obscures the first row. */
+export function usePageHelp(title: string, description: string) {
+  const { t } = useTranslation("shell-home");
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return {
+    trigger: (
+      <IconButton
+        icon={<Icon icon="info" size="sm" />}
+        label={t("descriptionTip.about", { title })}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen(!open)}
+        onKeyDown={(event) => {
+          if (open && event.key === "Escape") {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+      />
+    ),
+    notice: open ? <Text id={id} color="secondary">{description}</Text> : null,
+  };
 }
