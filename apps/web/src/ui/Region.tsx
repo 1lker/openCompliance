@@ -37,6 +37,7 @@ export function Region({
   meta,
   description,
   isDescriptionShown = false,
+  notice,
   actions,
   menu,
   selection,
@@ -61,6 +62,8 @@ export function Region({
   description?: ReactNode;
   /** The description is a caution the reader must see (a refused grant, a read-only warning): it stays drawn. */
   isDescriptionShown?: boolean;
+  /** A current warning stays in the heading band even when the region also has general help. */
+  notice?: string;
   /** Region-level secondary buttons or links. */
   actions?: ReactNode;
   /** Overflow MoreMenu that stays at the end of the heading row at every width. */
@@ -154,6 +157,7 @@ export function Region({
               </div>
             )}
           </div>
+          {notice && <Text>{notice}</Text>}
         </div>
       )}
       {children !== undefined && children !== null && children !== false && (

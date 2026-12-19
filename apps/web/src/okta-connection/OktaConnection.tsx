@@ -369,7 +369,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     { key: "userId", header: t("providers.common.administrator"), width: proportional(1.6), renderCell: (account) => name(account) },
     { key: "enrollment", header: t("providers.okta.enrollment"), renderCell: (account) => <EnrollmentCell account={account} /> },
     { key: "enforcement", header: t("providers.okta.enforcement"), renderCell: (account) => <EnforcementCell account={account} /> },
-    { key: "outcome", header: t("providers.common.result"), renderCell: (account) => <ResultCell account={account} /> },
+    { key: "outcome", header: t("providers.common.result"), align: "end", renderCell: (account) => <ResultCell account={account} /> },
     { key: "actions", header: <VisuallyHidden>{t("providers.okta.actions")}</VisuallyHidden>, width: pixel(72), align: "end", renderCell: menu },
   ];
   const listed = accounts.filter((account) => account.standing !== "evaluated");
@@ -740,8 +740,8 @@ export default function OktaConnection({ access }: {
       {assessment && (
         <Region title={t("providers.common.administrators")}
           meta={differences > 0 ? t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) }) : undefined}
-          description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}>
-          {differences > 0 && <Text>{t("providers.okta.aRunNeverPassesWhileADifferenceIs")}</Text>}
+          description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}
+          notice={differences > 0 ? t("providers.okta.aRunNeverPassesWhileADifferenceIs") : undefined}>
           <Facts placement="page">
             <MetadataListItem label={t("providers.okta.enrollment")}>{partText(assessment.enrollment, connectorText("providers.okta.scopeEnrolled"))}</MetadataListItem>
             <MetadataListItem label={t("providers.okta.enforcement")}>{partText(assessment.enforcement, connectorText("providers.okta.scopeEnforced"))}</MetadataListItem>
