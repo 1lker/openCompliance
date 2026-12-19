@@ -1,4 +1,9 @@
 {
+  "exerciseProperty": "Type d’exercice",
+  "endProperty": "Violation ou approbation",
+  "openAtExport": "Ouvert lors de l’export",
+  "completedAtExport": "Terminé lors de l’export",
+  "revokedAtExport": "Révoqué lors de l’export",
   "kib": "{{value}} KiB",
   "mib": "{{value}} MiB",
   "changesAndViewedEvents": "Modifications et consultations",

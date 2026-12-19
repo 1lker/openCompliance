@@ -6,6 +6,13 @@
     "organization": "Voor alle projecten van een organisatie voert u in plaats daarvan het installatiescript uit met --organization.",
     "connect": "Kies Connect Google Cloud, vul hetzelfde project-ID in, kies key.json en sla op. Verwijder daarna key.json van uw computer."
   },
+  "oci": {
+    "role": "Vraag een IAM-beheerder om een aparte gebruiker te maken in het Default-domein en die alleen aan OCReaders toe te voegen.",
+    "policy": "Geef de groep op het hoogste niveau van de tenancy alleen deze leesrechten. De laatste regel geldt ook voor andere diensten met de bewerking GetConfiguration.",
+    "key": "Kies bij de API-sleutels van de gebruiker Add API key, genereer een sleutelpaar, download de persoonlijke sleutel veilig en kies Add.",
+    "connect": "Kies OCI koppelen. Kopieer de tenancy- en gebruikers-OCID, regio en vingerafdruk uit het configuratievoorbeeld. Kies het privé-PEM-bestand en sla op.",
+    "scope": "Buckets worden alleen in de gekozen regio gecontroleerd. Stel in de testinstellingen in dagen de maximale sleutelleeftijd en de minimale Audit-bewaartermijn in."
+  },
   "aws": {
     "access": "U hebt een AWS-gebruiker nodig die IAM-gebruikers en -beleid mag maken.",
     "openCloudShell": "Meld u met die gebruiker aan bij de AWS-console en open CloudShell.",

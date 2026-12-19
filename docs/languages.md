@@ -1,6 +1,6 @@
 # Languages
 
-The interface ships in nine languages: English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese. English and Turkish are complete. The other seven are still catching up, and a text that has no translation yet appears in English.
+The interface ships in nine languages: English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese. Every one of them is complete: the checks fail when a language misses a key that English has.
 
 Records you write, such as control wording, policy text and comments, stay in the language you wrote them in.
 
@@ -34,26 +34,23 @@ Translations live in `apps/web/src/i18n`:
 | `apps/web/src/languages.json` | The language codes and the names the picker shows. The server reads the same file to accept a saved language. |
 | `docs/translation/<code>.md` | The glossary for one language: tone, and the agreed word for each compliance term. |
 
-To improve a language, edit its files and keep the keys as they are. Follow its glossary, so a control, a check and an evidence request have the same name on every screen. Keep product, connector, framework and standard names, API identifiers and paths unchanged. Plural forms use the `_one` and `_other` key endings.
+To improve a language, edit its files and keep the keys as they are. Follow its glossary, so a control, a check and an evidence request have the same name on every screen. Keep product, connector, framework and standard names, API identifiers and paths unchanged. Plural forms use the `_one` and `_other` key endings; French, Spanish, Italian and Brazilian Portuguese also keep a `_many` copy of `_other`.
 
 To add a language:
 
-1. Add its code and its own name to `apps/web/src/languages.json`. Use a code browsers send, such as `pl` or `pt-BR`.
-2. Create `apps/web/src/i18n/<code>.json`. The picker lists a language only when this file exists.
-3. Add `apps/web/src/i18n/<code>/<namespace>.json` files as you translate each area. You do not need all of them to start.
-4. Write `docs/translation/<code>.md` with the tone and the terms you chose.
-5. Run the coverage report and open a pull request.
+1. Add `apps/web/src/i18n/<code>/<namespace>.json` files as you translate each area, under a code browsers send, such as `pl` or `pt-BR`. You can merge them a few at a time: a language that is not yet in `languages.json` is not offered in the app (Trust Center visitors may still see it if it is in `visitor-languages.json`) and never fails the checks.
+2. Write `docs/translation/<code>.md` with the tone and the terms you chose.
+3. Run the coverage report to see what is left: it prints the language's coverage, and `pnpm --dir apps/web i18n:missing --missing <code>` lists every key it still lacks.
+4. When every namespace is translated, create `apps/web/src/i18n/<code>.json` and add the code and the language's own name to `apps/web/src/languages.json`. From then on the checks require the language to be complete.
 
 ```sh
 pnpm --dir apps/web i18n:missing
 ```
 
-The report prints how many keys each language covers and lists the missing ones.
+The report prints how many keys each interface language covers and lists the missing ones, and any key English no longer has. It also prints a coverage line for each language that has files but is not an interface language, such as the visitor-only Trust Center languages; that line never fails the checks.
 
 ## How missing text falls back
 
-A key that a language does not have, or has as an empty text, is shown in English. Nothing else changes: the rest of the screen stays in the chosen language. This lets a language ship before it is complete.
-
-English and Turkish may not have gaps. The checks fail when either of them misses a key. For the other languages the report is information only.
+A key that a language does not have, or has as an empty text, is shown in English. Nothing else changes: the rest of the screen stays in the chosen language. The checks keep this from happening in a shipped language: `pnpm --dir apps/web i18n:missing --check` fails when any language in `languages.json` misses a key or keeps one English has dropped. The `docs` namespace names the pages of the documentation site, which is published in English and Turkish only, so only Turkish must translate it.
 
 Interface text is never written into a component. `pnpm --dir apps/web i18n:missing --check`, which the checks run, fails on wording in JSX text and in label, title, hint, tooltip and similar attributes on every screen, and in `src/ui` also on a state's label, a default label and a `*_LABEL` constant. Put the words in the catalogues and read them with `t()`; only the product's name stays as it is.

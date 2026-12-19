@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Buscar documentos",
+  "searchRequests": "Pesquisar solicitações de acesso",
+  "searchVendors": "Pesquisar suboperadores",
+  "searchFaqs": "Pesquisar perguntas e respostas",
+  "searchFrameworks": "Buscar referenciais",
   "embed": {
     "title": "Incorporar documentos publicados",
     "hint": "Copie o trecho no seu site para listar títulos e resumos públicos.",

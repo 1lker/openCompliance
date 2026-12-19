@@ -1,4 +1,6 @@
 {
+  "threadProperty": "コメント",
+  "signalProperty": "公開情報",
   "records": {
     "agreements": {
       "title": "契約",
@@ -137,6 +139,11 @@
   "tier": "ランク",
   "dataShared": "共有データ",
   "processingRole": "処理上の役割",
+  "processingRoleHint": {
+    "none": "個人データなし（例：事務用品）",
+    "processor": "自社で使う従業員や見込み客のデータ",
+    "subprocessor": "サービス運営のための顧客データ"
+  },
   "country": "国",
   "legalEntity": "法人",
   "website": "ウェブサイト",

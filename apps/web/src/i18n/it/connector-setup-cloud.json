@@ -6,6 +6,13 @@
     "organization": "Per tutti i progetti di un'organizzazione, eseguire invece lo script di configurazione con --organization.",
     "connect": "Scegliere Connect Google Cloud, inserire lo stesso ID progetto, scegliere key.json e salvare. Poi eliminare key.json dal computer."
   },
+  "oci": {
+    "role": "Chiedere a un amministratore IAM di creare un utente dedicato nel dominio Default e di aggiungerlo solo a OCReaders.",
+    "policy": "Alla radice della tenancy, concedere al gruppo solo questi permessi di lettura. L’ultima istruzione copre anche altri servizi con l’operazione GetConfiguration.",
+    "key": "Nelle chiavi API dell’utente, scegliere Add API key, generare una coppia di chiavi, scaricare la chiave privata in modo sicuro e scegliere Add.",
+    "connect": "Scegliere Connetti OCI. Copiare gli OCID di tenancy e utente, la regione e l’impronta digitale dall’anteprima della configurazione. Selezionare il file PEM privato e salvare.",
+    "scope": "I bucket vengono verificati solo nella regione selezionata. Nelle impostazioni del test, impostare in giorni l’età massima della chiave e la conservazione minima di Audit."
+  },
   "aws": {
     "access": "Serve un utente AWS che possa creare utenti e policy IAM.",
     "openCloudShell": "Accedi alla console AWS con quell'utente e apri CloudShell.",

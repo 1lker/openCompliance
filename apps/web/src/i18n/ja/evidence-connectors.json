@@ -580,6 +580,8 @@
     "apiKeyApplicationKey": "APIキー、アプリケーションキー",
     "organizationAPIToken": "組織APIトークン",
     "readOnlyToken": "読み取り専用トークン",
+    "zendeskMethod": "サインイン方法",
+    "zendeskOAuth": "OAuth",
     "apiToken": "APIトークン",
     "privateKey": "秘密鍵",
     "accessToken": "アクセストークン",
@@ -600,6 +602,11 @@
     "accessKeySecretKey": "アクセスキー、シークレットキー",
     "teamAccessToken": "チームアクセストークン",
     "noCredentialsRequired": "認証情報不要",
+    "changeCredentials": "認証情報を変更",
+    "saveCredentials": "認証情報を保存",
+    "credentialsChanged": "認証情報を変更しました。",
+    "replacementUnverified": "接続中のアカウントでこの認証情報を確認できませんでした。現在の認証情報が引き続き使われます。",
+    "connectionChanged": "接続が変更されました。ページを再読み込みして、もう一度お試しください。",
     "openWorkspaceSettings": "ワークスペース設定を開く",
     "accessRefusedOrRevoked": "アクセス拒否または取り消し",
     "aPermissionIsMissing": "権限不足",
@@ -725,6 +732,21 @@
     "openTenableVM": "Tenable VMを開く",
     "openQualysVMDR": "Qualys VMDRを開く",
     "openFleet": "Fleetを開く",
+    "openSentinelone": "SentinelOneを開く",
+    "openTailscale": "Tailscaleを開く",
+    "openAuth0": "Auth0を開く",
+    "openPersonio": "Personioを開く",
+    "openOci": "OCIを開く",
+    "oci": "Oracle Cloud Infrastructure",
+    "ociResources": "IAM、APIキー、ストレージ、Audit、Cloud Guard",
+    "ociSigningKey": "API署名キー",
+    "openAnthropic": "Anthropicを開く",
+    "anthropicResources": "メンバー、招待、ワークスペース、APIキー",
+    "openClerk": "Clerkを開く",
+    "clerkResources": "組織の管理者とMFA",
+    "openKubernetes": "Kubernetesを開く",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "クラスターへのアクセス、名前空間、Pod",
     "openSentry": "Sentryを開く",
     "openNotion": "Notionを開く",
     "openConfluence": "Confluenceを開く",
@@ -740,11 +762,25 @@
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "ホストと脆弱性の検出",
     "fleet": "Fleet",
+    "sentinelone": "SentinelOne",
+    "tailscale": "Tailscale",
+    "auth0": "Auth0",
+    "personio": "Personio",
+    "posthog": "PostHog",
+    "openPosthog": "PostHogを開く",
+    "posthogResources": "組織とプロジェクトの設定",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openaiResources": "ユーザー、招待、プロジェクトAPIキー",
+    "openOpenai": "OpenAIを開く",
+    "clerk": "Clerk",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
     "zendesk": "Zendesk",
     "hostsAndDiskEncryption": "ホストとディスク暗号化",
+    "managementConsole": "Management Console",
+    "tailnet": "Tailnet",
     "membersAndTwoFactor": "メンバーと二要素認証",
     "membersAndEmailDomains": "メンバーとメールドメイン",
     "spacesAndAnonymousAccess": "スペースと匿名アクセス",
@@ -813,6 +849,7 @@
     "removeTheSavedValueOf": "{{name}} の保存済みの値を削除",
     "keepTheSavedValueOf": "{{name}} の保存済みの値を保持",
     "savedLeaveEmptyToKeepItOr": "保存済みです。保持するには空欄にし、置き換えるには新しい値を入力してください。",
+    "settingsRefused": "設定が拒否されました",
     "settingsSavedTheServerIsConnectingIt": "{{name}}の設定を保存しました。サーバーが接続しています。",
     "settingsCouldNotBeSaved": "{{name}}の設定を保存できませんでした。",
     "turnedOn": "{{name}}を有効にしました。",
@@ -849,6 +886,7 @@
     "disconnectJumpCloud": "{{base}}後で再接続できます。Open Complianceは暗号化済みのJumpCloud APIキー、保存済みの接続とスケジュールも削除します。再接続後にJumpCloudページでもう一度JumpCloudに接続してください。",
     "disconnectAndDelete": "{{base}}保存済みの認証情報を削除します。収集を再開するには{{name}}ページで再接続してください。",
     "disconnectLater": "{{base}}後で再接続できます。",
+    "exampleReadOnly": "{{name}} はサンプルアカウントを使っています。オフにしたり切断したりできるのは実際のアカウントだけです。",
     "couldNotBeTurnedOff": "{{name}}を無効にできませんでした。",
     "jumpCloudReconnected": "JumpCloudに再接続しました。APIキーを暗号化して実行を再開するには、JumpCloudページでもう一度接続してください。",
     "isConnectedAgain": "{{name}}に再接続しました。",
@@ -1101,6 +1139,7 @@
     "fixedDueDate": "期限は{{item}}の記録時に確定しました。",
     "utcTodayOrLaterFixedOnceThe": "本日以降の日付（UTC）です。タスクの記録時に確定します。",
     "changeOwner": "責任者を変更",
+    "severityLabel": "重大度",
     "severity": {
       "critical": "最重要",
       "high": "高",
@@ -1323,6 +1362,18 @@
         "label": "APIトークン",
         "hint": "Observerロールを持つAPI専用ユーザーのトークン"
       },
+      "SENTINELONE_URL": {
+        "label": "コンソールのアドレス",
+        "hint": "例：https://usea1-example.sentinelone.net"
+      },
+      "SENTINELONE_API_TOKEN_FILE": {
+        "label": "APIトークン",
+        "hint": "Viewerロールを持つサービスユーザーのもの"
+      },
+      "TAILSCALE_TAILNET": {
+        "label": "Tailnet ID",
+        "hint": "Tailscaleの Settings > General からTailnet IDをコピーしてください"
+      },
       "SENTRY_URL": {
         "label": "Sentry のアドレス",
         "hint": "sentry.io の場合は空欄。セルフホストの場合は https://sentry.example.com のように入力"
@@ -1358,6 +1409,14 @@
       "ZENDESK_SUBDOMAIN": {
         "label": "サブドメイン",
         "hint": "zendesk.com アドレスの先頭部分（例: example）"
+      },
+      "ZENDESK_CLIENT_ID": {
+        "label": "OAuthクライアントID",
+        "hint": "機密OAuthクライアントの識別子"
+      },
+      "ZENDESK_CLIENT_SECRET_FILE": {
+        "label": "OAuthクライアントシークレット",
+        "hint": "クライアントを保存したときに一度だけ表示されます"
       },
       "ZENDESK_EMAIL": {
         "label": "管理者のメール",
@@ -1404,7 +1463,8 @@
         "hint": "Google Auth Platform > Clients: 上のリダイレクトアドレスを登録した、種類がWeb applicationのクライアント"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
-        "label": "OAuthクライアントシークレット"
+        "label": "OAuthクライアントシークレット",
+        "hint": "OAuthクライアントの作成時にクライアントIDとともに表示されます"
       },
       "HEROKU_TOKEN_FILE": {
         "label": "読み取り専用OAuthトークン",
@@ -1695,15 +1755,103 @@
         "hint": "Vercel の Account Settings > Tokens から。そのチームにスコープを限定します"
       },
       "AUTH0_DOMAIN": {
+        "label": "テナントのドメイン",
         "hint": "アプリのSettingsタブにあるDomain。例: example.eu.auth0.com。カスタムドメインは不可"
       },
       "AUTH0_CLIENT_ID": {
+        "label": "クライアントID",
         "hint": "Machine to Machineアプリの同じSettingsタブにあります"
       },
+      "AUTH0_CLIENT_SECRET_FILE": {
+        "label": "クライアントシークレット",
+        "hint": "read:mfa_policies と read:guardian_factors を許可済みのもの"
+      },
+      "PERSONIO_CLIENT_ID": {
+        "label": "クライアントID",
+        "hint": "Marketplace > Connected Integrations のカスタム連携から取得"
+      },
+      "PERSONIO_CLIENT_SECRET_FILE": {
+        "label": "クライアントシークレット",
+        "hint": "Employeesの読み取りアクセスを持つカスタム連携のAPIシークレット"
+      },
+      "POSTHOG_URL": {
+        "label": "PostHogのアドレス",
+        "hint": "US Cloudの場合は空欄のままにします。EU Cloudの場合は https://eu.posthog.com、またはご自身の公開HTTPSオリジンを入力してください。アドレスを変更した場合はキーを再入力してください。"
+      },
+      "POSTHOG_ORGANIZATION": {
+        "label": "組織のUUID",
+        "hint": "プロジェクトを所有する組織"
+      },
+      "POSTHOG_PROJECT": {
+        "label": "プロジェクトID",
+        "hint": "プロジェクト設定にある数値ID"
+      },
+      "POSTHOG_AUTH_TOKEN_FILE": {
+        "label": "個人APIキー",
+        "hint": "組織、組織メンバー、プロジェクト、アクセス制御の読み取りアクセスのみ"
+      },
+      "OCI_TENANCY": {
+        "label": "テナンシーのOCID",
+        "hint": "APIキー構成のプレビューから取得"
+      },
+      "OCI_USER": {
+        "label": "ユーザーのOCID",
+        "hint": "専用の読み取り専用ユーザー"
+      },
+      "OCI_REGION": {
+        "label": "リージョン",
+        "hint": "商用リージョンの識別子（例：eu-frankfurt-1）"
+      },
+      "OCI_FINGERPRINT": {
+        "label": "フィンガープリント",
+        "hint": "API署名キーのフィンガープリント"
+      },
+      "OCI_PRIVATE_KEY_FILE": {
+        "label": "秘密鍵",
+        "hint": "PEM形式の暗号化されていないRSA秘密鍵"
+      },
+      "ANTHROPIC_ORGANIZATION": {
+        "label": "組織ID",
+        "hint": "Claude Consoleの Settings > Organization から取得"
+      },
+      "ANTHROPIC_ADMIN_KEY_FILE": {
+        "label": "Admin APIキー",
+        "hint": "Claude ConsoleのAdmin APIキーは組織全体を変更できます。このコネクタはGETリクエストのみを送信します。"
+      },
+      "OPENAI_ORGANIZATION": {
+        "label": "組織ID",
+        "hint": "General settings にある org- で始まるID"
+      },
+      "OPENAI_ADMIN_KEY_FILE": {
+        "label": "管理キー",
+        "hint": "読み取りアクセスのみを持つAPI Platformの組織管理キー"
+      },
+      "CLERK_INSTANCE_ID": {
+        "label": "インスタンスID",
+        "hint": "GET /v1/instance が返す ins_ で始まるID。"
+      },
+      "CLERK_SECRET_KEY_FILE": {
+        "label": "シークレットキー",
+        "hint": "Clerkには読み取り専用のインスタンスキーがありません。シークレットキーでは書き込みも可能です。Open ComplianceはGETリクエストのみを送信します。"
+      },
+      "KUBERNETES_URL": {
+        "label": "APIサーバー",
+        "hint": "DNS名と任意のポートを含むHTTPSアドレス"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "クラスターのCA",
+        "hint": "APIサーバーのPEM証明書"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccountのトークン",
+        "hint": "view ClusterRoleと、バインディングを一覧する追加ルールに紐付いたもの"
+      },
       "TAILSCALE_CLIENT_ID": {
+        "label": "OAuthクライアントID",
         "hint": "Settings > Trust credentials > Credential > OAuthで作成します"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
+        "label": "OAuthクライアントシークレット",
         "hint": "表示は一度だけです。Devices: CoreのReadだけを付与します"
       }
     },
@@ -3156,6 +3304,7 @@
       "verificationStoppedBeforeRecordingChangesReconnectDigitalOceanTo": "変更を記録する前に検証が停止しました。アカウントを切り替えるにはDigitalOceanに再接続してください。"
     },
     "emailDomains": {
+      "exampleRun": "合成データによる実行例です。",
       "actionsForOn": "{{v1}}の{{v0}}の操作",
       "addADomainFirst": "先にドメインを追加してください。",
       "addADomainToCheckItsPublicDNS": "公開DNSレコードをチェックするにはドメインを追加してください。認証情報は不要です。",
@@ -4042,6 +4191,9 @@
       "value2StepVerification": "2段階認証プロセス",
       "value2StepVerificationEnforced": "2段階認証プロセスを強制",
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "この環境で初めてロールを読み取った時点ですでに管理者でしたが、名簿にはありません。",
+      "runDetails": "実行の詳細",
+      "allPermissionsGranted_one": "{{amount}} 件の権限を付与済み",
+      "allPermissionsGranted_other": "{{amount}} 件すべての権限を付与済み",
       "signInAndRun": "Google にログインして実行"
     },
     "heroku": {
@@ -5981,6 +6133,10 @@
       "peopleRecordedAsHavingLeftInHRAre": "人事部門で退職者として記録された人がSupabase組織から外されている",
       "pointInTimeRecoveryPITRIsActiveAnd": "プロビジョニング済みのプロジェクトでポイントインタイムリカバリ（PITR）が有効で正常に動作している",
       "postgresSSLTLSEnforcementIsEnabledAndApplied": "PostgresのSSL/TLS必須設定が有効で適用されている",
+      "authLeakedPasswords": "漏えいしたパスワードからの保護が有効",
+      "authPasswordLength": "パスワードの最小長が8文字以上",
+      "authEmailConfirmation": "メールの自動確認が無効",
+      "authRefreshRotation": "リフレッシュトークンのローテーションが有効",
       "projectSupabaseAuthEnablesMFAEnrollmentAndVerification": "プロジェクトのSupabase AuthでMFAの登録と検証が有効である",
       "rowLevelSecurityAndDataAPIExposureChecks": "行レベルセキュリティとData APIの公開範囲のチェックにERRORの指摘事項がない",
       "scheduledRunsAreStoppedAndEarlierResultsStay11": "定期実行は停止中です。過去の結果は保持されます。Supabaseへの再接続は",
