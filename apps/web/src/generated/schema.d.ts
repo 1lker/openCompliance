@@ -18746,6 +18746,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             id: string;
+            status?: components["schemas"]["CheckStatus"] | null;
         };
         /** @description Request body to check the custom domain's DNS records now. */
         CheckCustomDomain: {
@@ -18909,6 +18910,10 @@ export interface components {
             access?: components["schemas"]["Member"] | null;
             checks: components["schemas"]["CheckSummary"][];
             nextCursor: components["schemas"]["CheckCursor"] | null;
+            /** @description Authorized totals by status before pagination when grouped. Missing statuses have zero checks. */
+            resultCounts?: {
+                [key: string]: number;
+            } | null;
         };
         CheckSummary: {
             /** Format: date-time */
@@ -55419,6 +55424,10 @@ export interface operations {
                 repository?: string;
                 /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too. */
                 current?: boolean;
+                /** @description Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false. */
+                groupByResult?: boolean;
+                /** @description Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit. */
+                afterResult?: components["schemas"]["CheckStatus"];
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -55430,7 +55439,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event */
+            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending within each optional result group. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event */
             200: {
                 headers: {
                     [name: string]: unknown;

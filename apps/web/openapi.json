@@ -11308,6 +11308,24 @@
             }
           },
           {
+            "name": "groupByResult",
+            "in": "query",
+            "description": "Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "afterResult",
+            "in": "query",
+            "description": "Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CheckStatus"
+            }
+          },
+          {
             "name": "afterCheckedAt",
             "in": "query",
             "description": "Copy checkedAt verbatim from nextCursor. Requires afterId.",
@@ -11329,7 +11347,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event",
+            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending within each optional result group. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event",
             "content": {
               "application/json": {
                 "schema": {
@@ -110640,6 +110658,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckStatus",
+                "description": "Present only for result-grouped pages."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -111203,6 +111232,20 @@
                 "type": "null"
               }
             ]
+          },
+          "resultCounts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Authorized totals by status before pagination when grouped. Missing statuses have zero checks.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

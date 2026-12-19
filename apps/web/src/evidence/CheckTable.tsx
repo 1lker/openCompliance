@@ -11,6 +11,7 @@ import {
   isCheckStatus,
   isConnectorProvider,
   type CheckCursor,
+  type CheckPage,
   type CheckSource,
   type CheckStatus,
   type CheckSummary,
@@ -20,9 +21,10 @@ import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
-import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows, RowSection, RowSections } from "../ui/layout";
+import type { PageGroups } from "../ui/layout/GroupedRegister";
 import { useIsNarrow } from "../ui/breakpoints";
-import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, CheckResultBadge, CheckResultText } from "../ui/status/CheckResultBadge";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -51,6 +53,8 @@ export type CheckSearchBridge = { draft: () => string; cancel: () => void };
 
 export function CheckTable({
   checks,
+  groups,
+  resultCounts,
   cursor,
   selectedId,
   filters = EMPTY_EVIDENCE_FILTERS,
@@ -63,6 +67,8 @@ export function CheckTable({
   onFiltersChange,
 }: {
   checks: CheckSummary[];
+  groups: PageGroups<CheckSummary>;
+  resultCounts?: CheckPage["resultCounts"];
   cursor: CheckCursor | null;
   selectedId: string;
   /** The active URL filters for the Checks list. */
@@ -316,7 +322,25 @@ export function CheckTable({
         />
       ) : (
         <ContentStack>
-          <Rows aria-label={t("evidence.checks")}>{checks.map(renderRow)}</Rows>
+          <div role="list" aria-label={t("evidence.checks")}>
+            <RowSections>
+              {groups.sections.map(({ key, rows, open }) => {
+                const result = rows[0]!.status;
+                return (
+                  <div key={key} role="listitem">
+                    <RowSection
+                      label={<CheckResultText result={result} />}
+                      count={resultCounts?.[result]}
+                      isOpen={open}
+                      onOpenChange={(isOpen) => groups.toggle(key, isOpen)}
+                    >
+                      <Rows aria-label={CHECK_RESULT_FORMS[result].label}>{rows.map(renderRow)}</Rows>
+                    </RowSection>
+                  </div>
+                );
+              })}
+            </RowSections>
+          </div>
           {footer}
         </ContentStack>
       )}

@@ -30,7 +30,7 @@ function readChoices(key: string): Choices {
  * For a server page, also group its rows in order and expose only open rows to selection and peek.
  */
 export function usePageGroups<T extends { id: string }>(
-  { workspaceId, memberId }: WorkspaceAccess,
+  { workspaceId, memberId }: Pick<WorkspaceAccess, "workspaceId" | "memberId">,
   list: string,
   page?: { rows: readonly T[]; keyOf: ((row: T) => string) | undefined; peekId: string | null },
 ) {

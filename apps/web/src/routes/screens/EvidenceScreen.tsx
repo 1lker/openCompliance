@@ -106,6 +106,7 @@ export default function EvidenceScreen() {
     return (
       <EvidenceWorkspace
         checks={session.checks}
+        resultCounts={session.state.kind === "ready" ? session.state.evidence.resultCounts : undefined}
         cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
         filters={filters}
