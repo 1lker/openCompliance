@@ -40,7 +40,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 56] = [
+pub const ALL_PROVIDERS: [Provider; 55] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,

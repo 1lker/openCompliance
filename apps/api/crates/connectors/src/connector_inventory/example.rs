@@ -20,7 +20,7 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 56] = [
+pub const PROVIDERS: [Provider; 55] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,

@@ -4,7 +4,6 @@ use super::{Provider, ReviewIdentity};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgConnection;
-use std::collections::BTreeMap;
 
 pub struct Receipt {
     pub fetched_at: DateTime<Utc>,
