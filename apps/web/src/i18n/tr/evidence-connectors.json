@@ -1496,7 +1496,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Erişim belirteci",
-        "hint": "Settings > Access tokens sayfasından, yalnızca read_api izniyle"
+        "hint": "Yalnızca read_api kapsamını seçin. Grup veya proje için Settings > Access tokens bölümüne gidin. Kişisel belirteç için Generate token menüsünden Legacy token seçeneğini seçin"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",

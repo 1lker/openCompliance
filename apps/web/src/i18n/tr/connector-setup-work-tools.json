@@ -16,9 +16,9 @@
     "connect": "Kurulum kimliğini kopyalayın: GitHub'da açılan adresin sonundaki sayı. “GitHub bağlantısını kur”u seçin, yapıştırın ve kaydedin."
   },
   "gitlab": {
-    "plan": "GitLab.com'da grup ve proje erişim belirteçleri Premium veya Ultimate ister. GitLab.com Free'de bunun yerine ayrı bir kullanıcının kişisel erişim belirtecini kullanın: onay kuralı kontrolleri o zaman yetersiz kanıt okur.",
-    "openTokens": "Okunacak grubu (veya projeyi) açın, sonra Settings > Access tokens > Add new token. Grubun Owner rolüne (projede Maintainer) sahip olmanız gerekir.",
-    "create": "Adını Open Compliance koyun, bir bitiş tarihi seçin, Maintainer rolünü seçin (Reporter ile korumalı dal kontrolü yetersiz kanıt okur) ve yalnızca read_api'yi işaretleyin: başka kapsamı olan belirteç reddedilir. Belirteci kopyalayın.",
+    "plan": "GitLab.com’da grup ve proje belirteçleri için Premium veya Ultimate gerekir. Deneme süresinde yalnızca bir proje belirteci oluşturabilirsiniz. GitLab.com Free’de bu iş için ayrılmış kullanıcının profil resmine tıklayıp Edit profile > Access > Personal access tokens > Generate token > Legacy token yolunu izleyin. Free planında proje onay kuralları ve ayarları yoktur.",
+    "openTokens": "Self-Managed ve Dedicated sürümlerinde tüm lisanslar grup ve proje belirteçlerini destekler. Grup için Owner, proje için Maintainer veya Owner rolüyle ilgili grubu ya da projeyi açıp Settings > Access tokens > Add new token yolunu izleyin.",
+    "create": "Belirtece Open Compliance adını verip bir son kullanma tarihi seçin. Grup veya proje belirteci için Maintainer rolünü seçin. Reporter rolüyle korumalı dallar için yeterli kanıt toplanamaz. Yalnızca read_api kapsamını seçin. Başka kapsamlar da içeren belirteçler reddedilir. Belirteç türüne göre Create group access token, Create project access token veya Generate token düğmesine tıklayıp belirteci hemen kopyalayın.",
     "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },

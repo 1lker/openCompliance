@@ -1496,7 +1496,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
-        "hint": "From Settings > Access tokens, with read_api only"
+        "hint": "Use only read_api. For a group or project, go to Settings > Access tokens. For a personal token, choose Legacy token under Generate token"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
