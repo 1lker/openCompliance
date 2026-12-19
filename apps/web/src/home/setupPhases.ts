@@ -30,3 +30,7 @@ export const STEP_KEYS = Object.keys(phaseByStep) as StepKey[];
 export function phaseSteps(phase: Phase) {
   return STEP_KEYS.filter((key) => phaseByStep[key] === phase);
 }
+
+/** The dashboard and the checklist reserve the same rows before the server reports availability. */
+export const SETUP_PHASE_ROWS = SETUP_PHASES.map((phase) =>
+  phaseSteps(phase).length + Number(phase === "getSetUp"));

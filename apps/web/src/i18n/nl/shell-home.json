@@ -337,6 +337,7 @@
       "auditor_request_list_ready": "Lijst met auditverzoeken"
     },
     "profileSaved": "Bedrijfsgegevens opgeslagen",
+    "totalSteps": "{{done}} van {{total}} stappen voltooid",
     "getSetUp": "Aan de slag",
     "bringTeam": "Betrek het team",
     "closeGaps": "Los tekortkomingen op",

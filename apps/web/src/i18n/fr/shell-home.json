@@ -338,6 +338,7 @@
       "auditor_request_list_ready": "Liste des demandes"
     },
     "profileSaved": "Informations de l’entreprise enregistrées",
+    "totalSteps": "{{done}} étapes sur {{total}} terminées",
     "getSetUp": "Démarrer la configuration",
     "bringTeam": "Impliquer l’équipe",
     "closeGaps": "Combler les lacunes",

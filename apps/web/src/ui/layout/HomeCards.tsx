@@ -5,6 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { SetupStepMark } from "../status/SetupStageText";
 import { Mark } from "../marks/Mark";
 import { ListRow, type ListRowProps } from "./Rows";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -59,11 +60,19 @@ export function HomeCard({
 }
 
 /** Roadmap bands are headings. All steps stay visible in their phase. */
-export function HomePhaseHeading({ title, count, current }: { title: string; count: string; current: boolean }) {
+export function HomePhaseHeading({ title, count, current, complete }: {
+  title: string;
+  count: string;
+  current: boolean;
+  complete: boolean;
+}) {
   return (
     <h3 className="oc-home-phase-heading" aria-current={current ? "step" : undefined}>
+      <Icon icon="chevronDown" size="sm" color="secondary" />
       <Text weight="medium">{title}</Text>
       <Text type="supporting" hasTabularNumbers>{count}</Text>
+      {current && <SetupStepMark state="in_progress" />}
+      {complete && <SetupStepMark state="done" />}
     </h3>
   );
 }

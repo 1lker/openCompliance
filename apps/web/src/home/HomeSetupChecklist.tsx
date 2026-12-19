@@ -13,13 +13,14 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, HomeCard, HomePhaseHeading, InlineRow, ListRow, Rows, TightStack } from "../ui/layout";
+import { ActionLink, HomeCard, HomePhaseHeading, InlineRow, ListRow, RowGoEnd, Rows, TightStack } from "../ui/layout";
+import { PageFailure } from "../ui/states/PageFailure";
 import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
-import { phaseSteps, SETUP_PHASES } from "./setupPhases";
+import { phaseSteps, SETUP_PHASES, SETUP_PHASE_ROWS } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -270,13 +271,17 @@ function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
 function StepRow({ step, access }: { step: RoadmapStep; access: WorkspaceAccess }) {
   const title = t(`setup.step.${step.key}`);
   const { action } = step;
+  const restricted = action && lacksViewCapability(access, action.view);
+  const actionable = Boolean(action && !restricted);
   return (
     <ListRow
       aria-label={title}
       leading={<SetupStepMark state={step.state} />}
       title={title}
       meta={step.fact}
-      body={action && (lacksViewCapability(access, action.view)
+      hasBodyLink={actionable}
+      status={actionable && <RowGoEnd />}
+      body={action && (restricted
         ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
         : <ActionLink isFlush href={action.href} label={action.label} />)}
     />
@@ -346,6 +351,7 @@ function ChecklistRows({ groups, profile, access, byStage }: {
             <HomePhaseHeading
               title={t(`setup.${phase}`)}
               current={Boolean(next && rows.includes(next))}
+              complete={done === rows.length}
               count={t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
             />
             {phase === "getSetUp" && profileRow}
@@ -367,7 +373,7 @@ function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
   const step: RoadmapStep = {
     key: "company_profile",
     state,
-    fact: done ? t("setup.profileSaved") : "",
+    fact: done ? t("setup.profileSaved") : profile.data ? t("home.inProgress") : t("home.notStarted"),
     action: done ? undefined : { label, view: "program-profile", href: workspaceHref("program-profile") },
   };
   return { loading: false, step };
@@ -375,7 +381,7 @@ function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
 
 /**
  * The checklist's read. Only a refused session asks the workspace to check it again; an answer that is not a checklist
- * takes the checklist away and leaves the rest of Home alone.
+ * takes the checklist away and leaves the rest of Home alone. Initial failures and Retry stay together in the card.
  */
 function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const checklist = useQuery(setupChecklistQuery(access));
@@ -394,9 +400,10 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   const { refetch } = checklist;
   const retry = useCallback(() => void refetch(), [refetch]);
   // A completed workspace shows no checklist, so a failed refresh of it has no heading to point the banner at.
-  useHomeRead("checklist", { failed: failed && !complete, hasResult: Boolean(checklist.data), retry });
+  useHomeRead("checklist", { failed: failed && Boolean(checklist.data) && !complete, hasResult: Boolean(checklist.data), retry });
   return {
     data: checklist.data,
+    retry,
     failed,
     withdrawn,
     loadedAt: checklist.dataUpdatedAt ? new Date(checklist.dataUpdatedAt).toISOString() : undefined,
@@ -408,7 +415,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { data, failed, withdrawn, loadedAt } = useSetupChecklist(access, onAccessChange);
+  const { data, failed, withdrawn, loadedAt, retry } = useSetupChecklist(access, onAccessChange);
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
   const hidden = withdrawn || data?.complete || (!data && !failed && rememberedComplete(access));
@@ -418,18 +425,24 @@ export default function SetupChecklist({ access, onAccessChange }: {
     if (byStage && !hidden && !loading) document.getElementById(HEADING_ID)?.scrollIntoView();
   }, [byStage, hidden, loading]);
   if (hidden) return null;
-  if (loading) return <HomeSetupSkeleton />;
+  if (loading) return <HomeSetupSkeleton phases={SETUP_PHASE_ROWS} />;
 
   const groups = data ? data.stages.flatMap((stage) => {
     const rows = stage.steps.filter((step) => step.state !== "not_available").map((step) => stepOf(step, data));
     return rows.length ? [{ stage, rows }] : [];
   }) : [];
   const done = groups.filter(({ stage }) => stageState(stage) === "done").length;
+  const rows = groups.flatMap((group) => group.rows);
+  if (profile.step) rows.unshift(profile.step);
+  const stepCount = t("setup.totalSteps", {
+    done: formatCount(rows.filter((row) => row.state === "done").length),
+    total: formatCount(rows.length),
+  });
   return (
     <HomeCard
       title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
-      meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
+      meta={data && (failed && loadedAt ? <LoadedAt value={loadedAt} /> : stepCount)}
       footer={groups.length > 0 && (
         <Button
           variant="secondary"
@@ -439,7 +452,14 @@ export default function SetupChecklist({ access, onAccessChange }: {
         />
       )}
     >
-      {!data ? <Text color="secondary">{t("setup.notAvailable")}</Text> : (
+      {!data ? (
+        <PageFailure
+          kind="load"
+          title={t("states.failed", { names: t("home.theSetupChecklist") })}
+          description={t("setup.notAvailable")}
+          onRetry={retry}
+        />
+      ) : (
         <>
           <ProgressBar
             label={t("setup.setupProgress")}

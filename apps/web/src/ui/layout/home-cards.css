@@ -68,8 +68,26 @@
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
+.oc-home-focus-setup {
+  --oc-setup-band-height: var(--size-element-lg);
+}
+
+@media (width < 40rem) {
+  .oc-home-focus-setup {
+    --oc-setup-band-height: var(--spacing-11);
+  }
+}
+
+.oc-home-phase-heading > .astryx-icon {
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  font-size: var(--spacing-4);
+  flex: none;
+}
+
 .oc-home-phase-heading {
   display: flex;
+  min-block-size: var(--oc-setup-band-height);
   align-items: center;
   flex-wrap: wrap;
   gap: var(--spacing-1) var(--spacing-2);

@@ -464,6 +464,8 @@ export type ListRowProps = {
   "aria-label"?: string;
   /** Fixed leading status column for two-line steps. */
   leading?: ReactNode;
+  /** Delegate the row to its one visible action link when the label belongs below the facts. */
+  hasBodyLink?: boolean;
   /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
   /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
@@ -524,6 +526,7 @@ export type ListRowProps = {
 export function ListRow({
   "aria-label": ariaLabel,
   leading,
+  hasBodyLink,
   title,
   status,
   meta,
@@ -543,13 +546,13 @@ export function ListRow({
   keepsMenuSlot,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
-  const interactive = Boolean(href || onActivate);
+  const interactive = Boolean(href || onActivate || hasBodyLink);
 
   const handleRowClick = (event: MouseEvent<HTMLLIElement>) => {
     if (!interactive) return;
     const row = event.currentTarget;
     if (isSyntheticRowDelegation(row)) return;
-    const trigger = row.querySelector<HTMLElement>(".oc-list-row-trigger");
+    const trigger = row.querySelector<HTMLElement>(hasBodyLink ? ".oc-list-row-body a[href]" : ".oc-list-row-trigger");
     if (!trigger) return;
     activateRowTarget(event, row, trigger);
   };

@@ -337,6 +337,7 @@
       "auditor_request_list_ready": "Audit request list"
     },
     "profileSaved": "Company details saved",
+    "totalSteps": "{{done}} of {{total}} steps done",
     "getSetUp": "Get set up",
     "bringTeam": "Bring the team in",
     "closeGaps": "Close gaps",

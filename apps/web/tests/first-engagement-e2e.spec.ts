@@ -331,12 +331,12 @@ test(
           new URL(response.url()).pathname === "/api/workspace/setup-checklist"
           && response.request().method() === "GET"
           && response.status() === 200,
-      );
+      ).then((response) => response.json() as Promise<SetupChecklist>);
       await signInUi(page, "/", operatorCode);
       // A new workspace opens the first sign-in setup over Home; leave it to reach the checklist.
       await page.getByRole("button", { name: "Set up later", exact: true }).click();
       await expect(checklistRegion(page)).toBeVisible();
-      const fresh = (await (await initialChecklistRead).json()) as SetupChecklist;
+      const fresh = await initialChecklistRead;
       const todayUtc = fresh.asOf.slice(0, 10);
       const nextYearUtc = addDays(todayUtc, 365);
       const periodStartUtc = addDays(todayUtc, -30);

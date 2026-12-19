@@ -1,3 +1,4 @@
+import { SETUP_PHASE_ROWS } from "./home/setupPhases";
 import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
@@ -291,6 +292,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   return (
     <PageSkeleton
       kind={kind}
+      setupPhases={kind === "dashboard" && manager ? SETUP_PHASE_ROWS : undefined}
       label={labels[view]}
       rows={rows}
       toolbar={toolbar}
