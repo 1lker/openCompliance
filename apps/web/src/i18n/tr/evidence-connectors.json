@@ -1394,11 +1394,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Ayarlar > Entegrasyonlar > API kimlik bilgileri altındaki bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Marketplace > Connected Integrations bölümündeki özel entegrasyonun Client ID değeri"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Kişiler (Persons) için okuma erişimi olan bir API kimlik bilgisine ait olmalıdır"
+        "hint": "Employees için okuma izni olan özel entegrasyonun API secret değeri"
       },
       "POSTHOG_URL": {
         "label": "PostHog adresi",
@@ -4876,9 +4876,9 @@
       "peopleEnrolments": "Kişiler ve kayıtlar",
       "readOnlyGETEndpointsCalledOnTheRegional": "Bölgesel KnowBe4 Reporting API üzerinde çağrılan salt okunur GET uç noktaları. Yazma yetkili User Event API asla kullanılmaz.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Salt okunur Reporting API Bearer belirtecinin değiştirileceği dosya:",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundation veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API erişimi için KnowBe4 Platinum, Diamond, SAT Foundations veya SAT Advanced gerekir. Reporting API erişimi etkinleştirilene kadar eğitim tamamlama kanıtı yetersiz kalır.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Zamanlamayı kapatana kadar KnowBe4 verileri UTC saatine göre bu aralıklarla okunur.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundation veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Bir yönetici salt okunur bir Reporting API Bearer belirteciyle KnowBe4 hesabı (Platinum, Diamond, SAT Foundations veya SAT Advanced planı) bağlayana kadar güvenlik farkındalığı eğitimini tamamlama kontrolleri çalıştırılamaz.",
       "setBeforeDecidingTrainingCompletion": "Eğitimin tamamlanmasına karar vermeden önce {{v0}} ayarını yapın",
       "startDateNotReported": "Başlangıç tarihi bildirilmedi",
       "started": "Başlangıç",

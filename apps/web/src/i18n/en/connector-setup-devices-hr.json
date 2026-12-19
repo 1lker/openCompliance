@@ -3,8 +3,8 @@
     "admin": "You need a BambooHR full admin to create an access level and a user.",
     "user": "Create a dedicated user with a custom View-only access level that can see status, work email, hire and termination dates, department, job title and manager of every employee.",
     "fieldsLink": "Fields it must see",
-    "key": "Signed in as that user, open the account menu at the top right > API Keys > Add New Key. Name it Open Compliance and copy the key (shown once).",
-    "connect": "Choose Connect BambooHR, enter your company subdomain (the part before .bamboohr.com), paste the key and choose Save and connect."
+    "key": "Sign in as that user. Click your name in the lower left, then choose API Keys > Add New Key. Name it Open Compliance and copy the key (shown once).",
+    "connect": "Choose Connect BambooHR and enter your company subdomain (the part before .bamboohr.com). Paste either the API key or an existing OAuth access token with the employee scope. Leave the other field blank and choose Save and connect."
   },
   "deel": {
     "prereq": "Your organization's Customer Due Diligence check must be complete, and you need the developer_center.manage permission.",
@@ -13,10 +13,10 @@
     "connect": "Copy the token, choose Connect Deel, paste it and choose Save and connect. The token expires after 90 days unless you chose otherwise."
   },
   "personio": {
-    "admin": "You need a Personio admin who may manage API credentials.",
-    "credential": "In Personio, open Settings > Integrations > API credentials > Generate new credential and name it Open Compliance.",
-    "scope": "Give it read access to Persons only (personio:persons:read). Nothing else is needed.",
-    "connect": "Choose Connect Personio, paste the Client ID and Client secret and choose Save and connect."
+    "admin": "You need Personio Core Pro and edit rights for Marketplace Integration and API.",
+    "credential": "Go to Marketplace > Connected Integrations > Create custom integration. Name it Open Compliance.",
+    "scope": "Under Access rights, select Read only for Employees (personio:persons:read). In Readable employee attributes, select the fields for person ID, work email, person and employment status, employment start and end dates, termination date and supervisor ID.",
+    "connect": "Copy the Client ID and API secret. Choose Connect Personio, paste them into Client ID and Client secret, then choose Save and connect."
   },
   "rippling": {
     "owner": "Your company needs the Rippling API SKU and Rippling IT for the device check. Sign in with an account that has Create and manage API Tokens and can view all workers, departments and devices. Ideally, use a dedicated service admin account. Rippling revokes the token when its owner leaves.",
@@ -24,8 +24,8 @@
     "connect": "Choose Create and copy the token now. Rippling shows it only once. Choose Connect Rippling, paste it into API token and choose Save and connect. Keep the schedule on. Tokens expire after more than 30 days of inactivity."
   },
   "knowbe4": {
-    "plan": "The Reporting API needs a Platinum, Diamond, SAT Foundation or SAT Advanced subscription, and you need to be a KnowBe4 account admin.",
-    "token": "In KnowBe4, open Account Settings > Account Integrations > API > Reporting API, turn on Reporting API access and copy the token. Never use the User Event API key.",
+    "plan": "The Reporting API requires a Platinum, Diamond, SAT Foundations or SAT Advanced subscription. Sign in as a KnowBe4 account admin.",
+    "token": "In KSAT, select your email address > Account Settings > Account Integrations > API. Turn on Enable Report API Access. Open Reporting API > + Create New API Token. Enter a name, enable Status and select Create Token. Click the token to copy it before closing the window. Never use the User Event API key.",
     "connect": "Choose Connect KnowBe4, enter your region's Reporting API address (us, eu, ca, uk or de, such as https://eu.api.knowbe4.com), paste the token and choose Save and connect.",
     "roster": "The training check also needs a people roster from an HR connector, such as BambooHR, Deel, Personio or Rippling."
   },
@@ -81,8 +81,8 @@
     "connect": "Choose Connect Tenable VM, paste both keys, leave Deployment empty for cloud.tenable.com (or enter fedcloud) and choose Save and connect."
   },
   "snyk": {
-    "plan": "The Snyk API and service accounts need Snyk Enterprise, and you need the Group Admin role (or Org Admin for one organization).",
-    "account": "In Snyk, open your group's Settings > Service accounts and create one with the Group Viewer role (or, in one organization's settings, one with a read-only custom role). Copy the token (shown once).",
+    "plan": "Service accounts require Snyk Enterprise. A Group Admin can create one for a group or organization. A Group Member who is also an Org Admin can create one for that organization.",
+    "account": "In the group or organization, go to Settings > Service accounts > Create a service account. Enter a unique name. For a group, choose Group Viewer. For one organization, use a custom role with only View Organization, View Projects and View Project history. Choose Create and copy the API token before closing. Snyk shows it only once.",
     "connect": "Choose Connect Snyk, pick your region (SNYK-US-01 for app.snyk.io, SNYK-US-02, SNYK-EU-01 or SNYK-AU-01), paste the token and choose Save and connect. To read one organization only, add its Organization ID from its Settings > General."
   }
 }

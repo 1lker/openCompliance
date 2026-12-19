@@ -3061,9 +3061,11 @@ An administrator can connect it from **Connectors** > **Personio** > **Connect**
 
 The **Connect Personio** form asks for **Client ID** and **Client secret**.
 
-1. In Personio, go to **Settings** > **Integrations** > **API credentials** > **Generate new credential**.
-2. Name it `Open Compliance` and give it read access to **Persons** only (including employments).
-3. Copy the **Client ID** and **Client secret**.
+1. You need **Core Pro** and edit rights for **Marketplace Integration and API**. Go to [Marketplace > Connected Integrations > Create custom integration](https://support.personio.de/hc/en-us/articles/4404623630993-Generate-and-manage-API-credentials) and name it `Open Compliance`.
+2. Under **Access rights**, select **Read** only for **Employees**. In **Readable employee attributes**, look for the English attributes corresponding to these API fields:
+   - [Persons](https://developer.personio.de/reference/get_v2-persons) — person ID (`id`), work email (`email`) and person status (`status`). The documented scope is `personio:persons:read`.
+   - [Latest employment](https://developer.personio.de/reference/get_v2-persons-person-id-employments) — employment status (`status`), start and end dates (`employment_start_date`, `employment_end_date`), termination date (`termination.termination_date`, used if the end date is missing) and supervisor ID (`supervisor.id`). Personio does not document a scope for this endpoint.
+3. Copy the **Client ID** and **API secret**. Enter the API secret in **Client secret**.
 4. In Open Compliance, open **Connectors** > **Personio**, choose **Connect Personio**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Personio** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
@@ -3076,7 +3078,7 @@ Connected looks like this: the **Personio** row on **Connectors** reads **Connec
 | `OPEN_COMPLIANCE_PERSONIO_CLIENT_ID` | The client ID of the API credential |
 | `OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE` | Path to the regular file holding the credential's client secret (<= 64 KiB) |
 
-With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/personio.yaml` mounts the secret file read-only at `/run/secrets/personio_client_secret`. In Personio, open **Settings** > **Integrations** > **API credentials**, create a credential, and give it read access to **Persons** only. People whose status is inactive are counted and left out of scope. A status the check does not recognize, a missing scope, a listing that stopped before its last page or a failed read keeps the result at insufficient evidence rather than passing.
+With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/personio.yaml` mounts the secret file read-only at `/run/secrets/personio_client_secret`. Use the [custom integration and readable attributes above](#connect-personio-step-by-step). People whose status is inactive are counted and left out of scope. A status the check does not recognize, a missing scope, a listing that stopped before its last page or a failed read keeps the result at insufficient evidence rather than passing.
 
 Each run also reads the latest employment of every person (`GET /v2/persons/{id}/employments`, one request per person) for its status, start date, end date and supervisor, and publishes the people roster that the leaver and account-linking tests of other connectors read, as BambooHR, Deel and Rippling do. A person Personio calls inactive is a leaver; an active person is active, also while on leave; a person with no status of their own takes the status of their latest employment (onboarding counts as not started). Where the two disagree in a way the connector cannot settle, the person is neither active nor a leaver. The employments are read six requests at a time inside the run's three-minute budget, so a very large account may need more than one run's time; the roster is then not published. When any employment cannot be read, no roster is published for that run and those tests record insufficient evidence instead of deciding on part of the people. When more than one HR system is connected, their rosters are combined and people whose records disagree are reported, not guessed.
 
@@ -3427,8 +3429,8 @@ The **Connect BambooHR** form asks for **Company subdomain** and an **API key** 
 
 1. **Company subdomain:** the part before `.bamboohr.com` in your BambooHR address.
 2. Create a dedicated BambooHR user with a custom **View-only** access level that can see every field in [Credentials, scopes, and read-only verification](#credentials-scopes-and-read-only-verification).
-3. Signed in as that user, open the account menu at the top right > **API Keys** > **Add New Key**. Name it `Open Compliance` and copy the key (shown once).
-4. In Open Compliance, open **Connectors** > **BambooHR**, choose **Connect BambooHR**, fill both values and choose **Save and connect**.
+3. For an API key, sign in as that user, [click your name in the lower left](https://documentation.bamboohr.com/docs/getting-started) and choose **API Keys** > **Add New Key**. Name it `Open Compliance` and copy the key (shown once). Skip key creation if you already have an OAuth access token for that user with the [`employee` scope](https://documentation.bamboohr.com/reference/list-employees).
+4. In Open Compliance, open **Connectors** > **BambooHR**, choose **Connect BambooHR** and enter the company subdomain. Fill in only one of **API key** and **OAuth access token**, then choose **Save and connect**.
 
 Connected looks like this: the **BambooHR** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
 
@@ -3454,11 +3456,9 @@ Setting both credential file variables at the same time is refused at startup an
 
 | Scope | Status | What it lets the connector read |
 | --- | --- | --- |
-| `employee` | Required today | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager (`GET /api/v1/employees`). |
-| `offline_access` | Optional (OAuth refresh only) | Keeps OAuth authorization renewable without manual re-consent; not used with an API key. |
-| `training` | Optional (future) | Employee training completion records; not requested by the people roster check today. |
-| `onboarding` | Optional (future) | New-hire packet and onboarding status; not requested by the people roster check today. |
-| `user` | Optional (future) | BambooHR user accounts; not requested by the people roster check today. |
+| `employee` | OAuth only | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager ([GET /api/v1/employees](https://documentation.bamboohr.com/reference/list-employees)). |
+
+The API key inherits the user's access. The connector reads no training, onboarding or user account endpoints and does not refresh OAuth tokens. It needs no additional scopes for those operations.
 
 - **Read-only access-level caveat:** BambooHR's API documentation still lists plain `employee` on write endpoints (`POST /api/v1/employees/{id}`), and an API key inherits its BambooHR user's access level. Create a **dedicated BambooHR service user** with a **custom View-only access level** granting view access to every required roster field (`status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) and **no Edit permissions** on any employee field. Before production use, verify in your BambooHR tenant that employee update requests using this credential return HTTP `403` while `GET /api/v1/employees` succeeds.
 - **Plan note:** BambooHR offers `Core`, `Pro`, and `Elite` plans; BambooHR does not publish a minimum plan tier for Open API access. Confirm Open API entitlement with BambooHR if your tenant returns HTTP `403` or `404`.
@@ -3625,18 +3625,18 @@ The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-o
 
 ### Connect KnowBe4 step by step
 
-The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting API key**. The Reporting API needs a Platinum, Diamond, SAT Foundation or SAT Advanced subscription.
+The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting API key**. The Reporting API needs a Platinum, Diamond, SAT Foundations or SAT Advanced subscription.
 
 1. **Reporting API address:** by your KnowBe4 region: `https://us.api.knowbe4.com`, `https://eu.api.knowbe4.com`, `https://ca.api.knowbe4.com`, `https://uk.api.knowbe4.com` or `https://de.api.knowbe4.com`.
-2. In the KnowBe4 console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**. Turn on Reporting API access and copy the token. Never use the User Event API key.
+2. In KSAT, select your email address in the upper right, then **Account Settings** > **Account Integrations** > **API**. Turn on **Enable Report API Access**. Open **Reporting API** and select **+ Create New API Token**. Enter a name, enable **Status** and select **Create Token**. [Click the token to copy it](https://support.knowbe4.com/hc/en-us/articles/115016090908-Reporting-API-Overview) before closing the window. You cannot view the full token again. Never use the User Event API key.
 3. In Open Compliance, open **Connectors** > **KnowBe4**, choose **Connect KnowBe4**, fill both values and choose **Save and connect**.
 
 The training check also needs a people roster from an HR connector. Connected looks like this: the **KnowBe4** row on **Connectors** reads **Connected** and the training check shows a result.
 
 ### Subscription requirement and Reporting API token
 
-1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundation**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
-2. In the KnowBe4 KSAT console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**, enable Reporting API access, and copy the **Reporting API** Bearer token.
+1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundations**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
+2. Follow [step 2 above](#connect-knowbe4-step-by-step) to create and copy the **Reporting API** bearer token.
 3. **Never use a User Event API key.** KnowBe4 issues a separate write-capable User Event API key (`POST /v1/events`); Open Compliance only authenticates with the read-only Reporting API Bearer token and issues strictly `GET` requests:
 
    | Endpoint | What it lets the connector read |
@@ -4027,8 +4027,8 @@ The Snyk connector reads accessible Snyk organizations, imported repository targ
 The **Connect Snyk** form asks for **Region**, **Service account token** and an optional **Organization ID**. Snyk Enterprise is needed.
 
 1. **Region:** `SNYK-US-01` for `app.snyk.io`, `SNYK-US-02` for `app.us.snyk.io`, `SNYK-EU-01` for `app.eu.snyk.io`, or `SNYK-AU-01` for `app.au.snyk.io`.
-2. In Snyk, open your group's **Settings** > **Service accounts** and create one with the **Group Viewer** role. (Or in one organization's settings, with a read-only custom role.)
-3. Copy the token (shown once).
+2. A **Group Admin** can create a [service account](https://docs.snyk.io/platform-administration/service-accounts/service-accounts) for either a group or an organization. A **Group Member** who is also an **Org Admin** can create one for that organization. In the group or organization, open **Settings** > **Service accounts** > **Create a service account**. Enter a unique name.
+3. For a group, choose **Group Viewer**. For one organization, select a custom role with only **View Organization**, **View Projects** and **View Project history**. Choose **Create** and copy the API token before closing. Snyk shows it only once.
 4. **Organization ID** (optional): in the organization's **Settings** > **General**, copy **Organization ID** to read only that organization.
 5. In Open Compliance, open **Connectors** > **Snyk**, choose **Connect Snyk**, fill the values and choose **Save and connect**.
 
@@ -4038,9 +4038,9 @@ Connected looks like this: the **Snyk** row on **Connectors** reads **Connected*
 
 - **Snyk Enterprise plan required (Free and Team out of scope):** Snyk restricts REST API access, service accounts, and custom roles exclusively to **Snyk Enterprise** plans. Free and Team plans are out of scope because their API tokens return HTTP `401`.
 - **Narrowest read-only role:** Create either a **Group-level service account** with **`Group Viewer`**, or an **Organization-level service account** with a custom role limited strictly to:
-  - `View Organization` (`org.read`) — discover accessible organizations (`GET /orgs` or `GET /orgs/{org_id}`).
+  - `View Organization` (`org.read`) — read a pinned organization (`GET /orgs/{org_id}`) and list its issues. Without an ID the client discovers accessible organizations via `GET /orgs`.
   - `View Projects` (`org.project.read`) — list targets including empty targets (`GET /orgs/{org_id}/targets?exclude_empty=false`) and active project scan metadata (`GET /orgs/{org_id}/projects`).
-  - `View Project history` (`org.project.snapshot.read`) — read open vulnerability issues and Snyk ignore IDs (`GET /orgs/{org_id}/issues?status=open`, filtered client-side to project-scoped non-license issues; HTTP `400` is treated as an invalid response).
+  - `View Project history` (`org.project.snapshot.read`) — together with both permissions above, read open vulnerability issues and Snyk ignore IDs (`GET /orgs/{org_id}/issues?status=open`, filtered client-side to project-scoped non-license issues; HTTP `400` is treated as an invalid response).
 - **Never grant `Organization Collaborator`**, `Organization Admin`, `Group Admin`, or any write permission.
 
 ### Snyk settings

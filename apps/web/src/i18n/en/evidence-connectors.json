@@ -1394,11 +1394,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Of an API credential, from Settings > Integrations > API credentials"
+        "hint": "From the custom integration in Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "Of an API credential with read access to Persons"
+        "hint": "API secret of the custom integration with Employees read access"
       },
       "POSTHOG_URL": {
         "label": "PostHog address",
@@ -4876,9 +4876,9 @@
       "peopleEnrolments": "People & enrolments",
       "readOnlyGETEndpointsCalledOnTheRegional": "Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API).",
       "replaceTheReadOnlyReportingAPIBearerToken": "Replace the read-only Reporting API Bearer token in",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundation, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundations, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Scheduled runs read KnowBe4 at this interval, in UTC, until you turn the schedule off.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundations, or SAT Advanced plan) with a read-only Reporting API Bearer token.",
       "setBeforeDecidingTrainingCompletion": "Set {{v0}} before deciding training completion",
       "startDateNotReported": "Start date not reported",
       "started": "Started",

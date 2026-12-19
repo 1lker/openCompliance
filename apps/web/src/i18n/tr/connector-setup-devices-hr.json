@@ -3,8 +3,8 @@
     "admin": "Erişim düzeyi ve kullanıcı oluşturmak için BambooHR'da tam yönetici (full admin) olmanız gerekir.",
     "user": "Her çalışanın durumunu, iş e-postasını, işe giriş ve çıkış tarihlerini, departmanını, unvanını ve yöneticisini görebilen özel bir View-only erişim düzeyiyle ayrı bir kullanıcı oluşturun.",
     "fieldsLink": "Görmesi gereken alanlar",
-    "key": "O kullanıcıyla oturum açıkken sağ üstteki hesap menüsü > API Keys > Add New Key'i açın. Adını Open Compliance koyun ve anahtarı kopyalayın (bir kez gösterilir).",
-    "connect": "BambooHR bağlantısını kur'u seçin, şirket alt alan adınızı (.bamboohr.com'dan önceki kısım) girin, anahtarı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "key": "Bu kullanıcıyla oturum açın. Sol altta adınıza tıklayın ve API Keys > Add New Key yolunu izleyin. Anahtara Open Compliance adını verin ve yalnızca bir kez gösterilen anahtarı kopyalayın.",
+    "connect": "BambooHR bağlantısını kur düğmesine basın ve şirketinizin alt alan adını (.bamboohr.com öncesindeki kısmı) girin. API anahtarını veya employee kapsamına sahip mevcut OAuth erişim belirtecini yapıştırın. Diğer alanı boş bırakıp Kaydet ve bağlan düğmesine basın."
   },
   "deel": {
     "prereq": "Kuruluşunuzun Customer Due Diligence kontrolü tamamlanmış olmalı ve developer_center.manage izniniz olmalı.",
@@ -13,10 +13,10 @@
     "connect": "Token'ı kopyalayın, Deel bağlantısını kur'u seçin, yapıştırın ve Kaydet ve bağlan'ı seçin. Başka bir süre seçmediyseniz token 90 gün sonra sona erer."
   },
   "personio": {
-    "admin": "API kimlik bilgilerini yönetebilen bir Personio yöneticisi olmanız gerekir.",
-    "credential": "Personio'da Settings > Integrations > API credentials > Generate new credential'ı açın ve adını Open Compliance koyun.",
-    "scope": "Yalnızca Persons için okuma erişimi verin (personio:persons:read). Başka bir şey gerekmez.",
-    "connect": "Personio bağlantısını kur'u seçin, Client ID ve Client secret'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "admin": "Personio Core Pro planı ve Marketplace Integration and API için düzenleme yetkisi gerekir.",
+    "credential": "Marketplace > Connected Integrations > Create custom integration yolunu izleyin. Entegrasyona Open Compliance adını verin.",
+    "scope": "Access rights bölümünde yalnızca Employees için Read iznini seçin (personio:persons:read). Readable employee attributes listesinden kişi kimliği, iş e-postası, kişi durumu, istihdam durumu, işe başlama ve iş bitiş tarihleri, fesih tarihi ve yönetici kimliği için ilgili alanları seçin.",
+    "connect": "Client ID ve API secret değerlerini kopyalayın. Personio bağlantısını kur düğmesine basın. Değerleri sırasıyla İstemci kimliği ve İstemci gizli anahtarı alanlarına yapıştırıp Kaydet ve bağlan düğmesine basın."
   },
   "rippling": {
     "owner": "Şirketinizde Rippling API paketi, cihaz kontrolü için de Rippling IT gerekir. Create and manage API Tokens izni olan ve tüm çalışanları, departmanları ve cihazları görebilen bir hesapla oturum açın. Tercihen bu işe ayrılmış bir yönetici hesabı kullanın. Hesap sahibi işten ayrıldığında Rippling belirteci iptal eder.",
@@ -24,8 +24,8 @@
     "connect": "Create düğmesine basın ve belirteci hemen kopyalayın. Rippling belirteci yalnızca bir kez gösterir. Rippling bağlantısını kur düğmesine basın, belirteci API belirteci alanına yapıştırın ve Kaydet ve bağlan seçeneğini seçin. Zamanlamayı açık tutun. 30 günden uzun süre kullanılmayan belirteçlerin süresi dolar."
   },
   "knowbe4": {
-    "plan": "Reporting API için Platinum, Diamond, SAT Foundation veya SAT Advanced aboneliği gerekir ve KnowBe4 hesap yöneticisi olmanız gerekir.",
-    "token": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API'yi açın, Reporting API erişimini açın ve token'ı kopyalayın. User Event API anahtarını asla kullanmayın.",
+    "plan": "Reporting API için Platinum, Diamond, SAT Foundations veya SAT Advanced aboneliği gerekir. KnowBe4 hesap yöneticisi olarak oturum açın.",
+    "token": "KSAT’ta sağ üstteki e-posta adresinize tıklayıp Account Settings > Account Integrations > API yolunu izleyin. Enable Report API Access seçeneğini açın. Reporting API sekmesinde + Create New API Token düğmesine tıklayın. Bir ad girin, Status seçeneğini etkinleştirin ve Create Token düğmesine tıklayın. Pencereyi kapatmadan önce belirtece tıklayarak kopyalayın. User Event API anahtarını kullanmayın.",
     "connect": "KnowBe4 bağlantısını kur'u seçin, bölgenizin Reporting API adresini girin (us, eu, ca, uk veya de; örneğin https://eu.api.knowbe4.com), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
     "roster": "Eğitim kontrolü ayrıca BambooHR, Deel, Personio veya Rippling gibi bir İK bağlayıcısından kişi listesi ister."
   },
@@ -81,8 +81,8 @@
     "connect": "Tenable VM bağlantısını kur'u seçin, iki anahtarı yapıştırın, cloud.tenable.com için Dağıtım'ı boş bırakın (veya fedcloud girin) ve Kaydet ve bağlan'ı seçin."
   },
   "snyk": {
-    "plan": "Snyk API'si ve hizmet hesapları Snyk Enterprise gerektirir; Group Admin rolünüz (tek kuruluş için Org Admin) olmalı.",
-    "account": "Snyk'te grubunuzun Settings > Service accounts sayfasını açın ve Group Viewer rolüyle bir hesap oluşturun (veya tek bir kuruluşun ayarlarında salt okunur özel rolle). Token'ı kopyalayın (bir kez gösterilir).",
+    "plan": "Hizmet hesapları için Snyk Enterprise gerekir. Group Admin, grup veya kuruluş için hesap oluşturabilir. Hem Group Member hem de Org Admin rolüne sahip olanlar ilgili kuruluş için hesap oluşturabilir.",
+    "account": "Grup veya kuruluşta Settings > Service accounts > Create a service account yolunu izleyin. Benzersiz bir ad girin. Grup için Group Viewer rolünü seçin. Tek bir kuruluş için yalnızca View Organization, View Projects ve View Project history izinlerini içeren özel bir rol kullanın. Create düğmesine basın ve pencereyi kapatmadan API belirtecini kopyalayın. Snyk belirteci yalnızca bir kez gösterir.",
     "connect": "Snyk bağlantısını kur'u seçin, bölgenizi seçin (app.snyk.io için SNYK-US-01, SNYK-US-02, SNYK-EU-01 veya SNYK-AU-01), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin. Yalnızca bir kuruluşu okumak için onun Settings > General sayfasındaki Organization ID'yi ekleyin."
   }
 }
