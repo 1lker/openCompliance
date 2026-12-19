@@ -571,12 +571,16 @@ pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountSignIn {
+    access: Member,
     /// Whether this server signs members in by password at all.
     offered: bool,
     /// The email the member signs in with, when they have one. A password needs it.
     email: Option<String>,
     /// The member's password, when one is set and its authenticator app confirmed.
     password: Option<PasswordState>,
+    /// Whether this session may replace a password the member no longer knows: it was opened
+    /// by an administrator's link a moment ago.
+    can_replace: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -645,11 +649,17 @@ pub async fn show(
     .await
     .map_err(errors::database_unavailable)?
     .unwrap_or(false);
+    let offered = offered(&state) && !saml_only;
+    let can_replace = offered
+        && password.is_some()
+        && access::opened_by_link_within(&mut tx, &state, &headers, RESET_MINUTES).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(AccountSignIn {
-        offered: offered(&state) && !saml_only,
+        access: member,
+        offered,
         email,
         password,
+        can_replace,
     }))
 }
 
@@ -665,6 +675,7 @@ pub struct NewPassword {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthenticatorSetup {
+    access: Member,
     /// The secret, for an app that takes it typed (base32).
     secret: String,
     /// The same as an address an authenticator app opens.
@@ -871,7 +882,12 @@ pub async fn start(
         .unwrap_or("Open Compliance");
     let uri = factors::otpauth_uri(issuer, &setup.email, &secret);
     let qr = factors::qr_rows(&uri).ok_or_else(unavailable)?;
-    Ok(Json(AuthenticatorSetup { secret, uri, qr }))
+    Ok(Json(AuthenticatorSetup {
+        access: member,
+        secret,
+        uri,
+        qr,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -886,6 +902,7 @@ pub struct AuthenticatorCode {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryCodes {
+    access: Member,
     codes: Vec<String>,
 }
 
@@ -971,7 +988,10 @@ pub async fn confirm(
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     attempt.succeeded(&counted);
-    Ok(Json(RecoveryCodes { codes }))
+    Ok(Json(RecoveryCodes {
+        access: member,
+        codes,
+    }))
 }
 
 /// The member proving who they are with their current password, before a change to how they
@@ -1284,7 +1304,10 @@ pub async fn replace_codes(
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     proof.done();
-    Ok(Json(RecoveryCodes { codes }))
+    Ok(Json(RecoveryCodes {
+        access: member,
+        codes,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]

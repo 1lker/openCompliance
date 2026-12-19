@@ -98343,9 +98343,18 @@
         "type": "object",
         "description": "A member's own sign-in methods, for their account page.",
         "required": [
-          "offered"
+          "access",
+          "offered",
+          "canReplace"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canReplace": {
+            "type": "boolean",
+            "description": "Whether this session may replace a password the member no longer knows: it was opened\nby an administrator's link a moment ago."
+          },
           "email": {
             "type": [
               "string",
@@ -105618,11 +105627,15 @@
         "type": "object",
         "description": "What an authenticator app needs to start showing this member's codes. Shown once.",
         "required": [
+          "access",
           "secret",
           "uri",
           "qr"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "qr": {
             "type": "array",
             "items": {
@@ -179063,9 +179076,13 @@
         "type": "object",
         "description": "The member's one-time recovery codes. Shown once: only their digests are kept.",
         "required": [
+          "access",
           "codes"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "codes": {
             "type": "array",
             "items": {
