@@ -61,6 +61,7 @@ jobs:
 
           - [ ] Agree the cut-off commit on `main`
           - [ ] Rename `## Unreleased` in `CHANGELOG.md` to the version and date, with every new migration in its upgrade notes
+          - [ ] In the same pull request, pin the README quick start to the version and update the connector count in `website/lib/facts.mjs`
           - [ ] Upgrade and restore drill is green for the cut-off commit
           - [ ] Tag the release (annotated, on a verified commit of `main`)
           - [ ] Release and image workflows finished; the image attestation verifies

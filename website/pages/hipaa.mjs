@@ -1,4 +1,5 @@
 import { guide } from "../lib/article.mjs";
+import { facts } from "../lib/facts.mjs";
 
 export default guide({
   file: "hipaa.mjs",
@@ -67,6 +68,6 @@ export default guide({
   related: [
     ["/soc-2", "SOC 2", "Often paired with HIPAA for health tech vendors."],
     ["/nist-csf", "NIST CSF 2.0", "HHS maps the Security Rule to NIST guidance."],
-    ["/frameworks", "All frameworks", "30 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", `${facts.frameworks} framework packs ready to activate.`],
   ],
 });

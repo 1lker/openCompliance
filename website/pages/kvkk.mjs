@@ -1,4 +1,5 @@
 import { guide } from "../lib/article.mjs";
+import { facts } from "../lib/facts.mjs";
 
 export default guide({
   file: "kvkk.mjs",
@@ -59,6 +60,6 @@ export default guide({
   related: [
     ["/gdpr", "GDPR", "The EU regulation KVKK is modelled on."],
     ["/iso-27001", "ISO 27001", "Security measures behind Article 12."],
-    ["/frameworks", "All frameworks", "30 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", `${facts.frameworks} framework packs ready to activate.`],
   ],
 });

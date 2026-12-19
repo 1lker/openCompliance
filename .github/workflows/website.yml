@@ -9,6 +9,10 @@ on:
       - "docs/**"
       - "apps/web/src/i18n/en/docs.json"
       - "apps/web/src/i18n/tr/docs.json"
+      - "CHANGELOG.md"
+      - "README.md"
+      - "apps/api/starter-controls/library.json"
+      - "apps/api/policy-templates/policy-templates.json"
       - ".github/workflows/website.yml"
       - ".github/workflows/pages.yml"
   push:
@@ -18,6 +22,10 @@ on:
       - "docs/**"
       - "apps/web/src/i18n/en/docs.json"
       - "apps/web/src/i18n/tr/docs.json"
+      - "CHANGELOG.md"
+      - "README.md"
+      - "apps/api/starter-controls/library.json"
+      - "apps/api/policy-templates/policy-templates.json"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
