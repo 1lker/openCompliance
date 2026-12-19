@@ -48,14 +48,14 @@ export function RequiredDocuments({ access, onAccessChange, onUpload, empty }: {
               {rows.map((item) => (
                 <ListRow key={item.id}
                   title={<bdi>{item.name}</bdi>}
-                  meta={<InlineFacts items={[
+                  body={<InlineFacts items={[
                     <Link key="control" href={workspaceHref("controls", { control: item.controlId })}>{item.controlTitle}</Link>,
                     <bdi key="role">{item.providingRole}</bdi>,
                     ITEM_NEED_LABELS[item.need],
+                    <DueText key="date" date={item.dueOn}
+                      state={item.state === "stale" || item.state === "due_soon" ? item.state : "none"} />,
                   ]} />}
-                  date={<DueText date={item.dueOn}
-                    state={item.state === "stale" || item.state === "due_soon" ? item.state : "none"} />}
-                  menu={onUpload && item.canPin && canPinDocumentToControl(access) ? (
+                  action={onUpload && item.canPin && canPinDocumentToControl(access) ? (
                     <Button variant="ghost" label={t("evidence.uploadForItem")} onClick={() => onUpload(item)} />
                   ) : undefined}
                 />

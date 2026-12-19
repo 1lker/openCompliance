@@ -151,7 +151,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     ownerMemberId,
   ]));
 
-  const linkRequest = useStableRequestId(JSON.stringify([item?.id, storedUpload, evidenceOn]));
+  const linkRequest = useStableRequestId(JSON.stringify([item?.id, evidenceOn]));
 
   function handleSelectControls(ids: string[]) {
     setSelectedControlIds(ids);
@@ -185,6 +185,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           : { kind: "version", documentId: target.documentId }, getRequestId("document"), currentController.signal);
         if (currentController.signal.aborted) return;
         rotateRequestId();
+        linkRequest.rotateRequestId();
         uploaded = {
           documentId: result.document.id,
           title: result.document.title,
