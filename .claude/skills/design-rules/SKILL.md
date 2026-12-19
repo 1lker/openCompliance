@@ -19,7 +19,8 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 
 ## Before you write code
 
-1. Name the page type (`register`, `record`, `connection`, `settings`, `form`, `overview`, `split`, `dashboard`, DESIGN §4.9).
+1. Name the page kind (DESIGN §4.9). `Page` selects form, standard or wide. Check the same start edge for the
+   title, toolbar and content, including when moving between pages or switching area tabs.
 2. Pick each component from `docs/design/component-map.md` ("Which component do I use for…"). A screen composes
    `src/ui` wrappers; it never sets spacing, width, density, `className` or inline `style`.
 3. Fix it in the shared layer (`apps/web/src/ui`) when the same look is wrong on more than one screen.
