@@ -2,7 +2,6 @@ import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
-import { reasonText } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
 import type { CoverageReason } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
@@ -521,9 +520,7 @@ export default function LinearNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title={t("providers.linear.linearNeedsAttention")}
-        description={connection.healthReason
-          ? `${reasonText([connection.healthReason])}. ${t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun2")}`
-          : t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun2")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun2")}
       />
     );
   }
