@@ -26,25 +26,33 @@
   max-inline-size: calc(100% + var(--spacing-3));
 }
 
-.oc-owner-field-bounded .oc-person-name {
+.oc-owner-field-bounded .oc-person-text {
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .oc-holder-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--spacing-1);
   inline-size: 100%;
 }
 
+.oc-holder-line {
+  display: flex;
+  align-items: center;
+  column-gap: var(--spacing-1);
+}
+
 .oc-holder-name {
-  flex: 1;
+  flex: 1 0 auto;
+  max-inline-size: 50%;
   min-inline-size: 0;
 }
 
 .astryx-table-cell .oc-holder-row .astryx-field:has(.oc-owner-field-bounded) {
   max-inline-size: 50%;
+  min-inline-size: 0;
+  flex-shrink: 1;
+  margin-inline-start: auto;
 }
 
 .oc-owner-field:has([aria-expanded="true"]) {
@@ -85,7 +93,6 @@
 }
 
 .oc-holder-facts {
-  flex-basis: 100%;
   margin-block-start: calc(-1 * var(--spacing-2));
   padding-block-end: var(--spacing-2);
   --color-text-secondary: var(--oc-gray-11);

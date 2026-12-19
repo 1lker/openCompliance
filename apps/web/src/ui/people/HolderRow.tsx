@@ -10,9 +10,11 @@ export function HolderRow({ name, holder, menu, facts }: {
 }) {
   return (
     <div className="oc-holder-row">
-      <div className="oc-holder-name">{name}</div>
-      {holder}
-      {menu}
+      <div className="oc-holder-line">
+        <div className="oc-holder-name">{name}</div>
+        {holder}
+        {menu}
+      </div>
       <div className="oc-holder-facts">{facts}</div>
     </div>
   );
