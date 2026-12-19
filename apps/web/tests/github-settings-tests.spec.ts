@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { scope, routeOperatorSession } from "./support/githubRepositories";
-import { expectNotSetUp } from "./support/notSetUp";
 
 test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
@@ -40,7 +39,9 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   await page.goto("/?view=github");
   const origin = new URL(page.url()).origin;
   expect(origin).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true, hasSetupGuide: true });
+  const setup = page.getByRole("group", { name: "GitHub" });
+  await expect(setup.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/connectors\/github-app-setup\//);
+  await expect(setup.getByRole("link", { name: "Open Workspace settings" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create GitHub App" }).click();

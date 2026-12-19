@@ -37,13 +37,13 @@ export function ConnectorNotSetUp({
   return (
     <>
       {isOperator ? (
-        <>
+        <ContentStack role="group" aria-label={providerDisplay[provider].label}>
           <ConnectorSetupSteps provider={provider} consequence={consequence} />
           <ConnectorConnect provider={provider} access={access} />
           <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
             <ConnectorTurnOnSteps provider={provider} access={access} />
           </FoldedRows>
-        </>
+        </ContentStack>
       ) : (
         <NotSetUp
           capability={providerDisplay[provider].label}
