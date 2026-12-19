@@ -57,6 +57,7 @@ export default function PeopleView({
   const route = parsePeopleRoute(search);
   const queryClient = useQueryClient();
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [addingPerson, setAddingPerson] = useState(false);
   const [creating, setCreating] = useState<"blank" | "catalogue" | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -87,8 +88,10 @@ export default function PeopleView({
     : route.tab === "leavers"
       ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? t("peopleView.offboardingSettings") : t("peopleView.systemsDeadline")}
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
-      : <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />;
-  const secondaryActions = route.tab === "leavers"
+      : <Button data-create-action="true" label={t("peopleView.addPerson")} variant="primary" onClick={() => setAddingPerson(true)} />;
+  const secondaryActions = route.tab === "people" || route.tab === "devices" || route.tab === "org-chart"
+    ? <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />
+    : route.tab === "leavers"
     ? <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportLeavers} />
     : route.tab === "trainings"
       ? <Button label={t("catalogue.title")} variant="secondary" onClick={() => setCreating("catalogue")} />
@@ -111,6 +114,14 @@ export default function PeopleView({
       )}
       overlays={(
         <>
+          <AudienceDirectoryDrawer
+            access={access}
+            isOpen={addingPerson}
+            addPersonOnly
+            onClose={() => setAddingPerson(false)}
+            onChanged={() => void queryClient.invalidateQueries({ queryKey: peopleKeys.all(access) })}
+            onScopeError={onScopeError}
+          />
           <AudienceDirectoryDrawer
             access={access}
             isOpen={directoryOpen}
