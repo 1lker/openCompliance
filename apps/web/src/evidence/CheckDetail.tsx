@@ -539,7 +539,7 @@ export function CheckDetail({
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
             title={check.finding ? <FindingSentence check={check} /> : headline}
-            description={check.finding ? <>{headline}{explanation && <><br />{explanation}</>}</> : explanation}
+            description={check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation}
             action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}
             announcement="none"
           />
