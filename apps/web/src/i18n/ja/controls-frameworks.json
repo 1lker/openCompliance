@@ -936,7 +936,6 @@
   "frameworks": "フレームワーク",
   "applicabilityStatements1": "適用宣言書 · {{value}}",
   "applicabilityStatements": "適用宣言書",
-  "applicabilityStatementsFrameworks": "適用宣言書 · フレームワーク",
   "systemAccessAndSafeguards": "システムアクセスと保護措置",
   "serviceUptimeAndRecovery": "サービスの稼働と復旧",
   "protectingConfidentialData": "機密データの保護",

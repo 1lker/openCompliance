@@ -948,7 +948,6 @@
   "frameworks": "Framework",
   "applicabilityStatements1": "Dichiarazioni di applicabilità · {{value}}",
   "applicabilityStatements": "Dichiarazioni di applicabilità",
-  "applicabilityStatementsFrameworks": "Dichiarazioni di applicabilità · Framework",
   "systemAccessAndSafeguards": "Accesso ai sistemi e misure di protezione",
   "serviceUptimeAndRecovery": "Disponibilità e ripristino dei servizi",
   "protectingConfidentialData": "Protezione dei dati riservati",
