@@ -47,6 +47,7 @@ function BelowTip({ label, description }: { label: string; description: string |
         icon={<Icon icon="info" size="sm" />}
         label={label}
         aria-describedby={tip.describedBy}
+        aria-controls={tip.describedBy}
         aria-expanded={pinned}
         variant="ghost"
         size="sm"
