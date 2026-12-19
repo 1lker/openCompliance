@@ -341,7 +341,7 @@ test(
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
       await showAllStages(page);
-      await expect(checklistRegion(page).getByRole("listitem")).toHaveCount(AVAILABLE_STEPS.length);
+      await expect(checklistRegion(page).locator("ol").getByRole("listitem")).toHaveCount(AVAILABLE_STEPS.length);
       for (const key of AVAILABLE_STEPS) {
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
       }
