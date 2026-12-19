@@ -237,7 +237,14 @@ pub(super) async fn verify(
         Provider::Sentry => verify!(sentry),
         Provider::Auth0 => verify!(auth0),
         Provider::Confluence => verify!(confluence),
-        Provider::Zendesk => verify!(zendesk),
+        Provider::Zendesk => {
+            let config = crate::zendesk::routes::configured_for(&configs.zendesk, workspace)
+                .ok_or_else(changed)?;
+            if key != config.secret_setting() {
+                return Err(errors::invalid());
+            }
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }
         Provider::Anthropic => verify!(anthropic),
         Provider::Openai => verify!(openai),
         Provider::Onepassword => verify!(onepassword),

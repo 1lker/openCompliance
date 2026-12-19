@@ -22,7 +22,7 @@ use crate::{
     test_settings::{Kind, Parameter, RuleParameters, Settings},
 };
 
-/// The Zendesk role whose API token shows each team member's two-factor state.
+/// The Zendesk role that can see each team member's two-factor state.
 pub(crate) const READ_PERMISSION: &str = "Admin";
 
 /// Every read-only Zendesk permission requested by `zendesk.team-members-two-factor`.
@@ -46,13 +46,13 @@ pub const RULES: [RuleIdentity; 1] = [CHECK_RULE];
 pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     rule: CHECK_RULE,
     resource_scope: "Admins and agents of one Zendesk account who are not suspended or deleted, excluding the operator's excluded accounts. End users are left out.",
-    how_to_fix: "Ask every team member the check lists to turn on two-factor authentication in their Zendesk profile, or require it for all team members in Admin Center under Account > Security > Team member authentication. Team members who sign in only through single sign-on have no Zendesk two-factor state; exclude them in this test's Settings section once your identity provider's own check covers them. When evidence is insufficient, use the API token of an admin and run the check again.",
+    how_to_fix: "Ask every team member the check lists to turn on two-factor authentication in their Zendesk profile, or require it for all team members in Admin Center under Account > Security > Team member authentication. Team members who sign in only through single sign-on have no Zendesk two-factor state; exclude them in this test's Settings section once your identity provider's own check covers them. When evidence is insufficient, use an OAuth client created by an admin or an existing admin API token and run the check again.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
         checks: "Reads every admin and agent from GET /api/v2/users (role[]=admin, role[]=agent), page by page, and the two_factor_auth_enabled value Zendesk reports for each. Reads no ticket, organization or end-user data.",
         passes_when: "At least one team member is in scope, the listing completed, and every team member in scope has two-factor authentication turned on.",
         fails_when: "Any team member in scope has two-factor authentication turned off.",
-        insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account behind the token may not list users (403), the account was not found, requests were rate limited or a page failed, no team member is in scope, or Zendesk reports no two-factor state for a team member in scope (it shows that state to admins only).",
+        insufficient_when: "The credential file is unreadable, authentication failed, the account behind the token may not list users (403), the account was not found, requests were rate limited or a page failed, no team member is in scope, or Zendesk reports no two-factor state for a team member in scope (it shows that state to admins only).",
     }],
 };
 
@@ -104,7 +104,7 @@ pub const JUDGES: [Judge; 1] = [CHECK_JUDGE];
 #[serde(rename_all = "snake_case")]
 #[schema(as = ZendeskSourceError)]
 pub enum SourceError {
-    /// The local API token file on the server could not be read, is not a regular file, exceeds
+    /// The local credential file on the server could not be read, is not a regular file, exceeds
     /// the bounded size limit, or holds no usable token. Zendesk was not contacted.
     SecretUnreadable,
     /// Zendesk rejected the email address and API token (HTTP 401).

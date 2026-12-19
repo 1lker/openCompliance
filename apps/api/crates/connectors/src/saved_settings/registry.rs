@@ -585,15 +585,25 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Subdomain",
                 "The first part of your zendesk.com address, such as example"
             ),
-            text(
+            optional(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID",
+                "OAuth client ID",
+                "Identifier of the confidential OAuth client"
+            ),
+            either_secret(
+                "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                "Use the client secret with the client ID for users:read"
+            ),
+            optional(
                 "OPEN_COMPLIANCE_ZENDESK_EMAIL",
                 "Admin email",
-                "Of the admin the API token belongs to"
+                "Only for an existing API token"
             ),
-            secret(
+            either_secret(
                 "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE",
                 "API token",
-                "From Admin Center > Apps and integrations > APIs > Zendesk API"
+                "Use an existing token with the admin email instead of OAuth"
             ),
         ]
     ),

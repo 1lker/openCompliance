@@ -498,6 +498,21 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if connection.provider == Provider::Zendesk {
+        // Settings are installation-wide. Serialize even two first saves with no rows to lock.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('connector_settings:zendesk'))")
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if live.is_none() && sets_a_value {
+            let fields = saved_settings::current(&mut *tx, connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+            if !crate::zendesk::valid_setup(&fields, &changes) {
+                return Err(errors::invalid());
+            }
+        }
+    }
     if removing {
         remove_sealed(&mut tx, &member, connection, &changes).await?;
     }
