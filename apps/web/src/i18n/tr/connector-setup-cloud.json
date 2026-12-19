@@ -34,7 +34,7 @@
     "openDashboard": "Cloudflare panosunu aç",
     "permissions": "Entire Account için Account Settings: Read iznini seçin. Account WAF: Read iznini yalnızca Enterprise planında hesap düzeyindeki WAF denetimi için ekleyin. Add policy > All Domains altında Zone: Read, Zone Settings: Read ve Zone WAF: Read izinlerini seçin. Bir geçerlilik süresi belirleyin. Review token > Create token adımlarını izleyip yalnızca bir kez gösterilen belirteci kopyalayın.",
     "accountId": "Hesap kimliğini kopyalayın: Ctrl+K'ye (Mac'te Cmd+K) basıp Copy account ID'yi seçin.",
-    "connect": "Connect Cloudflare'i seçin, hesap kimliğini ve belirteci girip kaydedin."
+    "connect": "“Cloudflare bağlantısını kur” düğmesini seçin, hesap kimliğini ve belirteci girip kaydedin."
   },
   "digitalocean": {
     "createToken": "DigitalOcean'da okunacak ekibe geçin, sonra API > Tokens > Generate New Token'ı açın.",
