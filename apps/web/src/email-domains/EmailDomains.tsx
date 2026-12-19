@@ -554,6 +554,7 @@ export default function EmailDomains({ access }: {
   // Keep individual descriptions for mixed runs and for any result with additional detail.
   const exampleRun = testRows.length > 0 && testRows.every(({ result }) =>
     result.description === `Example run on synthetic data. ${result.statement}`
+    && result.observations.some((observation) => observation.source === "Example data"),
   );
 
   const overlays = (

@@ -18,6 +18,9 @@ import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { TestResultCell } from "../ui/status/TestResultCell";
 
+/** Space for the existing email-domain row menu. */
+const ACTIONS_COLUMN_WIDTH = 56;
+
 /** What a connector's own page knows about one of its tests. */
 export type ConnectorTestRow = {
   /** Domain results repeat the same rule for each domain. */
@@ -152,7 +155,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
     columns.push({
       key: "actions",
       header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
-      width: pixel(56),
+      width: pixel(ACTIONS_COLUMN_WIDTH),
       align: "end",
       renderCell: actions,
     });
