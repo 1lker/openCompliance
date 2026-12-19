@@ -1,9 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadKandjiConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the Kandji (Iru) connection, all scoped to the signed-in session. */
 export const kandjiConnectionKeys = {

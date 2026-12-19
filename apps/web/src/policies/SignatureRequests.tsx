@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { listSignatureRequests, postSignature, signatureFile, signatureKeys, type SigningRequest } from "./signatureTransport";
 import { DateText } from "../ui/DateText";
@@ -24,6 +24,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { triggerBlobDownload } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 type Policy = { id: string; revision: number; title: string };
 type Props = { personal?: boolean; access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
@@ -98,7 +99,7 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
   const toast = useActionToast();
   const preview = useQuery({
     queryKey: signatureKeys.source(access, item),
-    gcTime: 0, staleTime: Infinity, retry: false,
+    gcTime: 0, staleTime: STALE_TIME.never, retry: false,
     queryFn: async ({ signal }) => {
       const blob = await signatureFile(item.id, "source", signal);
       const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
@@ -119,7 +120,7 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
     onSuccess: () => { toast.done(t("policies.signatureRecordedToast")); refresh(); close(); },
   });
   const reason = !opened || !url ? t("seals.openFirst") : !/\p{L}/u.test(name) ? t("policies.enterYourFullName")
-    : Array.from(name.trim()).length > 160 ? t("policies.signatureLimit", { limit: 160 }) : !consent ? t("policies.confirmYourConsentToSign") : undefined;
+    : Array.from(name.trim()).length > TITLE_MAX ? t("policies.signatureLimit", { limit: TITLE_MAX }) : !consent ? t("policies.confirmYourConsentToSign") : undefined;
   return (
     <FormDrawer title={t("policies.reviewAndSign")} size="wide" cancelLabel={t("policies.cancel")} submitLabel={t("seals.sign")}
       isSubmitting={sign.isPending} isDirty={Boolean(name || consent)} onClose={close} onSubmit={() => sign.mutate()}

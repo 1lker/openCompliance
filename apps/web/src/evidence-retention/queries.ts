@@ -19,6 +19,7 @@ import {
   updateRetentionRule,
 } from "./transport";
 import type { EvidenceRetentionClass, RecordRetentionStatusResponse } from "./types";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Stable scope string derived from `sessionScopeKey(access)` so cached queries never cross roles or capabilities. */
 export function retentionScope(access: WorkspaceAccess): string {
@@ -150,7 +151,7 @@ export function useRecordRetentionStatus(
     queryKey,
     queryFn: ({ signal }) => readRecordRetentionStatus(evidenceClass, recordId!, signal, access),
     enabled: canRead,
-    ...(known ? { initialData: known, staleTime: Number.POSITIVE_INFINITY } : {}),
+    ...(known ? { initialData: known, staleTime: STALE_TIME.never } : {}),
   });
 
   const appliedKnown = useRef<RecordRetentionStatusResponse | undefined>(undefined);

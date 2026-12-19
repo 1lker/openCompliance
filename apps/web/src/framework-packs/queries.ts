@@ -6,6 +6,7 @@ import { ApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
 export const packKeys = {
@@ -26,8 +27,6 @@ export const packKeys = {
   readiness: (access: WorkspaceAccess, pack: PackKey, period: string | null) =>
     [...packKeys.readinessReadings(access, pack), period] as const,
 };
-
-export const PACKS_STALE_TIME_MS = 60_000;
 
 const SIGNED_OUT_PACKS_KEY = ["framework-packs", "signed-out", "list"] as const;
 type PacksListKey = ReturnType<typeof packKeys.list> | typeof SIGNED_OUT_PACKS_KEY;
@@ -73,7 +72,7 @@ export function packsQuery(access: WorkspaceAccess | undefined) {
       return listPacks(access, withRequestTimeout(signal));
     },
     enabled: Boolean(access),
-    staleTime: PACKS_STALE_TIME_MS,
+    staleTime: STALE_TIME.standard,
     // With no data, a late observer retries through retryOnMount, bypassing refetchOnMount.
     // Errors also set isInvalidated, so use the navigation to distinguish a new visit.
     retryOnMount: ({ state }) => {
@@ -107,7 +106,7 @@ export function previewGapsQuery(access: WorkspaceAccess, pack: PackKey) {
   return queryOptions({
     queryKey: packKeys.preview(access, pack),
     queryFn: ({ signal }) => readGaps(access, pack, withRequestTimeout(signal), { preview: true }),
-    staleTime: PACKS_STALE_TIME_MS,
+    staleTime: STALE_TIME.standard,
   });
 }
 

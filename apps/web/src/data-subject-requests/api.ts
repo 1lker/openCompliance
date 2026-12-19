@@ -73,6 +73,7 @@ import type {
   UpdateDsrSettingsInput,
   UpdateDsrWorkflowInput,
 } from "./types";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Exact `x-required-capability` strings matching the OpenAPI contract. */
 export const DSR_READ_REQUIRES =
@@ -881,7 +882,7 @@ export async function readDataSubjectRequestEventPage(
     const between = await queryClient.fetchQuery({
       queryKey: dsrKeys.events(access, id, cursor),
       queryFn: ({ signal: pageSignal }) => listDataSubjectRequestEvents(id, cursor, pageSignal),
-      staleTime: Infinity,
+      staleTime: STALE_TIME.never,
     });
     before = between.nextBefore;
   }

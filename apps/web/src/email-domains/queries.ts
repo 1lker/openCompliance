@@ -1,11 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { loadEmailDomains } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the email domains, all scoped to the signed-in session. */
 export const emailDomainKeys = {

@@ -22,6 +22,7 @@ import {
   type ActivityRecordState,
 } from "./transport";
 import { activityKeys, canReadRecordChoices, isActivityScopeFailure } from "./useWorkspaceActivity";
+import { STALE_TIME } from "../shared/queryTiming";
 
 type RecordItem = SearchableItem<{ record: ActivityRecord | null; description?: string }>;
 
@@ -144,7 +145,7 @@ export function useActivityRecordFilter({ access, recordType, recordId, events, 
   const naming = useQuery({
     queryKey: activityKeys.record(access, recordType, recordId),
     enabled: enabled && canRead && recordId !== null && !isSystem,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
     queryFn: async ({ signal }) => {
       if (recordType === null || recordId === null) return null;
       const { records } = await listActivityRecords(access, recordType, { recordId }, signal);

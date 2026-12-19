@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { loadSession, type WorkspaceAccess } from "../api";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** The two names the session carries; each is absent until there is one to show. */
 export type SessionNames = { displayName?: string; workspaceName?: string };
@@ -10,8 +11,6 @@ export type SessionNames = { displayName?: string; workspaceName?: string };
 export const sessionNamesKeys = {
   all: (access: WorkspaceAccess) => ["session-names", ...sessionScopeKey(access)] as const,
 };
-
-export const SESSION_NAMES_STALE_TIME_MS = 30_000;
 
 function namesOf({ displayName, workspaceName }: WorkspaceAccess): SessionNames {
   return { displayName, workspaceName };
@@ -31,7 +30,7 @@ export function sessionNamesQuery(access: WorkspaceAccess) {
       return namesOf(session);
     },
     initialData: () => namesOf(access),
-    staleTime: SESSION_NAMES_STALE_TIME_MS,
+    staleTime: STALE_TIME.short,
     retry: false,
     meta: { shellBackground: true },
   });

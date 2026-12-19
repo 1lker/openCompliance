@@ -23,6 +23,7 @@ import {
   MEMBER_RECORD_PREFIX,
   parseExternalPeopleRecord,
 } from "./peopleRecordSources";
+import { STALE_TIME } from "../shared/queryTiming";
 
 type PeopleRecordMode = "member" | "other";
 
@@ -83,7 +84,7 @@ export function PeopleRecordField({
     queryKey: ["members", ...sessionScopeKey(access), "people-record-picker"] as const,
     queryFn: ({ signal }) => listAllWorkspaceMembers(access, signal),
     enabled: open && mode === "member" && canReadMembers,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
 
   const includeManualMemberSource = !canReadMembers || membersQuery.isError;

@@ -9,6 +9,7 @@ import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { createSignInThrottledError } from "../workspace-session/signInError";
 import { decodePasskeys, type Passkey } from "./passkeys";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /**
  * Longest a request that checks a password may take. The server waits up to ten seconds for the check's turn and
@@ -152,7 +153,7 @@ export function accountSignInQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: ["account-sign-in", ...sessionScopeKey(access)] as const,
     queryFn: async ({ signal }) => decodeAccountSignIn(await account(access, "/api/account/sign-in", { signal })),
-    staleTime: 30_000,
+    staleTime: STALE_TIME.short,
   });
 }
 

@@ -1,9 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { readCatalog } from "../test-catalog/transport";
 import { loadCrowdStrikeFalconConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the CrowdStrike Falcon connection, scoped to the signed-in session. */
 export const crowdStrikeFalconConnectionKeys = {

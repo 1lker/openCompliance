@@ -17,7 +17,7 @@ import { documentSearch } from "../evidence-documents/route";
 import { acceptedFiles, formatBytes, listDocuments, uploadDocument } from "../evidence-documents/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
-import { TRAINING_REFERENCE_MAX } from "../shared/limits";
+import { TITLE_MAX, TRAINING_REFERENCE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -45,6 +45,7 @@ import {
   type TrainingEvent,
   type TrainingPersonStatus,
 } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 type Opened =
   | { kind: "record"; person: TrainingPersonStatus }
@@ -131,7 +132,7 @@ export default function TrainingPeek({
     queryKey: [...peopleKeys.all(access), "proof-storage"],
     queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, signal),
     enabled: opened?.kind === "record" && offersProof,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
   });
   const limits = offersProof ? storage.data?.limits ?? null : null;
   const fileProblem = file && limits && file.size > limits.maxBytes
@@ -160,7 +161,7 @@ export default function TrainingPeek({
         // A retry after a refused completion names the document already stored, not a second copy.
         if (stored.current?.file !== file) {
           if (uploadRequest.current?.file !== file) uploadRequest.current = { file, requestId: createRequestId("document") };
-          const title = t("trainingPeek.proofTitle", { person: person.displayName, title: query.data?.training.title ?? "" }).slice(0, 160);
+          const title = t("trainingPeek.proofTitle", { person: person.displayName, title: query.data?.training.title ?? "" }).slice(0, TITLE_MAX);
           const upload = await uploadDocument(access, file,
             { kind: "new", input: { title, classification: "confidential", ownerMemberId: access.memberId } },
             uploadRequest.current.requestId, signal);

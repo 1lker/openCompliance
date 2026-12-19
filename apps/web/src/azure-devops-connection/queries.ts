@@ -1,10 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { readRule } from "../test-catalog/transport";
 import { EMERGENCY_RULE_ID } from "./model";
 import { loadAzureDevOpsConnection, type AzureDevopsConnectionView } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the Azure DevOps connection and its emergency-change rule settings. */
 export const azureDevOpsKeys = {

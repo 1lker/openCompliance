@@ -28,6 +28,7 @@ import type {
   IncidentSummary,
   IncidentTimelinePage,
 } from "./types";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys for the incidents feature, all scoped to the verified session. */
 export const incidentKeys = {
@@ -154,7 +155,7 @@ export function useIncidentFollowUps(
 export function useFollowUpOwnerChoices(access: WorkspaceAccess) {
   return useQuery({
     queryKey: incidentKeys.followUpOwners(access),
-    staleTime: 60_000,
+    staleTime: STALE_TIME.standard,
     queryFn: async ({ signal }): Promise<AssignmentMember[]> => {
       try {
         const page = await listAssignmentMembers(

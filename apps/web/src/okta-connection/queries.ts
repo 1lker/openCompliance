@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import type { OktaConnection } from "./transport";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** Query keys of the Okta connection, all scoped to the signed-in session. */
 export const oktaConnectionKeys = {

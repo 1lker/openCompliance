@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { loadPeopleJoinsStatus, type PeopleJoinsRunResult } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of People joins, all scoped to the signed-in session. */
 export const peopleJoinsKeys = {
@@ -28,6 +29,6 @@ export function peopleJoinsLastRunQuery(access: WorkspaceAccess) {
   return queryOptions<PeopleJoinsRunResult>({
     queryKey: peopleJoinsKeys.lastRun(access),
     queryFn: skipToken,
-    staleTime: Infinity,
+    staleTime: STALE_TIME.never,
   });
 }

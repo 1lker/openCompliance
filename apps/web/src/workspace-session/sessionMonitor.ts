@@ -1,5 +1,6 @@
 import { loadSession, type WorkspaceAccess } from "../api";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 export function monitorSession(
   nextSeq: () => number,
@@ -40,7 +41,7 @@ export function monitorSession(
   const onVisible = () => {
     if (!document.hidden) onFocus();
   };
-  const interval = window.setInterval(onFocus, 15_000);
+  const interval = window.setInterval(onFocus, REVALIDATE_INTERVAL_MS);
   window.addEventListener("focus", onFocus);
   document.addEventListener("visibilitychange", onVisible);
   if (checkImmediately) onFocus();

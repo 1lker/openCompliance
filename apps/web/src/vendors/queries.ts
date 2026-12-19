@@ -11,6 +11,7 @@ import {
   type VendorQuestionnaireDraftResponse,
   type VendorReviewQuestionsResponse,
 } from "./transport";
+import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the vendor register, all scoped to the signed-in session. */
 export const vendorKeys = {
@@ -38,7 +39,7 @@ export function catalogQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: vendorKeys.catalog(access),
     queryFn: ({ signal }) => readVendorCatalog(signal),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: STALE_TIME.never,
   });
 }
 

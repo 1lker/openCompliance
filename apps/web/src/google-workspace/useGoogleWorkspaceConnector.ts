@@ -31,9 +31,7 @@ import type {
 } from "./types";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-
-/** How often a connector screen reads its state again while it is open. */
-export const REVALIDATE_INTERVAL_MS = 15_000;
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 
 /** The server refused a roster decision because the roster changed after the drawer opened. */
 class RosterChangedError extends Error {

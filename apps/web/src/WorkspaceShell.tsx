@@ -14,7 +14,7 @@ import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
-import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
+import { notePacksNavigation, packsQuery } from "./framework-packs/queries";
 import { useInboxUnread } from "./inbox/useInboxUnread";
 import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
@@ -51,6 +51,7 @@ import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import { useSessionNames } from "./workspace-session/sessionNames";
 import type { WorkspaceView } from "./workspace-session/types";
+import { STALE_TIME } from "./shared/queryTiming";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -375,7 +376,7 @@ export default function WorkspaceShell({
     },
     enabled: bgPrivacyRecordsEnabled,
     retry: false,
-    staleTime: (query) => (query.state.data === true ? Infinity : PACKS_STALE_TIME_MS),
+    staleTime: (query) => (query.state.data === true ? STALE_TIME.never : STALE_TIME.standard),
     refetchOnWindowFocus: (query) => query.state.data !== true,
     meta: { shellBackground: true },
   });
