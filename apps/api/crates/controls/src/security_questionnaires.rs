@@ -304,6 +304,7 @@ pub struct QuestionnaireSheetPreview {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SecurityQuestionnairePreview {
+    pub access: Member,
     pub sheets: Vec<QuestionnaireSheetPreview>,
 }
 
@@ -772,6 +773,7 @@ pub async fn preview(
         .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
     let sheets = parse::preview(bytes).map_err(parse_error)?;
     Ok(Json(SecurityQuestionnairePreview {
+        access: member,
         sheets: sheets
             .into_iter()
             .map(|sheet| {

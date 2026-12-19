@@ -41535,6 +41535,7 @@ export interface components {
         };
         /** @description The sheets of a questionnaire file. */
         SecurityQuestionnairePreview: {
+            access: components["schemas"]["Member"];
             sheets: components["schemas"]["QuestionnaireSheetPreview"][];
         };
         /**

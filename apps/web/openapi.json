@@ -191089,9 +191089,13 @@
         "type": "object",
         "description": "The sheets of a questionnaire file.",
         "required": [
+          "access",
           "sheets"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "sheets": {
             "type": "array",
             "items": {
