@@ -11,7 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   members, with who created each one, the member who answers for it and whether that member still belongs to
   the workspace, its scopes and grants, when it was issued and last rotated, and when it was last used. The
   reviewer keeps, revokes or reassigns it like a member, and an administrator can hand an account to another
-  member from Settings. Upgrade applies migration `0564_service_account_reviews`.
+  member from Settings. Upgrade applies migration `0567_service_account_reviews`.
 
 ## 0.1.4 (2026-12-19)
 
