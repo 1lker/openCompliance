@@ -1580,6 +1580,22 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         assert!(foreign_search["nextAfter"].is_null(), "{term}");
     }
 
+    // Resolving assignment IDs must stay within the operator's directory, even past page one.
+    let lookup = "/api/members?ids=z-zoe%2Cz-mail";
+    let (status, selected) = call(&app, "GET", lookup, &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(selected["members"].as_array().unwrap().len(), 2);
+    assert_eq!(selected["members"][0]["memberId"], "z-mail");
+    assert_eq!(selected["members"][1]["memberId"], "z-zoe");
+    let (status, outside) = call(&app, "GET", lookup, &foreign, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(outside["members"], json!([]));
+    let participant = sign_in(&pool, &app, &workspace, "reader", Role::Participant).await;
+    assert_eq!(
+        call(&app, "GET", lookup, &participant, None).await,
+        (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+    );
+
     // Raw member IDs never match when absent from display name and contact email.
     for raw_id in ["z-mail", "a-01"] {
         let path = format!("/api/members?search={raw_id}");
@@ -1608,9 +1624,10 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         assert!(literal["nextAfter"].is_null(), "{encoded}");
     }
 
-    // NUL bytes and trimmed searches longer than EMAIL_MAX are rejected with 400 invalid_request;
+    // Reject oversized ID batches, NUL bytes and trimmed searches longer than EMAIL_MAX;
     // a trimmed search right at EMAIL_MAX is accepted.
     for invalid_path in [
+        format!("/api/members?ids={},z-zoe", first_ids.join(",")),
         "/api/members?search=a%00b".to_owned(),
         "/api/members?search=%00".to_owned(),
         format!(
