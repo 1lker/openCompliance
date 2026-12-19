@@ -1,7 +1,9 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -12,18 +14,9 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  MachineText,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-} from "../ui/layout";
+import { ContentStack, Facts, MachineText, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
@@ -43,7 +36,6 @@ import {
 } from "./AzureDevOpsSections";
 import {
   AUTH_KIND_LABELS,
-  AZURE_DEVOPS_MARK,
   buildAzureDevOpsTestRows,
   connectErrorMessage,
   disconnectErrorMessage,
@@ -64,9 +56,7 @@ import type {
   AzureDevopsRetrospectiveApprovalRequest,
 } from "./transport";
 import { useAzureDevOpsConnection } from "./useAzureDevOpsConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type LoadState =
   | { kind: "unauthorized" }
@@ -84,7 +74,6 @@ export default function AzureDevOpsConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "azure_devops");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
 
   const [connecting, setConnecting] = useState(false);
@@ -321,9 +310,7 @@ export default function AzureDevOpsConnection({ access }: {
 
   if (load.kind === "unauthorized") {
     return (
-      <Page type="connection" mark={AZURE_DEVOPS_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="azure_devops" denied />
     );
   }
 
@@ -331,7 +318,7 @@ export default function AzureDevOpsConnection({ access }: {
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={AZURE_DEVOPS_MARK} actions={null}>
+      <ConnectorScreen provider="azure_devops" actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -343,7 +330,7 @@ export default function AzureDevOpsConnection({ access }: {
           }
           onRetry={load.status === 404 ? undefined : refreshConnection}
         />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
@@ -351,14 +338,10 @@ export default function AzureDevOpsConnection({ access }: {
 
   if (!view.configured) {
     return (
-      <Page type="connection" mark={AZURE_DEVOPS_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="azure_devops"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.azureDevops.azureDevOpsChecksCannotRunUntilAnAdministrator")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="azure_devops"
+        setup={{ access, consequence: t("providers.azureDevops.azureDevOpsChecksCannotRunUntilAnAdministrator") }}
+      />
     );
   }
 
@@ -404,10 +387,9 @@ export default function AzureDevOpsConnection({ access }: {
     );
 
     return (
-      <Page
-        type="connection"
-        mark={AZURE_DEVOPS_MARK}
-        status={<ConnectorHealthText state="not_configured" />}
+      <ConnectorScreen
+      provider="azure_devops"
+        health="not_configured"
         actions={unconnectedActions}
         facts={unconnectedFacts}
         overlays={<>{connectOverlay}{removal.dialog}</>}
@@ -420,7 +402,7 @@ export default function AzureDevOpsConnection({ access }: {
         </Region>
 
         <AccessSection scopes={view.scopes} auditingConfirmedOff={false} />
-      </Page>
+      </ConnectorScreen>
     );
   }
 
@@ -437,63 +419,44 @@ export default function AzureDevOpsConnection({ access }: {
       ? "error"
       : "loading";
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={scheduleMutation.isPending || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={runNowMutation.isPending || running}
-        isDisabled={runNowMutation.isPending || running || disconnected}
-        onClick={handleRunNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.azureDevops.azureDevOpsConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            {
-              label: t("providers.common.editSchedule"),
-              isDisabled: scheduleMutation.isPending || disconnected,
-              onClick: openSchedule,
-            },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: scheduleMutation.isPending,
-              onClick: () => handleScheduleChange(intervalHours, false, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...(!disconnected ? [
-            { label: t("providers.azureDevops.verifyOrChangeConnection"), onClick: openConnect },
-            { label: t("providers.azureDevops.auditingPolicyConfirmation"), onClick: openAuditing },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), onClick: openConnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: disconnectMutation.isPending,
-              onClick: () => {
-                toast.clearFailures();
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.azureDevops.azureDevOpsConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: runNowMutation.isPending || running,
+      disabled: runNowMutation.isPending || running || disconnected,
+      start: handleRunNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: scheduleMutation.isPending || disconnected,
+      disableDisabled: scheduleMutation.isPending,
+      edit: openSchedule,
+      disable: () => handleScheduleChange(intervalHours, false, false),
+    },
+    items: [
+      ...(!disconnected ? [
+        { label: t("providers.azureDevops.verifyOrChangeConnection"), onClick: openConnect },
+        { label: t("providers.azureDevops.auditingPolicyConfirmation"), onClick: openAuditing },
+        { type: "divider" as const },
+      ] : []),
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), onClick: openConnect }]
+        : [{
+          label: t("providers.common.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: disconnectMutation.isPending,
+          onClick: () => {
+            toast.clearFailures();
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const notice = (
     <PageNotice
@@ -638,10 +601,9 @@ export default function AzureDevOpsConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={AZURE_DEVOPS_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : view.health} />}
+    <ConnectorScreen
+      provider="azure_devops"
+      health={disconnected ? "not_configured" : view.health}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -706,6 +668,6 @@ export default function AzureDevOpsConnection({ access }: {
         scopes={view.scopes}
         auditingConfirmedOff={details.auditingPolicyConfirmed === "off"}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
