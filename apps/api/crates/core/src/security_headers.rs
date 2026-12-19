@@ -123,7 +123,6 @@ impl FrameOrigins {
                     | "google-cloud"
                     | "google-workspace"
                     | "governance"
-                    | "heroku"
                     | "inbox"
                     | "incidents"
                     | "intune"

@@ -67,9 +67,6 @@ pub struct Sources {
     pub vercel_interval_hours: Option<i32>,
     pub cloudflare_interval_hours: Option<i32>,
     pub netlify_interval_hours: Option<i32>,
-    /// The interval of the Heroku schedule, when the connector is connected and an operator
-    /// turned the schedule on.
-    pub heroku_interval_hours: Option<i32>,
     /// The interval of the Render schedule, when the connector is connected and an operator
     /// turned the schedule on.
     pub render_interval_hours: Option<i32>,
@@ -237,7 +234,6 @@ impl Sources {
             &mut self.vercel_interval_hours,
             &mut self.cloudflare_interval_hours,
             &mut self.netlify_interval_hours,
-            &mut self.heroku_interval_hours,
             &mut self.render_interval_hours,
             &mut self.digitalocean_interval_hours,
             &mut self.mongodb_atlas_interval_hours,
@@ -785,7 +781,6 @@ fn entry(
         Provider::Vercel => sources.vercel_interval_hours,
         Provider::Cloudflare => sources.cloudflare_interval_hours,
         Provider::Netlify => sources.netlify_interval_hours,
-        Provider::Heroku => sources.heroku_interval_hours,
         Provider::Render => sources.render_interval_hours,
         Provider::Digitalocean => sources.digitalocean_interval_hours,
         Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,

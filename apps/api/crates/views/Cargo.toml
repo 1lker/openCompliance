@@ -79,7 +79,6 @@ open-compliance-supabase.workspace = true
 open-compliance-vercel.workspace = true
 open-compliance-cloudflare.workspace = true
 open-compliance-netlify.workspace = true
-open-compliance-heroku.workspace = true
 open-compliance-render.workspace = true
 open-compliance-digitalocean.workspace = true
 open-compliance-mongodb-atlas.workspace = true

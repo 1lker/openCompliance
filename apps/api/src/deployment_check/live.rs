@@ -48,7 +48,6 @@ pub(crate) mod github;
 pub(crate) mod gitlab;
 pub(crate) mod google;
 pub(crate) mod google_cloud;
-pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jira;
@@ -130,8 +129,6 @@ pub(crate) enum ProbeId {
     CloudflareWorkspace,
     NetlifyConnection,
     NetlifyWorkspace,
-    HerokuConnection,
-    HerokuWorkspace,
     RenderConnection,
     RenderWorkspace,
     DigitaloceanConnection,
@@ -414,7 +411,6 @@ pub(crate) struct Target {
     pub(crate) vercel: ConnectorSetup<Arc<crate::vercel::Config>, vercel::Issue>,
     pub(crate) cloudflare: ConnectorSetup<Arc<crate::cloudflare::Config>, cloudflare::Issue>,
     pub(crate) netlify: ConnectorSetup<Arc<crate::netlify::Config>, netlify::Issue>,
-    pub(crate) heroku: ConnectorSetup<Arc<crate::heroku_connector::Config>, heroku::Issue>,
     pub(crate) render: ConnectorSetup<Arc<crate::render_connector::Config>, render::Issue>,
     pub(crate) digitalocean:
         ConnectorSetup<Arc<crate::digitalocean_connector::Config>, digitalocean::Issue>,
@@ -494,7 +490,6 @@ impl Target {
             vercel: vercel::load(policy),
             cloudflare: cloudflare::load(policy),
             netlify: netlify::load(policy),
-            heroku: heroku::load(policy),
             render: render::load(policy),
             digitalocean: digitalocean::load(policy),
             mongodb_atlas: mongodb_atlas::load(policy),
@@ -626,7 +621,6 @@ async fn identity_and_platform_probes(
         vercel,
         cloudflare,
         netlify,
-        heroku,
         render,
         digitalocean,
         mongodb_atlas,
@@ -639,7 +633,6 @@ async fn identity_and_platform_probes(
         vercel::probes(&target.vercel, scope),
         cloudflare::probes(&target.cloudflare, scope),
         netlify::probes(&target.netlify, scope),
-        Box::pin(heroku::probes(&target.heroku, scope, paused)),
         Box::pin(render::probes(&target.render, scope, paused)),
         Box::pin(digitalocean::probes(&target.digitalocean, scope, paused)),
         Box::pin(mongodb_atlas::probes(&target.mongodb_atlas, scope, paused)),
@@ -653,7 +646,6 @@ async fn identity_and_platform_probes(
     probes.extend(vercel);
     probes.extend(cloudflare);
     probes.extend(netlify);
-    probes.extend(heroku);
     probes.extend(render);
     probes.extend(digitalocean);
     probes.extend(mongodb_atlas);

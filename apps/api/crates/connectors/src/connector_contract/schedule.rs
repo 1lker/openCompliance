@@ -40,7 +40,6 @@ fn table(provider: Provider) -> Option<Table> {
         P::Deel => Due("deel_check_schedules"),
         P::Digitalocean => Due("digitalocean_check_schedules"),
         P::Fleet => Due("fleet_check_schedules"),
-        P::Heroku => Due("heroku_check_schedules"),
         P::Intune => Due("intune_check_schedules"),
         P::JamfPro => Due("jamf_pro_check_schedules"),
         P::Jira => Due("jira_check_schedules"),

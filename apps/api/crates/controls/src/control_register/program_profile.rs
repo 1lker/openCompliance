@@ -92,7 +92,6 @@ pub enum CloudProvider {
     Azure,
     GoogleCloud,
     Digitalocean,
-    Heroku,
     Render,
     Vercel,
     Netlify,

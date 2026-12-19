@@ -706,16 +706,6 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
-        Heroku,
-        "Heroku",
-        "OPEN_COMPLIANCE_HEROKU_WORKSPACE",
-        [secret(
-            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
-            "Read-only OAuth token",
-            "With the identity and read scopes only, such as from heroku authorizations:create --scope identity,read"
-        ),]
-    ),
-    connection!(
         JamfPro,
         "Jamf Pro",
         "OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE",

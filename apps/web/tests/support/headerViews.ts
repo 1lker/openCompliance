@@ -1039,30 +1039,6 @@ export const connections = {
       },
     },
   },
-  heroku: {
-    path: "**/api/connectors/heroku",
-    notSetUp: {
-      access: operator, configured: false, hasTokenFile: false, disconnected: false, health: "not_configured",
-      scopes: [], connection: null, schedule: null, nextRunAt: null, running: false, latestRun: null,
-    },
-    connected: {
-      access: operator, configured: true, hasTokenFile: true, disconnected: false, health: "verified",
-      scopes: [{ scope: "read", purpose: "Reads teams, apps, and add-ons." }],
-      connection: {
-        targetId: "acct-heroku-1", targetName: "Northwind Heroku", plan: "teams", parameters: {},
-        connectedAt: "2026-12-05T09:00:00Z", connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
-      },
-      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
-      latestRun: {
-        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
-        complete: true, failure: null,
-        checks: [{
-          ruleId: "heroku-admins-mfa-or-sso", checkId: "check-heroku-admins-mfa", outcome: "passed",
-          description: "All Heroku admins use MFA or SSO.",
-        }],
-      },
-    },
-  },
   render: {
     path: "**/api/connectors/render",
     notSetUp: {
@@ -1679,7 +1655,6 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.vercel.path), connections.vercel.notSetUp);
   ok(connPath(connections.cloudflare.path), connections.cloudflare.notSetUp);
   ok(connPath(connections.netlify.path), connections.netlify.notSetUp);
-  ok(connPath(connections.heroku.path), connections.heroku.notSetUp);
   ok(connPath(connections.render.path), connections.render.notSetUp);
   ok(connPath(connections.digitalocean.path), connections.digitalocean.notSetUp);
   ok(connPath(connections.mongodbAtlas.path), connections.mongodbAtlas.notSetUp);

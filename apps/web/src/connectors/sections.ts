@@ -32,7 +32,6 @@ export const PROVIDER_VIEW = {
   vercel: "vercel",
   cloudflare: "cloudflare",
   netlify: "netlify",
-  heroku: "heroku",
   render: "render",
   digitalocean: "digitalocean",
   mongodb_atlas: "mongodb-atlas",

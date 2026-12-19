@@ -20,7 +20,7 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 57] = [
+pub const PROVIDERS: [Provider; 56] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -36,7 +36,6 @@ pub const PROVIDERS: [Provider; 57] = [
     Provider::Vercel,
     Provider::Cloudflare,
     Provider::Netlify,
-    Provider::Heroku,
     Provider::Render,
     Provider::Digitalocean,
     Provider::MongodbAtlas,
@@ -108,7 +107,6 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Vercel => &["open-compliance"],
         Provider::Cloudflare => &["Open Compliance", "example.com"],
         Provider::Netlify => &["open-compliance"],
-        Provider::Heroku => &["Open Compliance"],
         Provider::Render => &["Open Compliance"],
         Provider::Digitalocean => &["Open Compliance"],
         Provider::MongodbAtlas => &["Open Compliance"],

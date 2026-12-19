@@ -297,10 +297,6 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## [Netlify setup](connectors/netlify-setup.md)
 
-## [Heroku setup](connectors/heroku-setup.md)
-
-### [Read-only OAuth scopes and RBAC presets](connectors/heroku-setup.md#read-only-oauth-scopes-and-rbac-presets)
-
 ## [Render setup](connectors/render-setup.md)
 
 ### [1. Create a fine-grained workspace-scoped API key](connectors/render-setup.md#1-create-a-fine-grained-workspace-scoped-api-key)

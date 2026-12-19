@@ -35,8 +35,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
-    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
+    intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
     qualys_vmdr, render_connector, rippling, sentinelone, sentry,
@@ -483,35 +483,6 @@ pub const SHIPPED: &[CatalogRule] = &[
     netlify::CATALOG[7],
     netlify::CATALOG[8],
     netlify::CATALOG[9],
-    // Heroku (28 rules)
-    heroku_connector::rules::CATALOG[0],
-    heroku_connector::rules::CATALOG[1],
-    heroku_connector::rules::CATALOG[2],
-    heroku_connector::rules::CATALOG[3],
-    heroku_connector::rules::CATALOG[4],
-    heroku_connector::rules::CATALOG[5],
-    heroku_connector::rules::CATALOG[6],
-    heroku_connector::rules::CATALOG[7],
-    heroku_connector::rules::CATALOG[8],
-    heroku_connector::rules::CATALOG[9],
-    heroku_connector::rules::CATALOG[10],
-    heroku_connector::rules::CATALOG[11],
-    heroku_connector::rules::CATALOG[12],
-    heroku_connector::rules::CATALOG[13],
-    heroku_connector::rules::CATALOG[14],
-    heroku_connector::rules::CATALOG[15],
-    heroku_connector::rules::CATALOG[16],
-    heroku_connector::rules::CATALOG[17],
-    heroku_connector::rules::CATALOG[18],
-    heroku_connector::rules::CATALOG[19],
-    heroku_connector::rules::CATALOG[20],
-    heroku_connector::rules::CATALOG[21],
-    heroku_connector::rules::CATALOG[22],
-    heroku_connector::rules::CATALOG[23],
-    heroku_connector::rules::CATALOG[24],
-    heroku_connector::rules::CATALOG[25],
-    heroku_connector::rules::CATALOG[26],
-    heroku_connector::rules::CATALOG[27],
     // Render (29 rules)
     render_connector::rules::CATALOG[0],
     render_connector::rules::CATALOG[1],
@@ -809,8 +780,6 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(cloudflare::RULES);
     rules.extend(cloudflare::V1_RULES);
     rules.extend(netlify::ALL);
-    rules.extend(heroku_connector::rules::RULES.iter().copied());
-    rules.extend(heroku_connector::rules::V1_RULES.iter().copied());
     rules.extend(render_connector::rules::RULES.iter().copied());
     rules.extend(render_connector::rules::V1_RULES.iter().copied());
     rules.extend(digitalocean_connector::rules::RULES.iter().copied());

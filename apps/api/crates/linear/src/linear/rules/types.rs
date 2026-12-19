@@ -515,6 +515,10 @@ pub struct ObservedTicket {
     pub created_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub requester: Option<Actor>,
+    /// Who the issue is assigned to: the person doing the work, compared with the approver of a
+    /// change. Receipts from before it was read carry none and compare the creator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<Actor>,
     pub history: HistoryFetch,
     pub attachments: AttachmentsFetch,
 }
@@ -662,6 +666,9 @@ pub struct TicketResult {
     pub current_state: String,
     #[schema(required = true)]
     pub requester: Option<Actor>,
+    /// Who the issue is assigned to, when Linear named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<Actor>,
     #[schema(required = true)]
     pub approver: Option<Actor>,
     #[schema(required = true)]

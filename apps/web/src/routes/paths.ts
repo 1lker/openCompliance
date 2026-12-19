@@ -51,7 +51,6 @@ export const viewPaths = {
   vercel: "/vercel",
   cloudflare: "/cloudflare",
   netlify: "/netlify",
-  heroku: "/heroku",
   render: "/render",
   digitalocean: "/digitalocean",
   "mongodb-atlas": "/mongodb-atlas",

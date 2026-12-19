@@ -47,7 +47,6 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | GitLab | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | No | Preserve the self-managed host and group scope on reconnect. |
 | Google Cloud | `ORGANIZATION_ID`, `PROJECTS`, `CREDENTIALS_FILE`. Extra `SERVICE_ACCOUNT`, `USE_HOST_IDENTITY` | `OPEN_COMPLIANCE_GCP_WORKSPACE` | No | Bind project or organization selection to an explicit identity. Exclude host credentials. |
 | Google Workspace | `CUSTOMER`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Extra `USER_IDS`, `ALERT_CENTER_CREDENTIALS_FILE`, `ALERT_CENTER_DELEGATED_ADMIN`. Sealed in DB — refresh token for unattended access | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE` | No | Bind consent callbacks, customer, roster and delegated access to the same workspace. |
-| Heroku | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_HEROKU_WORKSPACE` | No | Retain the account check on reconnect. |
 | Jamf Pro | `URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | No | Pair the tenant URL with its client. |
 | Jira | `CLOUD_ID`, `TOKEN_FILE`, `ACCOUNT_EMAIL`, `SITE_URL` | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | No | Scope site, cloud ID and token owner together. |
 | JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | No | Preserve region and selected organization when rotating keys. |
@@ -116,7 +115,7 @@ that two workspaces can connect different accounts and rotate or disable them in
 
 | Group | Server-bound connectors | Shared work |
 | --- | --- | --- |
-| Existing sealed connections | Heroku, DigitalOcean, JumpCloud, Render, MongoDB Atlas | Pilot on Heroku, then preserve target checks and optional credentials on reconnect. |
+| Existing sealed connections | DigitalOcean, JumpCloud, Render, MongoDB Atlas | Pilot on DigitalOcean, then preserve target checks and optional credentials on reconnect. |
 | Account tokens | Cloudflare, Netlify, Supabase, Vercel, Notion, Clerk, Doppler, OpenAI, Anthropic | Pair each token with the chosen account, team or organization. |
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |

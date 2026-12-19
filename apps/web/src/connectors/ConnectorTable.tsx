@@ -118,7 +118,6 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   vercel: ({ resources }) => resourceCount("countTeam", resources.length),
   cloudflare: ({ resources }) => resourceCount("countAccount", resources.length),
   netlify: ({ resources }) => resourceCount("countTeam", resources.length),
-  heroku: ({ resources }) => (resources.length > 0 ? resourceCount("countAccount", resources.length) : providerDisplay.heroku.resources),
   render: ({ resources }) => (resources.length > 0 ? resourceCount("countWorkspace", resources.length) : providerDisplay.render.resources),
   digitalocean: ({ resources }) => (resources.length > 0 ? resourceCount("countTeam", resources.length) : providerDisplay.digitalocean.resources),
   mongodb_atlas: ({ resources }) => (resources.length > 0 ? resourceCount("countOrganization", resources.length) : providerDisplay.mongodb_atlas.resources),

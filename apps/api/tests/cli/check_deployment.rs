@@ -135,7 +135,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
                 "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
                 "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
-                "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
+                "render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
                 "intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled",
                 "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
                 "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled"
@@ -164,7 +164,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
             "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
             "supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked",
-            "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
+            "render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
             "intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked",
             "encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked",
             "crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked"
@@ -228,7 +228,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
             "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
             "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
-            "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
+            "render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
             "intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled",
             "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
             "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled"
@@ -741,8 +741,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -2205,7 +2205,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
 }
 
 #[test]
-fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() {
+fn render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() {
     let provider = TcpListener::bind("127.0.0.1:0").unwrap();
     let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
     drop(provider);
@@ -2216,7 +2216,6 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
     let encryption_file = directory.path().join("encryption-secret");
     fs::write(&encryption_file, format!("{}\n", "k".repeat(40))).unwrap();
 
-    let heroku_file = directory.path().join("heroku-token");
     let render_file = directory.path().join("render-token");
     let render_org_file = directory.path().join("render-org-audit-token");
     let do_file = directory.path().join("do-token");
@@ -2224,7 +2223,6 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
     let subdir = directory.path().join("not-a-file");
     fs::create_dir(&subdir).unwrap();
 
-    let heroku_secret = "cli-heroku-token-sentinel-must-not-print";
     let render_secret = "rnd_cli-render-token-sentinel-must-not-print";
     let render_org_secret = "rnd_cli-render-org-sentinel-must-not-print";
     let do_secret = "dop_v1_cli-digitalocean-sentinel-must-not-print";
@@ -2235,13 +2233,7 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
         settings.extend_from_slice(extra);
         let (exit, stdout, stderr) = run(&["check-deployment"], None, &settings);
         assert_eq!(stderr, "");
-        for secret in [
-            heroku_secret,
-            render_secret,
-            render_org_secret,
-            do_secret,
-            atlas_secret,
-        ] {
+        for secret in [render_secret, render_org_secret, do_secret, atlas_secret] {
             assert!(!stdout.contains(secret));
         }
         (exit, serde_json::from_str::<Value>(&stdout).unwrap())
@@ -2249,13 +2241,11 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
 
     // Missing token/secret files and missing encryption secret report invalid.
     let (exit, missing_files) = run_offline(&[
-        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
     ]);
     assert_eq!(exit, 1);
-    assert_eq!(missing_files["heroku"], "invalid");
     assert_eq!(missing_files["render"], "invalid");
     assert_eq!(missing_files["digitalocean"], "invalid");
     assert_eq!(missing_files["mongodbAtlas"], "invalid");
@@ -2265,11 +2255,6 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
         (
             "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
             encryption_file.to_str().unwrap(),
-        ),
-        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
-        (
-            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
-            heroku_file.to_str().unwrap(),
         ),
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
         (
@@ -2301,7 +2286,6 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
         ),
     ];
     let (_, missing_on_disk) = run_offline(&full);
-    assert_eq!(missing_on_disk["heroku"], "invalid");
     assert_eq!(missing_on_disk["render"], "invalid");
     assert_eq!(missing_on_disk["digitalocean"], "invalid");
     assert_eq!(missing_on_disk["mongodbAtlas"], "invalid");
@@ -2311,11 +2295,6 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
         (
             "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
             encryption_file.to_str().unwrap(),
-        ),
-        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
-        (
-            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
-            subdir.to_str().unwrap(),
         ),
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
         (
@@ -2333,42 +2312,37 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
             subdir.to_str().unwrap(),
         ),
     ]);
-    assert_eq!(non_regular["heroku"], "invalid");
     assert_eq!(non_regular["render"], "invalid");
     assert_eq!(non_regular["digitalocean"], "invalid");
     assert_eq!(non_regular["mongodbAtlas"], "invalid");
 
     // Invalid/multiline credential file contents report invalid.
-    fs::write(&heroku_file, "bad\ntoken\n").unwrap();
     fs::write(&render_file, "bad\ntoken\n").unwrap();
     fs::write(&render_org_file, "bad\ntoken\n").unwrap();
     fs::write(&do_file, "bad\ntoken\n").unwrap();
     fs::write(&atlas_file, "   \n").unwrap();
     let (_, invalid_contents) = run_offline(&full);
-    assert_eq!(invalid_contents["heroku"], "invalid");
     assert_eq!(invalid_contents["render"], "invalid");
     assert_eq!(invalid_contents["digitalocean"], "invalid");
     assert_eq!(invalid_contents["mongodbAtlas"], "invalid");
 
     // Valid regular secret files report configured offline (with zero network calls).
-    fs::write(&heroku_file, format!("{heroku_secret}\n")).unwrap();
     fs::write(&render_file, format!("{render_secret}\n")).unwrap();
     fs::write(&render_org_file, format!("{render_org_secret}\n")).unwrap();
     fs::write(&do_file, format!("{do_secret}\n")).unwrap();
     fs::write(&atlas_file, format!("{atlas_secret}\n")).unwrap();
     let (_, configured) = run_offline(&full);
-    assert_eq!(configured["heroku"], "configured");
     assert_eq!(configured["render"], "configured");
     assert_eq!(configured["digitalocean"], "configured");
     assert_eq!(configured["mongodbAtlas"], "configured");
 
     // Unreadable file (chmod 000) reports invalid when process enforces permissions.
-    fs::set_permissions(&heroku_file, fs::Permissions::from_mode(0o000)).unwrap();
-    let readable_anyway = fs::read_to_string(&heroku_file).is_ok();
+    fs::set_permissions(&render_file, fs::Permissions::from_mode(0o000)).unwrap();
+    let readable_anyway = fs::read_to_string(&render_file).is_ok();
     let (_, unreadable) = run_offline(&full);
-    fs::set_permissions(&heroku_file, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::set_permissions(&render_file, fs::Permissions::from_mode(0o600)).unwrap();
     if !readable_anyway {
-        assert_eq!(unreadable["heroku"], "invalid");
+        assert_eq!(unreadable["render"], "invalid");
     }
 
     // Atlas clientId containing ':' (RFC 7617 section 2) and Render unpaired orgId report invalid.
