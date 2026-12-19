@@ -459,7 +459,7 @@
     "resetHelp": "Yeni şifre seçmeniz için size e-postayla bir bağlantı göndeririz. Doğrulama uygulamanızdaki kod veya kurtarma kodlarınızdan biri de gerekir.",
     "resetBlocked": "Devam etmek için e-postanızı girin.",
     "sendResetLink": "Sıfırlama bağlantısı gönder",
-    "resetSent": "{{email}} burada şifreyle giriş yapıyorsa sıfırlama bağlantısı yolda.",
+    "resetSent": "{{email}} burada şifreyle giriş yapıyorsa sıfırlama bağlantısı için o posta kutusuna bakın.",
     "resetSentNext": "Bağlantı bir kez ve 30 dakika boyunca çalışır. Birden fazla kez istediyseniz size ulaşan en yeni bağlantıyı kullanın. Hiçbiri gelmezse gereksiz e-posta klasörünüze bakın.",
     "resetFailed": "Sıfırlama bağlantısı gönderilemedi. Tekrar deneyin.",
     "backToSignIn": "Girişe dön",
