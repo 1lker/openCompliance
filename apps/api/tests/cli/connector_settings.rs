@@ -739,6 +739,61 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             )
             .await;
             assert!(run.failure.is_some());
+            use open_compliance_jamf_pro::jamf_pro::{self, test_support as jamf_test};
+            let jamf = jamf_test::FakeJamfPro::start().await;
+            jamf.all_passing();
+            let key = "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE";
+            let config = jamf_pro::Config::fixture("acme", jamf.origin.clone(), runtime.join(key));
+            let router = router.layer(axum::Extension(config.clone()));
+            let next = access::random_token().unwrap();
+            for (replace, accepted) in [(false, true), (true, false), (true, true)] {
+                if replace && accepted {
+                    jamf.accept_only(&next);
+                }
+                let value = if replace {
+                    next.as_str()
+                } else {
+                    jamf_test::CLIENT_SECRET
+                };
+                let mut changes = vec![json!({"key":key, "value":value})];
+                if !replace {
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_JAMF_PRO_URL","value":"https://northwind.jamfcloud.com"}));
+                    changes.push(json!({"key":"OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID","value":jamf_test::CLIENT_ID}));
+                }
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::put("/api/connectors/jamf_pro/settings")
+                            .header(header::ORIGIN, ORIGIN)
+                            .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(
+                                json!({"replace":replace,"changes":changes}).to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status(),
+                    if accepted {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::CONFLICT
+                    }
+                );
+                let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                let body = std::str::from_utf8(&bytes).unwrap();
+                assert!(!body.contains(jamf_test::CLIENT_SECRET) && !body.contains(&next));
+                let run = jamf_pro::observe(
+                    &config,
+                    &jamf_test::filevault_test_settings(),
+                    &jamf_test::antimalware_test_settings(),
+                    jamf_pro::deadline(),
+                )
+                .await;
+                assert!(run.failure.is_none());
+            }
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),

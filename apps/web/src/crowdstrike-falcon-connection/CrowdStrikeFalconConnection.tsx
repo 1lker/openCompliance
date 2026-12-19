@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -356,6 +357,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
           : { kind: "error" }
       : { kind: "loading" };
 
+  const credentials = useCredentialChange(access, "crowdstrike_falcon", Boolean(query.data?.configured && !query.data.disconnected));
   const configured = load.kind === "ready" && load.connection.configured;
   const testsQuery = useQuery(crowdStrikeFalconTestsQuery(access, configured));
   const catalogState: CatalogLoadState = testsQuery.data
@@ -562,7 +564,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -621,6 +623,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="crowdstrike_falcon" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

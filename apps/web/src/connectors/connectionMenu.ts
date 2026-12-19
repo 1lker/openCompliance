@@ -16,6 +16,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 ];
 
 const verifiedProviders = new Set<ConnectorProvider>([
+  "okta", "jamf_pro", "crowdstrike_falcon", "sophos_central", "snowflake", "jira", "linear", "bamboohr",
   "digitalocean", "heroku", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);

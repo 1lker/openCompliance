@@ -12,7 +12,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { TimedExcludeDrawer } from "../connectors/TimedExcludeDrawer";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -450,6 +451,7 @@ export default function OktaConnection({ access }: {
     queryFn: ({ signal }) => loadOktaConnection(access, signal),
     refetchInterval: (current) => oktaRunRefetchInterval(current.state.data),
   });
+  const credentials = useCredentialChange(access, "okta", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
@@ -616,7 +618,7 @@ export default function OktaConnection({ access }: {
           },
           { type: "divider" as const },
         ] : []),
-        ...connectionHeaderLinks,
+        ...credentials.items,
         { type: "divider" as const },
         ...(disconnected
           ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -665,6 +667,7 @@ export default function OktaConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="okta" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle={t("providers.okta.scheduledRunsReadTheOrgAtThisInterval")}

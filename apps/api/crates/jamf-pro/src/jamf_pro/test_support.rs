@@ -80,6 +80,7 @@ impl Page {
 }
 
 struct Inner {
+    expected_secret: Option<String>,
     token_status: StatusCode,
     issued_tokens: Vec<String>,
     active_token: Option<String>,
@@ -98,6 +99,7 @@ struct Inner {
 impl Default for Inner {
     fn default() -> Self {
         Self {
+            expected_secret: None,
             token_status: StatusCode::OK,
             issued_tokens: Vec::new(),
             active_token: None,
@@ -302,6 +304,10 @@ impl FakeJamfPro {
         self.inner.lock().unwrap().pages.insert(page, responses);
     }
 
+    pub fn accept_only(&self, secret: &str) {
+        self.inner.lock().unwrap().expected_secret = Some(secret.to_owned());
+    }
+
     pub fn set_token_status(&self, status: StatusCode) {
         self.inner.lock().unwrap().token_status = status;
     }
@@ -485,7 +491,8 @@ async fn handle(
             .collect();
         let valid = form.get("grant_type").map(String::as_str) == Some("client_credentials")
             && form.get("client_id").map(String::as_str) == Some(CLIENT_ID)
-            && form.get("client_secret").map(String::as_str) == Some(CLIENT_SECRET);
+            && form.get("client_secret").map(String::as_str)
+                == Some(inner.expected_secret.as_deref().unwrap_or(CLIENT_SECRET));
         if !valid {
             return (
                 StatusCode::UNAUTHORIZED,
