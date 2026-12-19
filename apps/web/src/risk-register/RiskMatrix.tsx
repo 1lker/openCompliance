@@ -159,14 +159,14 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
             {unassessedToggle}
           </InlineRow>
         )}
-        {!hasResidual ? (
-          <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={isNarrow} />
-        ) : isNarrow
-          ? <Matrix assessment={shown} counts={counts} selected={selected} onChange={onChange} isNarrow />
+        {isNarrow
+          ? <Matrix assessment={hasResidual ? shown : "inherent"} counts={counts} selected={selected} onChange={onChange} isNarrow />
           : (
             <TileGrid maxColumns={2} aria-label={t("risks.matrices")}>
               <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
-              <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
+              {hasResidual && (
+                <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
+              )}
             </TileGrid>
           )}
         {/* The key to the colours; a risk without an inherent assessment is in neither grid, so its count follows them. */}

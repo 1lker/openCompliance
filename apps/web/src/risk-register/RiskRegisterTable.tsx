@@ -44,7 +44,8 @@ function riskFacts(risk: Risk, grouped: boolean) {
 }
 
 /** Keep the rating under its sort header, or beside the title when the table stacks. */
-function RiskRow({ risk, title, menu, columns, threads }: {
+function RiskRow({ risk, title, menu, columns, threads, hasLifecycle }: {
+  hasLifecycle: boolean;
   risk: Risk;
   title: ReactNode;
   menu: ReactNode;
@@ -59,6 +60,7 @@ function RiskRow({ risk, title, menu, columns, threads }: {
     <RowSummary
       title={title}
       menu={menu}
+      statusSize={hasLifecycle ? undefined : "none"}
       status={lifecycle ? <RiskStatusCell risk={risk} isOneLine /> : !wide && rating}
       meta={<InlineFacts items={meta.map(({ content }) => content)} />}
       columns={columns}
@@ -117,6 +119,7 @@ export default function RiskRegisterTable({
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const shown = visibleProperties(facets ?? {});
+  const hasLifecycle = risks.some(showLifecycle);
   const narrow = useIsNarrow();
   const titleLink = (risk: Risk) => (narrow ? (
     <Link id={`risk-row-${risk.id}`} href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
@@ -140,9 +143,9 @@ export default function RiskRegisterTable({
   const rowColumns = (risk: Risk): RowColumn[] => {
     const facts = riskFacts(risk, Boolean(facets?.grouped));
     return [
-      { key: "rating", size: "long-text", content: facts.rating },
-      { key: "treatment", size: "text", content: facts.treatment },
-      { key: "owner", size: "long-text", content: facts.owner },
+      { key: "rating", size: "text", content: facts.rating },
+      { key: "treatment", size: "short", content: facts.treatment },
+      { key: "owner", size: "text", content: facts.owner },
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
         ? [commentColumn(commentCounts.get(risk.id))]
@@ -157,6 +160,7 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RiskRow
         risk={risk}
+        hasLifecycle={hasLifecycle}
         title={titleLink(risk)}
         menu={rowMenu(risk)}
         columns={rowColumns(risk).filter(({ key }) => shown(key))}
