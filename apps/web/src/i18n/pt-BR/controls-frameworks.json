@@ -1237,6 +1237,7 @@
   "documentCountLabel": "Documentos",
   "testCountLabel": "Testes",
   "evidenceCollected": "Evidências coletadas",
+  "mappedRatio": "{{value}}/{{second}} mapeados",
   "frameworkCountsHelp": "Os números indicam os requisitos atendidos, os controles com evidências atuais, as políticas em vigor, os documentos obrigatórios coletados e os testes fixados aprovados.",
   "requiredDocumentsCollected": "Documentos obrigatórios coletados",
   "pinnedTestsPassing": "Testes fixados aprovados",

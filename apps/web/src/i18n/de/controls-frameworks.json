@@ -1225,6 +1225,7 @@
   "documentCountLabel": "Dokumente",
   "testCountLabel": "Tests",
   "evidenceCollected": "Gesammelte Nachweise",
+  "mappedRatio": "{{value}}/{{second}} zugeordnet",
   "frameworkCountsHelp": "Gezählt werden erfüllte Anforderungen, Maßnahmen mit aktuellen Nachweisen, geltende Richtlinien, erfasste Pflichtdokumente und bestandene angeheftete Tests.",
   "requiredDocumentsCollected": "Erfasste Pflichtdokumente",
   "pinnedTestsPassing": "Bestandene angeheftete Tests",

@@ -1237,6 +1237,7 @@
   "documentCountLabel": "Documentos",
   "testCountLabel": "Pruebas",
   "evidenceCollected": "Evidencias recopiladas",
+  "mappedRatio": "{{value}}/{{second}} vinculados",
   "frameworkCountsHelp": "Las cifras indican los requisitos cumplidos, los controles con evidencia vigente, las políticas en vigor, los documentos obligatorios recopilados y las pruebas fijadas superadas.",
   "requiredDocumentsCollected": "Documentos obligatorios recopilados",
   "pinnedTestsPassing": "Pruebas fijadas superadas",

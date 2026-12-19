@@ -4,6 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ReactNode } from "react";
+import { useIsNarrow } from "../breakpoints";
 import { SegmentedBar, type BarSegment } from "../SegmentedBar";
 import "../icons";
 import "./readiness-rows.css";
@@ -45,13 +46,14 @@ export type ReadinessRow = {
 
 function Row({ row, columns, nested }: { row: ReadinessRow; columns: EvidenceCell[]; nested?: boolean }) {
   const { t } = useTranslation("controls-frameworks");
+  const narrow = useIsNarrow();
   return (
     <div className="oc-readiness-row" role="row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name" role="rowheader">
         {row.mark && <span className="oc-readiness-row-mark">{row.mark}</span>}
         <div className="oc-readiness-row-title">
           <Text weight={nested ? undefined : "medium"} maxLines={1}>{row.name}</Text>
-          {row.meta && <Text type="supporting" color="secondary" maxLines={1}>{row.meta}</Text>}
+          {row.meta && <Text type="supporting" color="secondary" maxLines={narrow ? undefined : 1}>{row.meta}</Text>}
         </div>
       </div>
       <div className="oc-readiness-row-bar" role="cell">
@@ -98,7 +100,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
         <div className="oc-readiness-head" role="row">
           <div role="columnheader">{t("framework")}</div>
           <div role="columnheader" />
-          <div role="columnheader">{t("requirements")}</div>
+          <div role="columnheader">{t("requirementsMet")}</div>
           {columns.map(({ key, description, label }) => (
             <div key={key} role="columnheader" aria-label={description}>{label}</div>
           ))}

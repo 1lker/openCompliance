@@ -88,7 +88,7 @@ function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): Readin
 /** How many requirements have a control, out of all requirements (sections not counted). */
 function controlNote(entry: FrameworkEntry) {
   const total = entryRequirementCount(entry);
-  return total > 0 ? translate("requirementsWithControls", { value: formatInlineCount(entryMappedCount(entry)), second: formatInlineCount(total) }) : translate("noRequirements");
+  return total > 0 ? translate("mappedRatio", { value: formatInlineCount(entryMappedCount(entry)), second: formatInlineCount(total) }) : translate("noRequirements");
 }
 
 function segments(figure?: ReadinessFigure | null) {

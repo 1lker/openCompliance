@@ -1225,6 +1225,7 @@
   "documentCountLabel": "Documents",
   "testCountLabel": "Tests",
   "evidenceCollected": "Evidence collected",
+  "mappedRatio": "{{value}}/{{second}} mapped",
   "frameworkCountsHelp": "Counts show requirements met, controls with current evidence, policies in force, required documents collected and pinned tests passing.",
   "requiredDocumentsCollected": "Required documents collected",
   "pinnedTestsPassing": "Pinned tests passing",

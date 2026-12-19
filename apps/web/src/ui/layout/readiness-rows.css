@@ -23,7 +23,7 @@
 
 .oc-readiness-head {
   min-block-size: var(--size-element-md);
-  color: var(--color-text-gray);
+  color: var(--oc-placeholder-ink);
   font-size: var(--text-supporting-size);
   font-weight: var(--font-weight-normal);
   line-height: var(--text-supporting-leading);
@@ -55,6 +55,8 @@
   display: inline-flex;
 }
 
+.oc-readiness-row-mark .oc-mark-name:empty { display: none; }
+
 .oc-readiness-row-title {
   display: flex;
   flex-direction: column;
@@ -79,6 +81,7 @@
   justify-content: flex-end;
 }
 
+.oc-readiness-head > :first-child,
 .oc-readiness-row[data-nested] .oc-readiness-row-name,
 .oc-readiness-add {
   padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
@@ -137,6 +140,7 @@
     grid-auto-flow: row;
     gap: var(--spacing-2);
   }
+  .oc-readiness-facts dt { flex: none; }
   .oc-readiness-facts > div {
     display: flex;
     align-items: baseline;

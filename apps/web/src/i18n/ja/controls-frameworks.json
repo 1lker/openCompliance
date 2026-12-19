@@ -1225,6 +1225,7 @@
   "documentCountLabel": "文書",
   "testCountLabel": "テスト",
   "evidenceCollected": "収集済みの証拠",
+  "mappedRatio": "{{value}}／{{second}} 件を対応付け済み",
   "frameworkCountsHelp": "達成した要求事項、有効な証拠がある管理策、施行中の方針、収集済みの必須文書、合格した固定テストの件数を示します。",
   "requiredDocumentsCollected": "収集済みの必須文書",
   "pinnedTestsPassing": "合格した固定テスト",

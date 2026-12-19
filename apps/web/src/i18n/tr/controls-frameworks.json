@@ -1225,6 +1225,7 @@
   "documentCountLabel": "Belgeler",
   "testCountLabel": "Testler",
   "evidenceCollected": "Toplanan kanıtlar",
+  "mappedRatio": "{{value}}/{{second}} eşlendi",
   "frameworkCountsHelp": "Sayılar karşılanan gereksinimleri, güncel kanıtı olan kontrolleri, yürürlükteki politikaları, toplanan zorunlu belgeleri ve başarılı sabitlenmiş testleri gösterir.",
   "requiredDocumentsCollected": "Toplanan zorunlu belgeler",
   "pinnedTestsPassing": "Başarılı sabitlenmiş testler",

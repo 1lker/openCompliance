@@ -1231,6 +1231,7 @@
   "documentCountLabel": "Documents",
   "testCountLabel": "Tests",
   "evidenceCollected": "Preuves recueillies",
+  "mappedRatio": "{{value}}/{{second}} associées",
   "frameworkCountsHelp": "Les chiffres indiquent les exigences satisfaites, les mesures avec preuves à jour, les politiques en vigueur, les documents obligatoires recueillis et les tests épinglés réussis.",
   "requiredDocumentsCollected": "Documents obligatoires recueillis",
   "pinnedTestsPassing": "Tests épinglés réussis",

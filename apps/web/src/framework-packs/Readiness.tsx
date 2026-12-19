@@ -199,6 +199,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   onReadOn: (period: string | null) => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const isNarrow = useIsNarrow();
   const readiness = reading?.readiness;
   // The selector waits for the closed periods, and a period that is not one of them offers today's figure instead.
   const selector = periods.length > 0 && !periodUnavailable
@@ -247,7 +248,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         <ReadinessFacts
           label={t("readinessParts")}
           items={[
-            ...(applies ? [{ label: t("requirementsMet"), value: requirements }] : []),
+            ...(applies ? [{ label: isNarrow ? t("requirements") : t("requirementsMet"), value: requirements }] : []),
             ...evidenceParts(readiness).map(({ part, short, label, data }) => ({
               label: short,
               value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,

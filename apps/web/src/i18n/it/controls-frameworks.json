@@ -1231,6 +1231,7 @@
   "documentCountLabel": "Documenti",
   "testCountLabel": "Test",
   "evidenceCollected": "Evidenze raccolte",
+  "mappedRatio": "{{value}}/{{second}} associati",
   "frameworkCountsHelp": "I conteggi indicano i requisiti soddisfatti, i controlli con evidenze aggiornate, le politiche in vigore, i documenti obbligatori raccolti e i test fissati superati.",
   "requiredDocumentsCollected": "Documenti obbligatori raccolti",
   "pinnedTestsPassing": "Test fissati superati",
