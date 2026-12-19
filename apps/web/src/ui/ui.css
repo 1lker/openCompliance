@@ -3248,12 +3248,14 @@ th[aria-sort] .oc-register-sort > button {
 /* Compact register titles keep the available line. Supporting text wraps instead of clipping. */
 .oc-compact-row {
   display: grid;
+  inline-size: 100%;
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--spacing-1);
 }
 .oc-compact-line {
   display: flex;
   flex-wrap: wrap;
+  inline-size: 100%;
   align-items: center;
   gap: var(--spacing-1) var(--spacing-2);
   min-inline-size: 0;
@@ -3285,10 +3287,13 @@ th[aria-sort] .oc-register-sort > button {
   font-variant-numeric: tabular-nums;
 }
 .oc-compact-date {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   min-block-size: var(--spacing-5);
   max-inline-size: 100%;
+}
+.oc-compact-date > :is(a, button) {
+  min-block-size: 0;
 }
 .oc-compact-date time {
   color: var(--color-text-secondary);
@@ -3300,11 +3305,15 @@ th[aria-sort] .oc-register-sort > button {
 }
 .oc-compact-line > :is(a, button):first-child {
   flex: 0 1 auto;
+  display: block;
   min-block-size: 0;
   font-weight: var(--font-weight-medium);
   line-height: var(--text-body-leading);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.oc-compact-line:has(~ .oc-compact-meta) > a:first-child {
+  inline-size: 100%;
 }
 .oc-compact-line > .oc-row-hover-actions {
   display: flex;

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
 import { formatDateTime } from "../format";
 import { RelativeTime } from "../DateText";
 import "../ui.css";
@@ -83,15 +84,16 @@ export function CompactRow({ title, detail, actions, meta, finding }: {
   meta?: ReactNode;
   finding?: string;
 }) {
-  const fact = finding && <span className="oc-compact-fact">{finding}</span>;
+  const wide = useInWideRegister();
+  const fact = finding && <span className="oc-compact-fact">{wide ? keepWholeUnitsInNode(finding) : finding}</span>;
   return (
     <div className="oc-compact-row">
       <div className="oc-compact-line">
-        {title}
+        {wide ? keepWholeUnitsInNode(title) : title}
         {actions}
         {!meta && fact}
       </div>
-      {detail}
+      {wide ? keepWholeUnitsInNode(detail) : detail}
       {meta && <div className="oc-compact-line oc-compact-meta">{meta}{fact}</div>}
     </div>
   );
