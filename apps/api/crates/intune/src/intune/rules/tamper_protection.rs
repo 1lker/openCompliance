@@ -62,11 +62,11 @@ pub const CATALOG_DEFENDER_TAMPER_PROTECTION: CatalogRule = CatalogRule {
     how_to_fix: "Enable Microsoft Defender Tamper Protection for managed Windows devices through Intune (Endpoint security > Antivirus > Windows Security experience > Tamper protection = On) or the Microsoft Defender portal. When evidence is insufficient, grant DeviceManagementManagedDevices.Read.All with admin consent and set Last-sync window and Owner types in scope in this test's Settings section (devices without Defender telemetry or running third-party anti-malware that replaces Defender stay undecided here). Verify Windows Event Log ACLs (ChannelAccess / wevtutil) and centralised SIEM or archive immutability separately.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        why_it_matters: None,
         checks: "Checks that managed Windows computers in scope have Microsoft Defender Tamper Protection enabled. Reads Microsoft Graph v1.0 managedDevices and per-device windowsProtectionState under DeviceManagementManagedDevices.Read.All to verify tamperProtectionEnabled = true with fresh lastSyncDateTime and lastReportedDateTime within the operator's last-sync window. Verifies local protection of Defender settings and telemetry only; does not verify Windows Event Log ACLs (ChannelAccess / wevtutil) or centralised SIEM or archive immutability.",
         passes_when: "All required parameters are set, managedDevices and in-scope per-device windowsProtectionState reads completed in full, at least one Windows computer is in scope, and every Windows computer in scope reports tamperProtectionEnabled = true with both lastSyncDateTime and lastReportedDateTime within the operator's last-sync window.",
         fails_when: "Any Windows computer in scope reports tamperProtectionEnabled = false with fresh lastSyncDateTime and lastReportedDateTime within the operator's last-sync window.",
         insufficient_when: "maxDaysSinceLastSync or includedOwnerTypes is unset, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or incomplete @odata.nextLink pagination or a failed per-device read, no Windows computers are in scope, or any Windows computer in scope has missing/empty windowsProtectionState, null tamperProtectionEnabled, stale/missing/invalid lastSyncDateTime or lastReportedDateTime, or unknown owner type/platform.",
+        ..RuleVersion::BASE
     }],
 };
 

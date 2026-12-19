@@ -49,11 +49,11 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Open each space the check lists, go to Space settings > Permissions (or General > Space access), and remove anonymous access. A space that is public on purpose, such as product documentation, can be excluded by its key in this test's Settings section. When evidence is insufficient, give the Atlassian account permission to view every space and run the check again.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
-        why_it_matters: None,
         checks: "Reads every current space from GET /wiki/api/v2/spaces, page by page, and each space's permission assignments from GET /wiki/api/v2/spaces/{id}/permissions, looking for an assignment to the anonymous access class. Reads no page, attachment or comment.",
         passes_when: "At least one space is in scope, the space listing completed, the permission assignments of every space in scope were read, and none grants a permission to anonymous visitors.",
         fails_when: "Any space in scope grants a permission to anonymous visitors.",
         insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account may not use Confluence (403), the site was not found, requests were rate limited or a page failed, no space is in scope, or the permission assignments of a space in scope could not be read.",
+        ..RuleVersion::BASE
     }],
 };
 

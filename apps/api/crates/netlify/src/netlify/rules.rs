@@ -197,11 +197,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Review Team Owners at Team settings > Members and demote unnecessary Owners to Developer, Internal Builder, Publisher, or Reviewer (or update your IdP group if SCIM Directory Sync is active). Set Allowed Owner count range in this test's Settings section and use a Team Owner token.",
         versions: &[RuleVersion {
             version: OWNER_COUNT.version,
-            why_it_matters: None,
             checks: "Reads the Netlify team metadata and its complete member list, counts members holding the Owner role, cross-checks account owner_ids, and compares the count against the operator's allowed range.",
             passes_when: "The member list was read in full, owner_ids agree with the Owner member set when present, and the Owner count falls within the configured minimum and maximum range.",
             fails_when: "The team has more Owners than the configured maximum, or fewer Owners than the configured minimum on a plan that allows multiple Owners (Pro or Enterprise).",
             insufficient_when: "Allowed Owner count range is not set, the team or member list could not be read in full (for example 403 missing Team Owner role), the member list is empty, owner_ids disagree with the Owner set, or the configured minimum exceeds 1 on a single-Owner plan (Free, Personal, or Legacy Starter).",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -210,11 +210,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Demote or remove unapproved Owners at Team settings > Members (or update IdP directory group mappings when SCIM Directory Sync is enabled), or update Approved Owner emails in this test's Settings section after approval.",
         versions: &[RuleVersion {
             version: OWNER_ROSTER_APPROVED.version,
-            why_it_matters: None,
             checks: "Reads the complete member list of the Netlify team and compares the email address of every Owner member (and every account owner_id) against the operator's approved Owner email list, without regard to case.",
             passes_when: "The member list was read in full, Approved Owner emails is set, every Owner member's email appears on the approved list, and no unlisted ID appears in account owner_ids.",
             fails_when: "Any member with the Owner role has an email outside the approved list or no email, or an unlisted account owner_id is present.",
             insufficient_when: "Approved Owner emails is not set, or the team or member list could not be read in full or is empty.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -223,11 +223,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Remove departed personnel at Team settings > Members (or deprovision them in your IdP when SCIM Directory Sync is enabled), and also revoke their access in connected Git repositories. When evidence is insufficient, connect and run an HR connector until its roster is complete, set Leaver grace days in Settings, and run again.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
-            why_it_matters: None,
             checks: "Matches every person recorded as a leaver in the workspace's latest HR roster to the Netlify team member list by work email without regard to case. A leaver still present after their end date plus Leaver grace days fails; if no leaver is due yet, the result is not applicable.",
             passes_when: "Both the HR roster and Netlify member list were read in full, at least one leaver was judged, and every leaver past their end date plus grace days is absent from the Netlify team.",
             fails_when: "A leaver whose end date plus Leaver grace days is before the run date still appears in the Netlify team member list.",
             insufficient_when: "No complete HR roster exists, the Netlify member list could not be read in full or is empty, an active Netlify member has no email so unmatched leavers cannot be verified, or a leaver is still present while Leaver grace days is unset, their end date or work email is missing, or multiple HR roster people share the same work email.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -236,11 +236,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Ensure the connector token belongs to a Team Owner and verify audit logging at Team settings > Audit log. Team Audit Logs require a Pro (7-day history) or Enterprise (full history) plan.",
         versions: &[RuleVersion {
             version: ACCOUNT_AUDIT_LOG_ACTIVE.version,
-            why_it_matters: None,
             checks: "Reads the team's plan tier and samples the first page of Team Audit Log events, verifying that valid events are recorded and, when Maximum silent days is configured, that the newest event falls within that window.",
             passes_when: "The team is on a Pro or Enterprise plan and the audit log returns at least one well-formed event, within Maximum silent days when configured.",
             fails_when: "The team is on a Pro or Enterprise plan and the audit log returns zero valid events, or the newest event is older than Maximum silent days.",
             insufficient_when: "The team is on a Free, Personal, or Legacy Starter plan where Team Audit Logs are not included (out of licence), the token lacks Team Owner audit log read access, or the endpoint could not be read.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -249,11 +249,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Verify DNS for custom domains, provision a Let's Encrypt or custom TLS certificate under Domain management > HTTPS, and enable Force HTTPS for each listed site.",
         versions: &[RuleVersion {
             version: SITE_HTTPS_ENFORCED.version,
-            why_it_matters: None,
             checks: "Lists every site of the Netlify team and verifies that each active in-scope site has ssl enabled, force_ssl enabled, and an https:// ssl_url when reported.",
             passes_when: "The site list was read in full, at least one active site is in scope, and every active in-scope site reports ssl: true and force_ssl: true with an https:// ssl_url.",
             fails_when: "Any active in-scope site reports ssl: false, force_ssl: false, or a non-HTTPS ssl_url.",
             insufficient_when: "The site list could not be read in full or an active in-scope site omits ssl or force_ssl.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -262,11 +262,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Fix DNS/CAA records so Let's Encrypt can provision and renew the certificate, or upload a renewed custom X.509 certificate under Domain management > HTTPS.",
         versions: &[RuleVersion {
             version: SITE_TLS_CERTIFICATE_VALID.version,
-            why_it_matters: None,
             checks: "Reads the TLS certificate of every active site with a custom domain or domain aliases, verifying active state (provisioned, issued, or ready), domain coverage (including single-label wildcards), and expiry against Minimum certificate days remaining when configured.",
             passes_when: "Every active custom-domain site has an active (provisioned, issued, or ready), unexpired TLS certificate covering all configured custom domains and aliases, with remaining validity beyond Minimum certificate days remaining when set.",
             fails_when: "An active custom-domain site has no TLS certificate, a certificate in an error or unprovisioned state, a missing custom domain or alias on the certificate, or a certificate that is expired or expiring within Minimum certificate days remaining (regardless of state).",
             insufficient_when: "The site list or a site's TLS certificate could not be read, or a non-expiring certificate reports an undocumented state or omits expires_at.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -275,11 +275,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Edit each flagged variable under Project configuration > Environment variables and enable Contains secret values (is_secret: true), add intentionally public browser keys to Non-secret key allowlist in Settings, and migrate any variables out of legacy build_settings.env.",
         versions: &[RuleVersion {
             version: ENV_SENSITIVE_VARS_MARKED_SECRET.version,
-            why_it_matters: None,
             checks: "Inspects environment variable key names and is_secret flags across team-level and per-site variables (never reading or storing arbitrary values), skipping Netlify-documented client-side public prefixes and operator-allowlisted non-secret keys, and checks that legacy site build_settings.env holds no keys.",
             passes_when: "Every sensitive-named environment variable outside Non-secret key allowlist (and outside Netlify-documented client-side public prefixes) has is_secret: true, and every active site has an empty legacy build_settings.env.",
             fails_when: "Any sensitive-named environment variable outside Non-secret key allowlist has is_secret: false, or any active site still stores keys in legacy build_settings.env.",
             insufficient_when: "The team, site list, or environment variable metadata could not be read in full, or Team Owner status could not be confirmed via GET /api/v1/user on a plan that supports shared team environment variables.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -288,11 +288,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Move shared team-level secrets into unique per-site environment variables, configure distinct contextual values for production instead of using All deploy contexts, or add intentionally public non-secret keys to Non-secret key allowlist in Settings.",
         versions: &[RuleVersion {
             version: ENV_PRODUCTION_SECRETS_ISOLATED.version,
-            why_it_matters: None,
             checks: "Inspects team-level shared variables and per-site secret/sensitive variable context assignments (never storing values) to verify that secrets are neither shared team-wide across sites nor reuse a single value across production and non-production contexts, excluding non-secret keys in Non-secret key allowlist or Netlify-documented client-side public prefixes.",
             passes_when: "No team-level shared variable is marked secret or is a non-allowlisted sensitive key, and no site-level secret or non-allowlisted sensitive variable uses context 'all' or shares a value across production and non-production contexts.",
             fails_when: "A team-level shared variable is marked secret or is a non-allowlisted sensitive key, or a site-level secret or non-allowlisted sensitive variable uses context 'all' or shares a value between production and non-production contexts.",
             insufficient_when: "The team, site list, or environment variable metadata could not be read in full, or Team Owner status could not be confirmed via GET /api/v1/user on a plan that supports shared team environment variables.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -301,11 +301,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Remove SECRETS_SCAN_ENABLED=false and (on Personal, Pro, and Enterprise plans) SECRETS_SCAN_SMART_DETECTION_ENABLED=false from Netlify team and site environment variables, and verify repository netlify.toml files (which override UI/account settings at build time) and any SECRETS_SCAN_OMIT_PATHS, SECRETS_SCAN_OMIT_KEYS, or SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES exclusions via repository review and branch protection.",
         versions: &[RuleVersion {
             version: SECRETS_SCANNING_NOT_DISABLED.version,
-            why_it_matters: None,
             checks: "Checks only the boolean flag state of SECRETS_SCAN_ENABLED and SECRETS_SCAN_SMART_DETECTION_ENABLED in Netlify-managed team and site environment variables (never persisting arbitrary variable values), skipping smart detection on Free and Legacy Starter plans where it is not included. Records only the presence (not values) of SECRETS_SCAN_OMIT_PATHS, SECRETS_SCAN_OMIT_KEYS, and SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES, and cannot inspect repository netlify.toml overrides (which override UI/account settings at build time).",
             passes_when: "Neither Netlify-managed team-level nor site-level environment variables set SECRETS_SCAN_ENABLED to false, and on Personal, Pro, and Enterprise plans none sets SECRETS_SCAN_SMART_DETECTION_ENABLED to false. Repository netlify.toml overrides and omission variable values are outside Netlify API visibility and must be verified via repository review.",
             fails_when: "Netlify-managed team-level or site-level environment variables set SECRETS_SCAN_ENABLED to false, or on a plan that includes smart detection set SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
             insufficient_when: "The team, site list, or environment variable flags could not be read in full, Team Owner status could not be confirmed via GET /api/v1/user on a plan supporting shared variables, a SECRETS_SCAN_* control variable is marked is_secret: true with a redacted value, or SECRETS_SCAN_SMART_DETECTION_ENABLED=false was observed while the plan tier could not be determined.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -314,11 +314,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Verify Netlify Database backup status under Data & Storage > Database > Backups, upgrade to Pro or Enterprise if longer scheduled retention is required, and contact Netlify Support if daily snapshots have stopped.",
         versions: &[RuleVersion {
             version: DATABASE_BACKUPS_CURRENT.version,
-            why_it_matters: None,
             checks: "Reads database snapshots via GET /api/v1/sites/{site_id}/database/snapshots (never calling endpoints that return connection strings) for every active site on a Credit-based plan and checks snapshot freshness and optional retention against plan ceilings.",
             passes_when: "At least one site has a Netlify Database and every such site has a recent completed, unexpired production snapshot within Maximum snapshot age (and meeting Minimum snapshot retention when set and supported by the plan).",
             fails_when: "A site with a provisioned Netlify Database has no valid production snapshot, its newest snapshot exceeds Maximum snapshot age, or its snapshot retention is shorter than Minimum snapshot retention on a plan that supports it.",
             insufficient_when: "The team is on a Legacy pre-credit plan where Netlify Database is unavailable (out of licence), Minimum snapshot retention exceeds the plan's retention ceiling (out of licence), or the site list or snapshot endpoint could not be read.",
+            ..RuleVersion::BASE
         }],
     },
 ];

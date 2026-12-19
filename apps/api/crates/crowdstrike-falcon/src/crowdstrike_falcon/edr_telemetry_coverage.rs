@@ -132,11 +132,11 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Install or repair the CrowdStrike Falcon sensor on missing, stale, or reduced-functionality workstations and servers, grant Hosts: READ, confirm Falcon Insight XDR entitlement and settings on this test's Settings page, and run again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        why_it_matters: None,
         checks: "Evaluates Falcon hosts segmented into workstations (ISM-0109), internet-facing servers (ISM-1906), and non-internet-facing servers (ISM-1907) using product_type_desc and operator-configured host groups/tags (never external_ip), optionally joined with the workspace's active MDM device roster for workstations (servers are evaluated from enrolled Falcon hosts only), for sensor presence, reduced_functionality_mode, and last_seen recency.",
         passes_when: "Hosts (and any active MDM device roster) were read in full, at least one workstation or server is in scope, staleness limit, Falcon Insight XDR entitlement, and (when servers exist) server exposure selectors are confirmed, and every in-scope workstation and server matches a Falcon host with reduced_functionality_mode = \"no\" and non-future last_seen within the operator staleness window.",
         fails_when: "Hosts (and any active MDM device roster) were read in full, required settings and Falcon Insight XDR entitlement are confirmed, and any in-scope MDM workstation is absent from Falcon or any in-scope Falcon workstation or server reports reduced_functionality_mode = \"yes\" or exceeds the last_seen staleness window.",
         insufficient_when: "Hosts: READ is denied (403), credentials fail (401), HTTP 429 exceeds the retry budget, host pagination stops before meta.pagination.total or returns invalid metadata, an active MDM device roster is incomplete, max_last_seen_staleness_hours is unset, falcon_insight_xdr_confirmed is unset or false, servers exist while both internet_facing_host_groups and internet_facing_host_tags are unset, any in-scope asset has unknown product_type_desc, reduced_functionality_mode, missing or future last_seen, platform, match key, or ambiguous MDM join, or zero assets are in scope.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -46,11 +46,11 @@ pub const CATALOG: [CatalogRule; 2] = [
         how_to_fix: "Remove the listed members and revoke pending invitations in Claude Console. Review matching work emails and refresh the HR roster.",
         versions: &[RuleVersion {
             version: RULES[0].version,
-            why_it_matters: None,
             checks: "Matches members and open invitations to leavers by work email, ignoring case, using the recorded HR roster.",
             passes_when: "The lists and roster are complete, the roster is current, both limits are set, at least one leaver has no access and none has access past the grace period.",
             fails_when: "A leaver still has access or an open invitation after the grace period.",
             insufficient_when: "A page, setting or current roster is missing, or a match is ambiguous. A complete run with no leavers due is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -59,11 +59,11 @@ pub const CATALOG: [CatalogRule; 2] = [
         how_to_fix: "Replace unbound keys with user or service account keys where supported. Rotate old keys, switch callers and disable the originals.",
         versions: &[RuleVersion {
             version: RULES[1].version,
-            why_it_matters: None,
             checks: "Compares creation time with the operator's maximum age and checks principal binding. A creator alone does not establish ownership.",
             passes_when: "At least one active key was read, every active key has a principal and none exceeds the configured age.",
             fails_when: "An active key has a null principal or exceeds the configured age.",
             insufficient_when: "Collection is incomplete, no key is active, a creation time is in the future, or the age limit is unset and no failure is established.",
+            ..RuleVersion::BASE
         }],
     },
 ];

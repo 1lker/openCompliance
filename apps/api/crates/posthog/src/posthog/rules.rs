@@ -102,6 +102,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             passes_when: "Every administrator and owner has two-factor authentication enabled and an owner is present.",
             fails_when: "An administrator or owner has two-factor authentication disabled.",
             insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -115,6 +116,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
                 passes_when: "The organization requires two-factor authentication.",
                 fails_when: "The organization does not require two-factor authentication.",
                 insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "posthog.require-two-factor@1",
@@ -122,6 +124,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
                 passes_when: "The organization requires two-factor authentication.",
                 fails_when: "The organization explicitly disables enforcement.",
                 insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -135,6 +138,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             passes_when: "Members cannot invite other people.",
             fails_when: "Members may invite other people.",
             insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -147,6 +151,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             passes_when: "At least one verified domain exists and each names a recognized SSO provider.",
             fails_when: "A verified domain has an empty enforcement setting.",
             insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -159,6 +164,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             passes_when: "Discard client IP data is enabled.",
             fails_when: "Discard client IP data is disabled.",
             insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -171,6 +177,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             passes_when: "The project has session recording turned off.",
             fails_when: "The project has session recording turned on.",
             insufficient_when: "The key or required read scope is unavailable, the response is incomplete or inconsistent, the setting is missing or unknown, or no applicable resource is visible.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -184,6 +191,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
                 passes_when: "A finite period applies to the project's events: PostHog enforces a queryable window, a set period has a cleanup scheduled, or PostHog's cleanup deletes events past its default period.",
                 fails_when: "PostHog reports that no period deletes the project's events.",
                 insufficient_when: "The project could not be verified, the read failed or the response omitted a field or returned an unknown value.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: "posthog.event-retention@1",
@@ -191,6 +199,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
                 passes_when: "PostHog reports a positive event retention period in months.",
                 fails_when: "PostHog explicitly reports no retention period.",
                 insufficient_when: "The project could not be verified, the read failed or the response omitted the field or returned an unknown value.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -204,6 +213,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             passes_when: "The default project access level is No access.",
             fails_when: "The default grants Member or Admin access.",
             insufficient_when: "The project could not be verified, the read failed or the response omitted the field or returned an unknown value.",
+            ..RuleVersion::BASE
         }],
     },
 ];

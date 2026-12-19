@@ -142,11 +142,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Publish one SPF TXT record at each sending domain that lists every approved sender (Google Workspace: include:_spf.google.com; Microsoft 365: include:spf.protection.outlook.com), and merge duplicate records into one. When evidence is insufficient, check that the server can reach DNS and run the test again.",
         versions: &[RuleVersion {
             version: SPF_PUBLISHED.version,
-            why_it_matters: None,
             checks: "Counts the TXT records beginning v=spf1 at each sending domain.",
             passes_when: "Exactly one SPF record is published at the domain.",
             fails_when: "The domain has no SPF record, or more than one, which receivers treat as a permanent error.",
             insufficient_when: "The DNS lookup returned an error or timed out. An answer with no record is not an error.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -155,11 +155,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "End the SPF record with -all (hard fail) or ~all (soft fail) after listing every approved sender. Microsoft recommends -all for Microsoft 365 domains and Google recommends ~all.",
         versions: &[RuleVersion {
             version: SPF_FAILS_UNAPPROVED.version,
-            why_it_matters: None,
             checks: "Reads the final all mechanism of each sending domain's SPF record, following a redirect when the record has no all.",
             passes_when: "The final all is -all or ~all.",
             fails_when: "The record ends in +all, ?all or a bare all, has neither an all nor a redirect, or the domain has no SPF record.",
             insufficient_when: "A DNS lookup failed, or a redirect loops or cannot be followed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -168,11 +168,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Remove unused include terms, replace stable vendor includes with ip4 or ip6 terms, or move bulk senders to a subdomain with its own SPF record.",
         versions: &[RuleVersion {
             version: SPF_LOOKUP_LIMIT.version,
-            why_it_matters: None,
             checks: "Counts the include, a, mx, ptr, exists and redirect terms in each sending domain's SPF record and in every record it includes or redirects to.",
             passes_when: "The count is at most 10, the limit receivers apply (RFC 7208).",
             fails_when: "The count is above 10, or an included record does not publish exactly one SPF record, which receivers treat as a permanent error. A domain with no SPF record has nothing to count and is not applicable.",
             insufficient_when: "A DNS lookup failed, or an include is written through a macro that cannot be expanded.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -181,11 +181,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Google Workspace: in the Admin console open Authenticate email, generate the key and publish the TXT record at google._domainkey. Microsoft 365: publish the selector1 and selector2 CNAME records the Defender portal shows, then turn signing on. A published key does not prove the platform signs with it.",
         versions: &[RuleVersion {
             version: DKIM_KEY_PUBLISHED.version,
-            why_it_matters: None,
             checks: "Reads the TXT record at <selector>._domainkey.<domain> for each selector set for a sending domain, following an alias such as the CNAME records Microsoft 365 publishes.",
             passes_when: "Every selector returns one key record whose p tag is not empty and which is not flagged t=y.",
             fails_when: "A selector returns no record, a revoked key (empty p tag), several records or a record in testing mode.",
             insufficient_when: "No selector is set for the domain, since DNS cannot list selectors, or a DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -194,11 +194,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Generate a new key at the larger size and publish it under a new selector, or rotate the key. Google Workspace: choose 2048 bits when the DNS host accepts it. Microsoft 365: New-DkimSigningConfig -KeySize takes 1024 or 2048.",
         versions: &[RuleVersion {
             version: DKIM_KEY_STRENGTH.version,
-            why_it_matters: None,
             checks: "Measures the RSA key size of each published DKIM key. Keys of another type are not measured.",
             passes_when: "Every RSA key is at least 2048 bits long.",
             fails_when: "An RSA key is shorter than 2048 bits.",
             insufficient_when: "No key was published to measure, a key cannot be decoded, or a DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -207,11 +207,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Publish a TXT record named _dmarc at the domain (or at its second-level domain, which covers subdomains) starting v=DMARC1 with a p tag and an rua address. Set up SPF and DKIM first.",
         versions: &[RuleVersion {
             version: DMARC_PUBLISHED.version,
-            why_it_matters: None,
             checks: "Reads _dmarc.<domain> and, when it holds no valid record, each parent domain in turn (the tree walk of RFC 9989, at most eight reads).",
             passes_when: "The domain's own DMARC record or, when it has none, its Organizational Domain's record (as RFC 9989 picks it) applies, and it has a valid p tag.",
             fails_when: "Neither the domain nor its Organizational Domain publishes a DMARC record (a public suffix's record, psd=y, does not count, and a name with several records is discarded), or the record has no valid p tag.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -220,11 +220,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Raise the policy step by step: p=none while reading reports, then quarantine, then reject, once every legitimate sender passes SPF or DKIM with an aligned domain.",
         versions: &[RuleVersion {
             version: DMARC_POLICY.version,
-            why_it_matters: None,
             checks: "Reads the policy that applies to each sending domain (the sp tag when the record belongs to a parent and has one), the legacy pct tag and the t testing flag.",
             passes_when: "The policy is reject, the pct tag is absent or 100, and the record does not carry t=y.",
             fails_when: "The policy is weaker than reject, pct is below 100, the record carries t=y, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -233,11 +233,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Remove the weaker sp or np tag, or set it to the same policy as p.",
         versions: &[RuleVersion {
             version: DMARC_SUBDOMAIN_POLICY.version,
-            why_it_matters: None,
             checks: "Compares the sp tag (existing subdomains) and the np tag (subdomains that do not exist) of the record that applies, when present, with reject.",
             passes_when: "Each of sp and np is absent or reject.",
             fails_when: "A record sets sp or np to a policy weaker than reject. With no DMARC record there is nothing to compare and the test is not applicable.",
             insufficient_when: "A DNS lookup failed. Receivers that implement only RFC 7489 ignore the np tag.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -246,11 +246,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Add rua=mailto:<shared mailbox or reporting service address> to the DMARC record and review the aggregate reports regularly.",
         versions: &[RuleVersion {
             version: DMARC_AGGREGATE_ADDRESS.version,
-            why_it_matters: None,
             checks: "Reads the rua tag of the DMARC record that applies to each sending domain.",
             passes_when: "The record has an rua tag with at least one valid mailto address.",
             fails_when: "The record has no rua tag or no valid mailto address in it, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed. Whether the reports are read is not visible in DNS.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -259,11 +259,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Add ruf=mailto:<mailbox> to the DMARC record. Microsoft 365 does not send failure reports and Gmail does not support ruf, so this only helps with receivers that do.",
         versions: &[RuleVersion {
             version: DMARC_FAILURE_ADDRESS.version,
-            why_it_matters: None,
             checks: "Reads the ruf tag of the DMARC record that applies to each sending domain.",
             passes_when: "The record has a ruf tag with at least one valid mailto address.",
             fails_when: "The record has no ruf tag or no valid mailto address in it, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -272,11 +272,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Ask the owner of the address domain (often a DMARC reporting service) to publish the authorisation TXT record, or use an address on your own domain.",
         versions: &[RuleVersion {
             version: DMARC_REPORT_AUTHORISED.version,
-            why_it_matters: None,
             checks: "For each rua or ruf address on a domain other than the policy domain, reads <policy-domain>._report._dmarc.<address domain> and its wildcard form, looking for a record beginning v=DMARC1. A domain under or above the policy domain counts as the same domain.",
             passes_when: "Every report address on another domain has an authorisation record, or every address is on the policy domain.",
             fails_when: "A report address on another domain has no authorisation record, so receivers do not deliver reports to it.",
             insufficient_when: "A DNS lookup failed. A domain whose record names no report address has nothing to authorise and is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -285,11 +285,11 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Publish v=spf1 -all and v=DMARC1; p=reject; at each domain that never sends mail, including an unused onmicrosoft.com domain.",
         versions: &[RuleVersion {
             version: PARKED_DOMAIN.version,
-            why_it_matters: None,
             checks: "Reads the SPF record and the DMARC policy that applies to each parked domain.",
             passes_when: "The SPF record is exactly v=spf1 -all and the DMARC policy is reject.",
             fails_when: "A parked domain has no SPF record, one that lists senders or does not end in -all, or a DMARC policy weaker than reject.",
             insufficient_when: "A DNS lookup failed.",
+            ..RuleVersion::BASE
         }],
     },
 ];

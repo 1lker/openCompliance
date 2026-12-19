@@ -50,11 +50,11 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Ask every team member the check lists to turn on two-factor authentication in their Zendesk profile, or require it for all team members in Admin Center under Account > Security > Team member authentication. Team members who sign in only through single sign-on have no Zendesk two-factor state; exclude them in this test's Settings section once your identity provider's own check covers them. When evidence is insufficient, use an OAuth client created by an admin or an existing admin API token and run the check again.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
-        why_it_matters: None,
         checks: "Reads every admin and agent from GET /api/v2/users (role[]=admin, role[]=agent), page by page, and the two_factor_auth_enabled value Zendesk reports for each. Reads no ticket, organization or end-user data.",
         passes_when: "At least one team member is in scope, the listing completed, and every team member in scope has two-factor authentication turned on.",
         fails_when: "Any team member in scope has two-factor authentication turned off.",
         insufficient_when: "The credential file is unreadable, authentication failed, the account behind the token may not list users (403), the account was not found, requests were rate limited or a page failed, no team member is in scope, or Zendesk reports no two-factor state for a team member in scope (it shows that state to admins only).",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -78,11 +78,11 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Configure and activate at least one Okta Log Stream to AWS EventBridge or Splunk Cloud in the Okta Admin Console (Reports > Log Streaming), matching any required stream type or stream name allowlist configured in this test's Settings section. When evidence is insufficient, grant the optional okta.logStreams.read scope to the Okta API service app and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        why_it_matters: None,
         checks: "Lists all Okta Log Streams via GET /api/v1/logStreams (following RFC 5988 Link rel=\"next\" pagination) using the optional okta.logStreams.read scope and verifies that at least one stream has status ACTIVE and satisfies any optional required_stream_type or allowed_stream_names filter configured in Settings. Records non-secret destination metadata only (accountId, region, eventSourceName, host, edition; never Splunk HEC tokens). Partial coverage: confirms active export from Okta, not destination-side log immutability or downstream SIEM analysis.",
         passes_when: "The log stream listing completed in full with no malformed or duplicate records, and at least one log stream has status ACTIVE and matches any configured required_stream_type and allowed_stream_names filters.",
         fails_when: "The log stream listing completed in full with valid stream statuses, and either zero log streams exist, every configured log stream has status INACTIVE, or no ACTIVE log stream matches the configured required_stream_type or allowed_stream_names filters.",
         insufficient_when: "The optional okta.logStreams.read scope was not granted (token invalid_scope or HTTP 403), the service app credential failed (HTTP 401), Okta rate-limited the request (HTTP 429) beyond the run deadline, RFC 5988 Link pagination stopped early or failed on a later page, Okta was unavailable, or the response contained duplicate IDs, malformed records, or an unrecognized stream status with no active matching stream.",
+        ..RuleVersion::BASE
     }],
 };
 

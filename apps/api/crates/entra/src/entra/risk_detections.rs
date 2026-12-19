@@ -57,11 +57,11 @@ pub const CATALOG_RISK_DETECTIONS_TRIAGED: CatalogRule = CatalogRule {
     how_to_fix: "Investigate and triage overdue atRisk detections in Microsoft Entra ID Protection (confirm compromised, confirm safe, dismiss, or remediate), grant IdentityRiskEvent.Read.All on a tenant licensed for Microsoft Entra ID P2, and configure minimum risk level and triage SLA hours in this test's Settings section.",
     versions: &[RuleVersion {
         version: RISK_DETECTIONS_TRIAGED.version,
-        why_it_matters: None,
         checks: "Checks that Microsoft Entra ID Protection risk detections at or above the configured minimum risk level are triaged within SLA. Reads GET /v1.0/identityProtection/riskDetections?$top=500 (following @odata.nextLink to the last page with Prefer: include-unknown-enum-members and honoring HTTP 429 Retry-After) and compares each atRisk detection's detectedDateTime against the collection read time and the configured SLA hours for its riskLevel.",
         passes_when: "Risk detections were read to the last page, minimum risk level and SLA hours for every in-scope risk level are set, no detection has a hidden, unknownFutureValue, or missing riskLevel, every detection has a parseable non-future detectedDateTime, no detection has an unclassified riskState or an atRisk detection with riskLevel=none, and either Microsoft returned no risk detections or zero atRisk detections at or above min_risk_level exceed their level's triage SLA.",
         fails_when: "No observed detection has a hidden, unknownFutureValue, or missing riskLevel, minimum risk level and SLA hours for every in-scope risk level are set, and at least one observed atRisk detection at or above min_risk_level is older than its riskLevel's configured triage SLA in hours (including on partial pagination).",
         insufficient_when: "IdentityRiskEvent.Read.All was not granted or the tenant lacks Microsoft Entra ID P2 (403/404), any returned detection has a hidden, unknownFutureValue, or missing riskLevel (Microsoft Entra ID P2 is needed), the access token was rejected or expired (401), HTTP 429 exceeded the retry budget or deadline, @odata.nextLink pagination stopped before the last page without observing an overdue detection, any detection had a missing, unparseable, or future detectedDateTime, any detection had an unknown or missing riskState or an atRisk detection had riskLevel=none, or required operator SLA settings are unset.",
+        ..RuleVersion::BASE
     }],
 };
 

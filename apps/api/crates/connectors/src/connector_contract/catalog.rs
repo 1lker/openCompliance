@@ -19,6 +19,18 @@ pub struct RuleVersion {
     pub insufficient_when: &'static str,
 }
 
+impl RuleVersion {
+    /// Defaults for optional catalogue copy. Every version supplies its identity and conditions.
+    pub const BASE: Self = Self {
+        version: "",
+        why_it_matters: None,
+        checks: "",
+        passes_when: "",
+        fails_when: "",
+        insufficient_when: "",
+    };
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct CatalogRule {
     pub rule: RuleIdentity,

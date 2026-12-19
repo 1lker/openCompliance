@@ -90,11 +90,11 @@ pub const JUDGE: Judge = Judge {
 
 const VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: RULE.version,
-    why_it_matters: None,
     checks: "Checks every pull request merged into each selected repository's confirmed production branch: participants, activity updates, source commit hashes, approval events, and any recorded emergency retrospective approval.",
     passes_when: "Every merged pull request has an independent reviewer holding an active approval recorded strictly after the last source commit change and before merge with no changes requested, or carries the emergency title marker and has an independent retrospective approval recorded in Open Compliance on or before its deadline.",
     fails_when: "Any pull request was merged with changes requested, only author approval, an approval made before the last source commit change, a withdrawn approval, no approval without the emergency title marker, or an emergency change past its retrospective approval deadline without timely independent approval.",
     insufficient_when: "Participants or the activity log could not be read in full, pull request listing stopped early, update events are missing source commit hashes or timestamps, the production branch is unconfirmed, the emergency title marker or retrospective approval window is unset, retrospective approver independence cannot be verified from provider IDs, or an emergency change is still inside its retrospective approval window.",
+    ..RuleVersion::BASE
 }];
 
 pub const CATALOG: CatalogRule = CatalogRule {

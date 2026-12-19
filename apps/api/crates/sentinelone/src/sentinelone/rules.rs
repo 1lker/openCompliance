@@ -50,11 +50,11 @@ pub const PROTECTION_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "For every endpoint the check lists: set the threat mitigation mode of its policy to Protect, enable the agent again when it is disabled, and confirm the endpoint reports in. When evidence is insufficient, give the service user the Viewer role on the account or site, set the Last active window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: PROTECTION_RULE_VERSION,
-        why_it_matters: None,
         checks: "Reads every agent from GET /web/api/v2.1/agents, page by page, and the operationalState, mitigationMode and lastActiveDate SentinelOne reports for each. Never calls passphrase, threat file, or other secret endpoints.",
         passes_when: "At least one agent is in scope, the agent listing completed, and every agent in scope was active within the operator's window, is not disabled, and runs in Protect mode.",
         fails_when: "Any agent in scope that was active within the operator's window is disabled or runs in Detect mode.",
         insufficient_when: "The API token file is unreadable, the token was refused (401), the service user lacks the Viewer role (403), requests were rate limited or a page failed, the Last active window is unset, no agent is in scope, or an agent in scope was not active within the window or reports a state this check does not recognize.",
+        ..RuleVersion::BASE
     }],
 };
 

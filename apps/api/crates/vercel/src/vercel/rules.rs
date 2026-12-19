@@ -209,11 +209,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Review accounts holding the OWNER role under Team Settings > Members, demote accounts that do not require full administrative authority to DEVELOPER, CONTRIBUTOR or VIEWER, and maintain at least two Owners for continuity. Set Allowed team Owners in this test's Settings section and run the check again.",
         versions: &[RuleVersion {
             version: TEAM_OWNER_COUNT.version,
-            why_it_matters: None,
             checks: "Reads team metadata and every page of team members, counts confirmed members with the OWNER role, and compares the count against the operator's allowed range.",
             passes_when: "The team is on Pro or Enterprise, the full member list was read, Allowed team Owners is set, and the confirmed OWNER count is within the configured minimum and maximum inclusive.",
             fails_when: "The confirmed OWNER count is below the configured minimum or above the configured maximum.",
             insufficient_when: "The team is on the Hobby plan, Allowed team Owners is not set, team metadata or member pagination could not be read in full, or a permission was denied.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -222,11 +222,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Remove departed personnel under Team Settings > Members and cancel any pending invitations, or configure Enterprise Directory Sync (SCIM). Connect an HR system, set Leaver grace days in this test's Settings section, and run the check again.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
-            why_it_matters: None,
             checks: "Joins the complete Vercel team member list and unexpired email invitations against the latest complete HR people roster by work email without regard to case. A leaver still present after their end date plus Leaver grace days fails.",
             passes_when: "The team is on Pro or Enterprise, the Vercel member list and HR roster were read in full, at least one leaver was judged, and every due leaver has been removed from the team and pending invitations.",
             fails_when: "A person who left still appears in team members or holds an unexpired invitation after their end date plus the configured grace days.",
             insufficient_when: "The team is on Hobby, the Vercel member list is empty or incomplete, no complete HR roster is recorded, or a leaver is undecided because Leaver grace days, work email or end date is missing or the match is ambiguous.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -235,11 +235,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Configure SAML SSO with your identity provider under Team Settings > Security & Privacy and enable Require Team Members to login with SAML. When Viewer RBAC hides the saml object on Enterprise, note that samlConfig:read is restricted to OWNER and SECURITY.",
         versions: &[RuleVersion {
             version: SAML_SSO_ENFORCED.version,
-            why_it_matters: None,
             checks: "Reads GET /v2/teams/{teamId} and verifies that SAML SSO is actively connected and enforced.",
             passes_when: "The team reports an active SAML connection with saml.enforced set to true.",
             fails_when: "SAML configuration is visible on Enterprise or SAML-enabled Pro and either saml.enforced is false or the SAML connection is absent or not active.",
             insufficient_when: "The team is on Hobby, the team is on Pro without the SAML add-on, or the saml object is omitted or hidden by the token's role permissions.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -248,11 +248,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "On Enterprise, open Team Settings > Drains, configure an Audit Log Drain covering the audit_log schema to Amazon S3, Splunk HEC, Datadog, Panther or a signed HTTPS endpoint, and verify delivery health.",
         versions: &[RuleVersion {
             version: AUDIT_LOG_DRAIN.version,
-            why_it_matters: None,
             checks: "Checks the team plan and, on Enterprise, reads GET /v1/drains?includeDeliveryStats=true for an enabled drain covering the audit_log schema without failing delivery.",
             passes_when: "On Enterprise, at least one enabled drain covers schemas.audit_log and does not report failing delivery.",
             fails_when: "On Enterprise, no drain covers schemas.audit_log, or every audit_log drain is disabled, errored or reporting failing delivery.",
             insufficient_when: "The team is on Hobby or Pro (Audit Log Drains are Enterprise-only), or the token lacks drain:list,read permission or could not read drains.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -262,19 +262,19 @@ pub const CATALOG: [CatalogRule; 10] = [
         versions: &[
             RuleVersion {
                 version: WAF_ENABLED.version,
-                why_it_matters: None,
                 checks: "Lists every project in the team, reads each project's active firewall configuration, and verifies both firewallEnabled: true and at least one active enforcing WAF rule, IP block, managed ruleset, or OWASP Core Ruleset group (not log-only), using team plan and project tier to determine OWASP Core Ruleset entitlement.",
                 passes_when: "Every project in the team was listed and reports firewallEnabled: true with at least one active enforcing OWASP Core Ruleset group (action deny), enforcing Managed Ruleset (action deny or challenge), active enforcing custom rule (deny, challenge, enforcing rate_limit — excluding rateLimit.action log — or redirect), or enforcing IP block (deny or challenge).",
                 fails_when: "Any project reports firewallEnabled: false, or an Enterprise project or Pro Priority/Critical project reports firewallEnabled: true with zero active enforcing rules, IP blocks, managed rulesets, or OWASP Core Ruleset groups (including log-only configurations).",
                 insufficient_when: "The project list is empty or incomplete, any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled, a Hobby or standard Pro project has firewallEnabled: true with no active enforcing rules (OWASP Core Ruleset is out of licence on Hobby and standard Pro), or team plan could not be verified when a project has no active enforcing rules.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: WAF_ENABLED_V1.version,
-                why_it_matters: None,
                 checks: "Lists every project in the team and reads each project's active firewall configuration to confirm firewallEnabled is true.",
                 passes_when: "Every project in the team was listed and reports firewallEnabled: true in its active firewall configuration.",
                 fails_when: "Any project reports firewallEnabled: false in its active firewall configuration.",
                 insufficient_when: "The project list is empty or incomplete, or any project's active firewall configuration could not be read (for example HTTP 403 missing ipBlocking:list,read) or omitted firewallEnabled.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -284,11 +284,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable Vercel Authentication (Standard Protection), Password Protection, Passport or Trusted IPs covering preview deployments under Project > Settings > Deployment Protection, or list intentionally public preview projects in this test's Settings section.",
         versions: &[RuleVersion {
             version: PREVIEW_DEPLOYMENT_PROTECTION.version,
-            why_it_matters: None,
             checks: "Lists every project and checks whether ssoProtection, passwordProtection, passport or trustedIps covers preview deployments, respecting the operator's Public preview projects setting.",
             passes_when: "Every project outside Public preview projects protects preview deployments.",
             fails_when: "Public preview projects is set (or confirmed none) and at least one non-exempt project leaves preview deployments unprotected.",
             insufficient_when: "The project list is empty or incomplete, or at least one project leaves preview deployments unprotected while Public preview projects is not set.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -297,11 +297,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable Git Fork Protection under Project > Settings > Security for every Git-connected project so forked pull requests require team approval before deploying.",
         versions: &[RuleVersion {
             version: GIT_FORK_PROTECTION.version,
-            why_it_matters: None,
             checks: "Lists every project and checks that each Git-connected project has gitForkProtection enabled; projects without a Git link are skipped.",
             passes_when: "Every Git-connected project reports gitForkProtection: true.",
             fails_when: "Any Git-connected project reports gitForkProtection: false.",
             insufficient_when: "The project list could not be read in full, or a Git-connected project omitted gitForkProtection.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -310,11 +310,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Check Project > Settings > Domains for DNS or CAA issues blocking automatic Let's Encrypt renewal, or upload a renewed certificate for Enterprise custom SSL certificates before expiry.",
         versions: &[RuleVersion {
             version: TLS_CERTIFICATES_VALID.version,
-            why_it_matters: None,
             checks: "Lists team TLS certificates and verified custom domains on every project, checks that every verified custom domain has a covering certificate, and verifies active certificates are unexpired and above any operator minimum days remaining.",
             passes_when: "Every verified custom domain has a covering certificate and every active certificate expires after the run time (and beyond Minimum certificate days remaining when configured).",
             fails_when: "A verified custom domain has no covering certificate, or an active certificate is expired or within the configured Minimum certificate days remaining.",
             insufficient_when: "Certificates, projects or project domains could not be read in full, or the team has no verified custom domains and no certificates.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -324,19 +324,19 @@ pub const CATALOG: [CatalogRule; 10] = [
         versions: &[
             RuleVersion {
                 version: ENV_NO_READABLE_SECRETS.version,
-                why_it_matters: None,
                 checks: "Reads project and team shared environment variable metadata without ever decoding or storing values. Flags Vercel readable-secret security issues, credential-named variables not stored as write-only secrets, and type plain variables that lack Config visibility and a browser-public prefix (NEXT_PUBLIC_, VITE_, PUBLIC_).",
                 passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
                 fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, has a non-public-prefix credential-like key stored with type plain or readable instead of write-only sensitive/secret, or uses type plain without Config visibility or a browser-public prefix.",
                 insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+                ..RuleVersion::BASE
             },
             RuleVersion {
                 version: ENV_NO_READABLE_SECRETS_V1.version,
-                why_it_matters: None,
                 checks: "Reads project and team shared environment variable metadata without ever decoding or storing values. Flags readable-secret security issues, all plaintext variables and credential-named variables not stored as write-only secrets.",
                 passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
                 fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, uses type plain, or has a non-public-prefix credential-like key stored readable instead of sensitive/secret.",
                 insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+                ..RuleVersion::BASE
             },
         ],
     },
@@ -346,11 +346,11 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable Separate Production Secret Values under Team Settings > Security & Privacy, split any Secret targeting both production and preview or development into separate entries, and rotate the shared secret.",
         versions: &[RuleVersion {
             version: PRODUCTION_SECRETS_SEPARATED.version,
-            why_it_matters: None,
             checks: "Reads team disjunctiveProductionSecretPolicy and project and shared environment variable metadata (metadata-only decoding, never storing values) to verify that Separate Production Secret Values is enabled on team plans and no non-exempt secret variable spans production together with preview or development targets.",
             passes_when: "Team disjunctiveProductionSecretPolicy is 'on', all project and shared environment variable metadata was read in full with zero hidden production variables, and no non-exempt secret variable is shared across production and non-production targets.",
             fails_when: "Team disjunctiveProductionSecretPolicy is not 'on' on a team plan, or any non-exempt secret or sensitive variable carries flags-secret-needs-split or targets production together with preview or development.",
             insufficient_when: "Team metadata, projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), hiddenProductionEnvCount is greater than zero, or disjunctiveProductionSecretPolicy is absent (including on Hobby personal accounts).",
+            ..RuleVersion::BASE
         }],
     },
 ];

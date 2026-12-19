@@ -106,11 +106,11 @@ pub const CATALOG: [CatalogRule; 3] = [
         how_to_fix: "Remove former members and cancel outstanding invitations. Refresh the HR roster and set Leaver grace days.",
         versions: &[RuleVersion {
             version: RULES[0].version,
-            why_it_matters: None,
             checks: "Matches email without regard to case and compares the UTC run date with the end date plus grace days.",
             passes_when: "Complete lists and a complete roster show no overdue access and at least one leaver without access. With nobody due or matched for a decision the result is not applicable.",
             fails_when: "A former employee still has membership or a pending invitation after the grace period.",
             insufficient_when: "A list or roster is unavailable or incomplete, grace days are unset, or ambiguous identities or missing dates prevent a decision.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -119,11 +119,11 @@ pub const CATALOG: [CatalogRule; 3] = [
         how_to_fix: "Replace old or ownerless keys under an accountable user or service account, switch consumers and revoke the old keys. Set Maximum key age.",
         versions: &[RuleVersion {
             version: RULES[1].version,
-            why_it_matters: None,
             checks: "Reads key IDs, creation and last use times and owner IDs. Compares creation time to the collection time in UTC.",
             passes_when: "Every returned key has an owner and falls within the age limit, with at least one key and all project and key pages read.",
             fails_when: "An active key has an explicitly null owner or is older than the configured age.",
             insufficient_when: "The inventory is incomplete, key metadata is malformed or the age limit is unset without a known failure. No keys is not applicable.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -132,11 +132,11 @@ pub const CATALOG: [CatalogRule; 3] = [
         how_to_fix: "Review the listed owners, reduce unnecessary privileges and set Maximum owners to the approved limit.",
         versions: &[RuleVersion {
             version: RULES[2].version,
-            why_it_matters: None,
             checks: "Counts organization users whose role is owner.",
             passes_when: "The complete list has at least one owner and the count does not exceed Maximum owners.",
             fails_when: "The owner count exceeds the configured maximum.",
             insufficient_when: "The maximum is unset, a role is unknown, no owner is visible or the user list is incomplete.",
+            ..RuleVersion::BASE
         }],
     },
 ];

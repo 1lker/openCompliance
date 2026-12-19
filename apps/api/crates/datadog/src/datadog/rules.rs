@@ -76,11 +76,11 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Update any Datadog log index whose effective retention (Standard or Flex Logs tier) is below the required period, configure at least one working log archive (S3, Azure Blob, or GCS), and enable at least one Cloud SIEM security detection rule or active log, audit, or event alert monitor. When evidence is insufficient, grant the read-only permissions (logs_read_config, logs_read_archives, security_monitoring_rules_read, monitors_read), set Required log retention period on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        why_it_matters: None,
         checks: "Checks Datadog log index retention, working log archives, and active detection rules or alert monitors. Reads log indexes (GET /api/v1/logs/config/indexes), log archives (GET /api/v2/logs/config/archives), Cloud SIEM security monitoring rules (GET /api/v2/security_monitoring/rules), and monitors (GET /api/v1/monitor), comparing each index's effective retention (the greater of Standard and Flex Logs retention days) against the operator's required retention period.",
         passes_when: "Log indexes, log archives, and monitors were read in full (and Cloud SIEM security monitoring rules were either read in full or reported as not enabled on the plan), Required log retention period is set, at least one log index exists and every index meets the required retention period, at least one log archive is WORKING or WORKING_AUTH_LEGACY, and at least one Cloud SIEM detection rule is enabled or at least one log, audit, or event alert monitor is active.",
         fails_when: "Readable Datadog configuration shows no log indexes or an index with no retention or effective retention below the operator's required period, no log archives or every configured archive FAILING, or zero enabled Cloud SIEM detection rules and zero active log, audit, or event alert monitors.",
         insufficient_when: "The API or Application key is unreadable or refused, any required permission is missing, Log Management indexes or archives are unlicensed (HTTP 404 or entitlement refusal), pagination is truncated or hits HTTP 429 limits, no archive is WORKING and at least one is in UNKNOWN state, or Required log retention period is unset while no definitive failure was observed.",
+        ..RuleVersion::BASE
     }],
 };
 

@@ -76,11 +76,11 @@ pub const CATALOG: [CatalogRule; 2] = [
         how_to_fix: "Enroll MFA (or disable passwords and enforce federated SSO) for every listed Snowflake user, or disable unused accounts. When evidence is insufficient, grant the custom read-only role SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, SNOWFLAKE.OBJECT_VIEWER, and warehouse USAGE, ensure the Snowflake account edition includes the required ACCOUNT_USAGE views, and run the check again.",
         versions: &[RuleVersion {
             version: MFA_RULE_VERSION,
-            why_it_matters: None,
             checks: "Verifies IS_DATABASE_ROLE_IN_SESSION for SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, and SNOWFLAKE.OBJECT_VIEWER, then reads SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, and LOGIN_HISTORY through the Snowflake SQL API v2 without reading any customer table data.",
             passes_when: "All three read-only database roles are active in the session, USERS, GRANTS_TO_USERS, and LOGIN_HISTORY were read in full with at least one user present, and every active non-service user has active MFA (not bypassed) or verified passwordless SSO.",
             fails_when: "All required views and roles were read in full, and at least one active non-service Snowflake user has neither active MFA nor verified passwordless SSO (or has an active MFA bypass).",
             insufficient_when: "Any required database role (SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, SNOWFLAKE.OBJECT_VIEWER) or warehouse USAGE is missing, a SQL statement fails or returns an unreadable view, the Snowflake plan/edition lacks a required view, authentication fails, or USERS returns zero rows.",
+            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -89,11 +89,11 @@ pub const CATALOG: [CatalogRule; 2] = [
         how_to_fix: "Disable or drop the Snowflake user account of each listed leaver (`ALTER USER <name> SET DISABLED = TRUE;`). When evidence is insufficient, verify SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, SNOWFLAKE.OBJECT_VIEWER, and warehouse USAGE are granted, run an HR connector until its people roster is complete, set Leaver grace days and Maximum people roster age on this test's Settings section, and run again.",
         versions: &[RuleVersion {
             version: LEAVERS_RULE_VERSION,
-            why_it_matters: None,
             checks: "Verifies Snowflake database role coverage, reads SNOWFLAKE.ACCOUNT_USAGE.USERS, and matches every leaver on the latest HR people roster by email (case-insensitive) against active and disabled/deleted Snowflake accounts.",
             passes_when: "All required Snowflake database roles and USERS were read in full, a fresh complete HR people roster is present with Maximum people roster age configured, at least one leaver was evaluated, and every leaver past grace days has no Snowflake account or a disabled/deleted one.",
             fails_when: "All required Snowflake views and a fresh complete HR roster were read, and a leaver still holds an active Snowflake account after their end date plus Leaver grace days.",
             insufficient_when: "Any Snowflake database role or USERS read is incomplete or denied, the HR people roster is missing, incomplete, conflicting, or older than Maximum people roster age, Leaver grace days or Maximum people roster age is unset when required, or a leaver lacks work email, end date, or unique email match.",
+            ..RuleVersion::BASE
         }],
     },
 ];

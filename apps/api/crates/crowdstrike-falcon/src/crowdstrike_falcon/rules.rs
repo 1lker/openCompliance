@@ -80,11 +80,11 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Install the CrowdStrike Falcon sensor on the listed computers, for example through device management, and confirm each host appears in the Falcon console. When evidence is insufficient, grant the API client the Hosts: READ scope, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        why_it_matters: None,
         checks: "Lists every host in the CrowdStrike Falcon tenant (GET /devices/combined/devices/v1) and joins them against the managed computers in the workspace's latest device roster by serial number, falling back to exact hostname, checking each matched host's last_seen timestamp against the operator's window.",
         passes_when: "Both the Falcon host listing and the device roster were read in full, at least one computer is in scope, the missing-serial limit and last-seen window are satisfied, and every in-scope managed computer (excluding operator-approved serial numbers) matches a Falcon host whose last_seen is within the operator's window.",
         fails_when: "Both the Falcon host listing and the device roster were read in full, settings allow deciding, and an in-scope managed computer has no matching Falcon host or only a host whose last_seen is older than the operator's window.",
         insufficient_when: "The Falcon API client lacks Hosts: READ, a host listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform or missing last_seen, or no computer is in scope.",
+        ..RuleVersion::BASE
     }],
 };
 

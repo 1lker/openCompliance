@@ -64,11 +64,11 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Install the Sophos Central endpoint agent on the listed computers, resolve any unhealthy endpoint status in Sophos Central, and confirm each computer reports in. When evidence is insufficient, create API credentials with the built-in Service Principal Read-Only role under Global Settings > Access Control, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        why_it_matters: None,
         checks: "Lists every endpoint in the Sophos Central tenant (GET /endpoint/v1/endpoints) and joins them against the managed computers in the workspace's latest device roster by serial number, falling back to exact hostname, checking each matched endpoint's health.overall status and lastSeenAt timestamp against the operator's window.",
         passes_when: "Both the Sophos Central endpoint listing and the device roster were read in full, at least one computer is in scope, the missing-serial limit and last-seen window are satisfied, and every in-scope managed computer (excluding operator-approved serial numbers) matches a Sophos Central endpoint with health overall good and lastSeenAt within the operator's window.",
         fails_when: "Both the Sophos Central endpoint listing and the device roster were read in full, settings allow deciding, and an in-scope managed computer has no matching Sophos Central endpoint, matches an endpoint whose health overall is bad or suspicious, or has lastSeenAt older than the operator's window.",
         insufficient_when: "The API credentials lack the Service Principal Read-Only role or were refused/expired, an endpoint listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform, unknown health, or missing lastSeenAt, or no computer is in scope.",
+        ..RuleVersion::BASE
     }],
 };
 

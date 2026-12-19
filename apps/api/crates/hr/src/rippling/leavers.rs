@@ -35,11 +35,11 @@ pub const END_DATE_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Record the termination with its last working day in Rippling for each listed worker. When evidence is insufficient, give the API token the workers.read scope, with a permission profile that can see each worker's status and end date, and run the check again.",
     versions: &[RuleVersion {
         version: END_DATE_RULE.version,
-        why_it_matters: None,
         checks: "Lists every worker of the company and, for each worker whose status is TERMINATED, reads whether an end date is recorded. When no worker is terminated, the result is not applicable.",
         passes_when: "The workers listing was read in full and every terminated worker has an end date.",
         fails_when: "A terminated worker has no end date recorded.",
         insufficient_when: "The token lacks the workers.read scope, its owner cannot see a worker's status or end date, or the workers listing could not be read in full.",
+        ..RuleVersion::BASE
     }],
 };
 

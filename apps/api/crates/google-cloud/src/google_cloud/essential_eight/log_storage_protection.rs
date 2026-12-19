@@ -82,11 +82,11 @@ pub const CATALOG_LOGGING_BUCKET_AND_SINK_IMMUTABILITY: CatalogRule = CatalogRul
     how_to_fix: "Lock each security log bucket (gcloud logging buckets update BUCKET --location=LOCATION --locked) after setting its retention, lock the retention policy of every Cloud Storage bucket a log sink exports to, and remove Logging Admin, Logs Configuration Writer, Owner, and Editor from everyone who is not an approved log administrator. Name the log buckets, minimum retention, and approved administrators on this test's Settings page.",
     versions: &[RuleVersion {
         version: LOGGING_BUCKET_AND_SINK_IMMUTABILITY.version,
-        why_it_matters: None,
         checks: "Lists Cloud Logging buckets in every location and checks each named bucket is active, locked, and keeps logs for at least the minimum retention (the _Required bucket counts as locked for 400 days); lists enabled sinks that export to Cloud Storage and checks the destination bucket's retention policy is locked and long enough; reads the project's and inherited IAM allow policies for principals holding Logging Admin, Logs Configuration Writer, Owner, or Editor against the approved list (ISM-1815). With a list of projects inherited policies are not read, and the result says so.",
         passes_when: "Every named log bucket is active, locked, and keeps logs long enough, every enabled Cloud Storage sink writes to a locked bucket that keeps them long enough, and only approved principals hold log administration roles.",
         fails_when: "A named log bucket is missing, unlocked, not active, or keeps logs for less than the minimum; a sink writes to a Cloud Storage bucket without a locked retention policy or with too short a one; or an unapproved or public principal holds a log administration role.",
         insufficient_when: "A setting is unset, a sink exports to a Cloud Storage bucket outside the project, a bucket's lock or retention cannot be read, an IAM allow policy cannot be read, or Cloud Logging or Cloud Storage is unreadable or the listing is incomplete.",
+        ..RuleVersion::BASE
     }],
 };
 

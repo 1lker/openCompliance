@@ -52,11 +52,11 @@ pub const LEAVERS_DEACTIVATED_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Deactivate the Slack account of each listed person as part of offboarding. When evidence is insufficient, grant users:read.email (and admin.users:read on an Enterprise organization install) on the Slack app and reconnect, connect an HR system such as Rippling and run it until its roster is read in full, record a work email and an end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_DEACTIVATED.version,
-        why_it_matters: None,
         checks: "Lists the workspace members with users.list (users:read, users:read.email) and, on the Enterprise organization install, reads is_active and deactivated_ts from admin.users.list (admin.users:read), along with the latest people roster an HR connector recorded. Matches each person the roster records as having left to the Slack account with their work email, without regard to case. An account that is still active counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
         passes_when: "The member listing (and admin.users.list on the Enterprise organization install) and the roster were read in full with member emails readable, and every person who left has no Slack account or a deactivated one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an active Slack account after their end date plus the grace days.",
         insufficient_when: "The member listing or admin.users.list could not be read to its last page or was refused, users:read.email was not granted or member emails could not be read, Slack listed no active member, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an active Slack account after their end date while Leaver grace days is not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one Slack account.",
+        ..RuleVersion::BASE
     }],
 };
 

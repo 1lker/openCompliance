@@ -75,11 +75,11 @@ fn pack(framework: (&str, &str)) -> ActivePack {
 fn catalog_rule(rule: RuleIdentity) -> CatalogRule {
     const VERSIONS: &[RuleVersion] = &[RuleVersion {
         version: NEW_RULE.version,
-        why_it_matters: None,
         checks: "Accounts that have not signed in recently are reviewed.",
         passes_when: "Every inactive account was reviewed.",
         fails_when: "An inactive account was not reviewed.",
         insufficient_when: "The sign-in history could not be read.",
+        ..RuleVersion::BASE
     }];
     CatalogRule {
         rule,

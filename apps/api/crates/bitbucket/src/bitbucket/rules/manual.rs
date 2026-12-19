@@ -116,29 +116,29 @@ pub const JUDGES: [Judge; 3] = [
 
 const BRANCH_RESTRICTED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: PRODUCTION_BRANCH_RESTRICTED.version,
-    why_it_matters: None,
     checks: "Checks that current manual evidence (such as a Repository settings -> Branch restrictions screenshot) verifies branch restrictions on the confirmed production branch without requesting admin:repository:bitbucket.",
     passes_when: "A manual evidence record covering the confirmed production branch is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the confirmed production branch records outcome failed.",
     insufficient_when: "The production branch is unconfirmed, the manual evidence validity period is unset, no manual evidence record exists for the branch, the latest record is expired, or its outcome is insufficient_evidence.",
+    ..RuleVersion::BASE
 }];
 
 const APPROVALS_REQUIRED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: APPROVALS_REQUIRED_TO_MERGE.version,
-    why_it_matters: None,
     checks: "Checks that current manual evidence (such as a Repository settings -> Branch restrictions merge checks screenshot) verifies at least one enforced approval on the confirmed production branch without requesting admin:repository:bitbucket.",
     passes_when: "A manual evidence record covering the confirmed production branch is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the confirmed production branch records outcome failed.",
     insufficient_when: "The production branch is unconfirmed, the manual evidence validity period is unset, no manual evidence record exists for the branch, the latest record is expired, or its outcome is insufficient_evidence.",
+    ..RuleVersion::BASE
 }];
 
 const WORKSPACE_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: WORKSPACE_2FA_REQUIRED.version,
-    why_it_matters: None,
     checks: "Checks that current manual evidence (such as a Workspace settings > Access Management > Access controls screenshot) verifies that Require two-step verification is enabled for private repositories and snippets (source code and Git data; public content and metadata such as pull request titles, comments, and repository names are not restricted by Access controls).",
     passes_when: "A manual evidence record for the Bitbucket workspace is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the Bitbucket workspace records outcome failed.",
     insufficient_when: "The manual evidence validity period is unset, no manual evidence record exists for the workspace, the latest record is expired, or its outcome is insufficient_evidence.",
+    ..RuleVersion::BASE
 }];
 
 pub const CATALOG: [CatalogRule; 3] = [

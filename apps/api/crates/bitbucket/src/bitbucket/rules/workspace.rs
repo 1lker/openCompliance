@@ -178,47 +178,47 @@ pub const JUDGES: [Judge; 5] = [
 
 const MEMBERS_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: MEMBERS_2FA.version,
-    why_it_matters: None,
     checks: "Joins workspace members against effective repository permissions to check user.has_2fa_enabled for every member (user.has_2fa_enabled reflects Bitbucket-level two-step verification, not Atlassian account two-step verification or Atlassian Guard SAML SSO MFA). Reading /permissions/repositories requires the connector's dedicated Atlassian account to be a workspace administrator.",
     passes_when: "Both listings completed in full and every workspace member has has_2fa_enabled set to true.",
     fails_when: "Any workspace member has has_2fa_enabled set to false.",
     insufficient_when: "The connector's dedicated Atlassian account is not a workspace administrator (HTTP 403), a scope is missing, either listing stopped early, or any workspace member has no has_2fa_enabled value in repository permissions.",
+    ..RuleVersion::BASE
 }];
 
 const WORKSPACE_ADMINS_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: WORKSPACE_ADMINS_APPROVED.version,
-    why_it_matters: None,
     checks: "Lists workspace permissions and compares every user with permission = owner against the operator's approved workspace administrators list using immutable identifiers (UUID, Atlassian account ID, or verified work email).",
     passes_when: "The listing completed in full, every entry carried a permission value, and every owner matches an immutable identifier on the approved workspace administrators list.",
     fails_when: "Any user holding owner permission does not match an immutable identifier on the approved workspace administrators list.",
     insufficient_when: "The approved workspace administrators list is unset, the connector's dedicated Atlassian account lacks workspace administrator privileges or read:workspace:bitbucket, any entry omitted the permission field, or the listing stopped early.",
+    ..RuleVersion::BASE
 }];
 
 const ACCOUNTS_LINKED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: ACCOUNTS_LINKED_TO_PEOPLE.version,
-    why_it_matters: None,
     checks: "Matches every Bitbucket workspace member by verified work email (via batched q=user.email IN (...) queries) against the latest complete HR roster recorded in Open Compliance, plus the operator's approved service accounts list (immutable identifiers only).",
     passes_when: "Both listings and HR email correlation completed in full and every workspace member matches a current active person in the HR roster or an approved service account.",
     fails_when: "Any workspace member matches a leaver or non-started person in the HR roster, or matches no person and is not on the operator's approved service accounts list.",
     insufficient_when: "No HR connector has recorded a complete non-empty people roster, Bitbucket email correlation could not complete (for example non-admin 403), an email match is ambiguous, an unmatched member exists while approved service accounts is unset, or the members listing stopped early.",
+    ..RuleVersion::BASE
 }];
 
 const VISIBILITY_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: REPOSITORY_VISIBILITY_APPROVED.version,
-    why_it_matters: None,
     checks: "Reads the is_private field of each selected Bitbucket Cloud repository and compares public repositories against the operator's approved public repositories list.",
     passes_when: "The repository is private, or is public and listed in approved public repositories.",
     fails_when: "The repository is public and not listed in approved public repositories.",
     insufficient_when: "The repository listing could not be read, is_private was omitted, or the repository is public while approved public repositories is unset.",
+    ..RuleVersion::BASE
 }];
 
 const REPOS_COVERED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: IN_SCOPE_REPOSITORIES_COVERED.version,
-    why_it_matters: None,
     checks: "Compares repositories listed by Bitbucket Cloud against the workspace's selected and out-of-scope decisions, reporting missing selected repositories as 'not listed for this token' and highlighting undecided or renamed repositories.",
     passes_when: "The workspace repository listing completed in full, every selected repository is listed, and every listed repository is classified as selected or out of scope.",
     fails_when: "Any selected repository is not listed for this token, or any listed repository has not been classified.",
     insufficient_when: "The workspace repository listing stopped early or failed.",
+    ..RuleVersion::BASE
 }];
 
 pub const CATALOG: [CatalogRule; 5] = [

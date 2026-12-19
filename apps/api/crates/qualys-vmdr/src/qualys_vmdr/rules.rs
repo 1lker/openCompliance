@@ -91,11 +91,11 @@ pub const SCANNED_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Ensure every in-scope host is onboarded into Qualys VMDR (network scan or Qualys Cloud Agent) and completes a vulnerability scan within your scan freshness window. When evidence is insufficient, confirm the account uses the Qualys Reader role with API access enabled (never Auditor), set Scan freshness window on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: SCANNED_RULE_VERSION,
-        why_it_matters: None,
         checks: "Checks that every in-scope host is known to Qualys VMDR and has a vulnerability scan timestamp within scan_window_days. Reads host inventory (GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic) and merges the latest UTC scan timestamp from host VM detections (GET /api/2.0/fo/asset/host/vm/detection/).",
         passes_when: "The host inventory listing completed with zero errors, at least one host is in scope, and every in-scope host (across all matching records when named in in_scope_hosts) has a scan timestamp within scan_window_days.",
         fails_when: "A complete host listing proves any in-scope host is missing from Qualys VMDR, has never been scanned, or has a last scan timestamp older than scan_window_days.",
         insufficient_when: "Credential files are unreadable, Qualys refused credentials (HTTP 401), the account lacks Reader API access (HTTP 403 or XML code 1901, including Auditor accounts), requests were rate-limited (HTTP 409 with X-RateLimit-ToWait-Sec / XML 1960 or 1965, or HTTP 429), XML was malformed or contained a forbidden internal DTD subset or ENTITY declaration, pagination stopped early, zero hosts are in scope, or scan_window_days is unset with no host already proven missing or never scanned.",
+        ..RuleVersion::BASE
     }],
 };
 
@@ -105,11 +105,11 @@ pub const SLA_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Remediate every overdue critical or high Qualys VMDR finding (or record an approved risk acceptance or false-positive disposition in Open Compliance's vulnerabilities register — Qualys IS_IGNORED and IS_DISABLED do not bypass SLA), and ensure every in-scope host has a recent scan. When evidence is insufficient, confirm the account uses the Qualys Reader role with API access enabled (never Auditor), set Scan freshness window and critical/high remediation deadlines on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: SLA_RULE_VERSION,
-        why_it_matters: None,
         checks: "Checks that every in-scope host has a recent Qualys VMDR scan and no open Confirmed or Potential critical or high finding (severity mapped from QDS 90-100 / 70-89 with fallback to SEVERITY 5 / 4) without an active Open Compliance disposition stays open longer than critical_days or high_days.",
         passes_when: "Both host inventory and VM detection listings completed with zero errors, every in-scope host was scanned within scan_window_days, and zero open critical or high findings without an active Open Compliance disposition exceed critical_days or high_days.",
         fails_when: "At least one open critical or high Confirmed/Potential finding without an active Open Compliance disposition (including findings marked IS_IGNORED=1 or IS_DISABLED=1 in Qualys) has been open longer than critical_days or high_days, even when another endpoint has partial coverage or a host scan is stale.",
         insufficient_when: "Credential files are unreadable, Qualys refused credentials (HTTP 401), the account lacks Reader API access (HTTP 403 / XML 1901), requests were rate-limited (HTTP 409 with X-RateLimit-ToWait-Sec / XML 1960 or 1965, or HTTP 429), pagination stopped early or XML was malformed, an open critical/high finding lacks FIRST_FOUND_DATETIME, any in-scope host is missing/never scanned/stale, zero hosts are in scope, scan_window_days is unset, or an open critical or high finding without an Open Compliance disposition exists while its deadline parameter is unset.",
+        ..RuleVersion::BASE
     }],
 };
 
