@@ -1311,7 +1311,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Account API token",
-        "hint": "Read-only, from Manage account > Account API tokens"
+        "hint": "Read-only, from Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
