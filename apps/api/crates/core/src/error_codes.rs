@@ -473,6 +473,7 @@ define_error_codes! {
     ManagementReviewInputsIncomplete => "management_review_inputs_incomplete",
     MemberBusy => "member_busy",
     MemberEmailMissing => "member_email_missing",
+    MemberEmailShared => "member_email_shared",
     MemberExists => "member_exists",
     MentionNotReadable => "mention_not_readable",
     MetricsTokenInvalid => "metrics_token_invalid",

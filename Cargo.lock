@@ -4050,6 +4050,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "unicode-normalization",
  "url",
  "utoipa",
 ]

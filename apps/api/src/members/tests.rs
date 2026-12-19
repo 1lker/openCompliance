@@ -1958,6 +1958,7 @@ async fn signed_out(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_member_signs_in_with_a_password_and_a_second_step() {
+    use open_compliance_core::signin_throttle::{Settings as ThrottleSettings, SignInThrottle};
     use open_compliance_identity::password_sign_in::current_totp_code;
 
     // The codes this test signs in with come from the server's own generator, so it is held to
@@ -1976,8 +1977,18 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         );
     }
 
+    // The server as it runs: with an encryption secret, and with the sign-in limits, here
+    // LIMIT wrong tries for one password or one member's second step.
+    const LIMIT: u32 = 8;
     let pool = database().await;
-    let app = app(&pool);
+    let app = app(&pool)
+        .layer(axum::Extension(std::sync::Arc::new(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        )))
+        .layer(axum::Extension(SignInThrottle::new(ThrottleSettings {
+            member_max_attempts: LIMIT,
+            ..ThrottleSettings::default()
+        })));
     let workspace = access::random_token().unwrap();
     let email = format!("pat-{}@example.test", workspace.to_lowercase());
     let password = "a long phrase nobody else types";
@@ -2098,9 +2109,9 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         event_count(&pool, &workspace, "pat", "password_set").await,
         1
     );
-    // Neither the password nor a recovery code is kept as it was given.
-    let kept: (Vec<u8>, i64) = sqlx::query_as(
-        "SELECT password_hash,
+    // Neither the password nor the app's secret nor a recovery code is kept as it was given.
+    let kept: (Vec<u8>, bool, i32, i64) = sqlx::query_as(
+        "SELECT password_hash, totp_sealed, octet_length(totp_secret),
                 (SELECT count(*) FROM member_recovery_codes c
                  WHERE c.workspace_id = p.workspace_id AND c.digest = convert_to($2, 'UTF8'))
          FROM member_passwords p WHERE workspace_id = $1 AND member_id = 'pat'",
@@ -2111,22 +2122,8 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     .await
     .unwrap();
     assert_ne!(kept.0, password.as_bytes());
-    assert_eq!(kept.1, 0);
-    let (status, body) = call(
-        &app,
-        "POST",
-        "/api/account/password",
-        &by_link,
-        Some(json!({"password": password})),
-    )
-    .await;
-    assert_eq!(
-        (status, body),
-        (
-            StatusCode::CONFLICT,
-            json!({"error": "password_already_set"})
-        )
-    );
+    assert!(kept.1 && kept.2 > 20, "{kept:?}");
+    assert_eq!(kept.3, 0);
 
     // A wrong password and an email nobody has read the same, and hand the browser nothing.
     let (status, cookies, body) = first_step("a long phrase somebody else types").await;
@@ -2177,6 +2174,22 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     );
     let (status, _) = call(&app, "GET", "/api/session/activity", &by_password, None).await;
     assert_eq!(status, StatusCode::OK);
+    // A member who has a password changes it; a session opened with it sets no second one.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &by_password,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "password_already_set"})
+        )
+    );
     let methods: Vec<Option<String>> = sqlx::query_scalar(
         "SELECT local_method FROM sessions WHERE workspace_id = $1 AND member_id = 'pat'
          ORDER BY started_at",
@@ -2247,20 +2260,73 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     let (status, _, _) = first_step(changed).await;
     assert_eq!(status, StatusCode::OK);
 
+    // A password nobody remembers is replaced only right after a sign-in by an administrator's
+    // link, and the old one is gone at once, with its app and its codes.
+    let replaced = "a third phrase after forgetting";
+    let relinked = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    let start_over = || {
+        call(
+            &app,
+            "POST",
+            "/api/account/password",
+            &relinked,
+            Some(json!({"password": replaced})),
+        )
+    };
+    let age_link = |age: &'static str| {
+        sqlx::query(
+            "UPDATE sessions SET started_at = statement_timestamp() - $2::interval
+             WHERE workspace_id = $1 AND member_id = 'pat' AND local_method IS NULL",
+        )
+        .bind(&workspace)
+        .bind(age)
+        .execute(&pool)
+    };
+    age_link("11 minutes").await.unwrap();
+    let (status, body) = start_over().await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "password_already_set"})
+        )
+    );
+    age_link("1 minute").await.unwrap();
+    let (status, setup) = start_over().await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
+    let (status, _, _) = first_step(changed).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_removed").await,
+        1
+    );
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password/confirm",
+        &relinked,
+        Some(json!({"code": current_totp_code(setup["secret"].as_str().unwrap(), now())})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, _) = first_step(replaced).await;
+    assert_eq!(status, StatusCode::OK);
+
     // Removing it takes the password too, and then nothing of it signs anybody in.
     let (status, body) = call(
         &app,
         "POST",
         "/api/account/password/remove",
-        &by_password,
-        Some(json!({"currentPassword": changed})),
+        &relinked,
+        Some(json!({"currentPassword": replaced})),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (status, _, _) = first_step(changed).await;
+    let (status, _, _) = first_step(replaced).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let left: i64 = sqlx::query_scalar(
-        "SELECT (SELECT count(*) FROM member_recovery_codes WHERE workspace_id = $1)
+        "SELECT (SELECT count(*) FROM member_passwords WHERE workspace_id = $1)
+              + (SELECT count(*) FROM member_recovery_codes WHERE workspace_id = $1)
               + (SELECT count(*) FROM sign_in_challenges WHERE workspace_id = $1)",
     )
     .bind(&workspace)
@@ -2268,11 +2334,22 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     .await
     .unwrap();
     assert_eq!(left, 0);
-    for kind in ["password_changed", "password_removed"] {
-        assert_eq!(
-            event_count(&pool, &workspace, "pat", kind).await,
-            1,
-            "{kind}"
-        );
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_changed").await,
+        1
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_removed").await,
+        2
+    );
+
+    // Wrong passwords for one email run into the limit, whatever is tried next. They are
+    // counted apart from the administrator's link, which still signs the member in.
+    for _ in 1..LIMIT {
+        let (status, _, _) = first_step(password).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
+    let (status, _, _) = first_step(password).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 }

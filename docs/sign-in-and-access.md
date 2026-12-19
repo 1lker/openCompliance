@@ -26,17 +26,21 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 
 ## Sign in with a password
 
-On a server without an identity provider (preview mode), a member can sign in with their email and a password instead of asking an administrator for a new link each time. A password alone never opens a session: every password sign-in also needs a six-digit code from an authenticator app (any app that reads the standard QR code, such as 1Password, Google Authenticator or Aegis), or one of the member's recovery codes. A server that uses shared sign-in with OIDC or SAML does not offer passwords; there the identity provider holds them.
+On a server without an identity provider (preview mode), a member can sign in with their email and a password instead of asking an administrator for a new link each time. A password alone never opens a session: every password sign-in also needs a six-digit code from an authenticator app (any app that reads the standard QR code, such as 1Password, Google Authenticator or Aegis), or one of the member's recovery codes. A server that uses shared sign-in with OIDC or SAML does not offer passwords; there the identity provider holds them. A server that hosts several companies does not offer them yet either.
 
-A member sets it up once, while signed in, and needs an email on their member record:
+A member sets it up once, while signed in. Their member record needs an email, and no other member may have the same one, because the email is what says who is signing in:
 
 1. Choose a password of at least 12 characters. Any characters; length is what counts.
 2. Scan the QR code with the authenticator app and enter the code it shows. Until this step the password signs nobody in.
 3. Keep the ten recovery codes the app shows once. Each works one time in place of the authenticator code.
 
-Changing the password asks for the current one and ends the member's other sessions. Removing it removes the authenticator app and the recovery codes too, and the member goes back to sign-in links. Activity records each of these, and each use of a recovery code. An administrator's link or a host-issued code still signs anyone in, so a member who loses both the app and the recovery codes is not locked out.
+Changing the password asks for the current one and ends the member's other sessions. Removing it removes the authenticator app and the recovery codes too, and the member goes back to sign-in links. Activity records each of these, and each use of a recovery code.
 
-The server keeps none of it as given: the password as an Argon2id hash with its own salt, the recovery codes as SHA-256 digests, and the authenticator secret sealed under the server's encryption secret when `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set (see [Cryptography](cryptography.md)). Wrong passwords and wrong codes count against the same limits as every other sign-in attempt; an email nobody has answers exactly like a wrong password; five wrong codes end a password step, which lasts five minutes.
+An administrator's link or a host-issued code still signs anyone in, so a member who loses the app and the recovery codes, or forgets the password, is not locked out: within ten minutes of signing in by a link they set a new password, which removes the old one with its app and its codes. That is also how to take back an account on which somebody else set a password. Removing a member removes their password.
+
+The server keeps none of it as given: the password as an Argon2id hash with its own salt, the recovery codes as SHA-256 digests, and the authenticator secret sealed under the server's encryption secret when `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set (see [Cryptography](cryptography.md)). An email nobody has answers exactly like a wrong password. Wrong passwords are limited per email and wrong codes per member, with the same numbers as every other sign-in attempt (`OPEN_COMPLIANCE_SIGN_IN_MEMBER_MAX_ATTEMPTS`) but counted apart from sign-in links, so somebody who only knows a member's email cannot keep them from signing in by link. Five wrong codes end a password step, which lasts five minutes. The server checks at most four passwords at once; under a burst it answers 429 with `Retry-After` instead of slowing everything else.
+
+Passwords stay in the database when the server moves to shared sign-in, where nobody can use them, and work again if it moves back.
 
 These are the routes. The app's own pages for them (the sign-in page and **Settings > Account**) arrive in the release after the routes; until then they are reachable through the API only.
 

@@ -5,6 +5,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use open_compliance_core::server_secret;
 use ring::hmac;
 use sha2::{Digest, Sha256};
+use unicode_normalization::UnicodeNormalization;
 
 /// Argon2id, 19 MiB, two passes, one lane: the first choice of the OWASP password storage
 /// guidance. Each row keeps the parameters it was made with, so these can be raised later.
@@ -16,8 +17,8 @@ pub(super) const HASH_LEN: usize = 32;
 
 /// Length is what makes a password hard to guess (NIST SP 800-63B): no rule about which
 /// characters, only a floor, and a ceiling so one request cannot make the server hash a book.
-pub const PASSWORD_MIN_CHARS: usize = 12;
-pub const PASSWORD_MAX_BYTES: usize = 256;
+pub(super) const PASSWORD_MIN_CHARS: usize = 12;
+pub(super) const PASSWORD_MAX_BYTES: usize = 256;
 
 /// The authenticator secret: 160 bits, the size RFC 4226 recommends for HMAC-SHA-1.
 pub(super) const TOTP_SECRET_LEN: usize = 20;
@@ -36,6 +37,12 @@ pub(super) struct PasswordHash {
     pub memory_kib: u32,
     pub passes: u32,
     pub lanes: u32,
+}
+
+/// The password as it is hashed: one form (NFKC) for text that looks the same, so a password
+/// typed on another keyboard or system is still the same password (NIST SP 800-63B).
+fn as_typed(password: &str) -> String {
+    password.nfkc().collect()
 }
 
 fn argon2id(
@@ -57,7 +64,13 @@ fn argon2id(
 pub(super) fn hash_password(password: &str) -> Option<PasswordHash> {
     let mut salt = [0u8; SALT_LEN];
     server_secret::fill_random(&mut salt).ok()?;
-    let hash = argon2id(password.as_bytes(), &salt, MEMORY_KIB, PASSES, LANES)?;
+    let hash = argon2id(
+        as_typed(password).as_bytes(),
+        &salt,
+        MEMORY_KIB,
+        PASSES,
+        LANES,
+    )?;
     Some(PasswordHash {
         hash: hash.to_vec(),
         salt: salt.to_vec(),
@@ -70,7 +83,7 @@ pub(super) fn hash_password(password: &str) -> Option<PasswordHash> {
 /// Whether `password` is the one `kept` was made from. Slow on purpose, like the hashing.
 pub(super) fn password_matches(password: &str, kept: &PasswordHash) -> bool {
     argon2id(
-        password.as_bytes(),
+        as_typed(password).as_bytes(),
         &kept.salt,
         kept.memory_kib,
         kept.passes,
@@ -102,8 +115,8 @@ fn same_bytes(left: &[u8], right: &[u8]) -> bool {
 }
 
 /// Whether a new password is long enough and not too long to hash.
-pub fn acceptable_password(password: &str) -> bool {
-    password.chars().count() >= PASSWORD_MIN_CHARS && password.len() <= PASSWORD_MAX_BYTES
+pub(super) fn acceptable_password(password: &str) -> bool {
+    as_typed(password).chars().count() >= PASSWORD_MIN_CHARS && password.len() <= PASSWORD_MAX_BYTES
 }
 
 pub(super) fn new_totp_secret() -> Option<[u8; TOTP_SECRET_LEN]> {

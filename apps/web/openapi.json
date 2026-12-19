@@ -895,7 +895,7 @@
             }
           },
           "429": {
-            "description": "Too many wrong passwords; Retry-After says when to try again",
+            "description": "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -921,7 +921,7 @@
         "tags": [
           "password_sign_in"
         ],
-        "summary": "Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody\nsigns in with it until `confirm` has seen a code from the app.",
+        "summary": "Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody\nsigns in with it until `confirm` has seen a code from the app. A member who has a password\nchanges it with `change`; one who no longer knows it sets a new one here within ten minutes\nof signing in by an administrator's link, which removes the old one, its authenticator app\nand its recovery codes.",
         "operationId": "startPassword",
         "requestBody": {
           "content": {
@@ -975,7 +975,7 @@
             }
           },
           "409": {
-            "description": "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `password_already_set`: change the password instead",
+            "description": "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten",
             "content": {
               "application/json": {
                 "schema": {
@@ -986,6 +986,16 @@
           },
           "422": {
             "description": "`password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The server is busy checking passwords; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -1202,7 +1212,7 @@
             }
           },
           "429": {
-            "description": "Too many wrong passwords; Retry-After says when to try again",
+            "description": "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -1314,7 +1324,7 @@
             }
           },
           "429": {
-            "description": "Too many wrong passwords; Retry-After says when to try again",
+            "description": "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -79282,11 +79292,11 @@
             }
           },
           "401": {
-            "description": "`credentials_invalid`: the code is wrong or was used, or the password step has run out; or the reviewer's audit access has ended: then the explanation is included",
+            "description": "`credentials_invalid`: the code is wrong or was used, or the password step has run out. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and no session starts",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
                 }
               }
             }
@@ -79340,7 +79350,7 @@
         "tags": [
           "password_sign_in"
         ],
-        "summary": "The first step: the email and the password. A right password opens no session; it starts\nthe second step, which the browser carries in an HttpOnly cookie for five minutes. Every\nrefusal is the same answer after the same work, whether the email is known or not.",
+        "summary": "The first step: the email and the password. A right password opens no session; it starts\nthe second step, which the browser carries in an HttpOnly cookie for five minutes. Every\nrefusal is the same answer after the same work, whether the email is known or not. The\nemail signs in the one member who has it; wrong passwords are counted under the email.",
         "operationId": "signInWithPassword",
         "requestBody": {
           "content": {
@@ -79404,7 +79414,7 @@
             }
           },
           "429": {
-            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "description": "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -130426,6 +130436,7 @@
           "management_review_inputs_incomplete",
           "member_busy",
           "member_email_missing",
+          "member_email_shared",
           "member_exists",
           "mention_not_readable",
           "metrics_token_invalid",

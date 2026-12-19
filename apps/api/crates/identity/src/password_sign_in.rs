@@ -8,7 +8,7 @@
 
 mod factors;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Extension, Json,
@@ -18,7 +18,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, LocalMethod, Member},
+    access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
     errors,
     server_secret::{EncryptionSecret, Purpose},
     signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle},
@@ -29,22 +29,25 @@ use sqlx::PgConnection;
 use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
-use factors::PasswordHash;
 #[cfg(any(test, feature = "test-support"))]
 pub use factors::current_totp_code;
-pub use factors::{PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARS, acceptable_password};
+use factors::{PASSWORD_MAX_BYTES, PasswordHash, acceptable_password};
 
 /// How long a browser that gave the right password has for its second step.
 const STEP_SECONDS: u32 = 5 * 60;
 /// Wrong codes one password step accepts before it must start again.
 const STEP_TRIES: i16 = 5;
-/// Members with one email across workspaces a sign-in looks at. Each costs a full password check.
-const CANDIDATES: i64 = 5;
+/// How long after a sign-in by an administrator's link the member may replace a password they
+/// no longer know.
+const RESET_MINUTES: i32 = 10;
+/// How long a password check waits for its turn before the server says it is busy.
+const TURN_WAIT: Duration = Duration::from_secs(10);
 
 /// Whether this server signs members in by password at all: only without an identity provider,
-/// and never on the example or demo servers, whose members are not real.
+/// never on the example or demo servers, whose members are not real, and not on a server that
+/// hosts several companies, where an email alone does not say which company's member signs in.
 fn offered(state: &AppState) -> bool {
-    state.access.oidc.is_none() && !state.access.approval_example
+    state.access.oidc.is_none() && !state.access.approval_example && !state.access.multi_workspace
 }
 
 fn refused() -> AppError {
@@ -60,8 +63,10 @@ fn unavailable() -> AppError {
     AppError::internal(ErrorCode::AccessUnavailable)
 }
 
-/// One attempt against the limits every sign-in shares: failures per source address and per
-/// member within a window (`signin_throttle`).
+/// One attempt against the sign-in limits (`signin_throttle`): failures per source address, and
+/// per password or per member's second step within a window. Both are counted under names of
+/// their own, apart from the limit on an administrator's link, so nobody who only knows a
+/// member's email can use them up to keep the member from signing in by link.
 struct Attempt {
     throttle: Option<SignInThrottle>,
     source: Option<std::net::IpAddr>,
@@ -89,48 +94,62 @@ impl Attempt {
         }
     }
 
-    fn admit(&self, target: &MemberTarget) -> Result<(), AppError> {
+    fn admit(&self, counted: &MemberTarget) -> Result<(), AppError> {
         match self.throttle.as_ref() {
-            Some(throttle) => throttle.check_member(target).map_or(Ok(()), |retry| {
+            Some(throttle) => throttle.check_member(counted).map_or(Ok(()), |retry| {
                 Err(access::ended::rate_limited_error(retry))
             }),
             None => Ok(()),
         }
     }
 
-    async fn failed(&self, state: &AppState, target: &MemberTarget) {
+    /// Counts a failure under `counted`. When that uses the limit up, Activity records it for
+    /// `member`, the member the attempt was about, when there is one.
+    async fn failed(&self, state: &AppState, counted: &MemberTarget, member: Option<MemberTarget>) {
         if let Some((throttle, source)) = self.throttle.as_ref().zip(self.source)
-            && let Some(summary) = throttle.record_failure(source, Some(target))
+            && let Some(mut summary) = throttle.record_failure(source, Some(counted))
         {
+            if summary.target.as_ref() == Some(counted) {
+                summary.target = member;
+            }
             signin_throttle::record_throttled_event(state, &summary).await;
         }
     }
 
-    fn succeeded(&self, target: &MemberTarget) {
+    fn succeeded(&self, counted: &MemberTarget) {
         if let Some(throttle) = self.throttle.as_ref() {
-            throttle.clear_member(target);
+            throttle.clear_member(counted);
         }
     }
 }
 
-fn target(workspace: &str, member: &str) -> MemberTarget {
+fn member_target(workspace: &str, member: &str) -> MemberTarget {
     MemberTarget {
         workspace_id: workspace.to_owned(),
         member_id: member.to_owned(),
     }
 }
 
-/// The limit for an email nobody has a password for: counted like a member's, under a name no
-/// member has, so the answer does not tell which emails have one.
-fn unknown_target(email: &str) -> MemberTarget {
+/// Where wrong passwords for an email are counted: under the email, whether a member has it or
+/// not, so the limit runs out the same way for both and the answer does not tell them apart.
+fn password_count(email: &str) -> MemberTarget {
     let digest = Sha256::digest(email.as_bytes());
-    let mut name = String::from("email:");
+    let mut name = String::from("password:");
     for byte in &digest[..16] {
         name.push_str(&format!("{byte:02x}"));
     }
     MemberTarget {
         workspace_id: String::new(),
         member_id: name,
+    }
+}
+
+/// Where a member's wrong codes and wrong current passwords are counted. No member ID holds a
+/// colon, so the name is nobody's.
+fn proof_count(workspace: &str, member: &str) -> MemberTarget {
+    MemberTarget {
+        workspace_id: workspace.to_owned(),
+        member_id: format!("proof:{member}"),
     }
 }
 
@@ -186,14 +205,22 @@ fn usable_secret(
 /// of sign-ins waits its turn instead of taking the server's memory.
 static CHECKS: Semaphore = Semaphore::const_new(4);
 
-/// Runs one piece of password work off the request threads, in its turn.
+/// Runs one piece of password work off the request threads, in its turn. The turn belongs to
+/// the work itself, so a request that is given up does not free it while the work still runs;
+/// a request that has waited too long for a turn is told to come back.
 async fn in_turn<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, AppError> {
-    let _turn = CHECKS.acquire().await.map_err(|_| unavailable())?;
-    tokio::task::spawn_blocking(work)
+    let turn = tokio::time::timeout(TURN_WAIT, CHECKS.acquire())
         .await
-        .map_err(|_| unavailable())
+        .map_err(|_| access::ended::rate_limited_error(TURN_WAIT.as_secs()))?
+        .map_err(|_| unavailable())?;
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        work()
+    })
+    .await
+    .map_err(|_| unavailable())
 }
 
 async fn hashed(password: String) -> Result<PasswordHash, AppError> {
@@ -301,12 +328,14 @@ pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions
     let mut password = !state.access.public_demo && offered(&state);
     if password {
         // The same question the sign-in itself asks, so the page never offers what is refused.
-        let mut tx = state
-            .pool
-            .begin()
-            .await
-            .map_err(errors::database_unavailable)?;
-        password = access::local_sign_in_is_current(&mut tx, &state.access).await?;
+        // Only read here: a server that has never chosen a mode signs in by itself.
+        password = sqlx::query_scalar::<_, bool>(
+            "SELECT fingerprint IS NULL FROM oidc_session_policy WHERE id",
+        )
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(errors::database_unavailable)?
+        .unwrap_or(true);
     }
     Ok(Json(SignInOptions { password }))
 }
@@ -405,8 +434,73 @@ pub struct AuthenticatorSetup {
     qr: Vec<String>,
 }
 
+/// What setting a password needs from the member's record: the email they will sign in with,
+/// and whether a password they already have is being replaced.
+struct Setup {
+    email: String,
+    replaces: bool,
+}
+
+/// Whether the member may set a password now. Asked before the password is hashed, so a
+/// refusal costs nothing, and again inside the transaction that keeps it.
+async fn setup_allowed(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+) -> Result<Setup, AppError> {
+    let email = contact_email(connection, member)
+        .await?
+        .ok_or_else(|| errors::conflict(ErrorCode::MemberEmailMissing))?;
+    // The email is all a sign-in gives to say who it is, so only one member may have it.
+    let shared: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_member_profiles p
+             JOIN effective_workspace_members m USING (workspace_id, member_id)
+             WHERE lower(btrim(p.contact_email)) = lower($1) AND p.deactivated_at IS NULL
+               AND (p.workspace_id, p.member_id) <> ($2, $3))",
+    )
+    .bind(&email)
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if shared {
+        return Err(errors::conflict(ErrorCode::MemberEmailShared));
+    }
+    let replaces = held(connection, &member.workspace_id, &member.member_id)
+        .await?
+        .is_some_and(|kept| kept.confirmed);
+    if replaces {
+        // A password the member no longer knows is replaced only right after an
+        // administrator's link signed them in: the link is what the server trusts then.
+        let fresh_link: bool = match state.access.session_digest(headers) {
+            Some(digest) => sqlx::query_scalar(
+                "SELECT local_method IS NULL
+                        AND started_at > statement_timestamp() - make_interval(mins => $2)
+                 FROM sessions WHERE digest = $1",
+            )
+            .bind(digest.as_slice())
+            .bind(RESET_MINUTES)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .unwrap_or(false),
+            None => false,
+        };
+        if !fresh_link {
+            return Err(errors::conflict(ErrorCode::PasswordAlreadySet));
+        }
+    }
+    Ok(Setup { email, replaces })
+}
+
 /// Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody
-/// signs in with it until `confirm` has seen a code from the app.
+/// signs in with it until `confirm` has seen a code from the app. A member who has a password
+/// changes it with `change`; one who no longer knows it sets a new one here within ten minutes
+/// of signing in by an administrator's link, which removes the old one, its authenticator app
+/// and its recovery codes.
 #[utoipa::path(
     post, path = "/api/account/password", operation_id = "startPassword",
     request_body = NewPassword,
@@ -415,8 +509,9 @@ pub struct AuthenticatorSetup {
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
-        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `password_already_set`: change the password instead", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten", body = ApiError),
         (status = 422, description = "`password_too_short`", body = ApiError),
+        (status = 429, description = "The server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be kept", body = ApiError)
     )
 )]
@@ -426,7 +521,7 @@ pub async fn start(
     headers: HeaderMap,
     payload: Result<Json<NewPassword>, JsonRejection>,
 ) -> Result<Json<AuthenticatorSetup>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if !offered(&state) {
         return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
     }
@@ -434,15 +529,15 @@ pub async fn start(
     if !acceptable_password(&input.password) {
         return Err(errors::unprocessable(ErrorCode::PasswordTooShort));
     }
-    let email = contact_email(&mut tx, &member)
-        .await?
-        .ok_or_else(|| errors::conflict(ErrorCode::MemberEmailMissing))?;
-    if held(&mut tx, &member.workspace_id, &member.member_id)
-        .await?
-        .is_some_and(|kept| kept.confirmed)
     {
-        return Err(errors::conflict(ErrorCode::PasswordAlreadySet));
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        setup_allowed(&mut connection, &state, &headers, &member).await?;
     }
+    // The slow work holds no database connection.
     let password = hashed(input.password).await?;
     let secret = factors::new_totp_secret().ok_or_else(unavailable)?;
     let (kept, sealed) = kept_secret(
@@ -451,6 +546,32 @@ pub async fn start(
         &member.member_id,
         &secret,
     )?;
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    let setup = setup_allowed(&mut tx, &state, &headers, &member).await?;
+    if setup.replaces {
+        // The recovery codes and any pending second step go with the row they belong to.
+        sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "password_removed",
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     sqlx::query(
         "INSERT INTO member_passwords (workspace_id, member_id, password_hash, password_salt,
              memory_kib, passes, lanes, totp_secret, totp_sealed)
@@ -484,7 +605,7 @@ pub async fn start(
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .unwrap_or("Open Compliance");
-    let uri = factors::otpauth_uri(issuer, &email, &secret);
+    let uri = factors::otpauth_uri(issuer, &setup.email, &secret);
     let qr = factors::qr_rows(&uri).ok_or_else(unavailable)?;
     Ok(Json(AuthenticatorSetup { secret, uri, qr }))
 }
@@ -534,8 +655,8 @@ pub async fn confirm(
     }
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let attempt = Attempt::new(throttle, peer, &headers);
-    let who = target(&member.workspace_id, &member.member_id);
-    attempt.admit(&who)?;
+    let counted = proof_count(&member.workspace_id, &member.member_id);
+    attempt.admit(&counted)?;
     let kept = held(&mut tx, &member.workspace_id, &member.member_id)
         .await?
         .filter(|kept| !kept.confirmed)
@@ -551,7 +672,8 @@ pub async fn confirm(
     let Some(step) = factors::accepted_totp_step(&secret, &input.code, Utc::now().timestamp(), 0)
     else {
         drop(tx);
-        attempt.failed(&state, &who).await;
+        let member = member_target(&member.workspace_id, &member.member_id);
+        attempt.failed(&state, &counted, Some(member)).await;
         return Err(wrong_proof());
     };
     sqlx::query(
@@ -575,34 +697,79 @@ pub async fn confirm(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    attempt.succeeded(&counted);
     Ok(Json(RecoveryCodes { codes }))
 }
 
-/// Proves the member's current password inside the guard's transaction, counting a wrong one
-/// against the member's sign-in limit. Answers the held row.
-async fn proved(
-    state: &AppState,
-    attempt: &Attempt,
-    tx: &mut PgConnection,
-    member: &Member,
-    current_password: String,
-) -> Result<Result<Kept, AppError>, AppError> {
-    if !offered(state) {
-        return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
+/// The member proving who they are with their current password, before a change to how they
+/// sign in. The check runs with no transaction open, so it holds no database connection while
+/// it hashes; [`Proof::still_kept`] then makes sure, inside the transaction that writes, that the
+/// password proved is still the one kept.
+struct Proof {
+    attempt: Attempt,
+    counted: MemberTarget,
+    hash: Vec<u8>,
+}
+
+impl Proof {
+    async fn of(
+        state: &AppState,
+        attempt: Attempt,
+        member: &Member,
+        current_password: String,
+    ) -> Result<Self, AppError> {
+        if !offered(state) {
+            return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
+        }
+        if current_password.len() > PASSWORD_MAX_BYTES {
+            return Err(errors::invalid());
+        }
+        let counted = proof_count(&member.workspace_id, &member.member_id);
+        attempt.admit(&counted)?;
+        let kept = {
+            let mut connection = state
+                .pool
+                .acquire()
+                .await
+                .map_err(errors::database_unavailable)?;
+            held(&mut connection, &member.workspace_id, &member.member_id)
+                .await?
+                .filter(|kept| kept.confirmed)
+                .ok_or_else(errors::not_found)?
+        };
+        if !matches(current_password, kept.password()).await? {
+            let member = member_target(&member.workspace_id, &member.member_id);
+            attempt.failed(state, &counted, Some(member)).await;
+            return Err(wrong_proof());
+        }
+        Ok(Self {
+            attempt,
+            counted,
+            hash: kept.password_hash,
+        })
     }
-    if current_password.len() > PASSWORD_MAX_BYTES {
-        return Err(errors::invalid());
+
+    /// Holds the member's password row until the transaction ends, and refuses when the
+    /// password proved a moment ago has been changed or removed since.
+    async fn still_kept(&self, tx: &mut PgConnection, member: &Member) -> Result<(), AppError> {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT 1 FROM member_passwords
+             WHERE workspace_id = $1 AND member_id = $2 AND password_hash = $3
+               AND confirmed_at IS NOT NULL
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&self.hash)
+        .fetch_optional(tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .map(|_| ())
+        .ok_or_else(wrong_proof)
     }
-    let who = target(&member.workspace_id, &member.member_id);
-    attempt.admit(&who)?;
-    let kept = held(tx, &member.workspace_id, &member.member_id)
-        .await?
-        .filter(|kept| kept.confirmed)
-        .ok_or_else(errors::not_found)?;
-    if matches(current_password, kept.password()).await? {
-        Ok(Ok(kept))
-    } else {
-        Ok(Err(wrong_proof()))
+
+    fn done(self) {
+        self.attempt.succeeded(&self.counted);
     }
 }
 
@@ -628,7 +795,7 @@ pub struct PasswordChange {
         (status = 404, description = "No password is set", body = ApiError),
         (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
         (status = 422, description = "`credentials_invalid`: the current password is wrong. `password_too_short`", body = ApiError),
-        (status = 429, description = "Too many wrong passwords; Retry-After says when to try again", body = ApiError),
+        (status = 429, description = "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be changed", body = ApiError)
     )
 )]
@@ -639,19 +806,22 @@ pub async fn change(
     headers: HeaderMap,
     payload: Result<Json<PasswordChange>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     if !acceptable_password(&input.new_password) {
         return Err(errors::unprocessable(ErrorCode::PasswordTooShort));
     }
     let attempt = Attempt::new(throttle, peer, &headers);
-    let who = target(&member.workspace_id, &member.member_id);
-    if let Err(wrong) = proved(&state, &attempt, &mut tx, &member, input.current_password).await? {
-        drop(tx);
-        attempt.failed(&state, &who).await;
-        return Err(wrong);
-    }
+    let proof = Proof::of(&state, attempt, &member, input.current_password).await?;
     let password = hashed(input.new_password).await?;
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    proof.still_kept(&mut tx, &member).await?;
     sqlx::query(
         "UPDATE member_passwords
          SET password_hash = $3, password_salt = $4, memory_kib = $5, passes = $6, lanes = $7,
@@ -692,7 +862,7 @@ pub async fn change(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    attempt.succeeded(&who);
+    proof.done();
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -716,7 +886,7 @@ pub struct CurrentPassword {
         (status = 404, description = "No password is set", body = ApiError),
         (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
         (status = 422, description = "`credentials_invalid`: the current password is wrong", body = ApiError),
-        (status = 429, description = "Too many wrong passwords; Retry-After says when to try again", body = ApiError),
+        (status = 429, description = "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be removed", body = ApiError)
     )
 )]
@@ -727,15 +897,18 @@ pub async fn remove(
     headers: HeaderMap,
     payload: Result<Json<CurrentPassword>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let attempt = Attempt::new(throttle, peer, &headers);
-    let who = target(&member.workspace_id, &member.member_id);
-    if let Err(wrong) = proved(&state, &attempt, &mut tx, &member, input.current_password).await? {
-        drop(tx);
-        attempt.failed(&state, &who).await;
-        return Err(wrong);
-    }
+    let proof = Proof::of(&state, attempt, &member, input.current_password).await?;
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    proof.still_kept(&mut tx, &member).await?;
     // The recovery codes and any pending second step go with the row they belong to.
     sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
         .bind(&member.workspace_id)
@@ -753,7 +926,7 @@ pub async fn remove(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    attempt.succeeded(&who);
+    proof.done();
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -769,7 +942,7 @@ pub async fn remove(
         (status = 404, description = "No password is set", body = ApiError),
         (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
         (status = 422, description = "`credentials_invalid`: the current password is wrong", body = ApiError),
-        (status = 429, description = "Too many wrong passwords; Retry-After says when to try again", body = ApiError),
+        (status = 429, description = "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The recovery codes could not be replaced", body = ApiError)
     )
 )]
@@ -780,15 +953,18 @@ pub async fn replace_codes(
     headers: HeaderMap,
     payload: Result<Json<CurrentPassword>, JsonRejection>,
 ) -> Result<Json<RecoveryCodes>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let attempt = Attempt::new(throttle, peer, &headers);
-    let who = target(&member.workspace_id, &member.member_id);
-    if let Err(wrong) = proved(&state, &attempt, &mut tx, &member, input.current_password).await? {
-        drop(tx);
-        attempt.failed(&state, &who).await;
-        return Err(wrong);
-    }
+    let proof = Proof::of(&state, attempt, &member, input.current_password).await?;
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    proof.still_kept(&mut tx, &member).await?;
     let codes = replace_recovery_codes(&mut tx, &member.workspace_id, &member.member_id).await?;
     access::event(
         &mut tx,
@@ -800,7 +976,7 @@ pub async fn replace_codes(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    attempt.succeeded(&who);
+    proof.done();
     Ok(Json(RecoveryCodes { codes }))
 }
 
@@ -835,7 +1011,8 @@ struct Candidate {
 
 /// The first step: the email and the password. A right password opens no session; it starts
 /// the second step, which the browser carries in an HttpOnly cookie for five minutes. Every
-/// refusal is the same answer after the same work, whether the email is known or not.
+/// refusal is the same answer after the same work, whether the email is known or not. The
+/// email signs in the one member who has it; wrong passwords are counted under the email.
 #[utoipa::path(
     post, path = "/api/sign-in/password", operation_id = "signInWithPassword",
     request_body = PasswordSignIn,
@@ -845,7 +1022,7 @@ struct Candidate {
         (status = 401, description = "`credentials_invalid`: the email or the password is wrong", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Password sign-in is unavailable in this mode", body = ApiError),
-        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
+        (status = 429, description = "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The sign-in could not be checked", body = ApiError)
     )
 )]
@@ -868,10 +1045,12 @@ pub async fn sign_in(
     if email.is_empty() || email.len() > 254 || input.password.len() > PASSWORD_MAX_BYTES {
         return Err(errors::invalid());
     }
+    let counted = password_count(&email);
+    attempt.admit(&counted)?;
 
     // Who the email names is read in a transaction that ends before the password work, so a
     // burst of sign-ins never holds the database's few connections while it hashes.
-    let candidates = {
+    let mut candidates = {
         let mut tx = state
             .pool
             .begin()
@@ -886,48 +1065,45 @@ pub async fn sign_in(
              FROM member_passwords w
              JOIN effective_workspace_members m USING (workspace_id, member_id)
              JOIN workspace_member_profiles p USING (workspace_id, member_id)
-             WHERE lower(btrim(p.contact_email)) = $1 AND p.deactivated_at IS NULL
+             WHERE lower(btrim(p.contact_email)) = lower($1) AND p.deactivated_at IS NULL
                AND w.confirmed_at IS NOT NULL
-             ORDER BY w.workspace_id, w.member_id LIMIT $2",
+             ORDER BY w.workspace_id, w.member_id LIMIT 2",
         )
         .bind(&email)
-        .bind(CANDIDATES)
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?
     };
-    // The limit is counted against the member the email names, and against the email itself
-    // when it names nobody, so both run out the same way.
-    let who = candidates.first().map_or_else(
-        || unknown_target(&email),
-        |candidate| target(&candidate.workspace_id, &candidate.member_id),
-    );
-    attempt.admit(&who)?;
-
-    let mut matched = None;
-    if candidates.is_empty() {
-        let password = input.password.clone();
-        in_turn(move || factors::spend_a_check(&password)).await?;
-    }
-    for candidate in candidates {
-        let kept = PasswordHash {
-            hash: candidate.password_hash.clone(),
-            salt: candidate.password_salt,
-            memory_kib: u32::try_from(candidate.memory_kib).unwrap_or(u32::MAX),
-            passes: u32::try_from(candidate.passes).unwrap_or(u32::MAX),
-            lanes: u32::try_from(candidate.lanes).unwrap_or(u32::MAX),
-        };
-        if matches(input.password.clone(), kept).await? {
-            matched = Some((
-                candidate.workspace_id,
-                candidate.member_id,
-                candidate.password_hash,
-            ));
-            break;
+    // An email signs in the one member who has it. One that two members have signs in neither,
+    // like one nobody has, and every case costs exactly one password check.
+    let candidate = if candidates.len() == 1 {
+        candidates.pop()
+    } else {
+        None
+    };
+    let member = candidate
+        .as_ref()
+        .map(|candidate| member_target(&candidate.workspace_id, &candidate.member_id));
+    let proved = match candidate {
+        Some(candidate) => {
+            let kept = PasswordHash {
+                hash: candidate.password_hash.clone(),
+                salt: candidate.password_salt,
+                memory_kib: u32::try_from(candidate.memory_kib).unwrap_or(u32::MAX),
+                passes: u32::try_from(candidate.passes).unwrap_or(u32::MAX),
+                lanes: u32::try_from(candidate.lanes).unwrap_or(u32::MAX),
+            };
+            matches(input.password, kept)
+                .await?
+                .then_some(candidate.password_hash)
         }
-    }
-    let Some((workspace, member, proved_hash)) = matched else {
-        attempt.failed(&state, &who).await;
+        None => {
+            in_turn(move || factors::spend_a_check(&input.password)).await?;
+            None
+        }
+    };
+    let (Some(member), Some(proved)) = (member.clone(), proved) else {
+        attempt.failed(&state, &counted, member).await;
         return Err(refused());
     };
 
@@ -941,38 +1117,54 @@ pub async fn sign_in(
     if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
         return Err(errors::not_found());
     }
-    // One pending step per member: a new right password replaces the one before.
-    sqlx::query(
-        "DELETE FROM sign_in_challenges
-         WHERE (workspace_id = $1 AND member_id = $2) OR expires_at <= statement_timestamp()",
+    // The password row first, as the second step and every change to the password take it,
+    // and only for the password that was just proved: one changed or removed while it was
+    // being checked starts nothing.
+    let still_kept = sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM member_passwords
+         WHERE workspace_id = $1 AND member_id = $2 AND password_hash = $3
+           AND confirmed_at IS NOT NULL
+         FOR NO KEY UPDATE",
     )
-    .bind(&workspace)
-    .bind(&member)
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&proved)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .is_some();
+    if !still_kept {
+        drop(tx);
+        attempt.failed(&state, &counted, Some(member)).await;
+        return Err(refused());
+    }
+    // One pending step per member: a new right password replaces the one before.
+    sqlx::query("DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    // Steps that ran out are swept here, leaving alone any that another request holds.
+    sqlx::query(
+        "DELETE FROM sign_in_challenges WHERE digest IN (
+             SELECT digest FROM sign_in_challenges
+             WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
+    )
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    // The step starts only for the password that was just proved: one changed or removed while
-    // it was being checked starts nothing.
-    let started = sqlx::query(
-        "INSERT INTO sign_in_challenges (digest, workspace_id, member_id)
-         SELECT $1, workspace_id, member_id FROM member_passwords
-         WHERE workspace_id = $2 AND member_id = $3 AND password_hash = $4
-           AND confirmed_at IS NOT NULL",
+    sqlx::query(
+        "INSERT INTO sign_in_challenges (digest, workspace_id, member_id) VALUES ($1, $2, $3)",
     )
     .bind(digest.as_slice())
-    .bind(&workspace)
-    .bind(&member)
-    .bind(&proved_hash)
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(errors::database_unavailable)?
-    .rows_affected();
-    if started != 1 {
-        drop(tx);
-        attempt.failed(&state, &who).await;
-        return Err(refused());
-    }
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    attempt.succeeded(&counted);
 
     let mut cookies = HeaderMap::new();
     cookies.append(
@@ -1003,7 +1195,7 @@ pub struct SecondStep {
     responses(
         (status = 204, description = "Session cookie issued"),
         (status = 400, description = "Invalid request", body = ApiError),
-        (status = 401, description = "`credentials_invalid`: the code is wrong or was used, or the password step has run out; or the reviewer's audit access has ended: then the explanation is included", body = ApiError),
+        (status = 401, description = "`credentials_invalid`: the code is wrong or was used, or the password step has run out. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and no session starts", body = AccessEndedRefusal),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Password sign-in is unavailable in this mode", body = ApiError),
         (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
@@ -1053,8 +1245,8 @@ pub async fn finish(
     else {
         return Err(refused());
     };
-    let who = target(&workspace, &member);
-    attempt.admit(&who)?;
+    let counted = proof_count(&workspace, &member);
+    attempt.admit(&counted)?;
     // The member's row first, as every sign-in holds it, then what depends on it.
     if !access::hold_membership(&mut tx, &workspace, &member).await? {
         return Err(refused());
@@ -1112,18 +1304,20 @@ pub async fn finish(
 
     let Some(accepted_step) = accepted_step else {
         // The wrong try is kept, so five of them end this password step.
-        let counted = if failures + 1 >= STEP_TRIES {
+        let keep_the_try = if failures + 1 >= STEP_TRIES {
             "DELETE FROM sign_in_challenges WHERE digest = $1"
         } else {
             "UPDATE sign_in_challenges SET failures = failures + 1 WHERE digest = $1"
         };
-        sqlx::query(counted)
+        sqlx::query(keep_the_try)
             .bind(step.as_slice())
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        attempt.failed(&state, &who).await;
+        attempt
+            .failed(&state, &counted, Some(member_target(&workspace, &member)))
+            .await;
         return Err(refused());
     };
 
@@ -1157,7 +1351,7 @@ pub async fn finish(
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    attempt.succeeded(&who);
+    attempt.succeeded(&counted);
     cookies.append(header::SET_COOKIE, state.access.sign_in_step_cookie("", 0));
     Ok((StatusCode::NO_CONTENT, cookies))
 }
