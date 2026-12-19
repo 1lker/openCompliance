@@ -7,14 +7,48 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Connectors: Sentry (member two-factor authentication), Notion (members on allowed email domains),
-  Confluence (no anonymous access to spaces) and Zendesk (team member two-factor authentication), each
-  with one read-only check, connected from Connectors or with the settings in
-  [Connector setup](docs/connector-setup.md). Upgrade applies migration
-  `0524_sentry_notion_confluence_zendesk_connectors`.
+## 0.1.4 (2026-12-19)
+
+- Sign-in without an identity provider: a member can sign in with a password and an authenticator code,
+  with a passkey, and reset a forgotten password by email (the second step still applies). A session now
+  ends after a time without use (24 hours by default) and at the latest a fixed time after sign-in (7 days
+  by default); a workspace administrator chooses both. Upgrade applies migrations `0538_session_lifetime`,
+  `0556_password_sign_in`, `0557_passkeys` and `0558_password_reset`.
+- Server encryption secret: `open-compliance-api rotate-encryption-secret` re-encrypts everything the secret
+  protects in one offline step ([Rotate the server encryption secret](docs/encryption-rotation.md)), and the
+  secret can be unwrapped with a cloud key service ([Server encryption](docs/server-encryption.md)).
+- Connectors: SentinelOne, Tailscale, Auth0, Personio, Sentry, Notion, Confluence, Zendesk, OpenAI,
+  Anthropic, Oracle Cloud Infrastructure, Clerk, Kubernetes and PostHog, each read-only and connected from
+  Connectors ([Connector setup](docs/connector-setup.md) has one guide per connector). Personio's roster
+  counts for the leaver and account-linking tests, and Zendesk can sign in with read-only OAuth. Upgrade
+  applies migrations `0520_sentinelone_connector`, `0521_tailscale_connector`, `0522_auth0_connector`,
+  `0523_personio_connector`, `0524_sentry_notion_confluence_zendesk_connectors`,
+  `0528_personio_people_roster`, `0544_openai_connector`, `0545_anthropic_connector`,
+  `0548_oci_connector`, `0549_connector_constraints`, `0551_clerk_connector`, `0552_kubernetes_connector`
+  and `0553_posthog_connector`.
+- Connector credentials: a connection records the account it verified after setup and each collection, and
+  replacing a credential is accepted only when the new one reaches the same account. Upgrade applies
+  migration `0554_verified_connector_identities`.
+- Checks and tests: a workspace, or one connector, follows only the tests its active frameworks need or every
+  test; a test left out still records its runs. A check exception can accept only some of the resources a run
+  failed on (a bucket, a repository, a user). Slack can record that nobody signs in through SSO. A control's
+  own tests are read from each target's latest run. Evidence groups checks by result across pages. Upgrade
+  applies migrations `0515_live_connector_heads`, `0530_test_selection`, `0531_slack_sso_not_used`,
+  `0532_exception_accepted_resources` and `0534_live_connector_heads_rule`.
+- Google Workspace: an operator's Run again runs under the stored grant on the next scheduler tick, whether or
+  not the schedule is on. Upgrade applies migration `0537_google_workspace_run_request`.
+- Task sync with Linear, Asana and Slack commands is set up in the app under Connectors instead of a server
+  file, and a workspace can hide optional areas from the navigation (their pages and records stay). Upgrade
+  applies migrations `0516_task_sync_settings` and `0517_workspace_hidden_areas`.
+- Trust Center: the public address is chosen in the app, and Settings shows how the server's own
+  certificate request for it went. Upgrade applies migration `0529_trust_center_domain_certificate`.
 - Frameworks: ISO 22301 (business continuity) ships as a pack, with summaries written for this project and
   starter controls mapped to it. The CIS Controls (version 8 and 8.1) can be imported from your own copy of
   the CIS Excel workbook under Import custom pack; their licence does not let this project ship them.
+- Configuration: a blank setting counts as not set, and `check-deployment` checks connectors without
+  requiring OIDC sign-in.
+- Every connector's page uses the same screen, and every connector's setup steps were checked against the
+  vendor's current documentation.
 
 ## 0.1.3 (2026-12-18)
 
