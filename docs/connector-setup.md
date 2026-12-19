@@ -4011,16 +4011,16 @@ It calls only read endpoints (`POST https://id.sophos.com/api/v2/oauth2/token`, 
 
 The **Connect Sophos Central** form asks for **API client ID** and **API client secret**.
 
-1. In Sophos Central, go to **Global Settings** > **API Credentials Management** > **Add Credential**.
-2. Name it `Open Compliance` and choose the role **Service Principal Read-Only**.
-3. Copy the **Client ID** and **Client Secret** (shown once).
+1. Sign in to your tenant in Sophos Fusion Admin as a **Super Admin**. Go to **Global Settings** > **Access Control** > **API Credentials** > **Add Credential**.
+2. Name it `Open Compliance`, enter a description, select **Service Principal Read-Only** and choose **Add**.
+3. Copy the **Client ID**, then reveal and copy the **Client Secret** (shown once).
 4. In Open Compliance, open **Connectors** > **Sophos Central**, choose **Connect Sophos Central**, fill both values and choose **Save and connect**.
 
 Sophos removes expired credentials without warning, so replace them before they expire. Connected looks like this: the **Sophos Central** row on **Connectors** reads **Connected** and the coverage check shows a result.
 
 ### Create API credentials (read-only role)
 
-1. In Sophos Central, go to **Global Settings** > **Access Control** (API Credentials Management).
+1. In Sophos Fusion Admin, go to **Global Settings** > **Access Control** > **API Credentials**.
 2. Create credentials using the narrowest built-in read-only role: **`Service Principal Read-Only`** (sufficient to call `/whoami/v1` and `/endpoint/v1/endpoints`). Do not grant `Service Principal Admin` or `Service Principal Super Admin` (a narrower `Service Principal Audit Log` role exists for audit logs only and cannot list endpoints).
 3. Copy the **Client ID** and **Client Secret**.
 

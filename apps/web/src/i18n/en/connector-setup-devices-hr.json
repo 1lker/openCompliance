@@ -62,9 +62,9 @@
     "renew": "Replace the token before its expiry date."
   },
   "sophosCentral": {
-    "admin": "You need the Super Admin role in Sophos Central to manage API credentials.",
-    "credential": "In Sophos Central, open Global Settings > API Credentials Management > Add Credential, name it Open Compliance and choose the role Service Principal Read-Only.",
-    "connect": "Choose Connect Sophos Central, paste the Client ID and Client Secret (shown once) and choose Save and connect.",
+    "admin": "Sign in to your tenant in Sophos Fusion Admin as a Super Admin to manage API credentials.",
+    "credential": "Open Global Settings > Access Control > API Credentials > Add Credential. Enter Open Compliance as the name, add a description, select Service Principal Read-Only and choose Add.",
+    "connect": "Copy the Client ID, then reveal and copy the Client Secret (shown once). Choose Connect Sophos Central, paste both values and choose Save and connect.",
     "renew": "Sophos removes expired credentials without warning, so replace them before they expire."
   },
   "qualysVmdr": {
