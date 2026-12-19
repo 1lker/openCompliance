@@ -4208,8 +4208,8 @@ The Tenable Vulnerability Management connector reads configured scan definitions
 
 The **Connect Tenable VM** form asks for **Access key**, **Secret key** and an optional **Deployment**.
 
-1. In Tenable Vulnerability Management, create a dedicated user with the **Basic** role, **Can View** on **All Assets** and **Can View** on scans ([Narrowest read-only role and permissions](#narrowest-read-only-role-and-permissions)).
-2. Signed in as that user, open **Settings** > **My Account** > **API Keys** > **Generate**. Copy the **Access Key** and **Secret Key** (shown once).
+1. For commercial Tenable VM, create a dedicated user with the **Basic** role, **Can View** on **All Assets** and **Can View** on scans ([Narrowest read-only role and permissions](#narrowest-read-only-role-and-permissions)). On FedRAMP GovCloud (`fedcloud`), [asset exports require the Administrator role](https://developer.tenable.com/reference/export-assets-v2), and without it checks that depend on the export show **Insufficient evidence**.
+2. Sign in as that user and open the [user menu > **My Profile**](https://docs.tenable.com/vulnerability-management/Content/Settings/my-account/MyAccount.htm) > **API Keys**. Select **Generate**. [Generating keys replaces any existing pair](https://docs.tenable.com/vulnerability-management/Content/Settings/my-account/GenerateAPIKey.htm). Review the warning, select **Generate** again and copy the **Access Key** and **Secret Key** before closing the tab.
 3. In Open Compliance, open **Connectors** > **Tenable VM**, choose **Connect Tenable VM**, fill both keys, leave **Deployment** empty for `cloud.tenable.com` (or `fedcloud`), and choose **Save and connect**.
 
 Connected looks like this: the **Tenable VM** row on **Connectors** reads **Connected** and the checks show results. Set **scan window** under **Tests** > **Settings**.

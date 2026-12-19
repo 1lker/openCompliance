@@ -1826,7 +1826,7 @@
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Erişim anahtarı",
-        "hint": "Tenable Vulnerability Management'ta Settings > My Account > API Keys sayfasından"
+        "hint": "Tenable VM’de kullanıcı menüsünden My Profile > API Keys yolunu izleyin."
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Gizli anahtar",

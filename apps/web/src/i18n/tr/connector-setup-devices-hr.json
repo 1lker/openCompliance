@@ -74,10 +74,12 @@
     "connect": "Qualys VMDR bağlantısını kur'u seçin, oturum açtığınız adrese göre platformunuzu seçin (qualysguard.qualys.com US1, qualysguard.qg2.apps.qualys.com US2, qualysguard.qualys.eu EU1 vb.), kullanıcı adı ve parolayı girin ve Kaydet ve bağlan'ı seçin."
   },
   "tenableVm": {
+    "govCloud": "FedRAMP GovCloud (fedcloud) ortamında varlıkları dışa aktarmak için gereken Administrator rolü yoksa bu verilere bağlı kontrollerde “Yetersiz kanıt” görünür.",
+    "govCloudLink": "Tenable dışa aktarma",
     "admin": "Kullanıcıyı oluşturmak için Tenable Vulnerability Management'ta Administrator olmanız gerekir.",
-    "user": "Tenable Vulnerability Management'ta Basic rolü, All Assets üzerinde Can View ve taramalarda Can View olan ayrı bir kullanıcı oluşturun.",
+    "user": "Tenable VM’in ticari sürümünde ayrı bir kullanıcı oluşturun. Bu kullanıcıya Basic rolünü, All Assets ve kapsamdaki taramalar için Can View iznini verin.",
     "userLink": "En dar salt okunur rol",
-    "keys": "O kullanıcıyla oturum açıkken Settings > My Account > API Keys > Generate'i açın ve iki anahtarı da kopyalayın (bir kez gösterilir).",
+    "keys": "Bu kullanıcıyla oturum açıp kullanıcı menüsünden My Profile > API Keys yolunu izleyin. Generate düğmesine tıklayın. Bu işlem mevcut anahtarların yerini alır. Uyarıyı okuyun, tekrar Generate düğmesine tıklayın ve sekmeyi kapatmadan önce iki anahtarı da kopyalayın.",
     "connect": "Tenable VM bağlantısını kur'u seçin, iki anahtarı yapıştırın, cloud.tenable.com için Dağıtım'ı boş bırakın (veya fedcloud girin) ve Kaydet ve bağlan'ı seçin."
   },
   "snyk": {
