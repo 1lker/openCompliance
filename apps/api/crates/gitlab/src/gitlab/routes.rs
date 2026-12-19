@@ -40,8 +40,8 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     errors,
+    http_defaults::REQUEST_TIMEOUT,
     limits::FOLLOW_UP_TEXT_LIMIT,
-    oidc_provider::REQUEST_TIMEOUT,
     people::PersonRef,
 };
 
