@@ -8,7 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
@@ -121,6 +121,29 @@ function scopeLabels(token: ApiTokenRow, full = false) {
   }).join(", ");
 }
 
+/**
+ * The scopes fact of a row. Where the row counts a long list ("Upload evidence to 93 controls"), the count is a link
+ * in the same text that opens the token's panel with the full list, so the row grows no line for it.
+ */
+function ScopeFact({ token, onInspect }: { token: ApiTokenRow; onInspect: (token: ApiTokenRow) => void }) {
+  if (token.serviceAccountId || token.state !== "active" || !hasLongTargets(token)) return <>{scopeLabels(token)}</>;
+  // Trans puts the count inside the link.
+  const link = <TextLink onClick={() => onInspect(token)} color="inherit" type="inherit">{null}</TextLink>;
+  const parts = token.scopes.map((scope) => {
+    const label = apiTokenScopes[scope].label;
+    if (scope === "push_results" && token.customRules.length > LISTED_TARGETS_MAX) {
+      const rules = translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) });
+      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeRulesLink" values={{ label, rules }} components={{ link }} />;
+    }
+    if (scope === "upload_evidence" && token.controls.length + token.evidenceRequests.length > LISTED_TARGETS_MAX) {
+      const targets = listed(uploadTargetCounts(token));
+      return <Trans key={scope} ns="activity-tokens" i18nKey="scopeTargetsLink" values={{ label, targets }} components={{ link }} />;
+    }
+    return <Fragment key={scope}>{scopeLabels({ ...token, scopes: [scope] })}</Fragment>;
+  });
+  return <>{parts.map((part, index) => <Fragment key={index}>{index > 0 && ", "}{part}</Fragment>)}</>;
+}
+
 /** A token never used: an active one may still be, a revoked or expired one never will be. */
 function neverUsed(token: ApiTokenRow) {
   return token.state === "active" ? translate("notUsedYet") : translate("neverUsed");
@@ -173,11 +196,7 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
         items={[
           token.serviceAccountId && translate("serviceAccount"),
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
-          scopeLabels(token),
-          // A long list opens in the token's panel from the facts line, so the row grows no extra line for it.
-          !token.serviceAccountId && token.state === "active" && hasLongTargets(token) && (
-            <TextLink key="access" onClick={() => onInspect(token)}>{translate("showAccess")}</TextLink>
-          ),
+          <ScopeFact key="scopes" token={token} onInspect={onInspect} />,
           <>
             <Trans ns="activity-tokens" i18nKey={token.serviceAccountId ? "firstCreated" : "createdBy"} components={{
               date: <DateText value={token.createdAt} withTime={Boolean(token.serviceAccountId)} />,

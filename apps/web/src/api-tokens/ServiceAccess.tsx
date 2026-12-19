@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActionToast } from "../ui/feedback";
@@ -68,7 +69,7 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
         {token.responsible && token.responsible.id !== token.createdBy.id && (
           <Person person={token.createdBy} secondary={t("serviceCreator")} />
         )}
-        <InlineFacts items={token.scopes.map((scope) => apiTokenScopes[scope].label)} />
+        <Text as="p">{token.scopes.map((scope) => apiTokenScopes[scope].label).join(", ")}</Text>
       </FormSection>
       {service && <FormSection
         isDescriptionShown
