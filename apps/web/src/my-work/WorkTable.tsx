@@ -431,7 +431,10 @@ export function WorkRows({
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
         // Home's group already names a connection, and a check or a connection belongs to the workspace, not a person.
         const isIssue = item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention";
-        const namesKind = item.kind !== "connector_attention";
+        const detail = source && detailText ? resourceName(detailText) : detailText;
+        // Keep the account name whole when it already names the provider (e.g. "AWS account …").
+        const namesProvider = source && (detail === kindLabel || detail?.startsWith(`${kindLabel} `));
+        const namesKind = item.kind !== "connector_attention" && !namesProvider;
         const metaFacts: ReactNode[] = namesKind ? [kindLabel] : [];
         const metaText: string[] = namesKind ? [kindLabel] : [];
         if (showOwner && !(isIssue && !item.owner && item.ownerActive !== false)) {
@@ -440,7 +443,7 @@ export function WorkRows({
         }
         if (detailText) {
           // A check's source names its resource at the end of a path; the row shows that name and its tooltip the whole path.
-          metaFacts.push(source ? resourceName(detailText) : detailText);
+          metaFacts.push(detail);
           metaText.push(detailText);
         }
         if (step) {

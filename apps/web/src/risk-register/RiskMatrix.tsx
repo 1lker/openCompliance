@@ -121,34 +121,35 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
   const { t } = useTranslation("policies-risks-checks");
   const counts = new Map<MatrixCell, number>();
   let high = 0;
+  let hasResidual = false;
   let withoutResidual = 0;
   for (const risk of risks) {
     for (const cell of riskCells(risk)) counts.set(cell, (counts.get(cell) ?? 0) + 1);
     if (riskRating(risk) === "high") high += 1;
     const scores = riskScoresOf(risk);
-    if (scores.likelihood && scores.impact && !(scores.residualLikelihood && scores.residualImpact)) withoutResidual += 1;
+    if (scores.residualLikelihood && scores.residualImpact) hasResidual = true;
+    else if (scores.likelihood && scores.impact) withoutResidual += 1;
   }
   const isNarrow = useIsNarrow();
   const [shown, setShown] = useState<Assessment>(selected?.startsWith("residual") ? "residual" : "inherent");
   const unassessed = counts.get("unassessed") ?? 0;
-  const unassessedToggle = (
+  const unassessedToggle = unassessed > 0 && (
     <ToggleButton label={t("risks.unassessedButton", { value: formatInlineCount(unassessed) })}
       isPressed={selected === "unassessed"}
       onPressedChange={(pressed) => onChange(pressed ? "unassessed" : null)} />
   );
   const facts = (
     <InlineFacts items={[
-      t("risks.highCount", { value: formatInlineCount(high) }),
+      high ? t("risks.highCount", { value: formatInlineCount(high) }) : null,
       withoutResidual ? t("risks.withoutResidualCount", { value: formatInlineCount(withoutResidual) }) : null,
-      unassessed ? t("risks.unassessedCount", { value: formatInlineCount(unassessed) }) : null,
+      !isOpen && !selected && unassessed ? t("risks.unassessedCount", { value: formatInlineCount(unassessed) }) : null,
     ]} />
   );
   return (
-    // Drawn as a list's group header (`RowSection`): chevron first, a hairline under it, a subtle fill on hover.
     <RowSection label={t("risks.matrix")} meta={facts} isOpen={isOpen || selected !== null}
       onOpenChange={(open) => { onOpenChange(open); if (!open && selected) onChange(null); }}>
       <ContentStack>
-        {isNarrow && (
+        {isNarrow && hasResidual && (
           <InlineRow justify="between">
             <SegmentedControl label={t("risks.matrixAssessment")} value={shown}
               onChange={(value) => setShown(value as Assessment)}>
@@ -159,18 +160,20 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
           </InlineRow>
         )}
         {isNarrow
-          ? <Matrix assessment={shown} counts={counts} selected={selected} onChange={onChange} isNarrow />
+          ? <Matrix assessment={hasResidual ? shown : "inherent"} counts={counts} selected={selected} onChange={onChange} isNarrow />
           : (
             <TileGrid maxColumns={2} aria-label={t("risks.matrices")}>
               <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
-              <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
+              {hasResidual && (
+                <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
+              )}
             </TileGrid>
           )}
         {/* The key to the colours; a risk without an inherent assessment is in neither grid, so its count follows them. */}
         <InlineRow justify="between">
           <SeverityLegend label={t("risks.matrixColours")}
             steps={(["low", "medium", "high"] as const).map((level) => ({ severity: level, label: t("risks.levelRisk", { level: riskLevels[level] }) }))} />
-          {!isNarrow && unassessedToggle}
+          {(!isNarrow || !hasResidual) && unassessedToggle}
         </InlineRow>
       </ContentStack>
     </RowSection>

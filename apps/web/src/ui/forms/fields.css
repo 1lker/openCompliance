@@ -237,7 +237,7 @@
   container-type: inline-size;
 }
 @container (min-width: 34rem) {
-  .oc-choice-grid .astryx-checkbox-list .astryx-list {
+  .oc-choice-grid:not([data-single-column]) .astryx-checkbox-list .astryx-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--spacing-4);

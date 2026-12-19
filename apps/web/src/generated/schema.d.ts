@@ -15982,7 +15982,7 @@ export interface components {
             shownEntryIds?: string[] | null;
         };
         AdoptStarterRisks: components["schemas"]["WriteBinding"] & {
-            /** @description Entries to create draft risks from; up to the whole library. */
+            /** @description Entries to create active risks from; up to the whole library. */
             entryIds: string[];
             /**
              * Format: int32
@@ -37150,7 +37150,7 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /**
-             * @description Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+             * @description Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,
              *     impact and treatment are the library's suggestions until the team reassesses it. A revision
              *     that only changes the owner does not end the draft.
              */
