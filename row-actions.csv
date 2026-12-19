@@ -1,0 +1,151 @@
+360 px browser,Caller or variant,Control,Glyph,Center x,Target width,Target height,Pill width,Pill height,Popup,Top offset
+chromium,GitHubSchedule,History,lucide lucide-rotate-ccw-clock lucide-history,338,44,44,24,24,,0
+chromium,WorkspaceOverview,Status only
+chromium,audit-engagements/EngagementAssuranceFields,ChevronUp,lucide lucide-chevron-up,338,44,44,24,24,,0
+chromium,audit-engagements/EngagementAssuranceFields,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,audit-engagements/SelectedRiskSnapshotsSection,Inspect,lucide lucide-search,286,44,44,24,24,,0
+chromium,audit-engagements/SelectedRiskSnapshotsSection,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,0
+chromium,audit-engagements/SelectedRiskSnapshotsSection reviewer,Inspect,lucide lucide-search,234,44,44,24,24,,0
+chromium,audit-engagements/SelectedRiskSnapshotsSection reviewer,Disposition,lucide lucide-clipboard-check,286,44,44,24,24,,0
+chromium,audit-engagements/SelectedRiskSnapshotsSection reviewer,Follow up,lucide lucide-message-square-plus,338,44,44,24,24,,0
+chromium,controls/ControlProwlerEvidence,FileSearch,lucide lucide-file-search,338,44,44,24,24,,0
+chromium,framework-packs/FrameworkPacks,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,framework-packs/GapView,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,home/FirstRunGuide,Play,lucide lucide-play,338,44,44,24,24,,0
+chromium,home/FirstRunGuide,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,BookOpenCheck,lucide lucide-book-open-check,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Plus,lucide lucide-plus,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Network,lucide lucide-network,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Link2,lucide lucide-link-horizontal lucide-link-2,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,FilePlus,lucide lucide-file-plus,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Send,lucide lucide-send,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,FolderInput,lucide lucide-folder-input,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Target,lucide lucide-target,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,UserRoundPen,lucide lucide-user-round-pen,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,UserPlus,lucide lucide-user-plus,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,CalendarClock,lucide lucide-calendar-clock,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,ClipboardCheck,lucide lucide-clipboard-check,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,FileUser,lucide lucide-file-user,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,PlugZap,lucide lucide-plug-zap lucide-plug-zap-2,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Plug,lucide lucide-plug,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,ListOrdered,lucide lucide-list-ordered,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,Plus,lucide lucide-plus,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,ShieldAlert,lucide lucide-shield-exclamation-point lucide-shield-alert,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,UserPlus,lucide lucide-user-plus,338,44,44,24,24,,0
+chromium,home/HomeSetupChecklist,BriefcaseBusiness,lucide lucide-briefcase-business,338,44,44,24,24,,0
+chromium,incidents/forms/LinkedRecordsField,ChevronUp,lucide lucide-chevron-up,338,44,44,24,24,,0
+chromium,incidents/forms/LinkedRecordsField,Link2,lucide lucide-link-horizontal lucide-link-2,338,44,44,24,24,,0
+chromium,program-profile/ProfilePromptRow,UserRoundPen,lucide lucide-user-round-pen,338,44,44,24,24,,0
+chromium,program-profile/ProgramProfileView,Guide (opens in a new tab),lucide lucide-book-open,286,44,44,24,24,,0
+chromium,program-profile/ProgramProfileView,View on GitHub (opens in a new tab),lucide lucide-code,338,44,44,24,24,,0
+chromium,program-profile/ProgramProfileView,Plus,lucide lucide-plus,338,44,44,24,24,,0
+chromium,program-profile/ProgramProfileView,ShieldAlert,lucide lucide-shield-exclamation-point lucide-shield-alert,338,44,44,24,24,,0
+chromium,program-profile/ProgramProfileView,FileText,lucide lucide-file-text,338,44,44,24,24,,0
+chromium,program-profile/ProgramProfileView,Settings,lucide lucide-settings,338,44,44,24,24,,0
+chromium,risk-register/RiskScopePicker,ChevronUp,lucide lucide-chevron-up,338,44,44,24,24,,0
+chromium,risk-register/RiskScopePicker,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,starter-controls/StarterControlsDrawer,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+chromium,trust-center/admin/AccessRequestsSection,Approve,lucide lucide-check,286,44,44,24,24,,0
+chromium,trust-center/admin/AccessRequestsSection,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,0
+chromium,trust-center/admin/AccessRequestsSection,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,0
+chromium,trust-center/admin/ReadyToPublishSection,FilePenLine,lucide lucide-file-pen-line lucide-file-signature,338,44,44,24,24,,0
+chromium,trust-center/admin/ReadyToPublishSection,Files,lucide lucide-files,338,44,44,24,24,,0
+chromium,trust-center/admin/ReadyToPublishSection,MailPlus,lucide lucide-mail-plus,338,44,44,24,24,,0
+chromium,trust-center/admin/ReadyToPublishSection,ShieldPlus,lucide lucide-shield-plus,338,44,44,24,24,,0
+chromium,trust-center/public/AccessGrantPage,Download,lucide lucide-download,338,44,44,24,24,,0
+chromium,vendors/DocumentField,Document,lucide lucide-file-plus,338,44,44,24,24,menu,0
+chromium,vendors/DocumentField,Document,lucide lucide-file-pen-line lucide-file-signature,286,44,44,24,24,menu,0
+chromium,vendors/DocumentField,Clear,lucide lucide-x,338,44,44,24,24,,0
+chromium,vendors/VendorQuestionnairePage,Document,lucide lucide-file-plus,338,44,44,24,24,menu,0
+chromium,vendors/VendorQuestionnairePage,Document,lucide lucide-file-pen-line lucide-file-signature,286,44,44,24,24,menu,0
+chromium,vendors/VendorQuestionnairePage,Clear,lucide lucide-x,338,44,44,24,24,,0
+chromium,vendors/FindingRemediation,ClipboardPlus,lucide lucide-clipboard-plus,338,44,44,24,24,,0
+chromium,vendors/WebsiteSuggestions,RefreshCw,lucide lucide-refresh-cw,338,44,44,24,24,,0
+chromium,vendors/WebsiteSuggestions,ScanSearch,lucide lucide-scan-search,338,44,44,24,24,,0
+chromium,vulnerabilities/VulnerabilityClosureDrawers,X,lucide lucide-x,338,44,44,24,24,,0
+chromium,vulnerabilities/VulnerabilityRecordPage,Scale,lucide lucide-scale,338,44,44,24,24,,0
+chromium,vulnerabilities/VulnerabilityRecordPage,ClipboardCheck,lucide lucide-clipboard-check,338,44,44,24,24,,0
+chromium,policies/RequiredPolicies,Action,lucide lucide-layout-template,286,44,44,24,24,,-4
+chromium,policies/RequiredPolicies,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,-2
+chromium,policies/RequiredPolicies,Action,lucide lucide-link-horizontal lucide-link-2,286,44,44,24,24,,-4
+chromium,policies/RequiredPolicies,Action,lucide lucide-file-plus,286,44,44,24,24,,-4
+chromium,policies/RequiredPolicies,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,-2
+chromium,policies/RequiredPolicies,Action,lucide lucide-plus,286,44,44,24,24,,-4
+chromium,policies/RequiredPolicies,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,-10
+chromium,short label,Act,,337.8828125,44.234375,44,,,,0
+webkit,GitHubSchedule,History,lucide lucide-rotate-ccw-clock lucide-history,338,44,44,24,24,,0
+webkit,WorkspaceOverview,Status only
+webkit,audit-engagements/EngagementAssuranceFields,ChevronUp,lucide lucide-chevron-up,338,44,44,24,24,,0
+webkit,audit-engagements/EngagementAssuranceFields,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,audit-engagements/SelectedRiskSnapshotsSection,Inspect,lucide lucide-search,286,44,44,24,24,,0
+webkit,audit-engagements/SelectedRiskSnapshotsSection,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,0
+webkit,audit-engagements/SelectedRiskSnapshotsSection reviewer,Inspect,lucide lucide-search,234,44,44,24,24,,0
+webkit,audit-engagements/SelectedRiskSnapshotsSection reviewer,Disposition,lucide lucide-clipboard-check,286,44,44,24,24,,0
+webkit,audit-engagements/SelectedRiskSnapshotsSection reviewer,Follow up,lucide lucide-message-square-plus,338,44,44,24,24,,0
+webkit,controls/ControlProwlerEvidence,FileSearch,lucide lucide-file-search,338,44,44,24,24,,0
+webkit,framework-packs/FrameworkPacks,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,framework-packs/GapView,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,home/FirstRunGuide,Play,lucide lucide-play,338,44,44,24,24,,0
+webkit,home/FirstRunGuide,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,BookOpenCheck,lucide lucide-book-open-check,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Plus,lucide lucide-plus,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Network,lucide lucide-network,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Link2,lucide lucide-link-horizontal lucide-link-2,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,FilePlus,lucide lucide-file-plus,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Send,lucide lucide-send,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,FolderInput,lucide lucide-folder-input,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Target,lucide lucide-target,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,UserRoundPen,lucide lucide-user-round-pen,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,UserPlus,lucide lucide-user-plus,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,CalendarClock,lucide lucide-calendar-clock,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,ClipboardCheck,lucide lucide-clipboard-check,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,FileUser,lucide lucide-file-user,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,PlugZap,lucide lucide-plug-zap lucide-plug-zap-2,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Plug,lucide lucide-plug,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,ListOrdered,lucide lucide-list-ordered,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,Plus,lucide lucide-plus,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,ShieldAlert,lucide lucide-shield-exclamation-point lucide-shield-alert,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,UserPlus,lucide lucide-user-plus,338,44,44,24,24,,0
+webkit,home/HomeSetupChecklist,BriefcaseBusiness,lucide lucide-briefcase-business,338,44,44,24,24,,0
+webkit,incidents/forms/LinkedRecordsField,ChevronUp,lucide lucide-chevron-up,338,44,44,24,24,,0
+webkit,incidents/forms/LinkedRecordsField,Link2,lucide lucide-link-horizontal lucide-link-2,338,44,44,24,24,,0
+webkit,program-profile/ProfilePromptRow,UserRoundPen,lucide lucide-user-round-pen,338,44,44,24,24,,0
+webkit,program-profile/ProgramProfileView,Guide (opens in a new tab),lucide lucide-book-open,286,44,44,24,24,,0
+webkit,program-profile/ProgramProfileView,View on GitHub (opens in a new tab),lucide lucide-code,338,44,44,24,24,,0
+webkit,program-profile/ProgramProfileView,Plus,lucide lucide-plus,338,44,44,24,24,,0
+webkit,program-profile/ProgramProfileView,ShieldAlert,lucide lucide-shield-exclamation-point lucide-shield-alert,338,44,44,24,24,,0
+webkit,program-profile/ProgramProfileView,FileText,lucide lucide-file-text,338,44,44,24,24,,0
+webkit,program-profile/ProgramProfileView,Settings,lucide lucide-settings,338,44,44,24,24,,0
+webkit,risk-register/RiskScopePicker,ChevronUp,lucide lucide-chevron-up,338,44,44,24,24,,0
+webkit,risk-register/RiskScopePicker,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,starter-controls/StarterControlsDrawer,ListChecks,lucide lucide-list-checks,338,44,44,24,24,,0
+webkit,trust-center/admin/AccessRequestsSection,Approve,lucide lucide-check,286,44,44,24,24,,0
+webkit,trust-center/admin/AccessRequestsSection,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,0
+webkit,trust-center/admin/AccessRequestsSection,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,0
+webkit,trust-center/admin/ReadyToPublishSection,FilePenLine,lucide lucide-file-pen-line lucide-file-signature,338,44,44,24,24,,0
+webkit,trust-center/admin/ReadyToPublishSection,Files,lucide lucide-files,338,44,44,24,24,,0
+webkit,trust-center/admin/ReadyToPublishSection,MailPlus,lucide lucide-mail-plus,338,44,44,24,24,,0
+webkit,trust-center/admin/ReadyToPublishSection,ShieldPlus,lucide lucide-shield-plus,338,44,44,24,24,,0
+webkit,trust-center/public/AccessGrantPage,Download,lucide lucide-download,338,44,44,24,24,,0
+webkit,vendors/DocumentField,Document,lucide lucide-file-plus,338,44,44,24,24,menu,0
+webkit,vendors/DocumentField,Document,lucide lucide-file-pen-line lucide-file-signature,286,44,44,24,24,menu,0
+webkit,vendors/DocumentField,Clear,lucide lucide-x,338,44,44,24,24,,0
+webkit,vendors/VendorQuestionnairePage,Document,lucide lucide-file-plus,338,44,44,24,24,menu,0
+webkit,vendors/VendorQuestionnairePage,Document,lucide lucide-file-pen-line lucide-file-signature,286,44,44,24,24,menu,0
+webkit,vendors/VendorQuestionnairePage,Clear,lucide lucide-x,338,44,44,24,24,,0
+webkit,vendors/FindingRemediation,ClipboardPlus,lucide lucide-clipboard-plus,338,44,44,24,24,,0
+webkit,vendors/WebsiteSuggestions,RefreshCw,lucide lucide-refresh-cw,338,44,44,24,24,,0
+webkit,vendors/WebsiteSuggestions,ScanSearch,lucide lucide-scan-search,338,44,44,24,24,,0
+webkit,vulnerabilities/VulnerabilityClosureDrawers,X,lucide lucide-x,338,44,44,24,24,,0
+webkit,vulnerabilities/VulnerabilityRecordPage,Scale,lucide lucide-scale,338,44,44,24,24,,0
+webkit,vulnerabilities/VulnerabilityRecordPage,ClipboardCheck,lucide lucide-clipboard-check,338,44,44,24,24,,0
+webkit,policies/RequiredPolicies,Action,lucide lucide-layout-template,286,44,44,24,24,,-4
+webkit,policies/RequiredPolicies,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,-2
+webkit,policies/RequiredPolicies,Action,lucide lucide-link-horizontal lucide-link-2,286,44,44,24,24,,-4
+webkit,policies/RequiredPolicies,Action,lucide lucide-file-plus,286,44,44,24,24,,-4
+webkit,policies/RequiredPolicies,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,-2
+webkit,policies/RequiredPolicies,Action,lucide lucide-plus,286,44,44,24,24,,-4
+webkit,policies/RequiredPolicies,Menu,lucide lucide-ellipsis lucide-more-horizontal,338,44,44,,,menu,-10
+webkit,short label,Act,,337.8828125,44.234375,44,,,,0
