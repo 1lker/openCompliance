@@ -275,7 +275,7 @@ async fn an_operator_runs_vercel_checks_replays_offline_and_leaks_no_secrets() {
     );
 
     crate::connector_contract::schedule::read_after_save(
-        &mut *pool.acquire().await.unwrap(),
+        &mut pool.acquire().await.unwrap(),
         crate::connector_contract::Provider::Vercel,
         &workspace,
         "priya",
