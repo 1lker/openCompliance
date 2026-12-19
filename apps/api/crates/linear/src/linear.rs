@@ -56,7 +56,7 @@ pub use self::{
     auth::{AuthMode, Credentials, SETTINGS},
     rules::{
         ACCESS_CATALOG, ACCESS_JUDGE, ACCESS_PARAMETERS, ACCESS_RULE, CATALOG, JUDGE, JUDGE_V1,
-        PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULES, RuleSettings,
+        JUDGE_V2, PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULE_V2, RULES, RuleSettings,
     },
 };
 
@@ -591,7 +591,7 @@ async fn collect_issues_with_auth(
             match listed.history {
                 Err(error) => HistoryFetch::Error { error },
                 Ok(first) => {
-                    let mut transitions = first.items;
+                    let mut events = first.items;
                     let rest = match first.next_cursor {
                         Some(_) => remaining
                             .remove(&listed.issue_id)
@@ -600,7 +600,18 @@ async fn collect_issues_with_auth(
                     };
                     match rest {
                         Ok(more) => {
-                            transitions.extend(more);
+                            let mut transitions = Vec::new();
+                            let mut assignments = Vec::new();
+                            events.extend(more);
+                            for event in events {
+                                match event {
+                                    client::HistoryEvent::State(state) => transitions.push(state),
+                                    client::HistoryEvent::Assignment(change) => {
+                                        assignments.push(change)
+                                    }
+                                }
+                            }
+                            assignments.sort_by_key(|change| change.created_at);
                             transitions.sort_by(|a, b| {
                                 (a.created_at, &a.from_state, &a.to_state).cmp(&(
                                     b.created_at,
@@ -608,7 +619,10 @@ async fn collect_issues_with_auth(
                                     &b.to_state,
                                 ))
                             });
-                            HistoryFetch::Ok { transitions }
+                            HistoryFetch::Ok {
+                                transitions,
+                                assignments: Some(assignments),
+                            }
                         }
                         Err(error) => HistoryFetch::Error { error },
                     }
@@ -619,7 +633,7 @@ async fn collect_issues_with_auth(
         // Pull request links matter only on an issue that is judged: one that reached a target
         // state, or whose history could not be read.
         let judged = match &history {
-            HistoryFetch::Ok { transitions } => {
+            HistoryFetch::Ok { transitions, .. } => {
                 rules::reaches_target(transitions, &listed.current_state, &target_set)
             }
             HistoryFetch::Error { .. } => true,
@@ -1268,6 +1282,9 @@ pub async fn rule_scope_decided(
 /// scope that covers `settings` AND replaying `receipt` under `settings` reaches a decided outcome
 /// (`passed` or `failed`).
 pub(crate) fn receipt_decides_under(receipt: &Receipt, settings: &Settings) -> bool {
+    if receipt.rule_version != rules::RULE_VERSION {
+        return false;
+    }
     let requested = Parameters::from_settings(settings).normalized();
     if !ticketing_approval::rule_version_supports_emergency_settings(
         &receipt.rule_version,

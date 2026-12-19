@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 
 use super::types::{
-    AccessJudgedInputs, AccessParameters, Actor, Assessment, AttachmentsFetch, HistoryFetch,
-    Inputs, JudgedInputs, ObservedTicket, Outcome, Parameters, ReplayError, SourceError,
-    StateTransition, TicketResult, TicketStanding, coverage_reason,
+    AccessJudgedInputs, AccessParameters, Actor, Assessment, AssignmentChange, AttachmentsFetch,
+    HistoryFetch, Inputs, JudgedInputs, ObservedTicket, Outcome, Parameters, ReplayError,
+    SourceError, StateTransition, TicketResult, TicketStanding, coverage_reason,
 };
 use crate::{
     connector_contract::{Coverage, CoverageReason, settle},
@@ -86,24 +86,72 @@ const LINEAR_ASSIGNEE_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
     ..LINEAR_WORKFLOW_COPY
 };
 
-/// Whom the approver must differ from, and the words that name them. A change is compared with
-/// its assignee, who does the work, and with its creator only while it has no assignee (receipts
-/// read before the assignee was collected replay unchanged). An access request is compared with
-/// its creator, who asked for the access.
-fn separation_actor(
-    domain: ApprovalDomain,
-    ticket: &ObservedTicket,
-) -> (Option<&str>, &'static WorkflowCopy) {
-    if domain == ApprovalDomain::Change
-        && let Some(assignee) = trimmed_actor_id(ticket.assignee.as_ref())
-    {
-        return (Some(assignee), &LINEAR_ASSIGNEE_WORKFLOW_COPY);
+/// Walk backwards from the listing. Each change must end where the next one starts.
+/// Ties cannot establish whether the approval preceded or followed a reassignment.
+fn verified_assignments<'a>(
+    ticket: &'a ObservedTicket,
+    approved: &BTreeSet<String>,
+    observed_at: DateTime<Utc>,
+) -> Result<&'a [AssignmentChange], SourceError> {
+    let HistoryFetch::Ok {
+        transitions,
+        assignments: Some(changes),
+    } = &ticket.history
+    else {
+        return Err(SourceError::PaginationGap);
+    };
+    let mut expected = trimmed_actor_id(ticket.assignee.as_ref());
+    let mut later = None;
+    for change in changes.iter().rev() {
+        if change.to.as_deref() != expected
+            || change.from == change.to
+            || change.from.as_ref().is_some_and(|id| id.trim().is_empty())
+            || later.is_some_and(|time| change.created_at >= time)
+            || change.created_at > observed_at
+            || ticket
+                .created_at
+                .is_some_and(|created| change.created_at < created)
+        {
+            return Err(SourceError::PaginationGap);
+        }
+        expected = change.from.as_deref();
+        later = Some(change.created_at);
     }
-    (
-        trimmed_actor_id(ticket.requester.as_ref()),
-        &LINEAR_WORKFLOW_COPY,
-    )
+    for transition in transitions {
+        if transition
+            .to_state
+            .as_deref()
+            .is_some_and(|state| approved.contains(&normalize_token(state)))
+            && (changes
+                .binary_search_by_key(&transition.created_at, |change| change.created_at)
+                .is_ok()
+                || transition.created_at > observed_at
+                || ticket
+                    .created_at
+                    .is_some_and(|created| transition.created_at < created))
+        {
+            return Err(SourceError::PaginationGap);
+        }
+    }
+    Ok(changes)
 }
+
+fn assignee_at<'a>(
+    ticket: &'a ObservedTicket,
+    changes: &'a [AssignmentChange],
+    at: DateTime<Utc>,
+) -> Option<&'a str> {
+    match changes.get(changes.partition_point(|change| change.created_at <= at)) {
+        Some(next) => next.from.as_deref(),
+        None => trimmed_actor_id(ticket.assignee.as_ref()),
+    }
+}
+
+const HISTORICAL_COPY: WorkflowCopy = WorkflowCopy {
+    requester_noun: "assignee at approval (creator if unassigned)",
+    self_approved_by: "the assignee at approval (creator if unassigned)",
+    ..LINEAR_WORKFLOW_COPY
+};
 
 /// Whether an issue entered, or sits in, one of `target_states`: only such an issue is judged,
 /// so only its pull request attachments are worth reading in full.
@@ -120,6 +168,7 @@ pub(crate) fn reaches_target(
 }
 
 struct DomainSpec<'a> {
+    use_assignment_history: bool,
     domain: ApprovalDomain,
     team_keys: &'a [String],
     ticket_labels: &'a [String],
@@ -350,8 +399,19 @@ fn evaluate_domain(
             (Vec::new(), None)
         };
 
-        let transitions = match &ticket.history {
-            HistoryFetch::Ok { transitions } => {
+        let history = match &ticket.history {
+            HistoryFetch::Error { error } => Err(*error),
+            HistoryFetch::Ok { transitions, .. } => {
+                let changes = if spec.use_assignment_history {
+                    verified_assignments(ticket, &approved_set, inputs.observed_at)
+                } else {
+                    Ok(&[][..])
+                };
+                changes.map(|changes| (transitions, changes))
+            }
+        };
+        let (transitions, changes) = match history {
+            Ok((transitions, changes)) => {
                 let mut sorted = transitions.clone();
                 sorted.sort_by(|a, b| {
                     (a.created_at, &a.from_state, &a.to_state).cmp(&(
@@ -360,10 +420,10 @@ fn evaluate_domain(
                         &b.to_state,
                     ))
                 });
-                sorted
+                (sorted, changes)
             }
-            HistoryFetch::Error { error } => {
-                coverage = coverage.and(true, coverage_reason(*error));
+            Err(error) => {
+                coverage = coverage.and(true, coverage_reason(error));
                 if let Some(att_error) = attachments_error {
                     coverage = coverage.and(true, coverage_reason(att_error));
                 }
@@ -385,7 +445,7 @@ fn evaluate_domain(
                     transitions: Vec::new(),
                     linked_pull_requests,
                     standing: TicketStanding::UnreadableHistory,
-                    reason: history_error_reason(*error),
+                    reason: history_error_reason(error),
                 });
                 continue;
             }
@@ -470,7 +530,17 @@ fn evaluate_domain(
             continue;
         };
 
-        let (separated_from, copy) = separation_actor(spec.domain, ticket);
+        let creator = trimmed_actor_id(ticket.requester.as_ref());
+        let current = trimmed_actor_id(ticket.assignee.as_ref());
+        let (separated_from, copy) = if spec.domain == ApprovalDomain::AccessRequest {
+            (creator, &LINEAR_WORKFLOW_COPY)
+        } else if spec.use_assignment_history {
+            (creator, &HISTORICAL_COPY)
+        } else if current.is_some() {
+            (current, &LINEAR_ASSIGNEE_WORKFLOW_COPY)
+        } else {
+            (creator, &LINEAR_WORKFLOW_COPY)
+        };
         let Some(requester_id) = separated_from else {
             if let Some(att_error) = attachments_error {
                 coverage = coverage.and(true, coverage_reason(att_error));
@@ -505,7 +575,13 @@ fn evaluate_domain(
         let Some(outcome) = evaluate_workflow_cycles(&WorkflowCycleInput {
             transitions: &borrowed_transitions,
             approved_states: &approved_set,
-            requester_id,
+            requester_at: &|at| {
+                if spec.use_assignment_history {
+                    assignee_at(ticket, changes, at).unwrap_or(requester_id)
+                } else {
+                    requester_id
+                }
+            },
             entries: &entries,
             first_candidate_idx,
             standard_window_start,
@@ -544,7 +620,24 @@ fn evaluate_domain(
             title: ticket.title.clone(),
             current_state: ticket.current_state.clone(),
             requester: ticket.requester.clone(),
-            assignee: ticket.assignee.clone(),
+            assignee: if spec.use_assignment_history
+                && let Some(at) = outcome.approval_at
+            {
+                assignee_at(ticket, changes, at).map(|id| Actor {
+                    id: id.to_owned(),
+                    name: [
+                        ticket.assignee.as_ref(),
+                        ticket.requester.as_ref(),
+                        outcome.approver.as_ref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .find(|actor| actor.id == id)
+                    .and_then(|actor| actor.name.clone()),
+                })
+            } else {
+                ticket.assignee.clone()
+            },
             approver: outcome.approver,
             approval_at: outcome.approval_at,
             implemented_at: Some(outcome.implemented_at),
@@ -585,6 +678,7 @@ pub(crate) fn evaluate_checked(
     inputs: &Inputs,
     parameters: &Parameters,
     overlap_mode: OverlapCoverageMode,
+    use_assignment_history: bool,
 ) -> Result<(Assessment, JudgedInputs), ReplayError> {
     let normalized = parameters.normalized();
     let missing_parameters: Vec<String> = normalized
@@ -598,6 +692,7 @@ pub(crate) fn evaluate_checked(
         inputs,
         DomainSpec {
             domain: ApprovalDomain::Change,
+            use_assignment_history,
             team_keys: normalized.team_keys.as_deref().unwrap_or(&[]),
             ticket_labels: normalized.ticket_labels.as_deref().unwrap_or(&[]),
             approved_states: normalized.approved_states.as_deref().unwrap_or(&[]),
@@ -667,6 +762,7 @@ pub(crate) fn evaluate_access_checked(
         inputs,
         DomainSpec {
             domain: ApprovalDomain::AccessRequest,
+            use_assignment_history: false,
             team_keys: normalized.team_keys.as_deref().unwrap_or(&[]),
             ticket_labels: normalized.ticket_labels.as_deref().unwrap_or(&[]),
             approved_states: normalized.approved_states.as_deref().unwrap_or(&[]),
@@ -722,6 +818,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         inputs,
         &parameters,
         OverlapCoverageMode::OverlappingSettings,
+        true,
     )
     .map(|(assessment, _)| assessment)
     .unwrap_or_else(|_| fallback_assessment())

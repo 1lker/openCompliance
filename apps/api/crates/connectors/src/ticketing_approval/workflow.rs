@@ -300,7 +300,8 @@ pub const LINEAR_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
 pub struct WorkflowCycleInput<'a, A> {
     pub transitions: &'a [WorkflowTransition<'a, A>],
     pub approved_states: &'a BTreeSet<String>,
-    pub requester_id: &'a str,
+    /// Resolve the person who must be independent of the approver at this transition.
+    pub requester_at: &'a dyn Fn(DateTime<Utc>) -> &'a str,
     pub entries: &'a [DateTime<Utc>],
     pub first_candidate_idx: usize,
     pub standard_window_start: DateTime<Utc>,
@@ -363,7 +364,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
     next_impl: Option<DateTime<Utc>>,
     emergency: EmergencyPolicy<'_>,
 ) -> Result<CycleOutcome<A>, TicketingOverflow> {
-    let requester_id = input.requester_id;
+    let requester_at = input.requester_at;
     let domain = input.domain;
     let copy = input.copy;
 
@@ -385,6 +386,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
             .filter(|transition| transition.created_at == latest_at)
             .collect();
 
+        let requester_id = requester_at(latest_at);
         let mut self_actors: Vec<&A> = latest
             .iter()
             .filter_map(|transition| transition.actor)
@@ -500,6 +502,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                     .filter(|transition| transition.created_at == latest_at)
                     .collect();
 
+                let requester_id = requester_at(latest_at);
                 let mut self_actors: Vec<&A> = latest
                     .iter()
                     .filter_map(|transition| transition.actor)
@@ -575,6 +578,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                         && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
                 })
                 .filter_map(|transition| {
+                    let requester_id = requester_at(transition.created_at);
                     transition
                         .actor
                         .filter(|actor| {
@@ -610,6 +614,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
                             && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
                     })
                     .filter_map(|transition| {
+                        let requester_id = requester_at(transition.created_at);
                         transition
                             .actor
                             .filter(|actor| trimmed_actor_id(Some(*actor)) == Some(requester_id))
@@ -721,7 +726,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
         let all_self = !known_actors.is_empty()
             && known_actors
                 .iter()
-                .all(|(_, actor)| actor.actor_id().trim() == requester_id);
+                .all(|(at, actor)| actor.actor_id().trim() == requester_at(*at));
         if all_self {
             let (created_at, actor) = known_actors[0];
             return Ok(CycleOutcome {
@@ -741,7 +746,7 @@ fn evaluate_workflow_cycle<A: TicketingActor + Clone>(
         }
         let independent_after = known_actors
             .into_iter()
-            .find(|(_, actor)| actor.actor_id().trim() != requester_id);
+            .find(|(at, actor)| actor.actor_id().trim() != requester_at(*at));
         let (created_at, actor) = match independent_after {
             Some((at, actor)) => (at, Some(actor.clone())),
             None => (post_impl[0].created_at, None),

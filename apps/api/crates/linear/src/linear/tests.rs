@@ -251,6 +251,53 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
             "ENG-102"
         )]
     );
+
+    use super::test_support::{APPROVER_ID, CREATOR_ID, state_transition_json, user_json};
+    let now = Utc::now();
+    let alice = user_json(CREATOR_ID, "Alice Chen");
+    let priya = user_json(APPROVER_ID, "Priya Shah");
+    let mut moved = state_transition_json("move", now - ChronoDuration::hours(1), None, None, None);
+    moved["fromAssignee"] = alice.clone();
+    moved["toAssignee"] = priya.clone();
+    let mut incomplete = moved.clone();
+    incomplete["fromAssignee"] = json!({});
+    let mut tied = moved.clone();
+    tied["createdAt"] = json!(super::test_support::linear_ts(
+        now - ChronoDuration::hours(4)
+    ));
+    for (current, change, outcome) in [
+        (alice.clone(), None, Outcome::Failed),
+        (priya.clone(), None, Outcome::Passed),
+        (priya.clone(), Some(moved.clone()), Outcome::Failed),
+        (alice, Some(moved), Outcome::InsufficientEvidence),
+        (
+            priya.clone(),
+            Some(incomplete),
+            Outcome::InsufficientEvidence,
+        ),
+        (priya, Some(tied), Outcome::InsufficientEvidence),
+    ] {
+        let reassigned = change.is_some();
+        fake.serve_assignment(now, Some(current), change);
+        let receipt = observe(&config, &settings, super::deadline()).await.receipt;
+        assert_eq!(receipt.assessment.outcome, outcome);
+        assert_eq!(receipt.replay().unwrap().outcome, outcome);
+        if outcome == Outcome::Failed {
+            assert_eq!(receipt.assessment.self_approved, 1);
+            if reassigned {
+                let mut previous = receipt;
+                previous.rule_version = rules::RULE_V2.version.to_owned();
+                if let rules::HistoryFetch::Ok { assignments, .. } =
+                    &mut previous.inputs.tickets[0].history
+                {
+                    *assignments = None;
+                }
+                previous.assessment = previous.replay_with_settings(&settings).unwrap();
+                assert_eq!(previous.replay().unwrap().outcome, Outcome::Passed);
+                assert!(!super::receipt_decides_under(&previous, &settings));
+            }
+        }
+    }
 }
 
 #[tokio::test]

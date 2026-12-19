@@ -484,12 +484,30 @@ pub struct LinkedPullRequest {
     pub title: Option<String>,
 }
 
+/// A change of ownership. An explicit null endpoint means unassigned.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssignmentChange {
+    pub created_at: DateTime<Utc>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub from: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub to: Option<String>,
+}
+
 /// Result of reading one issue's workflow state history.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum HistoryFetch {
-    Ok { transitions: Vec<StateTransition> },
-    Error { error: SourceError },
+    Ok {
+        transitions: Vec<StateTransition>,
+        /// Older receipts did not collect assignment changes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        assignments: Option<Vec<AssignmentChange>>,
+    },
+    Error {
+        error: SourceError,
+    },
 }
 
 /// Result of reading one issue's pull request attachments.

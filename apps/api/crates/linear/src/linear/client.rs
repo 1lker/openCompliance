@@ -25,7 +25,9 @@ use url::Url;
 
 use super::{
     auth::{AuthSession, ClientSecret, OauthAccessToken, TokenFailure, request_oauth_token},
-    rules::{Actor, AttachmentsFetch, LinkedPullRequest, SourceError, StateTransition},
+    rules::{
+        Actor, AssignmentChange, AttachmentsFetch, LinkedPullRequest, SourceError, StateTransition,
+    },
 };
 use crate::{evidence_store, limits, secret_file};
 
@@ -69,13 +71,24 @@ const QUERY_TEAMS: &str = r#"query TicketingTeams($after: String) {
   }
 }"#;
 
-/// Issues read per `TicketingIssues` page. Each issue carries its first history page
-/// ([`PAGE_SIZE`] entries at about 5 points each), [`INLINE_LABELS`] labels and
-/// [`INLINE_ATTACHMENTS`] attachments. Linear prices a query at 0.1 point a field and 1 point an
-/// object, with a connection's children multiplied by its `first`, so one issue costs about 300
-/// points and a page of 25 about 7,500, under the 10,000-point cap of a single query.
-/// Source: <https://linear.app/developers/rate-limiting>.
-pub const ISSUE_PAGE_SIZE: usize = 25;
+/// Halve the previous issue batch to allow for two more user objects per history entry.
+pub const ISSUE_PAGE_SIZE: usize = 25 / 2;
+
+/// Linear's per-query cap, distinct from the hourly complexity budget.
+/// <https://linear.app/developers/rate-limiting>
+const QUERY_COMPLEXITY_LIMIT: u64 = 10_000;
+/// Leave 20% headroom for changes in how the server prices fields.
+const COMPLEXITY_THRESHOLD: u64 = QUERY_COMPLEXITY_LIMIT * 80 / 100;
+/// Per-query cost reported by the server.
+const COMPLEXITY_HEADER: &str = "x-complexity";
+
+fn next_page_size(size: usize, cost: Option<u64>) -> usize {
+    if cost.is_some_and(|points| points > COMPLEXITY_THRESHOLD) {
+        (size / 2).max(1)
+    } else {
+        size
+    }
+}
 
 /// Labels read inline with each listed issue; an issue with more pages the rest on its own.
 pub const INLINE_LABELS: usize = 20;
@@ -84,27 +97,28 @@ pub const INLINE_LABELS: usize = 20;
 /// implemented state with more pages the rest on its own.
 pub const INLINE_ATTACHMENTS: usize = 10;
 
-/// Issues whose next history page is read together in one aliased query. Each alias costs about
-/// 255 points ([`PAGE_SIZE`] entries at about 5 points each), so 25 stay near 6,400 points.
-pub const HISTORY_BATCH_SIZE: usize = 25;
+/// A follow-up reads the same history selection per issue as the listing.
+pub const HISTORY_BATCH_SIZE: usize = ISSUE_PAGE_SIZE;
 
 /// The fields read for each `IssueHistory` entry and its page cursor.
 const HISTORY_SELECTION: &str = "nodes {
         id
         createdAt
-        fromState { id name type }
-        toState { id name type }
+        fromAssignee { id }
+        toAssignee { id }
+        fromState { name }
+        toState { name }
         actor { id name }
       }
       pageInfo { hasNextPage endCursor }";
 
 /// Lists issues with their assignee, labels, first history page and first attachments page in
 /// one query, so a run asks Linear once per [`ISSUE_PAGE_SIZE`] issues instead of once per issue.
-pub(crate) static QUERY_ISSUES: LazyLock<String> = LazyLock::new(|| {
+fn issues_query(page_size: usize) -> String {
     format!(
         r#"query TicketingIssues($teamIds: [ID!], $updatedAfter: DateTimeOrDuration!, $after: String) {{
   issues(
-    first: {ISSUE_PAGE_SIZE}
+    first: {page_size}
     after: $after
     includeArchived: true
     filter: {{
@@ -140,7 +154,7 @@ pub(crate) static QUERY_ISSUES: LazyLock<String> = LazyLock::new(|| {
   }}
 }}"#
     )
-});
+}
 
 /// Reads the next history page of up to [`HISTORY_BATCH_SIZE`] issues in one query, one alias
 /// (`i0`, `i1`, ...) per issue.
@@ -165,25 +179,33 @@ pub(crate) fn history_batch_query(count: usize) -> String {
     )
 }
 
-pub(crate) const QUERY_ISSUE_LABELS: &str = r#"query TicketingIssueLabels($id: String!, $after: String) {
-  issue(id: $id) {
+static QUERY_ISSUE_LABELS: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"query TicketingIssueLabels($id: String!, $after: String) {{
+  issue(id: $id) {{
     id
-    labels(first: 50, after: $after, includeArchived: true) {
-      nodes { name }
-      pageInfo { hasNextPage endCursor }
-    }
-  }
-}"#;
+    labels(first: {PAGE_SIZE}, after: $after, includeArchived: true) {{
+      nodes {{ name }}
+      pageInfo {{ hasNextPage endCursor }}
+    }}
+  }}
+}}"#
+    )
+});
 
-pub(crate) const QUERY_ISSUE_ATTACHMENTS: &str = r#"query TicketingIssueAttachments($id: String!, $after: String) {
-  issue(id: $id) {
+static QUERY_ISSUE_ATTACHMENTS: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"query TicketingIssueAttachments($id: String!, $after: String) {{
+  issue(id: $id) {{
     id
-    attachments(first: 50, after: $after, includeArchived: true) {
-      nodes { id url title sourceType }
-      pageInfo { hasNextPage endCursor }
-    }
-  }
-}"#;
+    attachments(first: {PAGE_SIZE}, after: $after, includeArchived: true) {{
+      nodes {{ id url title sourceType }}
+      pageInfo {{ hasNextPage endCursor }}
+    }}
+  }}
+}}"#
+    )
+});
 
 /// Validates and canonicalizes a Linear organization `urlKey` slug: trimmed, lowercased ASCII
 /// `[a-z0-9-]`, length `1..=limits::ID_MAX` (64), no leading or trailing hyphen.
@@ -322,6 +344,12 @@ pub struct FirstPage<T> {
     pub next_cursor: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HistoryEvent {
+    State(StateTransition),
+    Assignment(AssignmentChange),
+}
+
 /// One issue returned by paginated `issues(first: ISSUE_PAGE_SIZE)`: metadata, complete labels,
 /// and the first page of its history and of its pull request attachments.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -338,7 +366,7 @@ pub struct ListedIssue {
     pub requester: Option<Actor>,
     /// Who the issue is assigned to: the person doing the work.
     pub assignee: Option<Actor>,
-    pub history: Result<FirstPage<Vec<StateTransition>>, SourceError>,
+    pub history: Result<FirstPage<Vec<HistoryEvent>>, SourceError>,
     /// Sanitized pull request links keyed by URL, with their titles.
     pub attachments: Result<FirstPage<BTreeMap<String, Option<String>>>, SourceError>,
 }
@@ -418,6 +446,7 @@ fn map_token_failure(error: TokenFailure) -> FetchError {
 #[derive(Deserialize)]
 struct GraphQlEnvelope {
     data: Option<Value>,
+    extensions: Option<Value>,
     #[serde(default)]
     errors: Option<Vec<GraphQlError>>,
 }
@@ -514,7 +543,7 @@ struct RawIssue {
     state: Option<RawWorkflowState>,
     #[serde(default)]
     creator: Option<RawUser>,
-    #[serde(default)]
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     assignee: Option<RawUser>,
     #[serde(default)]
     labels: Option<RawLabelConnection>,
@@ -587,6 +616,7 @@ struct RawIssueLabelsNode {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawIssueHistoryNode {
+    id: String,
     #[serde(default)]
     history: Option<RawHistoryConnection>,
 }
@@ -621,6 +651,10 @@ struct RawHistoryEntry {
     created_at: Option<String>,
     #[serde(default)]
     from_state: Option<RawWorkflowState>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    from_assignee: Option<RawUser>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    to_assignee: Option<RawUser>,
     #[serde(default)]
     to_state: Option<RawWorkflowState>,
     #[serde(default)]
@@ -733,9 +767,14 @@ fn map_fetch_error(error: FetchError, first_page: bool) -> SourceError {
     }
 }
 
+fn checked_user(user: Option<RawUser>) -> Result<Option<Actor>, SourceError> {
+    user.map(|u| u.into_actor().ok_or(SourceError::InvalidResponse))
+        .transpose()
+}
+
 fn append_transitions(
     entries: Vec<RawHistoryEntry>,
-    out: &mut Vec<StateTransition>,
+    out: &mut Vec<HistoryEvent>,
 ) -> Result<(), SourceError> {
     for entry in entries {
         let from_state = entry
@@ -748,7 +787,9 @@ fn append_transitions(
             .and_then(|state| state.name)
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());
-        if from_state.is_none() && to_state.is_none() {
+        let from = checked_user(entry.from_assignee)?.map(|user| user.id);
+        let to = checked_user(entry.to_assignee)?.map(|user| user.id);
+        if from_state.is_none() && to_state.is_none() && from.is_none() && to.is_none() {
             continue;
         }
         let created_at = entry
@@ -756,13 +797,23 @@ fn append_transitions(
             .as_deref()
             .and_then(parse_linear_timestamp)
             .ok_or(SourceError::InvalidResponse)?;
+        if from.is_some() || to.is_some() {
+            out.push(HistoryEvent::Assignment(AssignmentChange {
+                created_at,
+                from,
+                to,
+            }));
+        }
+        if from_state.is_none() && to_state.is_none() {
+            continue;
+        }
         let actor = entry.actor.and_then(RawUser::into_actor);
-        out.push(StateTransition {
+        out.push(HistoryEvent::State(StateTransition {
             created_at,
             from_state,
             to_state,
             actor,
-        });
+        }));
     }
     Ok(())
 }
@@ -786,7 +837,7 @@ fn append_attachments(entries: Vec<RawAttachment>, out: &mut BTreeMap<String, Op
 /// cursor marks this one issue unreadable without failing the listing.
 fn inline_history(
     connection: Option<RawHistoryConnection>,
-) -> Result<FirstPage<Vec<StateTransition>>, SourceError> {
+) -> Result<FirstPage<Vec<HistoryEvent>>, SourceError> {
     let connection = connection.ok_or(SourceError::InvalidResponse)?;
     let nodes = connection.nodes.ok_or(SourceError::InvalidResponse)?;
     let mut transitions = Vec::new();
@@ -971,6 +1022,18 @@ impl LinearClient {
         variables: Value,
         deadline: Instant,
     ) -> Result<T, FetchError> {
+        self.query_with_cost(auth, query, variables, deadline)
+            .await
+            .map(|(data, _)| data)
+    }
+
+    async fn query_with_cost<T: DeserializeOwned>(
+        &self,
+        auth: &mut AuthSession<'_>,
+        query: &str,
+        variables: Value,
+        deadline: Instant,
+    ) -> Result<(T, Option<u64>), FetchError> {
         let url = self.graphql_url().map_err(|_| FetchError::Unavailable)?;
         let body = json!({
             "query": query,
@@ -1100,7 +1163,20 @@ impl LinearClient {
                         return Err(FetchError::InvalidResponse);
                     }
                     let data = envelope.data.ok_or(FetchError::InvalidResponse)?;
-                    return serde_json::from_value(data).map_err(|_| FetchError::InvalidResponse);
+                    let cost = headers
+                        .get(COMPLEXITY_HEADER)
+                        .and_then(|value| value.to_str().ok()?.parse::<u64>().ok())
+                        .or_else(|| {
+                            let cost = envelope.extensions.as_ref()?.get("cost")?;
+                            cost.as_u64()
+                                .or_else(|| cost.get("actualQueryCost")?.as_u64())
+                        });
+                    if let Some(points) = cost {
+                        tracing::info!(points, "Linear query complexity");
+                    }
+                    return serde_json::from_value(data)
+                        .map(|data| (data, cost))
+                        .map_err(|_| FetchError::InvalidResponse);
                 }
                 _ => return Err(FetchError::Unavailable),
             }
@@ -1211,7 +1287,7 @@ impl LinearClient {
             let data: IssueLabelsData = self
                 .query(
                     auth,
-                    QUERY_ISSUE_LABELS,
+                    &QUERY_ISSUE_LABELS,
                     json!({ "id": issue_id, "after": after }),
                     deadline,
                 )
@@ -1238,10 +1314,9 @@ impl LinearClient {
         }
     }
 
-    /// Paginates `issues(first: 50)` for `team_ids` updated since `updated_after`, requesting
-    /// metadata fields and `labels(first: 50)` only (never `description`, `comments`, `history`,
-    /// or `attachments`). Paginates any issue whose `labels.pageInfo.hasNextPage` is true before
-    /// returning, and fails closed on cursor anomalies or deadline expiry.
+    /// Lists up to [`ISSUE_PAGE_SIZE`] issues per page with inline labels, history and
+    /// attachments. Finish label pagination here, then batch further history pages and
+    /// finish attachments only for issues that need them.
     pub async fn list_issues(
         &self,
         auth: &mut AuthSession<'_>,
@@ -1249,6 +1324,7 @@ impl LinearClient {
         updated_after: DateTime<Utc>,
         deadline: Instant,
     ) -> Listing<ListedIssue> {
+        let mut page_size = ISSUE_PAGE_SIZE;
         let updated_after_str = updated_after.to_rfc3339_opts(SecondsFormat::Millis, true);
         let mut after: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
@@ -1275,9 +1351,9 @@ impl LinearClient {
                 };
             }
             let data: IssuesData = match self
-                .query(
+                .query_with_cost(
                     auth,
-                    QUERY_ISSUES.as_str(),
+                    &issues_query(page_size),
                     json!({
                         "teamIds": team_ids,
                         "updatedAfter": updated_after_str,
@@ -1287,7 +1363,10 @@ impl LinearClient {
                 )
                 .await
             {
-                Ok(data) => data,
+                Ok((data, cost)) => {
+                    page_size = next_page_size(page_size, cost);
+                    data
+                }
                 Err(error) => {
                     return Listing {
                         items: finish_items(by_id),
@@ -1375,8 +1454,10 @@ impl LinearClient {
                 let updated_at = raw.updated_at.as_deref().and_then(parse_linear_timestamp);
                 let completed_at = raw.completed_at.as_deref().and_then(parse_linear_timestamp);
                 let requester = raw.creator.and_then(RawUser::into_actor);
-                let assignee = raw.assignee.and_then(RawUser::into_actor);
-                let history = inline_history(raw.history);
+                let (assignee, history) = match checked_user(raw.assignee) {
+                    Ok(user) => (user, inline_history(raw.history)),
+                    Err(error) => (None, Err(error)),
+                };
                 let attachments = inline_attachments(raw.attachments);
 
                 let Some(labels) = raw.labels else {
@@ -1438,6 +1519,13 @@ impl LinearClient {
                     }
                 }
 
+                // A second snapshot could hide an earlier incomplete or conflicting assignment.
+                if by_id.contains_key(&issue_id) {
+                    return Listing {
+                        items: finish_items(by_id),
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
                 by_id.insert(
                     issue_id.clone(),
                     ListedIssue {
@@ -1495,7 +1583,7 @@ impl LinearClient {
             let data: IssueAttachmentsData = self
                 .query(
                     auth,
-                    QUERY_ISSUE_ATTACHMENTS,
+                    &QUERY_ISSUE_ATTACHMENTS,
                     json!({ "id": issue_id, "after": after }),
                     deadline,
                 )
@@ -1549,12 +1637,12 @@ impl LinearClient {
         auth: &mut AuthSession<'_>,
         pending: Vec<(String, String)>,
         deadline: Instant,
-    ) -> BTreeMap<String, Result<Vec<StateTransition>, SourceError>> {
+    ) -> BTreeMap<String, Result<Vec<HistoryEvent>, SourceError>> {
         struct Waiting {
             issue_id: String,
             cursor: String,
             seen: HashSet<String>,
-            transitions: Vec<StateTransition>,
+            transitions: Vec<HistoryEvent>,
         }
 
         let mut results = BTreeMap::new();
@@ -1568,8 +1656,9 @@ impl LinearClient {
             })
             .collect();
 
+        let mut page_size = HISTORY_BATCH_SIZE;
         while !queue.is_empty() {
-            let take = queue.len().min(HISTORY_BATCH_SIZE);
+            let take = queue.len().min(page_size);
             let batch: Vec<Waiting> = queue.drain(..take).collect();
             if Instant::now() >= deadline {
                 for waiting in batch.into_iter().chain(queue.drain(..)) {
@@ -1584,10 +1673,13 @@ impl LinearClient {
             }
             let query = history_batch_query(batch.len());
             let data: BTreeMap<String, Option<RawIssueHistoryNode>> = match self
-                .query(auth, &query, Value::Object(variables), deadline)
+                .query_with_cost(auth, &query, Value::Object(variables), deadline)
                 .await
             {
-                Ok(data) => data,
+                Ok((data, cost)) => {
+                    page_size = next_page_size(page_size, cost);
+                    data
+                }
                 Err(error) => {
                     let error = map_fetch_error(error, false);
                     let stop_all = error == SourceError::Authentication;
@@ -1607,10 +1699,14 @@ impl LinearClient {
                 let page = data
                     .remove(&format!("i{index}"))
                     .flatten()
+                    .filter(|issue| issue.id == waiting.issue_id)
                     .and_then(|issue| issue.history)
                     .ok_or(SourceError::PaginationGap)
                     .and_then(|history| {
-                        let nodes = history.nodes.ok_or(SourceError::PaginationGap)?;
+                        let nodes = history
+                            .nodes
+                            .filter(|nodes| !nodes.is_empty())
+                            .ok_or(SourceError::PaginationGap)?;
                         append_transitions(nodes, &mut waiting.transitions)?;
                         next_cursor(history.page_info.as_ref(), &mut waiting.seen)
                     });

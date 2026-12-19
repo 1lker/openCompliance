@@ -3,6 +3,7 @@ import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Text } from "@astryxdesign/core/Text";
 import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
@@ -228,26 +229,38 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const isAccess = kind === "access";
   const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
+  // A change is judged against its assignee (the person doing the work), and against its creator only while it has
+  // no assignee; an access request always against its creator.
+  const assigneeOf = (item: LinearTicketResult) => (isAccess ? null : actorText(item.assignee ?? null));
+
+  const creatorFact = (item: LinearTicketResult) => {
+    const name = actorText(item.requester);
+    return name ? t("providers.linear.creator", { v0: name }) : t("providers.linear.creatorMissing");
+  };
+
   const ticketCell = (item: LinearTicketResult) => (
     <TightStack>
       <InlineRow>
         <MachineText><BreakAtSeparators value={item.identifier} /></MachineText>
         <Text weight="semibold">{item.title || item.identifier}</Text>
       </InlineRow>
-      <InlineFacts items={[item.teamKey, item.currentState, item.labels.length > 0 ? item.labels.join(", ") : null]} />
+      <InlineFacts items={[
+        item.teamKey,
+        item.currentState,
+        item.labels.length > 0 ? item.labels.join(", ") : null,
+        !isAccess && !assigneeOf(item) ? creatorFact(item) : null,
+      ]} />
       <LinkedPullRequests links={item.linkedPullRequests} />
     </TightStack>
   );
 
-  // A change is judged against its assignee (the person doing the work), and against its creator only while it has
-  // no assignee; an access request always against its creator.
-  const assigneeOf = (item: LinearTicketResult) => (isAccess ? null : actorText(item.assignee ?? null));
-
   const requesterCell = (item: LinearTicketResult) => {
     const assignee = assigneeOf(item);
     if (assignee) return <Text>{assignee}</Text>;
+    if (!isAccess) {
+      return <Text color="secondary">—<VisuallyHidden>{t("providers.common.notAssigned")}</VisuallyHidden></Text>;
+    }
     const name = actorText(item.requester);
-    if (!isAccess && name) return <Text color="secondary">{t("providers.linear.creator", { v0: name })}</Text>;
     return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
 
@@ -297,7 +310,6 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     header: t("providers.linear.issue"),
     width: proportional(1),
     renderCell: (item) => {
-      const requester = actorText(item.requester);
       const approver = actorText(item.approver);
       const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
       const showDeadline = !isAccess
@@ -324,7 +336,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
             items={[
               assigneeOf(item)
                 ? t("providers.linear.assigneeNamed", { v0: assigneeOf(item) })
-                : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
+                : creatorFact(item),
               approvalFact,
               deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,

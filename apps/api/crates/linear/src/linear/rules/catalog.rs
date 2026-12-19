@@ -26,7 +26,8 @@ pub const SCOPES: [&str; 1] = [READ_SCOPE];
 
 pub const RULE_ID: &str = "linear.change-and-access-approvals";
 pub const RULE_VERSION_V1: &str = "linear.change-and-access-approvals@1";
-pub const RULE_VERSION: &str = "linear.change-and-access-approvals@2";
+pub const RULE_VERSION_V2: &str = "linear.change-and-access-approvals@2";
+pub const RULE_VERSION: &str = "linear.change-and-access-approvals@3";
 pub const ACCESS_RULE_ID: &str = "linear.access-request-approvals";
 pub const ACCESS_RULE_VERSION: &str = "linear.access-request-approvals@1";
 pub const SOURCE: &str = "Linear GraphQL API";
@@ -41,6 +42,12 @@ pub const RULE: RuleIdentity = RuleIdentity {
     record_addressed: true,
     title: "Linear change approvals",
     statement: "Each sampled change issue in Linear has an independent approval state transition before implementation, or is an emergency change approved retrospectively within the operator's window.",
+};
+
+/// Keep exported @2 checks addressable without extending their exceptions to @3.
+pub const RULE_V2: RuleIdentity = RuleIdentity {
+    version: RULE_VERSION_V2,
+    ..RULE
 };
 
 /// Historical `@1` rule identity retained for offline replay of previously exported bundles.
@@ -73,10 +80,17 @@ pub const RULES: [RuleIdentity; 2] = [RULE, ACCESS_RULE];
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change issues in the operator-configured Linear teams within the audit period.",
-    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue's assignee (its creator while it has no assignee) before the issue enters an implemented state. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency issue receives an independent transition into an approved state within that window. When evidence is insufficient, configure a Linear API key created with Read permission only, or a read-only Linear OAuth 2.0 client_credentials app or access token with the read scope, verify the credentials belong to the configured organization and have access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
+    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue's assignee at approval time (its creator if then unassigned) before the issue enters an implemented state. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency issue receives an independent transition into an approved state within that window. When evidence is insufficient, configure a Linear API key created with Read permission only, or a read-only Linear OAuth 2.0 client_credentials app or access token with the read scope, verify the credentials belong to the configured organization and have access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
+            checks: "Reconstructs assignment from complete issue history for each approval transition, including retrospective emergency approvals and reopened issues.",
+            passes_when: "With complete reads, valid settings and at least one sampled implementation, every change has timely approval by someone other than its assignee at approval time, or its creator if then unassigned. Only labeled emergencies may use the configured retrospective window.",
+            fails_when: "A sampled change was self-approved, implemented without approval, or approved too late for the applicable window.",
+            insufficient_when: "Settings or evidence are incomplete, assignment changes conflict or coincide with approval, identity cannot be verified, an emergency approval is pending, or no implemented issue was sampled.",
+        },
+        RuleVersion {
+            version: RULE_VERSION_V2,
             checks: "Verifies that each sampled Linear change issue has an independent pre-implementation approval transition, or timely retrospective emergency approval within the configured window. Verifies the Linear organization urlKey and accessible teams (teams), lists active and archived issues in configured teams (issues), paginates labels where needed, applies emergency_label and retrospective_approval_days to post-implementation approvals on emergency issues (continuing to evaluate labeled emergency issues whose retrospective deadline falls within lookback_days when they did not already pass before the audit period), and reads per-issue workflow state transitions (IssueHistory) and sanitized pull request attachments (attachments) via read-only GraphQL queries.",
             passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state or (when both emergency_label and retrospective_approval_days are configured) carries emergency_label and received an independent retrospective transition into an approved state within retrospective_approval_days of implementation.",
             fails_when: "At least one sampled issue was self-approved by its assignee (by its creator while it has no assignee), implemented without any transition into an approved workflow state, approved only after reaching an implemented workflow state without qualifying under emergency retrospective approval, or is a labeled emergency issue whose retrospective approval window expired without an independent approval transition.",
@@ -337,6 +351,13 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
 pub const JUDGE: Judge = Judge {
     rule_id: RULE.id,
     rule_version: RULE.version,
+    judge: judge_tickets,
+};
+
+/// The portable counts have the same shape as @3. Receipt replay uses the original identities.
+pub const JUDGE_V2: Judge = Judge {
+    rule_id: RULE_V2.id,
+    rule_version: RULE_V2.version,
     judge: judge_tickets,
 };
 

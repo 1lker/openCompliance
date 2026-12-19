@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 84,
+  "version": 85,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1157,7 +1157,7 @@
         "gitlab-approval-rule-on-production-branch@2",
         "gitlab-author-and-committers-cannot-approve@1",
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@2"
+        "linear.change-and-access-approvals@3"
       ],
       "mappings": [
         {
@@ -3235,7 +3235,7 @@
         "gitlab-author-and-committers-cannot-approve@1",
         "gitlab-approvals-reset-on-push@1",
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@2"
+        "linear.change-and-access-approvals@3"
       ],
       "mappings": [
         {
@@ -12610,7 +12610,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@2"
+        "linear.change-and-access-approvals@3"
       ],
       "mappings": [
         {

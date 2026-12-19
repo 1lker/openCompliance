@@ -669,7 +669,7 @@ fn access_judged_from_assessment(
     }
 }
 
-/// Builds the portable [`CheckResult`] for `linear.change-and-access-approvals@2` using
+/// Builds the portable [`CheckResult`] for `linear.change-and-access-approvals@3` using
 /// pre-computed [`JudgedInputs`] so runs evaluate tickets once.
 pub(crate) fn result_with_judged(
     target: CheckTarget<'_>,

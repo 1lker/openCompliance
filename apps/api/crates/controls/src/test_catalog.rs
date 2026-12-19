@@ -751,6 +751,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::jira::RULE_V1,
         crate::jira::ACCESS_RULE,
         crate::linear::RULE,
+        crate::linear::RULE_V2,
         crate::linear::RULE_V1,
         crate::linear::ACCESS_RULE,
     ]);
@@ -929,6 +930,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::jira::JUDGE_V1,
             crate::jira::ACCESS_JUDGE,
             crate::linear::JUDGE,
+            crate::linear::JUDGE_V2,
             crate::linear::JUDGE_V1,
             crate::linear::ACCESS_JUDGE,
             crate::okta_connector::log_streams::JUDGE,
