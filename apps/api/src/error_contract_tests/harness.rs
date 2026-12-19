@@ -208,11 +208,6 @@ impl TestHarness {
             synthetic_origin.clone(),
             secret_path.clone(),
         )))
-        .layer(Extension(crate::heroku_connector::Config::fixture(
-            &workspace,
-            synthetic_origin.clone(),
-            secret_path.clone(),
-        )))
         .layer(Extension(crate::render_connector::Config::fixture(
             &workspace,
             synthetic_origin.clone(),

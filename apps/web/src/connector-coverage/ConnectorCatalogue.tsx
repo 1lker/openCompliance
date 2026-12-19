@@ -31,7 +31,6 @@ const collections: Partial<Record<ConnectorProvider, string>> = {
   get vercel() { return connectorText("connectors.teamMembersOwnersAndProjectSettings"); },
   get cloudflare() { return connectorText("connectors.accountAccessTwoFactorAuthenticationAndZones"); },
   get netlify() { return connectorText("connectors.teamAccessAuditLogsAndSiteSecurity"); },
-  get heroku() { return connectorText("connectors.accountAccessAndApplicationSettings"); },
   get render() { return connectorText("connectors.workspaceMembersAndServiceSettings"); },
   get digitalocean() { return connectorText("connectors.teamAccessAndCloudInfrastructureSettings"); },
   get mongodb_atlas() { return connectorText("connectors.organizationAccessAndDatabaseSecuritySettings"); },

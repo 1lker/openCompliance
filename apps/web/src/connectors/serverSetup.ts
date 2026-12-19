@@ -16,7 +16,6 @@ const NEEDS_ENCRYPTION_SECRET: ReadonlySet<ConnectorProvider> = new Set([
   "digitalocean",
   "gitlab",
   "google_workspace",
-  "heroku",
   "jumpcloud",
   "mongodb_atlas",
   "render",

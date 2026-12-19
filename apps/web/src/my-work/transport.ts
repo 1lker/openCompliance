@@ -178,7 +178,6 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   vercel: "vercel",
   cloudflare: "cloudflare",
   netlify: "netlify",
-  heroku: "heroku",
   render: "render",
   digitalocean: "digitalocean",
   mongodb_atlas: "mongodb-atlas",

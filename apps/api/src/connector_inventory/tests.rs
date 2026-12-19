@@ -862,11 +862,9 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     let workspace = access::random_token().unwrap();
 
     let dir = tempfile::tempdir().unwrap();
-    let heroku_file = dir.path().join("heroku-token");
     let render_file = dir.path().join("render-token");
     let do_file = dir.path().join("do-token");
     let atlas_file = dir.path().join("atlas-secret");
-    std::fs::write(&heroku_file, "heroku-inv-token\n").unwrap();
     std::fs::write(&render_file, "rnd_inv_token\n").unwrap();
     std::fs::write(&do_file, "dop_v1_inv_token\n").unwrap();
     std::fs::write(&atlas_file, "atlas-inv-secret\n").unwrap();
@@ -875,12 +873,6 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let mock = Router::new().fallback(|req: axum::extract::Request| async move {
         match req.uri().path() {
-            "/account" => Json(json!({
-                "id": "acc-inv-heroku",
-                "email": "ops@example.test",
-                "name": "Inv Heroku"
-            }))
-            .into_response(),
             "/v1/owners" => Json(json!([{
                 "cursor": "c1",
                 "owner": { "id": "tea-inv-render", "name": "Inv Render", "type": "team" }
@@ -919,11 +911,6 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         github: None,
     };
     let router = crate::app(state, Path::new("unused"))
-        .layer(Extension(crate::heroku_connector::Config::fixture(
-            &workspace,
-            origin.clone(),
-            heroku_file.clone(),
-        )))
         .layer(Extension(crate::render_connector::Config::fixture(
             &workspace,
             origin.clone(),
@@ -956,15 +943,6 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     };
 
     let cases = [
-        (
-            "heroku",
-            "/api/connectors/heroku",
-            "heroku_connections",
-            "heroku_check_schedules",
-            heroku_file.display().to_string(),
-            "acc-inv-heroku",
-            "heroku_disconnected",
-        ),
         (
             "render",
             "/api/connectors/render",
