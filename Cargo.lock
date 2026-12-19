@@ -3494,7 +3494,10 @@ dependencies = [
 name = "open-compliance-api"
 version = "0.1.0"
 dependencies = [
+ "aws-config",
  "aws-lc-rs",
+ "aws-sdk-kms",
+ "aws-smithy-http-client",
  "axum",
  "base64 0.23.1",
  "chrono",

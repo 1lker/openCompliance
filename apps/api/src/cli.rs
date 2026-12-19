@@ -1,5 +1,6 @@
 //! Command-line dispatch for operator subcommands and server entry point.
 
+mod key_service;
 mod schedulers;
 mod server;
 
@@ -39,7 +40,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
-        .block_on(run_command(arguments))
+        .block_on(async {
+            if arguments != ["healthcheck"] {
+                key_service::initialize().await?;
+            }
+            run_command(arguments).await
+        })
 }
 
 async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
