@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::{
     Json,
     extract::{
@@ -70,6 +72,16 @@ struct ApplicabilityEntryInput {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StatementApplicabilityChange {
+    control_id: String,
+    #[schema(minimum = 1)]
+    expected_revision: i32,
+    applicability: Applicability,
+    applicability_rationale: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateApplicabilityStatement {
     workspace_id: String,
     member_id: String,
@@ -81,6 +93,10 @@ pub struct CreateApplicabilityStatement {
     /// Explicit selection of one revision per control.
     #[schema(min_items = 1)]
     entries: Vec<ApplicabilityEntryInput>,
+    /// Selected controls to revise atomically. Each entry pins the expected revision on input
+    /// and the newly written revision in the saved statement.
+    #[serde(default)]
+    applicability_changes: Vec<StatementApplicabilityChange>,
 }
 
 #[derive(FromRow, PartialEq, Serialize)]
@@ -294,7 +310,7 @@ pub async fn read_page(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Statement creation or a selected control revision unavailable in this scope", body = ApiError),
-        (status = 409, description = "Request ID belongs to a different statement", body = ApiError),
+        (status = 409, description = "Stale or unchanged control revision, revision limit reached or request ID reused", body = ApiError),
         (status = 422, description = "A selected revision exceeds 30 framework citations or the statement exceeds 1,000 linked receipts", body = ApiError),
         (status = 500, description = "Statement could not be recorded", body = ApiError)
     )
@@ -332,11 +348,36 @@ pub async fn create(
         return Err(invalid_code(ErrorCode::DuplicateControl));
     }
 
+    let mut changes = BTreeMap::new();
+    for mut change in input.applicability_changes {
+        let id = positive_id(&change.control_id)?;
+        let index = entries
+            .binary_search_by_key(&id, |entry| entry.control_id)
+            .map_err(|_| invalid())?;
+        if entries[index].control_revision != change.expected_revision {
+            return Err(invalid());
+        }
+        change.applicability_rationale = change
+            .applicability_rationale
+            .as_deref()
+            .filter(|reason| !reason.trim().is_empty())
+            .map(|reason| text(reason, limits::TEXT_MAX))
+            .transpose()?;
+        if changes.insert(id, change).is_some() {
+            return Err(invalid_code(ErrorCode::DuplicateControl));
+        }
+    }
+
     let (status, statement) = if let Some(existing) =
         by_request(&mut tx, &member, &input.request_id).await?
     {
         (StatusCode::OK, existing)
     } else {
+        // Lock affected rows in ID order before taking any shared locks or reading heads.
+        for &id in changes.keys() {
+            super::revisions::require_control(&mut tx, &member, id, true).await?;
+            super::revisions::require_own_control(&mut tx, &member, id).await?;
+        }
         let control_ids: Vec<i64> = entries.iter().map(|entry| entry.control_id).collect();
         let control_revisions: Vec<i32> =
             entries.iter().map(|entry| entry.control_revision).collect();
@@ -369,6 +410,30 @@ pub async fn create(
         .await
         .map_err(errors::database_input)?;
         let status = if let Some(id) = created {
+            for entry in &mut entries {
+                let Some(change) = changes.get(&entry.control_id) else {
+                    continue;
+                };
+                let head =
+                    super::revisions::current_head(&mut tx, &member, entry.control_id).await?;
+                let mut definition = head.definition.clone();
+                definition.applicability = change.applicability;
+                definition
+                    .applicability_rationale
+                    .clone_from(&change.applicability_rationale);
+                definition.normalize()?;
+                super::revisions::append_locked(
+                    &mut tx,
+                    &member,
+                    entry.control_id,
+                    head,
+                    change.expected_revision,
+                    &definition,
+                    &format!("statement:{id}"),
+                )
+                .await?;
+                entry.control_revision += 1;
+            }
             let inserted = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision,rationale,implementation_status,framework_citations)
                  SELECT $1,$2,authored.control_id,authored.control_revision,authored.rationale,authored.implementation_status,
@@ -490,6 +555,38 @@ pub async fn create(
         (status, statement)
     };
     if status == StatusCode::OK {
+        // A colon cannot occur in client request IDs. Compare the immutable revisions written
+        // by this statement even if another edit has advanced a control since the first save.
+        let revisions = sqlx::query_as::<_, (i64, i32, DbJson<super::ControlDefinition>)>(
+            "SELECT r.control_id, r.revision, r.definition FROM applicability_statement_entries e
+             JOIN program_control_revisions r ON (r.workspace_id,r.control_id,r.revision)
+                = (e.workspace_id,e.control_id,e.control_revision)
+             WHERE e.workspace_id=$1 AND e.statement_id=$2 AND r.request_id=$3",
+        )
+        .bind(&member.workspace_id)
+        .bind(positive_id(&statement.id)?)
+        .bind(format!("statement:{}", statement.id))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if revisions.len() != changes.len() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        for (id, revision, DbJson(definition)) in revisions {
+            let change = changes
+                .get(&id)
+                .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
+            if revision - 1 != change.expected_revision
+                || definition.applicability != change.applicability
+                || definition.applicability_rationale != change.applicability_rationale
+            {
+                return Err(conflict(ErrorCode::RequestIdReused));
+            }
+            let index = entries
+                .binary_search_by_key(&id, |entry| entry.control_id)
+                .map_err(|_| invalid())?;
+            entries[index].control_revision = revision;
+        }
         let saved = sqlx::query_as::<_, AuthoredEntry>(
             "SELECT control_id,control_revision,rationale,implementation_status FROM applicability_statement_entries
              WHERE workspace_id=$1 AND statement_id=$2 ORDER BY control_id",
