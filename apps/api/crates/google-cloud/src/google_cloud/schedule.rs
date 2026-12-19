@@ -101,7 +101,7 @@ pub async fn claim_requested(
 ) -> Result<Option<i64>, sqlx::Error> {
     lock(connection, &config.workspace).await?;
     close_runs(connection, &config.workspace, None).await?;
-    let id = sqlx::query_scalar(
+    sqlx::query_scalar(
         "INSERT INTO google_cloud_runs (workspace_id, requested_by_member_id, lease_expires_at)
          SELECT $1, $2, statement_timestamp() + make_interval(secs => $3) WHERE NOT EXISTS (
              SELECT 1 FROM google_cloud_runs WHERE workspace_id = $1 AND finished_at IS NULL)
@@ -110,19 +110,8 @@ pub async fn claim_requested(
     .bind(&config.workspace)
     .bind(member)
     .bind(f64::from(LEASE_SECONDS))
-    .fetch_optional(&mut *connection)
-    .await?;
-    if id.is_some() {
-        sqlx::query(
-            "UPDATE google_cloud_schedules
-             SET next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-             WHERE workspace_id = $1 AND enabled AND next_due_at <= statement_timestamp()",
-        )
-        .bind(&config.workspace)
-        .execute(connection)
-        .await?;
-    }
-    Ok(id)
+    .fetch_optional(connection)
+    .await
 }
 
 /// Gives a run in progress a fresh lease, and keeps the run open until the caller's
