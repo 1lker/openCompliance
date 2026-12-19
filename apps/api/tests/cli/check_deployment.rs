@@ -84,13 +84,15 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         let (exit, stdout, stderr) = run(&[], None, &settings);
         assert_ne!(exit, 0);
         assert!(stderr.contains(key), "{key}");
-        let (_, report) = check(None, &settings);
+        let (exit, report) = check(None, &settings);
+        assert_eq!(exit, 1);
         assert_eq!(report["deploymentValid"], false, "{key}");
+        assert_eq!(report["blockedSetting"], key);
         assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
-        assert_eq!(
-            check(None, &[(MODE, "single"), (key, LIVE_SECRET)]).1["deploymentValid"],
-            true
-        );
+        let (_, single) = check(None, &[(MODE, "single"), (key, LIVE_SECRET)]);
+        assert_eq!(single["deploymentValid"], true);
+        assert!(single.get("blockedSetting").is_none());
+        assert_eq!(check(None, &[(key, LIVE_SECRET)]).1, single);
     }
     let empty = [
         multi[0],
@@ -666,6 +668,10 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let (exit, report) = check(Some(&url), &multi);
     assert_eq!(exit, 1);
     assert_eq!(report["deploymentValid"], false);
+    assert_eq!(
+        report["blockedSetting"],
+        "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"
+    );
     let (exit, stdout, stderr) = run(&[], Some(&url), &multi);
     assert_ne!(exit, 0);
     assert!(stderr.contains("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"));

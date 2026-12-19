@@ -30,6 +30,8 @@ pub(crate) struct Report {
     deployment_mode: &'static str,
     workspace_signup: &'static str,
     deployment_valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocked_setting: Option<&'static str>,
     access: Access,
     authentication: Authentication,
     github: OptionalConfiguration,
@@ -405,19 +407,25 @@ pub(crate) async fn inspect() -> Report {
     };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let deployment = crate::deployment::Settings::read();
-    let (database, preview_blocked, has_global_settings) = tokio::time::timeout(
+    let (database, preview_blocked, saved_setting) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
         inspect_database(check_preview_policy, deployment.mode == "multi"),
     )
     .await
-    .unwrap_or((Database::Unavailable, false, false));
+    .unwrap_or((Database::Unavailable, false, None));
+    let blocked_setting = if deployment.mode == "multi" {
+        crate::deployment::bound_connector_setting().or(saved_setting)
+    } else {
+        None
+    };
     if preview_blocked {
         authentication = Authentication::Invalid;
     }
     Report {
         deployment_mode: deployment.mode,
         workspace_signup: deployment.signup,
-        deployment_valid: deployment.validate().is_ok() && !has_global_settings,
+        deployment_valid: blocked_setting.is_none() && deployment.validate().is_ok(),
+        blocked_setting,
         access,
         authentication,
         github,
