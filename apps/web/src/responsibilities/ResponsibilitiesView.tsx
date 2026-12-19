@@ -336,7 +336,7 @@ export default function ResponsibilitiesView({
             description={(
               <InlineRow as="span" wrap="nowrap">
                 {t("responsibilities.removeHint")}
-                <DescriptionTip title={t("responsibilities.holder")} description={t("responsibilities.accountableHint")} />
+                <DescriptionTip title={t("responsibilities.removeHolder")} description={t("responsibilities.removeHelp")} />
               </InlineRow>
             )}
             error={active.errorKey ? t(active.errorKey) : undefined}
@@ -364,13 +364,12 @@ export default function ResponsibilitiesView({
             title={t("responsibilities.moveTitle", { name: memberLabel(active.to) })}
             description={(
               <InlineRow as="span" wrap="nowrap">
-                <InlineFacts items={[<bdi>{active.responsibility.name}</bdi>, itemsSentence(active.items)]} />
+                {t("responsibilities.moveHint", {
+                  from: memberLabel(active.from), items: itemsSentence(active.items), name: active.responsibility.name,
+                })}
                 <DescriptionTip
                   title={t("responsibilities.move")}
-                  description={t("responsibilities.moveHint", {
-                    from: memberLabel(active.from), items: itemsSentence(active.items),
-                    name: active.responsibility.name, to: memberLabel(active.to),
-                  })}
+                  description={t("responsibilities.moveHelp", { to: memberLabel(active.to) })}
                 />
               </InlineRow>
             )}

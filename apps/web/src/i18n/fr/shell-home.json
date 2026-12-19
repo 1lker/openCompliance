@@ -885,7 +885,7 @@
     "cancel": "Annuler",
     "close": "Fermer",
     "discardTitle": "Abandonner les modifications ?",
-    "discardBody": "Ce que vous avez saisi dans {{subject}} sera perdu.",
+    "discardBody": "Vos modifications dans « {{subject}} » seront perdues.",
     "discard": "Abandonner les modifications",
     "keep": "Poursuivre la modification"
   },

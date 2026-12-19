@@ -516,10 +516,10 @@
     "pages": "Scoped control pages",
     "pageError": "More scoped controls could not be loaded",
     "amount": "{{number}} of {{total}}",
-    "earlier_one": "No current applicable controls are linked to this scope entry. {{number}} applicable control has scope links on earlier revisions only.",
-    "earlier_other": "No current applicable controls are linked to this scope entry. {{number}} applicable controls have scope links on earlier revisions only.",
+    "earlier_one": "Only an earlier revision of {{number}} applicable control is linked.",
+    "earlier_other": "Only earlier revisions of {{number}} applicable controls are linked.",
     "update": "Update links in <controls/>.",
-    "empty": "No linked controls.",
+    "empty": "No controls are linked.",
     "link": "Open <controls/>."
   },
   "setup": {
@@ -604,10 +604,10 @@
     "person": "person",
     "loadError": "People could not be loaded.",
     "noMembers": "No {{role}} members in this workspace yet. Add one in Members.",
-    "noEligible": "No eligible members. Add one in Members.",
+    "noEligible": "Add an eligible member in Members.",
     "search": "Search by name",
     "noMatch": "No {{role}} matches this name",
-    "more": "More matches. Type more of the name."
+    "more": "Type more of the name to narrow the results."
   },
   "vulnerabilities": {
     "selectionUnavailable": "One of the selected vulnerabilities is no longer available. Reload and try again.",

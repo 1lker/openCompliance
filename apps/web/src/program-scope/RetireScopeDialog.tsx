@@ -10,6 +10,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateField } from "../ui/DateField";
 import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
@@ -73,7 +74,8 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       useFormLayout={false}
     >
       <Text as="p">
-        {t("scope.retireHint", { name: entry.name })}
+        {t("scope.retireHint")}{" "}
+        <DescriptionTip title={t("scope.retire")} description={t("scope.retireHelp")} />
       </Text>
       <FormLayout defaultOptionality="required">
         <DateField label={t("scope.firstExcluded")} presentation="native" isRequired isDisabled={busy}

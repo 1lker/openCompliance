@@ -864,7 +864,7 @@
     "cancel": "İptal",
     "close": "Kapat",
     "discardTitle": "Değişiklikler silinsin mi?",
-    "discardBody": "{{subject}} · Kaydedilmemiş değişiklikler",
+    "discardBody": "“{{subject}}” formundaki değişiklikleriniz silinecek.",
     "discard": "Değişiklikleri sil",
     "keep": "Düzenlemeye devam et"
   },
