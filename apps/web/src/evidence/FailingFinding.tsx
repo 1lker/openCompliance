@@ -38,7 +38,7 @@ function findingText(finding: Finding, status: Check["status"]) {
   const sentence = evidenceText(`evidence.finding.${key}`, values);
   const compact = evidenceText(total == null ? "evidence.finding.rowFailed" : "evidence.finding.row", {
     ...values,
-    items: new Intl.ListFormat(i18n.language, { type: "unit", style: "short" }).format(itemLabels),
+    items: new Intl.ListFormat(i18n.language, { type: "unit" }).format(itemLabels),
   });
   const more = remaining > 0 ? evidenceText("evidence.finding.more", { amount: formatCount(remaining) }) : null;
   return { sentence, compact, more };
