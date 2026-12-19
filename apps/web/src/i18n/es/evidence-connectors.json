@@ -4849,6 +4849,8 @@
       "creator": "Creador {{v0}}",
       "creator2": "Creador",
       "creatorMissing": "Falta el creador",
+      "assignee": "Persona asignada",
+      "assigneeNamed": "Persona asignada {{v0}}",
       "disconnectLinear": "¿Desconectar Linear?",
       "everyLinearPlanIncludingFree": "Todos los planes de Linear, incluido Free",
       "grantTheOAuthAppAccessToEachConfigured": "Conceda a la aplicación de OAuth acceso a cada equipo privado configurado en la página de configuración de la aplicación en Linear.",
@@ -6231,6 +6233,7 @@
     "rowWritesOnly": "Solo escribe responsable y finalización"
   },
   "setupSteps": {
+    "intro": "Conecta {{name}} para recopilar evidencias y ejecutar pruebas.",
     "title": "Cómo conectar",
     "openSetupGuide": "Abrir la guía de configuración"
   }

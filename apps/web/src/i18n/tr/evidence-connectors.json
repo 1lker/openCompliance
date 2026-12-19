@@ -4764,6 +4764,8 @@
       "creator": "Oluşturan: {{v0}}",
       "creator2": "Oluşturan",
       "creatorMissing": "Oluşturan eksik",
+      "assignee": "Atanan kişi",
+      "assigneeNamed": "Atanan kişi: {{v0}}",
       "disconnectLinear": "Linear bağlantısı kesilsin mi?",
       "everyLinearPlanIncludingFree": "Free dâhil tüm Linear planları",
       "grantTheOAuthAppAccessToEachConfigured": "Linear uygulama ayarları sayfasından OAuth uygulamasına yapılandırılan her özel ekip için erişim verin.",
@@ -6117,6 +6119,7 @@
     "rowWritesOnly": "Yalnızca sahip ve tamamlanma yazılır"
   },
   "setupSteps": {
+    "intro": "Kanıt toplamak ve testleri çalıştırmak için {{name}} bağlantısını kurun.",
     "title": "Nasıl bağlanır",
     "openSetupGuide": "Kurulum kılavuzunu aç"
   }

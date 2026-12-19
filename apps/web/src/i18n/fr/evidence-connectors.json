@@ -4849,6 +4849,8 @@
       "creator": "Créateur {{v0}}",
       "creator2": "Créateur",
       "creatorMissing": "Créateur manquant",
+      "assignee": "Membre désigné",
+      "assigneeNamed": "Membre désigné {{v0}}",
       "disconnectLinear": "Déconnecter Linear ?",
       "everyLinearPlanIncludingFree": "Toutes les offres Linear, y compris Free",
       "grantTheOAuthAppAccessToEachConfigured": "Dans les paramètres de l’application OAuth Linear, accordez-lui l’accès à chaque équipe privée configurée.",
@@ -6231,6 +6233,7 @@
     "rowWritesOnly": "Écrit seulement le responsable et l'achèvement"
   },
   "setupSteps": {
+    "intro": "Connectez {{name}} pour recueillir des preuves et exécuter des tests.",
     "title": "Comment se connecter",
     "openSetupGuide": "Ouvrir le guide de configuration"
   }

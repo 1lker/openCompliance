@@ -4849,6 +4849,8 @@
       "creator": "Criador {{v0}}",
       "creator2": "Criador",
       "creatorMissing": "Criador ausente",
+      "assignee": "Pessoa designada",
+      "assigneeNamed": "Pessoa designada {{v0}}",
       "disconnectLinear": "Desconectar o Linear?",
       "everyLinearPlanIncludingFree": "Todos os planos do Linear, inclusive Free",
       "grantTheOAuthAppAccessToEachConfigured": "Na página de configurações do aplicativo no Linear, conceda ao aplicativo OAuth acesso a cada equipe privada configurada.",
@@ -6231,6 +6233,7 @@
     "rowWritesOnly": "Grava apenas responsável e conclusão"
   },
   "setupSteps": {
+    "intro": "Conecte {{name}} para coletar evidências e executar testes.",
     "title": "Como conectar",
     "openSetupGuide": "Abrir guia de configuração"
   }
