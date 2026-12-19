@@ -1686,7 +1686,7 @@ a:has(.oc-break-at-separators) {
   }
 
   /* A search field can shrink alongside the heading, unlike an icon or menu. */
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions input) {
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty) input) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
