@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 256] {
+fn writers() -> [Writer; 257] {
     [
         Writer {
             name: "run Clerk MFA check",
@@ -156,6 +156,13 @@ fn writers() -> [Writer; 256] {
             method: Method::POST,
             path: "/api/service-accounts/1/revoke",
             body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "service-accounts/1/responsible",
+            method: Method::POST,
+            path: "/api/service-accounts/1/responsible",
+            body: |_, member| json!({"memberId":member}),
             event: None,
         },
         Writer {

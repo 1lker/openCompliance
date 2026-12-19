@@ -137,7 +137,9 @@ export function isApiTokenRow(value: unknown): value is ApiTokenRow {
     && Array.isArray(value.evidenceRequests) && value.evidenceRequests.every(isUploadEvidenceRequest)
     && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)
     && typeof value.state === "string" && states.has(value.state)
-    && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isTimestamp(value.expiresAt)
+    && isPerson(value.createdBy)
+    && (value.responsible === undefined ? value.serviceAccountId == null : value.serviceAccountId != null && isPerson(value.responsible))
+    && isTimestamp(value.createdAt) && isTimestamp(value.expiresAt)
     && (value.lastRotatedAt == null || isTimestamp(value.lastRotatedAt))
     && (value.lastUsedAt === null || isTimestamp(value.lastUsedAt))
     && (value.revokedAt === null || isTimestamp(value.revokedAt))
@@ -234,6 +236,17 @@ export async function revokeServiceAccess(access: WorkspaceAccess, account: stri
   const path = `/api/service-accounts/${encodeURIComponent(account)}/${grant ? "grants/" : ""}revoke`;
   const { token } = await post(access, path, grant ?? {}, signal);
   if (!isApiTokenRow(token) || token.serviceAccountId !== account || (!grant && token.state !== "revoked")) {
+    throw new Error("Invalid service account response");
+  }
+  return token;
+}
+
+/** Hands a service account to another internal member, who answers for it from now on. */
+export async function reassignServiceAccount(access: WorkspaceAccess, account: string, memberId: string,
+  signal: AbortSignal): Promise<ApiTokenRow> {
+  const body: components["schemas"]["ReassignServiceAccount"] = { memberId };
+  const { token } = await post(access, `/api/service-accounts/${encodeURIComponent(account)}/responsible`, body, signal);
+  if (!isApiTokenRow(token) || token.serviceAccountId !== account || token.responsible?.id !== memberId) {
     throw new Error("Invalid service account response");
   }
   return token;
