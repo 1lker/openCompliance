@@ -60209,6 +60209,150 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/policy-acknowledgements/outstanding": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "outstandingPolicyAcknowledgements",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Outstanding assignments across policies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutstandingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/policy-acknowledgements/recipients/{id}/link": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "issuePolicyAcknowledgementLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Round recipient ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueAcknowledgementLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One-use acknowledgement address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or operator refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recipient unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/policy-acknowledgements/{id}": {
       "get": {
         "tags": [
@@ -75517,6 +75661,131 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace | program_management:workspace | contribution:own_controls"
+      }
+    },
+    "/api/public/policy-acknowledgements/accept": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "acceptPolicyByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Acknowledged once"
+          },
+          "400": {
+            "description": "Invalid name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/policy-acknowledgements/read": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgement_links"
+        ],
+        "operationId": "readPolicyByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Only the linked policy text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/public/trust-center/{slug}": {
@@ -100228,6 +100497,12 @@
             "format": "date",
             "description": "New last UTC date of audit team access, for an extension."
           },
+          "acknowledgedRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "actor": {
             "oneOf": [
               {
@@ -100928,6 +101203,13 @@
                 "type": "null"
               }
             ]
+          },
+          "typedName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A self-declared name, never a verified workspace member."
           },
           "vendorName": {
             "type": [
@@ -149677,6 +149959,37 @@
           }
         }
       },
+      "IssueAcknowledgementLink": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IssuedLink": {
+        "type": "object",
+        "required": [
+          "access",
+          "acknowledgementLink"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgementLink": {
+            "type": "string"
+          }
+        }
+      },
       "JamfProAntimalwareAssessment": {
         "type": "object",
         "required": [
@@ -155022,6 +155335,22 @@
           "setting_not_set"
         ]
       },
+      "LinkAcceptance": {
+        "type": "object",
+        "required": [
+          "proof",
+          "typedName"
+        ],
+        "properties": {
+          "proof": {
+            "$ref": "#/components/schemas/LinkProof"
+          },
+          "typedName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkHipaaThreatRisk": {
         "type": "object",
         "required": [
@@ -155109,6 +155438,22 @@
             "type": "string"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinkProof": {
+        "type": "object",
+        "required": [
+          "recipientId",
+          "token"
+        ],
+        "properties": {
+          "recipientId": {
+            "type": "string"
+          },
+          "token": {
             "type": "string"
           }
         },
@@ -166639,6 +166984,63 @@
           "insufficient_evidence"
         ]
       },
+      "Outstanding": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "policyId",
+          "title",
+          "assignedAt",
+          "directoryOnly"
+        ],
+        "properties": {
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "directoryOnly": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "OutstandingPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "assignments",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Outstanding"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Overview": {
         "type": "object",
         "required": [
@@ -177787,6 +178189,21 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "PublicPolicy": {
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
