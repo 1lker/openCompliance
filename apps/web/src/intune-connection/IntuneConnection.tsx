@@ -1,9 +1,10 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -15,30 +16,18 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import IntuneAccessRegion from "./IntuneAccessRegion";
 import IntuneDevicesRegion from "./IntuneDevicesRegion";
-import {
-  buildIntuneTestRows,
-  INTUNE_MARK,
-  type CatalogLoadState,
-  type DataFailure,
-} from "./intuneMeta";
+import { buildIntuneTestRows, type CatalogLoadState, type DataFailure } from "./intuneMeta";
 import IntuneNotice from "./IntuneNotice";
 import IntuneTestsTable from "./IntuneTestsTable";
 import { intuneConnectionKeys, intuneConnectionQuery, intuneTestsQuery } from "./queries";
-import {
-  runIntuneChecks,
-  scheduleIntuneChecks,
-  type IntuneConnection as Connection,
-} from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
+import { runIntuneChecks, scheduleIntuneChecks, type IntuneConnection as Connection } from "./transport";
 
 type Load =
   | { kind: "loading" }
@@ -69,7 +58,6 @@ export default function IntuneConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "intune");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -218,43 +206,39 @@ export default function IntuneConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={INTUNE_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="intune" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={INTUNE_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.intune.couldNotLoadTheMicrosoftIntuneConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="intune"
+        failure={{
+          title: t("providers.intune.couldNotLoadTheMicrosoftIntuneConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={INTUNE_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="intune"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.intune.diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft")}
-          permissions={(
+      <ConnectorScreen
+        provider="intune"
+        setup={{
+          access,
+          consequence: t("providers.intune.diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft"),
+          permissions: (
             <IntuneAccessRegion
               permissions={connection.permissions}
               description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese")}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
@@ -263,53 +247,38 @@ export default function IntuneConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.intune.microsoftIntuneConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.intune.microsoftIntuneConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -381,10 +350,9 @@ export default function IntuneConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={INTUNE_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="intune"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<IntuneNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -410,6 +378,6 @@ export default function IntuneConnection({ access }: {
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
