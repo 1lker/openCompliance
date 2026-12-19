@@ -79,15 +79,16 @@ export function ResultPeek({ access, entry, check, observations, settingsHref }:
     : !check && primary ? scopeReason(primary, entry?.ruleId) : undefined;
   const finding = run && needsReason ? recordedFinding(run, entry) : undefined;
   const reason = result === "failed" ? finding?.text || gap : gap || finding?.text;
-  const why = entry && "whyItMatters" in entry && typeof entry.whyItMatters === "string"
-    ? entry.whyItMatters.trim() : undefined;
-  const scope = entry?.resourceScope.trim() || entry?.current.checks.trim();
+  const current = entry?.current;
+  const why = current && "whyItMatters" in current && typeof current.whyItMatters === "string"
+    ? current.whyItMatters.trim() : undefined;
+  const scope = entry?.resourceScope.trim() || current?.checks.trim();
   // Keep the actual observation, including its source, time and any details following the scope.
   const repeatsScope = scope && observations?.some(({ detail }) =>
     normalized(partOf(detail).text).includes(normalized(scope)));
   const reads = repeatsScope ? undefined : scope;
-  const passes = entry?.current.passesWhen.trim();
-  const checks = entry?.current.checks.trim();
+  const passes = current?.passesWhen.trim();
+  const checks = current?.checks.trim();
   const detail = checks && firstSentence(checks);
   const showDetail = detail && ![reads, passes, entry?.title].some((text) => text && sameText(detail, text));
   // The Evidence drawer already has its own full-record link, preserving the list filters.
