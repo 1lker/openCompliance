@@ -423,6 +423,21 @@ pub async fn finish(
     if finished == 0 {
         return Err(RunError::Closed);
     }
+    // A requested run holds off the scheduler while it reads. Consume a
+    // pending read only when the run records, so an expired lease still
+    // lets the scheduler recover it. Leave later schedule changes alone.
+    sqlx::query(
+        "UPDATE google_cloud_schedules s
+         SET next_due_at = r.started_at + make_interval(hours => s.interval_hours)
+         FROM google_cloud_runs r
+         WHERE s.workspace_id = $1 AND r.workspace_id = s.workspace_id AND r.id = $2
+           AND r.requested_by_member_id IS NOT NULL AND s.enabled
+           AND s.next_due_at <= r.started_at",
+    )
+    .bind(&config.workspace)
+    .bind(run_id)
+    .execute(&mut *tx)
+    .await?;
     health::record_change(
         &mut tx,
         &config.workspace,
