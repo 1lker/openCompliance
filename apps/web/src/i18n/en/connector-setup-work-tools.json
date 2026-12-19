@@ -109,9 +109,9 @@
   },
   "pagerduty": {
     "role": "You need the Admin or Account Owner role in PagerDuty to create an API key.",
-    "plan": "The audit trail check needs the Business or Enterprise plan, and post-incident reviews need Professional or above. On other plans those checks read insufficient evidence.",
-    "create": "In PagerDuty, open Integrations > API Access Keys > Create New API Key.",
-    "key": "Tick Read-only API Key, name it Open Compliance and copy the key (shown once). For a scoped OAuth app instead, follow the guide.",
+    "plan": "Audit Trail requires Business, Enterprise for Incident Management or legacy Digital Operations. Post-Incident Reviews require Professional, Business or Enterprise for Incident Management, or PD Reliability Platform. Checks for unavailable features show insufficient evidence.",
+    "create": "In PagerDuty, open Integrations > Developer Tools > API Access Keys and select Create New API Key.",
+    "key": "Enter Open Compliance in Description, check Read-only API Key and select Create Key. Copy the key before you close the window. To use a Scoped OAuth app instead, follow the guide.",
     "connect": "Choose Connect PagerDuty. Region is us, or eu if your PagerDuty address ends in .eu.pagerduty.com. Paste the key and save."
   },
   "datadog": {
