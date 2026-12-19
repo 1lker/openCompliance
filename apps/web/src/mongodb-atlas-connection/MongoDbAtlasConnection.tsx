@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -126,6 +127,7 @@ function PageNotice({
  * connection state, schedule, tests, and required read-only roles.
  */
 export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAccess }) {
+  const removal = useConnectionRemoval(access, "mongodb_atlas");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -326,7 +328,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         isDisabled={anyBusy}
         onClick={() => openConnect(disconnected ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
   ) : (
     <>
@@ -370,6 +372,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
               setConfirmingDisconnect(true);
             },
           },
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -460,6 +463,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
 
   const overlays = (
     <>
+      {removal.dialog}
       {credentials.isOpen && <ConnectorConnect provider="mongodb_atlas" access={access} onReplacementClose={credentials.close} />}
       <OverlayPresence value={connectMode}>
         {(activeMode) => (

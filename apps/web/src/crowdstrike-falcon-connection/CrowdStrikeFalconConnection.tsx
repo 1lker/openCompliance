@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -337,6 +338,7 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function CrowdStrikeFalconConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "crowdstrike_falcon");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -577,6 +579,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
                 setConfirmingDisconnect(true);
               },
             }]),
+          ...removal.items(disconnected),
         ]}
       />
     </>
@@ -624,6 +627,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
   const overlays = (
     <>
       {credentials.isOpen && <ConnectorConnect provider="crowdstrike_falcon" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

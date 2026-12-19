@@ -14,6 +14,7 @@ import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { TimedExcludeDrawer } from "../connectors/TimedExcludeDrawer";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -435,6 +436,7 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
 export default function OktaConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const removal = useConnectionRemoval(access, "okta");
   const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
@@ -629,6 +631,7 @@ export default function OktaConnection({ access }: {
               setConfirmingDisconnect(true);
             },
           }]),
+        ...removal.items(disconnected),
       ]} />
     </>
   );
@@ -668,6 +671,7 @@ export default function OktaConnection({ access }: {
   const overlays = (
     <>
       {credentials.isOpen && <ConnectorConnect provider="okta" access={access} onReplacementClose={credentials.close} />}
+      {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle={t("providers.okta.scheduledRunsReadTheOrgAtThisInterval")}
