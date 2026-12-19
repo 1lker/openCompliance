@@ -14,10 +14,10 @@ import { workspaceHref } from "../routes/paths";
 import { HomeCard, ListRow, RowGoEnd, Rows, RowSection, RowSections } from "../ui/layout";
 import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStepMark, type SetupStageState } from "../ui/status/SetupStageText";
-import { phaseSteps, SETUP_PHASES } from "./setupPhases";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
+import { phaseSteps, SETUP_PHASES } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -292,7 +292,7 @@ function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
   const step: RoadmapStep = {
     key: "company_profile",
     state,
-    fact: done ? t("home.finished") : label,
+    fact: done ? t("setup.profileSaved") : label,
     action: done ? undefined : { label, view: "program-profile", href: workspaceHref("program-profile") },
   };
   return { loading: false, step };
@@ -368,9 +368,12 @@ export default function SetupChecklist({ access, onAccessChange }: {
                   current={current === phase}
                   defaultIsOpen={deepLink || current === phase}
                   meta={(
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      {t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
-                    </Text>
+                    <>
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        {t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
+                      </Text>
+                      {current === phase && <SetupStepMark state="in_progress" />}
+                    </>
                   )}
                 >
                   <Rows kind="steps" aria-label={title}>

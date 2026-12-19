@@ -337,6 +337,7 @@
       "auditor_invited": "Invitación al auditor",
       "auditor_request_list_ready": "Lista de solicitudes"
     },
+    "profileSaved": "Datos de la empresa guardados",
     "totalSteps": "{{done}} de {{total}} pasos completados",
     "getSetUp": "Iniciar la configuración",
     "bringTeam": "Incorporar al equipo",

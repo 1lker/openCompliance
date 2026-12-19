@@ -902,13 +902,27 @@ ol.oc-rows {
   }
 }
 
-/* Setup rows share the phase chevron and label columns, even without a link. */
+/* In the rail, the band chevron and the step mark share a column. */
+.oc-home-focus-setup .oc-row-section > button > .astryx-icon {
+  font-size: var(--spacing-4);
+}
+
 .oc-list-row-item[data-rows-kind="steps"] {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
-  padding-block: var(--spacing-2);
+  padding-block: 0;
   border-block-start: 0;
+}
+
+.oc-list-row-item[data-rows-kind="steps"] .oc-list-row-summary {
+  gap: 0;
+}
+
+@media (width < 40rem) {
+  .oc-list-row-item[data-rows-kind="steps"] {
+    padding-block: var(--spacing-1);
+  }
 }
 
 .oc-setup-step-mark,

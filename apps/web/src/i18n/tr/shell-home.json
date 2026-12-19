@@ -336,6 +336,7 @@
       "auditor_invited": "Denetçi daveti",
       "auditor_request_list_ready": "Denetim talep listesi"
     },
+    "profileSaved": "Şirket bilgileri kaydedildi",
     "totalSteps": "Tamamlanan adım sayısı: {{done}}/{{total}}",
     "getSetUp": "Kuruluma başlayın",
     "bringTeam": "Ekibi sürece katın",
