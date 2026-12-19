@@ -30,6 +30,11 @@
   min-inline-size: 0;
 }
 
+/* Keep the area header and tabs wide while the controls stay close to their labels. */
+.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
+  max-inline-size: calc(var(--oc-page-standard) - 2 * var(--spacing-6));
+}
+
 /* The split supplies its own two insets, inside its panes. */
 .oc-page-split-frame {
   display: flex;

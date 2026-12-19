@@ -696,6 +696,7 @@ function WorkspacePage({
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
         `oc-page-width-${frame}`,
+        resolvedAreaTabs ? "oc-page-layout-area" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}

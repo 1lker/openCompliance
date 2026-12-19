@@ -18,7 +18,8 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   and 1200 to registers, overviews, dashboards, connections, splits and pages with Properties or area tabs.
   These limits include both insets. The workspace shares the wide frame's start edge and 24 px insets.
   Setup and the public portal retain 16 px phone insets.
-  Check the title, toolbar and body together. Keep every tab of an area on the wide frame.
+  Check the title, toolbar and body together. Area tabs keep the wide frame. Settings regions under them and
+  the Settings dialog pane keep the standard limit to hold controls close to labels.
 - Page-type looks are CSS on `oc-page-type-<type>` in `src/ui` only.
 
 ## Title and header
