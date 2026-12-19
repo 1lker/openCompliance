@@ -146,7 +146,12 @@ impl Attempt {
     /// over when the request has answered and the password work has ended, whichever is later;
     /// one whose request was given up before it answered counts as a failure, so giving up is
     /// no way around the limits.
-    fn begin(&self, counted: &MemberTarget, from_source: bool) -> Result<Arc<UnderWay>, AppError> {
+    fn begin(
+        &self,
+        state: &AppState,
+        counted: &MemberTarget,
+        from_source: bool,
+    ) -> Result<Arc<UnderWay>, AppError> {
         let source = self.source.filter(|_| from_source);
         let mut under_way = UNDER_WAY
             .lock()
@@ -166,8 +171,34 @@ impl Attempt {
             counted: counted.clone(),
             source,
             answered: AtomicBool::new(false),
-            given_up: self.throttle.clone().zip(self.source),
+            given_up: self
+                .throttle
+                .clone()
+                .zip(self.source)
+                .map(|(throttle, source)| GivenUp {
+                    throttle,
+                    source,
+                    state: state.clone(),
+                    member: Mutex::new(None),
+                }),
         }))
+    }
+
+    /// Admits one counted password check and starts it. The limit is asked again once the
+    /// check has its turn, so the one before it has been counted by then.
+    fn begin_counted(
+        &self,
+        state: &AppState,
+        counted: &MemberTarget,
+        from_source: bool,
+    ) -> Result<Arc<UnderWay>, AppError> {
+        self.admit(counted)?;
+        let under_way = self.begin(state, counted, from_source)?;
+        if let Err(refusal) = self.admit(counted) {
+            under_way.answered();
+            return Err(refusal);
+        }
+        Ok(under_way)
     }
 }
 
@@ -190,10 +221,29 @@ struct UnderWay {
     /// Whether the request got as far as its answer, which counts its own failure.
     answered: AtomicBool,
     /// Where a check that never answered is counted as a failure.
-    given_up: Option<(SignInThrottle, IpAddr)>,
+    given_up: Option<GivenUp>,
+}
+
+/// What counting a check that never answered needs, and recording in Activity a limit it used
+/// up, for the member the check was about once that is known.
+struct GivenUp {
+    throttle: SignInThrottle,
+    source: IpAddr,
+    state: AppState,
+    member: Mutex<Option<MemberTarget>>,
 }
 
 impl UnderWay {
+    /// The member this check is about, for Activity.
+    fn about(&self, member: &MemberTarget) {
+        if let Some(given_up) = self.given_up.as_ref() {
+            *given_up
+                .member
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(member.clone());
+        }
+    }
+
     /// The request has its answer (or is about to count its failure itself).
     fn answered(&self) {
         self.answered.store(true, Ordering::Release);
@@ -205,15 +255,33 @@ impl Drop for UnderWay {
         // A request given up while its password was being checked never learned the result,
         // but it used a check: it counts like a wrong password, before the next one is let in.
         if !self.answered.load(Ordering::Acquire)
-            && let Some((throttle, source)) = self.given_up.as_ref()
-            && let Some(summary) = throttle.record_failure(*source, Some(&self.counted))
+            && let Some(given_up) = self.given_up.as_ref()
+            && let Some(mut summary) = given_up
+                .throttle
+                .record_failure(given_up.source, Some(&self.counted))
         {
-            tracing::warn!(
-                scope = summary.scope.as_str(),
-                attempts = summary.attempts,
-                source = %summary.source,
-                "Sign-in attempts throttled after requests that were given up"
-            );
+            if summary.target.as_ref() == Some(&self.counted) {
+                summary.target = given_up
+                    .member
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take();
+            }
+            // The limit it used up goes to Activity like any other; nobody waits for it here.
+            match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => {
+                    let state = given_up.state.clone();
+                    runtime.spawn(async move {
+                        signin_throttle::record_throttled_event(&state, &summary).await;
+                    });
+                }
+                Err(_) => tracing::warn!(
+                    scope = summary.scope.as_str(),
+                    attempts = summary.attempts,
+                    source = %summary.source,
+                    "Sign-in attempts throttled; the event could not be recorded in Activity"
+                ),
+            }
         }
         let mut under_way = UNDER_WAY
             .lock()
@@ -703,8 +771,11 @@ pub async fn start(
     // The slow work holds no database connection, and a member has one piece of it under way
     // at a time, so one member's burst does not take every other member's turn. Nothing is
     // proved here, so nothing is counted.
-    let under_way = Attempt::new(throttle, peer, &headers)
-        .begin(&proof_count(&member.workspace_id, &member.member_id), false)?;
+    let under_way = Attempt::new(throttle, peer, &headers).begin(
+        &state,
+        &proof_count(&member.workspace_id, &member.member_id),
+        false,
+    )?;
     under_way.answered();
     let password = hashed(Some(&under_way), input.password).await?;
     drop(under_way);
@@ -842,11 +913,12 @@ pub async fn confirm(
     sign_in_email(&mut tx, &member).await?;
     let attempt = Attempt::new(throttle, peer, &headers);
     let counted = proof_count(&member.workspace_id, &member.member_id);
+    attempt.admit(&counted)?;
     let kept = held(&mut tx, &member.workspace_id, &member.member_id)
         .await?
         .filter(|kept| !kept.confirmed)
         .ok_or_else(errors::not_found)?;
-    // Asked while the password row is held, and a wrong code is counted before the row is let
+    // Asked again while the password row is held, and a wrong code is counted before the row is let
     // go: codes sent side by side take turns here and cannot get ahead of the count.
     attempt.admit(&counted)?;
     let secret = usable_secret(
@@ -916,8 +988,8 @@ impl Proof {
             return Err(errors::invalid());
         }
         let counted = proof_count(&member.workspace_id, &member.member_id);
-        attempt.admit(&counted)?;
-        let under_way = attempt.begin(&counted, false)?;
+        let under_way = attempt.begin_counted(state, &counted, false)?;
+        under_way.about(&member_target(&member.workspace_id, &member.member_id));
         let hash = Self::checked(
             state,
             &attempt,
@@ -1271,8 +1343,7 @@ pub async fn sign_in(
         return Err(errors::invalid());
     }
     let counted = password_count(&email);
-    attempt.admit(&counted)?;
-    let under_way = attempt.begin(&counted, true)?;
+    let under_way = attempt.begin_counted(&state, &counted, true)?;
     let step = password_step(
         &state,
         &attempt,
@@ -1335,6 +1406,9 @@ async fn password_step(
     let member = candidate
         .as_ref()
         .map(|candidate| member_target(&candidate.workspace_id, &candidate.member_id));
+    if let Some(member) = member.as_ref() {
+        under_way.about(member);
+    }
     let proved = match candidate {
         Some(candidate) => {
             let kept = PasswordHash {
@@ -1574,10 +1648,11 @@ pub async fn finish(
             .await
             .map_err(errors::database_unavailable)?;
         let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
-        tx.commit().await.map_err(errors::database_unavailable)?;
+        let committed = tx.commit().await;
         if let Some(summary) = limit_reached {
             signin_throttle::record_throttled_event(&state, &summary).await;
         }
+        committed.map_err(errors::database_unavailable)?;
         return Err(refused());
     };
 
