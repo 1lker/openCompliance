@@ -53,6 +53,17 @@ impl Settings {
         }
     }
 
+    pub(crate) fn workspace_budget(&self) -> io::Result<Option<i32>> {
+        const KEY: &str = "OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE";
+        if self.mode != "multi" {
+            return Ok(None);
+        }
+        config::environment_os(KEY).map(|value| {
+            value.to_str().and_then(|s| s.parse().ok()).filter(|n| *n > 0)
+                .ok_or_else(|| config::invalid(KEY))
+        }).transpose()
+    }
+
     pub(crate) fn validate(&self) -> io::Result<Option<open_compliance_core::platform::Platform>> {
         match self.mode {
             "single" if self.signup_set => {
@@ -62,6 +73,7 @@ impl Settings {
             "multi" => (),
             _ => return Err(config::invalid(MODE)),
         }
+        self.workspace_budget()?;
         require_unbound_connectors()?;
         if self.signup == "invalid" {
             return Err(config::invalid(SIGNUP));

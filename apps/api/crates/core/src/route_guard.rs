@@ -574,7 +574,8 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
         scope,
         write: writes(request.method()),
     };
-    match api_tokens::admit(&state, request.headers(), scope, settings).await {
+    let mut budget = None;
+    let mut response = match api_tokens::admit(&state, request.headers(), scope, settings, &mut budget).await {
         Ok(token) => {
             let answer = api_tokens::ADMISSION
                 .scope(admission, next.run(request))
@@ -600,7 +601,11 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
             answer
         }
         Err(refusal) => refusal.into_response(),
+    };
+    if let Some(budget) = budget {
+        budget.headers(response.headers_mut());
     }
+    response
 }
 
 /// Why the guard refused a request: the status and error code of its answer. It rides on the

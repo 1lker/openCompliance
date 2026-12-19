@@ -57,6 +57,9 @@ impl StartupConfig {
         open_compliance_controls::framework_packs::crosswalks::require_valid()?;
         let mut runtime_access = runtime_access_configuration()?;
         runtime_access.policy.platform = platform;
+        if let Some(limit) = deployment.workspace_budget()? {
+            runtime_access.policy.workspace_requests_per_minute = limit;
+        }
         runtime_access.policy.signup_approval = deployment.signup == "approval";
         runtime_access.policy.signup_open = deployment.signup == "open";
         runtime_access.policy.signup_mail_per_hour = deployment.signup_mail_limit()?;
