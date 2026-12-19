@@ -22,7 +22,7 @@
     "role": "To read through a role in another account instead, create the role as the setup guide shows."
   },
   "azure": {
-    "access": "You need Owner (or User Access Administrator) on the subscriptions. The Microsoft Graph consent needs a Global Administrator or Privileged Role Administrator.",
+    "access": "Use one tenant. You need permission to register apps and assign roles on each subscription (for example, Role Based Access Control Administrator). A Global Administrator can grant Graph consent in the CLI. A Privileged Role Administrator can grant it in the Microsoft Entra admin center.",
     "openCloudShell": "Open Azure Cloud Shell and choose Bash.",
     "openCloudShellLink": "Open Cloud Shell",
     "runCommands": "Replace SUBSCRIPTION_ID on the second line (several IDs comma-separated; az account list -o table shows them), then paste it all. It creates the app registration open-compliance-read-only with Reader on each subscription and the read-only Graph permission User.Read.All, prints the tenant ID and client ID, and writes a new client secret to the file open-compliance-azure-client-secret.",
@@ -83,9 +83,9 @@
   },
   "mongodbAtlas": {
     "access": "You need the Organization Owner role in MongoDB Atlas.",
-    "orgId": "In Atlas, open Organization Settings and copy the 24-character organization ID.",
+    "orgId": "In Atlas, select your organization. Open Organization Settings > General Settings and copy the 24-character organization ID.",
     "openAtlas": "Open Atlas",
-    "serviceAccount": "Under Identity & Access > Applications > Add new > Service Account, create open-compliance-read-only with only Organization Read Only. Copy the client ID and secret: Atlas shows the secret once.",
+    "serviceAccount": "Under Identity & Access > Applications > Add new > Service Account, enter open-compliance-read-only and a description. Set Client Secret Expiration. Under Organization Permissions, select only Organization Read Only and click Create. Copy the client ID and secret. Atlas shows the secret only once.",
     "accessList": "If your organization requires an IP access list for the Admin API, add this server's outgoing IP address to the service account.",
     "connect": "Choose Connect MongoDB Atlas, enter the three values and save. Then choose Connect MongoDB Atlas once more on this page."
   },

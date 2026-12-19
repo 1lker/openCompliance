@@ -1628,7 +1628,9 @@ The Azure connector reads the subscriptions you list with a read-only identity a
 
 ### Connect Azure step by step
 
-The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need an account that may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator). A Global Administrator or Privileged Role Administrator grants the Microsoft Graph consent.
+The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client ID**, and a **Client secret** (or a **Client certificate**). Use subscriptions in the same tenant. You need permission to register apps (for example, Application Developer) and assign roles on each subscription (Role Based Access Control Administrator, Owner or User Access Administrator). The CLI consent command requires a Global Administrator. If consent fails, a Privileged Role Administrator can grant it in the Microsoft Entra admin center under **App registrations** > the app > **API permissions** > **Grant admin consent**.
+
+If a VM references a data collection rule outside the subscriptions covered by Reader, grant the app `Microsoft.Insights/dataCollectionRules/read` on that rule so the server log checks can read it.
 
 **1. Run the setup script**
 
@@ -1644,7 +1646,7 @@ The **Connect Azure** form asks for **Tenant ID**, **Subscriptions**, **Client I
    It creates the app registration `open-compliance-read-only`, gives it **Reader** on each subscription, adds the read-only Microsoft Graph permission `User.Read.All` with admin consent, and writes a new client secret to `open-compliance-azure-client-secret`. It prints the tenant ID and client ID.
 4. Show the secret: `cat open-compliance-azure-client-secret`. Delete the file once it is saved in Open Compliance.
 
-By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. In **API permissions** add **Microsoft Graph** > **Application permissions** > `User.Read.All` and choose **Grant admin consent**. In **Certificates & secrets** create a client secret and copy its **Value**. Then in each subscription, open **Access control (IAM)** > **Add role assignment** > **Reader**, and assign it to the app.
+By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New registration** (single tenant). Copy **Application (client) ID** and **Directory (tenant) ID** from **Overview**. Under **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**, select `User.Read.All`, choose **Add permissions** and grant admin consent. Under **Certificates & secrets** > **Client secrets** > **New client secret**, create a secret and copy its **Value**. In each subscription, open **Access control (IAM)** > **Add** > **Add role assignment**, select **Reader** and assign it to the app.
 
 **2. Connect it in Open Compliance**
 
@@ -1928,7 +1930,7 @@ The JumpCloud connector reads one JumpCloud organisation through an administrato
 
 The **Connect JumpCloud** form asks for **Administrator API key** and, for an organisation in the EU or India, **Region** (`eu` or `in`).
 
-1. In the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** and add a dedicated administrator with the **Read Only** role and **Enable API access** on ([Required read-only scopes](#required-read-only-scopes)).
+1. As an **Administrator with Billing**, open the JumpCloud Admin Portal, go to **Settings** > **Administrators** > **+ Admin** > **As New** and add a dedicated administrator with the **Read Only** role and **Enable API access** on ([Required read-only scopes](#required-read-only-scopes)).
 2. Sign in to the Admin Portal as that administrator. Open the account name at the bottom left > **My API Key** > **Generate New API Key**. The key starts with `jca_` and expires after 90 days by default. Note its expiry date.
 3. In Open Compliance, open **Connectors** > **JumpCloud**, choose **Connect JumpCloud**, paste the key, set **Region** to `eu` or `in` if your organisation is in the EU or India, and choose **Save and connect**.
 4. On the **JumpCloud** page, choose **Connect JumpCloud** once more. The server checks the key and seals it. A multi-tenant (MSP) administrator also picks the organisation there.
@@ -1939,7 +1941,7 @@ Connected looks like this: the **JumpCloud** row on **Connectors** reads **Conne
 
 Create a dedicated read-only administrator account in the JumpCloud Admin Portal and generate its API key (`x-api-key`):
 
-1. Sign in as an **Administrator with Billing**, open **Settings > Administrators > + Admin**, assign the built-in **`Read Only`** role (or a narrower Custom Admin Role created under **Settings > Administrators > Custom Roles** covering only the read permissions below — **not** a Command Runner role, which receives HTTP `403` from Directory Insights, and **never** grant recovery-key retrieval permissions such as `GET /api/v2/systems/{system_id}/fdekey`), and check **Enable API access** (API access is disabled by default for new administrators).
+1. Sign in as an **Administrator with Billing**, open **Settings > Administrators > + Admin > As New**, assign the built-in **`Read Only`** role (or a narrower Custom Admin Role created under **Settings > Administrators > Custom Roles** covering only the read permissions below — **not** a Command Runner role, which receives HTTP `403` from Directory Insights, and **never** grant recovery-key retrieval permissions such as `GET /api/v2/systems/{system_id}/fdekey`), and check **Enable API access** (API access is disabled by default for new administrators).
 2. Sign in to the JumpCloud Admin Portal as that dedicated administrator and open **bottom-left account name > My API Key > Generate New API Key** (keys use the `jca_` prefix).
 3. Plan API key rotation: newly generated JumpCloud API keys default to a **90-day expiration** (configurable to 30, 60, or 90 days, Custom up to 365 days, or No Expiration; JumpCloud sends daily warning emails before expiry).
 
@@ -2695,8 +2697,8 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` before enabling the MongoDB A
 
 The **Connect MongoDB Atlas** form asks for **Organization ID**, **Service account client ID** and **Service account secret**.
 
-1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** and copy the 24-character ID.
-2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, choose a secret expiry, and give it only **Organization Read Only**. Choose **Create**.
+1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** > **General Settings** and copy the 24-character ID.
+2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, enter a description and set **Client Secret Expiration**. Under **Organization Permissions**, select only **Organization Read Only**. Choose **Create**.
 3. Copy the **Client ID** and **Client Secret**. Atlas shows the secret once.
 4. If your organization requires an IP access list for the Admin API, add your Open Compliance server's outgoing IP address to the service account.
 5. In Open Compliance, open **Connectors** > **MongoDB Atlas**, choose **Connect MongoDB Atlas**, fill the values and choose **Save and connect**.
@@ -2707,10 +2709,10 @@ Connected looks like this: the **MongoDB Atlas** row on **Connectors** reads **C
 ### Create a read-only OAuth 2.0 Service Account
 
 1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications** for the target organization.
-2. Select **Add new -> Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
+2. Select **Add new -> Service Account**, enter a name (for example `open-compliance-read-only`) and a description, set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
 3. Copy the generated **Client ID** and **Client Secret** once (Atlas will not show the secret again).
 4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), select **Add Access List Entry** on the Service Account to add Open Compliance's outbound egress IP/CIDR. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
-5. Note the organization's 24-character **Organization ID** under **Organization Settings**.
+5. Note the organization's 24-character **Organization ID** under **Organization Settings > General Settings**.
 
 ### Roles and why elevated write roles are excluded
 
@@ -2767,13 +2769,13 @@ The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed
 
 ### Connect Microsoft Intune step by step
 
-The **Connect Microsoft Intune** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). You need a Global Administrator or Privileged Role Administrator to grant consent.
+The **Connect Microsoft Intune** form asks for **Tenant ID**, **Client ID**, and a **Client secret** (or a **Client certificate**). Use a tenant with an active Intune license and an account allowed to register apps (for example, Application Developer). You need a Global Administrator or Privileged Role Administrator to grant consent.
 
-1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations** > **New registration**. Name it `open-compliance-intune`, keep **Accounts in this organizational directory only**, and choose **Register**.
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Name it `open-compliance-intune`, select **Single tenant only** for your tenant, and choose **Register**.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Add the permissions in [Microsoft Intune permissions](#microsoft-intune-permissions), such as `DeviceManagementManagedDevices.Read.All` and `DeviceManagementConfiguration.Read.All`.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Select both [Microsoft Intune permissions](#microsoft-intune-permissions) and choose **Add permissions**.
 4. Choose **Grant admin consent for** your tenant.
-5. Open **Certificates & secrets** > **New client secret** and copy the **Value** (shown once).
+5. Open **Certificates & secrets** > **Client secrets** > **New client secret** and copy the **Value** (shown once).
 6. In Open Compliance, open **Connectors** > **Microsoft Intune**, choose **Connect Microsoft Intune**, fill the values and choose **Save and connect**.
 
 Connected looks like this: the **Microsoft Intune** row on **Connectors** reads **Connected** and the four checks show results. Set each check's options under **Tests** > **Settings**.
@@ -3044,7 +3046,7 @@ The **Connect CrowdStrike Falcon** form asks for **API address**, **Client ID** 
 
 1. **API address:** the API host of your Falcon cloud: `https://api.crowdstrike.com` (US-1), `https://api.us-2.crowdstrike.com` (US-2), `https://api.eu-1.crowdstrike.com` (EU-1) or `https://api.laggar.gcw.crowdstrike.com` (US-GOV-1).
 2. In the Falcon console, go to **Support and resources** > **API clients and keys** > **Create API client**.
-3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope.
+3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope. Choose **Create**.
 4. Copy the **Client ID** and **Secret** (shown once).
 5. In Open Compliance, open **Connectors** > **CrowdStrike Falcon**, choose **Connect CrowdStrike Falcon**, fill the values and choose **Save and connect**.
 
@@ -3052,7 +3054,7 @@ Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** read
 
 ### Create the API client
 
-1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients & Keys** and choose **Create API client**.
+1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients and Keys** and choose **Create API client**.
 2. Give the client a name such as `open-compliance-read-only` and grant only the following read scopes:
 
    | Scope | Required by | What it lets the connector read |
@@ -3065,7 +3067,7 @@ Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** read
    | `Vulnerabilities: READ` | Spotlight scanner active | Queries Falcon Spotlight active (`open`, `reopen`) vulnerabilities and a bounded single-page newest-first `closed` probe (`limit=100`, `sort=updated_timestamp.desc`) with only the `host_info` facet (`GET /spotlight/combined/vulnerabilities/v1`; never sends `facet=cve` or queries `status:'expired'`), storing a compact per-host summary. |
 
    Never grant any `WRITE` scope (such as `Hosts: WRITE`, `Alerts: WRITE`, `Sensor update policies: WRITE`, or `Real time response`). Maintenance token endpoints (`/policy/combined/reveal-uninstall-token/v1`) are never called.
-3. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
+3. Choose **Create**. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
 
 Each run exchanges the client ID and client secret for a short-lived OAuth2 bearer token (30-minute token lifetime). Tokens stay in memory for that run only. Neither the client secret nor the bearer token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
 
