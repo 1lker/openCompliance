@@ -182,7 +182,8 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   const administers = !lacksViewCapability(access, "connectors");
   const sharedReason = reasonForAllTests(connector);
   // A connector that has not completed a run says so in its Connection fact; the tests do not say it again.
-  const reasonAbove = sharedReason === CONNECTOR_STATES[connector.state].notRun && detail !== undefined ? undefined : sharedReason;
+  const reasonAbove = health === "settings_missing"
+    || (sharedReason === CONNECTOR_STATES[connector.state].notRun && detail !== undefined) ? undefined : sharedReason;
   const noControl = noControlSummary(connector);
   const noRequirement = noRequirementSummary(connector, hasFrameworks);
   return (

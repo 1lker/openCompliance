@@ -69,6 +69,7 @@ export function runStatus(
 ): ConnectionHealthState {
   if (health !== "verified" && health !== "configured") return health;
   const recorded = rows.filter((row) => row.checkedAt);
-  return recorded.length > 0 && recorded.every((row) => row.coverageReasons.includes("setting_not_set"))
+  return recorded.length > 0 && recorded.every((row) =>
+    row.coverageReasons.length > 0 && row.coverageReasons.every((reason) => reason === "setting_not_set"))
     ? "settings_missing" : health;
 }

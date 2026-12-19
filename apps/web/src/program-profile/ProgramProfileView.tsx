@@ -400,7 +400,7 @@ function ConnectorSteps({ access, providers, onAccessChange }: {
         return (
           <ListRow key={provider} href={href} title={(
             <InlineRow as="span" justify="between">
-              <Mark kind="connector" id={provider}>{title}</Mark>
+              <Mark kind="connector" id={provider} inline>{title}</Mark>
               {action}
             </InlineRow>
           )} />
@@ -450,7 +450,10 @@ function FrameworkChoices({ entries, answers, selected, onChange, busy }: {
 }) {
   const { t } = useTranslation("people");
   const reasons = new Map(suggestedFrameworks(answers).map(({ framework, reason }) => [framework, reason]));
-  const available = entries.filter((entry) => !isEntryActive(entry) && entryPack(entry) && !entryPack(entry)?.superseded);
+  const available = entries.filter((entry) => {
+    const pack = entryPack(entry);
+    return !isEntryActive(entry) && pack && !pack.superseded;
+  });
   const reasonFor = (entry: FrameworkEntry) => {
     const pack = entryPack(entry);
     return pack?.origin === "shipped" ? reasons.get(pack.framework) : undefined;

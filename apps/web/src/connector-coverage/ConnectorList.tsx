@@ -31,7 +31,7 @@ function LastCompleteRun({ connector }: { connector: CoverageConnector }) {
   const { t } = useTranslation("evidence-connectors");
   return connector.lastCompleteRunAt
     ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
-    : <Text color="secondary">{t(settingsMissing(connector) ? "connectors.noCompleteRunYet" : "connectors.noRuns")}</Text>;
+    : <Text color="secondary">{t(settingsMissing(connector) ? "connectors.lastRunIncomplete" : "connectors.noRuns")}</Text>;
 }
 
 function CoverageCell({ connector, hasFrameworks }: { connector: CoverageConnector; hasFrameworks: boolean }) {
