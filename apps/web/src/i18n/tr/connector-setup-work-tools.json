@@ -97,8 +97,7 @@
   },
   "doppler": {
     "role": "Doppler'a çalışma alanı Owner'ı olarak giriş yapın. Audit token'ını yalnızca Owner'lar yönetebilir ve Audit API Team veya daha üst bir plan gerektirir.",
-    "create": "Tokens sayfasını açıp Audit sekmesini seçin. Gösterilen Audit token'ını kopyalayın; görünmüyorsa Roll ile bir tane oluşturun. dp.audit. ile başlar.",
-    "permissions": "Audit token'ı salt okunurdur. Gizli değerleri göremez ve hiçbir şeyi değiştiremez; yalnızca çalışma alanını ve üyelerini okur.",
+    "create": "Tokens sayfasını açıp Audit sekmesini seçin. Gösterilen Audit token'ını kopyalayın; görünmüyorsa Roll ile bir tane oluşturun. dp.audit. ile başlar. Audit token'ı salt okunurdur. Gizli değerleri göremez ve hiçbir şeyi değiştiremez; yalnızca çalışma alanını ve üyelerini okur.",
     "workplace": "Workplace kimliğini tarayıcınızın adres çubuğundan kopyalayın: dashboard.doppler.com/workplace/ kısmından sonraki bölüm.",
     "serviceAccount": "İsteğe bağlı, token testi için (Team veya Enterprise planı): Team → Service Accounts altında bir hesap oluşturun, ona yalnızca View Service Accounts ve View Service Account API Tokens izinlerini içeren bir satır içi rol verin ve proje erişimi vermeyin, ardından bir API token'ı ekleyin. dp.sa. ile başlar.",
     "connect": "Doppler'ı bağla seçeneğini seçin, workplace kimliğini ve Audit token'ını (oluşturduysanız hizmet hesabı token'ını da) girin, ardından kaydedip testleri çalıştırın."

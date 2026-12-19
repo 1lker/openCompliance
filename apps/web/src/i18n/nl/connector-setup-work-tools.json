@@ -97,8 +97,7 @@
   },
   "doppler": {
     "role": "Meld je bij Doppler aan als Owner van de workplace. Alleen Owners beheren het audittoken, en de Audit API vereist het Team-abonnement of hoger.",
-    "create": "Open Tokens en kies het tabblad Audit. Kopieer het getoonde audittoken; staat er geen, kies dan Roll om er een te maken. Het begint met dp.audit.",
-    "permissions": "Een audittoken is alleen-lezen. Het ziet geen secrets en wijzigt niets; het leest de workplace en de leden.",
+    "create": "Open Tokens en kies het tabblad Audit. Kopieer het getoonde audittoken; staat er geen, kies dan Roll om er een te maken. Het begint met dp.audit. Een audittoken is alleen-lezen. Het ziet geen secrets en wijzigt niets; het leest de workplace en de leden.",
     "workplace": "Kopieer de workplace-ID uit de adresbalk van je browser: het deel na dashboard.doppler.com/workplace/.",
     "serviceAccount": "Optioneel, voor de tokentest (Team- of Enterprise-abonnement): maak onder Team → Service Accounts een account, geef het een inline rol met alleen View Service Accounts en View Service Account API Tokens en geen projecttoegang, en voeg daarna een API-token toe. Het begint met dp.sa.",
     "connect": "Kies Doppler koppelen, voer de workplace-ID en het audittoken in (en het serviceaccounttoken als je dat hebt gemaakt), sla op en voer de tests uit."

@@ -525,7 +525,9 @@ fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
             summary = source_error_reason(error);
         }
         (None, None) => {
-            coverage = coverage.and(false, CoverageReason::SettingNotSet);
+            // The optional service account token is a credential, not a test setting: the gap is
+            // fixed in the connection form, so it reads as a missing permission.
+            coverage = coverage.and(false, CoverageReason::MissingPermission);
             summary = "No service account token is set, so service account tokens were not read."
                 .to_owned();
         }

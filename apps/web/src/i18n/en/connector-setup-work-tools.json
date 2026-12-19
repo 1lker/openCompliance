@@ -97,8 +97,7 @@
   },
   "doppler": {
     "role": "Sign in to Doppler as a workplace Owner. Only Owners can manage the Audit token, and the Audit API needs the Team plan or higher.",
-    "create": "Open Tokens and choose the Audit tab. Copy the Audit token shown; if none is shown, choose Roll to make one. It starts with dp.audit.",
-    "permissions": "An Audit token is read-only. It cannot see secrets or change anything; it reads the workplace and its members.",
+    "create": "Open Tokens and choose the Audit tab. Copy the Audit token shown; if none is shown, choose Roll to make one. It starts with dp.audit. An Audit token is read-only. It cannot see secrets or change anything; it reads the workplace and its members.",
     "workplace": "Copy the workplace ID from your browser's address bar: the part after dashboard.doppler.com/workplace/.",
     "serviceAccount": "Optional, for the token test (Team or Enterprise plan): under Team → Service Accounts, create an account, give it an inline role with only View Service Accounts and View Service Account API Tokens and no project access, then add an API token for it. It starts with dp.sa.",
     "connect": "Choose Connect Doppler, enter the workplace ID and the Audit token (and the service account token if you made one), then save and run the tests."

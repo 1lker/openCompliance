@@ -923,7 +923,7 @@
     "dopplerMfaRule": "Doppler member MFA",
     "dopplerTokensRule": "Doppler service account tokens",
     "dopplerWorkplace": "Workplace ID",
-    "dopplerSaml": "SAML single sign-on",
+    "dopplerSaml": "SAML SSO",
     "dopplerScim": "SCIM provisioning",
     "dopplerOn": "On",
     "dopplerSetup": "The Audit token is read-only and cannot see secrets. The optional service account token only lists service accounts and their tokens.",
@@ -931,6 +931,13 @@
     "dopplerRequired": "Connect a Doppler workplace to check member MFA and service account tokens.",
     "dopplerTokensSummary": "{{number}} of {{total}} within policy",
     "dopplerIdle": "Maximum days a token may go unused",
+    "dopplerRole": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "collaborator": "Collaborator",
+      "viewer": "Viewer",
+      "no_access": "No access"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin bindings",
     "kubernetesPolicies": "NetworkPolicies in each namespace",
@@ -1390,7 +1397,7 @@
     },
     "dopplerServiceAccounts": {
       "label": "Service account token (optional)",
-      "purpose": "Optional. List service accounts and their API tokens' expiry and last use. Give the account no project access, so it cannot read secrets."
+      "purpose": "List service accounts and their API tokens' expiry and last use. Give the account no project access, so it cannot read secrets."
     },
     "fleet": {
       "label": "Observer",

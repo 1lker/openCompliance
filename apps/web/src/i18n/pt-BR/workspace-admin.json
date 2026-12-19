@@ -934,7 +934,7 @@
     "dopplerMfaRule": "MFA dos membros do Doppler",
     "dopplerTokensRule": "Tokens de contas de serviço do Doppler",
     "dopplerWorkplace": "ID do workplace",
-    "dopplerSaml": "Login único SAML",
+    "dopplerSaml": "SAML SSO",
     "dopplerScim": "Provisionamento SCIM",
     "dopplerOn": "Ativado",
     "dopplerSetup": "O token de auditoria é somente leitura e não vê segredos. O token opcional de conta de serviço apenas lista as contas de serviço e seus tokens.",
@@ -942,6 +942,13 @@
     "dopplerRequired": "Conecte um workplace do Doppler para verificar a MFA dos membros e os tokens de contas de serviço.",
     "dopplerTokensSummary": "{{number}} de {{total}} dentro da política",
     "dopplerIdle": "Máximo de dias que um token pode ficar sem uso",
+    "dopplerRole": {
+      "owner": "Proprietário",
+      "admin": "Administrador",
+      "collaborator": "Colaborador",
+      "viewer": "Visualizador",
+      "no_access": "Sem acesso"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Vinculações de cluster-admin",
     "kubernetesPolicies": "NetworkPolicies em cada namespace",
@@ -1412,7 +1419,7 @@
     },
     "dopplerServiceAccounts": {
       "label": "Token de conta de serviço (opcional)",
-      "purpose": "Opcional. Lista as contas de serviço e a expiração e o último uso dos tokens de API delas. Não dê à conta acesso a projetos, para que ela não possa ler segredos."
+      "purpose": "Lista as contas de serviço e a expiração e o último uso dos tokens de API delas. Não dê à conta acesso a projetos, para que ela não possa ler segredos."
     },
     "fleet": {
       "label": "Observer",

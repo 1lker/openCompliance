@@ -923,7 +923,7 @@
     "dopplerMfaRule": "MFA van Doppler-leden",
     "dopplerTokensRule": "Tokens van Doppler-serviceaccounts",
     "dopplerWorkplace": "Workplace-ID",
-    "dopplerSaml": "SAML-single sign-on",
+    "dopplerSaml": "SAML SSO",
     "dopplerScim": "SCIM-provisioning",
     "dopplerOn": "Aan",
     "dopplerSetup": "Het audittoken is alleen-lezen en ziet geen secrets. Het optionele serviceaccounttoken toont alleen serviceaccounts en hun tokens.",
@@ -931,6 +931,13 @@
     "dopplerRequired": "Koppel een Doppler-workplace om de MFA van leden en tokens van serviceaccounts te controleren.",
     "dopplerTokensSummary": "{{number}} van {{total}} binnen het beleid",
     "dopplerIdle": "Maximaal aantal dagen dat een token ongebruikt mag blijven",
+    "dopplerRole": {
+      "owner": "Eigenaar",
+      "admin": "Beheerder",
+      "collaborator": "Medewerker",
+      "viewer": "Kijker",
+      "no_access": "Geen toegang"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin-bindingen",
     "kubernetesPolicies": "NetworkPolicies in elke namespace",
@@ -1390,7 +1397,7 @@
     },
     "dopplerServiceAccounts": {
       "label": "Serviceaccounttoken (optioneel)",
-      "purpose": "Optioneel. Toont serviceaccounts en de vervaldatum en het laatste gebruik van hun API-tokens. Geef het account geen projecttoegang, zodat het geen secrets kan lezen."
+      "purpose": "Toont serviceaccounts en de vervaldatum en het laatste gebruik van hun API-tokens. Geef het account geen projecttoegang, zodat het geen secrets kan lezen."
     },
     "fleet": {
       "label": "Observer",

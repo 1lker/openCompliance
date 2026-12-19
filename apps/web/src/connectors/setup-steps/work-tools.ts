@@ -136,7 +136,6 @@ export const workToolsSetupSteps: SetupSteps = {
   doppler: () => [
     { text: text("doppler.role") },
     { text: text("doppler.create") },
-    { text: text("doppler.permissions") },
     { text: text("doppler.workplace") },
     { text: text("doppler.serviceAccount") },
     { text: text("doppler.connect") },

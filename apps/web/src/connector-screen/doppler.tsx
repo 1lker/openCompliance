@@ -19,12 +19,20 @@ const ORDER: Record<Member["standing"], number> = {
   no_two_factor: 0, not_reported: 1, two_factor: 2, sso: 3,
 };
 
+/** Doppler's workplace roles, as its API names them; any other role is shown as Doppler sent it. */
+const ROLES = ["owner", "admin", "collaborator", "viewer", "no_access"] as const;
+
+function roleText(role: string): string {
+  const known = ROLES.find((item) => item === role);
+  return known ? translate(`connections.dopplerRole.${known}`) : role;
+}
+
 function row(member: Member): ResultRow {
   return {
     id: member.memberId,
     name: member.name?.trim() || member.email,
     identifier: member.name?.trim() ? member.email : null,
-    detail: member.role,
+    detail: roleText(member.role),
     inScope: true,
     order: ORDER[member.standing],
     standing: <LifecycleText kind="connector_account" state={member.standing} />,
@@ -51,13 +59,15 @@ function Details({ connection, run }: { connection: Connection; run: Run | null 
       ruleId={MFA_RULE}
       disconnected={connection.disconnected}
       parameters={[]}
+      hasSettings={false}
       assessment={assessment}
       rows={(assessment?.members ?? []).map(row)}
       figuresLabel={t("connections.twoFactorLatest")}
       figures={assessment ? [
         { label: t("connections.withTwoFactor"), value: assessment.passing, of: assessment.inScope, unit: t("connections.memberUnit"), bar: true, always: true },
-        { label: t("connections.withoutTwoFactor"), value: assessment.failing },
-        { label: t("connections.undecided"), value: assessment.undecided },
+        // The same words as the members' standing chips, short enough to stay on one line at 360 px.
+        { label: t("lifecycle.connector_account.no_two_factor"), value: assessment.failing },
+        { label: t("connections.notReported"), value: assessment.undecided },
       ] : []}
       nameHeader={t("connections.account")}
       detailHeader={t("connections.role")}

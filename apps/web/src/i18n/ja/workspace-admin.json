@@ -923,7 +923,7 @@
     "dopplerMfaRule": "Doppler メンバーの MFA",
     "dopplerTokensRule": "Doppler サービスアカウントのトークン",
     "dopplerWorkplace": "ワークプレイス ID",
-    "dopplerSaml": "SAML シングルサインオン",
+    "dopplerSaml": "SAML SSO",
     "dopplerScim": "SCIM プロビジョニング",
     "dopplerOn": "オン",
     "dopplerSetup": "Audit トークンは読み取り専用で、シークレットを見ることはできません。任意のサービスアカウントトークンは、サービスアカウントとそのトークンを一覧するだけです。",
@@ -931,6 +931,13 @@
     "dopplerRequired": "メンバーの MFA とサービスアカウントのトークンを確認するには、Doppler のワークプレイスを接続してください。",
     "dopplerTokensSummary": "{{total}} 件中 {{number}} 件がポリシー内",
     "dopplerIdle": "トークンが未使用のままでよい最大日数",
+    "dopplerRole": {
+      "owner": "オーナー",
+      "admin": "管理者",
+      "collaborator": "コラボレーター",
+      "viewer": "閲覧者",
+      "no_access": "アクセスなし"
+    },
     "kubernetesCluster": "クラスター",
     "kubernetesBindings": "cluster-adminのバインディング",
     "kubernetesPolicies": "各名前空間のNetworkPolicy",
@@ -1390,7 +1397,7 @@
     },
     "dopplerServiceAccounts": {
       "label": "サービスアカウントトークン(任意)",
-      "purpose": "任意。サービスアカウントと、その API トークンの有効期限と最終使用日時を一覧します。シークレットを読めないよう、アカウントにはプロジェクトへのアクセス権を与えないでください。"
+      "purpose": "サービスアカウントと、その API トークンの有効期限と最終使用日時を一覧します。シークレットを読めないよう、アカウントにはプロジェクトへのアクセス権を与えないでください。"
     },
     "fleet": {
       "label": "閲覧者",
