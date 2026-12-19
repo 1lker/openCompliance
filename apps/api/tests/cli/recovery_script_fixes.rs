@@ -562,15 +562,16 @@ fn is_upper_env_ident(value: &str) -> bool {
 }
 
 fn looks_like_secret_var(name: &str) -> bool {
-    const NON_SECRET_ALLOWLIST: &[&str] = &[
+    const RECOVERY_EXCLUSIONS: &[&str] = &[
         "OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS",
         "OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS",
         "OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE",
         "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
         "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH",
         "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION",
+        "OPEN_COMPLIANCE_NEW_ENCRYPTION_SECRET_FILE",
     ];
-    if NON_SECRET_ALLOWLIST.contains(&name) {
+    if RECOVERY_EXCLUSIONS.contains(&name) {
         return false;
     }
     name == "DATABASE_URL"
