@@ -3,9 +3,9 @@ import type { PackSummary } from "./transport";
 
 export function evidenceParts(progress: NonNullable<PackSummary["evidenceProgress"]>) {
   return [
-    { part: "controls", label: translate("controlsWithCurrentEvidence"), data: progress.controls },
-    { part: "policies", label: translate("policiesInForce"), data: progress.policies },
-    { part: "documents", label: translate("requiredDocumentsCollected"), data: progress.evidenceDocuments },
-    { part: "checks", label: translate("pinnedTestsPassing"), data: progress.checks },
+    { part: "controls", short: translate("evidence"), label: translate("controlsWithCurrentEvidence"), data: progress.controls },
+    { part: "policies", short: translate("policyCountLabel"), label: translate("policiesInForce"), data: progress.policies },
+    { part: "documents", short: translate("documentCountLabel"), label: translate("requiredDocumentsCollected"), data: progress.evidenceDocuments },
+    { part: "checks", short: translate("testCountLabel"), label: translate("pinnedTestsPassing"), data: progress.checks },
   ] as const;
 }

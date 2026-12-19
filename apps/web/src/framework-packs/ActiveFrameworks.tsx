@@ -5,7 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { workspaceHref } from "../routes/paths";
-import { ActionLink, EmptyState, Facts, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
+import { ActionLink, EmptyState, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
@@ -115,12 +115,12 @@ function figureText(figure?: ReadinessFigure | null) {
 
 function evidence(pack?: PackSummary) {
   if (!pack?.evidenceProgress) return undefined;
-  return (
-    <Facts placement="page" items={evidenceParts(pack.evidenceProgress).map(({ label, data }) => ({
-      label,
-      value: <Text hasTabularNumbers>{translate("partOfTotal", { value: formatCount(data.met), second: formatCount(data.total) })}</Text>,
-    }))} />
-  );
+  return evidenceParts(pack.evidenceProgress).map(({ part, short, label, data }) => ({
+    key: part,
+    label: short,
+    description: label,
+    count: translate("partOfTotal", { value: formatCount(data.met), second: formatCount(data.total) }),
+  }));
 }
 
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {

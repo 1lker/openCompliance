@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,7 +32,7 @@ export type ReadinessRow = {
   figure: ReactNode;
   /** The figure in words, read in its place by a screen reader (`19%, 9 of 47 requirements met`). */
   figureLabel?: string;
-  evidence?: ReactNode;
+  evidence?: readonly { key: string; label: string; description: string; count: string }[];
   action?: ReactNode;
   menu?: ReactNode;
   /** Rows of the framework's parts, drawn indented under it. */
@@ -41,7 +42,8 @@ export type ReadinessRow = {
 };
 
 function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
-  const line = (
+  const { t } = useTranslation("controls-frameworks");
+  return (
     <div className="oc-readiness-row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name">
         {row.mark && <span className="oc-readiness-row-mark">{row.mark}</span>}
@@ -56,16 +58,28 @@ function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
       <div className="oc-readiness-row-figure">
         {row.figureLabel ? (
           <>
-            <span aria-hidden>{row.figure}</span>
+            <span className="oc-readiness-requirements" aria-hidden>
+              <Text type="supporting" color="secondary">{t("requirements")}</Text>
+              {row.figure}
+            </span>
             <VisuallyHidden>{row.figureLabel}</VisuallyHidden>
           </>
         ) : row.figure}
       </div>
       <div className="oc-readiness-row-action">{row.action}</div>
       <div className="oc-readiness-row-menu">{row.menu}</div>
+      {row.evidence && (
+        <dl className="oc-readiness-evidence">
+          {row.evidence.map(({ key, label, description, count }) => (
+            <div key={key}>
+              <dt><Text type="supporting" color="secondary" aria-hidden>{label}</Text><VisuallyHidden>{description}</VisuallyHidden></dt>
+              <dd><Text type="supporting" hasTabularNumbers>{count}</Text></dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
-  return row.evidence ? <>{line}<div className="oc-readiness-row-footer">{row.evidence}</div></> : line;
 }
 
 /**
