@@ -668,7 +668,10 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let (exit, report) = check(Some(&url), &multi);
     assert_eq!(exit, 1);
     assert_eq!(report["deploymentValid"], false);
-    assert_eq!(report["blockedSetting"], "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE");
+    assert_eq!(
+        report["blockedSetting"],
+        "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"
+    );
     let (exit, stdout, stderr) = run(&[], Some(&url), &multi);
     assert_ne!(exit, 0);
     assert!(stderr.contains("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"));
