@@ -160,7 +160,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
                 {group.entries.map((entry) => {
                   const { likelihood, impact } = riskScoresOf(entry);
                   return (
-                    <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
+                    <CheckboxListItem key={entry.id} value={entry.id} label={<Text>{entry.title}</Text>}
                       description={(
                         <TightStack>
                           {/* The scenario opens once the risk is picked: titles and ratings are enough to compare. */}
