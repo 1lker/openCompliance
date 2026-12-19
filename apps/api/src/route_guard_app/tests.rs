@@ -1710,6 +1710,12 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/session"),
     // Signs out, also when the session has already ended.
     ("DELETE", "/session"),
+    // The sign-in page asks whether to offer a password form; it answers one flag.
+    ("GET", "/sign-in"),
+    // The first step of a password sign-in: an email and a password, before any session.
+    ("POST", "/sign-in/password"),
+    // The second step, for the browser the first step gave its cookie to; it opens the session.
+    ("POST", "/sign-in/code"),
     // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.

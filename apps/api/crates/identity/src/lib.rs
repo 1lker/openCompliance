@@ -11,6 +11,7 @@ pub mod language_settings;
 pub mod members;
 pub mod my_name;
 pub mod oidc_routes;
+pub mod password_sign_in;
 pub mod roles;
 mod routes;
 pub mod scim;

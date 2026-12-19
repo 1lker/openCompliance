@@ -813,6 +813,581 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/account/password": {
+      "put": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "Changes the password. The authenticator app and the recovery codes stay; the member's other\nsessions end.",
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The password changed and the member's other sessions ended"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No password is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "post": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody\nsigns in with it until `confirm` has seen a code from the app.",
+        "operationId": "startPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password is kept until an authenticator code confirms it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatorSetup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `password_already_set`: change the password instead",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/password/confirm": {
+      "post": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "Confirms the password with a first code from the authenticator app, and answers the recovery codes.",
+        "operationId": "confirmPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password and the authenticator app are set; the recovery codes, once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No password is waiting to be confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`credentials_invalid`: the code is not the app's current one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong codes; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/password/remove": {
+      "post": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "Removes the password, the authenticator app and the recovery codes. The member signs in by\nan administrator's link again until they set a new password.",
+        "operationId": "removePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The password, the authenticator app and the recovery codes are removed"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No password is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`credentials_invalid`: the current password is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/recovery-codes": {
+      "post": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "Replaces the recovery codes: the old ones stop working.",
+        "operationId": "replaceRecoveryCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "New recovery codes, once; the old ones no longer work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No password is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`credentials_invalid`: the current password is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The recovery codes could not be replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/sign-in": {
+      "get": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "operationId": "readAccountSignIn",
+        "responses": {
+          "200": {
+            "description": "The member's own sign-in methods",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSignIn"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in methods could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/ai-assistant": {
       "get": {
         "tags": [
@@ -78644,6 +79219,214 @@
         "x-required-capability": "public"
       }
     },
+    "/api/sign-in": {
+      "get": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "operationId": "readSignInOptions",
+        "responses": {
+          "200": {
+            "description": "What the sign-in page offers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptions"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in options could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/code": {
+      "post": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "The second step: a code from the authenticator app, or a recovery code, for the browser that\njust gave the right password. Opens the session.",
+        "operationId": "signInWithCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Session cookie issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the code is wrong or was used, or the password step has run out; or the reviewer's audit access has ended: then the explanation is included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Password sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Session could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/password": {
+      "post": {
+        "tags": [
+          "password_sign_in"
+        ],
+        "summary": "The first step: the email and the password. A right password opens no session; it starts\nthe second step, which the browser carries in an HttpOnly cookie for five minutes. Every\nrefusal is the same answer after the same work, whether the email is known or not.",
+        "operationId": "signInWithPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password is right; the second step is owed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the email or the password is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Password sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/signature-requests": {
       "get": {
         "tags": [
@@ -96829,6 +97612,37 @@
           }
         }
       },
+      "AccountSignIn": {
+        "type": "object",
+        "description": "A member's own sign-in methods, for their account page.",
+        "required": [
+          "offered"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The email the member signs in with, when they have one. A password needs it."
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether this server signs members in by password at all."
+          },
+          "password": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PasswordState",
+                "description": "The member's password, when one is set and its authenticator app confirmed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "AccountSource": {
         "type": "object",
         "required": [
@@ -104054,6 +104868,48 @@
               "null"
             ],
             "description": "With identity sign-in, the workspace's ID when the deployment holds exactly one, so the\nsign-in screen need not ask for it."
+          }
+        }
+      },
+      "AuthenticatorCode": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The six digits the authenticator app shows now.",
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^[0-9]{6}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthenticatorSetup": {
+        "type": "object",
+        "description": "What an authenticator app needs to start showing this member's codes. Shown once.",
+        "required": [
+          "secret",
+          "uri",
+          "qr"
+        ],
+        "properties": {
+          "qr": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The address as a QR code: rows of `1` (dark) and `0` (light)."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret, for an app that takes it typed (base32)."
+          },
+          "uri": {
+            "type": "string",
+            "description": "The same as an address an authenticator app opens."
           }
         }
       },
@@ -119115,6 +119971,19 @@
           }
         }
       },
+      "CurrentPassword": {
+        "type": "object",
+        "required": [
+          "currentPassword"
+        ],
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomCatalogEntry": {
         "type": "object",
         "description": "A custom rule in the catalog. Its results are self-reported.",
@@ -129223,6 +130092,7 @@
           "corrective_action_required",
           "credential_refused",
           "credential_unreadable",
+          "credentials_invalid",
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
@@ -129614,6 +130484,8 @@
           "pack_inactive",
           "pack_superseded",
           "pagerduty_run_in_progress",
+          "password_already_set",
+          "password_too_short",
           "pause_interval_overlaps",
           "payload_too_large",
           "pdf_encrypted",
@@ -157695,6 +158567,21 @@
         },
         "additionalProperties": false
       },
+      "NewPassword": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "At least 12 characters. Any characters; length is what counts.",
+            "maxLength": 256,
+            "minLength": 12
+          }
+        },
+        "additionalProperties": false
+      },
       "NewSignatureRequest": {
         "type": "object",
         "required": [
@@ -164106,6 +164993,62 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PasswordChange": {
+        "type": "object",
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 12
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordSignIn": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The member's work email.",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordState": {
+        "type": "object",
+        "required": [
+          "changedAt",
+          "recoveryCodesLeft"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recoveryCodesLeft": {
+            "type": "integer",
+            "format": "int64",
+            "description": "One-time recovery codes not used yet."
           }
         }
       },
@@ -176444,6 +177387,21 @@
           "recorded"
         ]
       },
+      "RecoveryCodes": {
+        "type": "object",
+        "description": "The member's one-time recovery codes. Shown once: only their digests are kept.",
+        "required": [
+          "codes"
+        ],
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "RecoveryDatabaseState": {
         "type": "string",
         "description": "Database ledger state reported by `verify-recovery`.",
@@ -186476,6 +187434,29 @@
           "not_recorded"
         ]
       },
+      "SecondStep": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The six digits the authenticator app shows now.",
+            "maxLength": 6,
+            "minLength": 6
+          },
+          "recoveryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the member's unused recovery codes, in place of `code`.",
+            "maxLength": 32
+          }
+        },
+        "additionalProperties": false
+      },
       "SecurityQuestion": {
         "type": "object",
         "description": "One question of a questionnaire with its answer.",
@@ -189581,6 +190562,32 @@
           "accessCode",
           "oidc"
         ]
+      },
+      "SignInOptions": {
+        "type": "object",
+        "description": "What the sign-in page offers besides what the deployment's mode already says.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "boolean",
+            "description": "Whether members can sign in with their email and password here."
+          }
+        }
+      },
+      "SignInStep": {
+        "type": "object",
+        "description": "What the browser does after the password was right.",
+        "required": [
+          "step"
+        ],
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "Always `code`: ask for the authenticator code or a recovery code."
+          }
+        }
       },
       "SignOffAccessReview": {
         "type": "object",

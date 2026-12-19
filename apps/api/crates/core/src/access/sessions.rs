@@ -268,6 +268,13 @@ pub async fn sign_in(
     event(&mut transaction, &member.0, &member.1, "signed_in", None)
         .await
         .map_err(errors::database_unavailable)?;
+    // A link or a code is one step: what an earlier password sign-in recorded no longer holds.
+    sqlx::query("DELETE FROM member_sign_in_factors WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&member.0)
+        .bind(&member.1)
+        .execute(&mut *transaction)
+        .await
+        .map_err(errors::database_unavailable)?;
     // After the previous session has ended with its own record, and under the membership
     // lock, the same order as a role change or a deactivation of this member.
     oidc_store::purge_expired_member_credentials(&mut transaction, &member.0, &member.1)
@@ -288,6 +295,141 @@ pub async fn sign_in(
             .access
             .session_cookies(&token, SESSION_MAX_AGE_SECONDS),
     ))
+}
+
+/// How a member proved who they are on a server that signs in without an identity provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalMethod {
+    /// A password and a second step: a code from the member's authenticator app or one of their
+    /// one-time recovery codes.
+    Password,
+}
+
+impl LocalMethod {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+        }
+    }
+}
+
+/// Whether this server signs members in itself (a link, a code, a password), which it does only
+/// without an identity provider. Holds the sign-in policy until the transaction ends, like the
+/// access-code sign-in, so a mode change waits for the sign-in or the sign-in sees the new mode.
+pub async fn local_sign_in_is_current(
+    connection: &mut PgConnection,
+    policy: &super::AccessPolicy,
+) -> Result<bool, AppError> {
+    if policy.oidc.is_some() {
+        return Ok(false);
+    }
+    oidc_store::require_preview_policy(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+/// Holds a member's row the way every sign-in does before it reads or writes what depends on
+/// it (codes, passwords, sessions), so a role change or a deactivation waits or goes first.
+/// Answers whether the member exists.
+pub async fn hold_membership(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2 FOR NO KEY UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+    .map(|held| held.is_some())
+    .map_err(errors::database_unavailable)
+}
+
+/// Ends every session of a member except the browser's own: after a password change, whoever
+/// else held a session signs in again.
+pub async fn end_other_sessions(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    workspace: &str,
+    member: &str,
+) -> Result<(), AppError> {
+    let own = state.access.session_digest(headers);
+    sqlx::query(
+        "DELETE FROM sessions
+         WHERE workspace_id = $1 AND member_id = $2 AND digest IS DISTINCT FROM $3",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(own.as_ref().map(<[u8; 32]>::as_slice))
+    .execute(connection)
+    .await
+    .map(|_| ())
+    .map_err(errors::database_unavailable)
+}
+
+/// Opens a browser session for a member who has just proved both steps of a local sign-in, and
+/// answers the cookies that carry it. The same steps, in the same order, as the access-code
+/// sign-in: a suspended company and a workspace that requires SAML refuse, a reviewer whose
+/// audit access has ended is told why, the browser's previous session ends with its own record,
+/// and the sign-in is recorded. The caller has checked [`local_sign_in_is_current`] and holds
+/// the member's row ([`hold_membership`]) in this transaction, and commits it.
+pub async fn open_local_session(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    workspace: &str,
+    member: &str,
+    method: LocalMethod,
+) -> Result<HeaderMap, AppError> {
+    if state.access.multi_workspace {
+        crate::platform::require_active(connection, workspace).await?;
+    }
+    super::saml::check_fallback(connection, workspace, member).await?;
+    let token = random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let digest = digest_token(&token).expect("Generated token is valid");
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, local_method)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(digest.as_slice())
+    .bind(workspace)
+    .bind(member)
+    .bind(method.as_str())
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(explanation) = ended::explanation(connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(ended::access_ended_error(explanation));
+    }
+    end_browser_sessions(connection, &state.access, headers).await?;
+    event(connection, workspace, member, "signed_in", None)
+        .await
+        .map_err(errors::database_unavailable)?;
+    // Both steps were proved here, so the member's latest sign-in had a second factor.
+    sqlx::query(
+        "INSERT INTO member_sign_in_factors (workspace_id, member_id, second_factor)
+         VALUES ($1, $2, true)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE
+         SET second_factor = true, signed_in_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    oidc_store::purge_expired_member_credentials(connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(state
+        .access
+        .session_cookies(&token, SESSION_MAX_AGE_SECONDS))
 }
 
 #[utoipa::path(

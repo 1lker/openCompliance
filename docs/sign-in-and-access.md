@@ -24,6 +24,32 @@ Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
 
+## Sign in with a password
+
+On a server without an identity provider (preview mode), a member can sign in with their email and a password instead of asking an administrator for a new link each time. A password alone never opens a session: every password sign-in also needs a six-digit code from an authenticator app (any app that reads the standard QR code, such as 1Password, Google Authenticator or Aegis), or one of the member's recovery codes. A server that uses shared sign-in with OIDC or SAML does not offer passwords; there the identity provider holds them.
+
+A member sets it up once, while signed in, and needs an email on their member record:
+
+1. Choose a password of at least 12 characters. Any characters; length is what counts.
+2. Scan the QR code with the authenticator app and enter the code it shows. Until this step the password signs nobody in.
+3. Keep the ten recovery codes the app shows once. Each works one time in place of the authenticator code.
+
+Changing the password asks for the current one and ends the member's other sessions. Removing it removes the authenticator app and the recovery codes too, and the member goes back to sign-in links. Activity records each of these, and each use of a recovery code. An administrator's link or a host-issued code still signs anyone in, so a member who loses both the app and the recovery codes is not locked out.
+
+The server keeps none of it as given: the password as an Argon2id hash with its own salt, the recovery codes as SHA-256 digests, and the authenticator secret sealed under the server's encryption secret when `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set (see [Cryptography](cryptography.md)). Wrong passwords and wrong codes count against the same limits as every other sign-in attempt; an email nobody has answers exactly like a wrong password; five wrong codes end a password step, which lasts five minutes.
+
+These are the routes. The app's own pages for them (the sign-in page and **Settings > Account**) arrive in the release after the routes; until then they are reachable through the API only.
+
+| Route | What it does |
+|---|---|
+| `GET /api/sign-in` | Whether this server offers password sign-in |
+| `POST /api/sign-in/password` | First step: email and password. Answers `{"step":"code"}` and no session |
+| `POST /api/sign-in/code` | Second step: `code` or `recoveryCode`. Opens the session |
+| `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left |
+| `POST /api/account/password`, `POST /api/account/password/confirm` | Set a password, then confirm it with a first authenticator code |
+| `PUT /api/account/password`, `POST /api/account/password/remove` | Change or remove it, with the current password |
+| `POST /api/account/recovery-codes` | Replace the recovery codes, with the current password |
+
 ## How long a session lasts
 
 A session ends after a time without use, and at the latest a fixed time after sign-in, however it was started (a sign-in link, the identity provider, SAML or an embedded sign-in). Out of the box that is 24 hours without use and 7 days in all. A workspace administrator changes both under **Settings > Workspace**: **Sign out after no use for** (1 hour to 7 days) and **Sign in again at least every** (1 day to 30 days). Through the API (`PUT /api/workspace/session-settings`) the time without use can be anything from 15 minutes and the longest session anything from 1 hour, both up to 30 days. A shorter limit applies to open sessions at once; a longer one applies to an open session from its next use. Activity records the change.

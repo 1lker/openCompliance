@@ -1,0 +1,1163 @@
+//! Signing in with a password and a second step, on a server without an identity provider.
+//!
+//! A member who is signed in (by an administrator's link, the first time) sets a password and
+//! an authenticator app under their account, and gets one-time recovery codes. From then on they
+//! sign in with their work email and password, then a code from the app or a recovery code. A
+//! password alone never opens a session. Passwords are kept as Argon2id hashes, the authenticator
+//! secret sealed under the server's encryption secret when it has one, recovery codes as digests.
+
+mod factors;
+
+use std::sync::Arc;
+
+use axum::{
+    Extension, Json,
+    extract::{State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode, header},
+};
+use chrono::{DateTime, Utc};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, LocalMethod, Member},
+    errors,
+    server_secret::{EncryptionSecret, Purpose},
+    signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+use tokio::sync::Semaphore;
+use utoipa::ToSchema;
+
+use factors::PasswordHash;
+#[cfg(any(test, feature = "test-support"))]
+pub use factors::current_totp_code;
+pub use factors::{PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARS, acceptable_password};
+
+/// How long a browser that gave the right password has for its second step.
+const STEP_SECONDS: u32 = 5 * 60;
+/// Wrong codes one password step accepts before it must start again.
+const STEP_TRIES: i16 = 5;
+/// Members with one email across workspaces a sign-in looks at. Each costs a full password check.
+const CANDIDATES: i64 = 5;
+
+/// Whether this server signs members in by password at all: only without an identity provider,
+/// and never on the example or demo servers, whose members are not real.
+fn offered(state: &AppState) -> bool {
+    state.access.oidc.is_none() && !state.access.approval_example
+}
+
+fn refused() -> AppError {
+    errors::unauthorized(ErrorCode::CredentialsInvalid)
+}
+
+/// A wrong password or code from a member who is signed in. Not 401, which says the session ended.
+fn wrong_proof() -> AppError {
+    errors::unprocessable(ErrorCode::CredentialsInvalid)
+}
+
+fn unavailable() -> AppError {
+    AppError::internal(ErrorCode::AccessUnavailable)
+}
+
+/// One attempt against the limits every sign-in shares: failures per source address and per
+/// member within a window (`signin_throttle`).
+struct Attempt {
+    throttle: Option<SignInThrottle>,
+    source: Option<std::net::IpAddr>,
+}
+
+impl Attempt {
+    fn new(
+        throttle: Option<Extension<SignInThrottle>>,
+        peer: PeerAddr,
+        headers: &HeaderMap,
+    ) -> Self {
+        let throttle = throttle.map(|Extension(throttle)| throttle);
+        let source = throttle
+            .as_ref()
+            .map(|throttle| throttle.source_ip(peer, headers));
+        Self { throttle, source }
+    }
+
+    fn admit_source(&self) -> Result<(), AppError> {
+        match self.throttle.as_ref().zip(self.source) {
+            Some((throttle, source)) => throttle.check_source(source).map_or(Ok(()), |retry| {
+                Err(access::ended::rate_limited_error(retry))
+            }),
+            None => Ok(()),
+        }
+    }
+
+    fn admit(&self, target: &MemberTarget) -> Result<(), AppError> {
+        match self.throttle.as_ref() {
+            Some(throttle) => throttle.check_member(target).map_or(Ok(()), |retry| {
+                Err(access::ended::rate_limited_error(retry))
+            }),
+            None => Ok(()),
+        }
+    }
+
+    async fn failed(&self, state: &AppState, target: &MemberTarget) {
+        if let Some((throttle, source)) = self.throttle.as_ref().zip(self.source)
+            && let Some(summary) = throttle.record_failure(source, Some(target))
+        {
+            signin_throttle::record_throttled_event(state, &summary).await;
+        }
+    }
+
+    fn succeeded(&self, target: &MemberTarget) {
+        if let Some(throttle) = self.throttle.as_ref() {
+            throttle.clear_member(target);
+        }
+    }
+}
+
+fn target(workspace: &str, member: &str) -> MemberTarget {
+    MemberTarget {
+        workspace_id: workspace.to_owned(),
+        member_id: member.to_owned(),
+    }
+}
+
+/// The limit for an email nobody has a password for: counted like a member's, under a name no
+/// member has, so the answer does not tell which emails have one.
+fn unknown_target(email: &str) -> MemberTarget {
+    let digest = Sha256::digest(email.as_bytes());
+    let mut name = String::from("email:");
+    for byte in &digest[..16] {
+        name.push_str(&format!("{byte:02x}"));
+    }
+    MemberTarget {
+        workspace_id: String::new(),
+        member_id: name,
+    }
+}
+
+fn secret_aad(workspace: &str, member: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(workspace.len() + member.len() + 1);
+    aad.extend_from_slice(workspace.as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(member.as_bytes());
+    aad
+}
+
+/// The authenticator secret as it is kept, and whether it is sealed.
+fn kept_secret(
+    encryption: Option<&EncryptionSecret>,
+    workspace: &str,
+    member: &str,
+    secret: &[u8],
+) -> Result<(Vec<u8>, bool), AppError> {
+    match encryption {
+        Some(encryption) => encryption
+            .seal_for(
+                Purpose::MemberTotpSecret,
+                &secret_aad(workspace, member),
+                secret,
+            )
+            .map(|sealed| (sealed, true))
+            .map_err(|_| AppError::internal(ErrorCode::SealFailed)),
+        None => Ok((secret.to_vec(), false)),
+    }
+}
+
+/// The authenticator secret as it is used. A sealed one needs the encryption secret it was
+/// sealed under; without it nobody is admitted.
+fn usable_secret(
+    encryption: Option<&EncryptionSecret>,
+    workspace: &str,
+    member: &str,
+    kept: &[u8],
+    sealed: bool,
+) -> Option<Vec<u8>> {
+    if !sealed {
+        return Some(kept.to_vec());
+    }
+    encryption?.open_for(
+        Purpose::MemberTotpSecret,
+        &secret_aad(workspace, member),
+        kept,
+        |plain| Some(plain.to_vec()),
+    )
+}
+
+/// Password checks that run at once. Each takes about 19 MiB and a core for a moment, so a burst
+/// of sign-ins waits its turn instead of taking the server's memory.
+static CHECKS: Semaphore = Semaphore::const_new(4);
+
+/// Runs one piece of password work off the request threads, in its turn.
+async fn in_turn<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, AppError> {
+    let _turn = CHECKS.acquire().await.map_err(|_| unavailable())?;
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| unavailable())
+}
+
+async fn hashed(password: String) -> Result<PasswordHash, AppError> {
+    in_turn(move || factors::hash_password(&password))
+        .await?
+        .ok_or_else(unavailable)
+}
+
+async fn matches(password: String, kept: PasswordHash) -> Result<bool, AppError> {
+    in_turn(move || factors::password_matches(&password, &kept)).await
+}
+
+#[derive(sqlx::FromRow)]
+struct Kept {
+    password_hash: Vec<u8>,
+    password_salt: Vec<u8>,
+    memory_kib: i32,
+    passes: i32,
+    lanes: i32,
+    totp_secret: Vec<u8>,
+    totp_sealed: bool,
+    totp_last_step: i64,
+    confirmed: bool,
+}
+
+impl Kept {
+    fn password(&self) -> PasswordHash {
+        PasswordHash {
+            hash: self.password_hash.clone(),
+            salt: self.password_salt.clone(),
+            memory_kib: u32::try_from(self.memory_kib).unwrap_or(u32::MAX),
+            passes: u32::try_from(self.passes).unwrap_or(u32::MAX),
+            lanes: u32::try_from(self.lanes).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// The member's password row, held until the transaction ends.
+async fn held(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<Kept>, AppError> {
+    sqlx::query_as::<_, Kept>(
+        "SELECT password_hash, password_salt, memory_kib, passes, lanes, totp_secret, totp_sealed,
+                totp_last_step, confirmed_at IS NOT NULL AS confirmed
+         FROM member_passwords WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+async fn replace_recovery_codes(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Vec<String>, AppError> {
+    let codes = factors::new_recovery_codes().ok_or_else(unavailable)?;
+    let digests: Vec<Vec<u8>> = codes
+        .iter()
+        .filter_map(|code| factors::recovery_code_digest(workspace, member, code))
+        .map(|digest| digest.to_vec())
+        .collect();
+    if digests.len() != codes.len() {
+        return Err(unavailable());
+    }
+    sqlx::query("DELETE FROM member_recovery_codes WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "INSERT INTO member_recovery_codes (workspace_id, member_id, digest)
+         SELECT $1, $2, digest FROM unnest($3::bytea[]) AS digest",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(&digests)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(codes)
+}
+
+/// What the sign-in page offers besides what the deployment's mode already says.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInOptions {
+    /// Whether members can sign in with their email and password here.
+    password: bool,
+}
+
+#[utoipa::path(
+    get, path = "/api/sign-in", operation_id = "readSignInOptions",
+    responses(
+        (status = 200, description = "What the sign-in page offers", body = SignInOptions),
+        (status = 500, description = "The sign-in options could not be read", body = ApiError)
+    )
+)]
+pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions>, AppError> {
+    let mut password = !state.access.public_demo && offered(&state);
+    if password {
+        // The same question the sign-in itself asks, so the page never offers what is refused.
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        password = access::local_sign_in_is_current(&mut tx, &state.access).await?;
+    }
+    Ok(Json(SignInOptions { password }))
+}
+
+/// A member's own sign-in methods, for their account page.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSignIn {
+    /// Whether this server signs members in by password at all.
+    offered: bool,
+    /// The email the member signs in with, when they have one. A password needs it.
+    email: Option<String>,
+    /// The member's password, when one is set and its authenticator app confirmed.
+    password: Option<PasswordState>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordState {
+    changed_at: DateTime<Utc>,
+    /// One-time recovery codes not used yet.
+    recovery_codes_left: i64,
+}
+
+async fn contact_email(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<Option<String>, AppError> {
+    sqlx::query_scalar::<_, Option<String>>(
+        "SELECT nullif(lower(btrim(contact_email)), '') FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = $2 AND deactivated_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(connection)
+    .await
+    .map(Option::flatten)
+    .map_err(errors::database_unavailable)
+}
+
+#[utoipa::path(
+    get, path = "/api/account/sign-in", operation_id = "readAccountSignIn",
+    responses(
+        (status = 200, description = "The member's own sign-in methods", body = AccountSignIn),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "The sign-in methods could not be read", body = ApiError)
+    )
+)]
+pub async fn show(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<AccountSignIn>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let email = contact_email(&mut tx, &member).await?;
+    let password = sqlx::query_as::<_, (DateTime<Utc>, i64)>(
+        "SELECT p.password_changed_at,
+                (SELECT count(*) FROM member_recovery_codes c
+                 WHERE (c.workspace_id, c.member_id) = (p.workspace_id, p.member_id))
+         FROM member_passwords p
+         WHERE p.workspace_id = $1 AND p.member_id = $2 AND p.confirmed_at IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(|(changed_at, recovery_codes_left)| PasswordState {
+        changed_at,
+        recovery_codes_left,
+    });
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AccountSignIn {
+        offered: offered(&state),
+        email,
+        password,
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NewPassword {
+    /// At least 12 characters. Any characters; length is what counts.
+    #[schema(min_length = 12, max_length = 256)]
+    password: String,
+}
+
+/// What an authenticator app needs to start showing this member's codes. Shown once.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthenticatorSetup {
+    /// The secret, for an app that takes it typed (base32).
+    secret: String,
+    /// The same as an address an authenticator app opens.
+    uri: String,
+    /// The address as a QR code: rows of `1` (dark) and `0` (light).
+    qr: Vec<String>,
+}
+
+/// Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody
+/// signs in with it until `confirm` has seen a code from the app.
+#[utoipa::path(
+    post, path = "/api/account/password", operation_id = "startPassword",
+    request_body = NewPassword,
+    responses(
+        (status = 200, description = "The password is kept until an authenticator code confirms it", body = AuthenticatorSetup),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `password_already_set`: change the password instead", body = ApiError),
+        (status = 422, description = "`password_too_short`", body = ApiError),
+        (status = 500, description = "The password could not be kept", body = ApiError)
+    )
+)]
+pub async fn start(
+    State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
+    headers: HeaderMap,
+    payload: Result<Json<NewPassword>, JsonRejection>,
+) -> Result<Json<AuthenticatorSetup>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    if !offered(&state) {
+        return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
+    }
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    if !acceptable_password(&input.password) {
+        return Err(errors::unprocessable(ErrorCode::PasswordTooShort));
+    }
+    let email = contact_email(&mut tx, &member)
+        .await?
+        .ok_or_else(|| errors::conflict(ErrorCode::MemberEmailMissing))?;
+    if held(&mut tx, &member.workspace_id, &member.member_id)
+        .await?
+        .is_some_and(|kept| kept.confirmed)
+    {
+        return Err(errors::conflict(ErrorCode::PasswordAlreadySet));
+    }
+    let password = hashed(input.password).await?;
+    let secret = factors::new_totp_secret().ok_or_else(unavailable)?;
+    let (kept, sealed) = kept_secret(
+        encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
+        &member.workspace_id,
+        &member.member_id,
+        &secret,
+    )?;
+    sqlx::query(
+        "INSERT INTO member_passwords (workspace_id, member_id, password_hash, password_salt,
+             memory_kib, passes, lanes, totp_secret, totp_sealed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE
+         SET password_hash = EXCLUDED.password_hash, password_salt = EXCLUDED.password_salt,
+             memory_kib = EXCLUDED.memory_kib, passes = EXCLUDED.passes, lanes = EXCLUDED.lanes,
+             totp_secret = EXCLUDED.totp_secret, totp_sealed = EXCLUDED.totp_sealed,
+             totp_last_step = 0, created_at = statement_timestamp(),
+             password_changed_at = statement_timestamp()
+         WHERE member_passwords.confirmed_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&password.hash)
+    .bind(&password.salt)
+    .bind(i32::try_from(password.memory_kib).unwrap_or(i32::MAX))
+    .bind(i32::try_from(password.passes).unwrap_or(i32::MAX))
+    .bind(i32::try_from(password.lanes).unwrap_or(i32::MAX))
+    .bind(&kept)
+    .bind(sealed)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+
+    let secret = factors::base32(&secret);
+    let issuer = member
+        .workspace_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Open Compliance");
+    let uri = factors::otpauth_uri(issuer, &email, &secret);
+    let qr = factors::qr_rows(&uri).ok_or_else(unavailable)?;
+    Ok(Json(AuthenticatorSetup { secret, uri, qr }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthenticatorCode {
+    /// The six digits the authenticator app shows now.
+    #[schema(min_length = 6, max_length = 6, pattern = "^[0-9]{6}$")]
+    code: String,
+}
+
+/// The member's one-time recovery codes. Shown once: only their digests are kept.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryCodes {
+    codes: Vec<String>,
+}
+
+/// Confirms the password with a first code from the authenticator app, and answers the recovery codes.
+#[utoipa::path(
+    post, path = "/api/account/password/confirm", operation_id = "confirmPassword",
+    request_body = AuthenticatorCode,
+    responses(
+        (status = 200, description = "The password and the authenticator app are set; the recovery codes, once", body = RecoveryCodes),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
+        (status = 404, description = "No password is waiting to be confirmed", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
+        (status = 422, description = "`credentials_invalid`: the code is not the app's current one", body = ApiError),
+        (status = 429, description = "Too many wrong codes; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "The password could not be confirmed", body = ApiError)
+    )
+)]
+pub async fn confirm(
+    State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
+    payload: Result<Json<AuthenticatorCode>, JsonRejection>,
+) -> Result<Json<RecoveryCodes>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    if !offered(&state) {
+        return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
+    }
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let attempt = Attempt::new(throttle, peer, &headers);
+    let who = target(&member.workspace_id, &member.member_id);
+    attempt.admit(&who)?;
+    let kept = held(&mut tx, &member.workspace_id, &member.member_id)
+        .await?
+        .filter(|kept| !kept.confirmed)
+        .ok_or_else(errors::not_found)?;
+    let secret = usable_secret(
+        encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
+        &member.workspace_id,
+        &member.member_id,
+        &kept.totp_secret,
+        kept.totp_sealed,
+    )
+    .ok_or_else(unavailable)?;
+    let Some(step) = factors::accepted_totp_step(&secret, &input.code, Utc::now().timestamp(), 0)
+    else {
+        drop(tx);
+        attempt.failed(&state, &who).await;
+        return Err(wrong_proof());
+    };
+    sqlx::query(
+        "UPDATE member_passwords SET confirmed_at = statement_timestamp(), totp_last_step = $3
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(step)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let codes = replace_recovery_codes(&mut tx, &member.workspace_id, &member.member_id).await?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "password_set",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(RecoveryCodes { codes }))
+}
+
+/// Proves the member's current password inside the guard's transaction, counting a wrong one
+/// against the member's sign-in limit. Answers the held row.
+async fn proved(
+    state: &AppState,
+    attempt: &Attempt,
+    tx: &mut PgConnection,
+    member: &Member,
+    current_password: String,
+) -> Result<Result<Kept, AppError>, AppError> {
+    if !offered(state) {
+        return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
+    }
+    if current_password.len() > PASSWORD_MAX_BYTES {
+        return Err(errors::invalid());
+    }
+    let who = target(&member.workspace_id, &member.member_id);
+    attempt.admit(&who)?;
+    let kept = held(tx, &member.workspace_id, &member.member_id)
+        .await?
+        .filter(|kept| kept.confirmed)
+        .ok_or_else(errors::not_found)?;
+    if matches(current_password, kept.password()).await? {
+        Ok(Ok(kept))
+    } else {
+        Ok(Err(wrong_proof()))
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PasswordChange {
+    #[schema(max_length = 256)]
+    current_password: String,
+    #[schema(min_length = 12, max_length = 256)]
+    new_password: String,
+}
+
+/// Changes the password. The authenticator app and the recovery codes stay; the member's other
+/// sessions end.
+#[utoipa::path(
+    put, path = "/api/account/password", operation_id = "changePassword",
+    request_body = PasswordChange,
+    responses(
+        (status = 204, description = "The password changed and the member's other sessions ended"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
+        (status = 404, description = "No password is set", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
+        (status = 422, description = "`credentials_invalid`: the current password is wrong. `password_too_short`", body = ApiError),
+        (status = 429, description = "Too many wrong passwords; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "The password could not be changed", body = ApiError)
+    )
+)]
+pub async fn change(
+    State(state): State<AppState>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
+    payload: Result<Json<PasswordChange>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    if !acceptable_password(&input.new_password) {
+        return Err(errors::unprocessable(ErrorCode::PasswordTooShort));
+    }
+    let attempt = Attempt::new(throttle, peer, &headers);
+    let who = target(&member.workspace_id, &member.member_id);
+    if let Err(wrong) = proved(&state, &attempt, &mut tx, &member, input.current_password).await? {
+        drop(tx);
+        attempt.failed(&state, &who).await;
+        return Err(wrong);
+    }
+    let password = hashed(input.new_password).await?;
+    sqlx::query(
+        "UPDATE member_passwords
+         SET password_hash = $3, password_salt = $4, memory_kib = $5, passes = $6, lanes = $7,
+             password_changed_at = statement_timestamp()
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&password.hash)
+    .bind(&password.salt)
+    .bind(i32::try_from(password.memory_kib).unwrap_or(i32::MAX))
+    .bind(i32::try_from(password.passes).unwrap_or(i32::MAX))
+    .bind(i32::try_from(password.lanes).unwrap_or(i32::MAX))
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query("DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::end_other_sessions(
+        &mut tx,
+        &state,
+        &headers,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "password_changed",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    attempt.succeeded(&who);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CurrentPassword {
+    #[schema(max_length = 256)]
+    current_password: String,
+}
+
+/// Removes the password, the authenticator app and the recovery codes. The member signs in by
+/// an administrator's link again until they set a new password.
+#[utoipa::path(
+    post, path = "/api/account/password/remove", operation_id = "removePassword",
+    request_body = CurrentPassword,
+    responses(
+        (status = 204, description = "The password, the authenticator app and the recovery codes are removed"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
+        (status = 404, description = "No password is set", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
+        (status = 422, description = "`credentials_invalid`: the current password is wrong", body = ApiError),
+        (status = 429, description = "Too many wrong passwords; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "The password could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove(
+    State(state): State<AppState>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
+    payload: Result<Json<CurrentPassword>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let attempt = Attempt::new(throttle, peer, &headers);
+    let who = target(&member.workspace_id, &member.member_id);
+    if let Err(wrong) = proved(&state, &attempt, &mut tx, &member, input.current_password).await? {
+        drop(tx);
+        attempt.failed(&state, &who).await;
+        return Err(wrong);
+    }
+    // The recovery codes and any pending second step go with the row they belong to.
+    sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "password_removed",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    attempt.succeeded(&who);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replaces the recovery codes: the old ones stop working.
+#[utoipa::path(
+    post, path = "/api/account/recovery-codes", operation_id = "replaceRecoveryCodes",
+    request_body = CurrentPassword,
+    responses(
+        (status = 200, description = "New recovery codes, once; the old ones no longer work", body = RecoveryCodes),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
+        (status = 404, description = "No password is set", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
+        (status = 422, description = "`credentials_invalid`: the current password is wrong", body = ApiError),
+        (status = 429, description = "Too many wrong passwords; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "The recovery codes could not be replaced", body = ApiError)
+    )
+)]
+pub async fn replace_codes(
+    State(state): State<AppState>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
+    payload: Result<Json<CurrentPassword>, JsonRejection>,
+) -> Result<Json<RecoveryCodes>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let attempt = Attempt::new(throttle, peer, &headers);
+    let who = target(&member.workspace_id, &member.member_id);
+    if let Err(wrong) = proved(&state, &attempt, &mut tx, &member, input.current_password).await? {
+        drop(tx);
+        attempt.failed(&state, &who).await;
+        return Err(wrong);
+    }
+    let codes = replace_recovery_codes(&mut tx, &member.workspace_id, &member.member_id).await?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "recovery_codes_replaced",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    attempt.succeeded(&who);
+    Ok(Json(RecoveryCodes { codes }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PasswordSignIn {
+    /// The member's work email.
+    #[schema(max_length = 254)]
+    email: String,
+    #[schema(max_length = 256)]
+    password: String,
+}
+
+/// What the browser does after the password was right.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInStep {
+    /// Always `code`: ask for the authenticator code or a recovery code.
+    step: &'static str,
+}
+
+#[derive(sqlx::FromRow)]
+struct Candidate {
+    workspace_id: String,
+    member_id: String,
+    password_hash: Vec<u8>,
+    password_salt: Vec<u8>,
+    memory_kib: i32,
+    passes: i32,
+    lanes: i32,
+}
+
+/// The first step: the email and the password. A right password opens no session; it starts
+/// the second step, which the browser carries in an HttpOnly cookie for five minutes. Every
+/// refusal is the same answer after the same work, whether the email is known or not.
+#[utoipa::path(
+    post, path = "/api/sign-in/password", operation_id = "signInWithPassword",
+    request_body = PasswordSignIn,
+    responses(
+        (status = 200, description = "The password is right; the second step is owed", body = SignInStep),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "`credentials_invalid`: the email or the password is wrong", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Password sign-in is unavailable in this mode", body = ApiError),
+        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "The sign-in could not be checked", body = ApiError)
+    )
+)]
+pub async fn sign_in(
+    State(state): State<AppState>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
+    payload: Result<Json<PasswordSignIn>, JsonRejection>,
+) -> Result<(HeaderMap, Json<SignInStep>), AppError> {
+    state.access.require_private_mode()?;
+    if !offered(&state) {
+        return Err(errors::not_found());
+    }
+    state.access.require_origin(&headers)?;
+    let attempt = Attempt::new(throttle, peer, &headers);
+    attempt.admit_source()?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let email = input.email.trim().to_lowercase();
+    if email.is_empty() || email.len() > 254 || input.password.len() > PASSWORD_MAX_BYTES {
+        return Err(errors::invalid());
+    }
+
+    // Who the email names is read in a transaction that ends before the password work, so a
+    // burst of sign-ins never holds the database's few connections while it hashes.
+    let candidates = {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
+            return Err(errors::not_found());
+        }
+        sqlx::query_as::<_, Candidate>(
+            "SELECT w.workspace_id, w.member_id, w.password_hash, w.password_salt, w.memory_kib,
+                    w.passes, w.lanes
+             FROM member_passwords w
+             JOIN effective_workspace_members m USING (workspace_id, member_id)
+             JOIN workspace_member_profiles p USING (workspace_id, member_id)
+             WHERE lower(btrim(p.contact_email)) = $1 AND p.deactivated_at IS NULL
+               AND w.confirmed_at IS NOT NULL
+             ORDER BY w.workspace_id, w.member_id LIMIT $2",
+        )
+        .bind(&email)
+        .bind(CANDIDATES)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    };
+    // The limit is counted against the member the email names, and against the email itself
+    // when it names nobody, so both run out the same way.
+    let who = candidates.first().map_or_else(
+        || unknown_target(&email),
+        |candidate| target(&candidate.workspace_id, &candidate.member_id),
+    );
+    attempt.admit(&who)?;
+
+    let mut matched = None;
+    if candidates.is_empty() {
+        let password = input.password.clone();
+        in_turn(move || factors::spend_a_check(&password)).await?;
+    }
+    for candidate in candidates {
+        let kept = PasswordHash {
+            hash: candidate.password_hash.clone(),
+            salt: candidate.password_salt,
+            memory_kib: u32::try_from(candidate.memory_kib).unwrap_or(u32::MAX),
+            passes: u32::try_from(candidate.passes).unwrap_or(u32::MAX),
+            lanes: u32::try_from(candidate.lanes).unwrap_or(u32::MAX),
+        };
+        if matches(input.password.clone(), kept).await? {
+            matched = Some((
+                candidate.workspace_id,
+                candidate.member_id,
+                candidate.password_hash,
+            ));
+            break;
+        }
+    }
+    let Some((workspace, member, proved_hash)) = matched else {
+        attempt.failed(&state, &who).await;
+        return Err(refused());
+    };
+
+    let token = access::random_token().map_err(|_| unavailable())?;
+    let digest = access::digest_token(&token).expect("Generated token is valid");
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
+        return Err(errors::not_found());
+    }
+    // One pending step per member: a new right password replaces the one before.
+    sqlx::query(
+        "DELETE FROM sign_in_challenges
+         WHERE (workspace_id = $1 AND member_id = $2) OR expires_at <= statement_timestamp()",
+    )
+    .bind(&workspace)
+    .bind(&member)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    // The step starts only for the password that was just proved: one changed or removed while
+    // it was being checked starts nothing.
+    let started = sqlx::query(
+        "INSERT INTO sign_in_challenges (digest, workspace_id, member_id)
+         SELECT $1, workspace_id, member_id FROM member_passwords
+         WHERE workspace_id = $2 AND member_id = $3 AND password_hash = $4
+           AND confirmed_at IS NOT NULL",
+    )
+    .bind(digest.as_slice())
+    .bind(&workspace)
+    .bind(&member)
+    .bind(&proved_hash)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected();
+    if started != 1 {
+        drop(tx);
+        attempt.failed(&state, &who).await;
+        return Err(refused());
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+
+    let mut cookies = HeaderMap::new();
+    cookies.append(
+        header::SET_COOKIE,
+        state.access.sign_in_step_cookie(&token, STEP_SECONDS),
+    );
+    Ok((cookies, Json(SignInStep { step: "code" })))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecondStep {
+    /// The six digits the authenticator app shows now.
+    #[serde(default)]
+    #[schema(required = false, min_length = 6, max_length = 6)]
+    code: Option<String>,
+    /// One of the member's unused recovery codes, in place of `code`.
+    #[serde(default)]
+    #[schema(required = false, max_length = 32)]
+    recovery_code: Option<String>,
+}
+
+/// The second step: a code from the authenticator app, or a recovery code, for the browser that
+/// just gave the right password. Opens the session.
+#[utoipa::path(
+    post, path = "/api/sign-in/code", operation_id = "signInWithCode",
+    request_body = SecondStep,
+    responses(
+        (status = 204, description = "Session cookie issued"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "`credentials_invalid`: the code is wrong or was used, or the password step has run out; or the reviewer's audit access has ended: then the explanation is included", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Password sign-in is unavailable in this mode", body = ApiError),
+        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "Session could not be created", body = ApiError)
+    )
+)]
+pub async fn finish(
+    State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
+    payload: Result<Json<SecondStep>, JsonRejection>,
+) -> Result<(StatusCode, HeaderMap), AppError> {
+    state.access.require_private_mode()?;
+    if !offered(&state) {
+        return Err(errors::not_found());
+    }
+    state.access.require_origin(&headers)?;
+    let attempt = Attempt::new(throttle, peer, &headers);
+    attempt.admit_source()?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    if input.code.is_some() == input.recovery_code.is_some() {
+        return Err(errors::invalid());
+    }
+    let step = state
+        .access
+        .sign_in_step_digest(&headers)
+        .ok_or_else(refused)?;
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
+        return Err(errors::not_found());
+    }
+    let Some((workspace, member)) = sqlx::query_as::<_, (String, String)>(
+        "SELECT workspace_id, member_id FROM sign_in_challenges
+         WHERE digest = $1 AND expires_at > statement_timestamp()",
+    )
+    .bind(step.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    else {
+        return Err(refused());
+    };
+    let who = target(&workspace, &member);
+    attempt.admit(&who)?;
+    // The member's row first, as every sign-in holds it, then what depends on it.
+    if !access::hold_membership(&mut tx, &workspace, &member).await? {
+        return Err(refused());
+    }
+    let kept = held(&mut tx, &workspace, &member)
+        .await?
+        .filter(|kept| kept.confirmed);
+    // The step is read again under the member's row: a second request with the same cookie
+    // waits here and then finds the step gone.
+    let pending: Option<i16> = sqlx::query_scalar(
+        "SELECT failures FROM sign_in_challenges
+         WHERE digest = $1 AND expires_at > statement_timestamp() FOR UPDATE",
+    )
+    .bind(step.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let (Some(kept), Some(failures)) = (kept, pending) else {
+        return Err(refused());
+    };
+
+    let mut used_recovery_code = false;
+    let accepted_step = if let Some(code) = input.code.as_deref() {
+        let secret = usable_secret(
+            encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
+            &workspace,
+            &member,
+            &kept.totp_secret,
+            kept.totp_sealed,
+        )
+        .ok_or_else(unavailable)?;
+        factors::accepted_totp_step(&secret, code, Utc::now().timestamp(), kept.totp_last_step)
+    } else {
+        let digest = input
+            .recovery_code
+            .as_deref()
+            .and_then(|code| factors::recovery_code_digest(&workspace, &member, code));
+        let used = match digest {
+            Some(digest) => sqlx::query(
+                "DELETE FROM member_recovery_codes
+                 WHERE workspace_id = $1 AND member_id = $2 AND digest = $3",
+            )
+            .bind(&workspace)
+            .bind(&member)
+            .bind(digest.as_slice())
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .rows_affected(),
+            None => 0,
+        };
+        used_recovery_code = used == 1;
+        used_recovery_code.then_some(kept.totp_last_step)
+    };
+
+    let Some(accepted_step) = accepted_step else {
+        // The wrong try is kept, so five of them end this password step.
+        let counted = if failures + 1 >= STEP_TRIES {
+            "DELETE FROM sign_in_challenges WHERE digest = $1"
+        } else {
+            "UPDATE sign_in_challenges SET failures = failures + 1 WHERE digest = $1"
+        };
+        sqlx::query(counted)
+            .bind(step.as_slice())
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        attempt.failed(&state, &who).await;
+        return Err(refused());
+    };
+
+    sqlx::query(
+        "UPDATE member_passwords SET totp_last_step = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&member)
+    .bind(accepted_step)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query("DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2")
+        .bind(&workspace)
+        .bind(&member)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    if used_recovery_code {
+        access::event(&mut tx, &workspace, &member, "recovery_code_used", None)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    let mut cookies = access::open_local_session(
+        &mut tx,
+        &state,
+        &headers,
+        &workspace,
+        &member,
+        LocalMethod::Password,
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    attempt.succeeded(&who);
+    cookies.append(header::SET_COOKIE, state.access.sign_in_step_cookie("", 0));
+    Ok((StatusCode::NO_CONTENT, cookies))
+}

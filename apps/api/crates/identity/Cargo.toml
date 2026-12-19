@@ -25,6 +25,9 @@ utoipa.workspace = true
 open-compliance-core.workspace = true
 nornir-auth-saml.workspace = true
 roxmltree.workspace = true
+argon2.workspace = true
+qrcode.workspace = true
+ring.workspace = true
 
 [dev-dependencies]
 nornir-auth-saml = { workspace = true, features = ["test-support"] }
