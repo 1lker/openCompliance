@@ -1063,13 +1063,17 @@ export default function AudienceDirectoryDrawer({
                   onClick={() => void handleSync()}
                 />
               </Actions>
-              <FilterBar label={t("ack.filterPeople")} count={peopleCountText}>
+              <FilterBar
+                label={t("ack.filterPeople")}
+                count={peopleCountText}
+                endContent={<DescriptionTip title={t("ack.searchPeople")} description={t("ack.searchHint")} />}
+              >
                 <TextInput
                   label={t("ack.searchPeople")}
                   isLabelHidden
                   type="search"
                   startIcon="search"
-                  placeholder={t("ack.searchHint")}
+                  placeholder={t("ack.searchPeople")}
                   value={peopleQuery}
                   isDisabled={actionBusy}
                   onChange={setPeopleQuery}
