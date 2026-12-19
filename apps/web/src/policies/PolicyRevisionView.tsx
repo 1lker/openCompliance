@@ -6,7 +6,7 @@ import { Fragment, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, Facts, InlineFacts, ProseMeasure, Region, TightStack, type FactItem } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, ProseMeasure, Region, TightStack, TimelineEntry, type FactItem } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { WrittenText } from "../ui/WrittenText";
@@ -118,21 +118,12 @@ export default function PolicyRevisionView({
   );
 }
 
-/** Who signed a step and when: the person's name over the date and time. */
-function SignedBy({ person, at }: { person: PersonRecord | null | undefined; at: string }) {
-  return (
-    <TightStack>
-      <MemberPerson person={person} inline />
-      <Text type="supporting" color="secondary"><DateText value={at} withTime /></Text>
-    </TightStack>
-  );
-}
-
 /**
- * The sign-off of one revision on the policy record (DESIGN.md "Record page" and facts strip): who drafted, submitted,
- * approved and scheduled it, each name over its date in one row of facts, then the reasons given, each under its own
- * label. The effective date and next review of the revision in force are in the page's facts strip, so they are left
- * out here for that revision only; a revision scheduled for later keeps its own.
+ * The sign-off of one revision on the policy record (DESIGN.md "Record page", pattern 1 History): one `TimelineEntry` per
+ * step on the history's rail, oldest first, as an activity feed: who drafted, submitted, approved and scheduled it, with
+ * the date on the same line and the reason given under the step it belongs to. The effective date and next review of
+ * the revision in force are in the page's Properties, so they are left out here for that revision only; a revision
+ * scheduled for later keeps its own.
  */
 export function PolicySignOff({
   revision,
@@ -145,21 +136,12 @@ export function PolicySignOff({
   const { change, submission, review, publication } = revision;
   const inForceHere = policy.inForceRevision !== null && policy.inForceRevision === revision.revision;
   const nextReviewOn = publication && !inForceHere ? publication.nextReviewOn : null;
-  const steps: FactItem[] = [
-    { label: t("policies.drafted"), value: <SignedBy person={revision.createdBy} at={revision.createdAt} /> },
-    ...(submission ? [{
-      label: t("policies.submitted"),
-      value: <SignedBy person={submission.submittedBy} at={submission.submittedAt} />,
-    }] : []),
-    ...(review ? [{
-      label: review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested"),
-      value: <SignedBy person={review.reviewedBy} at={review.reviewedAt} />,
-    }] : []),
-    ...(publication ? [{
-      label: t("policies.scheduled"),
-      value: <SignedBy person={publication.publishedBy} at={publication.publishedAt} />,
-    }] : []),
-    ...(publication && !inForceHere ? [{
+  const signed = (person: PersonRecord | null | undefined, at: string) => [
+    <MemberPerson key="who" person={person} inline />,
+    <DateText key="at" value={at} withTime />,
+  ];
+  const scheduleFacts: FactItem[] = publication ? [
+    ...(!inForceHere ? [{
       label: t("policies.effectiveFrom"),
       value: (
         <TightStack>
@@ -170,45 +152,45 @@ export function PolicySignOff({
         </TightStack>
       ),
     }] : []),
-  ];
-  const reasons: FactItem[] = [
-    ...(change ? [{
-      label: t("policies.change"),
-      value: (
-        <TightStack>
-          <Text as="p">{change.class === "material" ? t("policies.materialAcknowledgement") : t("policies.minorChange")}</Text>
-          {change.reason && <WrittenText as="p" dir="auto">{change.reason}</WrittenText>}
-        </TightStack>
-      ),
-    }] : []),
-    ...(review ? [{
-      label: t("policies.reviewReason"),
-      value: (
-        <TightStack>
-          {review.singleOperator && <Text as="p">{t("policies.noIndependentApprover")}</Text>}
-          <WrittenText as="p" dir="auto">{review.reason}</WrittenText>
-        </TightStack>
-      ),
-    }] : []),
-    ...(publication && publication.supersedesRevision !== null ? [{
+    ...(publication.supersedesRevision !== null ? [{
       label: t("policies.replaces"),
       value: t("policies.numberedRevision", { value: formatInlineCount(publication.supersedesRevision) }),
     }] : []),
-    ...(publication && !publication.approvalRecorded ? [{
-      label: t("policies.approvalRecord"),
-      value: <Text as="p">{t("policies.approvalNotKept")}</Text>,
-    }] : []),
-  ];
+    ...(!publication.approvalRecorded ? [{ label: t("policies.approvalRecord"), value: <Text as="p">{t("policies.approvalNotKept")}</Text> }] : []),
+  ] : [];
   return (
     <Region title={t("policies.signOff")}>
-      <ContentStack>
-        <Facts placement="page" aria-label={t("policies.signOff")} items={steps} />
-        {reasons.length > 0 && (
-          <ProseMeasure>
-            <Facts placement="stack" aria-label={t("policies.reasons")} items={reasons} />
-          </ProseMeasure>
+      <DividerRows aria-label={t("policies.signOff")}>
+        <TimelineEntry title={t("policies.drafted")} meta={signed(revision.createdBy, revision.createdAt)}>
+          {change && (
+            <TightStack>
+              <Text as="p" color="secondary">{change.class === "material" ? t("policies.materialAcknowledgement") : t("policies.minorChange")}</Text>
+              {change.reason && <WrittenText as="p" dir="auto">{change.reason}</WrittenText>}
+            </TightStack>
+          )}
+        </TimelineEntry>
+        {submission && (
+          <TimelineEntry title={t("policies.submitted")} meta={signed(submission.submittedBy, submission.submittedAt)} />
         )}
-      </ContentStack>
+        {review && (
+          <TimelineEntry
+            title={review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested")}
+            meta={signed(review.reviewedBy, review.reviewedAt)}
+          >
+            <ProseMeasure>
+              <TightStack>
+                {review.singleOperator && <Text as="p" color="secondary">{t("policies.noIndependentApprover")}</Text>}
+                <WrittenText as="p" dir="auto">{review.reason}</WrittenText>
+              </TightStack>
+            </ProseMeasure>
+          </TimelineEntry>
+        )}
+        {publication && (
+          <TimelineEntry title={t("policies.scheduled")} meta={signed(publication.publishedBy, publication.publishedAt)}>
+            {scheduleFacts.length > 0 && <Facts placement="peek" aria-label={t("policies.scheduled")} items={scheduleFacts} />}
+          </TimelineEntry>
+        )}
+      </DividerRows>
     </Region>
   );
 }

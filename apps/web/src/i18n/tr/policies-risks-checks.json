@@ -40,7 +40,6 @@
     "end": "İstek herkes için sona erecek ve mühürlü PDF oluşturulmayacak. İsteği gönderen kişi yeni bir istek başlatabilir.",
     "back": "Geri dön",
     "actionFailed": "İstek güncellenemedi. Sayfayı yenileyip isteğin durumunu kontrol edin.",
-    "emptyPolicy": "Bu politika için henüz imza istenmedi.",
     "empty": "Henüz istek yok. Buradan bir sözleşme yükleyin veya yayımlanmış bir politika için imza isteyin."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "İncelemeye gönderen",
     "drafted": "Taslak oluşturuldu",
     "submitted": "Gönderildi",
-    "change": "Değişiklik",
     "replaces": "Yerine geçtiği revizyon",
     "approvalRecord": "Onay kaydı",
     "approvalNotKept": "Kayıt tutulmadı. Bu revizyon yürürlüğe girdiğinde onaylarda bağımsızlık bilgisi ve yürürlük tarihleri kaydedilmiyordu.",
     "signOff": "Nihai onay",
-    "reasons": "Gerekçeler",
     "selectEffectiveDate": "Bu sürümün yürürlük tarihini veya daha sonraki bir tarihi seçin.",
     "invalidRosterDate": "Bu sürümün yürürlük tarihini veya daha sonraki geçerli bir tarihi seçin.",
     "rosterDateFailed": "Bu tarihe ait okundu onayı listesi yüklenemedi.",
