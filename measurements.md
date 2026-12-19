@@ -4,9 +4,9 @@ The 272 cases below cover all 143 router patterns at 1440, 1920 and 360 CSS px. 
 
 Each cell gives **content width (left margin, right margin)** in CSS pixels, first on main and then on the branch. Margins start at the edges of the available panel. In the workspace this excludes the navigation rail. For a split it spans the inner edges of the two panes. In Settings it uses the active pane. A right margin behind an open peek includes reserved space for the peek. The form panel on sign-in and the questions panel in setup exclude their companion illustration. Fractional edges are rounded to the closest pixel.
 
-The workspace uses 24 px on each side. At 360 px the public portal and first-run setup keep their 16 px insets. The old public portal added gutters outside its 960 px limit. The previous setup flow capped the questions at 36rem. The Settings dialog keeps its 1120 px limit around the navigation and the standard pane. The overlay sizes and the editor’s paper size are separate from page widths. Titles include their marks. A toolbar with tabs starts at the tabs. Standalone empty-state messages remain centred inside their frames.
+The workspace uses 24 px on each side. At 360 px the public portal and first-run setup keep their 16 px insets. The old public portal added gutters outside its 960 px limit. The previous setup flow capped the questions at 36rem. Settings under area tabs keep the 1200 px header frame and a 960 px frame for their fields. The Settings dialog keeps its 1120 px limit around the navigation and a pane capped at 960 px. The overlay sizes and the editor’s paper size are separate from page widths. Titles include their marks. A toolbar with tabs starts at the tabs. Standalone empty-state messages remain centred inside their frames.
 
-Captured in Chromium with the approval example. Both the `56f961f` main build and the `59aad52` branch build used the same example records and browser clock. Identifiers that vary between previews are shown as `{id}`. A participant and reviewer used their own example sign-ins. Synthetic additions supplied records absent from the seed. Browser-only responses supplied the signup form, an example grant, the populated import report, unsubscribe confirmation and setup completion. The real public portal and invalid-link state are listed separately.
+Captured in Chromium with the approval example. Both the `56f961f` main build and the `71f6a44` branch build used the same example records and browser clock. Identifiers that vary between previews are shown as `{id}`. A participant and reviewer used their own example sign-ins. Synthetic additions supplied records absent from the seed. Browser-only responses supplied the signup form, an example grant, the populated import report, unsubscribe confirmation and setup completion. The real public portal and invalid-link state are listed separately.
 
 ## Visibility review
 
@@ -15,6 +15,8 @@ Each requested address was compared at all three widths using paired screenshots
 On desktop, the audit scope entry, control mapping guidance, test framework mapping and privacy request safeguards stay at their original heights on screen. On phones the setup tool choices and public footer keep their original positions. The Settings navigation keeps its original click area. My work has room for more resource metadata on desktop.
 
 Free storage, the preview port in the SCIM address and the live activity count could differ between captures. We checked the value and label positions separately in those cases. No content visible on main was lost.
+
+[Record pages and entry screens](records.md) · [Settings field spacing](settings.md)
 
 ## Workspace, registers and records (120)
 
@@ -43,7 +45,7 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/frameworks` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/iso-27001` → `/frameworks?pack=shipped%2Fiso-iec-27001%2F2022` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/frameworks/hipaa/risk-assessment` → `/frameworks?pack=shipped%2Fhipaa-security-rule%2F45cfr164c-2020&tab=risk-assessment` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/cookies` | settings | 1200 / 960 body → 1200 | 912 (24, 238) → 1126 (24, 24) | 912 (251, 491) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/cookies` | settings | 1200 / 960 body → 1200 / 960 body | 912 (24, 238) → 912 (24, 238) | 912 (251, 491) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/dpias` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/transfer-assessments` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/processing-activities` | register | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
@@ -123,8 +125,8 @@ Free storage, the preview port in the SCIM address and the live activity count c
 | `/frameworks/hipaa/risk-assessment/1` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/frameworks/hipaa/risk-assessment/1?tab=threats` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/frameworks/hipaa/risk-assessment/1?peek=safeguard%3A164.308%28a%29%281%29%28i%29` | record + panel | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/cookies?tab=records` | settings | 1200 / 960 body → 1200 | 912 (24, 238) → 1126 (24, 24) | 912 (251, 491) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
-| `/privacy/cookies?tab=scan` | settings | 1200 / 960 body → 1200 | 912 (24, 238) → 1126 (24, 24) | 912 (251, 491) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/cookies?tab=records` | settings | 1200 / 960 body → 1200 / 960 body | 912 (24, 238) → 912 (24, 238) | 912 (251, 491) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
+| `/privacy/cookies?tab=scan` | settings | 1200 / 960 body → 1200 / 960 body | 912 (24, 238) → 912 (24, 238) | 912 (251, 491) → 912 (251, 491) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/requests?peek=dsr%3A4` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/requests?request=4` | record | 1200 → 1200 | 1126 (24, 24) → 1126 (24, 24) | 1152 (251, 251) → 1152 (251, 251) | 312 (24, 24) → 312 (24, 24) |
 | `/privacy/processing-activities?peek=processing-activity%3A3` | register + panel | 1200 → 1200 | 646 (24, 504) → 646 (24, 504) | 1126 (24, 504) → 1126 (24, 504) | 312 (24, 24) → 312 (24, 24) |
