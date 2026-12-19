@@ -312,6 +312,92 @@ pub async fn revoke_account(
     updated(tx, actor, id).await
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReassignServiceAccount {
+    /// The internal member of this workspace who answers for the account from now on.
+    member_id: String,
+}
+
+#[utoipa::path(post,path="/api/service-accounts/{account_id}/responsible",operation_id="reassignServiceAccount",
+    params(("account_id"=String,Path)),request_body=ReassignServiceAccount,
+    responses((status=200,description="The account with the member who answers for it now. Recorded in Activity with the member it came from; naming the current member changes nothing",body=RevokedApiToken),
+    (status=400,description="Invalid request, or a member who is not an internal member of this workspace (service_account_responsible_not_eligible)",body=ApiError),
+    (status=403,description="Origin or role refused",body=ApiError),
+    (status=404,description="Account not found",body=ApiError),
+    (status=409,description="The account's credentials are revoked (api_token_revoked)",body=ApiError),
+    (status=500,description="Reassignment unavailable",body=ApiError)))]
+pub async fn reassign(
+    State(state): State<AppState>,
+    Path(account): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ReassignServiceAccount>, JsonRejection>,
+) -> Result<Json<RevokedApiToken>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let account = token_id(&account)?;
+    let id = current(&mut tx, &actor.workspace_id, account).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    if !valid_id(&input.member_id) {
+        return Err(errors::invalid());
+    }
+    let (revoked, previous) = sqlx::query_as::<_, (bool, String)>(
+        "SELECT credential.revoked_at IS NOT NULL,
+                COALESCE(service.responsible_member_id, credential.created_by_member_id)
+         FROM api_tokens credential
+         JOIN service_accounts service
+           ON (service.workspace_id, service.id) = (credential.workspace_id, credential.service_account_id)
+         WHERE credential.workspace_id = $1 AND credential.id = $2
+         FOR UPDATE OF service",
+    )
+    .bind(&actor.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
+    if revoked {
+        return Err(errors::conflict(ErrorCode::ApiTokenRevoked));
+    }
+    let eligible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members member
+                        WHERE member.workspace_id = $1 AND member.member_id = $2 AND {})",
+        route_guard::ANY_INTERNAL_MEMBER.member_sql("member")
+    )))
+    .bind(&actor.workspace_id)
+    .bind(&input.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
+    if !eligible {
+        return Err(errors::invalid_code(
+            ErrorCode::ServiceAccountResponsibleNotEligible,
+        ));
+    }
+    if previous != input.member_id {
+        sqlx::query(
+            "UPDATE service_accounts SET responsible_member_id = $3 WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&actor.workspace_id)
+        .bind(account)
+        .bind(&input.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, service_responsibility)
+             VALUES ($1, $2, 'service_account_reassigned', $3, jsonb_build_object('from', $4::text, 'to', $5::text))",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&actor.member_id)
+        .bind(account)
+        .bind(&previous)
+        .bind(&input.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    }
+    updated(tx, actor, id).await
+}
+
 async fn updated(
     mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
     actor: Member,

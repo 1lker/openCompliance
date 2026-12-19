@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Grubun mevcut ve gelecekteki tüm üyeleri."
   },
   "trainingList": {
+    "assigned": "Atanan eğitimler",
+    "search": "Eğitimlerde ara",
+    "noSearchMatch": "Aramanızla eşleşen eğitim yok.",
+    "assignedGroup": "Atama yapılan grup",
+    "noGroupMatch": "Bu gruba atanmış eğitim yok.",
+    "unmatched": "Eşleşmeyen eğitim hesapları",
+    "unmatchedHint": "Bu hesaplar iş e-postası veya alternatif e-posta adresiyle tek bir aktif kişiyle eşleştirilemedi. Kayıtlar salt okunurdur.",
+    "noEnrolment": "Eğitim kaydı yok",
     "everyone": "Herkes",
     "peopleCount_one": "{{value}} kişi",
     "peopleCount_other": "{{value}} kişi",
@@ -826,6 +834,10 @@
     "upTo1000": "201–1.000"
   },
   "recordComments": {
+    "total_one": "{{value}} yorum",
+    "total_other": "{{value}} yorum",
+    "withOpen_one": "{{total}} · {{value}} açık konu",
+    "withOpen_other": "{{total}} · {{value}} açık konu",
     "files_one": "{{value}} dosya",
     "files_other": "{{value}} dosya",
     "wrongType": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu dosya türü kabul edilmiyor.",

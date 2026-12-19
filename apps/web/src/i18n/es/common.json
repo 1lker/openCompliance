@@ -56,10 +56,6 @@
     "count_one": "{{value}} archivo",
     "count_other": "{{value}} archivos"
   },
-  "comments": {
-    "openThreads_one": "{{value}} hilo abierto",
-    "openThreads_other": "{{value}} hilos abiertos"
-  },
   "overview": {
     "noChecks": "Aún no hay comprobaciones",
     "noChecksHint": "Los resultados de comprobación registrados aparecerán aquí."

@@ -144,10 +144,14 @@ fn connector_keys() -> impl Iterator<Item = &'static str> {
         .chain(SERVER_ONLY.iter().copied())
 }
 
-pub(crate) fn require_unbound_connectors() -> io::Result<()> {
+pub(crate) fn bound_connector_setting() -> Option<&'static str> {
     // Check the environment before a disabled provider can mask a setting. Compose
     // passes empty strings for unset options. Even non-Unicode values count if nonempty.
-    if let Some(key) = connector_keys().find(|key| config::environment_os(key).is_some()) {
+    connector_keys().find(|key| config::environment_os(key).is_some())
+}
+
+pub(crate) fn require_unbound_connectors() -> io::Result<()> {
+    if let Some(key) = bound_connector_setting() {
         return Err(config::invalid_setting(key, "is unavailable in multi mode"));
     }
     Ok(())

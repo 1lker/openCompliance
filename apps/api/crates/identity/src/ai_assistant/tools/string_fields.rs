@@ -93,7 +93,7 @@ const NON_PERSONAL: &[&str] = &[
     "judgedOn", "justification", "key", "keyFingerprint", "kind", "label", "language",
     "lastActiveAt", "lastActivity", "lastCompleteRunAt", "lastDay", "lastDownloadedAt",
     "lastHeldAt", "lastPublishedAt", "lastRemindedAt", "lastReviewed", "lastReviewedAt", "lastReviewedOn",
-    "lastRunAt", "lastSeenAt", "latestCheckAt", "latestCheckResult", "latestExpiresAt",
+    "lastRotatedAt", "lastRunAt", "lastSeenAt", "latestCheckAt", "latestCheckResult", "latestExpiresAt",
     "latestFailedCheckAt", "latestOpenRoundId", "latestOutcome", "latestPeriodId",
     "latestReportedAt", "leftAt", "leftOn", "legalBasis", "legalBasisNotes", "legalEntity",
     "lessonsLearned", "libraryItemId", "licence", "licenceNote", "lifecycle", "likelihood",
@@ -150,7 +150,7 @@ const NON_PERSONAL: &[&str] = &[
     "roleId", "roleTitle", "rollbackPlan", "rootCause", "rosterDigest", "rosterId", "roundId",
     "rule", "ruleId", "ruleTitle", "ruleVersion", "runReason", "safeguardId", "safeguards",
     "sampledAt", "scanId", "scannerName", "scannerVersion", "scenario", "scope", "scopeEntryId",
-    "scopeEntryIds", "scopeEntryName", "scopeFirstDayReason", "screenedAt", "screenedByMemberId",
+    "scopeEntryIds", "scopeEntryName", "scopeFirstDayReason", "scopes", "screenedAt", "screenedByMemberId",
     "screeningId", "section", "sectionOutline", "securityPageUrl", "seed", "seen_at", "selectedAt",
     "selectedByMemberId", "selectedEngagementIds", "sentAt", "serialNumber", "service",
     "serviceGrant", "setAt", "severity", "severityScale", "shippedPrimaryStarterControl",
@@ -182,7 +182,7 @@ const NON_PERSONAL: &[&str] = &[
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
     "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
-    "codeExpiresAt", "contactDetails", "contactEmail", "createdByDisplayName", "department",
+    "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",

@@ -9,6 +9,7 @@ fn base_report() -> Report {
         deployment_mode: "single",
         workspace_signup: "invite",
         deployment_valid: true,
+        blocked_setting: None,
         access: Access::Valid,
         authentication: Authentication::OidcConfigured,
         github: OptionalConfiguration::Disabled,

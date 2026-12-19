@@ -56,10 +56,6 @@
     "count_one": "{{value}} bestand",
     "count_other": "{{value}} bestanden"
   },
-  "comments": {
-    "openThreads_one": "{{value}} open discussie",
-    "openThreads_other": "{{value}} open discussies"
-  },
   "overview": {
     "noChecks": "Nog geen controles",
     "noChecksHint": "Vastgelegde controleresultaten verschijnen hier."

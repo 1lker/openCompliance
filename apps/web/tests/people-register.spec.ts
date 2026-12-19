@@ -116,7 +116,7 @@ test("adds a training for everyone, then records a completion made elsewhere", a
     const path = new URL(request.url()).pathname;
     if (request.method() === "GET") {
       if (path === "/api/program/trainings") {
-        return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [], fileLimits: null } });
+        return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [], fileLimits: null, unmatched: [], pageSize: 50 } });
       }
       return route.fulfill({ json: { access: operator, training: training(), people: [ada], activity: [] } });
     }

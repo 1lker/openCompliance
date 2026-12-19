@@ -56,10 +56,6 @@
     "count_one": "{{value}} file",
     "count_other": "{{value}} files"
   },
-  "comments": {
-    "openThreads_one": "{{value}} open thread",
-    "openThreads_other": "{{value}} open threads"
-  },
   "overview": {
     "noChecks": "No checks yet",
     "noChecksHint": "Recorded check results will appear here."

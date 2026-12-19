@@ -422,6 +422,7 @@ pub(crate) fn training_snapshot_from_run(
         as_of: inputs.observed_at,
         complete: false,
         records: Vec::new(),
+        users: Vec::new(),
     };
     if collected.failure.is_some() || inputs.source_error.is_some() {
         return incomplete();
@@ -570,6 +571,15 @@ pub(crate) fn training_snapshot_from_run(
     TrainingSnapshot {
         as_of: inputs.observed_at,
         complete: true,
+        users: active_users
+            .into_iter()
+            .map(|user| {
+                let primary = &user_emails[&user.id];
+                let mut addresses = rules::user_addresses(user);
+                addresses.remove(primary);
+                std::iter::once(primary.clone()).chain(addresses).collect()
+            })
+            .collect(),
         records,
     }
 }

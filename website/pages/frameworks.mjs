@@ -7,8 +7,8 @@ const total = frameworks.reduce((sum, f) => sum + f.requirements, 0);
 
 export default {
   path: "/frameworks",
-  title: "30 compliance frameworks in one open-source platform | Open Compliance",
-  socialTitle: "30 compliance frameworks, ready to activate",
+  title: `${frameworks.length} compliance frameworks in one open-source platform | Open Compliance`,
+  socialTitle: `${frameworks.length} compliance frameworks, ready to activate`,
   description:
     "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act, NIST CSF, CMMC, FedRAMP and more: every framework pack Open Compliance ships, with what each contains.",
   schema: [
@@ -27,8 +27,8 @@ export default {
 <section class="page-head">
   <div class="wrap">
     <p class="eyebrow">Frameworks</p>
-    <h1>30 frameworks, one program</h1>
-    <p class="lead">Every framework is a versioned pack of requirements. Activate the ones that apply to you, map each control once, and see your readiness per framework. ${total.toLocaleString("en-US")} requirements in total.</p>
+    <h1>${frameworks.length} frameworks, one program</h1>
+    <p class="lead">Every framework is a versioned pack of requirements. Activate the ones that apply to you, map each control once, and see your progress per framework. ${total.toLocaleString("en-US")} requirements in total.</p>
   </div>
 </section>
 <section class="wrap fw-section">
@@ -43,7 +43,7 @@ export default {
   </div>
   <div class="prose fw-more">
     <h2>Need another framework?</h2>
-    <p>A framework pack is a JSON file of requirements with identifiers, titles and parents. Import your own, such as an internal control set, ISO/IEC 42001 or a customer's security schedule, and map your controls to it. The <a href="${site.repo}/blob/main/docs/framework-packs.md">framework pack format</a> is documented in the repository, and new shipped packs are welcome as pull requests.</p>
+    <p>A framework pack is a JSON file of requirements with identifiers, titles and parents. Import your own, such as an internal control set or a customer's security schedule, and map your controls to it. The <a href="${site.repo}/blob/main/docs/framework-packs.md">framework pack format</a> is documented in the repository, and new shipped packs are welcome as pull requests.</p>
     <p>Packs for copyrighted standards, such as SOC 2 and ISO/IEC 27001, carry identifiers and short headings only. Packs for public-domain and openly licensed sources, such as NIST and US federal regulations, carry the official text.</p>
   </div>
 </section>

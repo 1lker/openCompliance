@@ -84,6 +84,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("recovery_code_used", "Signed in with a recovery code"),
     ("passkey_added", "Passkey added"),
     ("passkey_removed", "Passkey removed"),
+    ("email_settings_saved", "Email sending set up"),
+    ("email_settings_removed", "Email sending removed"),
     ("password_reset_requested", "Password reset link requested"),
     ("password_reset", "Password reset by email"),
     ("workspace_logo_changed", "Workspace logo changed"),
@@ -94,6 +96,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("service_request_refused", "Service account request refused"),
     ("service_grant_added", "Service account grant added"),
     ("service_grant_revoked", "Service account grant revoked"),
+    (
+        "service_account_reassigned",
+        "Service account responsibility reassigned",
+    ),
     (
         "service_rotation_replayed",
         "Service account rotation response recovered",

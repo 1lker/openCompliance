@@ -56,10 +56,6 @@
     "count_one": "{{value}}ファイル",
     "count_other": "{{value}}ファイル"
   },
-  "comments": {
-    "openThreads_one": "未解決のスレッド{{value}}件",
-    "openThreads_other": "未解決のスレッド{{value}}件"
-  },
   "overview": {
     "noChecks": "チェックはまだありません",
     "noChecksHint": "記録されたチェック結果がここに表示されます。"

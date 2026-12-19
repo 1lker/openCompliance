@@ -56,10 +56,6 @@
     "count_one": "{{value}} fichier",
     "count_other": "{{value}} fichiers"
   },
-  "comments": {
-    "openThreads_one": "{{value}} fil ouvert",
-    "openThreads_other": "{{value}} fils ouverts"
-  },
   "overview": {
     "noChecks": "Aucun contrôle pour l’instant",
     "noChecksHint": "Les résultats de contrôle enregistrés apparaîtront ici."

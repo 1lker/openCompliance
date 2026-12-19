@@ -33,6 +33,7 @@ import { accessReviewsHref } from "./route";
 import { StatusMark } from "../ui/status/StatusMark";
 import { Mark } from "../ui/marks/Mark";
 import { systemLabel } from "./systems";
+import { serviceResponsible } from "./serviceAccounts";
 import { exportAccessReview, signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
 
 type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
@@ -78,9 +79,14 @@ function AccountStatus({ account }: { account: AccessReviewAccount }) {
 
 /** At most three short facts per row: who the account is, then what happened to it. */
 function accountFacts(account: AccessReviewAccount, byName: boolean) {
-  const who = !byName && account.displayName ? <bdi>{account.displayName}</bdi> : account.role && <bdi>{account.role}</bdi>;
+  const service = account.serviceAccount;
+  const who = service ? translate("serviceAccount")
+    : !byName && account.displayName ? <bdi>{account.displayName}</bdi> : account.role && <bdi>{account.role}</bdi>;
   const decided = account.decidedBy && account.decidedAt
     && <>{personFact(account.decidedBy)}, <DateText value={account.decidedAt} /></>;
+  if (account.state === "to_decide" && service) {
+    return [who, translate("serviceResponsible", { person: serviceResponsible(service) }), account.own && translate("ownService")];
+  }
   if (account.state === "to_decide") {
     return [who, !byName && account.displayName && account.role && <bdi>{account.role}</bdi>, account.own && translate("own")];
   }
@@ -108,6 +114,7 @@ function accountTitle(account: AccessReviewAccount, byName: boolean): string | u
   const parts = [
     byName ? null : account.displayName,
     account.role,
+    account.serviceAccount ? translate("serviceResponsible", { person: serviceResponsible(account.serviceAccount) }) : null,
     account.reason, account.changeReference,
     account.decidedBy ? translate("decidedBy", { name: personFact(account.decidedBy) }) : null,
     account.removalReference,
