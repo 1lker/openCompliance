@@ -266,6 +266,7 @@ impl Doppler {
         Err(SourceError::PaginationGap)
     }
 
+    /// Reads a listing page by page until Doppler returns an empty page.
     async fn list_pages<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -274,6 +275,7 @@ impl Doppler {
         items: impl Fn(T) -> Vec<serde_json::Value>,
     ) -> Result<Vec<serde_json::Value>, SourceError> {
         let mut all = Vec::new();
+        let mut seen = BTreeSet::new();
         for page_number in 1..=MAX_PAGES {
             let page: T = self
                 .read(
@@ -287,13 +289,21 @@ impl Doppler {
                 )
                 .await?;
             let page = items(page);
-            let count = page.len();
-            if count > PER_PAGE {
-                return Err(SourceError::PaginationGap);
-            }
-            all.extend(page);
-            if count < PER_PAGE {
+            // Doppler documents a default page size but no maximum, so a short page does not
+            // prove the end: only an empty page does. A slug seen twice means the endpoint
+            // ignored the page number, and the listing cannot be trusted as complete.
+            if page.is_empty() {
                 return Ok(all);
+            }
+            for item in page {
+                let slug = item
+                    .get("slug")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or(SourceError::InvalidResponse)?;
+                if !seen.insert(slug.to_owned()) {
+                    return Err(SourceError::PaginationGap);
+                }
+                all.push(item);
             }
         }
         Err(SourceError::PaginationGap)

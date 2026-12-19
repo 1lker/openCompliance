@@ -547,7 +547,7 @@ fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
                             format!("service-account-token/{}/{}", account.slug, token.slug),
                             &format!("{} / {}", account.name, token.name),
                         ));
-                    } else {
+                    } else if days.is_some() && token.created_at <= now && last <= now {
                         passing += 1;
                     }
                 }
