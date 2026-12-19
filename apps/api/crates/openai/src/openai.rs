@@ -9,7 +9,6 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::secret_file;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
@@ -59,6 +58,18 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Read from the connected target without recording evidence or changing health.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = AuthToken::new(value) else {
+            return false;
+        };
+        self.openai
+            .collect(&token, self.target(), deadline())
+            .await
+            .error()
+            .is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -201,10 +212,13 @@ async fn observe(
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|s| AuthToken::new(s.as_str()));
+    let token = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::Openai,
+        ADMIN_KEY_FILE,
+        &config.token_file,
+        AuthToken::new,
+    )
+    .await;
     let data = match token {
         None => client::Data::unreadable(),
         Some(token) => {
