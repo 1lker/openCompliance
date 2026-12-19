@@ -192,7 +192,7 @@
     "hint": "Otomatik seçiliyken tarayıcı dili desteklenmiyorsa bu dil kullanılır.",
     "part": "varsayılan dil",
     "loading": "Varsayılan dil yükleniyor",
-    "unavailable": "Kullanılamıyor",
+    "unavailable": "Bilgi yok",
     "loadError": "Varsayılan dil yüklenemedi",
     "refreshError": "Varsayılan dil yenilenemedi",
     "saved": "Varsayılan dil kaydedildi",
