@@ -243,6 +243,7 @@ define_openapi! {
         change_records::automation::record,
         security_questionnaires::list,
         security_questionnaires::create,
+        security_questionnaires::preview,
         security_questionnaires::read,
         security_questionnaires::answer,
         security_questionnaires::suggest,
