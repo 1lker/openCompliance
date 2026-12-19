@@ -1233,6 +1233,8 @@
   "showTodaySReadiness": "Ver preparación de hoy",
   "couldNotLoadReadiness": "No se pudo cargar la preparación.",
   "loadingReadiness": "Cargando preparación",
+  "controlsWithEvidence": "Controles con evidencia",
+  "testsPassing": "Pruebas superadas",
   "policyCountLabel": "Políticas",
   "documentCountLabel": "Documentos",
   "testCountLabel": "Pruebas",

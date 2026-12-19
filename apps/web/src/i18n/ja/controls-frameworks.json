@@ -1221,6 +1221,8 @@
   "showTodaySReadiness": "本日の準備状況を表示",
   "couldNotLoadReadiness": "準備状況を読み込めませんでした。",
   "loadingReadiness": "準備状況を読み込み中",
+  "controlsWithEvidence": "証拠がある管理策",
+  "testsPassing": "合格したテスト",
   "policyCountLabel": "方針",
   "documentCountLabel": "文書",
   "testCountLabel": "テスト",

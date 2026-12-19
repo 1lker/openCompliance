@@ -1221,6 +1221,8 @@
   "showTodaySReadiness": "Heutigen Vorbereitungsstand anzeigen",
   "couldNotLoadReadiness": "Vorbereitungsstand konnte nicht geladen werden.",
   "loadingReadiness": "Vorbereitungsstand wird geladen",
+  "controlsWithEvidence": "Maßnahmen mit Nachweisen",
+  "testsPassing": "Bestandene Tests",
   "policyCountLabel": "Richtlinien",
   "documentCountLabel": "Dokumente",
   "testCountLabel": "Tests",

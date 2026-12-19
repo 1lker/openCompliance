@@ -18,7 +18,10 @@ function AddPart({ part }: { part: ReadinessPart }) {
   );
 }
 
-type EvidenceCell = { key: string; label: string; description: string; count: string };
+// Framework, bar, requirements, next action and menu.
+const FIXED_COLUMN_COUNT = 5;
+
+type EvidenceCell = { header: string; key: string; label: string; description: string; count: string };
 
 export type ReadinessRow = {
   key: string;
@@ -44,7 +47,6 @@ export type ReadinessRow = {
 };
 
 function Row({ row, columns, nested }: { row: ReadinessRow; columns: readonly EvidenceCell[]; nested?: boolean }) {
-  const { t } = useTranslation("controls-frameworks");
   return (
     <div className="oc-readiness-row" role="row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name" role="rowheader">
@@ -60,10 +62,7 @@ function Row({ row, columns, nested }: { row: ReadinessRow; columns: readonly Ev
       <div className="oc-readiness-row-figure" role="cell">
         {row.figureLabel ? (
           <>
-            <span aria-hidden>
-              <span className="oc-readiness-unit"><Text type="supporting">{t("requirements")}</Text></span>
-              {row.figure}
-            </span>
+            <span aria-hidden>{row.figure}</span>
             <VisuallyHidden>{row.figureLabel}</VisuallyHidden>
           </>
         ) : row.figure}
@@ -99,9 +98,9 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
         <div className="oc-readiness-head" role="row">
           <div role="columnheader">{t("framework")}</div>
           <div role="columnheader" />
-          <div role="columnheader">{t("requirementsMet")}</div>
-          {columns.map(({ key, description, label }) => (
-            <div key={key} role="columnheader" aria-label={description}>{label}</div>
+          <div className="oc-readiness-caption" role="columnheader">{t("requirementsMet")}</div>
+          {columns.map(({ key, description, header }) => (
+            <div key={key} role="columnheader" aria-label={description}>{header}</div>
           ))}
           <div className="oc-readiness-row-action" role="columnheader"><VisuallyHidden>{t("actions")}</VisuallyHidden></div>
           <div role="columnheader" />
@@ -112,7 +111,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
             {row.children?.map((child) => <Row key={child.key} row={child} columns={columns} nested />)}
             {row.addable && row.addable.length > 0 && (
               <div className="oc-readiness-add" role="row">
-                <div role="cell" aria-colspan={columns.length + 5}>
+                <div role="cell" aria-colspan={columns.length + FIXED_COLUMN_COUNT}>
                   {row.addable.map((part) => <AddPart key={part.key} part={part} />)}
                 </div>
               </div>
@@ -127,7 +126,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
 /** One strip on the record page, one label and its linked count per line on phones. */
 export function ReadinessFacts({ label, items }: {
   label: string;
-  items: readonly { label: string; value: ReactNode }[];
+  items: readonly { label: string; value: ReactNode; detail?: ReactNode }[];
 }) {
   if (!items.length) return null;
   return (
@@ -135,7 +134,8 @@ export function ReadinessFacts({ label, items }: {
       {items.map((item) => (
         <div key={item.label}>
           <dt><Text type="supporting">{item.label}</Text></dt>
-          <dd>{item.value}</dd>
+          <dd><span>{item.value}</span></dd>
+          {item.detail && <dd className="oc-readiness-requirement-detail">{item.detail}</dd>}
         </div>
       ))}
     </dl>

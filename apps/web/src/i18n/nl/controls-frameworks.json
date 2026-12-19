@@ -1221,6 +1221,8 @@
   "showTodaySReadiness": "Voorbereiding van vandaag tonen",
   "couldNotLoadReadiness": "Kan de voorbereiding niet laden.",
   "loadingReadiness": "Voorbereiding laden",
+  "controlsWithEvidence": "Maatregelen met bewijs",
+  "testsPassing": "Geslaagde tests",
   "policyCountLabel": "Beleid",
   "documentCountLabel": "Documenten",
   "testCountLabel": "Tests",

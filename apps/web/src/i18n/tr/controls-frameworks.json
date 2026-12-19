@@ -1221,6 +1221,8 @@
   "showTodaySReadiness": "Bugünkü hazırlık durumunu göster",
   "couldNotLoadReadiness": "Hazırlık durumu yüklenemedi.",
   "loadingReadiness": "Hazırlık durumu yükleniyor",
+  "controlsWithEvidence": "Kanıtı olan kontroller",
+  "testsPassing": "Başarılı testler",
   "policyCountLabel": "Politikalar",
   "documentCountLabel": "Belgeler",
   "testCountLabel": "Testler",

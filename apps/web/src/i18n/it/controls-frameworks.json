@@ -1227,6 +1227,8 @@
   "showTodaySReadiness": "Mostra stato di preparazione attuale",
   "couldNotLoadReadiness": "Impossibile caricare lo stato di preparazione.",
   "loadingReadiness": "Caricamento dello stato di preparazione",
+  "controlsWithEvidence": "Controlli con evidenze",
+  "testsPassing": "Test superati",
   "policyCountLabel": "Politiche",
   "documentCountLabel": "Documenti",
   "testCountLabel": "Test",

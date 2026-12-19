@@ -18,7 +18,6 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
   CommaList,
-  ContentStack,
   DividerRows,
   EmptyState,
   InlineFacts,
@@ -227,49 +226,40 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     }
     const { figure } = readiness;
     const unmet = figure.notMet;
-    return (
-      <ContentStack>
+    const applies = figure.applicable > 0;
+    const requirement = {
+      label: t("requirementsMet"),
+      value: applies
+        ? <Text hasTabularNumbers>{t("partOfTotal", { value: figure.met, second: formatInlineCount(figure.applicable) })}</Text>
+        : <Text weight="semibold">{t("noRequirementApplies")}</Text>,
+      detail: (
         <TightStack>
-          {figure.percent === null || figure.percent === undefined ? (
-            <Text weight="semibold">{t("noRequirementApplies")}</Text>
-          ) : (
-            <ProgressFigure
-              label={t("requirementsMet")}
-              value={figure.met}
-              max={Math.max(figure.applicable, 1)}
-              facts={readinessFigureFacts(figure)}
-            />
+          {applies && (
+            <ProgressFigure label={t("requirementsMet")} isLabelHidden value={figure.met} max={figure.applicable} />
           )}
-          {(figure.dueSoon > 0 || unmet > 0 || figure.notApplicable > 0) && (
-            <InlineFacts
-              items={[
-                figure.dueSoon > 0 && (
-                  <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) })}
-                  </Text>
-                ),
-                figure.notApplicable > 0 && (
-                  <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {t("excludedCount", { total: formatInlineCount(figure.notApplicable) })}
-                  </Text>
-                ),
-                unmet > 0 && (
-                  <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
-                    {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
-                  </MissingLink>
-                ),
-              ]}
-            />
-          )}
+          <InlineFacts items={[
+            figure.dueSoon > 0 && t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) }),
+            figure.notApplicable > 0 && t("excludedCount", { total: formatInlineCount(figure.notApplicable) }),
+            unmet > 0 && (
+              <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
+                {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
+              </MissingLink>
+            ),
+          ]} />
         </TightStack>
-        <ReadinessFacts
-          label={t("readinessParts")}
-          items={evidenceParts(readiness).map(({ part, label, data }) => ({
+      ),
+    };
+    return (
+      <ReadinessFacts
+        label={t("readinessParts")}
+        items={[
+          requirement,
+          ...evidenceParts(readiness).map(({ part, label, data }) => ({
             label,
             value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
-          }))}
-        />
-      </ContentStack>
+          })),
+        ]}
+      />
     );
   };
   const asOf = !reading || periodUnavailable ? undefined
