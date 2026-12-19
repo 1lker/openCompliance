@@ -1336,6 +1336,11 @@ ol.oc-rows {
   white-space: nowrap;
 }
 
+/* Match the medium mark track and the gap before its title on stacked rows. */
+.oc-list-row-summary[data-stacked-detail]:has(.oc-mark[data-size="md"]) > :not(.oc-list-row-head) {
+  padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+}
+
 /* Give the test and its reason three and two shares of the space left by the facts. */
 .oc-list-row-head:has([data-size="reason"]) > .oc-list-row-title {
   flex: 3 1 0;

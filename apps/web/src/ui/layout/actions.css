@@ -13,6 +13,11 @@
   text-decoration: none;
 }
 
+.oc-action-link[data-accent] > a,
+.oc-action-link[data-accent] > a :is(.astryx-text, svg) {
+  color: var(--color-accent);
+}
+
 .oc-action-link svg {
   color: var(--color-icon-secondary);
   transition:

@@ -31,8 +31,8 @@ import GoogleRosterSection from "./GoogleRosterSection";
 import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
-import { reasonText } from "../test-catalog/display";
-import { Notice } from "../ui/layout";
+import { reasonText, rosterAction } from "../test-catalog/display";
+import { ActionLink, Notice } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import type { GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
@@ -75,6 +75,7 @@ function enableApiHref(service: string, project: string | null): string {
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
 function PageNotice({
+  access,
   refreshFailed,
   loadedAt,
   connector,
@@ -86,6 +87,7 @@ function PageNotice({
   onReconnect,
   reconnectDisabled,
 }: {
+  access: WorkspaceAccess;
   refreshFailed: boolean;
   loadedAt: string;
   connector: Connector | undefined;
@@ -184,14 +186,17 @@ function PageNotice({
         />
       );
     }
+    const roster = reasons.includes("no_people_roster") ? rosterAction(access) : undefined;
+    const reconnect = needsConsent && onReconnect
+      ? <Button label={t("providers.common.reconnect")} variant="secondary" isDisabled={reconnectDisabled} onClick={onReconnect} />
+      : undefined;
     return (
       <Notice
         status="warning"
         title={reasonText([...reasons])}
-        description={reasons.map((reason) => COVERAGE_REASONS[reason]).join(" ")}
-        action={needsConsent && onReconnect
-          ? <Button label={t("providers.common.reconnect")} variant="secondary" isDisabled={reconnectDisabled} onClick={onReconnect} />
-          : undefined}
+        description={reasons.map((reason) => reason === "no_people_roster"
+          ? t("connectors.rosterConsequence") : COVERAGE_REASONS[reason]).join(" ")}
+        action={roster ? <InlineRow><ActionLink {...roster} />{reconnect}</InlineRow> : reconnect}
       />
     );
   }
@@ -491,6 +496,7 @@ export default function GoogleWorkspaceConnector({
       actions={headerActions}
       notice={(
         <PageNotice
+          access={access}
           refreshFailed={viewState.refreshFailed}
           loadedAt={viewState.loadedAt}
           connector={viewState.connector}

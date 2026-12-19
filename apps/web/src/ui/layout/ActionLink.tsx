@@ -16,6 +16,8 @@ export type ActionLinkProps = {
    * with the text above it instead of sitting one button padding in.
    */
   isFlush?: boolean;
+  /** Emphasize the repair step beside a neutral link to the underlying record. */
+  accent?: boolean;
 } & (
   | {
     /** Where the action goes: a route in the app, or an outside page with `isExternal`. */
@@ -64,7 +66,7 @@ export function ActionLink(props: ActionLinkProps) {
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
   return (
-    <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction}>
+    <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction} data-accent={props.accent || undefined}>
       <Button
         variant="ghost"
         href={href}

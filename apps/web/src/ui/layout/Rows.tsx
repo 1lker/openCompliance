@@ -429,7 +429,7 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary">
+    <div className="oc-list-row-summary" data-stacked-detail={stackedDetail ? "true" : undefined}>
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}

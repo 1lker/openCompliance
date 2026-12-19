@@ -1,3 +1,4 @@
+import { SettingsNoticeBody } from "../connectors/SettingsNoticeBody";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
@@ -105,7 +106,7 @@ const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: str
   },
 };
 
-function missingParameterNames(names: readonly string[], labels: Record<string, string>): string {
+export function missingParameterNames(names: readonly string[], labels: Record<string, string>): string {
   return listFormat().format(names.map((name) => labels[name] ?? name));
 }
 
@@ -363,6 +364,11 @@ export default function JiraNotice({ connection, dataFailure }: {
     overlappingJiraAccessStatuses(connection.accessRequestParameters),
   );
 
+  const tests = [
+    { ruleId: JIRA_RULE_ID, title: t("providers.jira.jiraCloudChangeApprovals"), missing: changeSettings?.missingParameters ?? [] },
+    { ruleId: JIRA_ACCESS_RULE_ID, title: t("providers.jira.jiraCloudAccessRequestApprovals"), missing: accessSettings?.missingParameters ?? [] },
+  ];
+
   if (changeSettings && accessSettings) {
     if (changeSettings.overlapOnly && accessSettings.overlapOnly) {
       return (
@@ -391,7 +397,7 @@ export default function JiraNotice({ connection, dataFailure }: {
           ? t("providers.jira.updateJiraCloudChangeAndAccessRequestTest")
           : t("providers.jira.setJiraCloudChangeAndAccessRequestTest")}
         description={(
-          <>
+          <SettingsNoticeBody tests={tests}>
             {t("providers.common.bothChecksRecordInsufficientEvidenceUntilAnOperator")}{" "}
             {anyOverlap
               ? t("providers.jira.configuresMissingSettingsAndMakesApprovedStatusesDisjoint")
@@ -399,7 +405,7 @@ export default function JiraNotice({ connection, dataFailure }: {
             {t("providers.common.on")} <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
             {t("providers.common.and3")}{" "}
             <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunsAgain")}
-          </>
+          </SettingsNoticeBody>
         )}
       />
     );
@@ -441,17 +447,21 @@ export default function JiraNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title={t("providers.jira.setBeforeDecidingTicketApprovals", { v0: labelText })}
-        description={emergencyOnly && !changeSettings.hasOverlap ? (
-          <>
-            {t("providers.common.setBothTheEmergencyChangeLabelAndRetrospective")}{" "}
-            <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
-          </>
-        ) : (
-          <>
-            {t("providers.jira.configureTheJiraProjectsIssueTypesApprovedStatuses")}
-            {changeSettings.hasOverlap ? t("providers.jira.andMakeApprovedAndImplementedStatusesDisjoint") : ""} {t("providers.common.on")}{" "}
-            <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
-          </>
+        description={(
+          <SettingsNoticeBody tests={tests}>
+            {emergencyOnly && !changeSettings.hasOverlap ? (
+              <>
+                {t("providers.common.setBothTheEmergencyChangeLabelAndRetrospective")}{" "}
+                <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
+              </>
+            ) : (
+              <>
+                {t("providers.jira.configureTheJiraProjectsIssueTypesApprovedStatuses")}
+                {changeSettings.hasOverlap ? t("providers.jira.andMakeApprovedAndImplementedStatusesDisjoint") : ""} {t("providers.common.on")}{" "}
+                <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
+              </>
+            )}
+          </SettingsNoticeBody>
         )}
       />
     );
@@ -494,13 +504,13 @@ export default function JiraNotice({ connection, dataFailure }: {
         role="status"
         title={t("providers.common.setBeforeDecidingAccessRequestApprovals", { v0: labelText })}
         description={(
-          <>
+          <SettingsNoticeBody tests={tests}>
             {t("providers.jira.configureTheJiraAccessRequestProjectsIssueTypes")}
             {accessSettings.hasOverlap ? t("providers.jira.andMakeApprovedAndAccessGrantedStatusesDisjoint") : ""} {t("providers.common.on")}{" "}
             <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
               {t("providers.common.theAccessRequestTestAposSSettingsPage")}
             </TextLink>{t("providers.common.thenRunAgain")}
-          </>
+          </SettingsNoticeBody>
         )}
       />
     );

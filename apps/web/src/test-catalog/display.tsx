@@ -1,6 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import type { WorkspaceAccess } from "../api";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
@@ -191,7 +191,7 @@ export function undecidedReason(entry: TestCatalogEntry, reviewer = false): stri
 }
 
 export function rosterAction(access: WorkspaceAccess | undefined) {
-  return access?.role === "operator" && !lacksViewCapability(access, "connectors")
+  return access && !isRoleRestricted(access, "connectors")
     ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
     : undefined;
 }
@@ -251,7 +251,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
-      {roster && <ActionLink isFlush {...roster} />}
+      {roster && <ActionLink isFlush accent {...roster} />}
       {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
       {!settingsLink && fixLink && <ActionLink isFlush href={fixLink.href} label={fixLink.label} />}
     </TightStack>
