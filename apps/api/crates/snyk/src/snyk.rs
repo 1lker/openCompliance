@@ -88,24 +88,6 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
-    /// In discovery mode the exact, completely listed set of organizations is the scope.
-    pub async fn verified_account(&self) -> Option<String> {
-        let secret = secret_file::read(&self.token_file).await.ok()?;
-        let token = ApiToken::new(secret.as_str())?;
-        if let Some(org) = self.org_id() {
-            let target = self.snyk.get_org(org, &token, deadline()).await.ok()?;
-            return (target.id == org).then_some(target.id);
-        }
-        let listing = self.snyk.list_orgs(&token, deadline()).await;
-        if listing.error.is_some() || listing.items.is_empty() {
-            return None;
-        }
-        let mut ids: Vec<_> = listing.items.into_iter().map(|org| org.id).collect();
-        ids.sort();
-        ids.dedup();
-        Some(ids.join(","))
-    }
-
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -120,6 +102,29 @@ impl Config {
     /// discovers all accessible organizations via `GET /orgs`.
     pub fn org_id(&self) -> Option<&str> {
         self.org_id.as_deref()
+    }
+
+    /// In discovery mode the exact, completely listed set of organizations is the scope.
+    pub async fn verified_account(&self) -> Option<String> {
+        let token = open_compliance_connectors::saved_settings::credential(
+            crate::connector_contract::Provider::Snyk,
+            API_TOKEN_FILE,
+            &self.token_file,
+            ApiToken::new,
+        )
+        .await?;
+        if let Some(org) = self.org_id() {
+            let target = self.snyk.get_org(org, &token, deadline()).await.ok()?;
+            return (target.id == org).then_some(target.id);
+        }
+        let listing = self.snyk.list_orgs(&token, deadline()).await;
+        if listing.error.is_some() || listing.items.is_empty() {
+            return None;
+        }
+        let mut ids: Vec<_> = listing.items.into_iter().map(|org| org.id).collect();
+        ids.sort();
+        ids.dedup();
+        Some(ids.join(","))
     }
 
     /// Stable non-secret scope identifier (`{region}:{org_id}` when pinned, else `{region}`).
