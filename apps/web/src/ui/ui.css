@@ -3249,9 +3249,3 @@ th[aria-sort] .oc-register-sort > button {
   border-block-end: none;
   box-shadow: none;
 }
-
-@media (width < 40rem) {
-  [data-compact-picker] .oc-picker-table thead {
-    display: none;
-  }
-}

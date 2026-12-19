@@ -1961,11 +1961,12 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-element);
 }
 
-.oc-list-row-action[data-reserved="true"] {
-  inline-size: 13.5rem;
-  justify-content: flex-end;
+/* Anchor both the chip and action at the start of their slots, including rows without an action. */
+.oc-list-row-head[data-oc-row-columns]:has(> .oc-list-row-action[data-reserved]) > .oc-list-row-status {
+  justify-content: flex-start;
 }
 
-.oc-timeline-step {
-  min-inline-size: 6rem;
+.oc-list-row-action[data-reserved] {
+  inline-size: 13.5rem;
+  justify-content: flex-start;
 }

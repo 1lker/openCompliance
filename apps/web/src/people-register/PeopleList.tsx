@@ -225,10 +225,7 @@ export default function PeopleList({
 
   // Headings whenever the result spans more than one section, also on a page that falls inside one.
   const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
-  const affiliation = (person: RegisterPerson) =>
-    <Text type="supporting" color="placeholder">
-      {person.department || (person.memberRole ? roleLabels[person.memberRole] : person.email)}
-    </Text>;
+  const showRole = people.some((person) => person.memberRole);
   const showAsked = people.some((person) => askedText(person.policies, "policy") || askedText(person.trainings, "training"));
   // A row names where a person comes from only when it is not the plain case: a member's role already says they are a
   // member, and most people are added by hand. The peek names every source.
@@ -259,12 +256,14 @@ export default function PeopleList({
           )}
           status={sectioned ? undefined : <PersonState person={person} />}
           columns={[
-            { key: "department", size: "text", content: affiliation(person) },
+            { key: "department", size: "text", content: person.department ?? person.email },
+            ...(showRole ? [{ key: "role", size: "short" as const, content: person.memberRole ? roleLabels[person.memberRole] : null }] : []),
             ...(showSource ? [{ key: "source", size: "text" as const, content: rowSource(person) }] : []),
             ...(showAsked ? [{ key: "asked", size: "text" as const, content: askedFact }] : []),
           ]}
           meta={<InlineFacts items={[
-            affiliation(person),
+            person.department ?? person.email,
+            person.memberRole ? roleLabels[person.memberRole] : null,
             rowSource(person),
           ]} />}
           metaTitle={[person.email, person.department].filter(Boolean).join(" · ")}

@@ -37,26 +37,3 @@ export function InForceNote({ policy }: { policy: { state: PolicyState; inForceR
 export function acknowledgementText({ acknowledged, assigned }: { acknowledged: number; assigned: number }): string {
   return assigned === 0 ? translate("policies.noAcknowledgementsAssigned") : translate("policies.acknowledgedRatio", { acknowledged: formatInlineCount(acknowledged), assigned: formatInlineCount(assigned) });
 }
-
-type RevisionState = Pick<Policy, "currentRevision" | "inForceRevision" | "currentState">;
-
-/**
- * The revision number shown beside the state when it tells something: not when it is the in-force revision named in
- * the meta line, and not while the policy has only its first revision.
- */
-export function stateRevision(policy: RevisionState): number | undefined {
-  if (policy.currentRevision === 1) return undefined;
-  return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
-    ? undefined
-    : policy.currentRevision;
-}
-
-/** Which revision is in force, beside the owner: said only when the policy has had more than one revision. */
-export function inForceText(policy: RevisionState) {
-  // Nothing in force is what the row's Draft, In review or Approved chip already says.
-  if (policy.inForceRevision === null) return undefined;
-  if (policy.inForceRevision === 1 && policy.currentRevision === 1) return undefined;
-  return policy.currentState === "in_force"
-    ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
-    : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
-}

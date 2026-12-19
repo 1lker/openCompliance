@@ -1,4 +1,3 @@
-import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -18,11 +17,6 @@ import "./page.css";
 import { withDestructiveLast } from "./menuOrder";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
-
-/** A quiet action in a row or its group heading. */
-export function RowAction(props: Omit<ButtonProps, "size" | "variant">) {
-  return <Button {...props} variant="ghost" size="sm" />;
-}
 
 export type RowsKind = "records" | "log" | "settings" | "links";
 
@@ -362,7 +356,7 @@ export type RowSummaryProps = {
    * phrase (`Required evidence missing`); the default holds two words (`Awaiting approval`).
    * Use "none" across the list when no row needs the slot.
    */
-  statusSize?: "standard" | "long" | "none";
+  statusSize?: "long" | "none";
   /** Align statuses before variable-width row actions. */
   keepsActionSlot?: boolean;
   /** The title line's lead: the record's title link or trigger. */
@@ -423,7 +417,7 @@ export function RowSummary({
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
           {keepsActionSlot ? (
             <span className="oc-list-row-action" data-reserved="true">
-              <SizeProvider value="sm"><RowHoverActions>{action}</RowHoverActions></SizeProvider>
+              <SizeProvider value="sm">{action}</SizeProvider>
             </span>
           ) : action && <span className="oc-list-row-action">{action}</span>}
           {menu ? (

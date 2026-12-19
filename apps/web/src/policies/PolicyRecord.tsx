@@ -1,5 +1,3 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { useIsNarrow } from "../ui/breakpoints";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { SignatureRequests } from "./SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
@@ -130,7 +128,6 @@ export default function PolicyRecord({
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
-  const narrow = useIsNarrow();
   const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -480,11 +477,11 @@ export default function PolicyRecord({
         panelId={panelId("acknowledgements")}
         value="acknowledgements"
         label={t("policies.acknowledgements")}
-        endContent={<TabCount value={recipients || undefined} />}
+        endContent={<TabCount value={recipients} />}
       />
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length || undefined} />} />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length} />} />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount hideZero access={access} kind="policy" recordId={policy.id} />} />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
   );
 
@@ -693,9 +690,6 @@ export default function PolicyRecord({
             <Button
               data-create-action={main.action === "revise" ? "true" : undefined}
               label={main.label}
-              isIconOnly={narrow && main.action === "revise"}
-              icon={narrow && main.action === "revise" ? <Icon icon="oc:add" /> : undefined}
-              tooltip={narrow && main.action === "revise" ? main.label : undefined}
               variant="primary"
               isDisabled={disabled}
               onClick={(event) => run(main.action, event)}

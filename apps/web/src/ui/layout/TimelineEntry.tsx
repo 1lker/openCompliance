@@ -76,7 +76,7 @@ export function TimelineEntry({
     return (
       <div className="oc-timeline-entry" data-meta-inline="">
         <ContentStack>
-          <InlineRow vAlign="center"><span className="oc-timeline-step">{heading}</span><InlineFacts items={meta} /></InlineRow>
+          <InlineRow vAlign="center">{heading}<InlineFacts items={meta} /></InlineRow>
           {children}
         </ContentStack>
       </div>

@@ -14,13 +14,11 @@ export function commentColumn(counts?: CommentCounts, size: "text" | "short" = "
   };
 }
 
-export function CommentCount({ access, kind, recordId, hideZero }: {
-  hideZero?: boolean;
+export function CommentCount({ access, kind, recordId }: {
   access: WorkspaceAccess;
   kind: RecordKind;
   recordId: string;
 }) {
   const thread = useCommentThread(access, kind, recordId);
-  const total = thread.isSuccess ? thread.data.pages[0]?.total : undefined;
-  return hideZero && total === 0 ? null : <TabCount value={total} />;
+  return <TabCount value={thread.isSuccess ? thread.data.pages[0]?.total : undefined} />;
 }

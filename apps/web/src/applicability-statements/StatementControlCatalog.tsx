@@ -278,12 +278,11 @@ export default function StatementControlCatalog({
     return matchesSearch(control, pinned, catalog.search.trim());
   }), [catalog.applicabilities, catalog.items, catalog.search, selected]);
 
-  const showRevised = new Set(visibleControls.map((control) =>
-    formatDate((selected.get(control.id)?.control ?? control).revisedAt))).size > 1;
-  const showApplicability = new Set(visibleControls.map((control) => {
-    const pinned = selected.get(control.id);
-    return pinned?.applicability ?? pinned?.control.applicability ?? control.applicability;
-  })).size > 1;
+  // The Revised column says something only when the controls were revised on different days.
+  const showRevised = useMemo(
+    () => new Set(catalog.items.map((control) => formatDate(control.revisedAt))).size > 1,
+    [catalog.items],
+  );
 
   const records: PickerRecord[] = useMemo(() => visibleControls.map((control) => {
     const pinned = selected.get(control.id);
@@ -295,10 +294,10 @@ export default function StatementControlCatalog({
       key: control.id,
       title: active.title,
       kind: revisionText,
-      result: showApplicability ? <Text>{applicabilityLabels[pinned?.applicability ?? active.applicability]}</Text> : undefined,
+      result: <Text>{applicabilityLabels[pinned?.applicability ?? active.applicability]}</Text>,
       date: showRevised ? <DateText value={active.revisedAt} /> : undefined,
     };
-  }), [selected, showApplicability, showRevised, visibleControls]);
+  }), [selected, showRevised, visibleControls]);
 
   const selectedEntries = useMemo(() => [...selected.values()], [selected]);
   const trayItems: TrayItem[] = useMemo(() => selectedEntries.map(({ control }) => ({
@@ -334,11 +333,11 @@ export default function StatementControlCatalog({
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
         aria-label={t("statementControls")}
       >
-        <Tab id={controlsTabId} value="controls" label={t("controlSelectionTab")} panelId={controlsPanelId} />
+        <Tab id={controlsTabId} value="controls" label={t("selectControls")} panelId={controlsPanelId} />
         <Tab
           id={notesTabId}
           value="notes"
-          label={t("notesRevisions")}
+          label={selected.size > 0 ? t("notesCount", { total: formatCount(selected.size) }) : t("notesRevisions")}
           panelId={notesPanelId}
         />
       </TabList>
@@ -346,7 +345,7 @@ export default function StatementControlCatalog({
         <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
           <RecordPicker
             label={t("controls")}
-            columns={{ record: t("control"), result: showApplicability ? t("applicability") : null, date: showRevised ? t("revised") : null }}
+            columns={{ record: t("control"), result: t("applicability"), date: showRevised ? t("revised") : null }}
             records={records}
             selectedKeys={selectedKeys}
             count={selected.size}
@@ -367,11 +366,9 @@ export default function StatementControlCatalog({
               }
             }}
             compactFilters
-            liveSearch
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}
-            searchPlaceholder={t("controlSearchShort")}
             searchDescription={t("matchesControlTitleOrScopePressEnterTo")}
             filters={[{
               label: t("applicability"),

@@ -155,7 +155,6 @@ export function RecordPicker({
   onSearch,
   liveSearch = false,
   searchLabel,
-  searchPlaceholder,
   searchDescription,
   filters = [],
   loading,
@@ -188,7 +187,6 @@ export function RecordPicker({
   /** Filter as the user types using the shared search debounce instead of waiting for Enter. */
   liveSearch?: boolean;
   searchLabel: string;
-  searchPlaceholder?: string;
   searchDescription?: string;
   filters?: readonly PickerFilter[];
   loading: boolean;
@@ -312,8 +310,6 @@ export function RecordPicker({
   const searchField = (
     <TextInput
       label={searchLabel}
-      isLabelHidden={compactFilters}
-      placeholder={compactFilters ? (isNarrow ? searchPlaceholder ?? searchLabel : searchLabel) : undefined}
       labelTooltip={searchDescription}
       type="search"
       enterKeyHint="search"
@@ -336,11 +332,10 @@ export function RecordPicker({
     <MultiSelector
       key={filter.label}
       label={filter.label}
-      isLabelHidden={compactFilters}
       options={filter.options.map((option) => ({ ...option }))}
       value={filter.value}
       onChange={filter.onChange}
-      placeholder={filter.placeholder ?? (compactFilters ? filter.label : translate("any"))}
+      placeholder={filter.placeholder ?? translate("any")}
       hasClear
       isDisabled={isDisabled}
     />
@@ -376,7 +371,7 @@ export function RecordPicker({
           {(limit === undefined || limit > 1) && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
-              label={compactFilters ? translate("selectAll") : translate("selectShown", { value: formatCount(totalSelectable) })}
+              label={translate("selectShown", { value: formatCount(totalSelectable) })}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
               disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0 && limit !== undefined

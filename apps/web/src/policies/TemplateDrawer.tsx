@@ -419,12 +419,13 @@ function TemplateSummary({
         </FormSection>
       )}
       {placeholderFields.length > 0 && (
-        <FormSection title={t("policies.placeholders")} description={t("policies.optionalPlaceholders")}>
+        <FormSection title={t("policies.placeholders")}>
             {placeholderFields.map((field) => (
               <TipTextInput
                 key={field.id}
                 label={field.label}
                 labelTooltip={field.description}
+                isOptional
                 isDisabled={busy}
                 value={placeholderValues[field.tokens[0]!] ?? ""}
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}
