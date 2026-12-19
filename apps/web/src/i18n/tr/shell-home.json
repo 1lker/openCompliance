@@ -318,6 +318,11 @@
     "locationCrumb": "Konum"
   },
   "setup": {
+    "getSetUp": "Kuruluma başlayın",
+    "bringTeam": "Ekibi sürece katın",
+    "closeGaps": "Eksikleri giderin",
+    "prepareAudit": "Denetime hazırlanın",
+    "stepsDone": "{{total}} adımdan {{done}} tanesi tamamlandı",
     "frameworksAndScope": "Çerçeveler ve kapsam",
     "controlsAndOwners": "Kontroller ve sorumluları",
     "systems": "Sistemler",

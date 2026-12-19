@@ -16,7 +16,7 @@ export async function clickStageAction(
 ) {
   const row = stageRow(page, stageTitle);
   const links = row.getByRole("link");
-  await expect(links, `${stageTitle} should offer one action link`).toHaveCount(1);
+  // The roadmap lists each open step in order, including the next action for this stage.
   // Wait for React to commit the refreshed checklist's href before clicking, not a stale cached link.
   await expect(
     links.first(),

@@ -223,7 +223,7 @@ async function expectMyWorkRead(page: Page) {
 }
 
 async function showAllStages(page: Page) {
-  const toggle = checklistRegion(page).getByRole("button");
+  const toggle = checklistRegion(page).getByRole("button", { name: /Show all .* stages|Show fewer details/ });
   await expect(toggle).toBeVisible();
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -232,7 +232,7 @@ async function showAllStages(page: Page) {
 async function expectStageDone(page: Page, stageTitle: string) {
   const row = stageRow(page, stageTitle);
   await expect(async () => {
-    await expect(row).toBeVisible({ timeout: 1_000 });
+    await expect(row.first()).toBeVisible({ timeout: 1_000 });
     await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0, { timeout: 1_000 });
   }).toPass();
 }
@@ -341,7 +341,7 @@ test(
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
       await showAllStages(page);
-      await expect(checklistRegion(page).getByRole("list", { name: "Setup checklist" }).getByRole("listitem")).toHaveCount(9);
+      await expect(checklistRegion(page).getByRole("listitem")).toHaveCount(AVAILABLE_STEPS.length);
       for (const key of AVAILABLE_STEPS) {
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
       }

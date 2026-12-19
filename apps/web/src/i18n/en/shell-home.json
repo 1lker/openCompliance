@@ -318,6 +318,11 @@
     "locationCrumb": "Location"
   },
   "setup": {
+    "getSetUp": "Get set up",
+    "bringTeam": "Bring the team in",
+    "closeGaps": "Close gaps",
+    "prepareAudit": "Prepare the audit",
+    "stepsDone": "{{done}} of {{total}} done",
     "frameworksAndScope": "Frameworks and scope",
     "controlsAndOwners": "Controls and owners",
     "systems": "Systems",

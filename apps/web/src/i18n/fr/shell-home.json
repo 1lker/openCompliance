@@ -319,6 +319,11 @@
     "locationCrumb": "Emplacement"
   },
   "setup": {
+    "getSetUp": "Démarrer la configuration",
+    "bringTeam": "Impliquer l’équipe",
+    "closeGaps": "Combler les lacunes",
+    "prepareAudit": "Préparer l’audit",
+    "stepsDone": "{{done}} sur {{total}} terminés",
     "frameworksAndScope": "Référentiels et périmètre",
     "controlsAndOwners": "Mesures et responsables",
     "systems": "Systèmes",

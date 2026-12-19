@@ -318,6 +318,11 @@
     "locationCrumb": "Ort"
   },
   "setup": {
+    "getSetUp": "Einrichtung starten",
+    "bringTeam": "Team einbinden",
+    "closeGaps": "Lücken schließen",
+    "prepareAudit": "Audit vorbereiten",
+    "stepsDone": "{{done}} von {{total}} erledigt",
     "frameworksAndScope": "Regelwerke und Geltungsbereich",
     "controlsAndOwners": "Maßnahmen und Verantwortliche",
     "systems": "Systeme",

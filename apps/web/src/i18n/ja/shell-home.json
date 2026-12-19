@@ -318,6 +318,11 @@
     "locationCrumb": "場所"
   },
   "setup": {
+    "getSetUp": "初期設定を行う",
+    "bringTeam": "チームに参加してもらう",
+    "closeGaps": "不足を補う",
+    "prepareAudit": "監査の準備をする",
+    "stepsDone": "{{total}} 件中 {{done}} 件完了",
     "frameworksAndScope": "フレームワークと適用範囲",
     "controlsAndOwners": "管理策と責任者",
     "systems": "システム",

@@ -318,6 +318,11 @@
     "locationCrumb": "Locatie"
   },
   "setup": {
+    "getSetUp": "Aan de slag",
+    "bringTeam": "Betrek het team",
+    "closeGaps": "Los tekortkomingen op",
+    "prepareAudit": "Bereid de audit voor",
+    "stepsDone": "{{done}} van {{total}} voltooid",
     "frameworksAndScope": "Normenkaders en toepassingsgebied",
     "controlsAndOwners": "Maatregelen en eigenaren",
     "systems": "Systemen",
