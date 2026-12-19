@@ -14,6 +14,7 @@ import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { formatDate } from "../ui/format";
@@ -546,13 +547,15 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               isCompact
               headingLevel={2}
               title={t("scope.noMatches")}
-              description={t("scope.noMatchesHint")}
               actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}
             />
           ) : (
-            <OcEmptyState variant="first-use" headingLevel={2}
-              hint={filter === "active" ? t("scope.emptyHint") : t("scope.emptyRetiredHint")}>
-              {filter === "active" ? t("scope.empty") : t("scope.emptyRetired")}
+            <OcEmptyState variant="first-use" headingLevel={2}>
+              {t(filter === "active" ? "scope.empty" : "scope.emptyRetired")}{" "}
+              <DescriptionTip
+                title={t(filter === "active" ? "scope.empty" : "scope.emptyRetired")}
+                description={t(filter === "active" ? "scope.emptyHint" : "scope.emptyRetiredHint")}
+              />
             </OcEmptyState>
           ))}
           {pageActions}

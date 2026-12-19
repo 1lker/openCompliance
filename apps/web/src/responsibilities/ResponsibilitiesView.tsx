@@ -333,7 +333,12 @@ export default function ResponsibilitiesView({
             cancelLabel={t("cancel")}
             onClose={() => setTask(undefined)}
             title={t("responsibilities.removeTitle", { name: active.responsibility.name })}
-            description={t("responsibilities.removeHint")}
+            description={(
+              <InlineRow as="span" wrap="nowrap">
+                {t("responsibilities.removeHint")}
+                <DescriptionTip title={t("responsibilities.holder")} description={t("responsibilities.accountableHint")} />
+              </InlineRow>
+            )}
             error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.removeHolder")}
             actionVariant="destructive"
@@ -357,10 +362,18 @@ export default function ResponsibilitiesView({
           <ConfirmDialog
             onClose={() => setTask(undefined)}
             title={t("responsibilities.moveTitle", { name: memberLabel(active.to) })}
-            description={t("responsibilities.moveHint", {
-              from: memberLabel(active.from), items: itemsSentence(active.items),
-              name: active.responsibility.name, to: memberLabel(active.to),
-            })}
+            description={(
+              <InlineRow as="span" wrap="nowrap">
+                <InlineFacts items={[<bdi>{active.responsibility.name}</bdi>, itemsSentence(active.items)]} />
+                <DescriptionTip
+                  title={t("responsibilities.move")}
+                  description={t("responsibilities.moveHint", {
+                    from: memberLabel(active.from), items: itemsSentence(active.items),
+                    name: active.responsibility.name, to: memberLabel(active.to),
+                  })}
+                />
+              </InlineRow>
+            )}
             error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.move")}
             actionVariant="primary"
@@ -391,7 +404,10 @@ export default function ResponsibilitiesView({
           narrowColumns={narrowColumns}
         />
       </Region>
-      <Region title={t("responsibilities.history")}>
+      <Region
+        title={t("responsibilities.history")}
+        description={history.length === 0 ? t("responsibilities.historyEmptyHint") : undefined}
+      >
         {history.length > 0 ? (
           <RegisterTable
             kind="log"
@@ -405,7 +421,6 @@ export default function ResponsibilitiesView({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("responsibilities.historyEmptyHint")}
           >
             {t("responsibilities.historyEmpty")}
           </EmptyState>

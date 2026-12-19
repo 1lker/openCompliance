@@ -864,7 +864,7 @@
     "cancel": "Cancel",
     "close": "Close",
     "discardTitle": "Discard changes?",
-    "discardBody": "What you entered in {{subject}} will be lost.",
+    "discardBody": "{{subject}} · Unsaved edits",
     "discard": "Discard changes",
     "keep": "Keep editing"
   },
