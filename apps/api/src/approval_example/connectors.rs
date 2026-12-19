@@ -155,7 +155,7 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
             observed_at: finished_at,
         },
     ];
-    CheckResult::new(
+    let result = CheckResult::new(
         Collection {
             rule: rule.rule,
             target: target.clone(),
@@ -172,7 +172,16 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
         evaluated,
         observations,
         format!("Example run on synthetic data. {}", rule.rule.statement),
-    )
+    );
+    if rule.rule.id == "aws-iam-admin-users-mfa" && evaluated == Outcome::Failed {
+        let administrators = ["alex", "priya"];
+        return result.with_finding(crate::connector_contract::CheckFinding::new(
+            crate::connector_contract::FindingUnit::Administrator,
+            administrators.len(),
+            &[administrators[0].to_owned()],
+        ));
+    }
+    result
 }
 
 /// Records each connector's health and, for every shipped rule but the scheduled GitHub change

@@ -50,6 +50,8 @@ struct Record {
     /// Read so a record that names them replays; replay judges the outcome, not the list.
     #[serde(default, rename = "failingResources")]
     _failing_resources: Vec<super::FailingResource>,
+    #[serde(default, rename = "finding")]
+    _finding: Option<super::CheckFinding>,
 }
 
 fn deserialize_present_string_vec<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>

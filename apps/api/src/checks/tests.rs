@@ -193,6 +193,19 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     .await
     .unwrap();
 
+    let finding = json!({"unit":"consoleUser","failing":1,"total":2,"itemLabels":["alex"]});
+    sqlx::query(
+        "INSERT INTO connector_check_records (workspace_id, check_id, provider, rule_id,
+             rule_version, target_id, target_name, coverage, coverage_reasons, record)
+         VALUES ($1, 'recent-a', 'aws', 'aws-iam-console-users-mfa', '1', 'example', 'Example',
+                 'complete', '{}', $2)",
+    )
+    .bind(&workspace)
+    .bind(json!({"finding": finding}))
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let reviewer = sign_in(
         &app,
         &pool,
@@ -286,6 +299,27 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     assert_eq!(
         get(&app, "/api/checks/recent-a", Some(&operator)).await.1["check"]["observations"][0]["id"],
         "private-fact"
+    );
+
+    let path = "/api/checks/recent-a";
+    assert_eq!(
+        get(&app, path, Some(&operator)).await.1["check"]["finding"],
+        finding
+    );
+    assert_eq!(
+        get(&app, path, Some(&reviewer)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(
+        get(&app, path, Some(&foreign)).await.1["check"]
+            .get("finding")
+            .is_none()
+    );
+    assert!(
+        !all_summaries(&app, Some(&operator))
+            .await
+            .to_string()
+            .contains("alex")
     );
 
     let scoped = matches_checks(&app, Some(&reviewer)).await;

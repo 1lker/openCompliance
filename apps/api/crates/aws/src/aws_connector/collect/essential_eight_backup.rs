@@ -2698,6 +2698,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         Outcome::Passed
     };
     let mut eval = Evaluation {
+        finding: None,
         failing_resources: (outcome == Outcome::Failed
             && unproven.is_empty()
             && coverage == Coverage::complete())

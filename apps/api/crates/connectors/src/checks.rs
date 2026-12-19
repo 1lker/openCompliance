@@ -148,6 +148,9 @@ pub struct Check {
     bundle_available: Option<bool>,
     #[schema(value_type = Vec<Observation>)]
     observations: Json<Vec<Observation>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<crate::connector_contract::CheckFinding>)]
+    finding: Option<Json<crate::connector_contract::CheckFinding>>,
     /// Connector rule source and coverage; absent for checks recorded before the contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<CheckSource>)]
@@ -519,6 +522,8 @@ async fn read_scoped(
                    SELECT 1 FROM github_change_captures
                    WHERE workspace_id = checks.workspace_id AND check_id = checks.id
                ) THEN TRUE END AS bundle_available,
+               CASE WHEN checks.status IN ('failed', 'insufficient_evidence')
+                    THEN record.record->'finding' END AS finding,
                COALESCE(evidence.observations, '[]'::jsonb) AS observations,
                CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
                    'provider', record.provider,

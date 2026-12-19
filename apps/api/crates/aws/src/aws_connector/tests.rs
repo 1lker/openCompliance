@@ -2041,6 +2041,34 @@ async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
         assert_eq!(*fake.report_checks.lock().unwrap(), 3, "{}", rule.id);
     }
     assert!(*fake.waited.lock().unwrap() > Duration::ZERO);
+
+    let bound = open_compliance_core::limits::PAGE_SIZE;
+    let report = fake.report.as_mut().unwrap();
+    report
+        .users
+        .extend((0..=bound).map(|i| console_user(&format!("example-{i}"), false)));
+    let total = report.users.len();
+    let rule = rules::CONSOLE_USERS_MFA;
+    let result = collect::result(
+        ACCOUNT,
+        &regions(),
+        rule,
+        evaluated(&fake, rule).await,
+        fake.now_utc,
+        fake.now_utc,
+    );
+    let record = serde_json::to_value(&result).unwrap();
+    assert_eq!(record["finding"]["total"], total);
+    assert_eq!(record["finding"]["failing"], bound + 1);
+    assert_eq!(
+        record["finding"]["itemLabels"].as_array().unwrap().len(),
+        bound
+    );
+    assert_eq!(record["finding"]["itemLabels"][0], "IAM user example-0");
+    assert_eq!(
+        replayed(record, rule.check_prefix).unwrap().outcome,
+        Outcome::Failed
+    );
 }
 
 /// The evaluation of one rule before the coverage rule settles it, with its facts.

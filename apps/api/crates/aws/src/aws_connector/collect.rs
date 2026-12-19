@@ -31,8 +31,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FailingResource,
-        Observation, Outcome, RuleIdentity, Target, portable,
+        CheckFinding, CheckResult, Collection, CollectionRun, Coverage, CoverageReason,
+        FailingResource, FindingUnit, Observation, Outcome, RuleIdentity, Target, portable,
     },
     hr_roster,
     test_settings::{Settings, State},
@@ -664,6 +664,7 @@ pub(crate) struct Evaluation {
     pub(crate) blocking_settings: Vec<&'static str>,
     /// Compact judged inputs recorded on judged `@2` rules for offline replay.
     pub(crate) judged: Option<serde_json::Value>,
+    finding: Option<CheckFinding>,
     /// Every resource a failed test failed on; `None` when any failure names no resource or any
     /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
@@ -695,6 +696,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            finding: None,
             failing_resources: None,
         }
     }
@@ -736,6 +738,7 @@ impl Evaluation {
             settings: None,
             blocking_settings: Vec::new(),
             judged: None,
+            finding: None,
             failing_resources: None,
         }
     }
@@ -948,7 +951,28 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     // The resources every Region's failures name; `None` once a failure names none or any part
     // could not be judged.
     let mut resources = Some(Vec::new());
+    let total = verdicts.len();
+    let mut failed = Vec::new();
+    let mut uncertain = Vec::new();
     for (region, verdict) in verdicts {
+        match &verdict {
+            RegionVerdict::Fail(_) => failed.push(region.clone()),
+            RegionVerdict::Unread(..) | RegionVerdict::Insufficient(_) => {
+                uncertain.push(region.clone())
+            }
+            RegionVerdict::Findings { failures, .. } | RegionVerdict::Detailed { failures, .. }
+                if !failures.is_empty() =>
+            {
+                failed.push(region.clone())
+            }
+            RegionVerdict::Findings { unproven, gaps, .. }
+            | RegionVerdict::Detailed { unproven, gaps, .. }
+                if !unproven.is_empty() || !gaps.is_empty() =>
+            {
+                uncertain.push(region.clone())
+            }
+            _ => {}
+        }
         let (detail, listed) = match verdict {
             RegionVerdict::Pass(detail) | RegionVerdict::Empty(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
@@ -1026,6 +1050,15 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         });
     }
     Evaluation {
+        finding: Some(CheckFinding::new(
+            FindingUnit::Region,
+            total,
+            if failed.is_empty() {
+                &uncertain
+            } else {
+                &failed
+            },
+        )),
         failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
         outcome,
         coverage,
@@ -1094,6 +1127,7 @@ fn account_findings(
         .collect::<Vec<_>>()
         .join(" ");
     Evaluation {
+        finding: None,
         failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
         outcome,
         coverage,
@@ -1495,6 +1529,7 @@ pub(crate) fn password_policy(
                 settings: None,
                 blocking_settings: Vec::new(),
                 judged: None,
+                finding: None,
                 failing_resources: None,
             };
         }
@@ -2799,6 +2834,9 @@ fn build(
         observations(evaluation, kept, finished_at),
         description,
     );
+    if let Some(finding) = &evaluation.finding {
+        result = result.with_finding(finding.clone());
+    }
     if let Some(settings) = &evaluation.settings {
         result = result.with_settings(settings.clone());
     }

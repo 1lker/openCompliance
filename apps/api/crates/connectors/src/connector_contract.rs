@@ -503,6 +503,63 @@ pub struct Collection {
     pub coverage: Coverage,
 }
 
+/// The population the connector actually judged. A target is one account or project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum FindingUnit {
+    Target,
+    Region,
+    ConsoleUser,
+    Administrator,
+    Policy,
+}
+
+/// A sample of evidence, independent of the exhaustive list used for exceptions.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckFinding {
+    unit: FindingUnit,
+    failing: usize,
+    total: usize,
+    item_labels: Vec<String>,
+}
+
+impl std::fmt::Debug for CheckFinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CheckFinding")
+            .field("unit", &self.unit)
+            .field("failing", &self.failing)
+            .field("total", &self.total)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CheckFinding {
+    /// Count before sampling. Only display names already approved for evidence belong here.
+    pub fn new(unit: FindingUnit, total: usize, labels: &[String]) -> Self {
+        Self {
+            unit,
+            failing: labels.len(),
+            total,
+            item_labels: labels
+                .iter()
+                .take(open_compliance_core::limits::PAGE_SIZE)
+                .cloned()
+                .collect(),
+        }
+    }
+
+    fn target(collection: &Collection, outcome: Outcome) -> Option<Self> {
+        matches!(outcome, Outcome::Failed | Outcome::InsufficientEvidence).then(|| {
+            Self::new(
+                FindingUnit::Target,
+                1,
+                std::slice::from_ref(&collection.target.name),
+            )
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckResult {
@@ -531,6 +588,8 @@ pub struct CheckResult {
     /// any of its failures names no resource, or when more than [`FAILING_RESOURCES_MAX`] failed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     failing_resources: Vec<FailingResource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finding: Option<CheckFinding>,
     #[serde(skip)]
     description: String,
 }
@@ -554,7 +613,17 @@ impl CheckResult {
                 .without_setting_not_set()
                 .without_overlapping_settings();
         }
+        // Token-check connectors judge one target. AWS can refine this to users or Regions.
+        let finding = match collection.rule.provider {
+            Provider::Aws
+            | Provider::Vercel
+            | Provider::Netlify
+            | Provider::Cloudflare
+            | Provider::Supabase => CheckFinding::target(&collection, outcome),
+            _ => None,
+        };
         Self {
+            finding,
             outcome,
             collection,
             observations,
@@ -565,6 +634,18 @@ impl CheckResult {
             failing_resources: Vec::new(),
             description,
         }
+    }
+
+    pub fn with_finding(mut self, finding: CheckFinding) -> Self {
+        if matches!(
+            self.outcome,
+            Outcome::Failed | Outcome::InsufficientEvidence
+        ) && finding.failing > 0
+            && finding.failing <= finding.total
+        {
+            self.finding = Some(finding);
+        }
+        self
     }
 
     /// The same result naming the resources it failed on. `resources` must hold every failure of
@@ -689,6 +770,8 @@ impl CheckResult {
             .coverage
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
+        self.finding =
+            CheckFinding::target(&self.collection, self.outcome).filter(|_| self.finding.is_some());
         self.with_observations(observations)
     }
 
