@@ -26,6 +26,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get unconfirmed_roster() { return translate("undecidedRosterDifference"); },
   get setting_not_set() { return translate("testSettingNotSet"); },
   get overlapping_settings() { return translate("overlappingTestSettings"); },
+  get no_people_roster() { return translate("noPeopleRoster"); },
 };
 
 

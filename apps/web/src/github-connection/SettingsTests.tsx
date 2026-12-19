@@ -53,6 +53,7 @@ const reasonText: Record<CoverageReason, string> = {
   get unconfirmed_roster() { return connectorText("providers.github.aRosterDifferenceIsNotYetDecided"); },
   get setting_not_set() { return connectorText("providers.github.aTestSettingIsNotSetSetIt"); },
   get overlapping_settings() { return connectorText("providers.github.testSettingsOverlapMakeThemDisjointOnThis"); },
+  get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
 };
 
 /** Why a result is insufficient, in the words the person acts on. */

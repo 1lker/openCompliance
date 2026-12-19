@@ -246,23 +246,6 @@ dialog.oc-command-menu::backdrop {
   text-overflow: ellipsis;
 }
 
-/* A phone keeps the chevron alone, so the trail has the row; the origin's name stays the link's accessible name. */
-@media (width < 40rem) {
-  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root > span,
-  .oc-inset-back .oc-arrival-back-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .oc-inset-back .oc-arrival-back a {
-    justify-content: center;
-  }
-}
-
 .oc-inset-back::after {
   content: "";
   flex: none;
@@ -401,22 +384,19 @@ a.oc-inset-crumb-root > svg {
   display: none;
 }
 
-/* Keep the workspace link before the ancestors on a phone without squeezing their labels. */
+/* A phone shows the labelled return link, or the nearest ancestor when there is no way back. */
 @media (width < 40rem) {
-  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) span.oc-inset-crumb-root,
-  .oc-inset-crumbs:not(:has(a)) + .oc-inset-trail::before {
+  .oc-inset-back:has(a)::after,
+  .oc-inset-back:has(a) ~ :is(.oc-inset-crumbs, .oc-inset-trail),
+  .oc-inset-crumbs:has(+ .oc-inset-trail .oc-breadcrumbs),
+  .oc-inset-trail:has(.oc-breadcrumbs)::before,
+  .oc-inset-trail > .oc-breadcrumbs > ol > li:not(:last-child),
+  .oc-inset-trail .oc-breadcrumbs li > span[aria-hidden="true"] {
     display: none;
   }
 
-  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root {
-    justify-content: center;
-    margin-inline: calc(-1 * var(--spacing-1));
-  }
-
-  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root > svg {
-    display: block;
-    inline-size: var(--spacing-4);
-    block-size: var(--spacing-4);
+  .oc-inset-back {
+    flex-shrink: 1;
   }
 
   .oc-inset-trail {

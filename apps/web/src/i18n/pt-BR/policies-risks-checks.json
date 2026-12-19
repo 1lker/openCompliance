@@ -40,7 +40,6 @@
     "end": "Isso encerra a solicitação para todos. Nenhum PDF selado será criado. O solicitante pode iniciar uma nova solicitação.",
     "back": "Voltar",
     "actionFailed": "Não foi possível atualizar a solicitação. Atualize a página e confira o status.",
-    "emptyPolicy": "Ainda não há solicitações de assinatura para esta política.",
     "empty": "Ainda não há solicitações. Envie um contrato aqui ou solicite assinaturas a partir de uma política publicada."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Enviada para análise por",
     "drafted": "Elaborada",
     "submitted": "Enviada",
-    "change": "Alteração",
     "replaces": "Substitui",
     "approvalRecord": "Registro de aprovação",
     "approvalNotKept": "Registro indisponível. Esta revisão entrou em vigor antes do registro da independência dos aprovadores e das datas de vigência.",
     "signOff": "Aprovação final",
-    "reasons": "Motivos",
     "selectEffectiveDate": "Escolha uma data igual ou posterior ao início da vigência desta versão.",
     "invalidRosterDate": "Escolha uma data válida igual ou posterior ao início da vigência desta versão.",
     "rosterDateFailed": "Não foi possível carregar a lista de ciência dessa data.",

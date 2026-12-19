@@ -478,8 +478,8 @@ test(
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
       await expect(soaDrawer).toBeVisible();
       await soaDrawer.getByLabel(/^Title/).fill(statementTitle);
-      await soaDrawer.getByRole("button", { name: "Continue", exact: true }).click();
-      await soaDrawer.getByRole("checkbox", { name: controlTitle, exact: true }).check();
+      // Every applicable control starts ticked; the control is one of them.
+      await expect(soaDrawer.getByRole("checkbox", { name: controlTitle, exact: true })).toBeChecked();
       await soaDrawer.getByRole("button", { name: "Save statement", exact: true }).click();
       await expect(soaDrawer).toBeHidden();
 

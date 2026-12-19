@@ -40,7 +40,6 @@
     "end": "La richiesta termina per tutti. Non verrà creato alcun PDF sigillato. Il richiedente può avviare una nuova richiesta.",
     "back": "Indietro",
     "actionFailed": "Impossibile aggiornare la richiesta. Ricaricare la pagina e controllarne lo stato.",
-    "emptyPolicy": "Nessuna richiesta di firma per questa politica.",
     "empty": "Nessuna richiesta per ora. Caricare qui un accordo o richiedere firme da una politica pubblicata."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Inviata al riesame da",
     "drafted": "Redatta",
     "submitted": "Inviata",
-    "change": "Modifica",
     "replaces": "Sostituisce",
     "approvalRecord": "Registro di approvazione",
     "approvalNotKept": "Non conservato. All’entrata in vigore della revisione non si registravano ancora l’indipendenza e le date di entrata in vigore.",
     "signOff": "Convalida",
-    "reasons": "Motivazioni",
     "selectEffectiveDate": "Scegliere una data non anteriore all’entrata in vigore di questa versione.",
     "invalidRosterDate": "Scegliere una data valida non anteriore all’entrata in vigore di questa versione.",
     "rosterDateFailed": "Impossibile caricare l’elenco delle conferme di presa visione per questa data.",
