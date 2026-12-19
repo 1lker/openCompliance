@@ -277,7 +277,20 @@ pub(super) async fn exercise(pool: &PgPool) {
         ("POST", "/api/workspace-exports"),
         ("GET", "/api/workspace-exports/missing"),
     ] {
-        send(&app, method, path, token, Value::Null, S::UNAUTHORIZED).await;
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), S::UNAUTHORIZED);
     }
     send(
         &app,
