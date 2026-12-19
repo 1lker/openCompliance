@@ -1296,10 +1296,10 @@ ol.oc-rows {
   overflow-wrap: anywhere;
 }
 
-.oc-list-row-head[data-inline-status] + .oc-list-row-meta-line .oc-facts-line,
-.oc-list-row-head[data-inline-status] + .oc-list-row-meta-line .oc-fact {
-  white-space: normal;
-  overflow-wrap: anywhere;
+/* Use InlineFacts' normal wrapping so counts and their nouns move together. */
+.oc-list-row-wrapped-meta {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
 /* Keep the word spaces in short supporting labels at the font's natural spacing. */

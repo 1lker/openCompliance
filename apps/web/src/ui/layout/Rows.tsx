@@ -443,7 +443,7 @@ export function RowSummary({
       {(meta || date) && (
         <div className="oc-list-row-meta-line">
           {meta && (
-            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>
+            <div className={statusOnTitleLine ? "oc-list-row-wrapped-meta" : "oc-list-row-meta"} title={metaTitle} id={metaId}>
               {meta}
             </div>
           )}

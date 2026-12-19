@@ -4,7 +4,7 @@ import { viewForPath } from "../routes/paths";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
-import { isRoleRestricted } from "../workspace-session/selectors";
+import { lacksViewCapability, meets } from "../workspace-session/capabilities";
 import { providerDisplay } from "./providerDisplay";
 import type { ConnectorProvider, HealthReason } from "./transport";
 
@@ -22,9 +22,9 @@ export function ResultWithCoverage({ result, partial }: { result: CheckResult; p
 
 export function connectorFixHref(access: WorkspaceAccess, provider: ConnectorProvider) {
   const { href } = providerDisplay[provider].setup;
-  if (!href || isRoleRestricted(access, "connectors")) return undefined;
+  if (!href || !meets(access, "any_internal_member")) return undefined;
   const view = viewForPath(href);
-  return view && !isRoleRestricted(access, view) ? href : undefined;
+  return view && !lacksViewCapability(access, view) ? href : undefined;
 }
 
 /** The optional destination is separate from the recorded reason and existing settings actions. */
