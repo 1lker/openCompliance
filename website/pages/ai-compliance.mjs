@@ -1,4 +1,5 @@
 import { guide } from "../lib/article.mjs";
+import { facts } from "../lib/facts.mjs";
 
 export default guide({
   file: "ai-compliance.mjs",
@@ -77,7 +78,7 @@ export default guide({
       "Record AI risks such as bias, data leakage and misuse in the risk register with owners and treatment.",
       "Review AI vendors and model providers in the vendor register.",
       "Publish an acceptable use policy that covers AI tools and track who has acknowledged it.",
-      "Connect AI assistants to your program through a read-only MCP server, so they can answer questions without being able to change anything.",
+      "Connect AI assistants to your program through its MCP server. An assistant reads what its member may see, and changes records only after that member gives explicit consent.",
     ],
   },
   questions: [
@@ -89,6 +90,6 @@ export default guide({
   related: [
     ["/gdpr", "GDPR", "Personal data in training and inference."],
     ["/iso-27001", "ISO 27001", "The management system ISO/IEC 42001 builds on."],
-    ["/frameworks", "All frameworks", "30 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", `${facts.frameworks} framework packs ready to activate.`],
   ],
 });

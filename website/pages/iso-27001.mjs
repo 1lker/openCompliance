@@ -1,4 +1,5 @@
 import { guide } from "../lib/article.mjs";
+import { facts } from "../lib/facts.mjs";
 
 export default guide({
   file: "iso-27001.mjs",
@@ -75,7 +76,7 @@ export default guide({
     intro: `<p>Open Compliance ships ISO/IEC 27001:2022 with clauses 4 to 10 and all 93 Annex A controls as requirements, so you can see at a glance what is covered and what is not.</p>`,
     points: [
       "Record your ISMS scope and a Statement of Applicability with the reason for every inclusion and exclusion.",
-      "Keep a risk register with treatment decisions, starting from a 58-risk starter library.",
+      `Keep a risk register with treatment decisions, starting from a ${facts.starterRisks}-risk starter library.`,
       "Map controls once and reuse them for SOC 2, NIST CSF, NIS2 and the other frameworks you need.",
       "Plan internal audits, record management reviews and track corrective actions to closure.",
       "Collect technological control evidence (access, logging, backups, secure development) from your connected systems.",
