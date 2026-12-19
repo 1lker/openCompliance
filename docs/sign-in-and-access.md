@@ -71,7 +71,7 @@ These are the routes.
 
 | Route | What it does |
 |---|---|
-| `GET /api/sign-in` | Whether this server offers password sign-in, passkeys and a password reset by email |
+| `GET /api/sign-in` | Whether this server offers password sign-in, passkeys and a password reset by email, and which [providers](#sign-in-with-google-or-another-provider) |
 | `POST /api/sign-in/password` | First step: email and password. Answers `{"step":"code"}` and no session |
 | `POST /api/sign-in/code` | Second step: `code` or `recoveryCode`. Opens the session |
 | `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now, their passkeys and whether one may be added now |
@@ -83,6 +83,29 @@ These are the routes.
 | `POST /api/sign-in/passkey`, `POST /api/sign-in/passkey/finish` | Passkey sign-in: the challenge for the device, then its signed answer, which opens the session |
 | `POST /api/account/passkeys`, `POST /api/account/passkeys/confirm` | Add a passkey: the options for the device, then the new public key with its name |
 | `POST /api/account/passkeys/remove` | Remove one of the member's own passkeys |
+
+## Sign in with Google or another provider
+
+On a server without shared sign-in, a workspace administrator can connect Google, another OpenID Connect provider (Keycloak, Okta, Auth0 and the like), or both, under **Settings > Workspace**. The sign-in page then shows **Continue with Google**, or the name the administrator gave the other provider, beside the other ways to sign in. This is apart from [shared sign-in with OIDC](#shared-sign-in-with-oidc), which sets one provider for the whole deployment in the server's environment and replaces every other way in; a provider connected here adds a way in and takes none away.
+
+To connect one, create an OAuth client of the type "web application" at the provider (a confidential client with the authorization code flow), register the redirect address the drawer shows (`<OPEN_COMPLIANCE_ORIGIN>/api/sign-in/provider/callback`), and enter the client ID and client secret. Another provider than Google also needs its issuer address, exactly as the provider states it (for Keycloak, `https://<host>/realms/<realm>`), and the name for its button. The server reads the provider's description at the issuer before it saves, so a connection that is kept has answered once.
+
+- **Who gets in.** Only people who are already members. An account is matched to a member the first time by its email: the provider must say the email is verified, and it must be the contact email of exactly one active member. For Google that statement counts only where Google itself runs the mailbox, which is a `gmail.com` address or an address in the Google Workspace domain that manages the account (the `hd` claim): Google checks any other address once, when the account is made, and the address may belong to somebody else by now. A Google Workspace account whose email is in another domain than the one that manages it (a secondary domain) is therefore matched to nobody either. From then on that account belongs to that member, whatever happens to either email. Nobody becomes a member by signing in, a member's link never moves to another account of the same provider, and a member whose company requires SAML signs in there. Everybody else is sent back to the sign-in page, which says the account belongs to no member.
+- **No code from this server.** A password here always needs an authenticator code; a provider sign-in does not, as with SAML. Whoever can sign in to the provider as a member's email address signs in as that member, so require two-step sign-in at the provider, and connect only a provider whose statement that an email is verified you trust. Microsoft Entra ID does not state that an email is verified, so a connection to it saves but matches nobody; use [SAML](saml.md) for it. A member's link to an account is removed with the member; there is no way yet to unlink an account alone, so a provider that gives its accounts new identifiers (a realm that was imported again, for example) needs the members added again.
+- **The issuer** must be a public HTTPS address, and so must every address the provider's own description names (its token, key and user information addresses). Names are checked each time the server connects, not only when the connection is saved, so a name that is later pointed at a private address is not followed there. The one exception is a loopback HTTP issuer on a server that itself runs on plain HTTP on the same machine (a local try-out); the addresses that provider's description names are not checked there either.
+- **The client secret** is sealed with the server's encryption secret where one is set, bound to its workspace, kind and issuer, is never read back, and is kept when a connection is saved again without it, but only for the same issuer.
+- **Changing or removing.** Changing the issuer or the client ID, or removing the connection, ends the sessions that were opened through a provider (with two providers connected, those of both). Which account belongs to which member is kept, so connecting the same provider again signs the same members in. A password or passkey a member set up stays theirs after the connection is removed, and a member who already has a password or a passkey adds another passkey only after signing in with a link, a code, a password or a passkey, never right after a provider sign-in. Activity records each change.
+- **One workspace per kind.** A sign-in starts before anybody says which workspace they mean, so the page offers a kind of provider only while exactly one workspace on the server has connected it: when a second workspace connects the same kind, the button leaves the page for both. It is not offered with shared sign-in, on a server that hosts several companies, or on the public example.
+- A sign-in at the provider lasts five minutes, is bound to the browser that started it and is used up by the first answer. One address (an IPv6 /64 counts as one) starts at most 300 in fifteen minutes (429 with `Retry-After` past that; behind a reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` as [Operations](operations.md) says, or every member counts as the proxy's one address) and keeps at most 100 open at a time, and the server keeps 2,000; past either of the last two, a new one takes the place of the oldest. A provider that does not answer is asked again at most every thirty seconds. Sign-ins still open while a backup is taken (`provider_sign_ins`) are left out of it.
+
+| Route | What it does |
+|---|---|
+| `GET /api/sign-in` | Also lists the providers the sign-in page offers (`providers`) |
+| `POST /api/sign-in/provider` | Starts a sign-in at a provider of a `kind` (`google` or `oidc`). Answers the provider's address for the browser to open |
+| `GET /api/sign-in/provider/callback` | Where the provider sends the browser back. Opens the session, or returns to the sign-in page with the reason |
+| `GET /api/workspace/sign-in-providers` | The connections of the workspace and the redirect address to register. Administrators only |
+| `PUT /api/workspace/sign-in-providers` | Connect a provider or change its connection |
+| `DELETE /api/workspace/sign-in-providers/{kind}` | Remove a connection |
 
 ## How long a session lasts
 

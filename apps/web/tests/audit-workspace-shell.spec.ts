@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { signInCodeField } from "./support/signInCode";
 import { navigationToggle, readRailPages } from "./support/workspaceNavigation";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
@@ -82,8 +83,9 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       const opPage = await operatorContext.newPage();
       const opCode = issueCode("alpha", "alpha-operator", "operator");
       await opPage.goto("/");
-      await opPage.getByLabel(/^Sign-in link or code/i).fill(opCode);
-      await opPage.getByLabel(/^Sign-in link or code/i).press("Enter");
+      const opPageCode = await signInCodeField(opPage);
+      await opPageCode.fill(opCode);
+      await opPageCode.press("Enter");
       await expect(opPage.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         opPage,
@@ -117,8 +119,9 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       const audCode = issueCode("alpha", "alpha-auditor", "reviewer");
       await audPage.goto("/?view=engagements");
       await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
-      await audPage.getByLabel(/^Sign-in link or code/i).fill(audCode);
-      await audPage.getByLabel(/^Sign-in link or code/i).press("Enter");
+      const audPageCode = await signInCodeField(audPage);
+      await audPageCode.fill(audCode);
+      await audPageCode.press("Enter");
       await expect(audPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         audPage,
@@ -142,8 +145,9 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       const testerPage = await testerContext.newPage();
       const testerCode = issueCode("alpha", "alpha-tester", "tester");
       await testerPage.goto("/");
-      await testerPage.getByLabel(/^Sign-in link or code/i).fill(testerCode);
-      await testerPage.getByLabel(/^Sign-in link or code/i).press("Enter");
+      const testerPageCode = await signInCodeField(testerPage);
+      await testerPageCode.fill(testerCode);
+      await testerPageCode.press("Enter");
       await expect(testerPage).toHaveURL("/my-work");
       await expect(testerPage.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(

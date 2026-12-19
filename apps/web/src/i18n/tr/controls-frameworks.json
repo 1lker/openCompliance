@@ -125,7 +125,7 @@
   "noActivityRecordedYet": "Henüz etkinlik kaydedilmedi",
   "changesToThisControlItsEvidenceAndIts": "Bu kontrolde, kanıtlarında ve taleplerinde yapılan değişiklikler burada görünür.",
   "controlActivityPages": "Kontrol etkinliği sayfaları",
-  "notAvailable": "Kullanılamıyor",
+  "notAvailable": "Bilgi yok",
   "automatedTest": "Otomatik test",
   "couldNotLoadTheAutomatedTest": "Otomatik test yüklenemedi.",
   "automatedTestDetails": "Otomatik test ayrıntıları",

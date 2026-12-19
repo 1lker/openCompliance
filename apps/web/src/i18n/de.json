@@ -469,7 +469,11 @@
     "newPasswordFailed": "Das Passwort konnte nicht festgelegt werden. Versuchen Sie es erneut.",
     "resetLinkGone": "Dieser Link zum Zurücksetzen funktioniert nicht mehr.",
     "resetLinkGoneNext": "Ein Link funktioniert einmal, 30 Minuten lang, und ein neuerer Link ersetzt ihn.",
-    "sendNewLink": "Neuen Link senden"
+    "sendNewLink": "Neuen Link senden",
+    "withProvider": "Ein vorhandenes Konto verwenden",
+    "continueWith": "Weiter mit {{name}}",
+    "google": "Google",
+    "providerFailed": "Diese Anmeldung konnte nicht gestartet werden. Versuchen Sie es erneut oder melden Sie sich auf anderem Weg an."
   },
   "example": {
     "title": "Beispielarbeitsbereich",
@@ -499,6 +503,14 @@
     "invitation_invalid": {
       "title": "Dieser Einladungslink ist nicht mehr gültig",
       "description": "Er ist abgelaufen, wurde bereits verwendet oder durch einen neueren Link ersetzt. Bitten Sie einen Administrator um einen neuen Link."
+    },
+    "provider_failed": {
+      "title": "Diese Anmeldung wurde nicht abgeschlossen",
+      "description": "Es wurde nichts geändert. Versuchen Sie es erneut oder melden Sie sich auf anderem Weg an."
+    },
+    "provider_no_member": {
+      "title": "Dieses Konto gehört hier zu keinem Mitglied",
+      "description": "Bitten Sie einen Administrator, Sie mit der E-Mail-Adresse dieses Kontos hinzuzufügen, oder melden Sie sich auf anderem Weg an."
     }
   },
   "session": {
@@ -735,6 +747,54 @@
     "choicesError": "Auditaufträge konnten nicht geladen werden.",
     "period": "Auditzeitraum",
     "status": "Status"
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Anmeldung mit Google",
+    "oidcTitle": "Anmeldung mit OpenID Connect",
+    "googleHelp": "Mitglieder melden sich mit ihrem Google-Konto an.",
+    "oidcHelp": "Mitglieder melden sich über Keycloak, Okta, Auth0 oder einen anderen OpenID-Connect-Anbieter an.",
+    "connected": "Auf der Anmeldeseite als „Weiter mit {{name}}“.",
+    "loading": "Anmeldeanbieter werden geladen",
+    "loadFailed": "Laden fehlgeschlagen",
+    "retry": "Erneut versuchen",
+    "connect": "Verbinden",
+    "manage": "Verwalten",
+    "connectNamed": "{{name}} verbinden",
+    "manageNamed": "{{name}} verwalten",
+    "actions": "Aktionen für {{name}}",
+    "remove": "Entfernen",
+    "cancel": "Abbrechen",
+    "save": "Änderungen speichern",
+    "redirect": "Weiterleitungsadresse",
+    "copyRedirect": "Weiterleitungsadresse kopieren",
+    "googleSteps": "Erstellen Sie in Google Cloud einen OAuth-Client vom Typ Webanwendung und fügen Sie diese Adresse zu den autorisierten Weiterleitungs-URIs hinzu. Geben Sie dann hier die ID und das Geheimnis des Clients ein.",
+    "oidcSteps": "Registrieren Sie beim Anbieter einen vertraulichen Client mit dieser Weiterleitungsadresse. Geben Sie dann hier seine Angaben ein.",
+    "name": "Name auf der Schaltfläche",
+    "nameHelp": "Die Anmeldeseite zeigt „Weiter mit“ und diesen Namen.",
+    "issuer": "Ausstelleradresse",
+    "issuerHelp": "Der Aussteller des Anbieters, genau so, wie der Anbieter ihn angibt. Bei Keycloak lautet er https://ihr-host/realms/ihr-realm.",
+    "clientId": "Client-ID",
+    "clientSecret": "Clientgeheimnis",
+    "secretKept": "Leer lassen, um das gespeicherte Geheimnis zu behalten.",
+    "who": "Ein Mitglied wird angemeldet, wenn der Anbieter die E-Mail-Adresse des Kontos bestätigt und sie hier seine E-Mail-Adresse ist. Durch eine Anmeldung wird niemand Mitglied.",
+    "nameNeeded": "Geben Sie den Namen für die Schaltfläche ein, um fortzufahren.",
+    "issuerNeeded": "Geben Sie die Ausstelleradresse ein, beginnend mit https://, um fortzufahren.",
+    "clientIdNeeded": "Geben Sie die Client-ID ein, um fortzufahren.",
+    "secretNeeded": "Geben Sie das Clientgeheimnis ein, um fortzufahren.",
+    "secretAgain": "Geben Sie das Clientgeheimnis erneut ein: Das gespeicherte bleibt bei dem Aussteller, für den es gespeichert wurde.",
+    "unreachable": "Der Anbieter hat unter dieser Ausstelleradresse nicht geantwortet. Prüfen Sie die Adresse; sie muss eine öffentliche https-Adresse sein.",
+    "googleUnreachable": "Google war nicht erreichbar. Versuchen Sie es erneut.",
+    "refused": "Speichern fehlgeschlagen. Prüfen Sie die Felder; möglicherweise verwendet bereits eine andere Verbindung diesen Aussteller.",
+    "unavailable": "Dieser Server meldet auf anderem Weg an, daher kann hier kein Anbieter verbunden werden.",
+    "saveFailed": "Die Verbindung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "connectedToast": "Anmeldeanbieter verbunden",
+    "saved": "Anmeldeanbieter gespeichert",
+    "removed": "Anmeldeanbieter entfernt",
+    "removeTitle": "Anmeldung mit {{name}} entfernen?",
+    "removeEffect": "Die Schaltfläche verschwindet von der Anmeldeseite, und alle, die sich über einen Anbieter angemeldet haben, werden abgemeldet. Mitglieder können sich weiterhin mit einem Link, einem Passwort oder einem Passkey anmelden.",
+    "removeFailed": "Die Verbindung konnte nicht entfernt werden. Versuchen Sie es erneut."
   },
   "setupHeading": "Open Compliance einrichten"
 }

@@ -192,7 +192,7 @@
     "hint": "Otomatik seçiliyken tarayıcı dili desteklenmiyorsa bu dil kullanılır.",
     "part": "varsayılan dil",
     "loading": "Varsayılan dil yükleniyor",
-    "unavailable": "Kullanılamıyor",
+    "unavailable": "Bilgi yok",
     "loadError": "Varsayılan dil yüklenemedi",
     "refreshError": "Varsayılan dil yenilenemedi",
     "saved": "Varsayılan dil kaydedildi",
@@ -469,7 +469,11 @@
     "newPasswordFailed": "Şifre kaydedilemedi. Tekrar deneyin.",
     "resetLinkGone": "Bu sıfırlama bağlantısı artık çalışmıyor.",
     "resetLinkGoneNext": "Bağlantı bir kez ve 30 dakika boyunca çalışır; yenisi gönderilince eskisi geçersiz olur.",
-    "sendNewLink": "Yeni bağlantı gönder"
+    "sendNewLink": "Yeni bağlantı gönder",
+    "withProvider": "Mevcut bir hesabınızla girin",
+    "continueWith": "{{name}} ile devam et",
+    "google": "Google",
+    "providerFailed": "Bu giriş başlatılamadı. Tekrar deneyin veya başka bir yolla giriş yapın."
   },
   "example": {
     "title": "Örnek çalışma alanı",
@@ -499,6 +503,14 @@
     "invitation_invalid": {
       "title": "Bu davet bağlantısı artık geçerli değil",
       "description": "Bağlantının süresi dolmuş, bağlantı kullanılmış veya yenilenmiş olabilir. Yöneticinizden yeni bir davet isteyin."
+    },
+    "provider_failed": {
+      "title": "Bu giriş tamamlanmadı",
+      "description": "Hiçbir şey değişmedi. Tekrar deneyin veya başka bir yolla giriş yapın."
+    },
+    "provider_no_member": {
+      "title": "Bu hesap buradaki bir üyeye ait değil",
+      "description": "Yöneticinizden sizi bu hesabın e-posta adresiyle eklemesini isteyin veya başka bir yolla giriş yapın."
     }
   },
   "session": {
@@ -735,6 +747,54 @@
     "choicesError": "Denetim çalışmaları yüklenemedi.",
     "period": "Denetim dönemi",
     "status": "Durum"
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Google ile giriş",
+    "oidcTitle": "OpenID Connect ile giriş",
+    "googleHelp": "Üyeler Google hesaplarıyla giriş yapar.",
+    "oidcHelp": "Üyeler Keycloak, Okta, Auth0 veya başka bir OpenID Connect sağlayıcısıyla giriş yapar.",
+    "connected": "Giriş sayfasında “{{name}} ile devam et” olarak görünür.",
+    "loading": "Giriş sağlayıcıları yükleniyor",
+    "loadFailed": "Yüklenemedi",
+    "retry": "Tekrar dene",
+    "connect": "Bağla",
+    "manage": "Yönet",
+    "connectNamed": "{{name}} bağla",
+    "manageNamed": "{{name}} ayarlarını yönet",
+    "actions": "{{name}} işlemleri",
+    "remove": "Kaldır",
+    "cancel": "Vazgeç",
+    "save": "Değişiklikleri kaydet",
+    "redirect": "Yönlendirme adresi",
+    "copyRedirect": "Yönlendirme adresini kopyala",
+    "googleSteps": "Google Cloud'da Web uygulaması türünde bir OAuth istemcisi oluşturun ve bu adresi yetkili yönlendirme URI'lerine ekleyin. Ardından istemcinin kimliğini ve gizli anahtarını buraya girin.",
+    "oidcSteps": "Sağlayıcıda bu yönlendirme adresiyle gizli (confidential) bir istemci kaydedin. Ardından bilgilerini buraya girin.",
+    "name": "Düğmedeki ad",
+    "nameHelp": "Giriş sayfası bu adı “ile devam et” ifadesiyle gösterir.",
+    "issuer": "Issuer adresi",
+    "issuerHelp": "Sağlayıcının issuer adresi, sağlayıcının belirttiği biçimde. Keycloak için https://sunucunuz/realms/realm-adiniz.",
+    "clientId": "İstemci kimliği (Client ID)",
+    "clientSecret": "İstemci gizli anahtarı (Client secret)",
+    "secretKept": "Kayıtlı gizli anahtarı korumak için boş bırakın.",
+    "who": "Sağlayıcı hesabın e-posta adresini doğruladığında ve bu adres üyenin buradaki e-postasıyla aynı olduğunda üye giriş yapar. Giriş yapmak kimseyi üye yapmaz.",
+    "nameNeeded": "Devam etmek için düğmedeki adı girin.",
+    "issuerNeeded": "Devam etmek için https:// ile başlayan issuer adresini girin.",
+    "clientIdNeeded": "Devam etmek için istemci kimliğini girin.",
+    "secretNeeded": "Devam etmek için istemci gizli anahtarını girin.",
+    "secretAgain": "İstemci gizli anahtarını yeniden girin: kayıtlı anahtar yalnızca kaydedildiği issuer için kullanılır.",
+    "unreachable": "Sağlayıcı bu issuer adresinde yanıt vermedi. Adresi kontrol edin; herkese açık bir https adresi olmalı.",
+    "googleUnreachable": "Google'a ulaşılamadı. Tekrar deneyin.",
+    "refused": "Kaydedilemedi. Alanları kontrol edin; bu issuer başka bir bağlantıda kullanılıyor olabilir.",
+    "unavailable": "Bu sunucu başka bir yolla giriş yaptırıyor; burada sağlayıcı bağlanamaz.",
+    "saveFailed": "Bağlantı kaydedilemedi. Tekrar deneyin.",
+    "connectedToast": "Giriş sağlayıcısı bağlandı",
+    "saved": "Giriş sağlayıcısı kaydedildi",
+    "removed": "Giriş sağlayıcısı kaldırıldı",
+    "removeTitle": "{{name}} ile giriş kaldırılsın mı?",
+    "removeEffect": "Düğmesi giriş sayfasından kalkar ve bir sağlayıcıyla giriş yapmış herkesin oturumu kapanır. Üyeler bağlantıyla, şifreyle veya geçiş anahtarıyla giriş yapmaya devam edebilir.",
+    "removeFailed": "Bağlantı kaldırılamadı. Tekrar deneyin."
   },
   "setupHeading": "Open Compliance'ı kurun"
 }

@@ -203,6 +203,109 @@ pub struct CreateSecurityQuestionnaire {
     pub due_on: Option<NaiveDate>,
     /// The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text.
     pub file: String,
+    /// The sheets to read and where their questions are, as a preview found them or the person
+    /// changed them. Absent reads every sheet with a question header (or, when none has one,
+    /// every plain list of questions).
+    #[serde(default)]
+    #[schema(required = false)]
+    pub sheets: Option<Vec<QuestionnaireSheetChoice>>,
+}
+
+/// A sheet to read and where its questions are.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuestionnaireSheetChoice {
+    /// The sheet's name as the preview gave it; empty for CSV text.
+    pub name: String,
+    /// The header row's number (from 1); the rows below it are read. Absent reads every row.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub header_row: Option<u32>,
+    /// The question column, from 0.
+    pub question_column: u32,
+    /// The section column, from 0.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub section_column: Option<u32>,
+}
+
+impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
+    fn from(choice: QuestionnaireSheetChoice) -> Self {
+        Self {
+            name: choice.name,
+            layout: parse::Layout {
+                header_row: choice.header_row,
+                question_column: Some(choice.question_column),
+                section_column: choice.section_column,
+            },
+        }
+    }
+}
+
+/// Reads a questionnaire file and shows its sheets before anything is stored.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewSecurityQuestionnaire {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The file, base64-encoded: an Excel workbook (.xlsx) or CSV text.
+    pub file: String,
+}
+
+/// Why a sheet gives no questions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QuestionnaireSheetProblem {
+    /// The sheet's cells could not be read.
+    Unreadable,
+    /// No question column was found, or it holds no questions.
+    NoQuestions,
+    /// A question or section is longer than a questionnaire keeps.
+    TextTooLong,
+}
+
+/// A column of a sheet: its header and the first value below it.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionnaireColumnPreview {
+    /// The column, from 0.
+    pub column: u32,
+    #[schema(required = true)]
+    pub header: Option<String>,
+    #[schema(required = true)]
+    pub sample: Option<String>,
+}
+
+/// One sheet of a questionnaire file, as an upload would read it.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionnaireSheetPreview {
+    /// The sheet's name; empty for CSV text.
+    pub name: String,
+    /// The header row's number (from 1), found or suggested. Null reads every row.
+    #[schema(required = true)]
+    pub header_row: Option<u32>,
+    /// The question column, when one was found.
+    #[schema(required = true)]
+    pub question_column: Option<u32>,
+    #[schema(required = true)]
+    pub section_column: Option<u32>,
+    pub columns: Vec<QuestionnaireColumnPreview>,
+    /// How many questions the found columns read.
+    pub question_count: usize,
+    /// Why the sheet reads no questions.
+    #[schema(required = true)]
+    pub problem: Option<QuestionnaireSheetProblem>,
+    /// Whether an upload with no sheets chosen reads this sheet.
+    pub read_by_default: bool,
+}
+
+/// The sheets of a questionnaire file.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityQuestionnairePreview {
+    pub access: Member,
+    pub sheets: Vec<QuestionnaireSheetPreview>,
 }
 
 /// Saves one answer: new text, a library entry's text, or no answer.
@@ -608,13 +711,14 @@ impl CreateSecurityQuestionnaire {
             .decode(self.file.trim())
             .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
         let digest = hex(&Sha256::digest(&bytes));
-        let questions = parse::parse(bytes).map_err(|failure| {
-            errors::invalid_code(match failure {
-                parse::ParseFailure::Unreadable => ErrorCode::QuestionnaireFileUnreadable,
-                parse::ParseFailure::NoQuestions => ErrorCode::QuestionnaireHasNoQuestions,
-                parse::ParseFailure::TextTooLong => ErrorCode::QuestionnaireTextTooLong,
-            })
-        })?;
+        let questions = match self.sheets {
+            None => parse::parse(bytes),
+            Some(sheets) => parse::parse_chosen(
+                bytes,
+                &sheets.into_iter().map(Into::into).collect::<Vec<_>>(),
+            ),
+        }
+        .map_err(parse_error)?;
         Ok(ValidCreate {
             request_id: self.request_id,
             title,
@@ -626,6 +730,91 @@ impl CreateSecurityQuestionnaire {
     }
 }
 
+fn parse_error(failure: parse::ParseFailure) -> AppError {
+    match failure {
+        parse::ParseFailure::Unreadable => {
+            errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable)
+        }
+        parse::ParseFailure::NoQuestions => {
+            errors::invalid_code(ErrorCode::QuestionnaireHasNoQuestions)
+        }
+        parse::ParseFailure::TextTooLong => {
+            errors::invalid_code(ErrorCode::QuestionnaireTextTooLong)
+        }
+        parse::ParseFailure::UnknownChoice => errors::invalid(),
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/security-questionnaires/preview",
+    operation_id = "previewSecurityQuestionnaire",
+    request_body = PreviewSecurityQuestionnaire,
+    responses(
+        (status = 200, description = "Every sheet of the file, where its questions were found and how many there are; nothing is stored", body = SecurityQuestionnairePreview),
+        (status = 400, description = "Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 413, description = "The file is larger than an import may be (import_too_large)", body = ApiError),
+        (status = 500, description = "The file could not be read", body = ApiError)
+    )
+)]
+pub async fn preview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<PreviewSecurityQuestionnaire>, JsonRejection>,
+) -> Result<Json<SecurityQuestionnairePreview>, AppError> {
+    let (tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(input.file.trim())
+        .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
+    // A large workbook takes a while to read: off the async workers, like the other file imports.
+    let sheets = tokio::task::spawn_blocking(move || parse::preview(bytes))
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
+        .map_err(parse_error)?;
+    Ok(Json(SecurityQuestionnairePreview {
+        access: member,
+        sheets: sheets
+            .into_iter()
+            .map(|sheet| {
+                let (question_count, problem) = match sheet.questions {
+                    Ok(count) => (count, None),
+                    Err(parse::ParseFailure::Unreadable) => {
+                        (0, Some(QuestionnaireSheetProblem::Unreadable))
+                    }
+                    Err(parse::ParseFailure::TextTooLong) => {
+                        (0, Some(QuestionnaireSheetProblem::TextTooLong))
+                    }
+                    Err(_) => (0, Some(QuestionnaireSheetProblem::NoQuestions)),
+                };
+                QuestionnaireSheetPreview {
+                    name: sheet.name,
+                    header_row: sheet.layout.header_row,
+                    question_column: sheet.layout.question_column,
+                    section_column: sheet.layout.section_column,
+                    columns: sheet
+                        .columns
+                        .into_iter()
+                        .map(|column| QuestionnaireColumnPreview {
+                            column: column.column,
+                            header: column.header,
+                            sample: column.sample,
+                        })
+                        .collect(),
+                    question_count,
+                    problem,
+                    read_by_default: sheet.read_by_default,
+                }
+            })
+            .collect(),
+    }))
+}
+
 #[utoipa::path(
     post,
     path = "/api/security-questionnaires",
@@ -634,7 +823,7 @@ impl CreateSecurityQuestionnaire {
     responses(
         (status = 200, description = "The questionnaire this requestId already created", body = SecurityQuestionnaireDetail),
         (status = 201, description = "Questionnaire created with its questions in file order", body = SecurityQuestionnaireDetail),
-        (status = 400, description = "Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)", body = ApiError),
+        (status = 400, description = "Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),

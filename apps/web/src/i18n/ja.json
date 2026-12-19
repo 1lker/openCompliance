@@ -469,7 +469,11 @@
     "newPasswordFailed": "パスワードを設定できませんでした。もう一度お試しください。",
     "resetLinkGone": "この再設定リンクは使えなくなりました。",
     "resetLinkGoneNext": "リンクは30分間、1回だけ使えます。新しいリンクを発行すると古いリンクは無効になります。",
-    "sendNewLink": "新しいリンクを送信"
+    "sendNewLink": "新しいリンクを送信",
+    "withProvider": "お持ちのアカウントを使う",
+    "continueWith": "{{name}} で続行",
+    "google": "Google",
+    "providerFailed": "このサインインを開始できませんでした。もう一度試すか、別の方法でサインインしてください。"
   },
   "example": {
     "title": "サンプルワークスペース",
@@ -499,6 +503,14 @@
     "invitation_invalid": {
       "title": "この招待リンクは使用できません",
       "description": "有効期限が切れたか、使用済みか、新しいリンクに置き換えられています。管理者に再発行を依頼してください。"
+    },
+    "provider_failed": {
+      "title": "このサインインは完了しませんでした",
+      "description": "何も変更されていません。もう一度試すか、別の方法でサインインしてください。"
+    },
+    "provider_no_member": {
+      "title": "このアカウントはここのメンバーのものではありません",
+      "description": "このアカウントのメールアドレスで追加するよう管理者に依頼するか、別の方法でサインインしてください。"
     }
   },
   "session": {
@@ -735,6 +747,54 @@
     "choicesError": "監査案件を読み込めませんでした。",
     "period": "監査期間",
     "status": "ステータス"
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Google サインイン",
+    "oidcTitle": "OpenID Connect サインイン",
+    "googleHelp": "メンバーは Google アカウントでサインインします。",
+    "oidcHelp": "メンバーは Keycloak、Okta、Auth0 などの OpenID Connect プロバイダーでサインインします。",
+    "connected": "サインインページに「{{name}} で続行」と表示されます。",
+    "loading": "サインインプロバイダーを読み込み中",
+    "loadFailed": "読み込めませんでした",
+    "retry": "再試行",
+    "connect": "接続",
+    "manage": "管理",
+    "connectNamed": "{{name}} を接続",
+    "manageNamed": "{{name}} を管理",
+    "actions": "{{name}} の操作",
+    "remove": "外す",
+    "cancel": "キャンセル",
+    "save": "変更を保存",
+    "redirect": "リダイレクトアドレス",
+    "copyRedirect": "リダイレクトアドレスをコピー",
+    "googleSteps": "Google Cloud で種類が「ウェブ アプリケーション」の OAuth クライアントを作成し、このアドレスを承認済みのリダイレクト URI に追加します。その後、クライアントの ID とシークレットをここに入力します。",
+    "oidcSteps": "プロバイダー側で、このリダイレクトアドレスを指定した機密クライアントを登録します。その後、その情報をここに入力します。",
+    "name": "ボタンに表示する名前",
+    "nameHelp": "サインインページには「で続行」とこの名前が表示されます。",
+    "issuer": "発行者アドレス",
+    "issuerHelp": "プロバイダーの発行者を、プロバイダーが示すとおりに入力します。Keycloak の場合は https://your-host/realms/your-realm です。",
+    "clientId": "クライアントID",
+    "clientSecret": "クライアントシークレット",
+    "secretKept": "保存済みのシークレットを使い続ける場合は空欄のままにします。",
+    "who": "プロバイダーがアカウントのメールアドレスを確認し、それがここでのメールアドレスと同じ場合に、メンバーはサインインできます。サインインによってメンバーになる人はいません。",
+    "nameNeeded": "続行するには、ボタンの名前を入力してください。",
+    "issuerNeeded": "続行するには、https:// で始まる発行者アドレスを入力してください。",
+    "clientIdNeeded": "続行するには、クライアントIDを入力してください。",
+    "secretNeeded": "続行するには、クライアントシークレットを入力してください。",
+    "secretAgain": "クライアントシークレットをもう一度入力してください。保存済みのものは、保存したときの発行者にのみ使われます。",
+    "unreachable": "その発行者アドレスでプロバイダーから応答がありませんでした。アドレスを確認してください。公開された https アドレスである必要があります。",
+    "googleUnreachable": "Google に接続できませんでした。もう一度お試しください。",
+    "refused": "保存できませんでした。入力内容を確認してください。別の接続がすでにその発行者を使っている可能性があります。",
+    "unavailable": "このサーバーは別の方法でサインインするため、ここではプロバイダーを接続できません。",
+    "saveFailed": "接続を保存できませんでした。もう一度お試しください。",
+    "connectedToast": "サインインプロバイダーを接続しました",
+    "saved": "サインインプロバイダーを保存しました",
+    "removed": "サインインプロバイダーを外しました",
+    "removeTitle": "{{name}} サインインを外しますか？",
+    "removeEffect": "ボタンがサインインページから消え、プロバイダーでサインインした全員がサインアウトされます。メンバーは引き続きリンク、パスワード、パスキーでサインインできます。",
+    "removeFailed": "接続を外せませんでした。もう一度お試しください。"
   },
   "setupHeading": "Open Complianceを設定"
 }

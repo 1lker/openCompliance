@@ -788,6 +788,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "Cannot close personal data breach until notification documentation is complete: {{value}}",
   "addAtMostFollowUpItemsWhen": "Add at most {{limit}} follow-up items when closing an incident.",
   "resolvedTime": "Resolved time",
+  "resolvedDateLabel": "Resolution date (UTC)",
+  "resolvedTimeLabel": "Resolution time (UTC)",
   "incidentClosed": "{{reference}} closed.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Record root cause, corrective actions, and follow-up items.",
   "openBreachAssessment": "Open breach assessment",

@@ -165,6 +165,12 @@ pub(super) const COLUMNS: &[Column] = &[
         MemberTotpSecret,
         &["workspace_id", "member_id"],
     ),
+    column(
+        "workspace_sign_in_providers",
+        "client_secret",
+        SignInProviderSecret,
+        &["workspace_id", "kind", "issuer"],
+    ),
 ];
 
 impl Column {
@@ -184,6 +190,7 @@ impl Column {
             .join(" || decode('00','hex') || ");
         let filter = match self.purpose {
             MemberTotpSecret => " AND totp_sealed",
+            SignInProviderSecret => " AND secret_sealed",
             HandoffSigningKey if !include_retired => " AND retired_at IS NULL",
             _ => "",
         };

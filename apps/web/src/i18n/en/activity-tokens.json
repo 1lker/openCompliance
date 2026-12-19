@@ -586,7 +586,8 @@
     "program_responsibility_holder_changed": "Responsibility holder changed",
     "audit_responsibilities_selected": "Responsibilities shared with the audit team",
     "audit_responsibilities_removed": "Responsibilities no longer shared with the audit team",
-    "audit_responsibilities_read": "Shared responsibilities viewed"
+    "audit_responsibilities_read": "Shared responsibilities viewed",
+    "sign_in_providers_changed": "Sign-in providers changed"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",

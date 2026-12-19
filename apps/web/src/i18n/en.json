@@ -469,7 +469,11 @@
     "newPasswordFailed": "Could not set the password. Try again.",
     "resetLinkGone": "This reset link no longer works.",
     "resetLinkGoneNext": "A link works once, for 30 minutes, and a newer link replaces it.",
-    "sendNewLink": "Send a new link"
+    "sendNewLink": "Send a new link",
+    "withProvider": "Use an account you already have",
+    "continueWith": "Continue with {{name}}",
+    "google": "Google",
+    "providerFailed": "Could not start that sign-in. Try again, or sign in another way."
   },
   "example": {
     "title": "Example workspace",
@@ -499,6 +503,14 @@
     "invitation_invalid": {
       "title": "This invitation link no longer works",
       "description": "It has expired, was already used, or a newer link replaced it. Ask an administrator for a new one."
+    },
+    "provider_failed": {
+      "title": "That sign-in did not finish",
+      "description": "Nothing was changed. Try again, or sign in another way."
+    },
+    "provider_no_member": {
+      "title": "That account does not belong to a member here",
+      "description": "Ask an administrator to add you with the email address of that account, or sign in another way."
     }
   },
   "session": {
@@ -735,6 +747,54 @@
     "choicesError": "Couldn’t load engagements.",
     "period": "Audit period",
     "status": "Status"
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Google sign-in",
+    "oidcTitle": "OpenID Connect sign-in",
+    "googleHelp": "Members sign in with their Google account.",
+    "oidcHelp": "Members sign in through Keycloak, Okta, Auth0 or another OpenID Connect provider.",
+    "connected": "On the sign-in page as “Continue with {{name}}”.",
+    "loading": "Loading sign-in providers",
+    "loadFailed": "Could not load",
+    "retry": "Retry",
+    "connect": "Connect",
+    "manage": "Manage",
+    "connectNamed": "Connect {{name}}",
+    "manageNamed": "Manage {{name}}",
+    "actions": "{{name}} actions",
+    "remove": "Remove",
+    "cancel": "Cancel",
+    "save": "Save changes",
+    "redirect": "Redirect address",
+    "copyRedirect": "Copy redirect address",
+    "googleSteps": "In Google Cloud, create an OAuth client of the type Web application and add this address to its authorized redirect URIs. Then enter the client's ID and secret here.",
+    "oidcSteps": "At the provider, register a confidential client with this redirect address. Then enter its details here.",
+    "name": "Name on the button",
+    "nameHelp": "The sign-in page shows “Continue with” and this name.",
+    "issuer": "Issuer address",
+    "issuerHelp": "The provider's issuer, exactly as the provider states it. For Keycloak it is https://your-host/realms/your-realm.",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "secretKept": "Leave it empty to keep the saved secret.",
+    "who": "A member signs in when the provider confirms the email address of the account and it is their email here. Nobody becomes a member by signing in.",
+    "nameNeeded": "Enter the name for the button to continue.",
+    "issuerNeeded": "Enter the issuer address, starting with https://, to continue.",
+    "clientIdNeeded": "Enter the client ID to continue.",
+    "secretNeeded": "Enter the client secret to continue.",
+    "secretAgain": "Enter the client secret again: the saved one stays with the issuer it was saved for.",
+    "unreachable": "The provider did not answer at that issuer address. Check the address; it must be a public https address.",
+    "googleUnreachable": "Google could not be reached. Try again.",
+    "refused": "Could not save. Check the fields; another connection may already use that issuer.",
+    "unavailable": "This server signs in another way, so no provider can be connected here.",
+    "saveFailed": "Could not save the connection. Try again.",
+    "connectedToast": "Sign-in provider connected",
+    "saved": "Sign-in provider saved",
+    "removed": "Sign-in provider removed",
+    "removeTitle": "Remove {{name}} sign-in?",
+    "removeEffect": "Its button leaves the sign-in page, and everyone who signed in through a provider is signed out. Members can still sign in with a link, a password or a passkey.",
+    "removeFailed": "Could not remove the connection. Try again."
   },
   "setupHeading": "Set up Open Compliance"
 }

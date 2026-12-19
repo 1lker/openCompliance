@@ -587,7 +587,8 @@
     "program_responsibility_holder_changed": "Responsable de una responsabilidad cambiado",
     "audit_responsibilities_selected": "Responsabilidades compartidas con el equipo auditor",
     "audit_responsibilities_removed": "Responsabilidades ya no compartidas con el equipo auditor",
-    "audit_responsibilities_read": "Responsabilidades compartidas consultadas"
+    "audit_responsibilities_read": "Responsabilidades compartidas consultadas",
+    "sign_in_providers_changed": "Proveedores de inicio de sesión modificados"
   },
   "evidenceClass": "Clase de evidencia",
   "evidenceRequest": "Solicitud de evidencia",

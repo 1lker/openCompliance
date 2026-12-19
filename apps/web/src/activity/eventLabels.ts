@@ -141,6 +141,7 @@ const labels = new Map<string, () => string>([
   ["email_settings_removed", () => translate("events.email_settings_removed")],
   ["password_reset_requested", () => translate("events.password_reset_requested")],
   ["password_reset", () => translate("events.password_reset")],
+  ["sign_in_providers_changed", () => translate("events.sign_in_providers_changed")],
   ["workspace_logo_changed", () => translate("events.workspace_logo_changed")],
   ["policy_audience_group_updated", () => translate("events.policy_audience_group_updated")],
   [statementExported, () => translate("events.statementExported")],

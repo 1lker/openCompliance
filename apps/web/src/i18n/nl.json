@@ -469,7 +469,11 @@
     "newPasswordFailed": "Het wachtwoord kon niet worden ingesteld. Probeer het opnieuw.",
     "resetLinkGone": "Deze herstellink werkt niet meer.",
     "resetLinkGoneNext": "Een link werkt één keer, 30 minuten lang, en een nieuwere link vervangt hem.",
-    "sendNewLink": "Een nieuwe link versturen"
+    "sendNewLink": "Een nieuwe link versturen",
+    "withProvider": "Een account gebruiken dat je al hebt",
+    "continueWith": "Doorgaan met {{name}}",
+    "google": "Google",
+    "providerFailed": "Die aanmelding kon niet worden gestart. Probeer het opnieuw of log op een andere manier in."
   },
   "example": {
     "title": "Voorbeeldwerkruimte",
@@ -499,6 +503,14 @@
     "invitation_invalid": {
       "title": "Deze uitnodigingslink werkt niet meer",
       "description": "De link is verlopen, al gebruikt of vervangen door een nieuwere link. Vraag een beheerder om een nieuwe link."
+    },
+    "provider_failed": {
+      "title": "Die aanmelding is niet afgerond",
+      "description": "Er is niets gewijzigd. Probeer het opnieuw of log op een andere manier in."
+    },
+    "provider_no_member": {
+      "title": "Dat account hoort hier bij geen enkel lid",
+      "description": "Vraag een beheerder om je toe te voegen met het e-mailadres van dat account, of log op een andere manier in."
     }
   },
   "session": {
@@ -735,6 +747,54 @@
     "choicesError": "Kan de auditopdrachten niet laden.",
     "period": "Auditperiode",
     "status": "Status"
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Inloggen met Google",
+    "oidcTitle": "Inloggen met OpenID Connect",
+    "googleHelp": "Leden loggen in met hun Google-account.",
+    "oidcHelp": "Leden loggen in via Keycloak, Okta, Auth0 of een andere OpenID Connect-provider.",
+    "connected": "Op de inlogpagina als “Doorgaan met {{name}}”.",
+    "loading": "Inlogproviders laden",
+    "loadFailed": "Laden mislukt",
+    "retry": "Opnieuw proberen",
+    "connect": "Verbinden",
+    "manage": "Beheren",
+    "connectNamed": "{{name}} verbinden",
+    "manageNamed": "{{name}} beheren",
+    "actions": "Acties voor {{name}}",
+    "remove": "Verwijderen",
+    "cancel": "Annuleren",
+    "save": "Wijzigingen opslaan",
+    "redirect": "Omleidingsadres",
+    "copyRedirect": "Omleidingsadres kopiëren",
+    "googleSteps": "Maak in Google Cloud een OAuth-client van het type Webapplicatie en voeg dit adres toe aan de geautoriseerde omleidings-URI's. Vul daarna hier de ID en het geheim van de client in.",
+    "oidcSteps": "Registreer bij de provider een vertrouwelijke client met dit omleidingsadres. Vul daarna hier de gegevens in.",
+    "name": "Naam op de knop",
+    "nameHelp": "De inlogpagina toont “Doorgaan met” en deze naam.",
+    "issuer": "Adres van de uitgever",
+    "issuerHelp": "De uitgever van de provider, precies zoals de provider die vermeldt. Voor Keycloak is dat https://jouw-host/realms/jouw-realm.",
+    "clientId": "Client-ID",
+    "clientSecret": "Clientgeheim",
+    "secretKept": "Laat leeg om het opgeslagen geheim te behouden.",
+    "who": "Een lid logt in wanneer de provider het e-mailadres van het account bevestigt en dat hier zijn e-mailadres is. Niemand wordt lid door in te loggen.",
+    "nameNeeded": "Vul de naam voor de knop in om door te gaan.",
+    "issuerNeeded": "Vul het adres van de uitgever in, beginnend met https://, om door te gaan.",
+    "clientIdNeeded": "Vul de client-ID in om door te gaan.",
+    "secretNeeded": "Vul het clientgeheim in om door te gaan.",
+    "secretAgain": "Vul het clientgeheim opnieuw in: het opgeslagen geheim blijft bij de uitgever waarvoor het is opgeslagen.",
+    "unreachable": "De provider antwoordde niet op dat adres van de uitgever. Controleer het adres; het moet een openbaar https-adres zijn.",
+    "googleUnreachable": "Google was niet bereikbaar. Probeer het opnieuw.",
+    "refused": "Opslaan mislukt. Controleer de velden; mogelijk gebruikt een andere verbinding die uitgever al.",
+    "unavailable": "Deze server logt op een andere manier in, dus hier kan geen provider worden verbonden.",
+    "saveFailed": "De verbinding kon niet worden opgeslagen. Probeer het opnieuw.",
+    "connectedToast": "Inlogprovider verbonden",
+    "saved": "Inlogprovider opgeslagen",
+    "removed": "Inlogprovider verwijderd",
+    "removeTitle": "Inloggen met {{name}} verwijderen?",
+    "removeEffect": "De knop verdwijnt van de inlogpagina en iedereen die via een provider is ingelogd, wordt uitgelogd. Leden kunnen nog steeds inloggen met een link, een wachtwoord of een passkey.",
+    "removeFailed": "De verbinding kon niet worden verwijderd. Probeer het opnieuw."
   },
   "setupHeading": "Open Compliance instellen"
 }

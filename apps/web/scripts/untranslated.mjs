@@ -41,6 +41,23 @@ for (const path of en.keys()) {
     process.exitCode = 1;
   }
 }
+// A questionnaire file is read by its column headers in every language the app or the public Trust
+// Center is shown in, so a new language needs its header words too.
+const headerWords = JSON.parse(
+  readFileSync("../api/crates/controls/src/security_questionnaires/header-words.json", "utf8"),
+);
+const shownLanguages = [...appLanguages, ...Object.keys(JSON.parse(readFileSync("src/visitor-languages.json", "utf8")))];
+for (const column of ["question", "section"]) {
+  for (const locale of shownLanguages) {
+    const words = headerWords[column]?.[locale];
+    if (!Array.isArray(words) || !words.some(hasMessage)) {
+      console.error(`Missing ${locale}: questionnaire ${column} header words in header-words.json`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+
 for (const locale of appLanguages.filter((code) => code !== "en")) {
   const translations = catalogue(locale);
   const required = [...en.keys()].filter((path) => siteLanguages.has(locale) || !path.startsWith("docs:"));
