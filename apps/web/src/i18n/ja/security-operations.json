@@ -2070,8 +2070,6 @@
     "essentialcontactsContactsList": "Essential Contacts の連絡先を一覧表示",
     "monitoringAlertPoliciesList": "Monitoring のアラートポリシーを一覧表示",
     "securitycentermanagementSecurityCenterServicesList": "Security Center Management の Security Center サービスを一覧表示",
-    "readAccountIdentity": "アカウントの識別情報を読み取る",
-    "readAccountTeamsAndApps": "アカウント、チーム、アプリを読み取る",
     "readWorkspaceIssuesAndProjects": "ワークスペースの課題とプロジェクトを読み取る",
     "readEmployeeDirectory": "従業員ディレクトリを読み取る",
     "readDeviceInformation": "デバイス情報を読み取る",

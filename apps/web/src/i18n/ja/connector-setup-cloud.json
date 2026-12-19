@@ -42,13 +42,6 @@
     "scopes": "有効期限を設定し、Custom Scopes を選んでこの読み取りスコープだけをチェックします。Read Only や secret:read は選ばないでください。シークレットの値を読み取れます。",
     "connect": "Connect DigitalOcean を選び、トークン(dop_v1_…)を貼り付けて保存します。続けてこのページでもう一度 Connect DigitalOcean を選びます。"
   },
-  "heroku": {
-    "user": "シングルサインオンのユーザーではなく、多要素サインインを有効にした専用の Heroku ユーザーを使います。",
-    "installCli": "お使いのコンピューターに Heroku CLI をインストールします。",
-    "getCli": "Heroku CLI を入手",
-    "createToken": "読み取り専用トークンを作成し、表示された Token をコピーします。read-protected、global、書き込みスコープは追加しないでください。",
-    "connect": "Connect Heroku を選び、トークンを貼り付けて保存します。続けてこのページでもう一度 Connect Heroku を選びます。"
-  },
   "render": {
     "createKey": "Render Dashboard で Account Settings > API Keys > Create API Key を開き、ワークスペースを選びます。",
     "openApiKeys": "API キーを開く",
