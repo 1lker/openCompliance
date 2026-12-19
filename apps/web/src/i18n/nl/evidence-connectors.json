@@ -4957,6 +4957,8 @@
       "creator": "Maker {{v0}}",
       "creator2": "Maker",
       "creatorMissing": "Maker ontbreekt",
+      "assignee": "Toegewezen aan",
+      "assigneeNamed": "Toegewezen aan {{v0}}",
       "disconnectLinear": "Verbinding met Linear verbreken?",
       "everyLinearPlanIncludingFree": "Alle Linear-abonnementen, inclusief Free",
       "grantTheOAuthAppAccessToEachConfigured": "Geef de OAuth-app via de app-instellingen in Linear toegang tot elk ingesteld privéteam.",

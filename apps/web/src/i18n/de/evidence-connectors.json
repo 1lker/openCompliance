@@ -4957,6 +4957,8 @@
       "creator": "Erstellt von {{v0}}",
       "creator2": "Erstellt von",
       "creatorMissing": "Ersteller fehlt",
+      "assignee": "Zugewiesen an",
+      "assigneeNamed": "Zugewiesen an {{v0}}",
       "disconnectLinear": "Verbindung zu Linear trennen?",
       "everyLinearPlanIncludingFree": "Alle Tarife von Linear einschließlich Free",
       "grantTheOAuthAppAccessToEachConfigured": "Gewähren Sie der OAuth-App in den App-Einstellungen von Linear Zugriff auf alle konfigurierten privaten Teams.",

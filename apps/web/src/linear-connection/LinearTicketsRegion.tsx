@@ -239,8 +239,15 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     </TightStack>
   );
 
+  // A change is judged against its assignee (the person doing the work), and against its creator only while it has
+  // no assignee; an access request always against its creator.
+  const assigneeOf = (item: LinearTicketResult) => (isAccess ? null : actorText(item.assignee ?? null));
+
   const requesterCell = (item: LinearTicketResult) => {
+    const assignee = assigneeOf(item);
+    if (assignee) return <Text>{assignee}</Text>;
     const name = actorText(item.requester);
+    if (!isAccess && name) return <Text color="secondary">{t("providers.linear.creator", { v0: name })}</Text>;
     return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
 
@@ -322,7 +329,9 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
           </InlineRow>
           <InlineFacts
             items={[
-              requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
+              assigneeOf(item)
+                ? t("providers.linear.assigneeNamed", { v0: assigneeOf(item) })
+                : requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
               approvalFact,
               deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
@@ -343,7 +352,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
 
   const columns: TableColumn<LinearTicketResult>[] = [
     { key: "ticket", header: t("providers.linear.issue"), width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
-    { key: "requester", header: t("providers.linear.creator2"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
+    { key: "requester", header: isAccess ? t("providers.linear.creator2") : t("providers.linear.assignee"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
     { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
     { key: "standing", header: t("providers.common.status"), width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },

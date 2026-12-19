@@ -4957,6 +4957,8 @@
       "creator": "Creator {{v0}}",
       "creator2": "Creator",
       "creatorMissing": "Creator missing",
+      "assignee": "Assignee",
+      "assigneeNamed": "Assignee {{v0}}",
       "disconnectLinear": "Disconnect Linear?",
       "everyLinearPlanIncludingFree": "Every Linear plan, including Free",
       "grantTheOAuthAppAccessToEachConfigured": "Grant the OAuth app access to each configured private team on its Linear app settings page.",

@@ -5043,6 +5043,8 @@
       "creator": "Autore {{v0}}",
       "creator2": "Autore",
       "creatorMissing": "Autore mancante",
+      "assignee": "Assegnatario",
+      "assigneeNamed": "Assegnatario {{v0}}",
       "disconnectLinear": "Disconnettere Linear?",
       "everyLinearPlanIncludingFree": "Tutti i piani di Linear, incluso Free",
       "grantTheOAuthAppAccessToEachConfigured": "Concedere all’app OAuth l’accesso a ciascun team privato configurato nella pagina delle impostazioni dell’app in Linear.",
