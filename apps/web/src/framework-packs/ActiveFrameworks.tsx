@@ -5,7 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { workspaceHref } from "../routes/paths";
-import { ActionLink, EmptyState, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
+import { ActionLink, EmptyState, Facts, TightStack, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
@@ -13,6 +13,7 @@ import {
 } from "./frameworkFamilies";
 import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
+import { evidenceCounts } from "./evidenceProgress";
 import { readinessWords } from "./Readiness";
 import { packKey, type PackSummary } from "./transport";
 
@@ -111,6 +112,18 @@ function figureText(figure?: ReadinessFigure | null) {
   return <Text hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
 }
 
+function evidence(pack?: PackSummary) {
+  if (!pack?.evidenceProgress) return undefined;
+  return (
+    <TightStack>
+      <Text type="supporting" weight="medium">{translate("evidenceCollected")}</Text>
+      <Facts placement="page" items={evidenceCounts(pack.evidenceProgress).map(({ label, count }) => ({
+        label, value: <Text hasTabularNumbers>{count}</Text>,
+      }))} />
+    </TightStack>
+  );
+}
+
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const pack = entryPack(entry);
   const figure = entryReadiness(entry);
@@ -124,6 +137,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     segments: segments(figure),
     figure: figureText(figure),
     figureLabel: figureLabel(figure),
+    evidence: entry.kind === "family" && entry.active.length > 1 ? undefined : evidence(pack),
     action: nextStep(entry, figure),
     menu: menu(entry, props),
   };
@@ -141,6 +155,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
         segments: segments(part.readiness),
         figure: figureText(part.readiness),
         figureLabel: figureLabel(part.readiness),
+        evidence: evidence(part),
       };
     }),
     addable: addable.map((member) => addPart(entry, member, props)),

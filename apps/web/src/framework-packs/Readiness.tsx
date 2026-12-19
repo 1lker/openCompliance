@@ -43,6 +43,7 @@ import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
+import { evidenceParts } from "./evidenceProgress";
 import { packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
@@ -227,28 +228,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     const { figure } = readiness;
     const unmet = figure.notMet;
     const unmappedFramework = readiness.controls.total === 0;
-    const partItems = [
-      {
-        part: "controls" as const,
-        label: t("controlsWithCurrentEvidence"),
-        data: readiness.controls,
-      },
-      {
-        part: "checks" as const,
-        label: t("checksPassing"),
-        data: readiness.checks,
-      },
-      {
-        part: "policies" as const,
-        label: t("policiesInForce"),
-        data: readiness.policies,
-      },
-      {
-        part: "documents" as const,
-        label: t("evidenceDocumentsCollected"),
-        data: readiness.evidenceDocuments,
-      },
-    ].filter(({ data }) => !unmappedFramework || data.total > 0);
+    const partItems = evidenceParts(readiness).filter(({ data }) => !unmappedFramework || data.total > 0);
     return (
       <ContentStack>
         <TightStack>

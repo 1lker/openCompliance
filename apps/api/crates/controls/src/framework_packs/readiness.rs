@@ -434,7 +434,6 @@ impl FrameworkReadiness {
         }
     }
 
-
     /// The headline figure, as the framework list and Home show it.
     pub fn figure(&self) -> &ReadinessFigure {
         &self.figure

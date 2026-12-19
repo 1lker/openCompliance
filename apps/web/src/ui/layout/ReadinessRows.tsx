@@ -31,6 +31,7 @@ export type ReadinessRow = {
   figure: ReactNode;
   /** The figure in words, read in its place by a screen reader (`19%, 9 of 47 requirements met`). */
   figureLabel?: string;
+  evidence?: ReactNode;
   action?: ReactNode;
   menu?: ReactNode;
   /** Rows of the framework's parts, drawn indented under it. */
@@ -40,7 +41,7 @@ export type ReadinessRow = {
 };
 
 function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
-  return (
+  const line = (
     <div className="oc-readiness-row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name">
         {row.mark && <span className="oc-readiness-row-mark">{row.mark}</span>}
@@ -64,6 +65,7 @@ function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
       <div className="oc-readiness-row-menu">{row.menu}</div>
     </div>
   );
+  return row.evidence ? <>{line}<div className="oc-readiness-row-footer">{row.evidence}</div></> : line;
 }
 
 /**

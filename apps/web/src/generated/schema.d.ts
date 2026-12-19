@@ -25362,6 +25362,12 @@ export interface components {
             items: components["schemas"]["EvidenceCandidate"][];
             nextCursor: components["schemas"]["EvidenceCandidateCursor"] | null;
         };
+        EvidenceCount: {
+            /** Format: int64 */
+            met: number;
+            /** Format: int64 */
+            total: number;
+        };
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
          *     record covers its evidence date only; with one, the evidence date falls within it.
@@ -25640,6 +25646,13 @@ export interface components {
         };
         /** @enum {string} */
         EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
+        /** @description The report's four counts without the underlying gap lists. */
+        EvidenceProgress: {
+            checks: components["schemas"]["EvidenceCount"];
+            controls: components["schemas"]["EvidenceCount"];
+            evidenceDocuments: components["schemas"]["EvidenceCount"];
+            policies: components["schemas"]["EvidenceCount"];
+        };
         EvidenceRegister: {
             access: components["schemas"]["Member"];
             /** Format: date */
@@ -34622,6 +34635,7 @@ export interface components {
              */
             assignedIdentifiers?: boolean;
             edition: string;
+            evidenceProgress?: components["schemas"]["EvidenceProgress"] | null;
             framework: string;
             licenceNote: string;
             /**
