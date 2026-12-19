@@ -4082,8 +4082,8 @@ The **Connect Snowflake** form asks for **Account identifier**, **User**, **Role
    ```
 
    The last line prints the public key on one line.
-2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the printed public key as `RSA_PUBLIC_KEY`, and use one of your warehouses.
-3. **Account identifier:** in Snowsight, open your account menu at the bottom left > **Account** > **View account details**, and copy **Account identifier**, such as `myorg-myaccount`.
+2. In Snowsight, as `ACCOUNTADMIN`, run the SQL in [Snowflake setup](snowflake-setup.md#create-the-narrowest-read-only-snowflake-role-and-service-user). Paste the printed public key as `RSA_PUBLIC_KEY`, and use one of your warehouses. [Snowflake’s view permissions](https://docs.snowflake.com/en/sql-reference/account-usage) assign `USERS`, `GRANTS_TO_USERS` and `LOGIN_HISTORY` to `SECURITY_VIEWER`. The connector also checks membership in `GOVERNANCE_VIEWER` and `OBJECT_VIEWER` before evaluating either check.
+3. **Account identifier:** in Snowsight, open the account selector, choose **View account details**, and copy **Account identifier**, such as `myorg-myaccount`.
 4. In Open Compliance, open **Connectors** > **Snowflake**, choose **Connect Snowflake**. Fill the account identifier, **User** `OPEN_COMPLIANCE_SVC`, **Role** `OPEN_COMPLIANCE_READER`, your warehouse, and for **Private key** choose **Choose file** and pick `open-compliance-snowflake.p8` (or paste all of it). Choose **Save and connect**.
 5. Delete the key files from your computer.
 
