@@ -20,7 +20,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
-import { FindingSentence } from "./FailingFinding";
+import { FindingSentence, itemFindingsOnly } from "./FailingFinding";
 import { failingFinding, restatesTest } from "./checkFinding";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
@@ -443,7 +443,8 @@ export function CheckDetail({
     : null;
   // What failed, in one line: a summary that states the finding, or the observations that did not pass, named rather
   // than quoted so the banner does not repeat the observations below it.
-  const finding = !check.finding && check.status === "failed" ? failingFinding(check) : undefined;
+  const noItems = !check.finding && itemFindingsOnly(check);
+  const finding = !noItems && !check.finding && check.status === "failed" ? failingFinding(check) : undefined;
   const failedHeadline = finding
     ? finding.observations.length > 0
       ? t("evidence.observationsDidNotPass", {
@@ -528,11 +529,11 @@ export function CheckDetail({
           {!needsAttention && <WrittenText as="p" color="secondary">{check.description}</WrittenText>}
         </PaneHeader>
 
-        {needsAttention && (
+        {needsAttention && (!noItems || sourceGap) && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
             title={check.finding ? <FindingSentence check={check} /> : sourceGap ?? failedHeadline ?? check.description}
-            description={check.finding ? sourceGap ?? undefined : sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
+            description={noItems ? undefined : check.finding ? sourceGap ?? undefined : sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
               ? check.description
               : undefined}
             action={fixesSource && sourceSetup?.href ? <ActionLink href={sourceSetup.href} label={sourceSetup.label} /> : undefined}

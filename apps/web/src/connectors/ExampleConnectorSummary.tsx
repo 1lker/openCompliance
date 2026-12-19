@@ -5,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { FailingFinding } from "../evidence/FailingFinding";
+import { useRowFindings } from "../evidence/FailingFinding";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
@@ -82,15 +82,11 @@ export function titleWithoutProvider(title: string, provider: string) {
 /** The connector's tests as one compact table (DESIGN.md 4.3): the test, its latest result, how long ago it was checked. */
 function TestsTable({ rows, label, access }: { access: WorkspaceAccess; rows: readonly TestRow[]; label: string }) {
   const { t } = useTranslation("evidence-connectors");
+  const finding = useRowFindings(access, rows.map((row) => row.findingId));
   const title = (row: TestRow) => {
     const link = <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
-    if (!row.findingId) return link;
-    return (
-      <TightStack>
-        {link}
-        <FailingFinding access={access} checkId={row.findingId} />
-      </TightStack>
-    );
+    const line = finding(row.findingId);
+    return line ? <TightStack>{link}{line}</TightStack> : link;
   };
   const checked = (row: TestRow) => (
     <Text type="supporting" color="secondary">

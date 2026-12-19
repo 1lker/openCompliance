@@ -19,7 +19,7 @@ import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { FailingFinding } from "../evidence/FailingFinding";
+import { useRowFindings } from "../evidence/FailingFinding";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
@@ -162,13 +162,6 @@ function pageNotice({
   return undefined;
 }
 
-/** A test's line under its name: what its failed check found, otherwise the rule it holds the account to. */
-function TestStatement({ access, test }: { access: WorkspaceAccess; test: AwsTest }) {
-  const statement = <Text color="secondary">{test.statement}</Text>;
-  if (test.latest?.outcome !== "failed" && test.latest?.outcome !== "insufficient_evidence") return statement;
-  return <FailingFinding access={access} checkId={test.latest.checkId} fallback={statement} />;
-}
-
 function TestsTable({
   access,
   tests,
@@ -179,6 +172,12 @@ function TestsTable({
   finishedAt: string | null;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const findingId = ({ latest }: AwsTest) => latest?.outcome === "failed" || latest?.outcome === "insufficient_evidence"
+    ? latest.checkId : null;
+  const finding = useRowFindings(access, tests.map(findingId));
+  const statement = (test: AwsTest) => findingId(test)
+    ? finding(test.latest?.checkId)
+    : <Text color="secondary">{test.statement}</Text>;
   const narrowColumns: TableColumn<AwsTest>[] = [
     {
       key: "test",
@@ -187,7 +186,7 @@ function TestsTable({
       renderCell: (test) => (
         <ItemLines
           lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<TestStatement access={access} test={test} />}
+          body={statement(test)}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
@@ -211,7 +210,7 @@ function TestsTable({
       renderCell: (test) => (
         <ItemLines
           lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
-          body={<TestStatement access={access} test={test} />}
+          body={statement(test)}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>

@@ -3,8 +3,8 @@
     "finding": {
       "bucket": "S3 buckets that failed the check ({{failing}} of {{total}}): {{items}}.",
       "unreadBuckets": "S3 buckets with incomplete evidence ({{failing}} of {{total}}): {{items}}.",
-      "target": "The check failed for {{items}}.",
-      "unreadTarget": "Evidence is incomplete for {{items}}.",
+      "resource": "{{failing}} of {{total}} failed: {{items}}.",
+      "resourceUnknownTotal": "{{failing}} failed: {{items}}.",
       "region": "The check failed in {{failing}} of {{total}} regions: {{items}}.",
       "unreadRegions": "Evidence is incomplete in {{failing}} of {{total}} regions: {{items}}.",
       "more": "+{{amount}} more",

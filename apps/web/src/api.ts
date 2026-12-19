@@ -144,6 +144,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
+    ...(value.finding != null ? { finding: decodeFinding(value.finding) } : {}),
     ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
     ...(value.selfReported !== undefined && value.selfReported !== null
@@ -268,14 +269,14 @@ type CheckFinding = NonNullable<Check["finding"]>;
 export function decodeFinding(value: unknown): CheckFinding {
   if (!isRecord(value)
     || !isPositiveSafeInteger(value.failing)
-    || !isPositiveSafeInteger(value.total) || value.total < value.failing
+    || (value.total == null ? value.unit !== "resource" : !isPositiveSafeInteger(value.total) || value.total < value.failing)
     || !Array.isArray(value.itemLabels) || value.itemLabels.length > value.failing
     || !value.itemLabels.every((label) => typeof label === "string")
-    || (value.unit !== "target" && value.unit !== "region" && value.unit !== "bucket" && value.unit !== "consoleUser"
+    || (value.unit !== "resource" && value.unit !== "region" && value.unit !== "bucket" && value.unit !== "consoleUser"
       && value.unit !== "administrator" && value.unit !== "policy")) {
     throw new Error("Invalid check finding");
   }
-  return { unit: value.unit, failing: value.failing, total: value.total, itemLabels: value.itemLabels };
+  return { unit: value.unit, failing: value.failing, ...(isPositiveSafeInteger(value.total) ? { total: value.total } : {}), itemLabels: value.itemLabels };
 }
 
 function decodeCheck(value: unknown): Check {
@@ -479,6 +480,7 @@ export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
 }
 
 export type CheckPageRequest = {
+  findingIds?: readonly string[];
   groupByResult?: boolean;
   cursor?: CheckCursor | null;
   search?: string;
@@ -492,6 +494,7 @@ export type CheckPageRequest = {
 /** One page of check summaries, newest first within each optional group, from the cursor of the page before it. */
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
+  if (request.findingIds?.length) params.set("findingIds", request.findingIds.join(","));
   if (request.search) params.set("search", request.search);
   if (request.results?.length) params.set("result", request.results.join(","));
   if (request.providers?.length) params.set("provider", request.providers.join(","));

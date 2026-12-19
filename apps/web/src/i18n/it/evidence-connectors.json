@@ -3,8 +3,8 @@
     "finding": {
       "bucket": "Bucket S3 che non hanno superato la verifica ({{failing}} su {{total}}): {{items}}.",
       "unreadBuckets": "Bucket S3 con evidenze incomplete ({{failing}} su {{total}}): {{items}}.",
-      "target": "La verifica non è riuscita per {{items}}.",
-      "unreadTarget": "Le evidenze per {{items}} sono incomplete.",
+      "resource": "Verifica non superata per {{failing}} risorse su {{total}}: {{items}}.",
+      "resourceUnknownTotal": "Verifica non superata per {{failing}} risorse: {{items}}.",
       "region": "La verifica non è riuscita in {{failing}} regioni su {{total}}: {{items}}.",
       "unreadRegions": "Le evidenze sono incomplete in {{failing}} regioni su {{total}}: {{items}}.",
       "consoleUser_one": "Utenti IAM con password della console senza MFA ({{failing}} su {{total}}): {{items}}.",

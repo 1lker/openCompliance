@@ -3,8 +3,8 @@
     "finding": {
       "bucket": "S3 バケット {{total}} 件のうち {{failing}} 件がチェックに失敗しました（{{items}}）。",
       "unreadBuckets": "S3 バケット {{total}} 件のうち {{failing}} 件で証拠が不足しています（{{items}}）。",
-      "target": "{{items}} のチェックに失敗しました。",
-      "unreadTarget": "{{items}} の証拠が不足しています。",
+      "resource": "{{total}} 件中 {{failing}} 件がチェックに失敗しました（{{items}}）。",
+      "resourceUnknownTotal": "{{failing}} 件がチェックに失敗しました（{{items}}）。",
       "region": "{{total}} リージョン中 {{failing}} 件でチェックに失敗しました（{{items}}）。",
       "unreadRegions": "{{total}} リージョン中 {{failing}} 件で証拠が不足しています（{{items}}）。",
       "consoleUser_one": "コンソールパスワードを持つ IAM ユーザー {{total}} 人のうち {{failing}} 人が MFA を設定していません（{{items}}）。",

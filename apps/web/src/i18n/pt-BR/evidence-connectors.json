@@ -3,8 +3,8 @@
     "finding": {
       "bucket": "Buckets do S3 que falharam na verificação ({{failing}} de {{total}}): {{items}}.",
       "unreadBuckets": "Buckets do S3 com evidências incompletas ({{failing}} de {{total}}): {{items}}.",
-      "target": "A verificação falhou para {{items}}.",
-      "unreadTarget": "Faltam evidências para {{items}}.",
+      "resource": "Falha em {{failing}} de {{total}} recursos: {{items}}.",
+      "resourceUnknownTotal": "Falha em {{failing}} recursos: {{items}}.",
       "region": "A verificação falhou em {{failing}} de {{total}} regiões: {{items}}.",
       "unreadRegions": "Faltam evidências em {{failing}} de {{total}} regiões: {{items}}.",
       "consoleUser_one": "Usuários do IAM com senha do console sem MFA ({{failing}} de {{total}}): {{items}}.",
