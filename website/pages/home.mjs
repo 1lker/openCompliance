@@ -1,24 +1,25 @@
 import { site } from "../site.config.mjs";
 import { frameworks } from "../lib/frameworks.mjs";
+import { facts, installCommands, namedFrameworks } from "../lib/facts.mjs";
 import { detail, faq, icon, markup, screenshot } from "../lib/html.mjs";
 import { ctaBand } from "../lib/layout.mjs";
 
 const features = [
-  ["layers", "30 frameworks", "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with 171 starter controls already mapped."],
-  ["plug", "43 read-only connectors", "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
-  ["file", "Policies people actually sign", "29 policy templates, versioned revisions and acknowledgements that each person finds in their own list."],
-  ["alert", "Risks, vendors and incidents", "A risk register with a 58-risk starter library, vendor reviews, incidents, changes, vulnerabilities and access reviews."],
+  ["layers", `${facts.frameworks} frameworks`, `SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with ${facts.starterControls} starter controls already mapped.`],
+  ["plug", `${facts.connectors} read-only connectors`, "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
+  ["file", "Policies people actually sign", `${facts.policyTemplates} policy templates, versioned revisions and acknowledgements that each person finds in their own list.`],
+  ["alert", "Risks, vendors and incidents", `A risk register with a ${facts.starterRisks}-risk starter library, vendor reviews, incidents, changes, vulnerabilities and access reviews.`],
   ["clipboard", "Audits with your auditor", "Scoped, time-boxed auditor access, requests and findings in one place, and a signed handoff package they can verify offline."],
   ["globe", "Trust Center", "A public security page for your customers, served on its own domain if you like, with no sign-in or API surface exposed."],
   ["inbox", "My work for everyone", "Each person sees only what is overdue, due soon and waiting on them, with a daily digest and Slack, Teams or webhook alerts."],
   ["key", "Sign-in you control", "Single sign-on with OpenID Connect and MFA, separate roles for your team, auditors and policy signers, and a full activity log."],
-  ["sparkle", "API and AI assistants", "A versioned API with scoped tokens, and a read-only MCP server so AI assistants can answer questions about your program."],
+  ["sparkle", "API and AI assistants", "A versioned API with scoped tokens, and an MCP server for AI assistants: it reads what its member may see, and changes records only on a connection that member allowed to make changes."],
 ];
 
 const steps = [
   ["1", "Install it", "Run it on your own server with Docker Compose, or on Google Cloud, AWS or Oracle Cloud with one command. Your data never leaves your infrastructure."],
   ["2", "Connect your stack", "Turn on read-only connectors for your cloud, code, identity and devices. Checks run on a schedule and keep what they observed."],
-  ["3", "Walk into the audit ready", "Controls, evidence, policies and risks are mapped to your frameworks. Invite your auditor to see exactly what you share."],
+  ["3", "Prepare for your audit", "Controls, evidence, policies and risks are mapped to your frameworks. Invite your auditor to see exactly what you share."],
 ];
 
 const questions = [
@@ -28,7 +29,7 @@ const questions = [
   ],
   [
     "Can Open Compliance get me SOC 2 or ISO 27001 certified?",
-    "<p>No software can. A SOC 2 report comes from a licensed CPA firm and an ISO 27001 certificate from an accredited certification body. Open Compliance gets you ready: it tracks your controls, collects the evidence auditors ask for, and gives your auditor a scoped view of it.</p>",
+    "<p>No software can. A SOC 2 report comes from a licensed CPA firm and an ISO 27001 certificate from an accredited certification body. Open Compliance helps you prepare: it tracks your controls, collects the evidence auditors ask for, and gives your auditor a scoped view of it.</p>",
   ],
   [
     "Where is my data stored?",
@@ -44,21 +45,18 @@ const questions = [
   ],
   [
     "Can I add a framework that is not listed?",
-    markup`<p>Yes. A framework pack is a JSON file of requirements. You can import your own pack, such as an internal control set or ISO/IEC 42001, and map your controls to it. See <a href="${site.repo}/blob/main/docs/framework-packs.md">framework packs</a>.</p>`,
+    markup`<p>Yes. A framework pack is a JSON file of requirements. You can import your own pack, such as an internal control set or a customer's security schedule, and map your controls to it. See <a href="${site.repo}/blob/main/docs/framework-packs.md">framework packs</a>.</p>`,
   ],
 ];
 
-const install = `git clone https://github.com/1lker/openCompliance.git
-cd openCompliance
-export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
-docker compose up --build -d`;
+const install = installCommands;
 
 export default {
   path: "/",
   title: "Open Compliance: open-source SOC 2, ISO 27001 and GDPR compliance",
   socialTitle: "Open Compliance: open-source compliance automation",
   description:
-    "Free, self-hosted compliance automation for SOC 2, ISO 27001, GDPR, HIPAA, the EU AI Act and 17 more frameworks. Connect your stack, collect evidence, pass your audit.",
+    `Free, self-hosted compliance automation for ${namedFrameworks}. Connect your stack, collect evidence, prepare for audits.`,
   bodyClass: "home",
   schema: [
     {
@@ -67,7 +65,7 @@ export default {
       name: "Open Compliance",
       url: site.url,
       description:
-        "Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR, HIPAA, the EU AI Act and 17 more frameworks.",
+        `Open-source, self-hosted compliance automation for ${namedFrameworks}.`,
       applicationCategory: "BusinessApplication",
       applicationSubCategory: "Governance, risk and compliance",
       operatingSystem: "Linux (Docker)",
@@ -104,8 +102,8 @@ export default {
     </div>
     <ul class="hero-facts" aria-label="Highlights">
       <li><b>${frameworks.length}</b> frameworks</li>
-      <li><b>43</b> connectors</li>
-      <li><b>171</b> starter controls</li>
+      <li><b>${facts.connectors}</b> connectors</li>
+      <li><b>${facts.starterControls}</b> starter controls</li>
       <li><b>$0</b> per seat</li>
     </ul>
   </div>
@@ -120,7 +118,7 @@ export default {
   <div class="wrap">
     <div class="section-head center">
       <p class="eyebrow">Frameworks</p>
-      <h2 id="frameworks-title">One program, 30 frameworks</h2>
+      <h2 id="frameworks-title">One program, ${frameworks.length} frameworks</h2>
       <p>Map a control once and see it count toward every framework it supports. Activate only what applies to you.</p>
     </div>
     <ul class="chips">${frameworks.map((f) => markup`<li>${f.page ? markup`<a href="${f.page}">${f.name}</a>` : markup`<span>${f.name}</span>`}</li>`)}</ul>
@@ -159,7 +157,7 @@ export default {
     <div class="split-text">
       <p class="eyebrow">Controls</p>
       <h2 id="split-2">Controls with an owner and a date</h2>
-      <p>Start from a library of 171 controls mapped to your frameworks. Each one has an owner, a review date and the evidence that backs it.</p>
+      <p>Start from a library of ${facts.starterControls} controls mapped to your frameworks. Each one has an owner, a review date and the evidence that backs it.</p>
       <ul class="check-list">
         <li>${icon("check", { size: 18 })}<span>See which requirements still have no control.</span></li>
         <li>${icon("check", { size: 18 })}<span>Record scope and the Statement of Applicability next to the controls.</span></li>
@@ -201,7 +199,7 @@ export default {
     <div class="split-text">
       <p class="eyebrow">Self-hosted</p>
       <h2 id="install-title">Running in five minutes</h2>
-      <p>You need Docker Engine 28 or newer with Compose. The first start prints a one-time link that makes you the administrator.</p>
+      <p>You need Docker Engine 28 or newer with Compose. This runs the published image of release ${facts.release}, so nothing is built on your machine. The first start prints a one-time link that makes you the administrator.</p>
       <ul class="check-list">
         <li>${icon("server", { size: 24 })}<span>One-step installs for <a href="${site.repo}/blob/main/deploy/cloud/README.md">Google Cloud, AWS and Oracle Cloud</a> with HTTPS and nightly backups.</span></li>
         <li>${icon("lock", { size: 24 })}<span>Credentials stay on your server and never reach the browser.</span></li>

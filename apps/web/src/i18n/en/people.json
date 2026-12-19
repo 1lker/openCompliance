@@ -826,6 +826,10 @@
     "upTo1000": "201–1,000"
   },
   "recordComments": {
+    "total_one": "{{value}} comment",
+    "total_other": "{{value}} comments",
+    "withOpen_one": "{{total}} · {{value}} open thread",
+    "withOpen_other": "{{total}} · {{value}} open threads",
     "files_one": "{{value}} file",
     "files_other": "{{value}} files",
     "wrongType": "Your comment was added, but {{files}} could not be attached: this type of file is not accepted.",

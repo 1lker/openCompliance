@@ -13,6 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { personFact } from "../ui/Person";
 import {
   ActionLink,
   ContentStack,
@@ -116,6 +117,7 @@ function tokenMatchesSearch(token: ApiTokenRow, rawQuery: string): boolean {
     || token.hint.toLowerCase().includes(needle)
     || scopeLabels(token).toLowerCase().includes(needle)
     || (token.createdBy.displayName.trim() || translate("unnamed")).toLowerCase().includes(needle)
+    || Boolean(token.responsible?.displayName.trim().toLowerCase().includes(needle))
     || token.state.toLowerCase().includes(needle)
     || i18n.t(`workspace-admin:lifecycle.api_token.${token.state}`).toLowerCase().includes(needle)
   );
@@ -153,6 +155,9 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
               date: <DateText value={token.lastRotatedAt} withTime />,
             }} />
             : translate("neverRotated")),
+          // Who answers for the account, once it is not its creator or that member left the workspace.
+          token.responsible && (token.responsible.id !== token.createdBy.id || token.responsible.active === false)
+            && translate("responsibleFact", { person: personFact(token.responsible) }),
         ]}
       />
       {stacked && <TokenState token={token} />}
@@ -439,9 +444,9 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const overlays = (
     <>
       <OverlayPresence value={tokens?.find((token) => inspected && token.serviceAccountId === inspected) ?? null}>
-        {(token) => <ServiceAccess token={token} busy={vm.busy} onClose={() => {
+        {(token) => <ServiceAccess access={access} token={token} busy={vm.busy} onClose={() => {
           setInspected(undefined);
-        }} onRevoke={vm.revokeService} />}
+        }} onRevoke={vm.revokeService} onReassign={vm.reassign} onReload={vm.retry} onAccessChange={onAccessChange} />}
       </OverlayPresence>
       <OverlayPresence value={creating}>
         <CreateApiTokenDrawer

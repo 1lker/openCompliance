@@ -84,13 +84,15 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         let (exit, stdout, stderr) = run(&[], None, &settings);
         assert_ne!(exit, 0);
         assert!(stderr.contains(key), "{key}");
-        let (_, report) = check(None, &settings);
+        let (exit, report) = check(None, &settings);
+        assert_eq!(exit, 1);
         assert_eq!(report["deploymentValid"], false, "{key}");
+        assert_eq!(report["blockedSetting"], key);
         assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
-        assert_eq!(
-            check(None, &[(MODE, "single"), (key, LIVE_SECRET)]).1["deploymentValid"],
-            true
-        );
+        let (_, single) = check(None, &[(MODE, "single"), (key, LIVE_SECRET)]);
+        assert_eq!(single["deploymentValid"], true);
+        assert!(single.get("blockedSetting").is_none());
+        assert_eq!(check(None, &[(key, LIVE_SECRET)]).1, single);
     }
     let empty = [
         multi[0],
@@ -666,6 +668,10 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let (exit, report) = check(Some(&url), &multi);
     assert_eq!(exit, 1);
     assert_eq!(report["deploymentValid"], false);
+    assert_eq!(
+        report["blockedSetting"],
+        "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"
+    );
     let (exit, stdout, stderr) = run(&[], Some(&url), &multi);
     assert_ne!(exit, 0);
     assert!(stderr.contains("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"));
@@ -1363,6 +1369,28 @@ fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
     let missing_enc = dir.path().join("missing-enc");
     fs::write(&short_enc, "too-short\n").unwrap();
     fs::write(&valid_enc, format!("{}\n", "e".repeat(48))).unwrap();
+
+    // No credentials or endpoint needed. An unavailable provider must never fall
+    // back to the local file, even when the file is valid.
+    for service in [
+        "aws-kms",
+        "google-kms",
+        "azure-vault",
+        "oracle-vault",
+        "unknown",
+    ] {
+        let source = ("OPEN_COMPLIANCE_ENCRYPTION_SOURCE", service);
+        let file = (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            valid_enc.to_str().unwrap(),
+        );
+        for settings in [vec![source], vec![source, file]] {
+            assert_eq!(check(None, &settings).1["encryptionSecret"], "invalid");
+            let (code, stdout, stderr) = run(&[], None, &settings);
+            assert_ne!(code, 0);
+            assert!(stdout.is_empty() && !stderr.contains(valid_enc.to_str().unwrap()));
+        }
+    }
 
     // Offline encryption secret validation: missing or < 32 bytes is invalid, >= 32 bytes is configured.
     assert_eq!(

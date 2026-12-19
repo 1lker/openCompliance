@@ -1,8 +1,8 @@
 # Self-hosting
 
 Everything you need to run Open Compliance on your own server: local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address and optional settings. To try role-by-role sign-in with synthetic data, see the [change approval example](approval-example.md).
-See [Rotate the server encryption secret](encryption-rotation.md) for downtime, verification and rollback.
 
+Choose [where to keep the server encryption secret](server-encryption.md) and plan [offline rotation and recovery](encryption-rotation.md).
 
 ## Install on a cloud
 
@@ -51,7 +51,7 @@ For a shared installation set `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Generate 
 
 Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. Workspace administrators cannot read, save or switch installation-wide connector settings in the app. They can see the installation status without the confirming member’s ID. Only the server operator can confirm the installation identity with the `confirm-instance` command. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
 
-Before starting in `multi`, remove [installation-wide connector settings](connector-settings-inventory.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`, `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` and `OPEN_COMPLIANCE_TRUST_CENTER_BIND` unset. Omit the separate Trust Center site overlay. Even one nonempty setting stops startup and the error names the setting. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
+Before starting in `multi`, remove [installation-wide connector settings](multi-workspace-connectors.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`, `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` and `OPEN_COMPLIANCE_TRUST_CENTER_BIND` unset. Omit the separate Trust Center site overlay. Even one nonempty setting stops startup and the error names the setting. `check-deployment` reports the same name in `blockedSetting` without the value. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
 
 In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). Use the [platform API](api.md#platform-api) to provision companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
 

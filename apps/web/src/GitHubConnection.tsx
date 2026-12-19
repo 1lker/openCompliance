@@ -1,3 +1,4 @@
+import ConnectorScreen from "./connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "./connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -44,7 +45,7 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
+import { Actions, ContentStack, Facts, MachineText, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
@@ -53,10 +54,9 @@ import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
-const GITHUB_MARK = { kind: "connector", id: "github" } as const;
 const GITHUB_HEADER = {
   title: providerDisplay.github.label,
-  mark: GITHUB_MARK,
+  provider: "github",
 } as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };
@@ -406,8 +406,7 @@ function ConfiguredView({
   ) : (refreshNotice ?? collectionNotice);
 
   return (
-    <Page
-      type="connection"
+    <ConnectorScreen
       {...GITHUB_HEADER}
       actions={headerActions}
       notice={notice}
@@ -447,7 +446,7 @@ function ConfiguredView({
         onAccessFailure={onAccessFailure}
         onHealthChanged={onHealthChanged}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
 
@@ -473,8 +472,7 @@ function NotConfiguredView({
     </ContentStack>
   ) : (refreshNotice ?? createApp.notice);
   return (
-    <Page
-      type="connection"
+    <ConnectorScreen
       {...GITHUB_HEADER}
       headingId={headingId}
       actions={settled && !isExampleWorkspace ? createApp.action : undefined}
@@ -486,7 +484,7 @@ function NotConfiguredView({
         consequence={t("providers.github.pullRequestApprovalsAndRepositorySettingsCannotBe")}
         access={operator}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }
 
@@ -662,20 +660,16 @@ export default function GitHubConnection() {
   switch (state.kind) {
     case "loading":
       return (
-        <Page type="connection" {...GITHUB_HEADER}>
+        <ConnectorScreen {...GITHUB_HEADER}>
           <WorkspacePending view="github" />
-        </Page>
+        </ConnectorScreen>
       );
     case "error":
       return (
-        <Page type="connection" {...GITHUB_HEADER} actions={null}>
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title={t("providers.github.couldNotLoadGitHubConnection")}
-            onRetry={refresh}
-          />
-        </Page>
+        <ConnectorScreen
+          {...GITHUB_HEADER}
+          failure={{ title: t("providers.github.couldNotLoadGitHubConnection"), onRetry: refresh }}
+        />
       );
     case "ready": {
       const refreshNotice = state.refreshError ? (

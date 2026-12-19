@@ -238,6 +238,13 @@ const SHOWN: &str = "(comment.deleted_at IS NULL OR (comment.reply_to_id IS NULL
     WHERE (reply.workspace_id,reply.reply_to_id)=(comment.workspace_id,comment.id)
       AND reply.deleted_at IS NULL)))";
 
+/// Both the record tab and the register count live comments, including replies.
+/// A deleted root with live replies still represents a thread.
+fn counts_sql() -> String {
+    format!("count(*) FILTER (WHERE comment.deleted_at IS NULL),
+    count(*) FILTER (WHERE comment.reply_to_id IS NULL AND comment.resolved_at IS NULL AND {SHOWN})")
+}
+
 /// SQL predicate: the `workspace_members` row `m` is not a deactivated member.
 const NOT_DEACTIVATED: &str = "NOT EXISTS (SELECT 1 FROM workspace_member_profiles profile
     WHERE (profile.workspace_id,profile.member_id)=(m.workspace_id,m.member_id)
@@ -719,11 +726,10 @@ pub async fn list(
     };
     let mut threads = threads_of(&mut tx, &member, roots).await?;
     let (total, open_threads) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FILTER (WHERE comment.deleted_at IS NULL),
-                count(*) FILTER (WHERE comment.reply_to_id IS NULL AND comment.resolved_at IS NULL
-                                   AND {SHOWN})
+        "SELECT {counts}
          FROM record_comments comment
-         WHERE comment.workspace_id=$1 AND comment.record_kind=$2 AND comment.record_id=$3"
+         WHERE comment.workspace_id=$1 AND comment.record_kind=$2 AND comment.record_id=$3",
+        counts = counts_sql(),
     )))
     .bind(&member.workspace_id)
     .bind(kind.as_str())
@@ -758,33 +764,37 @@ pub async fn list(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenThreadsQuery {
     record_kind: String,
+    #[serde(default)]
+    include_resolved: bool,
 }
 
-/// How many threads on one record are not resolved.
+/// Visible comments including replies, and threads still open, on one record.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenThreadCount {
     record_id: String,
+    total: i64,
     open_threads: i64,
 }
 
-/// The records of one kind that have threads that are not resolved, among those the signed-in
-/// member may read.
+/// Comment counts for records the signed-in member may read.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenThreadCounts {
     access: Member,
     record_kind: RecordKind,
-    /// Every record of the kind with at least one open thread that the member may read, by ID; a
-    /// record that is not listed has none.
+    /// Records with open threads, plus resolved-only discussions when includeResolved is true.
     records: Vec<OpenThreadCount>,
 }
 
 #[utoipa::path(
     get, path = "/api/comments/open-threads", operation_id = "countOpenCommentThreads",
-    params(("recordKind" = RecordKind, Query, description = "Kind of the records")),
+    params(
+        ("recordKind" = RecordKind, Query, description = "Kind of the records"),
+        ("includeResolved" = Option<bool>, Query, description = "Include records with only resolved threads")
+    ),
     responses(
-        (status = 200, description = "The records of the kind with threads that are not resolved, among those the member may read, with how many each has", body = OpenThreadCounts),
+        (status = 200, description = "Comment totals and open thread counts for readable records", body = OpenThreadCounts),
         (status = 400, description = "Invalid record kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role refused", body = ApiError),
@@ -799,16 +809,17 @@ pub async fn open_threads(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let kind = RecordKind::parse(&query.record_kind).ok_or_else(invalid)?;
-    let records = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(format!(
-        "SELECT comment.record_id,count(*)
+    let records = sqlx::query_as::<_, (String, i64, i64)>(sqlx::AssertSqlSafe(format!(
+        "SELECT comment.record_id,{counts}
          FROM record_comments comment
          JOIN workspace_members m ON (m.workspace_id,m.member_id)=($1,$2)
          JOIN LATERAL ({record}) record ON TRUE
          WHERE comment.workspace_id=$1 AND comment.record_kind=$3
-           AND comment.reply_to_id IS NULL AND comment.resolved_at IS NULL AND {SHOWN}
            AND {readable}
          GROUP BY comment.record_id
+         HAVING count(*) FILTER (WHERE comment.deleted_at IS NULL) > 0
          ORDER BY comment.record_id",
+        counts = counts_sql(),
         record = record_sql(kind, "comment.record_id"),
         readable = readable_by(kind, "m"),
     )))
@@ -819,7 +830,9 @@ pub async fn open_threads(
     .await
     .map_err(errors::database_unavailable)?
     .into_iter()
-    .map(|(record_id, open_threads)| OpenThreadCount {
+    .filter(|(_, _, open)| query.include_resolved || *open > 0)
+    .map(|(record_id, total, open_threads)| OpenThreadCount {
+        total,
         record_id,
         open_threads,
     })

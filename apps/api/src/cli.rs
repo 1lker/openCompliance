@@ -1,5 +1,6 @@
 //! Command-line dispatch for operator subcommands and server entry point.
 
+mod key_service;
 mod schedulers;
 mod server;
 
@@ -39,7 +40,20 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
-        .block_on(run_command(arguments))
+        .block_on(async {
+            if arguments != ["healthcheck"] {
+                // Diagnostics report a failed unwrap through configure() as invalid,
+                // preserving their structured output. All other commands fail closed.
+                let initialized = key_service::initialize().await;
+                if arguments
+                    .first()
+                    .is_none_or(|arg| arg != "check-deployment")
+                {
+                    initialized?;
+                }
+            }
+            run_command(arguments).await
+        })
 }
 
 async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
@@ -209,6 +223,12 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
             }
         } else {
             saved_settings::apply(&pool, encryption_secret.as_ref()).await?;
+            crate::notifications::email_settings::apply_saved(
+                &pool,
+                encryption_secret.as_ref(),
+                false,
+            )
+            .await?;
         }
         match server::serve(pool.clone(), startup).await? {
             server::Ended::Stopped => return Ok(()),

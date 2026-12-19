@@ -91,7 +91,7 @@ Grouped the way the app's sidebar is.
 
 **Evidence**
 
-- **43 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
+- **57 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
 - **Checks, tests and documents.** Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.
 
 **Program**
@@ -154,11 +154,12 @@ The interface ships in English, Turkish, German, French, Spanish, Italian, Brazi
 
 ## Quick start
 
-You need Docker Engine 28 or newer with Compose. This runs the published image, so nothing is built on your machine:
+You need Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
 
 ```sh
-git clone --depth 1 --single-branch https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.1.4 https://github.com/1lker/openCompliance.git
 cd openCompliance
+export OPEN_COMPLIANCE_VERSION=0.1.4
 export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 docker compose -f compose.yaml -f compose.image.yaml up -d
 ```
@@ -175,7 +176,7 @@ Want to look around first? Open the [live demo](https://compliance.secoa.ai): a 
 OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.image.yaml -f compose.demo.yaml up -d
 ```
 
-To build from source instead, leave out `-f compose.image.yaml` and add `--build`.
+To follow `main` instead, clone without `--branch` and set `OPEN_COMPLIANCE_VERSION=main`; to build from source, leave out `-f compose.image.yaml` and add `--build`. What `main` holds beyond the release is under Unreleased in [CHANGELOG.md](CHANGELOG.md).
 
 For HTTPS, single sign-on, external PostgreSQL, backups and every setting, see the [self-hosting guide](docs/self-hosting.md). On Kubernetes, install the Helm chart published with each release: see [Kubernetes with Helm](docs/helm.md).
 
