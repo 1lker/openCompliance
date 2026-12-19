@@ -181,7 +181,7 @@ export async function loadComments(
 export type CommentCounts = Pick<Schemas["OpenThreadCount"], "total" | "openThreads">;
 
 /** Live comments and open threads by record ID, including fully resolved discussions. */
-export async function loadOpenThreadCounts(
+export async function loadCommentCounts(
   access: WorkspaceAccess,
   kind: RecordKind,
   signal: AbortSignal,
