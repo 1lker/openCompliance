@@ -16,9 +16,27 @@ import type {
   CoverageUnreadScope,
 } from "./transport";
 
-/** The connector setup guide (the steps to connect each connector), on one of its headings or at its top. */
+// Setup steps link below a connector's main heading.
+const setupSections: Record<string, string> = {
+  "install-the-app-and-set-the-connection": "github-app-setup",
+  "set-up-with-the-script": "google-cloud-setup",
+  "create-the-role": "aws-account-setup",
+  "azure-devops-permissions-and-scopes": "azure-devops-services-setup",
+  "mode-b--scoped-oauth-20-private-app-client_credentials": "pagerduty-setup",
+  "datadog-permissions": "datadog-setup",
+  "credentials-scopes-and-read-only-verification": "bamboohr-setup",
+  "create-the-api-client": "crowdstrike-falcon-setup",
+  "narrowest-read-only-role-and-permissions": "tenable-vulnerability-management-setup",
+  "microsoft-entra-id-permissions": "microsoft-entra-id-setup",
+  "microsoft-intune-permissions": "microsoft-intune-setup",
+  "create-the-app-registration-1": "microsoft-defender-for-endpoint-setup",
+  "create-the-api-service-app": "okta-setup",
+};
+
 export function connectorSetupGuide(anchor?: string | null): Guide {
-  return guide("connector-setup", anchor);
+  if (!anchor) return guide("connector-setup");
+  const page = setupSections[anchor] ?? anchor;
+  return guide(`connectors/${page}`, anchor === "create-the-app-registration-1" ? "create-the-app-registration" : anchor);
 }
 
 /** The guide opened on the connector's own section, or at its top while the guide has none for it. */

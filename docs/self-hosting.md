@@ -223,7 +223,7 @@ These are optional and set up after the server runs over HTTPS:
 
 See the [self-hosted connector setup guide](connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.
 
-The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](connector-setup.md#select-repositories).
+The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](connectors/github-app-setup.md#select-repositories).
 
 To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](connector-setup.md#first-result-from-a-clean-install). `deploy/compose/github.yaml` mounts the GitHub App's private key, `deploy/compose/google-workspace.yaml` the Google OAuth client secret and `compose.encryption-secret.yaml` the server encryption secret, each read-only as a Compose secret.
 

@@ -15673,7 +15673,7 @@
     {
       "rule": "kubernetes.cluster-admin-bindings",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/kubernetes-setup.md",
         "test": "kubernetes-cluster-admin-bindings"
       },
       "review": "Identifies cluster-wide bindings to the unrestricted cluster-admin role.",
@@ -15714,7 +15714,7 @@
     {
       "rule": "kubernetes.network-policies",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/kubernetes-setup.md",
         "test": "kubernetes-network-policies"
       },
       "review": "Tests for a policy object in each namespace. Policy selection, allowed traffic and CNI enforcement require separate review.",
@@ -15738,7 +15738,7 @@
     {
       "rule": "kubernetes.pod-security",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/kubernetes-setup.md",
         "test": "kubernetes-pod-security"
       },
       "review": "Checks explicit namespace enforcement labels against the baseline and restricted profiles, without asserting the admission plugin is active.",
@@ -15755,7 +15755,7 @@
     {
       "rule": "kubernetes.privileged-pods",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/kubernetes-setup.md",
         "test": "kubernetes-privileged-pods"
       },
       "review": "Detects privileged mode in regular, init and ephemeral containers. This measures elevated workload privileges, not administrator account hygiene.",
@@ -15780,7 +15780,7 @@
     {
       "rule": "kubernetes.secrets-encryption",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/kubernetes-setup.md",
         "test": "kubernetes-secrets-encryption"
       },
       "review": "Records the encryption evidence gap for Secrets at rest. The resource API alone cannot establish the storage state.",
@@ -19670,7 +19670,7 @@
     {
       "rule": "posthog.default-access",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-default-access"
       },
       "review": "PostHog evidence for project access requires an explicit grant. Reads project_access_level from access_control_defaults. Individual and role overrides are outside this check.",
@@ -19709,7 +19709,7 @@
     {
       "rule": "posthog.discard-ips",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-discard-ips"
       },
       "review": "PostHog evidence for project discards client IP addresses. Reads anonymize_ips on the selected project.",
@@ -19734,7 +19734,7 @@
     {
       "rule": "posthog.domain-sso",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-domain-sso"
       },
       "review": "PostHog evidence for verified domains require single sign-on. Reads is_verified and sso_enforcement for each domain. Self-hosted enforcement is outside this API.",
@@ -19773,7 +19773,7 @@
     {
       "rule": "posthog.event-retention",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-event-retention"
       },
       "review": "PostHog evidence for project has a finite event query window. Reads retention_months from events_retention after verifying project ownership. This does not establish deletion.",
@@ -19798,7 +19798,7 @@
     {
       "rule": "posthog.privileged-two-factor",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-privileged-two-factor"
       },
       "review": "PostHog evidence for privileged accounts use two-factor authentication. Reads organization membership IDs, levels and is_2fa_enabled.",
@@ -19866,7 +19866,7 @@
     {
       "rule": "posthog.recording-disabled",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-recording-disabled"
       },
       "review": "PostHog evidence for session recording is disabled. Reads session_recording_opt_in. This checks the project switch only, not individual consent or SDK behavior.",
@@ -19891,7 +19891,7 @@
     {
       "rule": "posthog.require-two-factor",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-require-two-factor"
       },
       "review": "PostHog evidence for organization requires two-factor authentication. Reads enforce_2fa.",
@@ -19959,7 +19959,7 @@
     {
       "rule": "posthog.restrict-invitations",
       "source": {
-        "file": "docs/connector-setup.md#posthog-setup",
+        "file": "docs/connectors/posthog-setup.md#posthog-setup",
         "test": "posthog-restrict-invitations"
       },
       "review": "PostHog evidence for only administrators and owners can invite members. Reads members_can_invite.",
@@ -22002,7 +22002,7 @@
     {
       "rule": "supabase-auth-leaked-passwords",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/supabase-setup.md",
         "test": "supabase-auth-leaked-passwords"
       },
       "review": "Checks whether leaked password protection is enabled in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
@@ -22026,7 +22026,7 @@
     {
       "rule": "supabase-auth-password-length",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/supabase-setup.md",
         "test": "supabase-auth-password-length"
       },
       "review": "Checks whether the minimum password length is at least eight characters in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
@@ -22050,7 +22050,7 @@
     {
       "rule": "supabase-auth-email-confirmation",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/supabase-setup.md",
         "test": "supabase-auth-email-confirmation"
       },
       "review": "Checks whether automatic email confirmation is disabled in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
@@ -22074,7 +22074,7 @@
     {
       "rule": "supabase-auth-refresh-rotation",
       "source": {
-        "file": "docs/connector-setup.md",
+        "file": "docs/connectors/supabase-setup.md",
         "test": "supabase-auth-refresh-rotation"
       },
       "review": "Checks whether refresh token rotation is enabled in Supabase Auth. This is configuration evidence for logical access and secure authentication, without asserting that individual accounts use the feature.",
