@@ -240,7 +240,7 @@ pub(super) fn task_select() -> String {
              ) AS live_disconnected_at
          ) live_state
          CROSS JOIN LATERAL (
-             -- A connector removed from Open Compliance (Heroku, migration 0572) listed the
+             -- A connector removed from Open Compliance (Heroku, migration 0573) listed the
              -- task's failing check in `removed_connector_check_records`: it counts as
              -- disconnected since the removal, so the task can be closed without proof.
              SELECT COALESCE(

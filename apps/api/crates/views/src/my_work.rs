@@ -709,7 +709,7 @@ const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results cus
     WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
 
 /// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
-/// A connector removed from Open Compliance (migration 0572) counts as disconnected since then.
+/// A connector removed from Open Compliance (migration 0573) counts as disconnected since then.
 const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
     "(SELECT COALESCE(connector_disconnected_at(task.workspace_id,
     CASE WHEN task.source_kind='connector_check'

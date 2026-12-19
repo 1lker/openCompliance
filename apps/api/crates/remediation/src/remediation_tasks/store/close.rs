@@ -197,7 +197,7 @@ pub(crate) async fn close(
                 }
                 _ => None,
             };
-            // A connector removed from Open Compliance (Heroku, migration 0572) listed the task's
+            // A connector removed from Open Compliance (Heroku, migration 0573) listed the task's
             // failing check in `removed_connector_check_records`: it counts as disconnected since
             // the removal.
             let removed_at = match (kind, provider.as_deref(), failure_check_id.as_deref()) {
