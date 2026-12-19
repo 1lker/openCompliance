@@ -64,8 +64,9 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
 }) {
   const { t, i18n } = useTranslation("evidence-connectors");
   const findings = useRowFindings(rows);
-  const statusColumn = useStatusColumnWidth(CHECK_RESULT_COLUMN_WIDTH);
   const status = (row: T) => row.status ?? "ready";
+  const labels = new Set(rows.map((row) => [status(row), row.result, row.coverage].join("/")));
+  const statusColumn = useStatusColumnWidth(CHECK_RESULT_COLUMN_WIDTH, [i18n.language, ...labels].join(","));
   const action = (row: T) => row.openRecords ? t("providers.emailDomains.dnsRecords") : t("providers.common.openCheck");
   const reason = (row: T) => status(row) !== "ready" || row.result !== "insufficient_evidence"
     ? null

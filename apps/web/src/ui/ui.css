@@ -3268,6 +3268,7 @@ th[aria-sort] .oc-register-sort > button {
 }
 .oc-compact-status {
   display: flex;
+  min-block-size: var(--spacing-5);
   flex: none;
   align-items: center;
   inline-size: max-content;

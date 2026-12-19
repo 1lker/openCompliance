@@ -5,9 +5,11 @@ import { RelativeTime } from "../DateText";
 import "../ui.css";
 
 /** Measure the actual labels, icons and padding after translation, including the column heading. */
-export function useStatusColumnWidth(initial: number) {
+export function useStatusColumnWidth(initial: number, contentKey: string) {
   const tableRef = useRef<HTMLTableElement>(null);
-  const [width, setWidth] = useState(initial);
+  // A skeleton can be much narrower than its replacement. Reserve the standard column
+  // until the new labels are measured, before the register decides whether it must stack.
+  const [measurement, setMeasurement] = useState({ key: contentKey, width: initial });
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!table) return;
@@ -20,7 +22,10 @@ export function useStatusColumnWidth(initial: number) {
         widest = Math.max(widest, content.getBoundingClientRect().width
           + parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd));
       }
-      if (widest) setWidth(Math.ceil(widest));
+      if (!widest) return;
+      const width = Math.ceil(widest);
+      setMeasurement((previous) => previous.key === contentKey && previous.width === width
+        ? previous : { key: contentKey, width });
     };
     measure();
     const resize = new ResizeObserver(measure);
@@ -28,7 +33,7 @@ export function useStatusColumnWidth(initial: number) {
     for (const content of table.querySelectorAll(".oc-compact-status")) resize.observe(content);
     return () => resize.disconnect();
   });
-  return { tableRef, width };
+  return { tableRef, width: measurement.key === contentKey ? measurement.width : initial };
 }
 
 export function CompactStatus({ children, reason }: { children: ReactNode; reason?: string | null }) {
