@@ -3817,7 +3817,7 @@ Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `ma
 
 | Scope | Access | Why Open Compliance needs it |
 | --- | --- | --- |
-| `read:jira-work` | Read-only (`GET`) | Search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey` and `labels`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
+| `read:jira-work` | Read-only (`GET`) | Check the connection with one small read while no test is set up yet (`GET /rest/api/3/project/search`, one project, nothing kept), search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey` and `labels`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
 | `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
 | `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
 

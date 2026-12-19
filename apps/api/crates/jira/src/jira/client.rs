@@ -753,6 +753,27 @@ impl JiraClient {
         }
     }
 
+    /// Proves the credential and the site with one small read, `GET /rest/api/3/project/search`
+    /// (`maxResults=1`), which needs only the work scope the listing uses. Nothing from the answer is kept.
+    pub async fn probe(
+        &self,
+        auth: &header::HeaderValue,
+        deadline: Instant,
+    ) -> Result<(), SourceError> {
+        let Ok(mut url) = self.gateway_url(&["rest", "api", "3", "project", "search"]) else {
+            return Err(SourceError::Unavailable);
+        };
+        url.query_pairs_mut().append_pair("maxResults", "1");
+        match self.fetch_get(url, auth, deadline).await {
+            Ok(_) => Ok(()),
+            Err(FetchError::Authentication) => Err(SourceError::Authentication),
+            Err(FetchError::ScopeDenied { .. }) => Err(SourceError::ScopeDenied),
+            Err(FetchError::RateLimited) => Err(SourceError::RateLimited),
+            Err(FetchError::ResponseTooLarge) => Err(SourceError::ResponseTooLarge),
+            Err(FetchError::NotFound | FetchError::Unavailable) => Err(SourceError::Unavailable),
+        }
+    }
+
     /// Lists issues via `GET /rest/api/3/search/jql` (`maxResults=50`), requesting metadata fields
     /// only. Fails closed on pagination contradictions, repeated `nextPageToken` cycles, deadline
     /// expiry, or later-page errors, and deduplicates issues by immutable `issue.id`.
