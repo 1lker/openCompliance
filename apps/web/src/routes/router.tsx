@@ -591,12 +591,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
   });
-  const herokuRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: viewPaths.heroku,
-    validateSearch: searchParams(),
-    ...screenOptions("heroku", () => import("./screens/HerokuScreen")),
-  });
   const renderRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.render,
@@ -1180,7 +1174,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vercelRoute,
       cloudflareRoute,
       netlifyRoute,
-      herokuRoute,
       renderRoute,
       digitaloceanRoute,
       mongodbAtlasRoute,

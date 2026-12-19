@@ -42,13 +42,6 @@
     "scopes": "Impostare una scadenza, scegliere Custom Scopes e selezionare solo questi ambiti di lettura. Non scegliere mai Read Only o secret:read: possono leggere valori segreti.",
     "connect": "Scegliere Connect DigitalOcean, incollare il token (dop_v1_…) e salvare. Poi scegliere Connect DigitalOcean ancora una volta in questa pagina."
   },
-  "heroku": {
-    "user": "Usare un utente Heroku dedicato con accesso a più fattori, non un utente single sign-on.",
-    "installCli": "Installare la CLI di Heroku sul proprio computer.",
-    "getCli": "Ottieni la CLI di Heroku",
-    "createToken": "Creare un token di sola lettura e copiare il Token che stampa. Non aggiungere mai read-protected, global o un ambito di scrittura.",
-    "connect": "Scegliere Connect Heroku, incollare il token e salvare. Poi scegliere Connect Heroku ancora una volta in questa pagina."
-  },
   "render": {
     "createKey": "Nel Render Dashboard, aprire Account Settings > API Keys > Create API Key e scegliere il proprio workspace.",
     "openApiKeys": "Apri le chiavi API",

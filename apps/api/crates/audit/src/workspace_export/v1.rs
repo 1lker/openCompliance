@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0570. Every identifier is explicit.
+//! Snapshot boundary at migration 0573. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -1135,23 +1135,6 @@ pub(super) const TABLES: &[Table] = &[
         Never(Operational) => [fingerprint, ml_dsa_fingerprint],
         Never(Secret) => [sealed_private_key, ml_dsa_sealed_private_key],
     ),
-    table!(heroku_check_schedules, Export(Workspace),
-        Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,
-            updated_at],
-        Never(Operational) => [next_due_at, lease_until, claim_fence],
-    ),
-    table!(heroku_connections, Export(Workspace),
-        Export(Portable) => [workspace_id, target_id, target_name, plan, connected_by_member_id,
-            connected_at],
-        Never(Secret) => [sealed_token],
-        Export(Project) => [config_json],
-        Never(Operational) => [claim_fence],
-    ),
-    table!(heroku_runs, Export(Workspace),
-        Export(Portable) => [id, workspace_id, target_id, trigger, requested_by_member_id,
-            started_at, finished_at, complete, failure],
-        Export(Project) => [checks, receipt],
-    ),
     table!(hipaa_sra_assessments, Export(Workspace),
         Export(Portable) => [workspace_id, id, title, created_at, created_by_member_id, request_id],
     ),
@@ -2096,6 +2079,10 @@ pub(super) const TABLES: &[Table] = &[
             due_on, severity, default_due_on, due_reason, first_failure_check_id, closure_note,
             fixed_by, fixed_at, closed_connector_disconnected_at, opened_automatically,
             closed_not_relevant],
+    ),
+    table!(removed_connector_check_records, Export(Workspace),
+        Export(Portable) => [workspace_id, check_id, provider, removed_at],
+        Export(Project) => [record],
     ),
     table!(render_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,
