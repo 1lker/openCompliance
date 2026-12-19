@@ -113,6 +113,15 @@ pub(super) async fn exercise(pool: &PgPool) {
         S::NOT_FOUND,
     )
     .await;
+    for (method, path) in [
+        ("POST", "/api/workspace-exports"),
+        ("GET", "/api/workspace-exports/missing"),
+    ] {
+        assert_eq!(
+            send(&single, method, path, &key, Value::Null, S::NOT_FOUND).await,
+            missing
+        );
+    }
     deployment.access.multi_workspace = true;
     deployment.access.signup_approval = true;
     deployment.access.platform = Some(Platform::new(&key, Settings::default()));
@@ -264,6 +273,12 @@ pub(super) async fn exercise(pool: &PgPool) {
     let token = issued["token"].as_str().unwrap();
     send(&app, "POST", &first, &key, Value::Null, S::CONFLICT).await;
     send(&app, "GET", ROOT, token, Value::Null, S::UNAUTHORIZED).await;
+    for (method, path) in [
+        ("POST", "/api/workspace-exports"),
+        ("GET", "/api/workspace-exports/missing"),
+    ] {
+        send(&app, method, path, token, Value::Null, S::UNAUTHORIZED).await;
+    }
     send(
         &app,
         "GET",
@@ -580,4 +595,179 @@ pub(super) async fn exercise(pool: &PgPool) {
         assert_eq!(response.status(), S::UNAUTHORIZED);
     }
     panic!("platform attempts were not limited");
+}
+
+pub(super) async fn exports(scratch: &open_compliance_core::scratch_database::ScratchPool) {
+    let pool = scratch.pool();
+    use axum::http::StatusCode as S;
+    let mut deployment = state(pool.clone());
+    deployment.access.approval_example = false;
+    let key = access::random_token().unwrap();
+    deployment.access.platform = Some(Platform::new(&key, Settings::default()));
+    let routes = declared(&deployment);
+    let app = crate::app(deployment, Path::new("unused"));
+    let left = access::random_token().unwrap();
+    let right = access::random_token().unwrap();
+    let cookie = sign_in(pool, &app, &left, Role::Operator).await;
+    let other = sign_in(pool, &app, &right, Role::Operator).await;
+    let start = routes
+        .iter()
+        .find(|r| r.path == "/workspace-exports")
+        .unwrap();
+    let status = routes
+        .iter()
+        .find(|r| r.path == "/workspace-exports/{job_id}")
+        .unwrap();
+
+    for (install, remove) in [
+        (
+            "ALTER TABLE access_events ADD CONSTRAINT refuse_export CHECK (kind <> 'workspace_export_queued') NOT VALID",
+            "ALTER TABLE access_events DROP CONSTRAINT refuse_export",
+        ),
+        (
+            "ALTER TABLE platform_calls ADD CONSTRAINT refuse_export CHECK (operation <> 'workspace_export_queued') NOT VALID",
+            "ALTER TABLE platform_calls DROP CONSTRAINT refuse_export",
+        ),
+    ] {
+        sqlx::query(install).execute(pool).await.unwrap();
+        let answer = call(&app, start, Some(&cookie)).await;
+        assert!(answer.status.is_server_error());
+        sqlx::query(remove).execute(pool).await.unwrap();
+        assert!(sqlx::query_scalar::<_, bool>("SELECT NOT EXISTS(SELECT FROM workspace_export_jobs WHERE workspace_id=$1)
+            AND NOT EXISTS(SELECT FROM access_events WHERE workspace_id=$1 AND export_job_id IS NOT NULL)
+            AND NOT EXISTS(SELECT FROM platform_calls WHERE target=$1 AND export_job_id IS NOT NULL)")
+            .bind(&left).fetch_one(pool).await.unwrap());
+    }
+
+    let (first, retry) = tokio::join!(
+        call(&app, start, Some(&cookie)),
+        call(&app, start, Some(&cookie))
+    );
+    assert_eq!((first.status, retry.status), (S::OK, S::OK));
+    let id = first.body["jobId"].as_str().unwrap();
+    assert_eq!(first.body, json!({"jobId":id,"state":"queued"}));
+    assert_eq!(first.raw, retry.raw);
+    assert_eq!(
+        call_with(&app, status, Some(&cookie), id).await.raw,
+        first.raw
+    );
+    let foreign = call_with(&app, status, Some(&other), id).await;
+    let missing = call_with(&app, status, Some(&other), "missing").await;
+    assert_eq!(
+        (foreign.status, missing.status),
+        (S::NOT_FOUND, S::NOT_FOUND)
+    );
+    assert_eq!(foreign.raw, missing.raw);
+    let path = format!("{ROOT}/{left}/exports");
+    assert_eq!(
+        send(&app, "POST", &path, &key, Value::Null, S::OK).await,
+        first.body
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT count(*)=1 FROM access_events a JOIN platform_calls p USING(export_job_id)
+         WHERE a.workspace_id=$1 AND a.member_id='operator' AND a.export_initiator='administrator'
+         AND p.target=$1 AND p.export_request_id IS NULL AND a.export_job_id=$2"
+        )
+        .bind(&left)
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    );
+    let duplicate = sqlx::query("INSERT INTO workspace_export_jobs(workspace_id,requested_by_member_id) VALUES ($1,'operator')")
+        .bind(&left).execute(pool).await.unwrap_err();
+    assert_eq!(
+        duplicate.as_database_error().unwrap().constraint(),
+        Some("workspace_export_outstanding")
+    );
+
+    let path = format!("{ROOT}/{right}/exports");
+    send(
+        &app,
+        "POST",
+        &format!("{ROOT}/{right}/suspend"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    assert_eq!(
+        call(&app, start, Some(&other)).await.status,
+        S::UNAUTHORIZED
+    );
+    assert_eq!(
+        call_with(&app, status, Some(&other), id).await.status,
+        S::UNAUTHORIZED
+    );
+    let job = send(&app, "POST", &path, &key, Value::Null, S::OK).await;
+    let job_id = job["jobId"].as_str().unwrap();
+    assert_ne!(id, job_id);
+    assert_eq!(job, json!({"jobId":job_id,"state":"queued"}));
+    assert_eq!(
+        send(
+            &app,
+            "GET",
+            &format!("{path}/{job_id}"),
+            &key,
+            Value::Null,
+            S::OK
+        )
+        .await,
+        job
+    );
+    assert_eq!(
+        send(
+            &app,
+            "GET",
+            &format!("{path}/{id}"),
+            &key,
+            Value::Null,
+            S::NOT_FOUND
+        )
+        .await,
+        send(
+            &app,
+            "GET",
+            &format!("{path}/missing"),
+            &key,
+            Value::Null,
+            S::NOT_FOUND
+        )
+        .await
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT count(*)=1 FROM access_events a JOIN platform_calls p USING(export_job_id)
+         JOIN platform_calls request ON request.id=p.export_request_id
+         WHERE a.workspace_id=$1 AND a.export_initiator='platform' AND a.member_id='system'
+         AND p.target=$1 AND request.target=$1 AND request.operation='export_start'
+         AND a.export_job_id=$2"
+        )
+        .bind(&right)
+        .bind(job_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    );
+    sqlx::query("UPDATE workspace_lifecycle SET suspended_at=now()-interval '31 days' WHERE workspace_id=$1").bind(&right).execute(pool).await.unwrap();
+    send(
+        &app,
+        "DELETE",
+        &format!("{ROOT}/{right}"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT FROM platform_calls WHERE export_job_id=$1)
+        AND NOT EXISTS(SELECT FROM workspace_export_jobs WHERE id=$1)"
+        )
+        .bind(job_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    );
 }
