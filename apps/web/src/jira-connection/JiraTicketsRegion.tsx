@@ -361,10 +361,15 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
  */
 export default function JiraTicketsRegion({
   connection,
+  settingsNamed = false,
 }: {
   connection: JiraConnection;
+  /** The page's notice names this test's unset or overlapping settings: the region does not repeat them. */
+  settingsNamed?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // A setting the notice already names as missing is left out here, not said again.
+  const unset = (key: string) => settingsNamed && (assessment?.missingParameters.includes(key) ?? false);
   const { parameters, latestRun: run } = connection;
   const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
     ? run.assessment
@@ -387,18 +392,18 @@ export default function JiraTicketsRegion({
     >
       <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
         <MetadataListItem label={t("providers.jira.projects")}>
-          <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />
+          {unset("project_keys") ? null : <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.issueTypes2")}>
-          <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
+          {unset("issue_types") ? null : <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.approvedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
+          {unset("approved_statuses") ? null : <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.implementedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.implementedStatuses, "statuses")} />
+          {unset("implemented_statuses") ? null : <BreakAtSeparators value={listText(parameters.implementedStatuses, "statuses")} />}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{unset("lookback_days") ? null : daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {emergencyPolicy && (
@@ -407,7 +412,7 @@ export default function JiraTicketsRegion({
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="change" />
-      ) : (
+      ) : settingsNamed ? null : (
         <Text color="secondary">{changeEmptyReason(connection)}</Text>
       )}
 
@@ -425,10 +430,15 @@ export default function JiraTicketsRegion({
  */
 export function JiraAccessRequestsRegion({
   connection,
+  settingsNamed = false,
 }: {
   connection: JiraConnection;
+  /** The page's notice names this test's unset or overlapping settings: the region does not repeat them. */
+  settingsNamed?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  // A setting the notice already names as missing is left out here, not said again.
+  const unset = (key: string) => settingsNamed && (assessment?.missingParameters.includes(key) ?? false);
   const { accessRequestParameters: parameters, latestRun: run } = connection;
   const accessRun = run?.accessRequests ?? null;
   const assessment = accessRun && (run?.failure === null || accessRun.assessment.tickets.length > 0)
@@ -451,23 +461,23 @@ export function JiraAccessRequestsRegion({
     >
       <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
         <MetadataListItem label={t("providers.jira.projects")}>
-          <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />
+          {unset("project_keys") ? null : <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.issueTypes2")}>
-          <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
+          {unset("issue_types") ? null : <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.approvedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
+          {unset("approved_statuses") ? null : <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />}
         </MetadataListItem>
         <MetadataListItem label={t("providers.jira.grantedStatuses")}>
-          <BreakAtSeparators value={listText(parameters.grantedStatuses, "statuses")} />
+          {unset("granted_statuses") ? null : <BreakAtSeparators value={listText(parameters.grantedStatuses, "statuses")} />}
         </MetadataListItem>
-        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{unset("lookback_days") ? null : daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="access" />
-      ) : (
+      ) : settingsNamed ? null : (
         <Text color="secondary">{accessEmptyReason(connection)}</Text>
       )}
     </Region>

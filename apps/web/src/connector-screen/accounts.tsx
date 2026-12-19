@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { ConnectorProvider } from "../connectors/transport";
 import { InlineFacts, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { NamedCell, Quiet, RunFigures, RunRegion, type RunFigure } from "./parts";
+import { useRunNotice } from "./runNotice";
 
 /** One account or space a run judged, in the words the account-listing connectors share. */
 export type ResultRow = {
@@ -76,13 +77,15 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
   emptyText: string;
   suggestion?: ReactNode;
 }) {
+  const { sourceNamed } = useRunNotice();
   const listed = rows
     .filter((row) => row.inScope)
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "en"));
   return (
     <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} unsetNamed={unsetNamed} suggestion={suggestion}>
       {assessment && (assessment.coverage === "unknown" ? (
-        <Quiet>{assessment.reason.trim() || unreadText}</Quiet>
+        // The page's notice already says why nothing was read.
+        sourceNamed ? null : <Quiet>{assessment.reason.trim() || unreadText}</Quiet>
       ) : (
         <>
           <RunFigures label={figuresLabel} figures={figures} />

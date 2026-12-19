@@ -77,7 +77,8 @@ export function reasonText(
       if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
       return translate(REASON_LABELS[reason]);
     })
-    .join(", ");
+    // Each reason is a sentence of its own ("A permission is missing"), so they join as sentences.
+    .join(". ");
 }
 
 /** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */

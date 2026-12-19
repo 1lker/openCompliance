@@ -566,8 +566,13 @@ pub async fn save(
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
             .await?;
     }
+    // A connected connector whose account fields changed reads the new account as a first run.
+    let retargeted = live.is_some()
+        && changes
+            .iter()
+            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret));
     // The connector reads as soon as the server has loaded it again with these settings.
-    if sets_a_value && initial {
+    if sets_a_value && (initial || retargeted) {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

@@ -26,6 +26,24 @@ To connect without a person's key, use an OAuth app in place of steps 2–5.
 
 Connected looks like this: the **Linear** row on **Connectors** reads **Connected** and the approval checks show results.
 
+## Fill in the test settings
+
+Both tests need you to say which issues are changes or access requests and which workflow states mean "approved" and "done". Linear has no standard for this, so the tests start with **Not set yet** and record insufficient evidence until you choose. Find each value in Linear under **Settings** > **Teams** > your team:
+
+| Setting | Where to find it | Example |
+| --- | --- | --- |
+| **Linear team keys** | The short prefix of the team's issue IDs (the `ENG` of `ENG-123`), shown on **Settings** > **Teams** | `ENG` |
+| **Change issue labels** | The team's **Labels** page. Choose **Confirm none** when every issue in the team is a change | None |
+| **Approved workflow states** | The team's **Statuses** page: the state someone other than the author moves an issue to before it ships, such as a QA or review sign-off | `Tested` |
+| **Implemented workflow states** | The same page: the state that means the change is live, often set by the GitHub integration on merge to `main` (the team's **Rules** page shows it) | `Live` |
+| **Audit period in days** | Your audit period, or the time since your last audit | `90` |
+| **Emergency change label** and **Retrospective approval window** | Optional: a label for urgent fixes that may be approved after they ship, and how many days that approval may take | `hotfix`, `3` |
+
+An issue passes when someone other than its author moved it to an approved state before it reached an implemented state. An author who approves their own issue does not count, so a team where everyone moves their own issues to the approved state gets a failing result: that is a real finding for an auditor, not a setup error. The approved and implemented states must not overlap.
+
+For the access request test, name the team or label where people ask for access and the states that mean "approved" and "access granted". If your team does not track access requests in Linear, leave the test unset or turn it off on **Tests**.
+
+
 ## Deployment settings and authentication
 
 Open Compliance supports two mutually exclusive server-side credential modes (setting `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` alongside `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` or `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` is refused at startup). Secret files must be operator-managed regular files on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a secret file needs no server restart. Client secrets and bearer access tokens stay in memory for one run only (wiped on drop) and never enter browser payloads, PostgreSQL, logs, checks, or receipts.

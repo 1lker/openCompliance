@@ -1426,7 +1426,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Sito",
-        "hint": "La prima parte dell'indirizzo atlassian.net, ad esempio example"
+        "hint": "La prima parte del tuo indirizzo Confluence, ad esempio example per example.atlassian.net. Va bene anche incollare l'indirizzo."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Email dell'account",
@@ -1991,7 +1991,10 @@
       "coverageHint": "Lo stato della raccolta descrive la copertura dell’origine. Gli esiti delle verifiche vengono valutati separatamente.",
       "useCheckpoint": "Inizia dal punto di ripresa"
     },
-    "whichTestsCount": "Quali test contano"
+    "whichTestsCount": "Quali test contano",
+    "editConnection": "Modifica connessione",
+    "connectionSaved": "Salvato. {{name}} rilegge l'account.",
+    "saveConnection": "Salva connessione"
   },
   "providers": {
     "aws": {
@@ -4737,7 +4740,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "L’esecuzione si è interrotta prima di leggere tutti i ticket, le cronologie delle modifiche e i record di approvazione, registrando evidenze insufficienti. Ripetere l’esecuzione più tardi.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Aggiorna i test di Jira Cloud sulle modifiche e sulle richieste di accesso",
-      "workflowTransition": "Transizione del flusso di lavoro"
+      "workflowTransition": "Transizione del flusso di lavoro",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud non ha risposto",
+      "jiraCloudSiteDidNotAnswerDescription": "Il controllo della connessione non ha letto nulla da questo sito. Se Jira si apre con \"Product has been deactivated\", riattivalo in Atlassian Administration > Apps, poi esegui di nuovo."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "Gli utenti attivi hanno configurato l’autenticazione a più fattori",

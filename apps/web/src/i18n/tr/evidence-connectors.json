@@ -1496,7 +1496,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "atlassian.net adresinizin ilk kısmı, örneğin example"
+        "hint": "Confluence adresinizin ilk kısmı; example.atlassian.net için example. Adresin tamamını yapıştırmak da olur."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Hesap e-postası",
@@ -1954,7 +1954,10 @@
       "coverageHint": "Veri toplama durumu kaynak kapsamını gösterir. Doğrulama sonuçları ayrı değerlendirilir.",
       "useCheckpoint": "Kontrol noktasını başlangıç olarak kullan"
     },
-    "whichTestsCount": "Hangi testler sayılır"
+    "whichTestsCount": "Hangi testler sayılır",
+    "editConnection": "Bağlantıyı düzenle",
+    "connectionSaved": "Kaydedildi. {{name}} hesabı yeniden okuyor.",
+    "saveConnection": "Bağlantıyı kaydet"
   },
   "providers": {
     "aws": {
@@ -4653,7 +4656,9 @@
       "theRunStoppedBeforeEveryTicketChangelogAnd": "Çalıştırma, tüm kayıtlar, değişiklik günlükleri ve onaylar okunmadan durdu ve yetersiz kanıt kaydedildi. Daha sonra tekrar çalıştırın.",
       "ticket": "Kayıt",
       "updateJiraCloudChangeAndAccessRequestTest": "Jira Cloud değişiklik ve erişim talebi test ayarlarını güncelleyin",
-      "workflowTransition": "İş akışı geçişi"
+      "workflowTransition": "İş akışı geçişi",
+      "jiraCloudSiteDidNotAnswer": "Jira Cloud yanıt vermedi",
+      "jiraCloudSiteDidNotAnswerDescription": "Bağlantı denetimi bu siteden hiçbir şey okuyamadı. Jira \"Product has been deactivated\" diyerek açılıyorsa onu Atlassian Administration > Apps bölümünden yeniden etkinleştirin, sonra yeniden çalıştırın."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "Etkin kullanıcılar için MFA yapılandırılmış",

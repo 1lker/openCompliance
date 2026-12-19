@@ -32,6 +32,8 @@ function row(member: Member): ResultRow {
 function Details({ connection, run }: { connection: Connection; run: NonNullable<Connection["latestRun"]> | null }) {
   const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
+  // A customers-only instance judges no one: its reason replaces the figures and the list.
+  const notApplicable = assessment?.outcome === "not_applicable";
   return (
     <ResultRegion
       provider="clerk"
@@ -42,7 +44,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
       assessment={assessment}
       rows={(assessment?.members ?? []).map(row)}
       figuresLabel={t("connections.twoFactorLatest")}
-      figures={assessment ? [
+      figures={assessment && !notApplicable ? [
         { label: t("connections.withTwoFactor"), value: assessment.passing, of: assessment.inScope, unit: t("connections.memberUnit"), bar: true, always: true },
         { label: t("connections.withoutTwoFactor"), value: assessment.failing },
         { label: t("connections.undecided"), value: assessment.undecided },
@@ -50,7 +52,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
       nameHeader={t("connections.account")}
       detailHeader={t("connections.role")}
       unreadText={t("connections.membersFailed")}
-      emptyText={t("connections.clerkEmpty")}
+      emptyText={notApplicable ? assessment?.reason ?? "" : t("connections.clerkEmpty")}
     />
   );
 }
@@ -88,7 +90,9 @@ export const clerkScreen: ConnectorScreenDefinition<Connection> = {
   },
   failures: tokenFailures(() => providerDisplay.clerk.label),
   secretSetting: TOKEN_FILE,
-  parameterNames: {},
+  parameterNames: {
+    get staff_organizations() { return translate("connections.clerkStaffOrganizations"); },
+  },
   get unsetParameterAdvice() { return translate("connections.unset"); },
   Details,
 };
