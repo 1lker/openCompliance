@@ -1740,7 +1740,7 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "User OAuth token",
-        "hint": "From the app's Install App page; starts with xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Use the user token starting with xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",

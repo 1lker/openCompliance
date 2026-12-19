@@ -46,11 +46,11 @@
   },
   "slack": {
     "role": "You need to be an owner or admin of the Slack workspace: only their token shows each member's two-factor state.",
-    "create": "Choose Create New App > From a manifest and pick your workspace.",
-    "manifest": "Paste this manifest and choose Create. On HTTPS it already holds this Open Compliance's redirect address.",
-    "credentials": "Slack sends people back only to HTTPS. If this address is HTTPS, copy Client ID and Client Secret from Basic Information > App Credentials. Otherwise choose Install App > Install to Workspace and copy the User OAuth Token (xoxp-…).",
-    "teamId": "Team ID: open Slack in a browser. In the address app.slack.com/client/T…/, it is the part that starts with T (E for an Enterprise organization).",
-    "connect": "Choose Connect Slack, fill Team ID and the values from step 4, and save. With a client ID, choose Connect Slack again and approve the install."
+    "create": "Choose Create New App > From a manifest.",
+    "manifest": "For one workspace, paste this manifest. On HTTPS it includes your redirect address. For an Enterprise organization, use the Enterprise manifest in the setup guide instead. Pick your workspace, choose Next, review the settings and choose Create.",
+    "credentials": "For OAuth on HTTPS, copy Client ID and Client Secret from Basic Information > App Credentials. To use a token on any address, go to OAuth & Permissions > Install to Workspace, approve and copy the User OAuth Token (xoxp-…) under OAuth Tokens. For an Enterprise install, an Org Owner or Admin must install for the entire organization.",
+    "teamId": "For Team ID, copy the T… workspace ID from app.slack.com/client/T…/ in your browser. Only for an organization-wide Enterprise install, use the E… organization ID and include admin.users:read alongside users:read and users:read.email.",
+    "connect": "Choose Connect Slack, enter Team ID and the credentials from step 4, then save. Choose Connect Slack again, select Enterprise organization only for an organization-wide install and choose Continue to Slack. For OAuth, approve and choose Finish connecting Slack."
   },
   "notion": {
     "owner": "You need to be a Workspace Owner in Notion to create an integration.",

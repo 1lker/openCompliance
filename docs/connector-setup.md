@@ -1484,14 +1484,14 @@ The Slack connector reads the member list of one Slack workspace through a read-
 The **Connect Slack** form asks for **Team ID**, and either **App client ID** with **App client secret** (Open Compliance on HTTPS) or a **User OAuth token** (any address). You need a Slack workspace owner or admin: only their token sees each member's two-factor state.
 
 1. **Team ID:** open Slack in a browser. The address is `https://app.slack.com/client/T…/…`; the part that starts with `T` is the team ID. For an Enterprise organization install use the organization ID, which starts with `E`.
-2. Open [api.slack.com/apps](https://api.slack.com/apps) > **Create New App** > **From a manifest**, and pick your workspace.
-3. Paste [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json). Replace `https://compliance.example.com` in `redirect_urls` with your Open Compliance address. The **Connect Slack** form shows the full redirect address to use. Choose **Create**.
+2. Open [api.slack.com/apps](https://api.slack.com/apps) > **Create New App** > **From a manifest**. For an organization-wide Enterprise installation, use the [Enterprise path](#enterprise-organization-optional) instead.
+3. Paste [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json). Replace `https://compliance.example.com` in `redirect_urls` with your Open Compliance address. The **Connect Slack** form shows the full redirect address to use. Pick the workspace, choose **Next**, review the summary and choose **Create**.
 4. On **OAuth & Permissions**, check that the only **User Token Scopes** are `users:read` and `users:read.email`, and that there are no bot scopes.
 5. Choose one way to sign in:
    - **Open Compliance on HTTPS:** on **Basic Information** > **App Credentials**, copy **Client ID** and **Client Secret**.
-   - **Any address:** on **Install App**, choose **Install to Workspace** as an owner or admin and approve. Copy the **User OAuth Token** (`xoxp-…`).
+   - **Any address:** on **OAuth & Permissions**, choose **Install to Workspace** as an owner or admin and approve. Under **OAuth Tokens**, copy the **User OAuth Token** (`xoxp-…`).
 6. In Open Compliance, open **Connectors** > **Slack**, choose **Connect Slack**, fill **Team ID** and the values from step 5, and choose **Save and connect**.
-7. On the **Slack** page choose **Connect Slack**. With a client ID and secret, approve the install in Slack, then choose **Finish connecting Slack**.
+7. On the **Slack** page choose **Connect Slack**, then **Continue to Slack**. With a client ID and secret, approve the install in Slack, then choose **Finish connecting Slack**.
 
 Connected looks like this: the page reads **Connected** and the Slack tests show results. If the two-factor tests read insufficient evidence, the token belongs to someone who is not an owner or admin: install again as one.
 
@@ -1511,10 +1511,10 @@ Slack accepts only HTTPS redirect URLs, so the OAuth install needs a public HTTP
 
 ### Create the app from the manifest
 
-1. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**, and pick the workspace you want to test.
+1. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**.
 2. Paste `deploy/slack/app-manifest.json`. For the OAuth install, replace `https://compliance.example.com` in `redirect_urls` with your installation's exact public origin, so the URL ends in `/api/connectors/slack/callback`. For the token file, the redirect URL is never used; leave it.
-3. Create the app. Under **OAuth & Permissions** check that the only user token scopes are `users:read` and `users:read.email` and that there are no bot token scopes.
-4. Find the team ID: in Slack, open the workspace menu, **Tools & settings**, **Workspace settings**; the URL ends in the team ID (`T…`).
+3. Pick the workspace, choose **Next**, review the summary and choose **Create**. Under **OAuth & Permissions** check that the only user token scopes are `users:read` and `users:read.email` and that there are no bot token scopes.
+4. Find the team ID: [open Slack in a browser](https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID) and copy the `T…` segment after `/client/`.
 
 ### Install it (public HTTPS origin)
 
@@ -1527,8 +1527,8 @@ Install as a Slack workspace owner or admin: Slack shows each member's two-facto
 
 ### Install it (local run without HTTPS)
 
-1. On the app's **Install App** page choose **Install to Workspace** as a Slack workspace owner or admin, and approve.
-2. Copy the **User OAuth Token** (`xoxp-…`) into a private file and set `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` to its path, with `OPEN_COMPLIANCE_SLACK_WORKSPACE` and `OPEN_COMPLIANCE_SLACK_TEAM_ID`. Restart.
+1. On the app's **OAuth & Permissions** page choose **Install to Workspace** as a Slack workspace owner or admin, and approve.
+2. Under **OAuth Tokens**, copy the **User OAuth Token** (`xoxp-…`) into a private file and set `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` to its path, with `OPEN_COMPLIANCE_SLACK_WORKSPACE` and `OPEN_COMPLIANCE_SLACK_TEAM_ID`. Restart.
 3. In Open Compliance open **Slack** and choose **Connect Slack**. The connector checks the token's team against `OPEN_COMPLIANCE_SLACK_TEAM_ID`, seals the token and stores the connection.
 
 ### Enterprise organization (optional)
