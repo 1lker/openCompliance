@@ -183,6 +183,11 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
             .unwrap();
         json!({"recipientId":id,"token":token})
     };
+    sqlx::query("UPDATE workspaces SET display_name='Example Studio' WHERE id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let proof = mint(recipient).await;
     let missing = call(
         &f.app,
@@ -196,7 +201,7 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         public,
-        json!({"title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
+        json!({"workspaceName":"Example Studio","title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
     );
     // A real token issued in another workspace cannot open this assignment.
     let foreign = Fixture::new().await;

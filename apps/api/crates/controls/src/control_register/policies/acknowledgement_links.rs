@@ -4,6 +4,7 @@ use axum::{
     extract::{Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, errors, limits,
@@ -26,6 +27,7 @@ struct Outstanding {
     title: String,
     assigned_at: DateTime<Utc>,
     directory_only: bool,
+    overdue: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -48,22 +50,29 @@ pub async fn outstanding(
     Query(query): Query<ControlQuery>,
 ) -> Result<Json<OutstandingPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let before = query
+    let (policy, before) = query
         .before
-        .map(|s| s.parse::<i64>().map_err(|_| errors::invalid()))
-        .transpose()?;
+        .map(|s| {
+            let (policy, id) = s.split_once('.').ok_or_else(errors::invalid)?;
+            Ok::<_, AppError>((
+                Some(validation::positive_id(policy)?),
+                Some(id.parse::<i64>().map_err(|_| errors::invalid())?),
+            ))
+        })
+        .transpose()?
+        .unwrap_or_default();
     // Negative cursor values keep pre-round direct grants disjoint from round recipients.
     let mut assignments = sqlx::query_as::<_, Outstanding>(
         "WITH pending AS (
            SELECT r.id, p.display_name, r.policy_id, a.active_revision AS revision,
-                  r.added_at AS assigned_at, p.member_id IS NULL AND r.member_id IS NULL AS directory_only
+                  r.added_at AS assigned_at, r.due_on, p.member_id IS NULL AND r.member_id IS NULL AS directory_only
            FROM policy_distribution_recipients r
            JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
            JOIN policy_directory_people p ON (p.workspace_id,p.id)=(r.workspace_id,r.person_id)
            WHERE r.workspace_id=$1 AND p.active AND r.closed_state IS NULL AND r.acknowledged_at IS NULL
            UNION ALL
            SELECT -g.assignment_id,COALESCE(m.display_name,m.contact_email,''),g.policy_id,g.revision,
-                  s.assigned_at,false
+                  s.assigned_at,s.due_on,false
            FROM policy_acknowledgement_grants g
            JOIN policy_acknowledgement_assignments s ON (s.workspace_id,s.id)=(g.workspace_id,g.assignment_id)
            JOIN program_policy_revision_lifecycle l ON (l.workspace_id,l.policy_id,l.revision)=(g.workspace_id,g.policy_id,g.revision)
@@ -71,17 +80,22 @@ pub async fn outstanding(
            WHERE g.workspace_id=$1 AND g.round_id IS NULL AND l.state='in_force' AND m.deactivated_at IS NULL
              AND NOT EXISTS (SELECT FROM policy_acknowledgements k WHERE (k.workspace_id,k.assignment_id)=(g.workspace_id,g.assignment_id))
          )
-         SELECT p.id::text AS id,p.display_name,p.policy_id::text AS policy_id,d.title,p.assigned_at,p.directory_only
+         SELECT p.id::text AS id,p.display_name,p.policy_id::text AS policy_id,d.title,p.assigned_at,p.directory_only,
+                COALESCE(p.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date,false) AS overdue
          FROM pending p JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=($1,p.policy_id,p.revision)
-         WHERE $2::bigint IS NULL OR p.id<$2 ORDER BY p.id DESC LIMIT $3")
+         WHERE $2::bigint IS NULL OR (p.policy_id,p.id)<($2,$3)
+         ORDER BY p.policy_id DESC,p.id DESC LIMIT $4")
     .bind(&member.workspace_id)
+    .bind(policy)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let next_before =
-        (assignments.len() > PAGE_SIZE).then(|| assignments[PAGE_SIZE - 1].id.clone());
+    let next_before = (assignments.len() > PAGE_SIZE).then(|| {
+        let last = &assignments[PAGE_SIZE - 1];
+        format!("{}.{}", last.policy_id, last.id)
+    });
     assignments.truncate(PAGE_SIZE);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OutstandingPage {
@@ -228,7 +242,13 @@ pub struct LinkAcceptance {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PublicPolicy {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_name: Option<String>,
+    /// Re-encoded PNG icon, never the original uploaded file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_logo: Option<String>,
     title: String,
     content: String,
 }
@@ -285,7 +305,7 @@ fn admit(
 }
 
 #[utoipa::path(post,path="/api/public/policy-acknowledgements/read",operation_id="readPolicyByLink",
-    request_body=LinkProof,responses((status=200,description="Only the linked policy text",body=PublicPolicy),
+    request_body=LinkProof,responses((status=200,description="Linked policy text and the issuing workspace’s name and logo",body=PublicPolicy),
     (status=403,description="Origin refused",body=ApiError),(status=404,description="Link unavailable",body=ApiError),
     (status=429,description="Too many requests",body=ApiError)))]
 pub async fn read(
@@ -301,9 +321,31 @@ pub async fn read(
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    let (_, _, row, _) = resolve(&mut tx, input.map_err(|_| errors::not_found())?.0).await?;
+    let (workspace, _, row, _) =
+        resolve(&mut tx, input.map_err(|_| errors::not_found())?.0).await?;
+    let (workspace_name, updated_at): (Option<String>, Option<DateTime<Utc>>) =
+        sqlx::query_as("SELECT display_name,logo_updated_at FROM workspaces WHERE id=$1")
+            .bind(&workspace)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let workspace_logo = if let Some(at) = updated_at {
+        let mut db = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        open_compliance_core::workspace_logo::tab_icon(&mut db, &workspace, at)
+            .await
+            .map_err(errors::database_unavailable)?
+            .map(|icon| STANDARD.encode(icon))
+    } else {
+        None
+    };
     Ok(Json(PublicPolicy {
+        workspace_name,
+        workspace_logo,
         title: row.title,
         content: row.content,
     }))

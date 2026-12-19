@@ -174,7 +174,7 @@ const NON_PERSONAL: &[&str] = &[
     "verdict", "verificationName", "verificationValue", "verifiedAt", "verifiedByMemberId",
     "version", "vulnerability", "vulnerabilityId", "vulnerabilityTitle", "waitingSince", "website",
     "windowFrom", "windowUntil", "withdrawnAt", "withdrawnByMemberId", "withdrawnReason",
-    "withheldReason", "workspaceId", "workspaceName",
+    "withheldReason", "workspaceId", "workspaceLogo", "workspaceName",
 ];
 
 // Includes fields handled by stricter projections and participants, which
