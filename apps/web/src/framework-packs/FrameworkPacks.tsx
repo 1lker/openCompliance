@@ -1,5 +1,3 @@
-import { ListChecks } from "lucide-react";
-import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
@@ -405,7 +403,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
           {t("availableMappings", { value: t("existingControls", { count: mappingUpdates.length, value: formatInlineCount(mappingUpdates.length) }), second: formatNameList(mappableFrameworkNames) })}
         </Text>
       )}
-      action={<RowActionButton rowIcon={ListChecks} label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}
+      action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}
     />
   ) : undefined;
   const notice = staleNotice && mappingsNotice ? (

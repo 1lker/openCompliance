@@ -124,7 +124,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `RowSection`, `RowSections` | `ui/layout/Rows.tsx` | A group: filled bar with no line under it, as Linear's (rounded muted fill, no border, medium label, tabular secondary count, hover overlay over the fill, in the place a row's fill has). Optional `add` places a separate ghost plus at the end for members who can create with that group value. Action group first and open. The label names the state, rows drop that chip. | 10 / 6 · connectors, controls, inbox, members | — |
 | `ItemLines` | `ui/layout/ItemLines.tsx` | Lead (medium) + supporting + body, `gap={1}`. | 163 · 36 | — |
 | `IndentedRow`, `NestedWorkItemRow` | `ui/layout/TextHelpers.tsx`, `ui/layout/NestedWorkItemRow.tsx` | Indent `--spacing-4`, set once. | 6 / 2 | — |
-| `RowWithAction` | `ui/RowWithAction.tsx` | A summary with its action at the end of line one. Pass an action-specific `rowIcon` to `RowActionButton` or `ActionLink` for phones, or keep short text. | 24 · 13 | — |
+| `RowWithAction` | `ui/RowWithAction.tsx` | A summary with its one action; wraps below 640 px. | 24 · 13 | — |
 | `ListItem` (A) | `@astryxdesign/core/List` | Inside `Rows` only. | 146 · 60 | `ListRow`. |
 | `Pager` | `ui/states/Pager.tsx` | `26–50` / `1–25 of 143` (en dash), two outlined steps `Previous page` / `Next page`, never a guessed total. | 53 · 24 | Astryx `Pagination` in a screen (lint). |
 | `RecordPages`, `CursorPagination` | `ui/layout/RecordPages.tsx` | Cursor-paged lists; the same `Pager`, `Page 3` without a range. | 28 / 3 | No "Load more" outside newest-first logs. |

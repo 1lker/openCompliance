@@ -1,5 +1,3 @@
-import { ListChecks } from "lucide-react";
-import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
@@ -527,7 +525,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
             </Text>
           )}
           action={(
-            <RowActionButton rowIcon={ListChecks} label={t("reviewMappings")} variant="secondary" isDisabled={busy}
+            <Button label={t("reviewMappings")} variant="secondary" isDisabled={busy}
               onClick={() => { setReviewingMappings(true); setError(""); }} />
           )}
         />

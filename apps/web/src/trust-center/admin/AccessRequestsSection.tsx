@@ -1,8 +1,7 @@
-import { Check } from "lucide-react";
-import { RowActionButton } from "../../ui/RowAction";
 import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
 import { Trans, useTranslation } from "react-i18next";
+import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -140,8 +139,7 @@ export default function AccessRequestsSection({
               )}
               action={request.status === "pending" ? (
                 <>
-                  <RowActionButton
-                    rowIcon={Check}
+                  <Button
                     label={t("requests.approve")}
                     variant="secondary"
                     isDisabled={busy}

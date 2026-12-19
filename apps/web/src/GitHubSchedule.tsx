@@ -1,5 +1,3 @@
-import { History } from "lucide-react";
-import { RowActionButton } from "./ui/RowAction";
 import { Trans, useTranslation } from "react-i18next";
 import { connectorCount } from "./connectors/connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -161,8 +159,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
     <RowWithAction
       summary={summary}
       action={onBackfill ? (
-        <RowActionButton
-          rowIcon={History}
+        <Button
           label={t("connectors.githubSchedule.backfill")}
           variant="secondary"
           onClick={onBackfill}

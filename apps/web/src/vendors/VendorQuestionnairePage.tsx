@@ -1,5 +1,3 @@
-import { FilePlus, FilePenLine, X } from "lucide-react";
-import { RowActionButton, rowActionProps } from "../ui/RowAction";
 import { WebsiteSuggestions } from "./WebsiteSuggestions";
 import { reachesSection } from "../workspace-session/capabilities";
 import { useTranslation } from "react-i18next";
@@ -478,8 +476,6 @@ function LoadedQuestionnairePage({
   }, [overlay]);
 
   const scopeKey = `${vendor.id}:${vendor.revision}`;
-  const documentActionName = tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted");
-  const documentIcon = vm.attachedDocument ? FilePenLine : FilePlus;
   const readOnly = vm.effectivelyEnded;
   const actionsBlocked = vm.isUpdating || vm.refreshFailed || vm.isPlaceholderData;
   const staleReason = vm.refreshFailed
@@ -917,9 +913,8 @@ function LoadedQuestionnairePage({
                       button={{
                         id: QUESTIONNAIRE_DOCUMENT_FIELD_ID,
                         label: vm.attachedDocument ? tVendor("changeDocument") : tVendor("addDocument"),
-                        "aria-label": documentActionName,
+                        "aria-label": tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted"),
                         variant: "secondary",
-                        ...rowActionProps(narrow ? documentIcon : undefined, documentActionName),
                       }}
                       alignment="end"
                       items={[
@@ -942,8 +937,7 @@ function LoadedQuestionnairePage({
                       ]}
                     />
                     {vm.attachedDocument && (
-                      <RowActionButton
-                        rowIcon={X}
+                      <Button
                         label={tVendor("clear")}
                         aria-label={tVendor("clearCompletedQuestionnaire")}
                         variant="ghost"

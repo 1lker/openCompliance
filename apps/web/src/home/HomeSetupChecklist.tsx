@@ -1,4 +1,3 @@
-import { type LucideIcon, BookOpenCheck, BriefcaseBusiness, CalendarClock, ClipboardCheck, FilePlus, FileUser, FolderInput, Link2, ListChecks, ListOrdered, Network, Plug, PlugZap, Plus, Send, ShieldAlert, Target, UserPlus, UserRoundPen } from "lucide-react";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { familyPart } from "../framework-packs/frameworkFamilies";
@@ -64,10 +63,10 @@ const multiFrameworkWords: Partial<Record<StepKey, string>> = {
 };
 
 /** One action: the page where the work is done, and who does it for a member whose capabilities do not reach it. */
-type Action = { icon: LucideIcon; label: string; view: WorkspaceView; href: string; otherRole?: string };
+type Action = { label: string; view: WorkspaceView; href: string; otherRole?: string };
 
 function frameworksAction(): Action {
-  return { icon: BookOpenCheck, label: t("setup.activateAFramework"), view: "frameworks", href: workspaceHref("frameworks") };
+  return { label: t("setup.activateAFramework"), view: "frameworks", href: workspaceHref("frameworks") };
 }
 
 function isCountDone(count: SetupCount) {
@@ -95,10 +94,10 @@ function hasControls(checklist: Checklist) {
  */
 function controlsFirst(checklist: Checklist, open: SetupCount[]): Action {
   if (!hasControls(checklist) && (open.length === 0 || open.some((count) => count.framework?.origin !== "custom"))) {
-    return { icon: Plus, label: t("setup.addStarterControls"), view: "controls", href: workspaceHref("controls", { starter: "frameworks" }) };
+    return { label: t("setup.addStarterControls"), view: "controls", href: workspaceHref("controls", { starter: "frameworks" }) };
   }
   const single = singlePack(open);
-  return { icon: Network, label: t("setup.mapControls"), view: "frameworks", href: single ? packHref(single) : workspaceHref("frameworks") };
+  return { label: t("setup.mapControls"), view: "frameworks", href: single ? packHref(single) : workspaceHref("frameworks") };
 }
 
 /**
@@ -127,13 +126,13 @@ function frameworkStepAction(step: SetupStep, checklist: Checklist): Action {
   if (step.key === "requirements_mapped" || open.length === 0) return controlsFirst(checklist, open);
   if (open.every((count) => count.total === 0)) {
     if (!open.some((count) => hasMappedControls(checklist, count.framework))) return controlsFirst(checklist, open);
-    if (step.key === "policies_in_force") return { icon: Link2, label: t("setup.linkAPolicy"), view: "policies", href: workspaceHref("policies") };
-    return { icon: FilePlus, label: t("setup.addEvidenceItems"), view: "controls", href: workspaceHref("controls") };
+    if (step.key === "policies_in_force") return { label: t("setup.linkAPolicy"), view: "policies", href: workspaceHref("policies") };
+    return { label: t("setup.addEvidenceItems"), view: "controls", href: workspaceHref("controls") };
   }
-  if (step.key === "policies_in_force") return { icon: Send, label: t("setup.publishPolicies"), view: "policies", href: workspaceHref("policies") };
+  if (step.key === "policies_in_force") return { label: t("setup.publishPolicies"), view: "policies", href: workspaceHref("policies") };
   const single = singlePack(open);
   return {
-    icon: FolderInput, label: t("setup.collectEvidence"),
+    label: t("setup.collectEvidence"),
     view: "frameworks",
     href: single ? packHref(single, undefined, "documents") : workspaceHref("frameworks"),
   };
@@ -151,33 +150,33 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
     case "frameworks_active":
       return frameworksAction();
     case "scope_recorded":
-      return { icon: Target, label: t("setup.recordProgramScope"), view: "program-scope", href: workspaceHref("program-scope") };
+      return { label: t("setup.recordProgramScope"), view: "program-scope", href: workspaceHref("program-scope") };
     case "applicability_recorded":
-      return { icon: ListChecks, label: t("setup.recordApplicability"), view: "applicability-statements", href: workspaceHref("applicability-statements") };
+      return { label: t("setup.recordApplicability"), view: "applicability-statements", href: workspaceHref("applicability-statements") };
     case "responsibilities_assigned":
-      return { icon: UserRoundPen, label: t("setup.nameWhoIsAccountable"), view: "responsibilities", href: workspaceHref("responsibilities") };
+      return { label: t("setup.nameWhoIsAccountable"), view: "responsibilities", href: workspaceHref("responsibilities") };
     case "owners_assigned":
-      return { icon: UserPlus, label: t("setup.assignOwners"), view: "controls", href: workspaceHref("controls") };
+      return { label: t("setup.assignOwners"), view: "controls", href: workspaceHref("controls") };
     case "reviews_scheduled":
-      return { icon: CalendarClock, label: t("setup.scheduleReviews"), view: "controls", href: workspaceHref("controls") };
+      return { label: t("setup.scheduleReviews"), view: "controls", href: workspaceHref("controls") };
     case "policies_acknowledged":
       return counts(step)
-        ? { icon: ClipboardCheck, label: t("setup.reviewAcknowledgements"), view: "policies", href: workspaceHref("policies") }
-        : { icon: FileUser, label: t("setup.assignPolicies"), view: "policies", href: workspaceHref("policies") };
+        ? { label: t("setup.reviewAcknowledgements"), view: "policies", href: workspaceHref("policies") }
+        : { label: t("setup.assignPolicies"), view: "policies", href: workspaceHref("policies") };
     case "connectors_working":
       return counts(step)
-        ? { icon: PlugZap, label: t("setup.checkConnectors"), view: "connectors", href: workspaceHref("connectors"), otherRole: t("setup.anAdministratorChecksConnectors") }
-        : { icon: Plug, label: t("setup.connectASource"), view: "connectors", href: workspaceHref("connectors"), otherRole: t("setup.anAdministratorConnectsSources") };
+        ? { label: t("setup.checkConnectors"), view: "connectors", href: workspaceHref("connectors"), otherRole: t("setup.anAdministratorChecksConnectors") }
+        : { label: t("setup.connectASource"), view: "connectors", href: workspaceHref("connectors"), otherRole: t("setup.anAdministratorConnectsSources") };
     case "vendors_tiered":
       return counts(step)
-        ? { icon: ListOrdered, label: t("setup.tierVendors"), view: "vendors", href: workspaceHref("vendors") }
-        : { icon: Plus, label: t("setup.addVendors"), view: "vendors", href: workspaceHref("vendors") };
+        ? { label: t("setup.tierVendors"), view: "vendors", href: workspaceHref("vendors") }
+        : { label: t("setup.addVendors"), view: "vendors", href: workspaceHref("vendors") };
     case "risks_assessed":
-      return { icon: ShieldAlert, label: t("setup.assessRisks"), view: "risk-register", href: workspaceHref("risk-register") };
+      return { label: t("setup.assessRisks"), view: "risk-register", href: workspaceHref("risk-register") };
     case "auditor_invited":
       return counts(step)
-        ? { icon: UserPlus, label: t("setup.inviteAnAuditor"), view: "engagements", href: workspaceHref("engagements") }
-        : { icon: BriefcaseBusiness, label: t("setup.createAnEngagement"), view: "engagements", href: workspaceHref("engagements") };
+        ? { label: t("setup.inviteAnAuditor"), view: "engagements", href: workspaceHref("engagements") }
+        : { label: t("setup.createAnEngagement"), view: "engagements", href: workspaceHref("engagements") };
     default:
       return frameworksAction();
   }
@@ -292,7 +291,7 @@ function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; s
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
-    : <ActionLink rowIcon={action.icon} href={action.href} label={action.label} />);
+    : <ActionLink href={action.href} label={action.label} />);
   return <RowWithAction summary={summary} action={act} />;
 }
 

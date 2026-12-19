@@ -1,6 +1,5 @@
-import { ChevronUp, Link2 } from "lucide-react";
-import { RowActionButton } from "../../ui/RowAction";
 import { useTranslation } from "react-i18next";
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -209,8 +208,7 @@ function LinkedRecordPicker({
           </ItemLines>
         )}
         action={(
-          <RowActionButton
-            rowIcon={open ? ChevronUp : Link2}
+          <Button
             type="button"
             label={open ? hideLabel : buttonLabel}
             variant="secondary"

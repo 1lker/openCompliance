@@ -1,5 +1,3 @@
-import { useIsNarrow } from "./breakpoints";
-import { CompactActions } from "./CompactActions";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -25,7 +23,10 @@ import { DescriptionTip, isTipDescription, visibleDescription } from "./Descript
  *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
  * - Controls in `.oc-region-tools`: the page header's height, 28 at a fine pointer from 640 px.
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
- * - On phones the heading yields space to its count and actions. Visible descriptions keep a separate line.
+ * - Absorbs `ActionRegion`: a wrapping flexbox at every width, so whatever `actions` holds (one button, several, a
+ *   SegmentedControl) sits at the end of the title's row when it fits and takes its own line under the title when it
+ *   does not, without remounting or dropping focus/open menus. Below `40rem` (640 px) the count stays beside the title
+ *   and a description keeps its own line last.
  */
 export function Region({
   title,
@@ -76,7 +77,6 @@ export function Region({
   "aria-busy"?: boolean;
   children?: ReactNode;
 }) {
-  const narrow = useIsNarrow();
   const generatedId = useId();
   const id = headingId ?? generatedId;
   const headingTag = level === 2 ? "h2" : "h3";
@@ -90,7 +90,6 @@ export function Region({
       weight="medium"
       color={level === 2 ? undefined : "secondary"}
       display="block"
-      maxLines={narrow ? 1 : undefined}
       id={id}
       tabIndex={tabIndex}
     >
@@ -109,7 +108,7 @@ export function Region({
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
   ) : null;
   const titleGroup = metaNode || tip ? (
-    <HStack gap={2} vAlign="center" wrap={narrow ? "nowrap" : "wrap"} className="oc-region-title-group">
+    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
       {tip ? <div className="oc-region-title-line">{markedHeading}{tip}</div> : markedHeading}
       {metaNode}
     </HStack>
@@ -145,7 +144,7 @@ export function Region({
                 {actions && (
                   <div className="oc-region-actions">
                     <Actions align="start">
-                      <CompactActions>{actions}</CompactActions>
+                      {actions}
                     </Actions>
                   </div>
                 )}

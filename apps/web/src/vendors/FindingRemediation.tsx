@@ -1,7 +1,6 @@
-import { ClipboardPlus } from "lucide-react";
-import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { translate } from "./labels";
+import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -236,7 +235,7 @@ export function DecisionRemediation({
   ) : null;
 
   const openAction = !item && manages ? (
-    <RowActionButton rowIcon={ClipboardPlus} label={tVendor("openItem")} variant="ghost" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
+    <Button label={tVendor("openItem")} variant="ghost" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
   ) : null;
 
   return (

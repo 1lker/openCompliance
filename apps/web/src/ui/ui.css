@@ -671,49 +671,31 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
-/* Match the compact register control inside a full phone touch target. */
-.oc-row-action-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  flex: none;
-  inline-size: var(--spacing-6);
-  block-size: var(--spacing-6);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-full);
-  color: var(--color-icon-secondary);
-}
-
-:is(.oc-row-with-action-end, .oc-list-row-action) :is(button, a):has(.oc-row-action-icon) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--spacing-11);
-  min-block-size: var(--spacing-11);
-  padding: 0;
-  flex: none;
-}
-
 .oc-row-with-action-narrow {
   display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-2);
+  flex-direction: column;
+  gap: var(--spacing-0-5);
   min-inline-size: 0;
+}
+
+/* Align the first quiet label with the summary. Outlined buttons keep their edge here. */
+.oc-row-with-action-end .oc-actions > :is(.oc-action-link, button[data-variant="ghost"]:not([aria-haspopup])):first-child {
+  margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
 .oc-row-with-action-summary {
   min-inline-size: 0;
-  flex: 1 1 0;
+  flex: 1 1 auto;
 }
 
-/* Centre the first line on the touch target even when the summary continues below it. */
-.oc-row-with-action-narrow:has(> .oc-row-with-action-end :is(a, button)) > .oc-row-with-action-summary {
-  padding-block-start: calc((var(--spacing-11) - var(--text-body-size) * var(--text-body-leading)) / 2);
+.oc-row-with-action-narrow:has(> .oc-row-with-action-end [aria-haspopup="menu"]):not(:has(> .oc-row-with-action-end :is(a, button:not([aria-haspopup="menu"])))) {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
-.oc-row-with-action-end .oc-actions {
-  flex-wrap: nowrap;
+.oc-row-with-action-narrow:has(> .oc-row-with-action-end [aria-haspopup="menu"]):not(:has(> .oc-row-with-action-end :is(a, button:not([aria-haspopup="menu"])))) > .oc-row-with-action-end {
+  flex: none;
 }
 
 .oc-page-regions > :not([hidden]) + :not([hidden]) {
@@ -1703,38 +1685,69 @@ a:has(.oc-break-at-separators) {
   }
 }
 
-/* Only the heading yields space. Counts, help and controls stay on the first grid row. */
+/*
+ * Below 640 the heading row is the same wrapping flex row as above it, whatever the action is (one Button, several
+ * buttons, a SegmentedControl): the action sits at the end of the title's row when it fits there, and when it does not
+ * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count stays
+ * beside the heading and a description keeps its own line last.
+ */
 @media (width < 40rem) {
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  /* A search field can shrink alongside the heading, unlike an icon or menu. */
-  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty) input) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .oc-region-title-row > .oc-region-tools {
     display: flex;
-    grid-column: 2;
-    grid-row: 1;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--spacing-2);
   }
 
-  .oc-region-title-group > :last-child:not(:only-child),
-  .oc-region-title-line > :last-child {
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
+    flex: 1 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-description {
+    flex: 0 0 100%;
+    order: 2;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    order: 1;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
     flex: none;
   }
 
-  .oc-region-title .oc-mark,
-  .oc-region-tools .oc-inline-row,
-  .oc-region-tools .oc-actions {
+  /* A region with a description keeps its title line as tall as a button, with or without an action, so an action that
+   * arrives after the data moves nothing, and the description keeps its gap to the title line above it. */
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-heading > .oc-region-title {
+    display: grid;
+    align-content: center;
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    row-gap: var(--spacing-1);
+  }
+
+  /* Wrap long text inside the heading without moving the count onto a separate line. */
+  .oc-region-title > .oc-region-title-group {
     flex-wrap: nowrap;
   }
 
-  .oc-region-title .oc-mark-name {
-    min-inline-size: 0;
+  .oc-region-title-group > :last-child:not(:only-child) {
+    flex-shrink: 0;
+    max-inline-size: 100%;
   }
 }
 

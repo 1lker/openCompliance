@@ -1,5 +1,3 @@
-import { ClipboardCheck, MessageSquarePlus } from "lucide-react";
-import { RowActionButton } from "../ui/RowAction";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -357,15 +355,13 @@ export function ReviewerFeedbackActions({
 
   return (
     <>
-      <RowActionButton
-        rowIcon={buttonVariant === "ghost" ? ClipboardCheck : undefined}
+      <Button
         label={auditT("recordDisposition")}
         aria-label={subjectLabel ? auditT("recordDispositionForSubjectLabel", { subjectLabel }) : undefined}
         variant={buttonVariant}
         onClick={() => setActiveDrawer("disposition")}
       />
-      <RowActionButton
-        rowIcon={buttonVariant === "ghost" ? MessageSquarePlus : undefined}
+      <Button
         label={auditT("openFollowUp")}
         aria-label={subjectLabel ? auditT("openFollowUpForSubjectLabel", { subjectLabel }) : undefined}
         variant={buttonVariant}

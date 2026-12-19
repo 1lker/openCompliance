@@ -5,7 +5,11 @@ import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import "./ui.css";
 
-/** A summary with its action at the end of the first line on phones. */
+/**
+ * A list row with one trailing action (LAYOUT-SPEC §3).
+ * Uses `useIsNarrow()` (640 px) instead of CSS media queries: from 640 px the action sits at the row end
+ * inside `Actions`; below 640 px it stacks under the summary unless it is a compact overflow menu.
+ */
 export function RowWithAction({ summary, action }: { summary: ReactNode; action?: ReactNode }) {
   const narrow = useIsNarrow();
   if (narrow) {
@@ -14,7 +18,7 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
         <div className="oc-row-with-action-summary">{summary}</div>
         {action && (
           <div className="oc-row-with-action-end">
-            <Actions align="end">{action}</Actions>
+            <Actions align="start">{action}</Actions>
           </div>
         )}
       </div>

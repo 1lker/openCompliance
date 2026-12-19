@@ -1,6 +1,5 @@
-import { ChevronUp, ListChecks } from "lucide-react";
-import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
+import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
@@ -35,8 +34,7 @@ export default function RiskScopePicker({ access, selected, onChange, onAccessEr
     onRemove: () => onChange(selected.filter(({ id }) => id !== entry.id)),
   }));
   const trigger = (
-    <RowActionButton
-      rowIcon={open ? ChevronUp : ListChecks}
+    <Button
       label={open ? t("risks.hideScope") : t("risks.chooseScope")}
       variant="secondary"
       aria-expanded={open}

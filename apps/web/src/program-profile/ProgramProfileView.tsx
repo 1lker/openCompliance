@@ -1,4 +1,3 @@
-import { type LucideIcon, FileText, Plus, Settings, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -305,9 +304,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   }
 
   const connectors = suggestedConnectors(profile?.answers ?? answers);
-  const starterRows: { icon: LucideIcon; key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
+  const starterRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
     {
-      key: "starter-controls", icon: Plus,
+      key: "starter-controls",
       lead: t("programProfileView.starterControls"),
       supporting: t("programProfileView.starterControlsHint"),
       href: workspaceHref("controls", { starter: "frameworks" }),
@@ -315,7 +314,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       view: "controls",
     },
     {
-      key: "starter-risks", icon: ShieldAlert,
+      key: "starter-risks",
       lead: t("programProfileView.starterRisks"),
       supporting: t("programProfileView.starterRisksHint"),
       href: workspaceHref("risk-register"),
@@ -323,7 +322,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       view: "risk-register",
     },
     {
-      key: "policies", icon: FileText,
+      key: "policies",
       lead: t("programProfileView.policies"),
       supporting: t("programProfileView.policiesHint"),
       href: workspaceHref("policies"),
@@ -355,7 +354,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
                 <DividerRow key={row.key}>
                   <RowWithAction
                     summary={<ItemLines lead={<Text as="span" type="label">{row.lead}</Text>} supporting={<Text type="supporting" color="secondary">{row.supporting}</Text>} />}
-                    action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink rowIcon={row.icon} href={row.href} label={row.label} />}
+                    action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
                   />
                 </DividerRow>
               ))}
@@ -392,9 +391,9 @@ function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess;
   const href = display.setup.href;
   let action = fallback;
   if (href && canOpenProviderSetup(access, provider)) {
-    action = <ActionLink rowIcon={Settings} href={href} label={t("programProfileView.setup", { provider: display.label })} />;
+    action = <ActionLink href={href} label={t("programProfileView.setup", { provider: display.label })} />;
   } else if (!href && access.role === "operator") {
-    action = <GuideLinks inRow guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
+    action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
   }
   return (
     <DividerRow>

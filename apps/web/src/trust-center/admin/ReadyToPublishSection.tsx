@@ -1,7 +1,6 @@
-import { type LucideIcon, FilePenLine, Files, MailPlus, ShieldPlus } from "lucide-react";
-import { RowActionButton } from "../../ui/RowAction";
 import { formatCount } from "../../ui/format";
 import { useTranslation } from "react-i18next";
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, InlineRow, ItemLines, RowWithAction } from "../../ui/layout";
 import { Region } from "../../ui/Region";
@@ -10,11 +9,11 @@ import type { TrustCenterOverview } from "../types";
 
 export type ReadyStep = "summary" | "document" | "contact" | "privacy";
 
-const steps: { key: ReadyStep; title: string; action?: string; icon: LucideIcon }[] = [
-  { key: "summary", icon: FilePenLine, title: "ready.summary", action: "ready.addSummary" },
-  { key: "document", icon: Files, title: "ready.document", action: "ready.viewDocuments" },
-  { key: "contact", icon: MailPlus, title: "ready.email", action: "ready.addEmail" },
-  { key: "privacy", icon: ShieldPlus, title: "ready.privacy", action: "ready.addPrivacy" },
+const steps: { key: ReadyStep; title: string; action?: string }[] = [
+  { key: "summary", title: "ready.summary", action: "ready.addSummary" },
+  { key: "document", title: "ready.document", action: "ready.viewDocuments" },
+  { key: "contact", title: "ready.email", action: "ready.addEmail" },
+  { key: "privacy", title: "ready.privacy", action: "ready.addPrivacy" },
 ];
 
 /** Which of the steps a visitor needs before the page is worth sharing are done. */
@@ -61,7 +60,7 @@ export default function ReadyToPublishSection({
               />
             )}
             action={!done[step.key] && step.action ? (
-              <RowActionButton rowIcon={step.icon} label={t(step.action)} variant="secondary" isDisabled={busy} onClick={() => onOpen(step.key)} />
+              <Button label={t(step.action)} variant="secondary" isDisabled={busy} onClick={() => onOpen(step.key)} />
             ) : undefined}
           />
         ))}

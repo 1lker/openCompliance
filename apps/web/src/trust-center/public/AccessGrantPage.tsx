@@ -1,6 +1,3 @@
-import { Download } from "lucide-react";
-import { RowActionIcon } from "../../ui/RowAction";
-import { useIsNarrow } from "../../ui/breakpoints";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -40,7 +37,6 @@ export function AccessGrantPage({
   appearanceMenu: ReactNode;
   trustCenterHref: string;
 }) {
-  const narrow = useIsNarrow();
   const { t } = useTranslation("trust-center");
   useVisitorLanguage();
   const languageMenu = <VisitorLanguageMenu />;
@@ -202,8 +198,8 @@ export function AccessGrantPage({
                   />
                 )}
                 action={doc.downloadPath ? (
-                  <Link href={doc.downloadPath} download={doc.fileName} tooltip={narrow ? t("downloadTitle", { title: doc.title }) : undefined} aria-label={t("downloadTitle", { title: doc.title })}>
-                    {narrow ? <RowActionIcon icon={Download} /> : t("download")}
+                  <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
+                    {t("download")}
                   </Link>
                 ) : (
                   <Text color="secondary">{t("grant.after")}</Text>

@@ -675,6 +675,13 @@
   padding-block-start: 0;
 }
 
+/* Let the labelled connection link share the title row when it fits, or align with the title below. */
+@media (width < 40rem) {
+  .oc-page-type-connection .oc-region-actions .oc-action-link:first-child > :is(a, button) {
+    padding-inline: 0;
+  }
+}
+
 /*
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
  * register rows show pointer cursor; secondary cell links take the link hover fill, never an underline.
@@ -1107,7 +1114,7 @@ ol.oc-rows {
 
 /*
  * On a narrow screen the "⋯" stays at the end of the title line, and the status sits on its own line
- * under the title. The action stays next to the title.
+ * under the title. A text-button action sits beside the status on that line, where it is always visible.
  */
 @media (width < 40rem) {
   .oc-list-row-head {
@@ -1156,9 +1163,27 @@ ol.oc-rows {
     order: 2;
   }
 
+  /* The menu keeps its title slot. Start the next line with the full action label, then its status. */
+  .oc-list-row-head:has(> .oc-list-row-action)::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+    margin-block-end: calc(var(--spacing-0-5) * -1);
+  }
+
+  .oc-list-row-head:has(> .oc-list-row-action) > .oc-list-row-status {
+    order: 3;
+    flex-basis: auto;
+  }
+
   .oc-list-row-head > .oc-list-row-action {
-    align-self: flex-start;
-    margin-inline-start: auto;
+    order: 2;
+    max-inline-size: 100%;
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
+  .oc-list-row-head > .oc-list-row-menu[data-empty="true"] {
+    inline-size: var(--spacing-11);
   }
 
   /* The date takes its own line under the meta line, so neither is cut to a few letters. */
@@ -1445,15 +1470,6 @@ button.oc-list-row-trigger {
 /* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */
 .oc-list-row-menu[data-empty="true"] {
   inline-size: var(--size-element-md);
-}
-
-@media (width < 40rem) {
-  /* Reserve the same menu track when the overflow trigger is absent. */
-  .oc-list-row-head > .oc-list-row-menu:is([data-empty="true"], :has([aria-haspopup="menu"])),
-  .oc-list-row-head > .oc-list-row-action:has(.oc-row-action-icon) {
-    inline-size: var(--spacing-11);
-    justify-content: center;
-  }
 }
 
 /*

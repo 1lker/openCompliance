@@ -1,9 +1,7 @@
-import { useIsNarrow } from "../ui/breakpoints";
-import { FilePlus, FilePenLine, X } from "lucide-react";
-import { RowActionButton, rowActionProps } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatInlineCount, translate } from "./labels";
+import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
 import { Text } from "@astryxdesign/core/Text";
@@ -64,9 +62,6 @@ export function DocumentField({ id, label, description, isOptional = true, value
   onClear: () => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
-  const narrow = useIsNarrow();
-  const documentActionName = tVendor(value ? "changeFor" : "addFor", { label: label.toLocaleLowerCase(i18n.language) });
-  const documentIcon = value ? FilePenLine : FilePlus;
   const labelId = `${id}-label`;
   const describedBy = [description && `${id}-desc`, status?.message && `${id}-status`].filter(Boolean).join(" ");
   return (
@@ -83,10 +78,9 @@ export function DocumentField({ id, label, description, isOptional = true, value
                   button={{
                     id,
                     label: value ? tVendor("changeDocument") : tVendor("addDocument"),
-                    "aria-label": documentActionName,
+                    "aria-label": tVendor(value ? "changeFor" : "addFor", { label: label.toLocaleLowerCase(i18n.language) }),
                     variant: "secondary",
                     isDisabled,
-                    ...rowActionProps(narrow ? documentIcon : undefined, documentActionName),
                   }}
                   alignment="end"
                   items={[
@@ -95,11 +89,11 @@ export function DocumentField({ id, label, description, isOptional = true, value
                   ]}
                 />
               ) : (
-                <RowActionButton rowIcon={documentIcon} id={id} label={value ? tVendor("changeDocument") : tVendor("chooseDocument")}
+                <Button id={id} label={value ? tVendor("changeDocument") : tVendor("chooseDocument")}
                   aria-label={tVendor(value ? "changeFor" : "chooseFor", { label: label.toLocaleLowerCase(i18n.language) })}
                   variant="secondary" onClick={onChoose} isDisabled={isDisabled} />
               )}
-              {value && <RowActionButton rowIcon={X} label={tVendor("clear")} aria-label={tVendor("clearField", { label: label.toLocaleLowerCase(i18n.language) })} variant="ghost" onClick={onClear} isDisabled={isDisabled} />}
+              {value && <Button label={tVendor("clear")} aria-label={tVendor("clearField", { label: label.toLocaleLowerCase(i18n.language) })} variant="ghost" onClick={onClear} isDisabled={isDisabled} />}
             </>
           )}
         />

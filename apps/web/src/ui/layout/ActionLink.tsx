@@ -1,8 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
-import type { LucideIcon } from "lucide-react";
-import { RowActionIcon } from "../RowAction";
-import { useIsNarrow } from "../breakpoints";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "../icons";
@@ -19,8 +16,6 @@ export type ActionLinkProps = {
    * with the text above it instead of sitting one button padding in.
    */
   isFlush?: boolean;
-  isIconOnly?: boolean;
-  rowIcon?: LucideIcon;
 } & (
   | {
     /** Where the action goes: a route in the app, or an outside page with `isExternal`. */
@@ -60,14 +55,11 @@ const ICONS: Record<Direction, IconName | `oc:${string}`> = {
  * line (a list's first rows), put it in `Actions isFlush` so its label starts on that line.
  */
 export function ActionLink(props: ActionLinkProps) {
-  const { label, href, isExternal = false, onClick, isFlush = false, rowIcon } = props;
-  const narrow = useIsNarrow();
-  const isIconOnly = props.isIconOnly || (narrow && !!rowIcon);
+  const { label, href, isExternal = false, onClick, isFlush = false } = props;
   const { t } = useTranslation("common");
   // A label that says "Back …" in English or in the language shown (`link.backPattern`, such as "… dön" in Turkish).
   const isBack = /^Back\b/.test(label) || new RegExp(t("link.backPattern"), "u").test(label);
   const direction: Direction = href === undefined ? "more" : isBack ? "back" : isExternal ? "out" : "forward";
-  const name = props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : undefined);
   const mark = <Icon icon={ICONS[direction]} />;
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
@@ -76,12 +68,10 @@ export function ActionLink(props: ActionLinkProps) {
       <Button
         variant="ghost"
         href={href}
-        label={isIconOnly ? name ?? label : label}
-        aria-label={name}
-        isIconOnly={isIconOnly}
-        tooltip={isIconOnly ? name ?? label : undefined}
-        icon={narrow && rowIcon ? <RowActionIcon icon={rowIcon} /> : isIconOnly || direction === "back" ? mark : undefined}
-        endContent={isIconOnly || direction === "back" ? undefined : mark}
+        label={label}
+        aria-label={props["aria-label"] ?? (isExternal ? t("link.opensInNewTab", { label }) : undefined)}
+        icon={direction === "back" ? mark : undefined}
+        endContent={direction === "back" ? undefined : mark}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
         onClick={onClick}
