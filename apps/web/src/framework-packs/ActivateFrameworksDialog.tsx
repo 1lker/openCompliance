@@ -17,13 +17,15 @@ function activationDescription(names: readonly string[], requirementCount?: numb
 }
 
 /** The one confirmation before a framework is activated, on the Frameworks list and in the starter controls flow. */
-export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBusy, error, onConfirm, onCancel }: {
+export function ActivateFrameworksDialog({ names, requirementCount, isIso, showSelection, isBusy, error, onConfirm, onCancel }: {
   /** The frameworks about to be activated. */
   names: readonly string[];
   /** Optional requirement count when confirming a single framework. */
   requirementCount?: number;
   /** True when activating ISO/IEC 27001 so the dialog mentions its ISMS workspace. */
   isIso?: boolean;
+  /** In Company profile the selection can be above the fold when Continue is pressed. */
+  showSelection?: boolean;
   isBusy: boolean;
   /** Why the last attempt failed; the dialog stays open so the person can try again. */
   error?: string;
@@ -32,12 +34,17 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBus
 }) {
   const { t } = useTranslation("controls-frameworks");
   const several = names.length > 1;
+  const detail = activationDescription(names, requirementCount, isIso);
+  const selection = several ? names.join(", ") : requirementCount !== undefined
+    ? t("requirementCount", { count: requirementCount, value: formatInlineCount(requirementCount) })
+    : undefined;
   return (
     <ConfirmDialog
       isOpen
       onClose={onCancel}
       title={several ? t("activate1Frameworks", { value: formatInlineCount(names.length) }) : t("activate1", { value: names[0] })}
-      description={activationDescription(names, requirementCount, isIso)}
+      description={showSelection && selection ? selection : detail}
+      descriptionTip={showSelection && selection ? detail : undefined}
       error={error}
       actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: formatInlineCount(names.length) }) : t("activate1Text", { value: names[0] })}
       actionVariant="primary"

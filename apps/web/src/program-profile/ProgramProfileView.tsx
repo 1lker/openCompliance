@@ -27,9 +27,10 @@ import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsCompact } from "../ui/breakpoints";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, InlineRow, ItemLines, ListRow, Page, PageFailure, RowGoEnd, Rows, RowWithAction,
+  ActionLink, Actions, ContentStack, DividerRow, DividerRows, InlineRow, ListRow, Page, PageFailure, RowGoEnd, Rows, RowWithAction,
 } from "../ui/layout";
 import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
@@ -358,7 +359,12 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
             {starterRows.map((row) => (
               <DividerRow key={row.key}>
                 <RowWithAction
-                  summary={<ItemLines lead={<Text as="span" type="label">{row.lead}</Text>} supporting={<Text type="supporting" color="secondary">{row.supporting}</Text>} />}
+                  summary={(
+                    <InlineRow>
+                      <Text as="span" type="label">{row.lead}</Text>
+                      <DescriptionTip title={row.lead} description={row.supporting} />
+                    </InlineRow>
+                  )}
                   action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
                 />
               </DividerRow>
@@ -372,6 +378,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       )}
       {confirming && (
         <ActivateFrameworksDialog
+          showSelection
           names={selectedPacks.map(packListName)}
           requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
           isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
