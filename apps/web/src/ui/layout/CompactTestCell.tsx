@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import "../ui.css";
 
@@ -12,18 +12,20 @@ export function CompactTestCell({ title, titleText, fact, detail, more, result, 
   result?: ReactNode;
   checked?: ReactNode;
 }) {
-  const heading = <div className="oc-test-heading" title={titleText}>{title}</div>;
+  const factRef = useRef<HTMLSpanElement>(null);
+  const heading = <span className="oc-test-heading" title={titleText}>{title}</span>;
   const finding = fact && (
-    <Tooltip content={detail ?? fact} touchTrigger="tap">
-      <span className="oc-test-fact" title={detail ?? fact}>{fact}</span>
-    </Tooltip>
+    <>
+      <span className="oc-test-fact" ref={factRef}>{fact}</span>
+      <Tooltip anchorRef={factRef} content={detail ?? fact} touchTrigger="tap" />
+    </>
   );
   if (result === undefined) {
     return (
       <div className="oc-test-line">
         {heading}
         {finding}
-        {more}
+        {more && <span>{more}</span>
       </div>
     );
   }
@@ -33,8 +35,8 @@ export function CompactTestCell({ title, titleText, fact, detail, more, result, 
       <div className="oc-test-line">
         {result}
         {finding}
-        {more}
-        <div className="oc-test-time">{checked}</div>
+        {more && <span>{more}</span>
+        <span className="oc-test-time">{checked}</span>
       </div>
     </div>
   );
