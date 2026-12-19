@@ -143,7 +143,7 @@
     "appCode": "Doğrulama kodu",
     "enterAppCode": "Onaylamak için doğrulama uygulamanızdaki kodu girin.",
     "wrongAppCode": "Bu, uygulamanın şu anki kodu değil. Bir sonraki kodu bekleyip tekrar deneyin.",
-    "passwordStartAgain": "Bu kurulumun süresi doldu. Pencereyi kapatıp şifreyi yeniden kurun.",
+    "passwordStartAgain": "Bu kurulum artık açık değil. Pencereyi kapatıp şifreyi yeniden kurun.",
     "newPassword": "Yeni şifre",
     "currentPassword": "Mevcut şifre",
     "enterCurrentPassword": "Devam etmek için mevcut şifrenizi girin.",
@@ -155,7 +155,9 @@
     "codesUse": "Doğrulama uygulamanızı kullanamadığınızda her kod bir kez giriş yapmanızı sağlar.",
     "copyCodes": "Kurtarma kodlarını kopyala",
     "codesStored": "Kodları kaydettim",
-    "done": "Tamam"
+    "done": "Tamam",
+    "codesLabel_one": "{{count}} kod",
+    "codesLabel_other": "{{count}} kod"
   },
   "workspaceLanguage": {
     "label": "Varsayılan dil",
@@ -416,7 +418,10 @@
     "startAgain": "Baştan başla",
     "wrongPassword": "E-posta veya şifre yanlış.",
     "wrongCode": "Bu kod kabul edilmedi. Bir sonraki kodu bekleyin; yine olmazsa baştan başlayın.",
-    "wrongRecoveryCode": "Bu kurtarma kodu kabul edilmedi. Her kod bir kez çalışır."
+    "wrongRecoveryCode": "Bu kurtarma kodu kabul edilmedi.",
+    "passwordBlocked": "Devam etmek için e-postanızı ve şifrenizi girin.",
+    "codeBlocked": "Devam etmek için kodu girin.",
+    "passwordRefused": "Şu anda şifreyle giriş yapamazsınız. Bir yöneticiden giriş bağlantısı isteyin."
   },
   "example": {
     "title": "Örnek çalışma alanı",

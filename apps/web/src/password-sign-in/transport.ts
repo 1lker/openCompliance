@@ -9,6 +9,13 @@ import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { createSignInThrottledError } from "../workspace-session/signInError";
 
+/**
+ * Longest a request that checks a password may take. The server waits up to ten seconds for the check's turn and
+ * then does the work, and a request given up before its answer counts as a wrong password: giving up sooner than
+ * the server would use up one of the member's attempts on a password that was right.
+ */
+export const PASSWORD_CHECK_TIMEOUT_MS = 25_000;
+
 /** The shortest password the server keeps (`password_too_short` below it). */
 export const PASSWORD_MIN_LENGTH = 12;
 
@@ -20,9 +27,10 @@ export async function loadPasswordOffered(signal?: AbortSignal): Promise<boolean
   return isRecord(options) && options.password === true;
 }
 
-async function post(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
+async function post(path: string, body: unknown): Promise<Response> {
   const response = await fetch(path, {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(body),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    signal: withRequestTimeout(undefined, PASSWORD_CHECK_TIMEOUT_MS), cache: "no-store",
   });
   if (response.status === 429) {
     throw createSignInThrottledError(response.headers.get("Retry-After"), response.headers.get("Date"));
@@ -31,14 +39,14 @@ async function post(path: string, body: unknown, signal: AbortSignal): Promise<R
 }
 
 /** The first step: the right password starts the second step for this browser and opens no session. */
-export async function signInWithPassword(input: components["schemas"]["PasswordSignIn"], signal: AbortSignal): Promise<void> {
-  const response = await post("/api/sign-in/password", input, signal);
+export async function signInWithPassword(input: components["schemas"]["PasswordSignIn"]): Promise<void> {
+  const response = await post("/api/sign-in/password", input);
   if (!response.ok) throw new ApiError(response.status, await readErrorCode(response));
 }
 
 /** The second step: a code from the authenticator app, or a recovery code, opens the session. */
-export async function finishPasswordSignIn(input: components["schemas"]["SecondStep"], signal: AbortSignal): Promise<void> {
-  const response = await post("/api/sign-in/code", input, signal);
+export async function finishPasswordSignIn(input: components["schemas"]["SecondStep"]): Promise<void> {
+  const response = await post("/api/sign-in/code", input);
   if (!response.ok) {
     // A reviewer whose audit access ended is told why, as after a link.
     await noteSessionRefusal(response.clone());
@@ -54,7 +62,7 @@ async function account(access: WorkspaceAccess, path: string, options: RequestIn
   const { payload } = await requestWorkspaceRoleResponse(path, access, access.role, {
     ...options,
     headers: options.body ? { "Content-Type": "application/json" } : undefined,
-    signal: withRequestTimeout(options.signal ?? undefined),
+    signal: withRequestTimeout(options.signal ?? undefined, options.method ? PASSWORD_CHECK_TIMEOUT_MS : undefined),
   });
   return payload;
 }
@@ -120,7 +128,7 @@ export async function replaceRecoveryCodes(access: WorkspaceAccess, currentPassw
 async function bare(path: string, method: "PUT" | "POST", body: unknown): Promise<void> {
   const response = await fetch(path, {
     method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    signal: withRequestTimeout(), cache: "no-store",
+    signal: withRequestTimeout(undefined, PASSWORD_CHECK_TIMEOUT_MS), cache: "no-store",
   });
   if (!response.ok) throw new ApiError(response.status, await readErrorCode(response));
 }

@@ -42,7 +42,7 @@ The server keeps none of it as given: the password as an Argon2id hash with its 
 
 Passwords stay in the database when the server moves to shared sign-in, where nobody can use them, and work again if it moves back.
 
-These are the routes. The app's own pages for them (the sign-in page and **Settings > Account**) arrive in the release after the routes; until then they are reachable through the API only.
+These are the routes.
 
 | Route | What it does |
 |---|---|

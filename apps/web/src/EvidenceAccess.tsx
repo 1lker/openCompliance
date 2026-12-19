@@ -14,6 +14,7 @@ import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
+import { SignInBlocked } from "./workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
@@ -80,7 +81,7 @@ export function EvidenceSignIn({
           invitationCode={invitationCode} secondary={saml} />
       )}
       {method === "code" && passwordOffered && way === "password" && (
-        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} />
+        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} secondary={saml} />
       )}
       {method === "code" && !(passwordOffered && way === "password") && (
         <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}
@@ -94,10 +95,6 @@ export function EvidenceSignIn({
  * One line above a sign-in form's submit while it cannot be pressed, saying what it needs. It sits with the submit,
  * as a form drawer's footer sets its reason, not between the submit and the field.
  */
-function SignInBlocked({ id, children }: { id: string; children: string }) {
-  return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
-}
-
 function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; returnTo?: string; level: 2 | 3 }) {
   const { t } = useTranslation();
   const [workspaceId, setWorkspaceId] = useState(workspace ?? "");

@@ -42,14 +42,28 @@ function refusalText(t: TFunction, failure: unknown, wrong: string): string {
 
 type DialogProps = { access: WorkspaceAccess; isOpen: boolean; onClose: () => void };
 
-/** Clears a dialog's typed secrets whenever it opens, so none outlives the form it was typed into. */
-function useResetOnOpen(isOpen: boolean, reset: () => void) {
-  const latest = useRef(reset);
-  latest.current = reset;
+/** Long enough for a closing dialog to leave the screen before what it showed is cleared. */
+const FORGET_AFTER_CLOSE_MS = 400;
+
+/**
+ * Clears a dialog's secrets (what was typed, and what the server answered once) when it opens and again once it
+ * has closed, so none outlives the form it belonged to while Settings stays open.
+ */
+function useForgetWhenClosed(isOpen: boolean, forget: () => void) {
+  const latest = useRef(forget);
+  latest.current = forget;
   useEffect(() => {
-    if (isOpen) latest.current();
+    if (isOpen) {
+      latest.current();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => latest.current(), FORGET_AFTER_CLOSE_MS);
+    return () => window.clearTimeout(timer);
   }, [isOpen]);
 }
+
+/** A mutation whose answer is a secret leaves the cache as soon as the form lets go of it. */
+const UNCACHED = { gcTime: 0 } as const;
 
 function useRefreshAccountSignIn(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
@@ -71,24 +85,27 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
   const [setup, setSetup] = useState<AuthenticatorSetup>();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  useResetOnOpen(isOpen, () => {
-    setPassword("");
-    setSetup(undefined);
-    setCode("");
-    setError("");
-  });
+  // The step stays while the dialog closes, so its title and button do not change under the reader.
+  const [step, setStep] = useState<"password" | "app">("password");
 
   const start = useMutation({
+    ...UNCACHED,
     mutationFn: () => startPassword(access, password),
     onSuccess: (next) => {
       setPassword("");
       setSetup(next);
+      setStep("app");
+      start.reset();
+      // Replacing a forgotten password has already removed the old one; the row must not go on showing it.
+      void refresh();
     },
     onError: (failure) => setError(refusalText(t, failure, t("account.passwordFailed"))),
   });
   const confirm = useMutation({
+    ...UNCACHED,
     mutationFn: () => confirmPassword(access, code.trim()),
     onSuccess: (codes) => {
+      confirm.reset();
       void refresh();
       onClose();
       onCodes(codes);
@@ -100,26 +117,36 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
         : refusalText(t, failure, t("account.wrongAppCode")));
     },
   });
+  useForgetWhenClosed(isOpen, () => {
+    setPassword("");
+    setSetup(undefined);
+    setCode("");
+    setError("");
+    if (isOpen) setStep("password");
+    start.reset();
+    confirm.reset();
+  });
   const busy = start.isPending || confirm.isPending;
   const tooShort = [...password].length < PASSWORD_MIN_LENGTH;
+  const app = step === "app";
 
   function submit() {
     if (busy) return;
     setError("");
     if (setup) confirm.mutate();
-    else start.mutate();
+    else if (!app) start.mutate();
   }
 
   return (
     <FormDialog
       isOpen={isOpen}
-      title={t(setup ? "account.connectApp" : replaces ? "account.replacePassword" : "account.setPassword")}
-      subtitle={setup ? undefined : replaces ? t("account.replaceEffect") : undefined}
+      title={t(app ? "account.connectApp" : replaces ? "account.replacePassword" : "account.setPassword")}
+      subtitle={app ? undefined : replaces ? t("account.replaceEffect") : undefined}
       cancelLabel={t("account.cancel")}
-      submitLabel={t(setup ? "account.confirmApp" : "account.continue")}
+      submitLabel={t(app ? "account.confirmApp" : "account.continue")}
       isSubmitting={busy}
-      isSubmitDisabled={setup ? !code.trim() : tooShort}
-      disabledReason={setup
+      isSubmitDisabled={app ? !code.trim() : tooShort}
+      disabledReason={app
         ? (code.trim() ? undefined : t("account.enterAppCode"))
         : (tooShort ? t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) : undefined)}
       isDirty={Boolean(setup) || password.length > 0}
@@ -128,7 +155,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
       onClose={onClose}
       onSubmit={submit}
     >
-      {setup ? (
+      {app ? setup && (
         <>
           <Text as="p" color="secondary">{t("account.scanHelp")}</Text>
           <QrCode rows={setup.qr} label={t("account.qrLabel")} />
@@ -176,12 +203,8 @@ function ChangePasswordDialog({ access, isOpen, onClose }: DialogProps) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [error, setError] = useState("");
-  useResetOnOpen(isOpen, () => {
-    setCurrent("");
-    setNext("");
-    setError("");
-  });
   const change = useMutation({
+    ...UNCACHED,
     mutationFn: () => changePassword({ currentPassword: current, newPassword: next }),
     onSuccess: () => {
       void refresh();
@@ -192,6 +215,12 @@ function ChangePasswordDialog({ access, isOpen, onClose }: DialogProps) {
       setCurrent("");
       setError(refusalText(t, failure, t("account.wrongCurrentPassword")));
     },
+  });
+  useForgetWhenClosed(isOpen, () => {
+    setCurrent("");
+    setNext("");
+    setError("");
+    change.reset();
   });
   const tooShort = [...next].length < PASSWORD_MIN_LENGTH;
   const blocked = !current ? t("account.enterCurrentPassword")
@@ -233,13 +262,11 @@ function ProofDialog({ access, isOpen, onClose, kind, onCodes }: DialogProps & {
   const refresh = useRefreshAccountSignIn(access);
   const [current, setCurrent] = useState("");
   const [error, setError] = useState("");
-  useResetOnOpen(isOpen, () => {
-    setCurrent("");
-    setError("");
-  });
   const act = useMutation({
+    ...UNCACHED,
     mutationFn: async () => (kind === "codes" ? replaceRecoveryCodes(access, current) : removePassword(current).then(() => undefined)),
     onSuccess: (codes) => {
+      act.reset();
       void refresh();
       onClose();
       if (codes) onCodes(codes);
@@ -249,6 +276,11 @@ function ProofDialog({ access, isOpen, onClose, kind, onCodes }: DialogProps & {
       setCurrent("");
       setError(refusalText(t, failure, t("account.wrongCurrentPassword")));
     },
+  });
+  useForgetWhenClosed(isOpen, () => {
+    setCurrent("");
+    setError("");
+    act.reset();
   });
   const remove = kind === "remove";
   return (
@@ -294,7 +326,7 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
       <SecretCard>
         <OneTimeValueField
           value={codes.join(" ")}
-          label={t("account.recoveryCodes")}
+          label={t("account.codesLabel", { count: codes.length })}
           copyLabel={t("account.copyCodes")}
           copiedAnnouncement={t("account.copied")}
           copyFailedMessage={t("account.copyFailed")}

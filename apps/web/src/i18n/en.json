@@ -143,7 +143,7 @@
     "appCode": "Authenticator code",
     "enterAppCode": "Enter the code from your authenticator app to confirm.",
     "wrongAppCode": "That is not the app's current code. Wait for the next code and try again.",
-    "passwordStartAgain": "This setup ran out. Close it and set the password again.",
+    "passwordStartAgain": "This setup is no longer open. Close it and set the password again.",
     "newPassword": "New password",
     "currentPassword": "Current password",
     "enterCurrentPassword": "Enter your current password to continue.",
@@ -155,7 +155,9 @@
     "codesUse": "Each code signs you in once when you cannot use your authenticator app.",
     "copyCodes": "Copy recovery codes",
     "codesStored": "I saved these codes",
-    "done": "Done"
+    "done": "Done",
+    "codesLabel_one": "{{count}} code",
+    "codesLabel_other": "{{count}} codes"
   },
   "workspaceLanguage": {
     "label": "Default language",
@@ -416,7 +418,10 @@
     "startAgain": "Start again",
     "wrongPassword": "That email or password is wrong.",
     "wrongCode": "That code did not work. Wait for the next code, or start again if it keeps failing.",
-    "wrongRecoveryCode": "That recovery code did not work. Each code works once."
+    "wrongRecoveryCode": "That recovery code did not work.",
+    "passwordBlocked": "Enter your email and password to continue.",
+    "codeBlocked": "Enter the code to continue.",
+    "passwordRefused": "You cannot sign in with a password right now. Ask an administrator for a sign-in link."
   },
   "example": {
     "title": "Example workspace",
