@@ -742,7 +742,9 @@
     "openAnthropic": "Anthropic sayfasını aç",
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openClerk": "Clerk sayfasını aç",
+    "openDoppler": "Doppler'ı aç",
     "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
+    "dopplerResources": "Çalışma alanı",
     "openKubernetes": "Kubernetes’i aç",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
@@ -773,6 +775,7 @@
     "openaiResources": "Kullanıcılar, davetler ve proje API anahtarları",
     "openOpenai": "OpenAI bağlantısını aç",
     "clerk": "Clerk",
+    "doppler": "Doppler",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1459,6 +1462,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Gizli anahtar",
         "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
+      },
+      "DOPPLER_WORKPLACE_ID": {
+        "label": "Workplace kimliği",
+        "hint": "Doppler adresinizde dashboard.doppler.com/workplace/ kısmından sonraki bölüm."
+      },
+      "DOPPLER_AUDIT_TOKEN_FILE": {
+        "label": "Audit token'ı",
+        "hint": "dp.audit. ile başlar. Salt okunur: gizli değerleri göremez ve hiçbir şeyi değiştiremez."
+      },
+      "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
+        "label": "Hizmet hesabı token'ı",
+        "hint": "dp.sa. ile başlar. Yalnızca token testi için; rolüne yalnızca View Service Accounts ve View Service Account API Tokens izinleri gerekir."
       },
       "KUBERNETES_URL": {
         "label": "API sunucusu",
