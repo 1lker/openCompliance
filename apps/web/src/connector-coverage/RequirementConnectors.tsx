@@ -10,7 +10,7 @@ import { ContentStack, DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { NO_AUTOMATED_TEST } from "./counting";
-import { CONNECTOR_STATES, coverageHref } from "./display";
+import { connectionStatus, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { useConnectorCoverage } from "./useConnectorCoverage";
 
@@ -56,7 +56,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
           {connected.length > 0 && (
             <DividerRows kind="log">
               {connected.map(({ connector, test }) => {
-                const { health, detail } = CONNECTOR_STATES[connector.state];
+                const { health, detail } = connectionStatus(connector);
                 return (
                   <TightStack key={test.ruleId}>
                     <Mark kind="connector" id={connector.provider}>

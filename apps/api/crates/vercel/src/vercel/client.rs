@@ -354,13 +354,19 @@ struct RawDrainDeliveryStats {
     failures: Option<u64>,
 }
 
-/// Per https://openapi.vercel.sh/ (`GET /v10/projects`), `projects` is required on paginated
-/// object responses.
+// Both project and project environment listings can be bare arrays. Match
+// the envelope explicitly: a malformed object is never an empty list.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ListingResponse<Item, Page> {
+    Array(Vec<Item>),
+    Page(Page),
+}
+
 #[derive(Deserialize)]
 struct RawProjectsPage {
     projects: Vec<RawProject>,
-    #[serde(default)]
-    pagination: Option<RawPagination>,
+    pagination: RawPagination,
 }
 
 #[derive(Deserialize)]
@@ -690,11 +696,7 @@ impl From<RawEnvMetadata> for EnvVarMetadata {
     }
 }
 
-/// Per https://openapi.vercel.sh/ (`GET /v10/projects/{idOrName}/env`), the 200 response is a
-/// `oneOf` between paginated/list wrappers (`{ envs, pagination }` and
-/// `{ envs, hiddenProductionEnvCount }`) and a single-variable object without `envs`. Requiring
-/// `envs` rejects both the single-object variant and any unexpected/missing-wrapper JSON object
-/// as `SourceError::InvalidResponse` (`insufficient_evidence`, never a false `passed`).
+// The two object variants carry pagination or a hidden production count.
 #[derive(Deserialize)]
 struct RawProjectEnvPage {
     envs: Vec<RawEnvMetadata>,
@@ -1070,9 +1072,16 @@ impl Vercel {
                 }
             };
             let error = match self.fetch(url, token, deadline).await {
-                Ok(bytes) => match serde_json::from_slice::<RawProjectsPage>(&bytes) {
-                    Ok(page) => {
-                        items.extend(page.projects.into_iter().map(|project| {
+                Ok(bytes) => match serde_json::from_slice::<
+                    ListingResponse<RawProject, RawProjectsPage>,
+                >(&bytes)
+                {
+                    Ok(response) => {
+                        let (projects, pagination) = match response {
+                            ListingResponse::Array(projects) => (projects, None),
+                            ListingResponse::Page(page) => (page.projects, Some(page.pagination)),
+                        };
+                        items.extend(projects.into_iter().map(|project| {
                             let git_repo = project.link.map(|link| {
                                 match (link.org, link.repo, link.link_type) {
                                     (Some(org), Some(repo), _) => {
@@ -1111,8 +1120,7 @@ impl Vercel {
                                     .and_then(|s| s.firewall_enabled),
                             }
                         }));
-                        match page
-                            .pagination
+                        match pagination
                             .as_ref()
                             .map_or(Ok(None), RawPagination::next_cursor_typed)
                         {
@@ -1313,8 +1321,16 @@ impl Vercel {
             }
         };
         match self.fetch(url, token, deadline).await {
-            Ok(bytes) => match serde_json::from_slice::<RawProjectEnvPage>(&bytes) {
-                Ok(page) => {
+            Ok(bytes) => match serde_json::from_slice::<
+                ListingResponse<RawEnvMetadata, RawProjectEnvPage>,
+            >(&bytes)
+            {
+                Ok(ListingResponse::Array(envs)) => ProjectEnvListing {
+                    envs: envs.into_iter().map(EnvVarMetadata::from).collect(),
+                    hidden_production_env_count: 0,
+                    error: None,
+                },
+                Ok(ListingResponse::Page(page)) => {
                     let hidden_production_env_count = page.hidden_production_env_count.unwrap_or(0);
                     let envs: Vec<EnvVarMetadata> =
                         page.envs.into_iter().map(EnvVarMetadata::from).collect();
@@ -1323,6 +1339,12 @@ impl Vercel {
                         .as_ref()
                         .map_or(Ok(None), RawPagination::next_cursor)
                     {
+                        Ok(None)
+                            if page.pagination.is_none()
+                                && page.hidden_production_env_count.is_none() =>
+                        {
+                            Some(SourceError::InvalidResponse)
+                        }
                         Ok(None) => None,
                         Ok(Some(_)) => Some(SourceError::PaginationGap),
                         Err(error) => Some(error),

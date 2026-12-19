@@ -274,12 +274,21 @@ async fn an_operator_runs_vercel_checks_replays_offline_and_leaks_no_secrets() {
             .all(|perm| perm["granted"].is_null())
     );
 
+    crate::connector_contract::schedule::read_after_save(
+        &mut *pool.acquire().await.unwrap(),
+        crate::connector_contract::Provider::Vercel,
+        &workspace,
+        "priya",
+    )
+    .await
+    .unwrap();
     let (status, running) = started(&state, &vercel, &operator, &workspace, "priya")
         .await
         .unwrap();
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(running["running"], true);
     wait_for_run(&pool, &workspace, 1).await;
+    assert!(super::claim_due(&pool, &workspace).await.unwrap().is_none());
 
     let (_, connection) = shown(&state, &vercel, &operator).await.unwrap();
     let latest = &connection["latestRun"];

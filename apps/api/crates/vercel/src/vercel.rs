@@ -225,7 +225,7 @@ pub struct Collected {
 
 /// Health after a run: a token refused before anything was read or on any endpoint mid-run is
 /// revoked; a non-plan-gated read error or HTTP-200 permission omission
-/// (`team.limited == Some(true)`, Enterprise team omitting `saml`, or
+/// (`team.limited == Some(true)`, or
 /// `hiddenProductionEnvCount > 0`) degrades health while plan-gated Enterprise features on
 /// Hobby/Pro do not.
 /// References:
@@ -239,15 +239,13 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             reason: Some(CoverageReason::MissingPermission),
         };
     }
-    let team_permission_omission = inputs.team.as_ref().and_then(|team| {
-        let limited = team.limited == Some(true);
-        let enterprise_missing_saml = team
-            .plan
-            .as_deref()
-            .is_some_and(|plan| plan.trim().eq_ignore_ascii_case("enterprise"))
-            && team.saml.is_none();
-        (limited || enterprise_missing_saml).then_some(SourceError::PermissionDenied)
-    });
+    // SAML is optional even on a full team response. Its absence alone
+    // says nothing about the token's permissions.
+    let team_permission_omission = inputs
+        .team
+        .as_ref()
+        .filter(|team| team.limited == Some(true))
+        .map(|_| SourceError::PermissionDenied);
     let errors = [
         inputs.team_error,
         team_permission_omission,
@@ -726,17 +724,11 @@ pub async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO vercel_check_schedules (workspace_id, lease_until, claim_fence)
-         VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
-         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
-         WHERE vercel_check_schedules.lease_until IS NULL
-            OR vercel_check_schedules.lease_until <= statement_timestamp()
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(connection)
+    Ok(crate::connector_contract::schedule::claim_manual(
+        connection,
+        crate::connector_contract::Provider::Vercel,
+        workspace,
+    )
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
