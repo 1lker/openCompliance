@@ -42,6 +42,7 @@ function useLogo(png?: string | null) {
 export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
   const { t } = useTranslation("policies-risks-checks");
   const [name, setName] = useState("");
+  const [submitted, setSubmitted] = useState(false);
   const policy = useQuery({
     queryKey: ["public-policy"],
     retry: false,
@@ -61,8 +62,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
   });
   const icon = useLogo(policy.data?.workspaceLogo);
   const refused = policy.error?.message === "404" || accept.error?.message === "404";
-  const invalid = accept.error?.message === "400" || Array.from(name.trim()).length > TITLE_MAX;
-  const disabled = !name.trim() || invalid || accept.isPending;
+  const invalid = accept.error?.message === "400" || !name.trim() || Array.from(name.trim()).length > TITLE_MAX;
   const brand = {
     name: (!refused && policy.data?.workspaceName) || t("shell-home:nav.openCompliance"),
     icon: refused ? undefined : icon,
@@ -80,14 +80,17 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
           <PageFailure kind="load" title={t("ack.readAssignedFailed")} onRetry={() => void policy.refetch()} />
         ) : (
           <PublicDocument
-            onSubmit={() => { if (!disabled) accept.mutate(); }}
+            onSubmit={() => {
+              setSubmitted(true);
+              if (!invalid && !accept.isPending) accept.mutate();
+            }}
             field={(
               <TextInput label={t("ack.typedName")} value={name} isDisabled={accept.isPending}
-                status={invalid ? { type: "error", message: t("ack.invalidName") } : undefined}
+                status={submitted && invalid ? { type: "error", message: t("ack.invalidName") } : undefined}
                 onChange={(value) => { setName(value); if (accept.isError) accept.reset(); }}
               />
             )}
-            action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={disabled} />}
+            action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={accept.isPending} />}
           >
             <PageHeader title={policy.data.title} />
             <ContentStack>

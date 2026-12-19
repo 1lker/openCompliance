@@ -900,7 +900,7 @@ ol.oc-rows {
   padding-inline: var(--spacing-3) var(--spacing-6);
 }
 
-.oc-assignment-head > :last-child:not(:first-child) {
+.oc-assignment-head > .oc-assignment-action-label {
   margin-inline-start: auto;
 }
 

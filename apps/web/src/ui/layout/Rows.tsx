@@ -35,8 +35,8 @@ export function AssignmentHead({ person, assigned, action }: { person: string; a
   return (
     <div className="oc-assignment-head">
       <Text type="supporting" color="secondary">{person}</Text>
-      {assigned}
-      {action && <Text type="supporting" color="secondary">{action}</Text>}
+      {assigned && <Text type="supporting" color="secondary"><span aria-hidden="true">· </span>{assigned}</Text>}
+      {action && <Text className="oc-assignment-action-label" type="supporting" color="secondary">{action}</Text>}
     </div>
   );
 }
