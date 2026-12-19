@@ -26,8 +26,8 @@
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "defender": {
-    "register": "App registrations altında yalnızca bu kuruluş için ayrı bir uygulama kaydedin. Overview'dan Uygulama (istemci) kimliğini ve Dizin (kiracı) kimliğini kopyalayın.",
-    "permissions": "API permissions altında bu uygulama izinlerini ekleyin. WindowsDefenderATP'yi APIs my organization uses altında bulursunuz. Machine.Read.All zorunludur; diğerlerinin her biri bir denetimi açar.",
+    "register": "Uygulama kaydetme yetkisine sahip bir hesap kullanın. Entra ID > App registrations > New registration yolunu izleyin. Ayrı bir uygulamaya ad verin, kiracınız için Single tenant only seçeneğini belirleyip Register'a tıklayın. Overview sayfasından Application (client) ID ve Directory (tenant) ID değerlerini kopyalayın.",
+    "permissions": "API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions yolunu izleyin. Cihazlar ve taramalar için Machine.Read.All, güvenlik açığı denetimleri için Vulnerability.Read.All iznini seçip Add permissions'a tıklayın. Defender XDR uyarıları ve olayları için Microsoft Graph > Application permissions altında aynı adımları izleyin. ThreatHunting.Read.All iznini yalnızca isteğe bağlı gelişmiş tehdit avcılığı sorguları için ekleyin.",
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "okta": {
