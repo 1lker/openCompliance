@@ -846,6 +846,26 @@ impl fmt::Debug for TenableVmClient {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        use open_compliance_connectors::secret_file::read;
+        let until = super::deadline();
+
+        let access = read(&self.access_key_file).await.ok()?;
+        let secret = read(&self.secret_key_file).await.ok()?;
+        let keys = ApiKeys::new(access.as_str(), secret.as_str())?;
+        let url = self.tenable.endpoint_url(&["users", "me"]).ok()?;
+        let bytes = self
+            .tenable
+            .fetch_request(Method::GET, url, None, &keys, until)
+            .await
+            .ok()?;
+        let user: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        Some(user["container_uuid"].as_str()?.to_owned())
+    }
+}
+
 impl TenableVmClient {
     /// Creates a production client strictly validated against the two official Tenable VM HTTPS
     /// origins (`cloud.tenable.com` and `fedcloud.tenable.com`).

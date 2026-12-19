@@ -143,6 +143,22 @@ impl fmt::Debug for Notion {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        use open_compliance_connectors::secret_file::read;
+        let until = super::deadline();
+
+        let token = AuthToken::new(read(&self.token_file).await.ok()?.as_str())?;
+        let mut url = self.notion.page_url(None);
+        url.set_path("/v1/users/me");
+        url.set_query(None);
+        let bytes = self.notion.fetch_page(url, &token, until).await.ok()?;
+        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        Some(data.pointer("/bot/workspace_id")?.as_str()?.to_owned())
+    }
+}
+
 impl Notion {
     pub fn new() -> Result<Self, SourceError> {
         let origin = Url::parse(ORIGIN).map_err(|_| SourceError::Unavailable)?;

@@ -87,6 +87,38 @@ impl fmt::Debug for Config {
 }
 
 impl Config {
+    /// Only accept the account subdomain returned by the authenticated regional API.
+    pub async fn verified_account(&self) -> Option<String> {
+        let until = deadline();
+        let secret = read_secret_file(self.credentials.file_path()).await?;
+        let auth = match &self.credentials {
+            Credentials::ApiKey { .. } => AuthHeader::from_api_key(&secret)?,
+            Credentials::OauthApp {
+                subdomain,
+                client_id,
+                ..
+            } => {
+                self.client
+                    .core_oauth_token(self.region, subdomain, client_id, &secret, until)
+                    .await
+                    .ok()?
+                    .header
+            }
+        };
+        let url = self.region.api_origin().join("/users?limit=1").ok()?;
+        let bytes = self.client.get_json_bytes(url, &auth, until).await.ok()?;
+        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let page = url::Url::parse(data.pointer("/users/0/html_url")?.as_str()?).ok()?;
+        let name = page.domain()?.split('.').next()?;
+        if !valid_subdomain(name)
+            || self.subdomain().is_some_and(|expected| expected != name)
+            || page.origin().ascii_serialization() != self.region.web_origin(name)
+        {
+            return None;
+        }
+        Some(page.domain()?.to_owned())
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }

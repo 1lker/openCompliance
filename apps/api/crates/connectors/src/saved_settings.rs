@@ -619,6 +619,24 @@ pub async fn save(
             .await?;
         }
     }
+    if matches!(
+        connection.provider,
+        Provider::Datadog
+            | Provider::TenableVm
+            | Provider::QualysVmdr
+            | Provider::Rippling
+            | Provider::Deel
+            | Provider::Knowbe4
+            | Provider::Notion
+            | Provider::Pagerduty
+            | Provider::Snyk
+    ) {
+        sqlx::query("SELECT request_connector_identity($1,$2,true)")
+            .bind(workspace_id)
+            .bind(connection.provider.as_str())
+            .execute(&mut *tx)
+            .await?;
+    }
     Ok(())
 }
 

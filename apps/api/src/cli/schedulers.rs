@@ -477,6 +477,70 @@ pub(super) async fn start_and_layer(
     let qualys_vmdr_schedule = qualys_vmdr
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
+    // A probe is independent of the run and has no way to change its result.
+    // A reload aborts the worker before replacing the runtime credential files.
+    let identity_worker = (background && !state.access.approval_example).then(|| {
+        let pool = state.pool.clone();
+        let loaded = open_compliance_connectors::saved_settings::loaded_at()
+            .unwrap_or_else(chrono::Utc::now);
+        let datadog = datadog.clone();
+        let tenable_vm = tenable_vm.clone();
+        let qualys_vmdr = qualys_vmdr.clone();
+        let notion = notion.clone();
+        let knowbe4 = knowbe4.clone();
+        let pagerduty = pagerduty.clone();
+        let snyk = snyk.clone();
+        let rippling = rippling.clone();
+        let deel = deel.clone();
+        tokio::spawn(async move {
+            use open_compliance_connectors::account_identity;
+            use std::time::Duration;
+            macro_rules! check {
+                ($config:ident,$provider:ident) => {
+                    if let Some(config) = &$config {
+                        let workspace = config.workspace();
+                        let provider = Provider::$provider;
+                        if let Ok(Some(request)) =
+                            account_identity::claim(&pool, workspace, provider, loaded).await
+                        {
+                            let account = tokio::time::timeout(
+                                Duration::from_secs(10),
+                                Box::pin(config.verified_account()),
+                            )
+                            .await
+                            .ok()
+                            .flatten();
+                            let _ = account_identity::finish(
+                                &pool,
+                                workspace,
+                                provider,
+                                request,
+                                account.as_deref(),
+                            )
+                            .await;
+                        }
+                    }
+                };
+            }
+            loop {
+                if matches!(
+                    crate::installation_identity::is_paused(&pool).await,
+                    Ok(false)
+                ) {
+                    check!(datadog, Datadog);
+                    check!(tenable_vm, TenableVm);
+                    check!(qualys_vmdr, QualysVmdr);
+                    check!(notion, Notion);
+                    check!(knowbe4, Knowbe4);
+                    check!(pagerduty, Pagerduty);
+                    check!(snyk, Snyk);
+                    check!(rippling, Rippling);
+                    check!(deel, Deel);
+                }
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+        })
+    });
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
     let signup_worker = state.access.multi_workspace.then(|| {
         tokio::spawn(open_compliance_identity::platform::signup::run(
@@ -717,6 +781,7 @@ pub(super) async fn start_and_layer(
     let audit_phases =
         background.then(|| tokio::spawn(audit_engagement::phases::schedule(state.pool.clone())));
     let handles = [
+        identity_worker,
         signup_worker,
         audit_phases,
         task_sync,

@@ -575,6 +575,23 @@ impl fmt::Debug for Deel {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        use open_compliance_connectors::secret_file::read;
+        let until = super::deadline();
+
+        let token = Token::new(read(&self.token_file).await.ok()?.as_str())?;
+        let url = self.deel.origin.join("/rest/organizations").ok()?;
+        let bytes = self.deel.fetch(url, &token, until).await.ok()?;
+        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let [org] = data["data"].as_array()?.as_slice() else {
+            return None;
+        };
+        Some(org["id"].as_str()?.to_owned())
+    }
+}
+
 impl Deel {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()

@@ -620,6 +620,27 @@ impl fmt::Debug for QualysClient {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        use open_compliance_connectors::secret_file::read;
+        let until = super::deadline();
+
+        let username = read(&self.username_file).await.ok()?;
+        let password = read(&self.password_file).await.ok()?;
+        let credentials = BasicCredentials::new(username.as_str(), password.as_str())?;
+        let url = self
+            .qualys
+            .endpoint_url(
+                "/api/2.0/fo/subscription/",
+                &[("action", "export"), ("export_type", "scan")],
+            )
+            .ok()?;
+        let bytes = self.qualys.fetch_get(url, &credentials, until).await.ok()?;
+        super::xml::subscription_id(std::str::from_utf8(&bytes).ok()?)
+    }
+}
+
 impl QualysClient {
     /// Creates a production client strictly validated against the 13 official Qualys HTTPS
     /// platform origins.
