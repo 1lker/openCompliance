@@ -793,6 +793,13 @@
   --oc-row-inset: 0px;
 }
 
+/* Centre the full touch target on the setup heading without making the band taller. */
+@media (width < 40rem), (pointer: coarse) {
+  .oc-region:has(.oc-instructions) > .oc-region-header .oc-region-title-line > button {
+    margin-block: calc((var(--spacing-8) - var(--spacing-11)) / 2);
+  }
+}
+
 /* The marker starts on the heading edge. A guide's touch padding supplies the end of its row. */
 ol.oc-instructions {
   max-inline-size: 40rem;
