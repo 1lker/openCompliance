@@ -334,10 +334,10 @@ export default function ResponsibilitiesView({
             onClose={() => setTask(undefined)}
             title={t("responsibilities.removeTitle", { name: active.responsibility.name })}
             description={(
-              <InlineRow as="span" wrap="nowrap">
+              <>
                 {t("responsibilities.removeHint")}
-                <DescriptionTip title={t("responsibilities.removeHolder")} description={t("responsibilities.removeHelp")} />
-              </InlineRow>
+                <DescriptionTip inline title={t("responsibilities.removeHolder")} description={t("responsibilities.removeHelp")} />
+              </>
             )}
             error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.removeHolder")}
@@ -363,15 +363,16 @@ export default function ResponsibilitiesView({
             onClose={() => setTask(undefined)}
             title={t("responsibilities.moveTitle", { name: memberLabel(active.to) })}
             description={(
-              <InlineRow as="span" wrap="nowrap">
+              <>
                 {t("responsibilities.moveHint", {
                   from: memberLabel(active.from), items: itemsSentence(active.items), name: active.responsibility.name,
                 })}
                 <DescriptionTip
+                  inline
                   title={t("responsibilities.move")}
                   description={t("responsibilities.moveHelp", { to: memberLabel(active.to) })}
                 />
-              </InlineRow>
+              </>
             )}
             error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.move")}

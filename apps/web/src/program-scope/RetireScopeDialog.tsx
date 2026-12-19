@@ -74,8 +74,8 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       useFormLayout={false}
     >
       <Text as="p">
-        {t("scope.retireHint")}{" "}
-        <DescriptionTip title={t("scope.retire")} description={t("scope.retireHelp")} />
+        {t("scope.retireHint")}
+        <DescriptionTip inline title={t("scope.retire")} description={t("scope.retireHelp")} />
       </Text>
       <FormLayout defaultOptionality="required">
         <DateField label={t("scope.firstExcluded")} presentation="native" isRequired isDisabled={busy}

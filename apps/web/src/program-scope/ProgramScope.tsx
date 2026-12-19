@@ -551,8 +551,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
             />
           ) : (
             <OcEmptyState variant="first-use" headingLevel={2}>
-              {t(filter === "active" ? "scope.empty" : "scope.emptyRetired")}{" "}
+              {t(filter === "active" ? "scope.empty" : "scope.emptyRetired")}
               <DescriptionTip
+                inline
                 title={t(filter === "active" ? "scope.empty" : "scope.emptyRetired")}
                 description={t(filter === "active" ? "scope.emptyHint" : "scope.emptyRetiredHint")}
               />
