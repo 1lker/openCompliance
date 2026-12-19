@@ -6,7 +6,6 @@ import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,13 +17,13 @@ import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { FailingFinding } from "../evidence/FailingFinding";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {ContentStack,
+import {
+  ContentStack,
   Facts,
   MachineText,
   PageFailure,
@@ -34,14 +33,15 @@ import {ContentStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "./ism1660Policy";
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
-import {loadAwsConnection,
+import {
+  loadAwsConnection,
   runAwsTests,
   scheduleAwsTests,
   verifyAwsConnection,

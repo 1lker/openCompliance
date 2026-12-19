@@ -1,13 +1,7 @@
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Text } from "@astryxdesign/core/Text";
-import { DateText } from "../ui/DateText";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { HEROKU_TESTS } from "./rules";
 import type { HerokuTestResult } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type HerokuTestRow = {
   ruleId: string;

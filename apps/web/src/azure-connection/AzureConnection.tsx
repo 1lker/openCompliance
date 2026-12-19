@@ -19,7 +19,8 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import {ContentStack,
+import {
+  ContentStack,
   EmptyState,
   Facts,
   MachineText,
@@ -30,7 +31,6 @@ import {ContentStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
@@ -44,7 +44,6 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
-import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {

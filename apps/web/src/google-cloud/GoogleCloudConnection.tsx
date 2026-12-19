@@ -18,7 +18,8 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import {ContentStack,
+import {
+  ContentStack,
   DividerRows,
   EmptyState,
   Facts,
@@ -28,7 +29,7 @@ import {ContentStack,
   TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { serverHealthHref } from "../settings/links";

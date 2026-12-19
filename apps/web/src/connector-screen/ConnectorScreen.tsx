@@ -25,7 +25,8 @@ import { readCatalog, type TestCatalogEntry, type TestScopeState } from "../test
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {ContentStack,
+import {
+  ContentStack,
   Facts,
   MachineText,
   Page,
@@ -36,13 +37,10 @@ import {ContentStack,
   Rows,
   TightStack,
 } from "../ui/layout";
-import { ActionLink } from "../ui/layout/ActionLink";
-import { TextLink } from "../ui/layout/TextLink";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, type DataFailure } from "./ConnectorScreenNotice";
