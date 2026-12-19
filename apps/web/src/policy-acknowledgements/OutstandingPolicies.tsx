@@ -9,7 +9,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { sessionScopeKey } from "../shared/access";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { EmptyState, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
 import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -38,8 +38,7 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
     ? <PageFailure kind="load" title={t("ack.outstandingFailed")} onRetry={() => list.load()} />
     : null;
   if (!list.page) return failure;
-  const first = list.page.items[0];
-  if (!first) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
+  if (!list.page.items.length) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
 
   // People added later get their own dated group under the same policy title.
   const byPolicy = new Map<string, [Pending, ...Pending[]]>();
@@ -61,7 +60,12 @@ export default function OutstandingPolicies({ access, onScopeError, page, onPage
       <Text type="supporting" color="secondary">{t("ack.person")}</Text>
       <RowSections aria-label={t("ack.outstanding")}>
         {Array.from(byPolicy, ([key, rows]) => (
-          <RowSection key={key} label={rows[0].title} meta={assigned(rows[0])}>
+          <RowSection key={key} label={(
+            <InlineFacts tone="body">
+              {rows[0].title}
+              {assigned(rows[0])}
+            </InlineFacts>
+          )}>
             <Rows kind="assignments" aria-label={rows[0].title}>
               {rows.map((row) => (
                 <ListRow key={row.id}

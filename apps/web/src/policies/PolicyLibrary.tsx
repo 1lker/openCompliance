@@ -166,12 +166,12 @@ export default function PolicyLibrary({
     navigateList(policyListSearch(activeQuery, routeTab, page, facets));
   }, [activeQuery, facets, navigateList, routeTab]);
   const paging = useMemo(() => ({ page: routePage, onPageChange: toPage }), [routePage, toPage]);
+  // Only the visible list owns the page number and may correct it in the URL.
   const vm = usePolicyLibrary(access, onAccessChange, {
     q: activeQuery,
     state: stateFilter,
     owner: ownerFilter,
     review: reviewFilter,
-  // Only the visible list owns the page number and may correct it in the URL.
   }, pending ? undefined : paging);
   const { records } = vm;
   // The editor is closed and its name has left the address (Back with unsaved text leaves the address first, and the
