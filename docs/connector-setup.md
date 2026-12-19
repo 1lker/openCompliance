@@ -2263,8 +2263,8 @@ The Netlify connector reads one Netlify team (`account_slug`) over the public Ne
 The **Connect Netlify** form asks for **Team slug** and **Personal access token**. Netlify has no read-only token: the token can do whatever its owner can. Open Compliance only reads.
 
 1. **Team slug:** open your team in Netlify. The slug is the part after `/teams/` in the address, also shown under **Team settings** > **General**.
-2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks).
-3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token**. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set an expiry and copy the token (`nfp_…`).
+2. Sign in as a dedicated account with the **Owner** role on the team (a **Developer** works too, with fewer checks). Team audit logs require Pro or Enterprise. If the team requires SSO, sign in through SSO first.
+3. Open **User settings** > **Applications** > **Personal access tokens** > **New access token** and enter a name. If the team uses SAML SSO, tick **Allow access to my SAML-based Netlify team**. Set **Expiration**, select **Generate token** and copy the token (`nfp_…`) before leaving the page.
 4. In Open Compliance, open **Connectors** > **Netlify**, choose **Connect Netlify**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Netlify** row on **Connectors** reads **Connected** and the checks show results.
@@ -2273,7 +2273,7 @@ Connected looks like this: the **Netlify** row on **Connectors** reads **Connect
 
 1. Sign in to Netlify as a dedicated compliance or service account holding the **Team Owner** role on the target team (or a **Developer** assigned to all sites if you accept graceful degradation on Owner-only checks; see the role table below).
 2. If the team enforces **SAML SSO** (`Only SSO allowed`), sign in through SAML SSO first and check **Allow access to my SAML-based Netlify team** when creating the token. Netlify restricts each SSO-granted token to **one SSO-enforced team**—configure one token per `account_slug`. Note that resetting the user's Netlify password or toggling/deleting Organization SSO invalidates previously created tokens.
-3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, and copy the `nfp_...` token once.
+3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, select **Generate token**, and copy the `nfp_...` token once.
 4. Save only the raw token value to a server-only file readable by the Open Compliance process (for example `/secure/open-compliance/netlify-token`, mode `0400`). Find the team's `account_slug` under **Team settings > General > Team details > Team information** (or in the dashboard URL).
 
 [Netlify API guide](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/) · [Netlify roles and permissions](https://docs.netlify.com/manage/accounts-and-billing/team-management/roles-and-permissions/) · [Team SAML SSO](https://docs.netlify.com/manage/security/secure-netlify-access/configure-team-saml-sso/)
