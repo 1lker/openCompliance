@@ -936,7 +936,6 @@
   "frameworks": "Frameworks",
   "applicabilityStatements1": "Applicability statements · {{value}}",
   "applicabilityStatements": "Applicability statements",
-  "applicabilityStatementsFrameworks": "Applicability statements · Frameworks",
   "systemAccessAndSafeguards": "System access and safeguards",
   "serviceUptimeAndRecovery": "Service uptime and recovery",
   "protectingConfidentialData": "Protecting confidential data",
