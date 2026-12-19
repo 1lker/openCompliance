@@ -617,6 +617,7 @@
     "aTestSettingIsNotSet": "Bir test ayarı yapılmadı",
     "testSettingsOverlap": "Test ayarları çakışıyor",
     "noPeopleRoster": "İK sisteminden çalışan listesi yok",
+    "noCompleteRun": "Tam çalıştırma yok",
     "lastRunIncomplete": "Son çalıştırma tamamlanmadı",
     "theSecretFileCannotBeRead": "Gizli bilgi dosyası okunamıyor.",
     "theSecretReferenceIsNotARegular": "Gizli bilgi referansı, gizli bilgiler dizinindeki normal bir dosyayı göstermiyor.",

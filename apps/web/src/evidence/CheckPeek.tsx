@@ -11,12 +11,12 @@ import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { connectorFixHref, ResultWithCoverage, SourceAction } from "../connectors/ResultSource";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
@@ -156,11 +156,7 @@ export default function CheckPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
-        status={check ? (
-          <InlineRow>
-            <ResultWithCoverage result={check.status} partial={check.source?.coverage === "partial" || check.selfReported?.coverage === "incomplete"} />
-          </InlineRow>
-        ) : undefined}
+        status={check ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -210,13 +206,6 @@ export default function CheckPeek({
                   </MetadataListItem>
                 )}
               </Facts>
-              {check.source && check.source.coverage !== "complete" && (
-                <SourceAction
-                  provider={check.source.provider}
-                  reasons={check.source.coverageReasons}
-                  href={connectorFixHref(access, check.source.provider)}
-                />
-              )}
             </OriginScope>
           </ContentStack>
 

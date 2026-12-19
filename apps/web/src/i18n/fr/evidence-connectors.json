@@ -628,6 +628,7 @@
     "aTestSettingIsNotSet": "Paramètre de test non défini",
     "testSettingsOverlap": "Chevauchement des paramètres de test",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",
+    "noCompleteRun": "Aucune exécution complète",
     "lastRunIncomplete": "Dernière exécution incomplète",
     "theSecretFileCannotBeRead": "Impossible de lire le fichier du secret.",
     "theSecretReferenceIsNotARegular": "La référence du secret ne désigne pas un fichier ordinaire du répertoire des secrets.",

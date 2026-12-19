@@ -617,6 +617,7 @@
     "aTestSettingIsNotSet": "Er ontbreekt een testinstelling",
     "testSettingsOverlap": "Testinstellingen overlappen",
     "noPeopleRoster": "Geen personeelslijst uit een HR-systeem",
+    "noCompleteRun": "Geen volledige uitvoering",
     "lastRunIncomplete": "Laatste uitvoering onvolledig",
     "theSecretFileCannotBeRead": "Het bestand met het geheim kan niet worden gelezen.",
     "theSecretReferenceIsNotARegular": "De verwijzing naar het geheim wijst niet naar een gewoon bestand in de map met geheimen.",

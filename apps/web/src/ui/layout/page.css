@@ -1298,8 +1298,26 @@ ol.oc-rows {
 
 /* Use InlineFacts' normal wrapping so counts and their nouns move together. */
 .oc-list-row-wrapped-meta {
+  position: relative;
   flex: 1 1 auto;
   min-inline-size: 0;
+  /* Match the title's medium mark and gap, including on wrapped lines. */
+  padding-inline-start: calc(var(--spacing-5) + var(--spacing-1));
+}
+
+/* Hang the first warning in the logo slot. Its text starts with the other facts. */
+.oc-list-row-wrapped-meta .oc-fact:first-child:has(> .oc-status-text),
+.oc-list-row-wrapped-meta .oc-fact:first-child > .oc-status-text {
+  position: static;
+}
+
+.oc-list-row-wrapped-meta .oc-fact:first-child:has(> .oc-status-text)::before {
+  content: none;
+}
+
+.oc-list-row-wrapped-meta .oc-fact:first-child > .oc-status-text > .oc-status-mark {
+  position: absolute;
+  inset-inline-start: 0;
 }
 
 /* Keep the word spaces in short supporting labels at the font's natural spacing. */

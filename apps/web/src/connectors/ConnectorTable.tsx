@@ -1,4 +1,3 @@
-import { translate as securityText } from "../i18n/securityOperations";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -264,7 +263,7 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
-      : <Text type="supporting" color="placeholder">{securityText("tests.noCompleteRun")}</Text>;
+      : <Text type="supporting" color="secondary">{connectorText("connectors.noCompleteRun")}</Text>;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
@@ -566,14 +565,14 @@ export default function ConnectorTable({
       // On a wide list the row is one line (DESIGN.md 4.3, "Columns on a wide register"; Linear's one-line rows): the
       // state that needs a look, the tests, what it reads and when it last ran, each in its own place. Every fact of
       // the meta line below is in one of them.
-      const ran = state ? undefined : ranAt && ranRecently(ranAt)
+      const ran = ranAt && ranRecently(ranAt)
         ? <><VisuallyHidden>{`${ranLabel} `}</VisuallyHidden><RelativeTime value={ranAt} isCompact /></>
         : lastRunFact(row);
       const columns = connected ? [
         {
-          // What needs a look, or, with nothing to report, how long ago it last ran.
+          // A collection gap never replaces the time of the last complete run.
           key: "state",
-          size: "time" as const,
+          size: "long-time" as const,
           content: <InlineFacts items={[
             summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
             state,
@@ -584,7 +583,7 @@ export default function ConnectorTable({
         { key: "tests", size: "short" as const, content: tests },
         { key: "reads", size: "target" as const, content: summaryTone ? undefined : summary },
       ] : [
-        { key: "state", size: "time" as const, content: <InlineFacts items={[state ?? lastRunFact(row), detail?.note]} /> },
+        { key: "state", size: "long-time" as const, content: <InlineFacts items={[state, detail?.note, ran]} /> },
         { key: "tests", size: "short" as const, content: tests },
         { key: "reads", size: "target" as const, content: <InlineFacts items={[requirements, summary, effort]} /> },
       ];
@@ -609,13 +608,12 @@ export default function ConnectorTable({
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
                 state,
                 detail?.note,
+                ran,
                 tests,
                 summaryTone ? undefined : summary,
-                // No state to report: the row ends with how long ago it last ran, named for a screen reader; from seven
-                // days on it is the labelled date again.
-                ran,
               ] : [
-                state ?? lastRunFact(row),
+                state,
+                ran,
                 detail?.note,
                 tests,
                 requirements,

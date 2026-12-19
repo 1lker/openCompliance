@@ -362,6 +362,24 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* Compact connection actions have their own line at the content edge. */
+.oc-page-type-connection .oc-page-header-row[data-compact-actions] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-2);
+}
+
+.oc-page-type-connection .oc-page-header-row[data-compact-actions] > .oc-header-actions {
+  grid-column: 1 / -1;
+  margin-inline-start: 0;
+  justify-content: flex-start;
+}
+
+.oc-page-type-connection .oc-page-header-row[data-compact-actions] > .oc-header-actions > .oc-actions {
+  margin-block: 0;
+  justify-content: flex-start;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);

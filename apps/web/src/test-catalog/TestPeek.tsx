@@ -11,7 +11,7 @@ import { GuideLinks } from "../ui/GuideLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
-import { connectorFixHref, SourceAction } from "../connectors/ResultSource";
+import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
   Facts,
@@ -40,6 +40,13 @@ import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PeekNotFound } from "../ui/states";
+
+function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
+  const { href } = providerDisplay[entry.provider].setup;
+  if (href === null) return false;
+  const view = viewForPath(href);
+  return access.role === "operator" && view !== undefined && !lacksViewCapability(access, view);
+}
 
 /** Distinct controls (for operators) plus mapped requirements, matching the Mappings tab count. */
 export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): number {
@@ -116,8 +123,7 @@ export default function TestPeek({
     filters.framework,
   );
   const fullRecordHref = testRecordHref(entry.ruleId, "runs", filters);
-  const fixHref = connectorFixHref(access, entry.provider);
-  const connects = Boolean(fixHref);
+  const connects = opensSetup(access, entry);
 
   if (detail.status === "unavailable") {
     return (
@@ -195,11 +201,6 @@ export default function TestPeek({
             <MetadataListItem label={t("tests.latestResult")}>
               <TightStack>
                 <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
-                <SourceAction
-                  provider={entry.provider}
-                  reasons={entry.scopes.flatMap((scope) => scope.coverage === "complete" ? [] : scope.coverageReasons)}
-                  href={fixHref}
-                />
                 <LatestFinding access={access} entry={entry} />
               </TightStack>
             </MetadataListItem>
