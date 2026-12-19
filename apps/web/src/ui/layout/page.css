@@ -2023,7 +2023,7 @@ button.oc-list-row-trigger {
   overflow-wrap: anywhere;
 }
 
-.oc-filter-bar .astryx-segmented-control:has([data-value="files"]) [aria-checked="true"] {
+.astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {
   background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
   border-radius: var(--radius-full);

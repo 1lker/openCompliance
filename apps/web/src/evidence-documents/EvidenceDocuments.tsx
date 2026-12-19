@@ -18,6 +18,7 @@ import {
   EmptyState,
   FilterBar,
   InlineFacts,
+  InlineRow,
   Page,
   PageFailure,
   RecordPages,
@@ -259,16 +260,20 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     );
   }
 
+  const viewSwitch = !documentUnavailable && list.kind === "ready" ? (
+    <SegmentedControl label={t("evidence.documents")} value={showRequired ? "required" : "files"}
+      onChange={(next) => setView(next === "required" ? "required" : "files")}>
+      <SegmentedControlItem value="files" label={t("evidence.filesCount", { countText: formatCount(list.value.total) })} />
+      <SegmentedControlItem value="required" label={outstanding === undefined ? t("evidence.required")
+        : t("evidence.requiredCount", { countText: formatCount(outstanding) })} />
+    </SegmentedControl>
+  ) : null;
+
   const filterBar = !documentUnavailable && list.kind === "ready" ? (
     <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}
       count={!showRequired && (list.value.total > 0 || filtered) ? evidenceCount("documents", list.value.total) : undefined}
     >
-      <SegmentedControl label={t("evidence.documents")} value={showRequired ? "required" : "files"}
-        onChange={(next) => setView(next === "required" ? "required" : "files")}>
-        <SegmentedControlItem value="files" label={t("evidence.filesCount", { countText: formatCount(list.value.total) })} />
-        <SegmentedControlItem value="required" label={outstanding === undefined ? t("evidence.required")
-          : t("evidence.requiredCount", { countText: formatCount(outstanding) })} />
-      </SegmentedControl>
+      {!peekOpen && viewSwitch}
       <TextInput
         label={t("evidence.searchDocuments")}
         isLabelHidden
@@ -375,6 +380,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           showSteps
         />
       )}
+      {/* Keep the classification selector in the toolbar when the peek narrows the register. */}
+      {peekOpen && viewSwitch && <InlineRow>{viewSwitch}</InlineRow>}
       {showRequired && !documentUnavailable && firstUse}
       {body}
     </Page>
