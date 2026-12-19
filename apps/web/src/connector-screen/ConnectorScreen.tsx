@@ -382,7 +382,7 @@ type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
   setup?: Omit<React.ComponentProps<typeof ConnectorNotSetUp>, "provider" | "labelledBy">;
   health?: ConnectionHealthState;
   /** Why the connection is not healthy, shown beside its health in the title line. */
-  healthReason?: ReactNode;
+  healthReason?: string;
 };
 
 type DefinitionProps<C extends BaseConnection> = {
@@ -448,7 +448,7 @@ function ConnectionContent({ provider, health, healthReason, status, denied, fai
       type="connection"
       mark={mark}
       status={health === undefined ? status : healthReason
-        ? <ConnectorHealthText state={health} reason={healthReason} />
+        ? <ConnectorHealthText state={health} cause={healthReason} />
         : <ConnectionStatus provider={provider} health={health} />}
     />
   );

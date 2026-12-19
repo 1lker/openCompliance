@@ -31,7 +31,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   unconfirmed_roster: { get failing() { return connectorText("connectors.rosterNotConfirmed"); }, get degraded() { return connectorText("connectors.rosterNotConfirmed"); } },
   setting_not_set: { get failing() { return connectorText("connectors.aTestSettingIsNotSet"); }, get degraded() { return connectorText("connectors.aTestSettingIsNotSet"); } },
   overlapping_settings: { get failing() { return connectorText("connectors.testSettingsOverlap"); }, get degraded() { return connectorText("connectors.testSettingsOverlap"); } },
-  no_people_roster: { get failing() { return connectorText("connectors.noPeopleRoster"); }, get degraded() { return connectorText("connectors.noPeopleRoster"); } },
+  no_people_roster: { get failing() { return connectorText("connectors.missingRoster"); }, get degraded() { return connectorText("connectors.missingRoster"); } },
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */

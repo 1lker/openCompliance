@@ -153,7 +153,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, provi
         {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
       </InlineRow>
       {showReason && reason && (provider && scope.coverage !== "complete" && scope.coverageReasons.some(isSourceGap) ? (
-        <ResultLimitation provider={provider} reasons={scope.coverageReasons} detail={reason} href={fixHref} />
+        <ResultLimitation providerShown provider={provider} reasons={scope.coverageReasons} detail={reason} href={fixHref} />
       ) : <Text color="secondary">{reason}</Text>)}
       {ruleKnown && !scope.versionKnown && <Text color="secondary">{LIFECYCLES.test_rule.unknown_version.label}</Text>}
     </TightStack>

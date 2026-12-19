@@ -34,19 +34,22 @@ export function isSourceGap(reason: HealthReason) {
 }
 
 /** Use the recorded read, never today's connection health, to qualify a result. */
-export function ResultLimitation({ provider, reasons, detail, href }: {
+export function ResultLimitation({ provider, reasons, detail, href, providerShown = false }: {
   provider: ConnectorProvider;
   reasons: HealthReason[];
   detail: string;
   href?: string;
+  providerShown?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const label = providerDisplay[provider].label;
   const reason = reasons.length === 1 ? reasons[0] : undefined;
-  const message = reason === "missing_permission" ? t("connectors.permissionLimit", { provider: label })
-    : reason === "rate_limit" ? t("connectors.rateLimitResult")
-    : reason === "source_unavailable" ? t("connectors.unreachableResult", { provider: label })
-    : t("connectors.limitedResult", { provider: label, detail });
+  const message = reason === "missing_permission"
+    ? t(providerShown ? "connectors.permissionGap" : "connectors.permissionLimit", { provider: label })
+    : reason === "source_unavailable"
+      ? t(providerShown ? "connectors.sourceGap" : "connectors.unreachableResult", { provider: label })
+      : reason === "rate_limit" ? t("connectors.rateLimitResult")
+      : t(providerShown ? "connectors.readGap" : "connectors.limitedResult", { provider: label, detail });
   const canOpen = reasons.some((gap) => gap === "missing_permission" || gap === "source_unavailable")
     && !reasons.includes("rate_limit");
   return (

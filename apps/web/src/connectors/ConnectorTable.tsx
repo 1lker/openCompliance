@@ -183,7 +183,7 @@ function Pending() {
  * only, and these must not read as quiet facts beside it.
  */
 function AttentionFact({ form, children }: { form: SummaryTone; children: string }) {
-  return <StatusMark form={form} appearance="plain" size="supporting" label={children} />;
+  return <StatusMark form={form} appearance="plain" size="supporting" label={<Text type="supporting" color="secondary">{children}</Text>} />;
 }
 
 /**
@@ -253,7 +253,7 @@ function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
-      : <Text type="supporting" color="secondary">{securityText("tests.noCompleteRun")}</Text>;
+      : <Text type="supporting" color="placeholder">{securityText("tests.noCompleteRun")}</Text>;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });

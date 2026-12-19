@@ -1292,6 +1292,12 @@ ol.oc-rows {
   text-overflow: ellipsis;
 }
 
+/* Keep the word spaces in short supporting labels at the font's natural spacing. */
+.oc-list-row-head:is([data-inline-status], :has([data-size="target"])) .oc-list-row-status,
+.oc-list-row-column[data-oc-fact="state"] .oc-status-text {
+  letter-spacing: normal;
+}
+
 /* The facts' own box takes no part in the line: each fact is an item of the title line (the box only names them for `aria-describedby`). */
 .oc-list-row-columns {
   display: contents;
