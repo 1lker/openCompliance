@@ -183,38 +183,38 @@ export default function TestPeek({
       focusKey={entry.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={fullRecordHref} />}
     >
-        <ResultPeek access={access} entry={entry} settingsHref={settingsHref} />
-        <Facts placement="peek">
-          {!reviewer && entry.state === "disabled" && (
-            <MetadataListItem label={t("tests.connection")}>
-              <TightStack>
-                <ConnectorHealthText state={entry.connectorHealth} />
-                {connects && provider.setup.href !== null && (
-                  <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(entry)} />
-                )}
-              </TightStack>
-            </MetadataListItem>
-          )}
-          <MetadataListItem label={t("tests.schedule")}>
+      <ResultPeek access={access} entry={entry} settingsHref={settingsHref} />
+      <Facts placement="peek">
+        {!reviewer && entry.state === "disabled" && (
+          <MetadataListItem label={t("tests.connection")}>
             <TightStack>
-              <Text>{cadenceText(entry.cadence, reviewer)}</Text>
-              <Text type="supporting" color="secondary">
-                {lastComplete
-                  ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
-                  : t("tests.noCompleteRun")}
-              </Text>
+              <ConnectorHealthText state={entry.connectorHealth} />
+              {connects && provider.setup.href !== null && (
+                <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(entry)} />
+              )}
             </TightStack>
           </MetadataListItem>
-          {shownRequirements.length > 0 && (
-            <MetadataListItem label={t("tests.supports")}>
-              <TightStack>
-                {shownRequirements.map((group) => (
-                  <PeekRequirementGroup key={group.key} group={group} />
-                ))}
-              </TightStack>
-            </MetadataListItem>
-          )}
-        </Facts>
+        )}
+        <MetadataListItem label={t("tests.schedule")}>
+          <TightStack>
+            <Text>{cadenceText(entry.cadence, reviewer)}</Text>
+            <Text type="supporting" color="secondary">
+              {lastComplete
+                ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+                : t("tests.noCompleteRun")}
+            </Text>
+          </TightStack>
+        </MetadataListItem>
+        {shownRequirements.length > 0 && (
+          <MetadataListItem label={t("tests.supports")}>
+            <TightStack>
+              {shownRequirements.map((group) => (
+                <PeekRequirementGroup key={group.key} group={group} />
+              ))}
+            </TightStack>
+          </MetadataListItem>
+        )}
+      </Facts>
       {!loaded && detail.status === "error" && (
         <PageFailure kind="load" title={t("tests.loadTestError")} onRetry={() => void detail.load()} />
       )}

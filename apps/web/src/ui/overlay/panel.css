@@ -483,3 +483,13 @@
     background-color: transparent;
   }
 }
+
+.oc-panel .oc-check-result-line {
+  overflow-wrap: anywhere;
+}
+
+.oc-panel .oc-check-result-line > .oc-status-text {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-end: var(--spacing-1);
+}

@@ -7,13 +7,15 @@ import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { STALE_TIME } from "../shared/queryTiming";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { Actions, TightStack } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CheckResultLine } from "../ui/status/CheckResultLine";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { reasonText, ScopeResult, scopeReason, testEntryResult } from "./display";
+import { firstSentence, reasonText, ScopeResult, scopeReason, testEntryResult } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 function sameText(a: string, b: string) {
@@ -30,7 +32,7 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
   const { t } = useTranslation("security-operations");
   const reviewer = access.role === "reviewer";
   const result = check?.status ?? (entry && testEntryResult(entry, reviewer));
-  const scopes = entry?.scopes ?? [];
+  const scopes = check ? [] : entry?.scopes ?? [];
   const primary = scopes.find((scope) => scope.result === result && scope.checkId)
     ?? scopes.find((scope) => scope.result === result);
   const needsReason = result === "failed" || result === "insufficient_evidence";
@@ -50,11 +52,14 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
     : !check && primary ? scopeReason(primary, entry?.ruleId) : undefined;
   const finding = run && needsReason ? failingFinding(run) : undefined;
   const explanation = gap || finding?.text;
-  const reads = entry?.resourceScope.trim();
+  const reads = entry?.resourceScope.trim() || entry?.current.checks.trim();
   const passes = entry?.current.passesWhen.trim();
   const checks = entry?.current.checks.trim();
-  const seen = [entry?.title, check?.title, checks, passes, reads];
+  const detail = checks && firstSentence(checks);
+  const seen = [entry?.title, check?.title, checks, detail, passes, reads, run?.rule];
+  const showDetail = detail && ![reads, passes, entry?.title].some((text) => text && sameText(detail, text));
   const reason = explanation && !seen.some((text) => text && sameText(explanation, text)) ? explanation : undefined;
+  // The Evidence drawer already has its own full-record link, preserving the list filters.
   const open = !check && needsReason && mayRead && checkId;
   const propose = result === "failed" && mayRead && checkId && access.workspaceId !== "demo"
     && reachesSection(access, "proposeException");
@@ -63,26 +68,29 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
   return (
     <PeekBlock isFramed>
       {result && (
-        <WrittenText>
-          <CheckResultBadge result={result} />{" "}
+        <CheckResultLine result={result}>
           {run && needsReason && "finding" in run && run.finding && mayRead
             ? <FailingFinding access={access} checkId={run.id} fallback={reason} />
             : reason}
-        </WrittenText>
+        </CheckResultLine>
       )}
-      {!check && primary && (scopes.length > 1 || entry?.provider === "github") && (
+      {primary && !primary.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
+      {primary && (scopes.length > 1 || entry?.provider === "github") && (
         <Text color="secondary">{primary.targetName}</Text>
       )}
-      {!check && scopes.map((scope) => scope !== primary && (
+      {scopes.map((scope) => scope !== primary && (
         <ScopeResult key={scope.targetId} scope={scope} showTarget ruleId={entry?.ruleId} />
       ))}
       {reads && (
         <TightStack>
-          <Text type="label" weight="semibold">{t("tests.reads")}</Text>
+          <Text type="label" weight="semibold">
+            {t("tests.reads")}
+            {showDetail && <DescriptionTip inline title={t("tests.whatItChecks")} description={detail} />}
+          </Text>
           <WrittenText>{reads}</WrittenText>
         </TightStack>
       )}
-      {passes && passes !== reads && (
+      {passes && !sameText(passes, reads ?? "") && (
         <TightStack>
           <Text type="label" weight="semibold">{t("tests.passesWhen")}</Text>
           <WrittenText>{passes}</WrittenText>
