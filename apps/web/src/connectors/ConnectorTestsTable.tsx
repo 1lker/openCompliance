@@ -20,8 +20,6 @@ import { TestResultCell } from "../ui/status/TestResultCell";
 
 /** Space for the existing email-domain row menu. */
 const ACTIONS_COLUMN_WIDTH = 56;
-/** The compact date column used by the example and email-domain tables. */
-const CHECKED_COLUMN_WIDTH = 104;
 
 /** What a connector's own page knows about one of its tests. */
 export type ConnectorTestRow = {
@@ -153,7 +151,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({ label, rows, r
       renderCell: (row) => testCell(row),
     },
     { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: t("providers.common.checked"), width: pixel(CHECKED_COLUMN_WIDTH), renderCell: checkedCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   if (actions) {
