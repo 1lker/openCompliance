@@ -443,84 +443,59 @@ fn assert_one_winner(
     );
 }
 
-/// Each operator removes their own operator access at the same moment. Both sessions stay
-/// valid until the workspace lock is released, so the loser reaches the last-operator check.
+/// Two operators remove operator access at the same moment, and exactly one of them wins.
+/// When each removes their own, both sessions stay valid until the workspace lock is released,
+/// so the loser reaches the last-operator check. When each removes the other, whoever takes the
+/// workspace lock second has already lost their session, so the refusal is a sign-in refusal,
+/// never a server error or a second win.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn concurrent_self_removals_keep_one_operator() {
+async fn concurrent_removals_keep_one_operator() {
     let pool = database().await;
     let app = app(&pool);
-    for removal in 0..RACE_ROUNDS {
-        let workspace = access::random_token().unwrap();
-        let first = sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
-        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
-        let demote_first = call(
-            &app,
-            "POST",
-            "/api/members/first/role",
-            &first,
-            Some(role_body(&workspace, "first", "tester")),
-        );
-        let leave_second = call(
-            &app,
-            "POST",
-            "/api/members/second/deactivate",
-            &second,
-            Some(binding(&workspace, "second")),
-        );
-        let (a, b) = tokio::join!(demote_first, leave_second);
-        assert_one_winner(
-            a,
-            b,
+    for (demoted, deactivated, refusal) in [
+        (
+            "first",
+            "second",
             (StatusCode::CONFLICT, json!({"error": "last_operator"})),
-        );
-        assert_eq!(
-            operator_count(&pool, &workspace).await,
-            1,
-            "round {removal}"
-        );
-    }
-}
-
-/// Each operator removes the other. Whoever takes the workspace lock second has already lost
-/// their session, so the refusal is a sign-in refusal, never a server error or a second win.
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn concurrent_removals_of_each_other_keep_one_operator() {
-    let pool = database().await;
-    let app = app(&pool);
-    for removal in 0..RACE_ROUNDS {
-        let workspace = access::random_token().unwrap();
-        let first = sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
-        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
-        let demote_second = call(
-            &app,
-            "POST",
-            "/api/members/second/role",
-            &first,
-            Some(role_body(&workspace, "first", "tester")),
-        );
-        let deactivate_first = call(
-            &app,
-            "POST",
-            "/api/members/first/deactivate",
-            &second,
-            Some(binding(&workspace, "second")),
-        );
-        let (a, b) = tokio::join!(demote_second, deactivate_first);
-        assert_one_winner(
-            a,
-            b,
+        ),
+        (
+            "second",
+            "first",
             (
                 StatusCode::UNAUTHORIZED,
                 json!({"error": "sign_in_required"}),
             ),
-        );
-        assert_eq!(
-            operator_count(&pool, &workspace).await,
-            1,
-            "round {removal}"
-        );
+        ),
+    ] {
+        for removal in 0..RACE_ROUNDS {
+            let workspace = access::random_token().unwrap();
+            let first = sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
+            let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+            let demote_path = format!("/api/members/{demoted}/role");
+            let demote = call(
+                &app,
+                "POST",
+                &demote_path,
+                &first,
+                Some(role_body(&workspace, "first", "tester")),
+            );
+            let deactivate_path = format!("/api/members/{deactivated}/deactivate");
+            let deactivate = call(
+                &app,
+                "POST",
+                &deactivate_path,
+                &second,
+                Some(binding(&workspace, "second")),
+            );
+            let (a, b) = tokio::join!(demote, deactivate);
+            assert_one_winner(a, b, refusal.clone());
+            assert_eq!(
+                operator_count(&pool, &workspace).await,
+                1,
+                "{demoted} demoted, {deactivated} deactivated, round {removal}"
+            );
+        }
     }
 }
 
@@ -1941,4 +1916,455 @@ async fn the_setup_link_creates_the_first_administrator_once() {
         },
     )
     .await;
+}
+
+/// One request from a browser that is not signed in; answers the status, the cookies it was
+/// handed (name=value) and the body.
+async fn signed_out(
+    app: &Router,
+    path: &str,
+    cookie: Option<&str>,
+    body: Value,
+) -> (StatusCode, Vec<String>, Value) {
+    let mut request = Request::post(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let cookies = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_owned())
+        .collect();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    (
+        status,
+        cookies,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// The whole password journey through the router: a member sets a password and an authenticator
+/// app, then signs in with the email and password and a second step. A password alone never
+/// opens a session, a code or a recovery code works once, and every refusal reads the same.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_member_signs_in_with_a_password_and_a_second_step() {
+    use open_compliance_core::signin_throttle::{Settings as ThrottleSettings, SignInThrottle};
+    use open_compliance_identity::password_sign_in::current_totp_code;
+
+    // The codes this test signs in with come from the server's own generator, so it is held to
+    // the published values first (RFC 6238, appendix B, SHA-1, cut to six digits).
+    for (seconds, code) in [
+        (59, "287082"),
+        (1_111_111_109, "081804"),
+        (1_111_111_111, "050471"),
+        (1_234_567_890, "005924"),
+        (2_000_000_000, "279037"),
+        (20_000_000_000, "353130"),
+    ] {
+        assert_eq!(
+            current_totp_code("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", seconds),
+            code
+        );
+    }
+
+    // The server as it runs: with an encryption secret, and with the sign-in limits, here
+    // LIMIT wrong tries for one password or one member's second step.
+    const LIMIT: u32 = 8;
+    let pool = database().await;
+    let app = app(&pool)
+        .layer(axum::Extension(std::sync::Arc::new(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        )))
+        .layer(axum::Extension(SignInThrottle::new(ThrottleSettings {
+            member_max_attempts: LIMIT,
+            ..ThrottleSettings::default()
+        })));
+    let workspace = access::random_token().unwrap();
+    let email = format!("pat-{}@example.test", workspace.to_lowercase());
+    let password = "a long phrase nobody else types";
+    let by_link = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    let now = || chrono::Utc::now().timestamp();
+    let refusal = json!({"error": "credentials_invalid"});
+    let first_step = |password: &'static str| {
+        signed_out(
+            &app,
+            "/api/sign-in/password",
+            None,
+            json!({"email": email, "password": password}),
+        )
+    };
+    let account = || async {
+        call(&app, "GET", "/api/account/sign-in", &by_link, None)
+            .await
+            .1
+    };
+
+    // A password needs the email the member signs in with.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &by_link,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "member_email_missing"})
+        )
+    );
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
+         VALUES ($1, 'pat', $2)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET contact_email = EXCLUDED.contact_email",
+    )
+    .bind(&workspace)
+    .bind(&email)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &by_link,
+        Some(json!({"password": "too short"})),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "password_too_short"})
+        )
+    );
+    let (status, setup) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &by_link,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
+    let secret = setup["secret"].as_str().unwrap().to_owned();
+    assert!(setup["uri"].as_str().unwrap().contains(&secret));
+    let qr = setup["qr"].as_array().unwrap();
+    assert!(qr.len() > 20 && qr.iter().all(|row| row.as_str().unwrap().len() == qr.len()));
+
+    // Until a code from the app confirms it, the password signs nobody in and is not shown as set.
+    let (status, cookies, body) = first_step(password).await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    assert!(cookies.is_empty());
+    assert_eq!(account().await["password"], Value::Null);
+    let confirming = current_totp_code(&secret, now());
+    let wrong_code = format!(
+        "{}{}",
+        &confirming[..5],
+        (confirming.as_bytes()[5] - b'0' + 1) % 10
+    );
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password/confirm",
+        &by_link,
+        Some(json!({"code": wrong_code})),
+    )
+    .await;
+    assert_eq!(
+        (status, &body),
+        (StatusCode::UNPROCESSABLE_ENTITY, &refusal)
+    );
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password/confirm",
+        &by_link,
+        Some(json!({"code": confirming})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let recovery: Vec<String> = body["codes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|code| code.as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(recovery.len(), 10);
+    assert_eq!(account().await["password"]["recoveryCodesLeft"], 10);
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_set").await,
+        1
+    );
+    // Neither the password nor the app's secret nor a recovery code is kept as it was given.
+    let kept: (Vec<u8>, bool, i32, i64) = sqlx::query_as(
+        "SELECT password_hash, totp_sealed, octet_length(totp_secret),
+                (SELECT count(*) FROM member_recovery_codes c
+                 WHERE c.workspace_id = p.workspace_id AND c.digest = convert_to($2, 'UTF8'))
+         FROM member_passwords p WHERE workspace_id = $1 AND member_id = 'pat'",
+    )
+    .bind(&workspace)
+    .bind(&recovery[0])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_ne!(kept.0, password.as_bytes());
+    assert!(kept.1 && kept.2 > 20, "{kept:?}");
+    assert_eq!(kept.3, 0);
+
+    // A wrong password and an email nobody has read the same, and hand the browser nothing.
+    let (status, cookies, body) = first_step("a long phrase somebody else types").await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    assert!(cookies.is_empty());
+    let (status, cookies, body) = signed_out(
+        &app,
+        "/api/sign-in/password",
+        None,
+        json!({"email": format!("nobody-{email}"), "password": password}),
+    )
+    .await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    assert!(cookies.is_empty());
+
+    // The right password opens no session: it only starts the second step.
+    let begin = || async {
+        let (status, cookies, body) = first_step(password).await;
+        assert_eq!((status, &body), (StatusCode::OK, &json!({"step": "code"})));
+        assert_eq!(cookies.len(), 1, "{cookies:?}");
+        assert!(
+            cookies[0].starts_with("oc_loopback_sign_in_step=") && cookies[0].contains("HttpOnly")
+        );
+        cookies[0].split(';').next().unwrap().to_owned()
+    };
+    let router = &app;
+    let second_step = |step: Option<String>, proof: Value| async move {
+        signed_out(router, "/api/sign-in/code", step.as_deref(), proof).await
+    };
+    let step = begin().await;
+    let (status, _) = call(&app, "GET", "/api/session/activity", &step, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The code needs the browser that gave the password, and the code that confirmed the app
+    // has been used.
+    let fresh = current_totp_code(&secret, now() + 30);
+    let (status, cookies, body) = second_step(None, json!({"code": fresh})).await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    assert!(cookies.is_empty());
+    let (status, _, body) = second_step(Some(step.clone()), json!({"code": confirming})).await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    let (status, cookies, _) = second_step(Some(step.clone()), json!({"code": fresh})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let by_password = cookies[0].split(';').next().unwrap().to_owned();
+    assert!(
+        cookies
+            .iter()
+            .any(|cookie| cookie.starts_with("oc_loopback_sign_in_step=;"))
+    );
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_password, None).await;
+    assert_eq!(status, StatusCode::OK);
+    // A member who has a password changes it; a session opened with it sets no second one.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &by_password,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "password_already_set"})
+        )
+    );
+    let methods: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT local_method FROM sessions WHERE workspace_id = $1 AND member_id = 'pat'
+         ORDER BY started_at",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(methods, [None, Some("password".to_owned())]);
+
+    // A step and a code work once: the same step is gone, and a new step refuses the same code.
+    let (status, _, _) = second_step(Some(step), json!({"code": fresh})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let step = begin().await;
+    let (status, _, _) = second_step(Some(step.clone()), json!({"code": fresh})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A recovery code stands in for the app, once.
+    let (status, _, _) = second_step(Some(step), json!({"recoveryCode": recovery[0]})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "recovery_code_used").await,
+        1
+    );
+    assert_eq!(account().await["password"]["recoveryCodesLeft"], 9);
+    let step = begin().await;
+    let (status, _, _) =
+        second_step(Some(step.clone()), json!({"recoveryCode": recovery[0]})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Five wrong tries end the step, so the sixth is refused even with a code that is right.
+    for _ in 1..5 {
+        let (status, _, _) =
+            second_step(Some(step.clone()), json!({"recoveryCode": "aaaaa-aaaaa"})).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, _, _) = second_step(Some(step), json!({"recoveryCode": recovery[1]})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(account().await["password"]["recoveryCodesLeft"], 9);
+
+    // Changing the password takes the current one, and ends the member's other sessions.
+    let changed = "another phrase for the same door";
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/api/account/password",
+        &by_password,
+        Some(json!({"currentPassword": changed, "newPassword": changed})),
+    )
+    .await;
+    assert_eq!(
+        (status, &body),
+        (StatusCode::UNPROCESSABLE_ENTITY, &refusal)
+    );
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/api/account/password",
+        &by_password,
+        Some(json!({"currentPassword": password, "newPassword": changed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_link, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_password, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = first_step(password).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = first_step(changed).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A password nobody remembers is replaced only right after a sign-in by an administrator's
+    // link, and the old one is gone at once, with its app and its codes.
+    let replaced = "a third phrase after forgetting";
+    let relinked = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    let start_over = || {
+        call(
+            &app,
+            "POST",
+            "/api/account/password",
+            &relinked,
+            Some(json!({"password": replaced})),
+        )
+    };
+    let age_link = |age: &'static str| {
+        sqlx::query(
+            "UPDATE sessions SET started_at = statement_timestamp() - $2::interval
+             WHERE workspace_id = $1 AND member_id = 'pat' AND local_method IS NULL",
+        )
+        .bind(&workspace)
+        .bind(age)
+        .execute(&pool)
+    };
+    age_link("11 minutes").await.unwrap();
+    let (status, body) = start_over().await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "password_already_set"})
+        )
+    );
+    age_link("1 minute").await.unwrap();
+    let (status, setup) = start_over().await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
+    let (status, _, _) = first_step(changed).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Whoever signed in with the password that is gone is signed out with it.
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_password, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_removed").await,
+        1
+    );
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password/confirm",
+        &relinked,
+        Some(json!({"code": current_totp_code(setup["secret"].as_str().unwrap(), now())})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, _) = first_step(replaced).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Removing it takes the password too, ends the member's other sessions, and then nothing of
+    // it signs anybody in.
+    let elsewhere = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password/remove",
+        &relinked,
+        Some(json!({"currentPassword": replaced})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, _) = call(&app, "GET", "/api/session/activity", &elsewhere, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&app, "GET", "/api/session/activity", &relinked, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = first_step(replaced).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM member_passwords WHERE workspace_id = $1)
+              + (SELECT count(*) FROM member_recovery_codes WHERE workspace_id = $1)
+              + (SELECT count(*) FROM sign_in_challenges WHERE workspace_id = $1)",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_changed").await,
+        1
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_removed").await,
+        2
+    );
+
+    // Wrong passwords for one email run into the limit, whatever is tried next: the one above
+    // was the first since the last right one. They are counted apart from the administrator's
+    // link, which still signs the member in.
+    let mut refused = 1;
+    loop {
+        let (status, _, _) = first_step(password).await;
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            break;
+        }
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        refused += 1;
+        assert!(refused <= LIMIT, "no limit after {refused} wrong passwords");
+    }
+    assert_eq!(refused, LIMIT, "the limit came early");
+    sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 }

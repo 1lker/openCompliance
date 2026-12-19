@@ -74,7 +74,7 @@ pub struct AccessEnded {
 /// Body of a sign-in refused because the reviewer's audit access has ended.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AccessEndedRefusal {
+pub struct AccessEndedRefusal {
     /// Always `access_ended`.
     error: ErrorCode,
     access_ended: AccessEnded,

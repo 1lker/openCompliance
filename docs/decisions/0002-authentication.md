@@ -12,7 +12,7 @@ The first administrator comes from a one-time setup link (decided 14 December 20
 
 Use a server-side authorization-code flow with PKCE, per-request state and nonce, a configured HTTPS origin, exact callback URI, and issuer, audience, lifetime, and signature validation. Keep the code verifier and provider secrets server-side. The app issues its own revocable HttpOnly session after verifying the identity and required assurance policy. Configure and verify required MFA for the reference Keycloak client with password plus OTP or user-verified WebAuthn. Exercise invalid issuer, state, nonce, audience, expiry, and missing assurance with synthetic users before enabling shared access.
 
-The local provider reference and passwordless preview preserve an option for self-hosters without a managed account. Cloudflare Access can serve as an optional edge gate for a private preview. Open Compliance still applies evidence permissions.
+The local provider reference and passwordless preview preserve an option for self-hosters without a managed account. Since 18 December 2026 a member of such a server can also set a password with a required authenticator code (TOTP) and one-time recovery codes, kept in the app's own database; a server with shared sign-in never offers it, and an email still grants nothing by itself: it only names the member whose password and second step are then checked. Cloudflare Access can serve as an optional edge gate for a private preview. Open Compliance still applies evidence permissions.
 
 ## Options checked on 2 December 2026
 

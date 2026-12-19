@@ -42,6 +42,7 @@ fn purpose_tag(purpose: Purpose) -> &'static str {
         Purpose::NotificationDestinationUrl => "notification_destination_url",
         Purpose::NotificationWebhookSecret => "notification_webhook_secret",
         Purpose::ConnectorSetting => "connector_setting",
+        Purpose::MemberTotpSecret => "member_totp_secret",
     }
 }
 
@@ -63,6 +64,7 @@ fn parse_purpose_tag(tag: &str) -> Option<Purpose> {
         Purpose::NotificationDestinationUrl,
         Purpose::NotificationWebhookSecret,
         Purpose::ConnectorSetting,
+        Purpose::MemberTotpSecret,
     ];
     ALL.iter()
         .copied()
@@ -248,7 +250,13 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                     convert_to(provider, 'UTF8') || E'\\\\x00'::bytea || convert_to(setting, 'UTF8'),
                     sealed_value
                FROM connector_settings
-              WHERE sealed_value IS NOT NULL",
+              WHERE sealed_value IS NOT NULL
+             UNION ALL
+             SELECT 'member_totp_secret',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(member_id, 'UTF8'),
+                    totp_secret
+               FROM member_passwords
+              WHERE totp_sealed",
         )
         .fetch_all(&mut *tx)
         .await?;

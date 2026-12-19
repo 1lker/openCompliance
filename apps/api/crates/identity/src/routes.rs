@@ -10,7 +10,7 @@ use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members, my_name,
     oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
-use crate::{embedding, scim, session_settings};
+use crate::{embedding, password_sign_in, scim, session_settings};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -126,6 +126,54 @@ pub fn routes() -> ApiRoutes {
             "/workspace/session-settings",
             route_guard::get(Members(ADMINISTER), session_settings::show)
                 .put(DirectMembers(ADMINISTER), session_settings::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in",
+            route_guard::get(
+                Public("the sign-in page asks whether to offer a password form"),
+                password_sign_in::options,
+            ),
+        )
+        .route(
+            "/sign-in/password",
+            route_guard::post(
+                Public("the first step of a password sign-in, before any session exists"),
+                password_sign_in::sign_in,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/sign-in/code",
+            route_guard::post(
+                Public("the second step of a password sign-in, which opens the session"),
+                password_sign_in::finish,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/account/sign-in",
+            route_guard::get(Members(ANY_MEMBER), password_sign_in::show),
+        )
+        .route(
+            "/account/password",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::start)
+                .put(DirectMembers(ANY_MEMBER), password_sign_in::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/account/password/confirm",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::confirm)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/account/password/remove",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/account/recovery-codes",
+            route_guard::post(DirectMembers(ANY_MEMBER), password_sign_in::replace_codes)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

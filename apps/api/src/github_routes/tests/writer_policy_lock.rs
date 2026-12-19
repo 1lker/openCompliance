@@ -2821,12 +2821,58 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({}),
         event: None,
     };
-    for writer in writers().into_iter().chain(template_writers()).chain([
-        branding,
-        areas,
-        session_length,
-        session_activity,
-    ]) {
+    // A member's own password: every change to it is a write under the sign-in mode it was
+    // admitted in, so none of them lands once the server signs in another way.
+    let own_password = [
+        (
+            "start a password",
+            Method::POST,
+            "/api/account/password",
+            (|_, _| json!({"password":"a long phrase nobody else types"})) as fn(&str, &str) -> Value,
+            None,
+        ),
+        (
+            "confirm a password",
+            Method::POST,
+            "/api/account/password/confirm",
+            |_, _| json!({"code":"000000"}),
+            Some("password_set"),
+        ),
+        (
+            "change a password",
+            Method::PUT,
+            "/api/account/password",
+            |_, _| json!({"currentPassword":"a long phrase nobody else types","newPassword":"another phrase for the same door"}),
+            Some("password_changed"),
+        ),
+        (
+            "remove a password",
+            Method::POST,
+            "/api/account/password/remove",
+            |_, _| json!({"currentPassword":"a long phrase nobody else types"}),
+            Some("password_removed"),
+        ),
+        (
+            "replace recovery codes",
+            Method::POST,
+            "/api/account/recovery-codes",
+            |_, _| json!({"currentPassword":"a long phrase nobody else types"}),
+            Some("recovery_codes_replaced"),
+        ),
+    ]
+    .map(|(name, method, path, body, event)| Writer {
+        name,
+        method,
+        path,
+        body,
+        event,
+    });
+    for writer in writers()
+        .into_iter()
+        .chain(template_writers())
+        .chain([branding, areas, session_length, session_activity])
+        .chain(own_password)
+    {
         // Every writer starts from a signed-in operator in preview mode, the old mode.
         crate::oidc_store::activate_policy(&pool, None, true)
             .await
