@@ -6119,6 +6119,7 @@
     "rowWritesOnly": "Schreibt nur Verantwortliche und Abschluss"
   },
   "setupSteps": {
+    "intro": "Verbinden Sie {{name}}, um Nachweise zu sammeln und Tests auszuführen.",
     "title": "So verbinden Sie",
     "openSetupGuide": "Einrichtungsanleitung öffnen"
   }
