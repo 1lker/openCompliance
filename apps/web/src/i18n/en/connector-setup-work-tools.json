@@ -23,9 +23,9 @@
     "address": "Choose Connect GitLab once more, enter your GitLab address if it is not https://gitlab.com, and decide which projects are in scope."
   },
   "bitbucket": {
-    "admin": "Use a dedicated Atlassian account that is a workspace administrator in Bitbucket. Without that role the two-step verification and administrator checks read insufficient evidence.",
+    "admin": "Use a dedicated Atlassian account with workspace administrator access for member email searches and repository permissions. Without it, two-step verification and administrator checks may show insufficient evidence.",
     "openTokens": "Signed in as that account, choose Create API token with scopes.",
-    "create": "Name it, set an expiry, choose Bitbucket, and tick only read:pullrequest:bitbucket, read:repository:bitbucket and read:workspace:bitbucket. Copy the token.",
+    "create": "Name the token, set an expiry and select Next. Choose Bitbucket, then Next. Limit access to the intended workspace where available. Select only read:pullrequest:bitbucket, read:repository:bitbucket and read:workspace:bitbucket. The first scope also allows comments, but the connector only reads. Choose Next, review, select Create token and copy it now. It appears only once.",
     "connect": "Choose Connect Bitbucket Cloud, paste the token and save.",
     "workspace": "Choose Connect workspace and enter the workspace slug (the part after bitbucket.org/) and the email of the token's Atlassian account."
   },
