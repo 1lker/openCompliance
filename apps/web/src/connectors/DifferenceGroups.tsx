@@ -9,7 +9,7 @@ export function DifferenceGroups<Row>({ rows, groupKey, label, explanation, chil
   explanation?: (row: Row) => ReactNode;
   children: (group: Row[]) => ReactNode;
 }) {
-  const groups = new Map<string, Row[]>();
+  const groups = new Map<string, [Row, ...Row[]]>();
   for (const row of rows) {
     const key = groupKey(row);
     const group = groups.get(key);

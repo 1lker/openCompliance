@@ -256,7 +256,9 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
   };
   // Why the result is short of decided, under the test's title (one chip in the result column).
   const reasonLine = (row: OktaTestRow) => {
-    const reasons = row.run?.receipt.assessment.coverageReasons ?? [];
+    const assessment = row.run?.receipt.assessment;
+    const reasons = assessment?.coverageReasons.filter((reason) =>
+      reason !== "unconfirmed_roster" || assessment.differences.length === 0) ?? [];
     return reasons.length > 0 ? <Text type="supporting" color="secondary">{reasonText(reasons)}</Text> : null;
   };
   const checkedTime = (row: OktaTestRow) => (
@@ -742,12 +744,14 @@ export default function OktaConnection({ access }: {
       {assessment && (
         <Region title={t("providers.common.administrators")}
           meta={differences > 0 ? t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) }) : undefined}
-          description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}>
+          description={[
+            t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery"),
+            differences > 0 ? t("providers.okta.aRunNeverPassesWhileADifferenceIs") : null,
+          ].filter(Boolean).join(" ")}>
           <Facts placement="page">
             <MetadataListItem label={t("providers.okta.enrollment")}>{partText(assessment.enrollment, connectorText("providers.okta.scopeEnrolled"))}</MetadataListItem>
             <MetadataListItem label={t("providers.okta.enforcement")}>{partText(assessment.enforcement, connectorText("providers.okta.scopeEnforced"))}</MetadataListItem>
           </Facts>
-          {differences > 0 && <Text as="p" color="secondary">{t("providers.okta.aRunNeverPassesWhileADifferenceIs")}</Text>}
           {assessment.accounts.length > 0 && (
             <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
               onDecide={(account, change) => decide(account, change)} />

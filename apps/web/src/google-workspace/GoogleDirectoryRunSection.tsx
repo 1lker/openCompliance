@@ -27,6 +27,7 @@ import type {
   GoogleDirectoryObservation,
   GoogleExportErrorKind,
   GoogleExportState,
+  GoogleRosterDifferenceView,
   GoogleTwoStepPart,
   NarrowedGoogleAdminReceipt,
   NarrowedGoogleRecordedRun,
@@ -216,9 +217,16 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
   );
 }
 
-function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+function AdminAccounts({ receipt, openDifferences }: {
+  receipt: NarrowedGoogleAdminReceipt;
+  openDifferences: readonly GoogleRosterDifferenceView[];
+}) {
   const { t } = useTranslation("evidence-connectors");
+  // Keep historical differences that are no longer in the live review queue.
   const differences = new Map(receipt.differences.map((difference) => [difference.userId, difference.kind]));
+  for (const { userId, kind } of openDifferences) {
+    if (differences.get(userId) === kind) differences.delete(userId);
+  }
   if (receipt.observations.length === 0) {
     return (
       <Region level={3} title={t("providers.googleWorkspace.rosterAccounts")}>
@@ -368,10 +376,12 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
 
 export default function GoogleDirectoryRunSection({
   latest,
+  openDifferences,
   exportState,
   onExport,
 }: {
   latest: NarrowedGoogleRecordedRun | null;
+  openDifferences: readonly GoogleRosterDifferenceView[];
   exportState: GoogleExportState;
   onExport: (run: NarrowedGoogleSelectedListRun) => void;
 }) {
@@ -396,7 +406,7 @@ export default function GoogleDirectoryRunSection({
         >
           <ContentStack>
             <AdminSummary receipt={latest.receipt} />
-            <AdminAccounts receipt={latest.receipt} />
+            <AdminAccounts receipt={latest.receipt} openDifferences={openDifferences} />
           </ContentStack>
         </Collapsible>
       </Region>

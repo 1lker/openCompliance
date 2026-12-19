@@ -141,7 +141,10 @@ function PageNotice({
   }
   // The latest run could not decide: say why once, here, with the one step that fixes it.
   if (latest && !isSelectedListRun(latest) && latest.receipt.check.outcome !== "passed" && latest.receipt.coverageReasons.length > 0) {
-    const reasons = latest.receipt.coverageReasons;
+    // Open differences are explained beside Review. Keep the run reason once the roster changes.
+    const reasons = latest.receipt.coverageReasons.filter((reason) =>
+      reason !== "unconfirmed_roster" || !status?.roster.differences.length);
+    if (reasons.length === 0) return null;
     // A consent given after this run already answers a refused scope: only a run read since then can ask again.
     const consentedSince = status?.grant ? Date.parse(status.grant.consentedAt) > Date.parse(latest.recordedAt) : false;
     const needsConsent = reasons.includes("missing_permission") && !consentedSince;
@@ -516,6 +519,7 @@ export default function GoogleWorkspaceConnector({
 
       <GoogleDirectoryRunSection
         latest={viewState.latest}
+        openDifferences={status?.roster.differences ?? []}
         exportState={exportState}
         onExport={(run) => void exportRun(run)}
       />

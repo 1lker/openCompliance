@@ -15,7 +15,7 @@ const RULE_ID = "personio.roster-complete";
 const SECRET_FILE = "OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE";
 
 function personName(person: Person): string {
-  return person.email?.trim() || translate("connections.personioNoEmail");
+  return person.email?.trim() || (person.standing === "missing_email" ? person.personId : translate("connections.personioNoEmail"));
 }
 
 const ORDER: Record<Person["standing"], number> = { missing_email: 0, status_unknown: 1, complete: 2, out_of_scope: 3 };
