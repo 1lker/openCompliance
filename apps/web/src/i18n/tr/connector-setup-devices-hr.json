@@ -38,15 +38,15 @@
   "kandji": {
     "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",
     "api": "Kiracınızda API erişimi açık olmalı. İlk okuma 404 dönerse Kandji (Iru) desteğinden açmasını isteyin.",
-    "token": "Settings > Access'i açın. Your organization's API URL'yi kopyalayın, sonra API Token altında Add Token'ı seçin, adını Open Compliance koyun ve token'ı kopyalayın (bir kez gösterilir).",
-    "permissions": "Manage API Permissions'ı seçin ve yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, bypass kodu veya yazma izni asla vermeyin.",
+    "token": "Settings > Access bölümünde ilk belirteç için Add API Token, sonraki belirteçler için Add Token seçeneğini kullanın. Ad olarak Open Compliance yazın, bir açıklama girin ve Create ile oluşturun. Yalnızca bir kez gösterilen belirteci Copy Token ile kopyalayın.",
+    "permissions": "Next ile ilerleyin ve Manage API Permissions altında Configure seçeneğine tıklayın. Prism için yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, atlama kodu veya yazma izni vermeyin. Save ile kaydedip kuruluşunuzun API adresini kopyalayın.",
     "connect": "Kandji (Iru) bağlantısını kur'u seçin, API URL'yi ve token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "fleet": {
     "admin": "Kullanıcı oluşturmak için Fleet'te Admin rolünüz olmalı.",
-    "user": "Observer rolüyle yalnızca API kullanıcısı oluşturun. fleetctl ile token'ı yazdırır; Fleet arayüzünde kullanıcıyı Settings > Users altında ekleyin.",
-    "team": "Yalnızca bir ekibi okumak için kullanıcıya bunun yerine o ekipte Observer verin ve ekibin numarasını sayfa adresinden (team_id=…) kopyalayın.",
-    "connect": "Fleet bağlantısını kur'u seçin, Fleet'i açtığınız adresi ve varsa ekip numarasını girin, token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
+    "user": "Tüm ana makineler için aşağıdaki komutu yönetici olarak çalıştırıp belirteci kopyalayın. Arayüzde Settings > Users bölümünden API-only türünde bir kullanıcı ekleyip Observer rolünü seçin.",
+    "team": "Tek bir filo (Fleet 4’te ekip) için Fleet Premium gerekir. Genel erişim veren komutu çalıştırmak yerine kullanıcıya yalnızca o filoda Observer rolü verin. Filonun sayısal kimliğini kopyalayın.",
+    "connect": "Fleet bağlantısını kur seçeneğine tıklayın. Sunucunun HTTPS adresini girip belirteci yapıştırın. Fleet 4’te ekibe göre filtrelemek için Ekip kimliği alanına ekip numarasını girin. Fleet 5’te bu alanı boş bırakın. Kapsamı kullanıcının filo erişimi belirler. Kaydet ve bağlan seçeneğine tıklayın."
   },
   "crowdstrikeFalcon": {
     "admin": "API istemcisi oluşturmak için Falcon Administrator rolünüz olmalı.",

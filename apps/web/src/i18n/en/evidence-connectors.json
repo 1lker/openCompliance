@@ -1351,7 +1351,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "The number after team_id= in the team page's address. Empty checks every host"
+        "hint": "Fleet 4 team number. For Fleet 5, leave empty and limit the user’s access to the intended fleet."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1575,7 +1575,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
-        "hint": "us (default) or eu"
+        "hint": "us (default), eu or in"
       },
       "KANDJI_URL": {
         "label": "API address",

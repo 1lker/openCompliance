@@ -45,9 +45,9 @@
     "connect": "Choose {{button}}, fill in the values and save."
   },
   "jumpcloud": {
-    "admin": "In the JumpCloud Admin Portal, go to Settings > Administrators and add an administrator with the Read Only role and Enable API access on.",
+    "admin": "Ask an Administrator with Billing to open Settings > Administrators > + Admin > As New in the JumpCloud Admin Portal. Under Permissions, select Read Only and check Enable API access.",
     "openAdminPortal": "Open JumpCloud Admin Portal",
-    "key": "Sign in as that administrator, open the account menu at the bottom left > My API Key and generate a key. It starts with jca_ and expires after 90 days by default.",
+    "key": "Sign in as the new administrator. From the bottom-left account menu, select My API Key > Generate New API Key. Copy the key (jca_…) and note its expiration date. The default is 90 days.",
     "connect": "Choose {{button}}, paste the key, set Region to eu or in if your organization is in the EU or India, and save.",
     "finish": "Choose {{pageButton}} on this page once more. A multi-tenant administrator picks the organization there."
   },
