@@ -1,4 +1,3 @@
-import { settingsBlockRun } from "../connectors/runCoverage";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -10,7 +9,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runStatus, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
@@ -503,9 +502,7 @@ export default function LinearConnection({ access }: {
   return (
     <ConnectorScreen
       provider="linear"
-      health={disconnected ? "not_configured"
-        : (connection.health === "configured" || connection.health === "verified") && settingsBlockRun(testRows)
-          ? "settings_missing" : connection.health}
+      health={disconnected ? "not_configured" : runStatus(connection.health, testRows)}
       healthReason={!disconnected && connection.healthReason ? reasonText([connection.healthReason]) : undefined}
       actions={headerActions}
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}

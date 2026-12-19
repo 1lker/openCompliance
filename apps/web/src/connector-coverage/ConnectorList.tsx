@@ -13,7 +13,7 @@ import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
-import { connectionStatus, connectorPeekHref } from "./display";
+import { connectionStatus, connectorPeekHref, settingsMissing } from "./display";
 import {
   coverageSummaryLabel,
   formatFrameworkSummary,
@@ -31,7 +31,7 @@ function LastCompleteRun({ connector }: { connector: CoverageConnector }) {
   const { t } = useTranslation("evidence-connectors");
   return connector.lastCompleteRunAt
     ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
-    : <Text color="secondary">{t("connectors.noRuns")}</Text>;
+    : <Text color="secondary">{t(settingsMissing(connector) ? "connectors.noCompleteRunYet" : "connectors.noRuns")}</Text>;
 }
 
 function CoverageCell({ connector, hasFrameworks }: { connector: CoverageConnector; hasFrameworks: boolean }) {

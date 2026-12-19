@@ -1,3 +1,4 @@
+import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { CoverageReason, TestScopeState } from "../test-catalog/transport";
 
 export type RunCoverageState = "complete" | "partial" | "unknown";
@@ -61,8 +62,13 @@ export function resolveRunOverlappingSettings(
   return undefined;
 }
 
-/** A test that never ran contributes no reason. Preserve a refusal or any other collection failure. */
-export function settingsBlockRun(rows: readonly { coverageReasons: readonly CoverageReason[]; checkedAt: string | null }[]) {
+/** Unrun tests have no reason. Never let a missing setting mask a connection failure. */
+export function runStatus(
+  health: ConnectionHealthState,
+  rows: readonly { coverageReasons: readonly CoverageReason[]; checkedAt: string | null }[],
+): ConnectionHealthState {
+  if (health !== "verified" && health !== "configured") return health;
   const recorded = rows.filter((row) => row.checkedAt);
-  return recorded.length > 0 && recorded.every((row) => row.coverageReasons.includes("setting_not_set"));
+  return recorded.length > 0 && recorded.every((row) => row.coverageReasons.includes("setting_not_set"))
+    ? "settings_missing" : health;
 }

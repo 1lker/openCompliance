@@ -450,7 +450,7 @@ function FrameworkChoices({ entries, answers, selected, onChange, busy }: {
 }) {
   const { t } = useTranslation("people");
   const reasons = new Map(suggestedFrameworks(answers).map(({ framework, reason }) => [framework, reason]));
-  const available = entries.filter((entry) => !isEntryActive(entry) && entryPack(entry));
+  const available = entries.filter((entry) => !isEntryActive(entry) && entryPack(entry) && !entryPack(entry)?.superseded);
   const reasonFor = (entry: FrameworkEntry) => {
     const pack = entryPack(entry);
     return pack?.origin === "shipped" ? reasons.get(pack.framework) : undefined;
@@ -460,7 +460,7 @@ function FrameworkChoices({ entries, answers, selected, onChange, busy }: {
   const update = (keys: string[], values: string[]) => onChange([...selected.filter((key) => !keys.includes(key)), ...values]);
 
   function categories(entry: FamilyEntry) {
-    const members = entry.members.filter((member) => member.pack);
+    const members = entry.members.filter((member) => member.pack && (member.pack.active || !member.pack.superseded));
     const keys = members.flatMap((member) => member.pack && !member.pack.active && !member.required ? [packKey(member.pack)] : []);
     if (!keys.length) return null;
     return (
@@ -487,8 +487,10 @@ function FrameworkChoices({ entries, answers, selected, onChange, busy }: {
           }}>
           {group.map((entry) => {
             const pack = entryPack(entry)!;
+            const reason = reasonFor(entry);
             return (
-              <CheckboxListItem key={entry.key} value={packKey(pack)} description={reasonFor(entry)}
+              <CheckboxListItem key={entry.key} value={packKey(pack)}
+                description={reason && <Text type="supporting" color="secondary" maxLines={1}>{reason}</Text>}
                 label={<Mark kind="framework" id={pack.framework} inline>{entryName(entry)}</Mark>} />
             );
           })}
@@ -503,7 +505,8 @@ function FrameworkChoices({ entries, answers, selected, onChange, busy }: {
       {entries.map((entry) => entry.kind === "family" && isEntryActive(entry) && categories(entry))}
       {suggested.length > 0 && choices(suggested, t("programProfileView.suggested"))}
       {others.length > 0 && (
-        <RowSection label={t("programProfileView.otherFrameworks")} count={others.length} defaultIsOpen={!suggested.length}>
+        <RowSection label={suggested.length ? t("programProfileView.otherFrameworks") : t("programProfileView.frameworksToActivate")}
+          count={others.length} defaultIsOpen={!suggested.length}>
           {choices(others, t("programProfileView.frameworksToActivate"), true)}
         </RowSection>
       )}

@@ -1,4 +1,3 @@
-import { settingsBlockRun } from "../connectors/runCoverage";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -8,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runStatus, resolveRunOverlappingSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
@@ -405,9 +404,7 @@ export default function JiraConnection({ access }: {
   return (
     <ConnectorScreen
       provider="jira"
-      health={disconnected ? "not_configured"
-        : (connection.health === "configured" || connection.health === "verified") && settingsBlockRun(testRows)
-          ? "settings_missing" : connection.health}
+      health={disconnected ? "not_configured" : runStatus(connection.health, testRows)}
       actions={headerActions}
       notice={<JiraNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}

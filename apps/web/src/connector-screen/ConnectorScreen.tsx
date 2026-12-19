@@ -1,4 +1,3 @@
-import { settingsBlockRun } from "../connectors/runCoverage";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -17,7 +16,7 @@ import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ConnectionSetOnServerError, removeConnection } from "../connectors/connectorSettings";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { runStatus, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -772,9 +771,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
   return (
     <ConnectorScreen
       provider={provider}
-      health={disconnected ? "not_configured"
-        : (connection.health === "configured" || connection.health === "verified") && settingsBlockRun(testRows)
-          ? "settings_missing" : connection.health}
+      health={disconnected ? "not_configured" : runStatus(connection.health, testRows)}
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}
