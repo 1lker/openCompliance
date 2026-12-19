@@ -47,6 +47,10 @@ const SIGNUP_CONFIRMATION_LIMIT: u32 = 20;
 const SIGNUP_DOMAIN_LIMIT: u32 = 20;
 const SIGNUP_MAILBOX_LIMIT: u32 = 3;
 const SIGNUP_IPV6_PREFIX: u32 = 64;
+/// Password reset links one address may ask for, and one mailbox may be sent, in a window.
+const RESET_WINDOW: Duration = Duration::from_secs(15 * 60);
+const RESET_SOURCE_LIMIT: u32 = 8;
+const RESET_MAILBOX_LIMIT: u32 = 3;
 
 /// Prefix grouping applies only to registration. Preserve IPv4-mapped address handling.
 fn signup_source(source: IpAddr) -> IpAddr {
@@ -468,6 +472,8 @@ struct State {
     signup_domains: BucketTable<(IpAddr, String)>,
     confirmation_domains: BucketTable<(IpAddr, String)>,
     signup_mailboxes: BucketTable<String>,
+    reset_sources: BucketTable<IpAddr>,
+    reset_mailboxes: BucketTable<String>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -593,6 +599,31 @@ impl SignInThrottle {
             .signup_mailboxes
             .bump(signup_inbox(local, domain), window, now);
         if mailbox.failures > SIGNUP_MAILBOX_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                mailbox.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Counts one request for a password reset link, and refuses it once the address that asks
+    /// or the mailbox it names has had its share for the window. Counted before anything is
+    /// read, and the same whether a member has the email or not, so the refusal says nothing
+    /// about who is a member, and nobody fills a member's mailbox.
+    pub fn admit_password_reset(&self, source: IpAddr, email: &str) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = RESET_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.reset_sources.bump(signup_source(source), window, now);
+        if bucket.failures > RESET_SOURCE_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        let mailbox = state
+            .reset_mailboxes
+            .bump(email.to_lowercase(), window, now);
+        if mailbox.failures > RESET_MAILBOX_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 mailbox.remaining_seconds(window, now).unwrap_or(1),
             ));

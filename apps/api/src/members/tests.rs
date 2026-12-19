@@ -1959,6 +1959,23 @@ fn base64url(bytes: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
+/// The emails a server under test handed to its mail server: who to, and what they said.
+#[derive(Default)]
+struct Outbox(std::sync::Mutex<Vec<(String, String)>>);
+
+impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        _subject: String,
+        body: String,
+        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+    ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
+        self.0.lock().unwrap().push((to.to_owned(), body));
+        Box::pin(async { Ok(()) })
+    }
+}
+
 /// A device that holds a passkey, as far as the server can tell: it makes a P-256 key for the
 /// site and signs what a browser would hand it, in the shapes a browser sends.
 struct Device {
@@ -2385,6 +2402,150 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     let (status, _, _) = first_step(changed).await;
     assert_eq!(status, StatusCode::OK);
 
+    let options = |app: Router| async move {
+        let response = app
+            .oneshot(Request::get("/api/sign-in").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        serde_json::from_slice::<Value>(&bytes).unwrap()
+    };
+    // A forgotten password is reset by email, where the server can send email, and never by the
+    // link alone. Every address gets the same answer; only a member's gets a link.
+    let outbox = std::sync::Arc::new(Outbox::default());
+    let mailing = app.clone().layer(axum::Extension(
+        outbox.clone() as open_compliance_core::outbound_mail::Mailer
+    ));
+    let mailing = &mailing;
+    let ask_for_link = |email: String| async move {
+        let (status, cookies, body) =
+            signed_out(mailing, "/api/sign-in/reset", None, json!({"email": email})).await;
+        assert!(cookies.is_empty());
+        (status, body)
+    };
+    let link_in_mail = |count: usize| {
+        let outbox = outbox.clone();
+        async move {
+            let body = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                loop {
+                    if let Some(mail) = outbox.0.lock().unwrap().get(count - 1).cloned() {
+                        return mail.1;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .expect("the reset link was emailed");
+            let token = body.split("/#reset=").nth(1).unwrap();
+            assert!(body.contains(&format!("{ORIGIN}/#reset=")), "{body}");
+            token[..64].to_owned()
+        }
+    };
+    let reset = |proof: Value| async move {
+        signed_out(mailing, "/api/sign-in/reset/password", None, proof).await
+    };
+    let (status, _, _) =
+        signed_out(&app, "/api/sign-in/reset", None, json!({"email": email})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(options(app.clone()).await["passwordReset"], false);
+    assert_eq!(options(mailing.clone()).await["passwordReset"], true);
+    let nobody = ask_for_link(format!("nobody-{email}")).await;
+    assert_eq!(nobody, (StatusCode::ACCEPTED, Value::Null));
+    assert_eq!(ask_for_link(email.to_uppercase()).await, nobody);
+    let first_link = link_in_mail(1).await;
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_reset_requested").await,
+        1
+    );
+    // Only the link's digest is kept.
+    let kept_as_sent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM password_resets
+         WHERE workspace_id = $1 AND digest = decode($2, 'hex')",
+    )
+    .bind(&workspace)
+    .bind(&first_link)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept_as_sent, 0);
+    // The link alone sets nothing, and a wrong second step leaves the password as it was.
+    let reset_to = "a fourth phrase chosen from the email";
+    let (status, cookies, _) = reset(json!({"token": first_link, "password": reset_to})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(cookies.is_empty());
+    let (status, cookies, body) =
+        reset(json!({"token": first_link, "password": reset_to, "recoveryCode": "aaaaa-aaaaa"}))
+            .await;
+    assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
+    assert!(cookies.is_empty());
+    let (status, _, body) =
+        reset(json!({"token": first_link, "password": "too short", "recoveryCode": recovery[1]}))
+            .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "password_too_short"})
+        )
+    );
+    let (status, _, _) = first_step(changed).await;
+    assert_eq!(status, StatusCode::OK);
+    // A newer link takes the place of the one before.
+    assert_eq!(ask_for_link(email.clone()).await, nobody);
+    let link = link_in_mail(2).await;
+    let (status, _, _) =
+        reset(json!({"token": first_link, "password": reset_to, "recoveryCode": recovery[1]}))
+            .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // A member whose email has changed since has no use for the link, and loses no code to it.
+    let move_mailbox = |to: String| {
+        sqlx::query(
+            "UPDATE workspace_member_profiles SET contact_email = $2
+             WHERE workspace_id = $1 AND member_id = 'pat'",
+        )
+        .bind(&workspace)
+        .bind(to)
+        .execute(&pool)
+    };
+    move_mailbox(format!("moved-{email}")).await.unwrap();
+    let with_link = json!({"token": link, "password": reset_to, "recoveryCode": recovery[1]});
+    let (status, _, _) = reset(with_link.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    move_mailbox(email.clone()).await.unwrap();
+    // With the second step it sets the new password, signs the member in, and ends every
+    // session the old password opened. The link and the code work once.
+    let (status, cookies, body) = reset(with_link.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let by_reset = cookies[0].split(';').next().unwrap().to_owned();
+    let (status, read) = call(&app, "GET", "/api/account/sign-in", &by_reset, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(read["password"]["recoveryCodesLeft"], 8);
+    let (status, _) = call(&app, "GET", "/api/session/activity", &by_password, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = first_step(changed).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = first_step(reset_to).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, cookies, _) = reset(with_link).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(cookies.is_empty());
+    assert_eq!(
+        event_count(&pool, &workspace, "pat", "password_reset").await,
+        1
+    );
+    // One mailbox is sent three links in a quarter of an hour, whoever asks.
+    assert_eq!(ask_for_link(email.clone()).await.0, StatusCode::ACCEPTED);
+    link_in_mail(3).await;
+    assert_eq!(
+        ask_for_link(email.clone()).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert!(
+        outbox.0.lock().unwrap().iter().all(|(to, _)| to == &email),
+        "a link went to somebody who is not a member"
+    );
+    let (changed, by_password) = (reset_to, by_reset);
+
     // A password nobody remembers is replaced only right after a sign-in by an administrator's
     // link, and the old one is gone at once, with its app and its codes.
     let replaced = "a third phrase after forgetting";
@@ -2503,25 +2664,17 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
 
     // Passkeys. A browser makes none for a bare IP address, so a server at one offers none.
     let router = &app;
-    let options = |app: Router| async move {
-        let response = app
-            .oneshot(Request::get("/api/sign-in").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-        serde_json::from_slice::<Value>(&bytes).unwrap()
-    };
     let at_an_address = app_with_policy(
         &pool,
         AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap(),
     );
     assert_eq!(
         options(at_an_address).await,
-        json!({"password": true, "passkey": false})
+        json!({"password": true, "passkey": false, "passwordReset": false})
     );
     assert_eq!(
         options(app.clone()).await,
-        json!({"password": true, "passkey": true})
+        json!({"password": true, "passkey": true, "passwordReset": false})
     );
     let age_sessions = || {
         sqlx::query(

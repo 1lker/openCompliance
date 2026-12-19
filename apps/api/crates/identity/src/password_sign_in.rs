@@ -28,6 +28,7 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
     errors,
+    outbound_mail::Mailer,
     server_secret::{EncryptionSecret, Purpose},
     signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle, ThrottledSummary},
 };
@@ -460,8 +461,9 @@ macro_rules! saml_only {
     };
 }
 
-// After `saml_only!`, which the passkey queries use too.
+// After `saml_only!`, which the passkey and reset queries use too.
 pub mod passkeys;
+pub mod reset;
 
 #[derive(sqlx::FromRow)]
 struct Kept {
@@ -548,6 +550,9 @@ pub struct SignInOptions {
     /// Whether members can sign in with a passkey here: wherever they can with a password, when
     /// the server's address is one a browser makes passkeys for.
     passkey: bool,
+    /// Whether a member who forgot their password can ask for a reset link by email: wherever
+    /// they sign in with a password, when the server can send email.
+    password_reset: bool,
 }
 
 #[utoipa::path(
@@ -557,7 +562,10 @@ pub struct SignInOptions {
         (status = 500, description = "The sign-in options could not be read", body = ApiError)
     )
 )]
-pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions>, AppError> {
+pub async fn options(
+    State(state): State<AppState>,
+    mailer: Option<Extension<Mailer>>,
+) -> Result<Json<SignInOptions>, AppError> {
     let mut password = !state.access.public_demo && offered(&state);
     if password {
         // The same question the sign-in itself asks, so the page never offers what is refused.
@@ -573,6 +581,7 @@ pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions
     Ok(Json(SignInOptions {
         password,
         passkey: password && passkeys::passkeys_offered(&state),
+        password_reset: password && mailer.is_some(),
     }))
 }
 
@@ -1570,6 +1579,67 @@ async fn password_step(
     Ok((cookies, Json(SignInStep { step: "code" })))
 }
 
+/// What a right second step leaves to keep.
+struct Stepped {
+    /// The last 30-second step a code was accepted for: a code is never accepted twice.
+    totp_step: i64,
+    used_recovery_code: bool,
+}
+
+/// Checks a member's second step: the code their authenticator app shows now, or one of their
+/// unused recovery codes, which is used up here. The caller holds the member's password row,
+/// keeps what a right step answers, and counts a wrong one before it lets the row go.
+async fn second_step(
+    connection: &mut PgConnection,
+    encryption: Option<&EncryptionSecret>,
+    workspace: &str,
+    member: &str,
+    kept: &Kept,
+    code: Option<&str>,
+    recovery_code: Option<&str>,
+) -> Result<Option<Stepped>, AppError> {
+    if let Some(code) = code {
+        let secret = usable_secret(
+            encryption,
+            workspace,
+            member,
+            &kept.totp_secret,
+            kept.totp_sealed,
+        )
+        .ok_or_else(unavailable)?;
+        return Ok(factors::accepted_totp_step(
+            &secret,
+            code,
+            Utc::now().timestamp(),
+            kept.totp_last_step,
+        )
+        .map(|totp_step| Stepped {
+            totp_step,
+            used_recovery_code: false,
+        }));
+    }
+    let Some(digest) =
+        recovery_code.and_then(|code| factors::recovery_code_digest(workspace, member, code))
+    else {
+        return Ok(None);
+    };
+    let used = sqlx::query(
+        "DELETE FROM member_recovery_codes
+         WHERE workspace_id = $1 AND member_id = $2 AND digest = $3",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(digest.as_slice())
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected();
+    Ok((used == 1).then_some(Stepped {
+        totp_step: kept.totp_last_step,
+        used_recovery_code: true,
+    }))
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SecondStep {
@@ -1667,41 +1737,18 @@ pub async fn finish(
     // codes sent side by side take turns here and cannot get ahead of the count.
     attempt.admit(&counted)?;
 
-    let mut used_recovery_code = false;
-    let accepted_step = if let Some(code) = input.code.as_deref() {
-        let secret = usable_secret(
-            encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
-            &workspace,
-            &member,
-            &kept.totp_secret,
-            kept.totp_sealed,
-        )
-        .ok_or_else(unavailable)?;
-        factors::accepted_totp_step(&secret, code, Utc::now().timestamp(), kept.totp_last_step)
-    } else {
-        let digest = input
-            .recovery_code
-            .as_deref()
-            .and_then(|code| factors::recovery_code_digest(&workspace, &member, code));
-        let used = match digest {
-            Some(digest) => sqlx::query(
-                "DELETE FROM member_recovery_codes
-                 WHERE workspace_id = $1 AND member_id = $2 AND digest = $3",
-            )
-            .bind(&workspace)
-            .bind(&member)
-            .bind(digest.as_slice())
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?
-            .rows_affected(),
-            None => 0,
-        };
-        used_recovery_code = used == 1;
-        used_recovery_code.then_some(kept.totp_last_step)
-    };
+    let stepped = second_step(
+        &mut tx,
+        encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
+        &workspace,
+        &member,
+        &kept,
+        input.code.as_deref(),
+        input.recovery_code.as_deref(),
+    )
+    .await?;
 
-    let Some(accepted_step) = accepted_step else {
+    let Some(stepped) = stepped else {
         // The wrong try is kept, so five of them end this password step.
         let keep_the_try = if failures + 1 >= STEP_TRIES {
             "DELETE FROM sign_in_challenges WHERE digest = $1"
@@ -1727,7 +1774,7 @@ pub async fn finish(
     )
     .bind(&workspace)
     .bind(&member)
-    .bind(accepted_step)
+    .bind(stepped.totp_step)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1737,7 +1784,7 @@ pub async fn finish(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    if used_recovery_code {
+    if stepped.used_recovery_code {
         access::event(&mut tx, &workspace, &member, "recovery_code_used", None)
             .await
             .map_err(errors::database_unavailable)?;

@@ -1,0 +1,149 @@
+import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError } from "../shared/apiError";
+import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
+import { Notice } from "../ui/states";
+import { SignInBlocked } from "../workspace-session/SignInBlocked";
+import { signInErrorNotice, type SignInErrorNotice } from "../workspace-session/signInError";
+import { PASSWORD_MIN_LENGTH, resetPassword } from "./transport";
+
+/**
+ * The page a password reset link opens. The link alone changes nothing: the member also gives their second step, a
+ * code from their authenticator app or one of their recovery codes, and is then signed in with the new password. A
+ * link that was used, replaced or has run out says so and offers a new one. The link's code is held by this form
+ * only, and the address bar no longer shows it.
+ */
+export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAgain, onSignIn }: {
+  headingLevel: 2 | 3;
+  /** The one-time code of the reset link. */
+  token: string;
+  /** Another way to sign in holds the page's one primary button. */
+  secondary: boolean;
+  onSuccess: () => void;
+  /** Shows the form that emails a new link, where the server can send one. */
+  onAskAgain?: () => void;
+  /** Shows the sign-in form in this one's place. */
+  onSignIn: () => void;
+}) {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState<SignInErrorNotice | null>(null);
+  const [gone, setGone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const blockedId = useId();
+  const throttled = error?.kind === "throttled";
+  const primary = secondary ? "secondary" : "primary";
+
+  function failureNotice(failure: unknown): SignInErrorNotice {
+    if (failure instanceof ApiError && failure.status === 401) {
+      const wrong = t(recovery ? "signIn.wrongRecoveryCode" : "signIn.wrongResetCode");
+      return { kind: "error", title: failure.code === "credentials_invalid" ? wrong : t("signIn.passwordRefused") };
+    }
+    if (failure instanceof ApiError && failure.code === "password_too_short") {
+      return { kind: "error", title: t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) };
+    }
+    if (failure instanceof ApiError && failure.status === 429) return signInErrorNotice(failure);
+    return { kind: "error", title: t("signIn.newPasswordFailed") };
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError(null);
+    const typed = code.trim();
+    try {
+      await resetPassword({ token, password, ...(recovery ? { recoveryCode: typed } : { code: typed }) });
+      setPassword("");
+      onSuccess();
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 404) {
+        setPassword("");
+        setGone(true);
+      } else {
+        setError(failureNotice(failure));
+      }
+    } finally {
+      setCode("");
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (gone) {
+    return (
+      <Region title={t("signIn.newPasswordTitle")} level={headingLevel}>
+        <ContentStack>
+          <Notice status="warning" title={t("signIn.resetLinkGone")} description={t("signIn.resetLinkGoneNext")} />
+          <Actions>
+            {onAskAgain && <Button variant={primary} label={t("signIn.sendNewLink")} onClick={onAskAgain} />}
+            <Button variant="secondary" label={t("signIn.backToSignIn")} onClick={onSignIn} />
+          </Actions>
+        </ContentStack>
+      </Region>
+    );
+  }
+
+  const tooShort = [...password].length < PASSWORD_MIN_LENGTH;
+  const reason = tooShort ? t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH })
+    : !code.trim() ? t("signIn.codeBlocked") : undefined;
+  const blocked = reason !== undefined && !busy && !throttled;
+  return (
+    <Region title={t("signIn.newPasswordTitle")} level={headingLevel}>
+      <form onSubmit={(event) => void submit(event)}>
+        <ContentStack>
+          <FormLayout defaultOptionality="required">
+            <TextInput
+              label={t("account.newPassword")}
+              type="password"
+              htmlName="new-password"
+              autoComplete="new-password"
+              hasAutoFocus
+              isRequired
+              isDisabled={busy}
+              value={password}
+              onChange={setPassword}
+            />
+            <TextInput
+              key={recovery ? "recovery" : "code"}
+              label={t(recovery ? "signIn.recoveryCode" : "signIn.appCode")}
+              labelTooltip={t(recovery ? "signIn.recoveryHelp" : "signIn.codeHelp")}
+              type="text"
+              htmlName={recovery ? "recovery-code" : "one-time-code"}
+              autoComplete={recovery ? "off" : "one-time-code"}
+              hasSpellCheck={false}
+              isRequired
+              isDisabled={busy}
+              value={code}
+              onChange={setCode}
+            />
+          </FormLayout>
+          {error && (
+            <Notice status={throttled ? "warning" : "error"} announcement={throttled ? "status" : "alert"} title={error.title} />
+          )}
+          <TightStack>
+            {blocked && <SignInBlocked id={blockedId}>{reason}</SignInBlocked>}
+            <Actions>
+              <Button type="submit" variant={primary} label={t("signIn.setNewPassword")} isLoading={busy}
+                isDisabled={reason !== undefined} aria-describedby={blocked ? blockedId : undefined} />
+              <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
+                isDisabled={busy} onClick={() => {
+                  setRecovery(!recovery);
+                  setCode("");
+                  setError(null);
+                }} />
+              <Button variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
+            </Actions>
+          </TightStack>
+        </ContentStack>
+      </form>
+    </Region>
+  );
+}

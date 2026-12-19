@@ -42,6 +42,18 @@ The server keeps none of it as given: the password as an Argon2id hash with its 
 
 Passwords stay in the database when the server moves to shared sign-in, where nobody can use them, and work again if it moves back.
 
+### Reset a forgotten password by email
+
+Where the server has [outgoing email](notifications.md), the sign-in page shows **Forgot password?** beside the password form (`passwordReset` in `GET /api/sign-in`). The member enters their email and is sent a link that works once, for 30 minutes. The page says the same whether a member signs in with that email or not, and answers before it looks the email up, so it tells nobody who is a member. Without outgoing email the page does not offer it, and an administrator's link is the way back in, as above.
+
+The link alone changes nothing. The page it opens asks for the new password and for the member's second step: a code from their authenticator app or one of their recovery codes. So a mailbox somebody else reads is not enough to take the account, and a reset never skips the second step. With both, the password changes, every other session of the member ends, and the member is signed in. The authenticator app, the remaining recovery codes and the passkeys stay. A member who has lost the app and the recovery codes as well asks an administrator for a sign-in link, which replaces all of it.
+
+- One link per member: a newer one takes the place of the one before. A link stops working once it is used, after five wrong second steps, when the member's email changes, and when the password it was made for is removed or replaced.
+- Wrong second steps are counted with those of the member's sign-ins, so a reset link gives nobody more guesses at the code.
+- One address (an IPv6 /64 counts as one) asks for at most eight links in fifteen minutes, and one mailbox is sent at most three, whoever asks; past that the answer is 429 with `Retry-After`. The same holds for an email no member has.
+- Only the link's digest is kept. Links not yet used (`password_resets`) are left out of backups. The email has the link, when it runs out and nothing else.
+- Activity records each link emailed and each password reset.
+
 ### Passkeys
 
 Where the server offers passwords and its address is an HTTPS host name (or `localhost`), a member can also add passkeys under **Settings**, **Account**, **Passkeys**, and then sign in with **Use a passkey** on the sign-in page: the device finds the passkey for this site and checks the member with a fingerprint, a face or the screen lock, and no email, password or code is typed. A browser makes no passkey for a bare IP address, so a server reached by one offers none. A passkey needs no password first, and a password needs no passkey.
@@ -59,13 +71,15 @@ These are the routes.
 
 | Route | What it does |
 |---|---|
-| `GET /api/sign-in` | Whether this server offers password sign-in and passkeys |
+| `GET /api/sign-in` | Whether this server offers password sign-in, passkeys and a password reset by email |
 | `POST /api/sign-in/password` | First step: email and password. Answers `{"step":"code"}` and no session |
 | `POST /api/sign-in/code` | Second step: `code` or `recoveryCode`. Opens the session |
 | `GET /api/account/sign-in` | The member's own state: email, when the password changed, recovery codes left, whether a new password may replace it now, their passkeys and whether one may be added now |
 | `POST /api/account/password`, `POST /api/account/password/confirm` | Set a password, then confirm it with a first authenticator code |
 | `PUT /api/account/password`, `POST /api/account/password/remove` | Change or remove it, with the current password |
 | `POST /api/account/recovery-codes` | Replace the recovery codes, with the current password |
+| `POST /api/sign-in/reset` | Ask for a reset link at an email. Answers 202 for every email |
+| `POST /api/sign-in/reset/password` | The link's `token`, the new `password`, and `code` or `recoveryCode`. Sets the password and opens the session |
 | `POST /api/sign-in/passkey`, `POST /api/sign-in/passkey/finish` | Passkey sign-in: the challenge for the device, then its signed answer, which opens the session |
 | `POST /api/account/passkeys`, `POST /api/account/passkeys/confirm` | Add a passkey: the options for the device, then the new public key with its name |
 | `POST /api/account/passkeys/remove` | Remove one of the member's own passkeys |
