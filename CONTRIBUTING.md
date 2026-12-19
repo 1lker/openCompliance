@@ -103,6 +103,7 @@ The README's screenshots, phone strip and banner come from `node scripts/capture
 - No secrets, real customer data or personal data anywhere: code, fixtures, screenshots, logs or the pull request text. Use made-up data or the example workspace (docs/approval-example.md).
 - Connector inputs are treated as untrusted, and a connector asks only for the read access its checks need.
 - Interface changes show screenshots at 1440 and 360 CSS px, light and dark, and follow [DESIGN.md](DESIGN.md).
+- Values that mean something are named constants, and a value two places share is imported from one shared module (the list is under "Constants" in [AGENTS.md](AGENTS.md)) instead of copied.
 - No new dependency without a reason in the pull request. Dependencies are pinned by the lockfiles, and GitHub Actions are pinned by commit SHA.
 
 ## Changes to workflows and builds
