@@ -231,7 +231,7 @@ function frameworksActiveFact(count: SetupCount, checklist: Checklist) {
 }
 
 /**
- * One fact per step so every stage reads in three layers at most whatever the number of active frameworks.
+ * Each roadmap step keeps one fact regardless of the number of active frameworks.
  * When several frameworks are active, a framework step summarizes how many frameworks are complete; the
  * per-framework detail stays on the page the stage opens. A step the product cannot do yet gives no fact.
  */
@@ -338,9 +338,8 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
 }
 
 /**
- * The setup checklist (IAN-147): the stages of a first audit, each counted from the workspace's records with one action
- * that opens the page where its work is done. Home shows it while a step is still to do, and goes back to its queue once
- * every step that can be done is.
+ * Keep the server stage totals and completion flag. The first phase with open work expands by default,
+ * while the existing setup-stages fragment opens the full roadmap.
  */
 export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
@@ -397,7 +396,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
                     <Text type="supporting" color="secondary" hasTabularNumbers>
                       {t("setup.stepsDone", { done: formatCount(done), total: formatCount(rows.length) })}
                     </Text>
-                    {current?.title === title && <Text type="supporting">{t("setup.nextStep")}</Text>}
+                    {current?.title === title && <Text as="span" type="supporting" aria-current="step">{t("setup.nextStep")}</Text>}
                   </InlineRow>
                 )}
               >
@@ -405,7 +404,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
                   {rows.map(({ stage, step }, index) => (
                     <DividerRow key={step.key} aria-label={stageTitles[stage.key]}>
                       <StageRow
-                        stage={{ ...stage, steps: [step] }}
+                        stage={{ key: stage.key, steps: [step] }}
                         checklist={data}
                         access={access}
                         expanded={rows[index - 1]?.stage !== stage}
