@@ -26,6 +26,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
 import { cadenceText, EntryState, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel } from "./display";
+import { PeekGuidance } from "./PeekGuidance";
 import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
@@ -155,9 +156,7 @@ export default function TestPeek({
     >
       <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload} />
       {why && <PeekBand title={t("tests.whyItMatters")}>{why}</PeekBand>}
-      {(result === "failed" || result === "insufficient_evidence") && test.howToFix.trim() && (
-        <PeekBand title={t("tests.peekHowToFix")}>{test.howToFix}</PeekBand>
-      )}
+      <PeekGuidance entry={test} result={result} />
       {current.passesWhen.trim() && (
         <PeekBand title={t("tests.passesWhen")} tip={test.resourceScope.trim() || current.checks.trim()}>
           {current.passesWhen}

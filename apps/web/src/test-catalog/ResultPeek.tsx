@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
@@ -7,6 +8,7 @@ import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDis
 import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { ApiError } from "../shared/apiError";
 import { STALE_TIME } from "../shared/queryTiming";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
@@ -20,6 +22,8 @@ import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
 import type { TestCatalogEntry } from "./transport";
+
+const PeekWindow = lazy(() => import("./PeekWindow"));
 
 function normalized(text: string) {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -46,7 +50,7 @@ function completeSentence(text: string | undefined, language: string) {
   return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, onReload }: {
+export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, hasPrimaryAction, onReload }: {
   access: WorkspaceAccess;
   result: CheckResult;
   entry?: TestCatalogEntry;
@@ -54,6 +58,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   lastComplete?: string;
   settingsHref?: string;
   openHref?: string;
+  hasPrimaryAction?: boolean;
   onReload?: () => void;
 }) {
   const { t, i18n } = useTranslation("security-operations");
@@ -80,6 +85,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured"
     && check?.source?.health !== "revoked" && check?.source?.health !== "not_configured";
   const toast = useActionToast();
+  const [windowOpen, setWindowOpen] = useState(false);
   const start = useMutation({
     mutationFn: async () => {
       if (mayRun) await runFromPeek(access, provider);
@@ -88,7 +94,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
       toast.done(connector("providers.common.runStarted"));
       onReload?.();
     },
-    onError: () => toast.failed(connector("providers.common.theRunCouldNotStartTryAgain")),
+    onError: (error) => {
+      const busy = error instanceof ApiError && error.status === 409 && error.code?.endsWith("run_in_progress");
+      toast.failed(connector(busy ? "providers.common.aRunIsAlreadyInProgress" : "providers.common.theRunCouldNotStartTryAgain"));
+    },
   });
 
   const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons : primary?.coverageReasons ?? [];
@@ -134,31 +143,39 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
   // Change approval needs a repository and a collection window chosen on the GitHub page.
   const needsWindow = provider === "github" && (!ruleId || ruleId === "github.change-approval");
+  const runLabel = connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain");
   return (
-    <ResultCard
-      result={result}
-      ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
-      lastComplete={lastComplete}
-      sentence={completeSentence(sentence, i18n.language)}
-      items={items}
-      remaining={finding ? finding.failing - items.length : 0}
-      href={href}
-      limitation={limitation}
-      actions={(
-        <>
-          {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
-          {href && <Button variant={fix ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
-          {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
-          {mayRun && result !== "not_applicable" && (
-            <Button
-              variant={result === "not_run" ? "primary" : "secondary"}
-              label={connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain")}
-              isLoading={start.isPending}
-              {...(needsWindow ? { href: setup } : { onClick: () => start.mutate() })}
-            />
-          )}
-        </>
+    <>
+      <ResultCard
+        result={result}
+        ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
+        lastComplete={lastComplete}
+        sentence={completeSentence(sentence, i18n.language)}
+        items={items}
+        remaining={finding ? finding.failing - items.length : 0}
+        href={href}
+        limitation={limitation}
+        actions={(
+          <>
+            {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
+            {href && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
+            {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
+            {mayRun && result !== "not_applicable" && (
+              <Button
+                variant={result === "not_run" ? "primary" : "secondary"}
+                label={runLabel}
+                isLoading={start.isPending}
+                onClick={() => needsWindow ? setWindowOpen(true) : start.mutate()}
+              />
+            )}
+          </>
+        )}
+      />
+      {windowOpen && mayRun && needsWindow && (
+        <Suspense fallback={null}>
+          <PeekWindow access={access} title={runLabel} onClose={() => setWindowOpen(false)} onReload={onReload} />
+        </Suspense>
       )}
-    />
+    </>
   );
 }
