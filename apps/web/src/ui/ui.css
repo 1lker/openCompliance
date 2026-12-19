@@ -764,8 +764,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-setup-action-end {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1;
   justify-self: end;
+}
+
+.oc-setup-action-description + .oc-setup-action-end {
+  grid-row: 1 / span 2;
 }
 
 @media (width < 40rem) {
@@ -774,6 +778,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
     flex-wrap: wrap;
     column-gap: var(--spacing-1);
     padding-block: var(--spacing-1);
+  }
+
+  .oc-setup-action-title:has(+ .oc-setup-action-end) {
+    flex-basis: 100%;
+    justify-content: space-between;
   }
 
   .oc-setup-action-end {

@@ -166,6 +166,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
   const selected = chosen ?? inactive.filter((pack) => pack.origin === "shipped" && suggestedKeys.has(pack.framework)).map(packKey);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
+  const names = (items: PackSummary[]) => new Intl.ListFormat(i18n.language).format(items.map(packListName));
 
   const save = useMutation({
     mutationFn: ({ step, signal }: { step: ProfileStep; signal: AbortSignal }) =>
@@ -307,7 +308,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
         </CheckboxList>
         {selectedPacks.length > 0 && (
           <Text type="supporting" color="secondary">
-            {t("programProfileView.frameworksToActivate")} · {new Intl.ListFormat(i18n.language).format(selectedPacks.map(packListName))}
+            {t("programProfileView.frameworksToActivate")} · {names(selectedPacks)}
           </Text>
         )}
       </ContentStack>
@@ -335,7 +336,6 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   }, [onAccessChange]);
   const showConnections = active === NEXT_STEPS_INDEX && connectors.length > 0;
   const { coverage, status, reload } = useConnectorCoverage(access, accessFailure, showConnections);
-  const names = (items: PackSummary[]) => new Intl.ListFormat(i18n.language).format(items.map(packListName));
   const starterRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
     {
       key: "starter-controls",
@@ -439,12 +439,10 @@ function ConnectorRow({ access, provider, fallback, mark }: { access: WorkspaceA
     action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
   }
   return (
-    <DividerRow>
-      <SetupActionRow
-        status={mark}
-        title={<Mark kind="connector" id={provider}><Text as="span" type="label">{display.label}</Text></Mark>}
-        action={action}
-      />
-    </DividerRow>
+    <SetupActionRow
+      status={mark}
+      title={<Mark kind="connector" id={provider}><Text as="span" type="label">{display.label}</Text></Mark>}
+      action={action}
+    />
   );
 }
