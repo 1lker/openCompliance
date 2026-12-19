@@ -2430,9 +2430,9 @@ treat the workspace API key as carrying webhook-secret read authority.
 
 The **Connect Render** form asks for **API key**, and optionally **Organization ID** with an **Audit log API key** (Scale and Enterprise plans).
 
-1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API Key**.
+1. In the Render Dashboard, open **Account Settings** > **API Keys** > **Create API key** and name the key.
 2. Choose fine-grained permissions for your workspace. Choose **Clear all** first. Never choose the **Read only** preset: it can read secrets. Then grant only the rows in [1. Create a fine-grained workspace-scoped API key](#1-create-a-fine-grained-workspace-scoped-api-key).
-3. Copy the key.
+3. Select **Generate API key** and copy the key. Render shows the full value only once.
 4. Optional, on Scale or Enterprise: create an organization audit log key as in [2. Optional: Organization Audit log API key (Scale / Enterprise)](#2-optional-organization-audit-log-api-key-scale--enterprise), and copy your organization ID.
 5. In Open Compliance, open **Connectors** > **Render**, choose **Connect Render**, fill the values and choose **Save and connect**.
 6. On the **Render** page, choose **Connect Render** once more and pick the workspace. Then run the tests.
@@ -2498,7 +2498,8 @@ Leave all secret-, credential-, and data-exposing `Read` rows unset:
 
 For `render-org-audit-logs-active`, an **Org Owner** on a Scale or Enterprise organization can
 create a dedicated read-only **Audit log API key** under
-**Organization Settings → Audit Logs → Audit Log API Keys → Create API key**, place it in an
+**Settings → Audit Logs → Audit Log API Keys → Create API key** after selecting the organization
+from the workspace menu. Copy the key while it is visible, place it in an
 operator-managed regular file on the server, and configure both `OPEN_COMPLIANCE_RENDER_ORG_ID`
 and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` below. Render does not expose an organization
 discovery endpoint, so `OPEN_COMPLIANCE_RENDER_ORG_ID` must be provided explicitly.
