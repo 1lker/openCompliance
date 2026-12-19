@@ -60,10 +60,10 @@ pub(crate) async fn run() -> Result<(), &'static str> {
         return Err("Rotation requires a current database schema.");
     }
     for column in COLUMNS {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "LOCK TABLE {} IN ACCESS EXCLUSIVE MODE NOWAIT",
             column.table
-        ))
+        )))
         .execute(&mut *tx)
         .await
         .map_err(|_| BUSY)?;
@@ -81,7 +81,7 @@ pub(crate) async fn run() -> Result<(), &'static str> {
                     new.seal_for(row.purpose, &row.aad, plain).ok()
                 })
                 .ok_or(FAILED)?;
-            let result = sqlx::query(&update)
+            let result = sqlx::query(sqlx::AssertSqlSafe(update.as_str()))
                 .bind(sealed)
                 .bind(row.location)
                 .execute(&mut *tx)

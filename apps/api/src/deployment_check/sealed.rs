@@ -192,7 +192,9 @@ impl Column {
             name = self.name,
             table = self.table
         );
-        let rows: Vec<(String, Vec<u8>, Vec<u8>)> = sqlx::query_as(&sql).fetch_all(db).await?;
+        let rows: Vec<(String, Vec<u8>, Vec<u8>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(db)
+            .await?;
         Ok(rows
             .into_iter()
             .map(|(location, aad, sealed)| SealedRecord {
