@@ -51,6 +51,7 @@ const COVERAGE_REASONS = new Set<string>([
   "unconfirmed_roster",
   "setting_not_set",
   "overlapping_settings",
+  "no_people_roster",
 ]);
 const SOURCE_ERRORS = new Set<string>([
   "authentication",

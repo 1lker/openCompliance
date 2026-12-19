@@ -6,7 +6,7 @@ import { useClipboard } from "@astryxdesign/core/hooks";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BreakAtSeparators } from "./BreakAtSeparators";
-import { truncateMiddle } from "./truncate";
+import { identifierEnding, truncateMiddle } from "./truncate";
 import "./ui.css";
 
 /**
@@ -57,15 +57,21 @@ function InlineCopy({
  * control that copies the full value. `label` names what is copied
  * ("revision fingerprint"), never the value itself. `isWhole` shows a value
  * someone must read in full, such as a setup URL, wrapping at its separators.
+ * `isShort` shows just the ending even when the ID would normally fit.
  */
-export function Identifier({ value, label, isWhole = false }: { value: string; label: string; isWhole?: boolean }) {
+export function Identifier({ value, label, isWhole = false, isShort = false }: {
+  value: string;
+  label: string;
+  isWhole?: boolean;
+  isShort?: boolean;
+}) {
   return (
     <InlineCopy
       value={value}
       label={label}
       className={isWhole ? "oc-identifier oc-break-at-separators" : "oc-identifier"}
     >
-      <Code size="inherit">{isWhole ? <BreakAtSeparators value={value} /> : truncateMiddle(value)}</Code>
+      <Code size="inherit">{isWhole ? <BreakAtSeparators value={value} /> : isShort ? identifierEnding(value) : truncateMiddle(value)}</Code>
     </InlineCopy>
   );
 }

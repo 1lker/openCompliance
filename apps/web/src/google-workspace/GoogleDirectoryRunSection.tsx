@@ -96,6 +96,7 @@ export const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   get unconfirmed_roster() { return connectorText("providers.googleWorkspace.anAdministratorDifferenceIsNotYetAcceptedOr"); },
   get setting_not_set() { return connectorText("providers.googleWorkspace.aRequiredTestSettingIsNotSet"); },
   get overlapping_settings() { return connectorText("providers.googleWorkspace.configuredTestSettingsOverlap"); },
+  get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
 };
 
 function partDetail(part: GoogleTwoStepPart): string {

@@ -40,7 +40,6 @@
     "end": "依頼は全員に対して終了します。封印済み PDF は作成されません。依頼者は新しい依頼を開始できます。",
     "back": "戻る",
     "actionFailed": "依頼を更新できませんでした。ページを再読み込みして、状態を確認してください。",
-    "emptyPolicy": "この方針の署名依頼はまだありません。",
     "empty": "依頼はまだありません。ここで契約をアップロードするか、公開済みの方針から署名を依頼してください。"
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "レビュー提出者",
     "drafted": "下書き作成済み",
     "submitted": "提出済み",
-    "change": "変更",
     "replaces": "置換対象",
     "approvalRecord": "承認記録",
     "approvalNotKept": "記録なし：この版は承認時の独立性と発効日の記録を開始する前に発効しました。",
     "signOff": "最終承認",
-    "reasons": "理由",
     "selectEffectiveDate": "この版の発効日以降の日付を選択してください。",
     "invalidRosterDate": "この版の発効日以降の有効な日付を選択してください。",
     "rosterDateFailed": "指定日の確認対象者名簿を読み込めませんでした。",
