@@ -7,7 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { meets } from "../workspace-session/capabilities";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
@@ -82,8 +82,8 @@ function Loaded({ access, onLink, state: { detail: { entry, periods, firstDayCor
   useRecordTitle(entry.name);
   const controls = entry.linkedControls ? t("scope.controls", { count: entry.linkedControls, value: formatInlineCount(entry.linkedControls) }) : "";
   const risks = entry.linkedRisks ? t("scope.risks", { count: entry.linkedRisks, value: formatInlineCount(entry.linkedRisks) }) : "";
-  const canLink = (entry.status === "active" || entry.status === "retiring") && meets(access, "program_management:workspace");
-  const revisionShown = revisions.length > 1 || periods.some((period) =>
+  const canLink = (entry.status === "active" || entry.status === "retiring") && meets(access, MANAGE_CONTROL_REQUIRES);
+  const revisionShown = (revisions.length > 1 && revisions.some((item) => item.revision === entry.revision)) || periods.some((period) =>
     period.enteredByMemberId === entry.revisedByMemberId && period.enteredAt === entry.revisedAt);
 
   const { t: tRoot } = useTranslation();
@@ -98,8 +98,8 @@ function Loaded({ access, onLink, state: { detail: { entry, periods, firstDayCor
           )}
           <MetadataListItem label={t("scope.linked")}>
             <InlineRow>
-              <Text>{controls && risks ? t("scope.linkedCounts", { controls, risks }) : controls || risks || t("scope.unlinked")}</Text>
-              {canLink && <Button variant="secondary" label={t("scope.link")} onClick={onLink} />}
+              <Text>{controls && risks ? t("scope.linkedCounts", { controls, risks }) : controls || risks || t("policies-risks-checks:policies.notLinked")}</Text>
+              {canLink && <Button variant="secondary" label={t("policies-risks-checks:policies.linkControls")} onClick={onLink} />}
             </InlineRow>
           </MetadataListItem>
           <MetadataListItem label={t("scope.revision")}>

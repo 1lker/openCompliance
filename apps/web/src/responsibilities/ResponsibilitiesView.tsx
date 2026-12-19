@@ -96,8 +96,8 @@ export default function ResponsibilitiesView({
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => readResponsibilities(access, signal) });
   const [task, setTask] = useState<Task>();
   const [busy, setBusy] = useState(false);
-  // Moving open items is the member handover, which only members who manage members may run.
-  const canMove = !lacksViewCapability(access, "members");
+  // The directory and the member handover require the same permission.
+  const canReadMembers = !lacksViewCapability(access, "members");
 
   function stored(saved: ProgramResponsibility) {
     queryClient.setQueryData<Responsibilities>(key, (current) => current && {
@@ -119,7 +119,7 @@ export default function ResponsibilitiesView({
     );
     stored(saved.responsibility);
     const next = saved.responsibility.holder;
-    if (!previous || !next || !canMove) return;
+    if (!previous || !next || !canReadMembers) return;
     try {
       const items = await readOpenItems(access, responsibility.key, previous.id, withRequestTimeout());
       if (items.length > 0) setTask({ kind: "move", responsibility: saved.responsibility, from: previous, to: next, items });
@@ -197,9 +197,13 @@ export default function ResponsibilitiesView({
   // Assignment eligibility stays with the picker. Only administrators can read other members’ presets.
   async function holderLabels(search: string, signal: AbortSignal) {
     const labels = new Map([[access.memberId, memberRoleLabel(access)]]);
-    if (canMove) {
+    if (!canReadMembers) return labels;
+    try {
       const { members } = await listMembers(access, null, signal, search);
       for (const member of members) labels.set(member.memberId, memberRoleLabel(member));
+    } catch (failure) {
+      // A directory outage must not block assignment. Access failures still close the picker.
+      if (signal.aborted || isScopeFailure(failure)) throw failure;
     }
     return labels;
   }

@@ -269,7 +269,7 @@ export function PersonPicker(props: PersonPickerProps) {
         const [labels, pages] = await Promise.all([
           current.readRoleLabels?.(search, withRequestTimeout(own.signal)),
           readPage
-            ? [{ role: undefined, page: await readPage(search, withRequestTimeout(own.signal)) }]
+            ? readPage(search, withRequestTimeout(own.signal)).then((page) => [{ role: undefined, page }])
             : Promise.all(rolesToRead.map(async (targetRole) => ({
               role: targetRole,
               page: await listAssignmentMembers({
