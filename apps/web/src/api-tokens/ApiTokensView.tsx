@@ -29,6 +29,7 @@ import {
   RowHoverActions,
   SettingRow,
   SettingRows,
+  TextLink,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -173,6 +174,10 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
           token.serviceAccountId && translate("serviceAccount"),
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           scopeLabels(token),
+          // A long list opens in the token's panel from the facts line, so the row grows no extra line for it.
+          !token.serviceAccountId && token.state === "active" && hasLongTargets(token) && (
+            <TextLink key="access" onClick={() => onInspect(token)}>{translate("showAccess")}</TextLink>
+          ),
           <>
             <Trans ns="activity-tokens" i18nKey={token.serviceAccountId ? "firstCreated" : "createdBy"} components={{
               date: <DateText value={token.createdAt} withTime={Boolean(token.serviceAccountId)} />,
@@ -191,10 +196,8 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
         ]}
       />
       {stacked && <TokenState token={token} />}
-      {token.serviceAccountId && token.state !== "revoked" ? (
+      {token.serviceAccountId && token.state !== "revoked" && (
         <ActionLink isFlush label={translate("manageAccess")} onClick={() => onInspect(token)} />
-      ) : token.state === "active" && hasLongTargets(token) && (
-        <ActionLink isFlush label={translate("showAccess")} onClick={() => onInspect(token)} />
       )}
     </ItemLines>
   );

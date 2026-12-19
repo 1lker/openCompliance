@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
 import { FormSection } from "../ui/forms/FormSection";
 import { Identifier } from "../ui/Identifier";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
@@ -35,14 +36,19 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
   const toast = useActionToast();
   const [target, setTarget] = useState<Target | null>(null);
   const [error, setError] = useState<string>();
+  const counted = (key: "targetRequests" | "targetControls" | "targetRules", count: number) =>
+    t(key, { count, total: formatCount(count) });
   const service = Boolean(token.serviceAccountId);
   // Only a service account's grants are removed one by one; a plain token is revoked whole from its row.
   const canRemove = service && token.state !== "revoked";
-  const groups: { label: string; targets: Target[] }[] = [
-    { label: t("evidenceRequests"), targets: token.evidenceRequests.map(({ id, prompt, controlTitle }) =>
-      ({ kind: "request", id, title: prompt, context: controlTitle })) },
-    { label: t("controls"), targets: token.controls.map(({ id, title }) => ({ kind: "control", id, title })) },
-    { label: t("customRules"), targets: token.customRules.map(({ id, title }) => ({ kind: "rule", id, title })) },
+  const groups: { label: string; count: string; targets: Target[] }[] = [
+    { label: t("evidenceRequests"), count: counted("targetRequests", token.evidenceRequests.length),
+      targets: token.evidenceRequests.map(({ id, prompt, controlTitle }) =>
+        ({ kind: "request", id, title: prompt, context: controlTitle })) },
+    { label: t("controls"), count: counted("targetControls", token.controls.length),
+      targets: token.controls.map(({ id, title }) => ({ kind: "control", id, title })) },
+    { label: t("customRules"), count: counted("targetRules", token.customRules.length),
+      targets: token.customRules.map(({ id, title }) => ({ kind: "rule", id, title })) },
   ];
 
   async function revoke({ kind, id }: Target) {
@@ -87,12 +93,14 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
           onAuthFailure={onAccessChange}
         />
       </FormSection>}
-      {groups.map(({ label, targets }) => targets.length > 0 && (
-        <FormSection key={label} title={label}>
+      {groups.map(({ label, count, targets }) => targets.length > 0 && (
+        <FormSection key={label} isDescriptionShown title={label} description={count}>
           <Rows aria-label={label}>
             {targets.map((item) => (
+              // A grant that can be removed carries its ID; a plain token's list is one line per target.
               <ListRow key={item.id} title={<bdi>{item.title || item.context}</bdi>}
-                body={<InlineFacts items={[item.title && item.context, <Identifier key="id" label={label} value={item.id} />]} />}
+                body={canRemove ? <InlineFacts items={[item.title && item.context, <Identifier key="id" label={label} value={item.id} />]} />
+                  : item.title && item.context ? <InlineFacts items={[item.context]} /> : undefined}
                 menu={canRemove ? <Button variant="ghost" label={t("revoke")} isDisabled={busy}
                   onClick={() => { setError(undefined); setTarget(item); }} /> : undefined} />
             ))}
