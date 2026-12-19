@@ -29,9 +29,9 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
+import { WrittenText } from "../ui/WrittenText";
 import { Identifier } from "../ui/Identifier";
 import {
-  ContentStack,
   DetailRegion,
   Facts,
   InlineFact,
@@ -45,6 +45,7 @@ import {
   RequirementCode,
   TechnicalDetails,
   TightStack,
+  Tile,
   useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -628,6 +629,7 @@ export default function TestRecord({
   const { entry } = loaded;
   const { current } = entry;
   const summary = firstSentence(current.checks);
+  const why = current.whyItMatters?.trim();
   const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
@@ -773,7 +775,7 @@ export default function TestRecord({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
-      summary={summary || undefined}
+      summary={why ? undefined : summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (
@@ -790,19 +792,20 @@ export default function TestRecord({
       facts={facts}
       compactOnPhone
     >
+      {why && (
+        <Tile>
+          {summary && <WrittenText as="p">{summary}</WrittenText>}
+          <WrittenText as="p"><Text as="span" type="label">{t("tests.whyItMatters")}</Text> {why}</WrittenText>
+        </Tile>
+      )}
       {activeTab === "runs" && (
-        <ContentStack as="section" aria-label={t("tests.runs")}>
+        <Region title={t("tests.runs")} isTitleHidden={!why}>
           {activePageError && detail.status !== "error" && (
             <PageFailure
               kind="load"
               title={activePageError.direction === "newer" ? t("tests.newerError") : t("tests.olderError")}
               onRetry={() => void goToRunsPage(activePageError.target)}
             />
-          )}
-          {current.whyItMatters && (
-            <DetailRegion title={t("tests.whyItMatters")}>
-              <Text>{current.whyItMatters}</Text>
-            </DetailRegion>
           )}
           <Runs
             entry={entry}
@@ -817,7 +820,7 @@ export default function TestRecord({
             loadingPage={loadingPage}
             onPage={(target) => void goToRunsPage(target)}
           />
-        </ContentStack>
+        </Region>
       )}
       {activeTab === "details" && (
         <TestDetails
