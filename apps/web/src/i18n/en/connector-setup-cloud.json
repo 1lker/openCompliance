@@ -83,9 +83,9 @@
   },
   "mongodbAtlas": {
     "access": "You need the Organization Owner role in MongoDB Atlas.",
-    "orgId": "In Atlas, open Organization Settings and copy the 24-character organization ID.",
+    "orgId": "In Atlas, select your organization. Open Organization Settings > General Settings and copy the 24-character organization ID.",
     "openAtlas": "Open Atlas",
-    "serviceAccount": "Under Identity & Access > Applications > Add new > Service Account, create open-compliance-read-only with only Organization Read Only. Copy the client ID and secret: Atlas shows the secret once.",
+    "serviceAccount": "Under Identity & Access > Applications > Add new > Service Account, enter open-compliance-read-only and a description. Set Client Secret Expiration. Under Organization Permissions, select only Organization Read Only and click Create. Copy the client ID and secret. Atlas shows the secret only once.",
     "accessList": "If your organization requires an IP access list for the Admin API, add this server's outgoing IP address to the service account.",
     "connect": "Choose Connect MongoDB Atlas, enter the three values and save. Then choose Connect MongoDB Atlas once more on this page."
   },

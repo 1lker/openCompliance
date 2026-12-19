@@ -1791,7 +1791,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Sophos Central'da Global Settings > API Credentials Management sayfasından"
+        "hint": "Sophos Fusion Admin’de Global Settings > Access Control > API Credentials yolunu izleyin"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
