@@ -587,7 +587,8 @@
     "program_responsibility_holder_changed": "Titular de responsabilidade alterado",
     "audit_responsibilities_selected": "Responsabilidades compartilhadas com a equipe de auditoria",
     "audit_responsibilities_removed": "Responsabilidades não mais compartilhadas com a equipe de auditoria",
-    "audit_responsibilities_read": "Responsabilidades compartilhadas visualizadas"
+    "audit_responsibilities_read": "Responsabilidades compartilhadas visualizadas",
+    "sign_in_providers_changed": "Provedores de acesso alterados"
   },
   "evidenceClass": "Classe de evidências",
   "evidenceRequest": "Solicitação de evidência",

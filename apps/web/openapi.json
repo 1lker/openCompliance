@@ -80930,6 +80930,133 @@
         "x-required-capability": "public"
       }
     },
+    "/api/sign-in/provider": {
+      "post": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Starts a sign-in at a connected provider: answers the provider's address for it and binds\nit to this browser for five minutes.",
+        "operationId": "startProviderSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSignInStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The provider's sign-in address; a cookie binds the sign-in to this browser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSignInRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider of this kind is connected, or the server signs in another way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This address started too many sign-ins at a provider, or made too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in could not be started: the provider did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/provider/callback": {
+      "get": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Where the provider sends the browser back to. Checks what the provider says with the\nprovider itself, finds the member the account belongs to, and opens their session.",
+        "operationId": "finishProviderSignIn",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The sign-in this answers, as the provider returns it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "The provider's one-time code for it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Session opened (lands on the validated return path, or the member's start screen). An account no member has is linked to the one member whose contact email is the account's verified email. No session, and a redirect to the sign-in page that says so, when the sign-in did not finish at the provider or was not started by this browser (`signIn=provider_failed`), when the account belongs to no member (`signIn=provider_no_member`), or when the reviewer's audit access has ended (`signIn=access_ended`)"
+          },
+          "404": {
+            "description": "The server signs in another way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/sign-in/reset": {
       "post": {
         "tags": [
@@ -98360,6 +98487,190 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/sign-in-providers": {
+      "get": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "operationId": "readSignInProviders",
+        "responses": {
+          "200": {
+            "description": "The sign-in providers this workspace connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProviderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is missing or expired; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an administrator reads the sign-in providers; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Connects a provider or changes its connection. The provider is read at its issuer before\nanything is saved, so a connection that is kept has answered once. Changing the issuer or\nthe client ends the sessions that were opened through a provider.",
+        "operationId": "saveSignInProvider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInProviderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. The provider's button is on the sign-in page from now on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProviderSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request: a field is missing or too long, the secret was left out for a new connection or a changed issuer, or another connection already uses the issuer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is missing or expired; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an administrator connects a sign-in provider; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server does not sign members in through providers connected in Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sign_in_provider_unreachable`: the provider did not describe itself at the issuer address, or the address is not a public https address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/sign-in-providers/{kind}": {
+      "delete": {
+        "tags": [
+          "password_sign_in::providers"
+        ],
+        "summary": "Removes a provider's connection: its button leaves the sign-in page and the sessions opened\nthrough a provider end. Which account belongs to which member is kept, so connecting the\nsame provider again signs the same members in.",
+        "operationId": "removeSignInProvider",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "The kind of provider to remove",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SignInProviderKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProviderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is missing or expired; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an administrator removes a sign-in provider; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace has no connection of this kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/website": {
@@ -133003,6 +133314,7 @@
           "severity_fixed",
           "sign_in_again_required",
           "sign_in_method_unavailable",
+          "sign_in_provider_unreachable",
           "sign_in_required",
           "slack_connection_changed",
           "slack_enterprise_install_unavailable",
@@ -175836,6 +176148,38 @@
           }
         }
       },
+      "ProviderSignInRedirect": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The provider's sign-in address for this sign-in. The page sends the browser there."
+          }
+        }
+      },
+      "ProviderSignInStart": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Same-origin workspace path to open after sign-in; anything else falls back to the\nmember's start screen.",
+            "maxLength": 2048
+          }
+        },
+        "additionalProperties": false
+      },
       "ProwlerAccountSource": {
         "type": "string",
         "description": "Where the workspace's expected AWS account for Prowler imports comes from.",
@@ -193701,7 +194045,8 @@
         "required": [
           "password",
           "passkey",
-          "passwordReset"
+          "passwordReset",
+          "providers"
         ],
         "properties": {
           "passkey": {
@@ -193715,6 +194060,143 @@
           "passwordReset": {
             "type": "boolean",
             "description": "Whether a member who forgot their password can ask for a reset link by email: wherever\nthey sign in with a password, when the server can send email."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProviderOption"
+            },
+            "description": "The identity providers a workspace administrator connected in Settings, each with a\nbutton on the sign-in page."
+          }
+        }
+      },
+      "SignInProviderKind": {
+        "type": "string",
+        "description": "A kind of provider a workspace connects. One connection of each.",
+        "enum": [
+          "google",
+          "oidc"
+        ]
+      },
+      "SignInProviderOption": {
+        "type": "object",
+        "description": "A provider on the sign-in page.",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on its button, for a provider that is not Google."
+          }
+        }
+      },
+      "SignInProviderSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "offered",
+          "redirectUrl",
+          "providers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether this server signs members in through providers connected here at all: not with\nshared sign-in, and not on a server that hosts several companies."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProviderView"
+            }
+          },
+          "redirectUrl": {
+            "type": "string",
+            "description": "The address to register with the provider as the redirect address of its client."
+          }
+        }
+      },
+      "SignInProviderUpdate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "clientId"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "clientSecret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Left out to keep the saved secret, which only a connection to the same issuer may.",
+            "maxLength": 1024
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's issuer address, exactly as the provider states it. Left out for Google.",
+            "maxLength": 2048
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on the sign-in button. Left out for Google.",
+            "maxLength": 60
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignInProviderView": {
+        "type": "object",
+        "description": "A connected provider, as Settings shows it. The client secret is never read back.",
+        "required": [
+          "kind",
+          "issuer",
+          "clientId",
+          "label",
+          "updatedAt"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SignInProviderKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on its sign-in button, for a provider that is not Google."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

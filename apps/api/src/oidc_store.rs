@@ -2,4 +2,4 @@
 
 pub(crate) use open_compliance_core::oidc_store::*;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

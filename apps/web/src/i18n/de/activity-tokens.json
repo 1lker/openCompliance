@@ -586,7 +586,8 @@
     "program_responsibility_holder_changed": "Verantwortliche Person geändert",
     "audit_responsibilities_selected": "Verantwortlichkeiten mit dem Auditteam geteilt",
     "audit_responsibilities_removed": "Verantwortlichkeiten nicht mehr mit dem Auditteam geteilt",
-    "audit_responsibilities_read": "Geteilte Verantwortlichkeiten angesehen"
+    "audit_responsibilities_read": "Geteilte Verantwortlichkeiten angesehen",
+    "sign_in_providers_changed": "Anmeldeanbieter geändert"
   },
   "evidenceClass": "Nachweisklasse",
   "evidenceRequest": "Nachweisanfrage",

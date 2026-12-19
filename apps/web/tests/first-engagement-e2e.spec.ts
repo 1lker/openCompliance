@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { signInCodeField } from "./support/signInCode";
 import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { components } from "../src/generated/schema";
@@ -238,8 +239,7 @@ async function expectStageDone(page: Page, stageTitle: string) {
 
 async function signInUi(page: Page, path: string, code: string) {
   await page.goto(path);
-  const input = page.getByLabel(/^Sign-in link or code/i);
-  await expect(input).toBeVisible();
+  const input = await signInCodeField(page);
   await input.fill(code);
   const sessionCreated = page.waitForResponse(
     (response) =>

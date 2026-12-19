@@ -479,6 +479,10 @@
     "resetLinkGone": "Este link de redefinição não funciona mais.",
     "resetLinkGoneNext": "Um link funciona uma vez, por 30 minutos, e um link mais recente o substitui.",
     "sendNewLink": "Enviar um novo link",
+    "withProvider": "Usar uma conta que você já tem",
+    "continueWith": "Continuar com {{name}}",
+    "google": "Google",
+    "providerFailed": "Não foi possível iniciar esse acesso. Tente novamente ou entre de outra forma.",
     "day_many": "{{value}} dias"
   },
   "example": {
@@ -509,6 +513,14 @@
     "invitation_invalid": {
       "title": "Este link de convite não funciona mais",
       "description": "O link expirou, já foi usado ou foi substituído por outro. Peça um novo link ao administrador."
+    },
+    "provider_failed": {
+      "title": "Esse acesso não foi concluído",
+      "description": "Nada foi alterado. Tente novamente ou entre de outra forma."
+    },
+    "provider_no_member": {
+      "title": "Essa conta não pertence a nenhum membro daqui",
+      "description": "Peça a um administrador que adicione você com o endereço de e-mail dessa conta, ou entre de outra forma."
     }
   },
   "session": {
@@ -745,6 +757,54 @@
     "choicesError": "Não foi possível carregar os trabalhos de auditoria.",
     "period": "Período da auditoria",
     "status": "Status"
+  },
+  "signInProviders": {
+    "google": "Google",
+    "oidc": "OpenID Connect",
+    "googleTitle": "Acesso com Google",
+    "oidcTitle": "Acesso com OpenID Connect",
+    "googleHelp": "Os membros entram com a conta do Google.",
+    "oidcHelp": "Os membros entram pelo Keycloak, Okta, Auth0 ou outro provedor OpenID Connect.",
+    "connected": "Na página de acesso como “Continuar com {{name}}”.",
+    "loading": "Carregando provedores de acesso",
+    "loadFailed": "Não foi possível carregar",
+    "retry": "Tentar novamente",
+    "connect": "Conectar",
+    "manage": "Gerenciar",
+    "connectNamed": "Conectar {{name}}",
+    "manageNamed": "Gerenciar {{name}}",
+    "actions": "Ações de {{name}}",
+    "remove": "Remover",
+    "cancel": "Cancelar",
+    "save": "Salvar alterações",
+    "redirect": "Endereço de redirecionamento",
+    "copyRedirect": "Copiar endereço de redirecionamento",
+    "googleSteps": "No Google Cloud, crie um cliente OAuth do tipo Aplicativo da Web e adicione este endereço aos URIs de redirecionamento autorizados. Depois, informe aqui o ID e o segredo do cliente.",
+    "oidcSteps": "No provedor, registre um cliente confidencial com este endereço de redirecionamento. Depois, informe os dados dele aqui.",
+    "name": "Nome no botão",
+    "nameHelp": "A página de acesso mostra “Continuar com” e este nome.",
+    "issuer": "Endereço do emissor",
+    "issuerHelp": "O emissor do provedor, exatamente como o provedor informa. No Keycloak é https://seu-host/realms/seu-realm.",
+    "clientId": "ID do cliente",
+    "clientSecret": "Segredo do cliente",
+    "secretKept": "Deixe em branco para manter o segredo salvo.",
+    "who": "Um membro entra quando o provedor confirma o endereço de e-mail da conta e esse é o e-mail dele aqui. Ninguém se torna membro ao entrar.",
+    "nameNeeded": "Informe o nome do botão para continuar.",
+    "issuerNeeded": "Informe o endereço do emissor, começando com https://, para continuar.",
+    "clientIdNeeded": "Informe o ID do cliente para continuar.",
+    "secretNeeded": "Informe o segredo do cliente para continuar.",
+    "secretAgain": "Informe o segredo do cliente novamente: o que está salvo fica com o emissor para o qual foi salvo.",
+    "unreachable": "O provedor não respondeu nesse endereço do emissor. Verifique o endereço; ele precisa ser um endereço https público.",
+    "googleUnreachable": "Não foi possível acessar o Google. Tente novamente.",
+    "refused": "Não foi possível salvar. Verifique os campos; outra conexão talvez já use esse emissor.",
+    "unavailable": "Este servidor usa outra forma de acesso, então nenhum provedor pode ser conectado aqui.",
+    "saveFailed": "Não foi possível salvar a conexão. Tente novamente.",
+    "connectedToast": "Provedor de acesso conectado",
+    "saved": "Provedor de acesso salvo",
+    "removed": "Provedor de acesso removido",
+    "removeTitle": "Remover o acesso com {{name}}?",
+    "removeEffect": "O botão sai da página de acesso e todos que entraram por um provedor são desconectados. Os membros ainda podem entrar com um link, uma senha ou uma chave de acesso.",
+    "removeFailed": "Não foi possível remover a conexão. Tente novamente."
   },
   "setupHeading": "Configurar o Open Compliance"
 }

@@ -110,6 +110,20 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             // An AI assistant's OAuth discovery, registration and token routes are public; see
             // PUBLIC_ROUTES in route_guard_app/tests.rs.
             || template.starts_with("/api/oauth/")
+            // The sign-in page's own routes (password, passkey, reset link, connected provider)
+            // answer before any session exists; see PUBLIC_ROUTES in route_guard_app/tests.rs.
+            || [
+                "/api/sign-in",
+                "/api/sign-in/password",
+                "/api/sign-in/code",
+                "/api/sign-in/reset",
+                "/api/sign-in/reset/password",
+                "/api/sign-in/passkey",
+                "/api/sign-in/passkey/finish",
+                "/api/sign-in/provider",
+                "/api/sign-in/provider/callback",
+            ]
+            .contains(&template.as_str())
             || template.starts_with(MINE)
             || template == "/api/my-work"
             // A participant lists the trainings assigned to them and completes their own.
@@ -157,6 +171,15 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             if (method == "get" && template == LANGUAGES)
                 || (method == "put" && template == MY_LANGUAGE)
             {
+                continue;
+            }
+            // Every member reads when their own session ends, and using the page keeps it.
+            if template == "/api/session/activity" {
+                continue;
+            }
+            // Every member reads how they themselves sign in (their password, recovery codes
+            // and passkeys). The writes beside it stay probed: an empty body changes nothing.
+            if method == "get" && template == "/api/account/sign-in" {
                 continue;
             }
             // Every member reads their own notification choices and inbox.

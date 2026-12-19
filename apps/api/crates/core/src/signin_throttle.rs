@@ -54,6 +54,11 @@ const RESET_SOURCE_LIMIT: u32 = 8;
 const RESET_MEMBER_LIMIT: u32 = 3;
 const RESET_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const RESET_MEMBER_DAY_LIMIT: u32 = 10;
+/// Sign-ins one address may start at a connected provider in a window. Starting one proves
+/// nothing and costs a kept row, so it is counted for itself, apart from wrong passwords.
+/// A whole office behind one address signs in through it, so the number is generous: it stops
+/// one address from starting sign-ins without end, not people from signing in.
+const PROVIDER_START_LIMIT: u32 = 300;
 
 /// Prefix grouping applies to registration and to asking for password reset links. Preserve
 /// IPv4-mapped address handling.
@@ -479,6 +484,7 @@ struct State {
     reset_sources: BucketTable<IpAddr>,
     reset_members: BucketTable<MemberTarget>,
     reset_member_days: BucketTable<MemberTarget>,
+    provider_sources: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -620,6 +626,23 @@ impl SignInThrottle {
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let bucket = state.reset_sources.bump(signup_source(source), window, now);
         if bucket.failures > RESET_SOURCE_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Counts one sign-in started at a connected provider, and refuses it once the address that
+    /// asks has had its share for the window (an IPv6 /64 counts as one address).
+    pub fn admit_provider_start(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = RESET_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state
+            .provider_sources
+            .bump(signup_source(source), window, now);
+        if bucket.failures > PROVIDER_START_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 bucket.remaining_seconds(window, now).unwrap_or(1),
             ));

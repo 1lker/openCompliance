@@ -586,7 +586,8 @@
     "program_responsibility_holder_changed": "Houder van verantwoordelijkheid gewijzigd",
     "audit_responsibilities_selected": "Verantwoordelijkheden gedeeld met het auditteam",
     "audit_responsibilities_removed": "Verantwoordelijkheden niet meer gedeeld met het auditteam",
-    "audit_responsibilities_read": "Gedeelde verantwoordelijkheden bekeken"
+    "audit_responsibilities_read": "Gedeelde verantwoordelijkheden bekeken",
+    "sign_in_providers_changed": "Inlogproviders gewijzigd"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",

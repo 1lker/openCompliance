@@ -587,7 +587,8 @@
     "program_responsibility_holder_changed": "Titolare di una responsabilità modificato",
     "audit_responsibilities_selected": "Responsabilità condivise con il team di audit",
     "audit_responsibilities_removed": "Responsabilità non più condivise con il team di audit",
-    "audit_responsibilities_read": "Responsabilità condivise visualizzate"
+    "audit_responsibilities_read": "Responsabilità condivise visualizzate",
+    "sign_in_providers_changed": "Provider di accesso modificati"
   },
   "evidenceClass": "Classe di evidenza",
   "evidenceRequest": "Richiesta di evidenze",

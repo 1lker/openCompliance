@@ -50,6 +50,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("access_revoked", "Access revoked"),
     ("break_glass_sign_in", "Signed in with break-glass access"),
     ("saml_settings_changed", "Changed SAML settings"),
+    ("sign_in_providers_changed", "Changed sign-in providers"),
     ("signed_in", "Signed in"),
     ("signed_out", "Signed out"),
     ("oidc_identity_linked", "Identity linked"),

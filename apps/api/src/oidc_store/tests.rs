@@ -37,8 +37,8 @@ async fn purge_policy_turn() -> sqlx::PgConnection {
 const OIDC_POLICY_FINGERPRINT: [u8; 32] = [7; 32];
 const OIDC_ORIGIN: &str = "http://127.0.0.1:3000";
 const OIDC_REDIRECT: &str = "http://127.0.0.1:3000/api/oidc/callback";
-const OIDC_CLIENT_ID: &str = "fixture-client";
-const OIDC_CLIENT_SECRET: &str = "synthetic-client-secret-for-test-only";
+pub(crate) const OIDC_CLIENT_ID: &str = "fixture-client";
+pub(crate) const OIDC_CLIENT_SECRET: &str = "synthetic-client-secret-for-test-only";
 const OIDC_ACR: &str = "fixture-high-assurance";
 
 /// Insert a session and an access code for a member of a fixture workspace; each lives
@@ -211,18 +211,18 @@ struct ExpectedTokenExchange {
 }
 
 #[derive(Default, Clone)]
-struct IdpPersonClaims<'a> {
-    name: Option<&'a str>,
-    username: Option<&'a str>,
-    email: Option<&'a str>,
-    email_verified: Option<bool>,
-    userinfo_json: Option<String>,
+pub(crate) struct IdpPersonClaims<'a> {
+    pub(crate) name: Option<&'a str>,
+    pub(crate) username: Option<&'a str>,
+    pub(crate) email: Option<&'a str>,
+    pub(crate) email_verified: Option<bool>,
+    pub(crate) userinfo_json: Option<String>,
     /// The ID token's `amr` values; left out of the token when `None`.
-    methods: Option<&'a [&'a str]>,
+    pub(crate) methods: Option<&'a [&'a str]>,
 }
 
-struct OidcIdpFixture {
-    issuer: String,
+pub(crate) struct OidcIdpFixture {
+    pub(crate) issuer: String,
     exchange: Arc<StdMutex<Option<ExpectedTokenExchange>>>,
     userinfo: Arc<StdMutex<Option<String>>>,
     server: tokio::task::JoinHandle<()>,
@@ -236,6 +236,11 @@ impl Drop for OidcIdpFixture {
 
 impl OidcIdpFixture {
     async fn start() -> Self {
+        Self::start_for(OIDC_REDIRECT).await
+    }
+
+    /// An issuer whose client is registered with `redirect` as its redirect address.
+    pub(crate) async fn start_for(redirect: &'static str) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let issuer = format!("http://{}/realms/fixture", listener.local_addr().unwrap());
         let discovery_issuer = issuer.clone();
@@ -294,8 +299,7 @@ impl OidcIdpFixture {
                     ))
                     .as_str()
                         != challenge
-                        || fields.get("redirect_uri").map(|value| value.as_ref())
-                            != Some(OIDC_REDIRECT)
+                        || fields.get("redirect_uri").map(|value| value.as_ref()) != Some(redirect)
                         || fields.get("code").map(|value| value.as_ref()) != Some("fixture-code")
                         || !headers.contains_key(header::AUTHORIZATION)
                     {
@@ -324,7 +328,13 @@ impl OidcIdpFixture {
         }
     }
 
-    fn prepare(&self, challenge: &str, nonce: &str, subject: &str, person: &IdpPersonClaims<'_>) {
+    pub(crate) fn prepare(
+        &self,
+        challenge: &str,
+        nonce: &str,
+        subject: &str,
+        person: &IdpPersonClaims<'_>,
+    ) {
         let now = Utc::now();
         let mut standard = StandardClaims::new(SubjectIdentifier::new(subject.to_owned()));
         if let Some(name) = person.name {

@@ -587,7 +587,8 @@
     "program_responsibility_holder_changed": "Titulaire d’une responsabilité modifié",
     "audit_responsibilities_selected": "Responsabilités partagées avec l’équipe d’audit",
     "audit_responsibilities_removed": "Responsabilités retirées du partage avec l’équipe d’audit",
-    "audit_responsibilities_read": "Responsabilités partagées consultées"
+    "audit_responsibilities_read": "Responsabilités partagées consultées",
+    "sign_in_providers_changed": "Fournisseurs de connexion modifiés"
   },
   "evidenceClass": "Catégorie de preuves",
   "evidenceRequest": "Demande de preuve",
