@@ -95,7 +95,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     let empty = [
         multi[0],
         multi[1],
-        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", ""),
+        (SIGNUP, "  "),
+        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", " \t"),
         ("OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE", ""),
         ("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES", "8388608"),
     ];
@@ -172,7 +173,15 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         "invalid"
     );
     assert_eq!(
-        check(None, &[("APPROVAL_EXAMPLE", "true")]).1["authentication"],
+        check(
+            None,
+            &[
+                ("APPROVAL_EXAMPLE", "true"),
+                ("OPEN_COMPLIANCE_AUTH_MODE", "  "),
+                ("OPEN_COMPLIANCE_OIDC_ISSUER", " \t")
+            ]
+        )
+        .1["authentication"],
         "approval_example"
     );
     let (exit, example_with_oidc) = check(
@@ -1355,6 +1364,28 @@ fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
     fs::write(&short_enc, "too-short\n").unwrap();
     fs::write(&valid_enc, format!("{}\n", "e".repeat(48))).unwrap();
 
+    // No credentials or endpoint needed. An unavailable provider must never fall
+    // back to the local file, even when the file is valid.
+    for service in [
+        "aws-kms",
+        "google-kms",
+        "azure-vault",
+        "oracle-vault",
+        "unknown",
+    ] {
+        let source = ("OPEN_COMPLIANCE_ENCRYPTION_SOURCE", service);
+        let file = (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            valid_enc.to_str().unwrap(),
+        );
+        for settings in [vec![source], vec![source, file]] {
+            assert_eq!(check(None, &settings).1["encryptionSecret"], "invalid");
+            let (code, stdout, stderr) = run(&[], None, &settings);
+            assert_ne!(code, 0);
+            assert!(stdout.is_empty() && !stderr.contains(valid_enc.to_str().unwrap()));
+        }
+    }
+
     // Offline encryption secret validation: missing or < 32 bytes is invalid, >= 32 bytes is configured.
     assert_eq!(
         check(
@@ -2137,7 +2168,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
         assert_eq!(configured[key], "configured", "{key}: configured");
     }
 
-    // Complete env vars with valid token files still report invalid without shared OIDC sign-in.
+    // The server accepts the same credentials with built-in sign-in.
     let (exit, preview_stdout, preview_stderr) = run(&["check-deployment"], None, &full);
     assert_eq!(exit, 1);
     assert_eq!(preview_stderr, "");
@@ -2146,7 +2177,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
     }
     let preview: Value = serde_json::from_str(&preview_stdout).unwrap();
     for key in providers {
-        assert_eq!(preview[key], "invalid", "{key}: preview without OIDC");
+        assert_eq!(preview[key], "configured", "{key}: preview without OIDC");
     }
 
     // Each platform connector is wired independently in deployment_check::inspect().
@@ -2498,13 +2529,13 @@ fn knowbe4_offline_check_validates_settings_and_api_key_file_without_leaking_sec
     fs::write(&key_file, format!("{secret}\n")).unwrap();
     assert_eq!(run_offline(&full).1["knowbe4"], "configured");
 
-    // Valid file without shared OIDC -> invalid.
+    // Valid file with built-in sign-in -> configured.
     let (exit, stdout, stderr) = run(&["check-deployment"], None, &full);
     assert_eq!(exit, 1);
     assert_eq!(stderr, "");
     assert!(!stdout.contains(secret));
     let preview: Value = serde_json::from_str(&stdout).unwrap();
-    assert_eq!(preview["knowbe4"], "invalid");
+    assert_eq!(preview["knowbe4"], "configured");
 }
 
 #[test]

@@ -18,7 +18,7 @@ import { ConnectionSetOnServerError, removeConnection } from "../connectors/conn
 import { providerDisplay } from "../connectors/providerDisplay";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { setConnected } from "../connectors/transport";
+import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -36,6 +36,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  type PageProps,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -49,7 +50,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { coverageBesideResult, CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -365,21 +366,66 @@ function AccessRegion({ label, grants, noun, description, pressing = false }: {
   );
 }
 
+type ConnectionPage = Omit<PageProps, "type" | "mark"> & {
+  provider: ConnectorProvider;
+  denied?: boolean | "scope";
+  failure?: Pick<React.ComponentProps<typeof PageFailure>, "title" | "description" | "onRetry">;
+  setup?: Omit<React.ComponentProps<typeof ConnectorNotSetUp>, "provider" | "labelledBy">;
+  health?: ConnectionHealthState;
+};
+
+type DefinitionProps<C extends BaseConnection> = {
+  access: WorkspaceAccess;
+  definition: ConnectorScreenDefinition<C>;
+};
+
+/** Providers with their own run models supply their regions directly. Both paths use the same connection page. */
+export default function ConnectorScreen<C extends BaseConnection>(props: DefinitionProps<C> | ConnectionPage) {
+  if ("definition" in props) return <DefinedConnection {...props} />;
+  return <ConnectionContent {...props} />;
+}
+
+function ConnectionContent({ provider, health, status, denied, failure, setup, ...page }: ConnectionPage) {
+  const id = useId();
+  const headingId = page.headingId ?? id;
+  const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
+  if (denied || failure || setup) {
+    return (
+      <Page
+        type="connection"
+        mark={mark}
+        title={page.title}
+        actions={null}
+        headingId={setup ? headingId : page.headingId}
+        notice={page.notice}
+      >
+        {denied && <PageUnavailable reason={denied === "scope" ? "scope" : "role"} />}
+        {failure && <PageFailure kind="load" headingLevel={2} {...failure} />}
+        {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
+        {page.children}
+      </Page>
+    );
+  }
+  return (
+    <Page
+      {...page}
+      type="connection"
+      mark={mark}
+      status={health === undefined ? status : <ConnectorHealthText state={health} />}
+    />
+  );
+}
+
 /**
  * The connection page of a connector that reads one account on a schedule (DESIGN.md "Record page template",
  * connection type): its health in the title line, the account and schedule in the Properties panel, then its tests,
  * what the latest run read, and the access its credential needs. Run now, the schedule and Disconnect are the
  * header's actions. Each connector supplies only what differs, as a `ConnectorScreenDefinition`.
  */
-export default function ConnectorScreen<C extends BaseConnection>({ access, definition }: {
-  access: WorkspaceAccess;
-  definition: ConnectorScreenDefinition<C>;
-}) {
+function DefinedConnection<C extends BaseConnection>({ access, definition }: DefinitionProps<C>) {
   const { t } = useTranslation("workspace-admin");
   const { provider, view, path } = definition;
   const label = providerDisplay[provider].label;
-  const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
-  const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -548,42 +594,33 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
 
   if (!connection) {
     if (!failed || (query.error instanceof ApiError && query.error.status === 401)) return <WorkspacePending view={view} />;
+    if (query.error instanceof ApiError && query.error.status === 403) return <ConnectorScreen provider={provider} denied />;
     return (
-      <Page type="connection" mark={mark} actions={null}>
-        {query.error instanceof ApiError && query.error.status === 403 ? (
-          <PageUnavailable reason="role" />
-        ) : (
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title={t("connections.connectionFailed", { label })}
-            description={t("connections.loadFailed")}
-            onRetry={() => refresh()}
-          />
-        )}
-      </Page>
+      <ConnectorScreen
+        provider={provider}
+        failure={{ title: t("connections.connectionFailed", { label }), description: t("connections.loadFailed"), onRetry: refresh }}
+      />
     );
   }
 
   const grants = definition.access.grants(connection);
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={mark} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider={provider}
-          labelledBy={headingId}
-          access={access}
-          consequence={definition.consequence}
-          permissions={grants.length > 0 && (
+      <ConnectorScreen
+        provider={provider}
+        setup={{
+          access,
+          consequence: definition.consequence,
+          permissions: grants.length > 0 && (
             <AccessRegion
               label={label}
               grants={grants}
               noun={definition.access.noun}
               description={definition.access.setupDescription}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
@@ -724,10 +761,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const displacedAdvisory = advisory && typeof advisory.description === "string"
     && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
   return (
-    <Page
-      type="connection"
-      mark={mark}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider={provider}
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -749,6 +785,6 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           pressing={displacedAdvisory !== null || definition.access.cautionInDescription === true}
         />
       )}
-    </Page>
+    </ConnectorScreen>
   );
 }

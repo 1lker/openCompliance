@@ -23,7 +23,7 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
     let seed_example = approval_example::requested();
     let mut policy = AccessPolicy::with_demo(
-        &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+        &config::environment("APP_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:3000".into()),
         seed_demo,
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
         env::var("PUBLIC_DEMO_HOSTED").is_ok_and(|value| value == "true"),
@@ -103,8 +103,8 @@ pub(crate) fn database_pool() -> PgPoolOptions {
 pub(crate) fn database_options() -> io::Result<PgConnectOptions> {
     let invalid_url = || io::Error::other("Invalid PostgreSQL connection URL");
     let source = match (
-        env::var_os("DATABASE_URL"),
-        env::var_os("DATABASE_URL_FILE"),
+        config::environment_os("DATABASE_URL"),
+        config::environment_os("DATABASE_URL_FILE"),
     ) {
         (Some(url), None) => url.into_string().map_err(|_| invalid_url())?,
         (None, Some(path)) => fs::read_to_string(path)
@@ -142,7 +142,7 @@ pub(crate) fn environment_evidence_store(
         .then(env::current_dir)
         .transpose()?;
     approval_example::evidence_store(
-        env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY"),
+        config::environment_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY"),
         working_directory.as_deref(),
         create_example_default,
     )

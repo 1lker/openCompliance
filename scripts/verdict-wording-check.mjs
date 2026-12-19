@@ -32,7 +32,7 @@ const SCANNED = [
 /** Directories that hold dependencies or build output, never written text. */
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", ".astro", ".next", ".docusaurus"]);
 const SKIPPED = [/\/generated\//, /\/tests?\//, /(^|\/)tests?\.rs$/, /\.test\.tsx?$/, /\.spec\.tsx?$/];
-const EXTENSIONS = /\.(tsx?|rs|mdx?|html|astro)$/;
+const EXTENSIONS = /\.(tsx?|m?js|rs|mdx?|html|astro)$/;
 const CATALOGUE = /^apps\/web\/src\/i18n\/.*\.json$/;
 const DEMO_SOURCE = /^demo-content\/.*\.(?:md|csv|json|txt)$/;
 
@@ -54,7 +54,7 @@ export const RULES = [
     name: "compliance or certification verdict",
     pattern: /\b(?:you(?:'re| are)|(?:the |this |your )?(?:workspace|organi[sz]ation|company|program(?:me)?) is)(?: now)?(?: fully)? (?:compliant|certified)\b/i,
   },
-  { name: "audit outcome verdict", pattern: /\b(?:passed (?:the |your )?audit|audit (?:was )?passed)\b/i },
+  { name: "audit outcome verdict", pattern: /\b(?:pass(?:ed)? (?:the |your )audit|passed audit|audit (?:was )?passed)\b/i },
   { name: "attestation for a record disposition", pattern: /\b(?:auditor|reviewer|independent) attestation\b/i },
 ];
 

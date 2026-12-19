@@ -40,6 +40,14 @@ export function takeSetupCodeFromLocation(): string | undefined {
   return takeFromLocation("setup");
 }
 
+/**
+ * Reads the code of a password reset link (`#reset=…`) the server emailed, and takes it out of the address bar the
+ * same way.
+ */
+export function takeResetCodeFromLocation(): string | undefined {
+  return takeFromLocation("reset");
+}
+
 function takeFromLocation(key: string): string | undefined {
   if (typeof window === "undefined") return undefined;
   const code = codeFromFragment(window.location.hash, key);

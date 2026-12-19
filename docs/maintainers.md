@@ -38,8 +38,8 @@ Set these under **Settings** once the repository is public:
 
 ## Make a release
 
-1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change). Rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) to the version and date, check that its upgrade notes list every new migration (`git diff --name-only <last tag> -- apps/api/migrations`) and any setting an operator must change, and merge that first.
-2. Create an annotated tag on a commit of `main` and push it. Only repository admins can create `v*` tags. Sign it (`git tag -s`) if you have a signing key on your GitHub account.
+1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change). Rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) to the version and date, check that its upgrade notes list every new migration (`git diff --name-only <last tag> -- apps/api/migrations`) and any setting an operator must change. In the same pull request, pin the README quick start to the new version (`--branch vX.Y.Z` and `OPEN_COMPLIANCE_VERSION=X.Y.Z`) and update the connector count in `website/lib/facts.mjs`; the website check fails when the README pins another release. Merge that first.
+2. Right after that merge, create an annotated tag on a commit of `main` and push it: the website already installs the new version, so the tag and its image must follow at once. Only repository admins can create `v*` tags. Sign it (`git tag -s`) if you have a signing key on your GitHub account.
 
    ```sh
    git fetch origin main

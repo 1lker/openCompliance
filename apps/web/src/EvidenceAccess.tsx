@@ -7,8 +7,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
+import { NewPassword } from "./password-sign-in/NewPassword";
 import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
-import { loadPasswordOffered } from "./password-sign-in/transport";
+import { passkeysSupported } from "./password-sign-in/passkeys";
+import { loadOwnSignInWays, NO_OWN_SIGN_IN_WAYS } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
@@ -24,12 +26,15 @@ export function EvidenceSignIn({
   showHeading = true,
   returnTo,
   invitationCode,
+  resetCode,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
   returnTo?: string;
   /** The code of the invitation or sign-in link the page was opened with. */
   invitationCode?: string;
+  /** The code of the password reset link the page was opened with. */
+  resetCode?: string;
 }) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
@@ -37,20 +42,30 @@ export function EvidenceSignIn({
   const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // A person who opened a sign-in link signs in with it; otherwise the password comes first where the server has it.
-  const [way, setWay] = useState<"password" | "link">(invitationCode ? "link" : "password");
+  // One who opened a reset link chooses the new password; that link is good for one answer.
+  const [way, setWay] = useState<"password" | "link" | "reset" | "forgot">(
+    resetCode ? "reset" : invitationCode ? "link" : "password",
+  );
   const [passwordOffered, setPasswordOffered] = useState(false);
+  const [passkeyOffered, setPasskeyOffered] = useState(false);
+  const [resetOffered, setResetOffered] = useState(false);
+  // The password form took the place of the reset form the person just left.
+  const [leftReset, setLeftReset] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
     // Without an answer on the password, the link alone is offered: it always signs a member in.
-    void Promise.all([loadSignInOptions(signal), loadPasswordOffered(signal).catch(() => false)]).then(
-      ([options, password]) => {
+    void Promise.all([loadSignInOptions(signal), loadOwnSignInWays(signal).catch(() => NO_OWN_SIGN_IN_WAYS)]).then(
+      ([options, own]) => {
         if (controller.signal.aborted) return;
         setSaml(options.saml);
         setKnownWorkspace(options.workspaceId);
-        setPasswordOffered(password);
+        setPasswordOffered(own.password);
+        // A browser that cannot use a passkey is not offered one.
+        setPasskeyOffered(own.passkey && passkeysSupported());
+        setResetOffered(own.passwordReset);
         setMethod(options.oidc ? "oidc" : "code");
       },
       () => {
@@ -80,10 +95,18 @@ export function EvidenceSignIn({
         <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
           invitationCode={invitationCode} secondary={saml} />
       )}
-      {method === "code" && passwordOffered && way === "password" && (
-        <PasswordSignIn headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")} secondary={saml} />
+      {method === "code" && passwordOffered && way === "reset" && resetCode && (
+        <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
+          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
+            setLeftReset(true);
+            setWay("password");
+          }} />
       )}
-      {method === "code" && !(passwordOffered && way === "password") && (
+      {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
+        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
+          secondary={saml} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
+      )}
+      {method === "code" && !(passwordOffered && way !== "link") && (
         <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml}
           onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
       )}

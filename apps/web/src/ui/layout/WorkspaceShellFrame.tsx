@@ -9,6 +9,7 @@ import { MobileNav } from "@astryxdesign/core/MobileNav";
 import { SideNavRenderContext } from "@astryxdesign/core/SideNav";
 import { ShortcutTooltip } from "../ShortcutTooltip";
 import { use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { HomeIcon } from "../nav-icons";
 import { useIsCompact } from "../breakpoints";
 import {
   CommandMenu,
@@ -254,7 +255,10 @@ export function WorkspaceShellFrame({
   // work, Inbox, the public pages) sit right under the workspace, so the workspace's name stands alone: the rail's
   // "Overview" label is a group of the rail, not a place to go.
   const selectedGroup = navGroups.find((group) => group.items.some((item) => item.isSelected));
-  const atTop = Boolean(inbox?.isSelected) || selectedGroup?.id === "primary" || Boolean(publicLinks?.some((item) => item.isSelected));
+  // Trust Center shares a rail group with Audits, but it is a workspace destination of its own.
+  const atTop = inbox?.isSelected || selectedGroup?.id === "primary"
+    || selectedGroup?.items.some((item) => item.isSelected && item.key === "trust-center")
+    || publicLinks?.some((item) => item.isSelected);
   const crumb = pinnedFooterNav?.isSelected
     ? t("nav.workspace")
     : atTop ? undefined : selectedGroup?.title;
@@ -338,7 +342,12 @@ export function WorkspaceShellFrame({
           <div ref={setBackSlot} className="oc-inset-back" />
           <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs" data-oc-nav="top">
             {homeHref
-              ? <a href={homeHref} className="oc-inset-crumb-root">{workspaceName}</a>
+              ? (
+                <a href={homeHref} className="oc-inset-crumb-root">
+                  <HomeIcon />
+                  <span>{workspaceName}</span>
+                </a>
+              )
               : <span className="oc-inset-crumb-root">{workspaceName}</span>}
             {crumb && (
               <>

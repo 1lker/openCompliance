@@ -231,7 +231,7 @@ and replaced versions, after the retention period.
 holds backups (Google Cloud, AWS). Deleting the AWS stack keeps the bucket and snapshots the data
 volume.
 
-The backup does not contain the encryption secret. Keep a copy of
+See [server encryption](../../docs/server-encryption.md) for secret storage and rotation. The backup does not contain the encryption secret. Keep a copy of
 `/var/lib/opencompliance/secrets/encryption-secret` in your password manager: without it, stored
 connector credentials and handoff signing keys cannot be opened after a restore.
 

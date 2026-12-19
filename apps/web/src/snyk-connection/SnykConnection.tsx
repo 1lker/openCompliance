@@ -1,10 +1,11 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection } from "../connectors/runCoverage";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -16,10 +17,9 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -45,10 +45,6 @@ import {
   type SnykConnection as Connection,
   type SnykTestSummary,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
-
-const SNYK_MARK = { kind: "connector", id: "snyk" } as const;
 
 type Load =
   | { kind: "loading" }
@@ -191,7 +187,6 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function SnykConnection({ access }: { access: WorkspaceAccess }) {
   const removal = useConnectionRemoval(access, "snyk");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -316,37 +311,30 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={SNYK_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="snyk" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={SNYK_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.snyk.couldNotLoadTheSnykConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="snyk"
+        failure={{
+          title: t("providers.snyk.couldNotLoadTheSnykConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={SNYK_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="snyk"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.snyk.repositoryScanCoverageAndCriticalOrHighRemediation")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="snyk"
+        setup={{ access, consequence: t("providers.snyk.repositoryScanCoverageAndCriticalOrHighRemediation") }}
+      />
     );
   }
 
@@ -355,53 +343,38 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.snyk.snykConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  const headerActions = scheduledHeader({
+    label: t("providers.snyk.snykConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"),
+          variant: "destructive" as const,
+          isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
+          },
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const run = connection.latestRun;
   const observedRun = run && (!run.failure || hasObservedOrgData(run)) ? run : null;
@@ -482,10 +455,9 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   );
 
   return (
-    <Page
-      type="connection"
-      mark={SNYK_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="snyk"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<SnykNotice connection={connection} refreshFailure={refreshFailure} />}
       facts={facts}
@@ -514,6 +486,6 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
       />
 
       <SnykAccessRegion permissions={connection.permissions} />
-    </Page>
+    </ConnectorScreen>
   );
 }

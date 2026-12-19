@@ -1318,6 +1318,9 @@ async fn claim_manual_lease(
     let (claim_fence, lease_until): (i64, DateTime<Utc>) = sqlx::query_as(
         "UPDATE gitlab_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             next_due_at = CASE WHEN schedule_enabled AND next_due_at <= statement_timestamp()
+                 THEN statement_timestamp() + make_interval(hours => interval_hours)
+                 ELSE next_due_at END,
              claim_fence = claim_fence + 1,
              updated_at = statement_timestamp()
          WHERE workspace_id = $1

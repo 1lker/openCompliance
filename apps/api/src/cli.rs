@@ -1,5 +1,6 @@
 //! Command-line dispatch for operator subcommands and server entry point.
 
+mod key_service;
 mod schedulers;
 mod server;
 
@@ -39,10 +40,30 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
-        .block_on(run_command(arguments))
+        .block_on(async {
+            if arguments != ["healthcheck"] {
+                // Diagnostics report a failed unwrap through configure() as invalid,
+                // preserving their structured output. All other commands fail closed.
+                let initialized = key_service::initialize().await;
+                if arguments
+                    .first()
+                    .is_none_or(|arg| arg != "check-deployment")
+                {
+                    initialized?;
+                }
+            }
+            run_command(arguments).await
+        })
 }
 
 async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
+    if arguments == ["rotate-encryption-secret"] {
+        deployment_check::rotation::run().await?;
+        println!(
+            "Rotation committed. Switch every server to the replacement secret before restarting."
+        );
+        return Ok(());
+    }
     if arguments == ["check-deployment"] {
         let report = deployment_check::inspect().await;
         println!("{}", serde_json::to_string(&report)?);
@@ -323,7 +344,8 @@ async fn run_access_command(
             members::codes::revoke(pool, workspace, member).await?
         }
         AccessCommand::SetupLink => {
-            let origin = env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into());
+            let origin =
+                config::environment("APP_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:3000".into());
             let policy = access::AccessPolicy::new(&origin, false, false)?;
             match first_setup::new_link(pool, policy.origin()).await? {
                 Some(link) => println!("{link}"),

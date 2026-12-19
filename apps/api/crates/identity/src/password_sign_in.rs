@@ -28,6 +28,7 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
     errors,
+    outbound_mail::Mailer,
     server_secret::{EncryptionSecret, Purpose},
     signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle, ThrottledSummary},
 };
@@ -460,6 +461,10 @@ macro_rules! saml_only {
     };
 }
 
+// After `saml_only!`, which the passkey and reset queries use too.
+pub mod passkeys;
+pub mod reset;
+
 #[derive(sqlx::FromRow)]
 struct Kept {
     password_hash: Vec<u8>,
@@ -542,6 +547,12 @@ async fn replace_recovery_codes(
 pub struct SignInOptions {
     /// Whether members can sign in with their email and password here.
     password: bool,
+    /// Whether members can sign in with a passkey here: wherever they can with a password, when
+    /// the server's address is one a browser makes passkeys for.
+    passkey: bool,
+    /// Whether a member who forgot their password can ask for a reset link by email: wherever
+    /// they sign in with a password, when the server can send email.
+    password_reset: bool,
 }
 
 #[utoipa::path(
@@ -551,7 +562,10 @@ pub struct SignInOptions {
         (status = 500, description = "The sign-in options could not be read", body = ApiError)
     )
 )]
-pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions>, AppError> {
+pub async fn options(
+    State(state): State<AppState>,
+    mailer: Option<Extension<Mailer>>,
+) -> Result<Json<SignInOptions>, AppError> {
     let mut password = !state.access.public_demo && offered(&state);
     if password {
         // The same question the sign-in itself asks, so the page never offers what is refused.
@@ -564,7 +578,11 @@ pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions
         .map_err(errors::database_unavailable)?
         .unwrap_or(true);
     }
-    Ok(Json(SignInOptions { password }))
+    Ok(Json(SignInOptions {
+        password,
+        passkey: password && passkeys::passkeys_offered(&state),
+        password_reset: password && mailer.is_some(),
+    }))
 }
 
 /// A member's own sign-in methods, for their account page.
@@ -581,6 +599,13 @@ pub struct AccountSignIn {
     /// Whether this session may replace a password the member no longer knows: it was opened
     /// by an administrator's link a moment ago.
     can_replace: bool,
+    /// Whether this server signs members in by passkey, and this member among them.
+    passkeys_offered: bool,
+    /// The member's passkeys, oldest first.
+    passkeys: Vec<passkeys::PasskeyView>,
+    /// Whether the member may add a passkey now. One who already has a password or a passkey
+    /// adds another only within ten minutes of signing in.
+    can_add_passkey: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -653,6 +678,13 @@ pub async fn show(
     let can_replace = offered
         && password.is_some()
         && access::opened_by_link_within(&mut tx, &state, &headers, RESET_MINUTES).await?;
+    let passkeys_offered = offered && passkeys::passkeys_offered(&state);
+    let passkeys = passkeys::passkeys_of(&mut tx, &member).await?;
+    let can_add_passkey = passkeys_offered
+        && member.embedded_origin.is_none()
+        && passkeys::may_add(&mut tx, &state, &headers, &member)
+            .await
+            .is_ok();
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(AccountSignIn {
         access: member,
@@ -660,6 +692,9 @@ pub async fn show(
         email,
         password,
         can_replace,
+        passkeys_offered,
+        passkeys,
+        can_add_passkey,
     }))
 }
 
@@ -816,6 +851,9 @@ pub async fn start(
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let setup = setup_allowed(&mut tx, &state, &headers, &member).await?;
     if setup.replaces {
+        // This transaction shares the member's row since it read the session, and every
+        // sign-in holds that row alone: a sign-in under way had finished before this began,
+        // and the next one waits and finds nothing to sign in with.
         // The recovery codes and any pending second step go with the row they belong to.
         sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
             .bind(&member.workspace_id)
@@ -823,6 +861,10 @@ pub async fn start(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+        // Taking the account back takes every way in with it: a passkey somebody else added
+        // would sign them in again. They go before the sessions do: a passkey sign-in under
+        // way has opened its session by now, or finds its passkey gone.
+        passkeys::remove_all(&mut tx, &member.workspace_id, &member.member_id).await?;
         // Whoever set the password that is now gone may still hold a session: all of the
         // member's sessions end but this one.
         access::end_other_sessions(
@@ -1155,12 +1197,19 @@ pub async fn change(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    sqlx::query("DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2")
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    // A second step under way and a reset link not used yet go with the password they were
+    // made for.
+    for gone in [
+        "DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM password_resets WHERE workspace_id = $1 AND member_id = $2",
+    ] {
+        sqlx::query(gone)
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     access::end_other_sessions(
         &mut tx,
         &state,
@@ -1537,6 +1586,67 @@ async fn password_step(
     Ok((cookies, Json(SignInStep { step: "code" })))
 }
 
+/// What a right second step leaves to keep.
+struct Stepped {
+    /// The last 30-second step a code was accepted for: a code is never accepted twice.
+    totp_step: i64,
+    used_recovery_code: bool,
+}
+
+/// Checks a member's second step: the code their authenticator app shows now, or one of their
+/// unused recovery codes, which is used up here. The caller holds the member's password row,
+/// keeps what a right step answers, and counts a wrong one before it lets the row go.
+async fn second_step(
+    connection: &mut PgConnection,
+    encryption: Option<&EncryptionSecret>,
+    workspace: &str,
+    member: &str,
+    kept: &Kept,
+    code: Option<&str>,
+    recovery_code: Option<&str>,
+) -> Result<Option<Stepped>, AppError> {
+    if let Some(code) = code {
+        let secret = usable_secret(
+            encryption,
+            workspace,
+            member,
+            &kept.totp_secret,
+            kept.totp_sealed,
+        )
+        .ok_or_else(unavailable)?;
+        return Ok(factors::accepted_totp_step(
+            &secret,
+            code,
+            Utc::now().timestamp(),
+            kept.totp_last_step,
+        )
+        .map(|totp_step| Stepped {
+            totp_step,
+            used_recovery_code: false,
+        }));
+    }
+    let Some(digest) =
+        recovery_code.and_then(|code| factors::recovery_code_digest(workspace, member, code))
+    else {
+        return Ok(None);
+    };
+    let used = sqlx::query(
+        "DELETE FROM member_recovery_codes
+         WHERE workspace_id = $1 AND member_id = $2 AND digest = $3",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(digest.as_slice())
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected();
+    Ok((used == 1).then_some(Stepped {
+        totp_step: kept.totp_last_step,
+        used_recovery_code: true,
+    }))
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SecondStep {
@@ -1634,41 +1744,23 @@ pub async fn finish(
     // codes sent side by side take turns here and cannot get ahead of the count.
     attempt.admit(&counted)?;
 
-    let mut used_recovery_code = false;
-    let accepted_step = if let Some(code) = input.code.as_deref() {
-        let secret = usable_secret(
-            encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
-            &workspace,
-            &member,
-            &kept.totp_secret,
-            kept.totp_sealed,
-        )
-        .ok_or_else(unavailable)?;
-        factors::accepted_totp_step(&secret, code, Utc::now().timestamp(), kept.totp_last_step)
-    } else {
-        let digest = input
-            .recovery_code
-            .as_deref()
-            .and_then(|code| factors::recovery_code_digest(&workspace, &member, code));
-        let used = match digest {
-            Some(digest) => sqlx::query(
-                "DELETE FROM member_recovery_codes
-                 WHERE workspace_id = $1 AND member_id = $2 AND digest = $3",
-            )
-            .bind(&workspace)
-            .bind(&member)
-            .bind(digest.as_slice())
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?
-            .rows_affected(),
-            None => 0,
-        };
-        used_recovery_code = used == 1;
-        used_recovery_code.then_some(kept.totp_last_step)
-    };
+    let stepped = second_step(
+        &mut tx,
+        encryption.as_ref().map(|Extension(secret)| secret.as_ref()),
+        &workspace,
+        &member,
+        &kept,
+        input.code.as_deref(),
+        input.recovery_code.as_deref(),
+    )
+    .await?;
 
-    let Some(accepted_step) = accepted_step else {
+    let Some(stepped) = stepped else {
+        // Counted and recorded before anything more is awaited, so a request given up now
+        // cannot lose the count.
+        if let Some(summary) = attempt.count(&counted, Some(member_target(&workspace, &member))) {
+            record_limit(&state, summary);
+        }
         // The wrong try is kept, so five of them end this password step.
         let keep_the_try = if failures + 1 >= STEP_TRIES {
             "DELETE FROM sign_in_challenges WHERE digest = $1"
@@ -1680,11 +1772,6 @@ pub async fn finish(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-        let limit_reached = attempt.count(&counted, Some(member_target(&workspace, &member)));
-        // Recorded before anything is awaited, so a request given up now cannot lose it.
-        if let Some(summary) = limit_reached {
-            record_limit(&state, summary);
-        }
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(refused());
     };
@@ -1694,7 +1781,7 @@ pub async fn finish(
     )
     .bind(&workspace)
     .bind(&member)
-    .bind(accepted_step)
+    .bind(stepped.totp_step)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1704,7 +1791,7 @@ pub async fn finish(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    if used_recovery_code {
+    if stepped.used_recovery_code {
         access::event(&mut tx, &workspace, &member, "recovery_code_used", None)
             .await
             .map_err(errors::database_unavailable)?;

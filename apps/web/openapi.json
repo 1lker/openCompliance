@@ -813,6 +813,245 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/account/passkeys": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Starts adding a passkey: answers what the member's device needs and keeps the challenge for\nfive minutes. Nothing signs in until `confirm` has checked the device's answer.",
+        "operationId": "startPasskey",
+        "responses": {
+          "200": {
+            "description": "The options the device makes the passkey with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyCreation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`: this server signs in another way, or its address is one browsers make no passkeys for. `sign_in_again_required`: the member already has a password or a passkey and signed in more than ten minutes ago. `passkey_limit_reached`: the member has ten passkeys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The passkey could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/passkeys/confirm": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Finishes adding a passkey: checks the device's answer against the challenge kept by `start`\nand keeps the public key.",
+        "operationId": "confirmPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPasskey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The passkey is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No passkey is waiting for its device; start again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sign_in_method_unavailable`: this server signs in another way. `passkey_already_added`: this passkey is already on an account. `passkey_limit_reached`: the member has ten passkeys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`credentials_invalid`: the device's answer does not match what was asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The passkey could not be kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/account/passkeys/remove": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Removes one of the member's passkeys. Whoever signed in with it may still hold a session, so\nthe member's other sessions end.",
+        "operationId": "removePasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The passkey is removed and the member's other sessions are ended"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin is not allowed, or the session is not the member's own; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The member has no such passkey",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The passkey could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/account/password": {
       "put": {
         "tags": [
@@ -30683,7 +30922,7 @@
             "description": "No Slack connection in this workspace, or it changed during the run"
           },
           "409": {
-            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "A run is already in progress (run_in_progress); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -80163,6 +80402,153 @@
         "x-required-capability": "public"
       }
     },
+    "/api/sign-in/passkey": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Starts a passkey sign-in: answers the challenge for the device to sign and names it in the\nbrowser's sign-in step cookie for five minutes.",
+        "operationId": "startPasskeySignIn",
+        "responses": {
+          "200": {
+            "description": "The challenge for the device; the step cookie names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Passkey sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sign-in could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/passkey/finish": {
+      "post": {
+        "tags": [
+          "password_sign_in::passkeys"
+        ],
+        "summary": "Finishes a passkey sign-in: the device's signature over the challenge of this browser's\nstep, by a passkey the server keeps. Opens the session.",
+        "operationId": "finishPasskeySignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Session cookie issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the server keeps no such passkey, the answer does not match the challenge, or the step has run out. `sign_in_required`: the company is suspended or signs in with SAML only. Or the reviewer's audit access has ended: then the explanation is included and no session starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Passkey sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Session could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/sign-in/password": {
       "post": {
         "tags": [
@@ -80243,6 +80629,166 @@
           },
           "500": {
             "description": "The sign-in could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/reset": {
+      "post": {
+        "tags": [
+          "password_sign_in::reset"
+        ],
+        "summary": "Asks for a reset link. The answer is the same, after the same work, whether a member signs\nin with the email or not: the link is looked up and sent after the answer has gone. One\naddress asks for a few links in a quarter of an hour. A member is sent a few in a quarter of\nan hour and in a day, whoever asks: past that nothing more is sent and the last link stays,\nso nobody fills a member's mailbox or keeps replacing the link before the member uses it.",
+        "operationId": "requestPasswordReset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Taken. A member who signs in with this email and a password is sent a link that works once, for 30 minutes, unless three were made for them in the current fifteen-minute window or ten in the current day-long one (each window starts with its first link); anybody else is sent nothing"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Password reset by email is unavailable: the server signs in another way or cannot send email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reset links asked for from this address; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/sign-in/reset/password": {
+      "post": {
+        "tags": [
+          "password_sign_in::reset"
+        ],
+        "summary": "Sets a new password for the member a reset link belongs to, once they have also given their\nsecond step, and signs them in. The authenticator app, the recovery codes and the passkeys\nstay; every other session of the member ends. Five wrong second steps end the link, and they\nare counted per member across links, apart from the second steps of the member's sign-ins.",
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The password changed, the member's other sessions ended and a session cookie is issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The password could not be changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -98537,11 +99083,18 @@
         "required": [
           "access",
           "offered",
-          "canReplace"
+          "canReplace",
+          "passkeysOffered",
+          "passkeys",
+          "canAddPasskey"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "canAddPasskey": {
+            "type": "boolean",
+            "description": "Whether the member may add a passkey now. One who already has a password or a passkey\nadds another only within ten minutes of signing in."
           },
           "canReplace": {
             "type": "boolean",
@@ -98557,6 +99110,17 @@
           "offered": {
             "type": "boolean",
             "description": "Whether this server signs members in by password at all."
+          },
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasskeyView"
+            },
+            "description": "The member's passkeys, oldest first."
+          },
+          "passkeysOffered": {
+            "type": "boolean",
+            "description": "Whether this server signs members in by passkey, and this member among them."
           },
           "password": {
             "oneOf": [
@@ -114641,11 +115205,15 @@
         "required": [
           "provider",
           "state",
+          "health",
           "lastCompleteRunAt",
           "tests",
           "manualWithout"
         ],
         "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
           "lastCompleteRunAt": {
             "type": [
               "string",
@@ -131819,6 +132387,8 @@
           "pack_inactive",
           "pack_superseded",
           "pagerduty_run_in_progress",
+          "passkey_already_added",
+          "passkey_limit_reached",
           "password_already_set",
           "password_too_short",
           "pause_interval_overlaps",
@@ -131972,6 +132542,7 @@
           "session_changed",
           "session_ended",
           "severity_fixed",
+          "sign_in_again_required",
           "sign_in_method_unavailable",
           "sign_in_required",
           "slack_connection_changed",
@@ -160184,6 +160755,26 @@
         },
         "additionalProperties": false
       },
+      "NewPasskey": {
+        "type": "object",
+        "required": [
+          "name",
+          "credential"
+        ],
+        "properties": {
+          "credential": {
+            "type": "object",
+            "description": "What `navigator.credentials.create` answered, with every binary value in base64url."
+          },
+          "name": {
+            "type": "string",
+            "description": "The member's own name for the passkey, such as the device it is on.",
+            "maxLength": 80,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "NewPassword": {
         "type": "object",
         "required": [
@@ -166613,6 +167204,105 @@
           }
         }
       },
+      "PasskeyAdded": {
+        "type": "object",
+        "required": [
+          "access",
+          "passkey"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "passkey": {
+            "$ref": "#/components/schemas/PasskeyView"
+          }
+        }
+      },
+      "PasskeyAnswer": {
+        "type": "object",
+        "required": [
+          "credential"
+        ],
+        "properties": {
+          "credential": {
+            "type": "object",
+            "description": "What `navigator.credentials.get` answered, with every binary value in base64url."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasskeyCreation": {
+        "type": "object",
+        "description": "What the member's device needs to make a passkey: the options of\n`navigator.credentials.create`, with every binary value in base64url.",
+        "required": [
+          "access",
+          "publicKey"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "publicKey": {
+            "type": "object"
+          }
+        }
+      },
+      "PasskeyRemoval": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 32
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasskeyRequest": {
+        "type": "object",
+        "description": "What the browser asks a device with: the options of `navigator.credentials.get`, with every\nbinary value in base64url. It names no passkey, so the device offers the ones it holds for\nthis site.",
+        "required": [
+          "publicKey"
+        ],
+        "properties": {
+          "publicKey": {
+            "type": "object"
+          }
+        }
+      },
+      "PasskeyView": {
+        "type": "object",
+        "description": "One of the member's passkeys, as their account page lists it.",
+        "required": [
+          "id",
+          "name",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "description": "The member's own name for it."
+          }
+        }
+      },
       "PasswordChange": {
         "type": "object",
         "required": [
@@ -166628,6 +167318,60 @@
             "type": "string",
             "maxLength": 256,
             "minLength": 12
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordReset": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The six digits the authenticator app shows now.",
+            "maxLength": 6,
+            "minLength": 6
+          },
+          "password": {
+            "type": "string",
+            "description": "The new password. At least 12 characters.",
+            "maxLength": 256,
+            "minLength": 12
+          },
+          "recoveryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the member's unused recovery codes, in place of `code`.",
+            "maxLength": 32
+          },
+          "token": {
+            "type": "string",
+            "description": "The one-time code of the reset link.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The work email the member signs in with.",
+            "maxLength": 254
           }
         },
         "additionalProperties": false
@@ -192473,12 +193217,22 @@
         "type": "object",
         "description": "What the sign-in page offers besides what the deployment's mode already says.",
         "required": [
-          "password"
+          "password",
+          "passkey",
+          "passwordReset"
         ],
         "properties": {
+          "passkey": {
+            "type": "boolean",
+            "description": "Whether members can sign in with a passkey here: wherever they can with a password, when\nthe server's address is one a browser makes passkeys for."
+          },
           "password": {
             "type": "boolean",
             "description": "Whether members can sign in with their email and password here."
+          },
+          "passwordReset": {
+            "type": "boolean",
+            "description": "Whether a member who forgot their password can ask for a reset link by email: wherever\nthey sign in with a password, when the server can send email."
           }
         }
       },

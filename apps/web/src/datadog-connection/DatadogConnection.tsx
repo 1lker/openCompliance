@@ -1,36 +1,21 @@
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { useCredentialChange } from "../connectors/connectionMenu";
-import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { setConnected } from "../connectors/transport";
-import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { intervalText } from "../connectors/ScheduleDialog";
+import { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-} from "../ui/layout";
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { ContentStack, Facts, Region } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -40,11 +25,7 @@ import DatadogNotice, {
   type DataFailure,
 } from "./DatadogNotice";
 import DatadogPostureRegion, { retentionDaysText } from "./DatadogPostureRegion";
-import {
-  datadogConnectionKeys,
-  datadogConnectionQuery,
-  datadogTestsQuery,
-} from "./queries";
+import { datadogConnectionKeys, datadogConnectionQuery, datadogTestsQuery } from "./queries";
 import {
   configureDatadogSchedule,
   DATADOG_RULE_ID,
@@ -52,11 +33,7 @@ import {
   type DatadogConnection as Connection,
   type DatadogRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
-
-const DATADOG_MARK = { kind: "connector", id: "datadog" } as const;
 
 type Load =
   | { kind: "loading" }
@@ -64,7 +41,6 @@ type Load =
   | { kind: "error" }
   | { kind: "ready"; connection: Connection };
 
-type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
 
 const SHIPPED_TESTS = [
@@ -238,18 +214,10 @@ function scheduleErrorMessage(error: unknown, enabled: boolean): string {
 export default function DatadogConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const removal = useConnectionRemoval(access, "datadog");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
-  const toast = useActionToast();
-  const [editingSchedule, setEditingSchedule] = useState(false);
-  const [scheduleError, setScheduleError] = useState("");
-  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery(datadogConnectionQuery(access));
-  const credentials = useCredentialChange(access, "datadog", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching
@@ -291,94 +259,33 @@ export default function DatadogConnection({ access }: {
     void queryClient.invalidateQueries({ queryKey: datadogConnectionKeys.tests(access), exact: true });
   }, [access, queryClient]);
 
-  const { mutate: startRun, isPending: starting } = useMutation({
-    mutationFn: () => runDatadogNow(access),
-    onSuccess: (next) => writeConnection(next),
+  const { headerActions, overlays } = useScheduledActions({
+    provider: "datadog",
+    access,
+    connection: query.data,
+    run: runDatadogNow,
+    schedule: configureDatadogSchedule,
+    writeConnection,
+    refresh,
+    scheduleErrorMessage,
+    text: {
+      started: t("providers.datadog.datadogCheckStarted"),
+      busy: t("providers.datadog.aDatadogRunIsAlreadyInProgress"),
+      disconnected: t("providers.datadog.datadogIsDisconnected"),
+      paused: t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2"),
+      conflict: t("providers.datadog.theDatadogCheckCouldNotStartRightNow"),
+      missing: t("providers.datadog.datadogIsNotConfiguredForThisWorkspace"),
+      failed: t("providers.datadog.theDatadogCheckCouldNotRun"),
+      disconnectFailed: t("providers.datadog.datadogCouldNotBeDisconnectedTryAgain"),
+      connected: t("providers.datadog.datadogIsConnectedAgain"),
+      reconnectFailed: t("providers.datadog.datadogCouldNotBeReconnectedTryAgain"),
+      menu: t("providers.datadog.datadogConnectionActions"),
+      subtitle: t("providers.datadog.scheduledRunsReadDatadogAtThisIntervalIn"),
+      confirm: t("providers.datadog.disconnectDatadog"),
+      hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2"),
+      runAgain: t("providers.common.runAgain"),
+    },
   });
-
-  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
-    mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
-      configureDatadogSchedule(access, intervalHours, enabled),
-    onSuccess: (next) => writeConnection(next),
-  });
-
-  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
-    mutationFn: (connected: boolean) => setConnected(access, "datadog", connected),
-    onSuccess: () => refresh(),
-  });
-
-  const runNow = useCallback(() => {
-    toast.clearFailures();
-    startRun(undefined, {
-      onSuccess: () => toast.done(t("providers.datadog.datadogCheckStarted")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        if (error instanceof ApiError && error.status === 409) {
-          const message = error.code === "datadog_run_in_progress"
-            ? t("providers.datadog.aDatadogRunIsAlreadyInProgress")
-            : error.code === "connector_disconnected"
-              ? t("providers.datadog.datadogIsDisconnected")
-              : error.code === "collection_paused"
-                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
-                : t("providers.datadog.theDatadogCheckCouldNotStartRightNow");
-          toast.failed(message);
-          refresh();
-        } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(t("providers.datadog.datadogIsNotConfiguredForThisWorkspace"));
-          refresh();
-        } else {
-          toast.failed(t("providers.datadog.theDatadogCheckCouldNotRun"), { retry: runNow });
-        }
-      },
-    });
-  }, [startRun, refresh, toast]);
-
-  const openSchedule = useCallback(() => {
-    toast.clearFailures();
-    setScheduleError("");
-    setEditingSchedule(true);
-  }, [toast]);
-
-  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
-    setScheduleError("");
-    saveSchedule(change, {
-      onSuccess: () => {
-        setEditingSchedule(false);
-        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        const message = scheduleErrorMessage(error, change.enabled);
-        if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
-        refresh();
-      },
-    });
-  }, [saveSchedule, toast, refresh]);
-
-  const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
-    mutateConnection(false, {
-      onSuccess: () => {
-        setConfirmingDisconnect(false);
-        toast.done(t("providers.datadog.datadogIsDisconnected"));
-      },
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        setDisconnectError(t("providers.datadog.datadogCouldNotBeDisconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
-
-  const reconnect = useCallback(() => {
-    mutateConnection(true, {
-      onSuccess: () => toast.done(t("providers.datadog.datadogIsConnectedAgain")),
-      onError: (error) => {
-        if (isAuthError(error)) return;
-        toast.failed(t("providers.datadog.datadogCouldNotBeReconnectedTryAgain"));
-      },
-    });
-  }, [mutateConnection, toast]);
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured
@@ -391,99 +298,44 @@ export default function DatadogConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={DATADOG_MARK} actions={null}>
-        <PageUnavailable reason="role" />
-      </Page>
+      <ConnectorScreen provider="datadog" denied />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={DATADOG_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.datadog.couldNotLoadTheDatadogConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
-          onRetry={() => void query.refetch()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="datadog"
+        failure={{
+          title: t("providers.datadog.couldNotLoadTheDatadogConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot2"),
+          onRetry: () => void query.refetch(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={DATADOG_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="datadog"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.datadog.logRetentionArchiveAndDetectionRuleChecksCannot")}
-          permissions={(
+      <ConnectorScreen
+        provider="datadog"
+        setup={{
+          access,
+          consequence: t("providers.datadog.logRetentionArchiveAndDetectionRuleChecksCannot"),
+          permissions: (
             <DatadogAccessRegion
               permissions={connection.permissions}
               configured={false}
               description={t("providers.datadog.useACustomRoleWithOnlyTheFour")}
             />
-          )}
-        />
-      </Page>
+          ),
+        }}
+      />
     );
   }
 
   const { running, disconnected, schedule } = connection;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
-
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={savingSchedule || disconnected}
-          onClick={openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={starting || running}
-        isDisabled={starting || running || disconnected}
-        onClick={runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.datadog.datadogConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          ...credentials.items,
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: t("providers.common.disconnect"),
-              variant: "destructive" as const,
-              isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -529,41 +381,10 @@ export default function DatadogConnection({ access }: {
     </ContentStack>
   );
 
-  const overlays = (
-    <>
-      {credentials.isOpen && <ConnectorConnect provider="datadog" access={access} onReplacementClose={credentials.close} />}
-      {removal.dialog}
-      <OverlayPresence value={editingSchedule}>
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={savingSchedule}
-          error={scheduleError}
-          subtitle={t("providers.datadog.scheduledRunsReadDatadogAtThisIntervalIn")}
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)}
-        />
-      </OverlayPresence>
-
-      <OverlayPresence value={confirmingDisconnect}>
-        <ConfirmDialog
-          onClose={() => setConfirmingDisconnect(false)}
-          title={t("providers.datadog.disconnectDatadog")}
-          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
-          actionLabel={t("providers.common.disconnect")}
-          isBusy={togglingConnection}
-          error={disconnectError || undefined}
-          onConfirm={confirmDisconnect}
-        />
-      </OverlayPresence>
-    </>
-  );
-
   return (
-    <Page
-      type="connection"
-      mark={DATADOG_MARK}
-      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="datadog"
+      health={disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={<DatadogNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
@@ -584,6 +405,6 @@ export default function DatadogConnection({ access }: {
         configured
         description={t("providers.datadog.useACustomRoleWithOnlyTheFour2")}
       />
-    </Page>
+    </ConnectorScreen>
   );
 }

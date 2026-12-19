@@ -196,7 +196,7 @@ const PERSONAL: &[&str] = &[
 // the map property, not by a user-defined key or a record ID.
 #[rustfmt::skip]
 const STRING_MAPS: &[&str] = &[
-    "followUpStates", "tierAnswers", "tiers",
+    "followUpStates", "resultCounts", "tierAnswers", "tiers",
 ];
 
 pub(super) fn is_string_map(key: &str) -> bool {

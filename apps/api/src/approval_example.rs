@@ -47,15 +47,15 @@ struct Case {
 }
 
 pub(crate) fn require_local_settings() -> io::Result<()> {
-    if env::var_os("OPEN_COMPLIANCE_AUTH_MODE")
-        .is_some_and(|mode| !mode.is_empty() && mode != "preview")
+    if crate::config::environment_os("OPEN_COMPLIANCE_AUTH_MODE")
+        .is_some_and(|mode| mode != "preview")
     {
         return Err(io::Error::other(
             "the approval example requires preview authentication",
         ));
     }
     let configured_provider = env::vars_os().any(|(key, value)| {
-        !value.is_empty()
+        !crate::config::is_blank(&value)
             && key.to_str().is_some_and(|name| {
                 name.starts_with("OPEN_COMPLIANCE_OIDC_")
                     || name.starts_with("OPEN_COMPLIANCE_GITHUB_")

@@ -485,7 +485,7 @@ pub async fn current<'e>(
         .map(|field| {
             if config::set_in_environment(field.key) {
                 let value = (!field.secret)
-                    .then(|| std::env::var(field.key).ok())
+                    .then(|| config::environment(field.key))
                     .flatten();
                 return Current {
                     field,

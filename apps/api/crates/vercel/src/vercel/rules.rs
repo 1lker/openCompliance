@@ -1091,7 +1091,7 @@ pub(crate) fn permission_states(inputs: &Inputs) -> Vec<(&'static str, Option<bo
     let saml_granted = inputs.team.as_ref().and_then(|team| {
         if team.saml.is_some() {
             Some(true)
-        } else if team.plan_name().as_deref() == Some("enterprise") || team.limited == Some(true) {
+        } else if team.limited == Some(true) {
             Some(false)
         } else {
             None
@@ -2358,9 +2358,7 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
         // `billing.plan` enumerates `"hobby"`, `"pro"`, and `"enterprise"`. Only an explicit
         // `"pro"` plan justifies `OutOfLicence` when `saml` is absent; absent or unknown plans
         // classify as `SourceUnavailable`, matching `eval_audit_log_drain`.
-        let (reason, label, detail) = if team.limited == Some(true)
-            || plan.as_deref() == Some("enterprise")
-        {
+        let (reason, label, detail) = if team.limited == Some(true) {
             (
                 CoverageReason::MissingPermission,
                 "Permission missing",
@@ -2383,7 +2381,7 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
                 CoverageReason::SourceUnavailable,
                 "Evidence gap",
                 format!(
-                    "Vercel team plan is {} and the saml object was not returned, so SAML SSO eligibility cannot be confirmed.",
+                    "Vercel did not return SAML configuration for this team (plan: {}), so enforcement cannot be confirmed.",
                     plan_label(Some(team)),
                 ),
             )

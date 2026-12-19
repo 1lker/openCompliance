@@ -2866,6 +2866,27 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             |_, _| json!({"currentPassword":"a long phrase nobody else types"}),
             Some("recovery_codes_replaced"),
         ),
+        (
+            "start a passkey",
+            Method::POST,
+            "/api/account/passkeys",
+            |_, _| json!({}),
+            None,
+        ),
+        (
+            "confirm a passkey",
+            Method::POST,
+            "/api/account/passkeys/confirm",
+            |_, _| json!({"name":"Laptop","credential":{}}),
+            Some("passkey_added"),
+        ),
+        (
+            "remove a passkey",
+            Method::POST,
+            "/api/account/passkeys/remove",
+            |_, _| json!({"id":"00000000000000000000000000000000"}),
+            Some("passkey_removed"),
+        ),
     ]
     .map(|(name, method, path, body, event)| Writer {
         name,

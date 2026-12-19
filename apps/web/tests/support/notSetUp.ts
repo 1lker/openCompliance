@@ -9,8 +9,9 @@ import { expect, type Locator } from "@playwright/test";
  */
 export async function expectNotSetUp(
   group: Locator,
-  { isOperator, onSetupCheck = false, hasSetupCheck = true, isDemo = false, inSetupCheck = true }: {
+  { isOperator, hasSetupGuide, onSetupCheck = false, hasSetupCheck = true, isDemo = false, inSetupCheck = true }: {
     isOperator: boolean;
+    hasSetupGuide: boolean;
     onSetupCheck?: boolean;
     hasSetupCheck?: boolean;
     isDemo?: boolean;
@@ -25,15 +26,15 @@ export async function expectNotSetUp(
   await expect(group.getByRole("button")).toHaveCount(0);
   const setupCheck = group.getByRole("link", { name: "Open Workspace settings" });
   const setupGuide = group.getByRole("link", { name: "Open setup guide" });
-  if (isDemo || !isOperator) {
+  if (isDemo || !isOperator || !hasSetupGuide) {
     await expect(setupGuide).toHaveCount(0);
   }
   if (isDemo) {
     await expect(setupCheck).toHaveCount(0);
     await expect(group).not.toContainText(/ask an operator/i);
-  } else if (isOperator && await setupGuide.count() > 0) {
+  } else if (isOperator && hasSetupGuide) {
     // A guide sends an operator to the page that says how to turn the capability on, never to Setup check.
-    await expect(setupGuide).toHaveAttribute("href", /\/docs\/[a-z0-9-]+\/(#[a-z0-9-]+)?$/);
+    await expect(setupGuide).toHaveAttribute("href", /\/docs\/(?:connectors\/)?[a-z0-9-]+\/(?:#[a-z0-9-]+)?$/);
     await expect(setupCheck).toHaveCount(0);
   } else if (isOperator && !onSetupCheck && probedInSetupCheck) {
     await expect(setupCheck).toHaveAttribute("href", "/settings/workspace?section=server-health");
