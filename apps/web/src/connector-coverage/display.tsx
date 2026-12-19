@@ -6,7 +6,6 @@ import { featureOffReason, partialReadReason, requirementsByFramework } from "..
 import { MachineText, RequirementCode, TightStack } from "../ui/layout";
 import { guide, type Guide } from "../ui/GuideLinks";
 import { Mark } from "../ui/marks/Mark";
-import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
 import type {
   CoverageConnector,
@@ -46,8 +45,6 @@ export function setupGuide(provider: CoverageConnector["provider"]): Guide {
 }
 
 type ConnectorState = {
-  /** The connection fact, drawn by the connection health family. */
-  health: ConnectionHealthState;
   /** Why the connection reads as it does, as supporting text. */
   detail?: string;
   /** Why none of the connector's tests counts here, whatever a run recorded; absent when they can. */
@@ -57,18 +54,26 @@ type ConnectorState = {
 };
 
 export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = {
-  not_set_up: { health: "not_configured", get notCounted() { return connectorText("connectors.notConnectedYet"); } },
+  not_set_up: { get notCounted() { return connectorText("connectors.notConnectedYet"); } },
   never_run: {
-    health: "configured", get detail() { return connectorText("connectors.noCompleteRunYet"); },
+    get detail() { return connectorText("connectors.noCompleteRunYet"); },
     get notRun() { return connectorText("connectors.connectedNoRuns"); },
   },
-  healthy: { health: "verified" },
-  degraded: { health: "degraded", get detail() { return connectorText("connectors.rateLimitedOrPartlyRead"); } },
+  healthy: {},
+  degraded: { get detail() { return connectorText("connectors.rateLimitedOrPartlyRead"); } },
   failing: {
-    health: "failing", get detail() { return connectorText("connectors.accessRefusedOrUnreachable"); },
+    get detail() { return connectorText("connectors.accessRefusedOrUnreachable"); },
     get notCounted() { return connectorText("connectors.needsAttentionSoItsEarlierRunsAre"); },
   },
 };
+
+/** Coverage progress explains missing runs. Only the recorded health drives the connection mark. */
+export function connectionStatus(connector: CoverageConnector) {
+  return {
+    health: connector.health === "revoked" ? "failing" as const : connector.health,
+    detail: CONNECTOR_STATES[connector.state].detail,
+  };
+}
 
 const PEEK_PREFIX = "connector:";
 
