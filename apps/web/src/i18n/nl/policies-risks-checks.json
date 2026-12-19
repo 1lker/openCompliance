@@ -40,7 +40,6 @@
     "end": "Hiermee eindigt het verzoek voor iedereen. Er wordt geen verzegelde pdf gemaakt. De aanvrager kan een nieuw verzoek starten.",
     "back": "Terug",
     "actionFailed": "Het verzoek kon niet worden bijgewerkt. Vernieuw de pagina en controleer de status.",
-    "emptyPolicy": "Nog geen handtekeningverzoeken voor dit beleidsdocument.",
     "empty": "Nog geen verzoeken. Upload hier een overeenkomst of vraag handtekeningen aan vanuit een gepubliceerd beleidsdocument."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Ter beoordeling ingediend door",
     "drafted": "Opgesteld",
     "submitted": "Ingediend",
-    "change": "Wijziging",
     "replaces": "Vervangt",
     "approvalRecord": "Goedkeuringsrecord",
     "approvalNotKept": "Niet bewaard. Deze versie ging in voordat onafhankelijkheid en ingangsdatums bij goedkeuring werden vastgelegd.",
     "signOff": "Akkoord",
-    "reasons": "Redenen",
     "selectEffectiveDate": "Kies een datum op of na de ingangsdatum van deze versie.",
     "invalidRosterDate": "Kies een geldige datum op of na de ingangsdatum van deze versie.",
     "rosterDateFailed": "Kan bevestigingslijst voor deze datum niet laden.",

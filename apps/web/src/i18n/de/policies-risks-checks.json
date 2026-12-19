@@ -40,7 +40,6 @@
     "end": "Dadurch wird die Anfrage für alle beendet. Es wird kein versiegeltes PDF erstellt. Die anfragende Person kann eine neue Anfrage starten.",
     "back": "Zurück",
     "actionFailed": "Die Anfrage konnte nicht aktualisiert werden. Laden Sie die Seite neu und prüfen Sie den Status.",
-    "emptyPolicy": "Für diese Richtlinie gibt es noch keine Unterschriftsanfragen.",
     "empty": "Noch keine Anfragen. Laden Sie hier einen Vertrag hoch oder fordern Sie Unterschriften für eine veröffentlichte Richtlinie an."
   },
   "registers": {
@@ -422,12 +421,10 @@
     "submittedForReviewBy": "Zur Überprüfung eingereicht von",
     "drafted": "Entwurf erstellt",
     "submitted": "Eingereicht",
-    "change": "Änderung",
     "replaces": "Ersetzt",
     "approvalRecord": "Genehmigungsvermerk",
     "approvalNotKept": "Nicht erfasst: Diese Version trat in Kraft, bevor Unabhängigkeit und Inkrafttreten bei der Genehmigung dokumentiert wurden.",
     "signOff": "Abzeichnung",
-    "reasons": "Gründe",
     "selectEffectiveDate": "Wählen Sie ein Datum frühestens zum Inkrafttreten dieser Version.",
     "invalidRosterDate": "Wählen Sie ein gültiges Datum frühestens zum Inkrafttreten dieser Version.",
     "rosterDateFailed": "Bestätigungsliste konnte für dieses Datum nicht geladen werden.",

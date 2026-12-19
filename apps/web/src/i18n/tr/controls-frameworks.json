@@ -936,7 +936,6 @@
   "frameworks": "Çerçeveler",
   "applicabilityStatements1": "Uygulanabilirlik bildirgeleri · {{value}}",
   "applicabilityStatements": "Uygulanabilirlik bildirgeleri",
-  "applicabilityStatementsFrameworks": "Uygulanabilirlik bildirgeleri · Çerçeveler",
   "systemAccessAndSafeguards": "Sistem erişimi ve koruma önlemleri",
   "serviceUptimeAndRecovery": "Hizmet sürekliliği ve kurtarma",
   "protectingConfidentialData": "Gizli verilerin korunması",
