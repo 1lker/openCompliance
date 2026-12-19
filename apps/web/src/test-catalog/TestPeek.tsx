@@ -18,7 +18,7 @@ import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
 import { changesTestOwner } from "./TestOwnerFact";
-import { changeTestOwner, readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
+import { changeTestOwner, readRule, type TestCatalogEntry, type TestRuleDetail, type TestRuleVersion } from "./transport";
 
 /** Distinct controls (for operators) plus mapped requirements, matching the Mappings tab count. */
 export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): number {
@@ -32,6 +32,7 @@ export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): nu
 
 export default function TestPeek({
   access,
+  reviewer,
   entry,
   filters,
   activeFrameworks = null,
@@ -43,6 +44,7 @@ export default function TestPeek({
   onReload,
 }: {
   access: WorkspaceAccess;
+  reviewer: boolean;
   entry: TestCatalogEntry;
   filters: CatalogFilters;
   activeFrameworks?: ReadonlySet<string> | null;
@@ -95,11 +97,9 @@ export default function TestPeek({
   }
 
   const test = loaded?.entry ?? entry;
-  const reviewer = access.role === "reviewer";
   const result = testEntryResult(test, reviewer);
-  const current = test.current;
-  const why = "whyItMatters" in current && typeof current.whyItMatters === "string"
-    ? current.whyItMatters.trim() : undefined;
+  const current: TestRuleVersion & { whyItMatters?: string | null } = test.current;
+  const why = current.whyItMatters?.trim();
   const canChange = changesTestOwner(access);
   const owner = test.owner?.person ?? null;
   const groups = activeFrameworks?.size ? partitionRequirementGroups(test.requirements, activeFrameworks).shown : [];
@@ -124,7 +124,7 @@ export default function TestPeek({
       focusKey={test.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={testRecordHref(test.ruleId, "runs", filters)} />}
     >
-      <ResultPeek access={access} entry={test} settingsHref={settingsHref} onReload={reload} />
+      <ResultPeek access={access} entry={test} result={result ?? "not_run"} settingsHref={settingsHref} onReload={reload} />
       {why && <PeekBand title={t("tests.whyItMatters")}>{why}</PeekBand>}
       {(result === "failed" || result === "insufficient_evidence") && test.howToFix.trim() && (
         <PeekBand title={t("tests.peekHowToFix")}>{test.howToFix}</PeekBand>

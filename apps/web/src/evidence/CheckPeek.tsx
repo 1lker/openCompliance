@@ -10,20 +10,16 @@ import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
 import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
-import { sessionScopeKey } from "../shared/access";
-import { STALE_TIME } from "../shared/queryTiming";
-import { withRequestTimeout } from "../shared/timeouts";
 import { additionalObservations, ResultPeek } from "../test-catalog/ResultPeek";
-import { readCatalog } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, PageFailure } from "../ui/layout";
+import { Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { checkDetailQuery, CheckScopeError } from "./checkFinding";
 import { CompactObservations } from "./CompactObservations";
@@ -78,6 +74,7 @@ export default function CheckPeek({
   onClose,
 }: CheckPeekProps) {
   const { t } = useTranslation("evidence-connectors");
+  const { t: sourceText } = useTranslation("controls-frameworks");
   const [assignOpen, setAssignOpen] = useState(false);
 
   useEffect(() => {
@@ -105,29 +102,11 @@ export default function CheckPeek({
       : checkSubjectText({ repository: check.repository, selfReported: check.selfReported }))
     : fallbackSubtitle;
 
-  // A check usually has no rule ID. Only match a catalog scope by its exact check ID,
-  // never by the title, account, or the most recent result of another run.
-  const source = check?.source;
-  const catalog = useQuery({
-    queryKey: ["check-peek-catalog", ...sessionScopeKey(access)],
-    enabled: omitRowFacts && Boolean(source) && (access.role === "operator" || access.role === "reviewer")
-      && !lacksViewCapability(access, "tests"),
-    queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
-    select: ({ entries }) => entries.find((entry) => entry.provider === source?.provider
-      && (source.ruleId ? entry.ruleId === source.ruleId : entry.scopes.some((scope) =>
-        scope.checkId === checkId && scope.ruleVersion === entry.version))),
-    staleTime: STALE_TIME.standard,
-    retry: false,
-    meta: { shellBackground: true },
-  });
-
-  const entry = catalog.isError ? undefined : catalog.data;
-  const observations = check && omitRowFacts ? additionalObservations(check, entry) : check?.observations;
+  const observations = check && omitRowFacts ? additionalObservations(check) : check?.observations;
 
   const mayAssignRemediation = Boolean(
     check?.status === "failed"
     && check.source
-    && access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "assignRemediation"),
   );
@@ -210,29 +189,33 @@ export default function CheckPeek({
         />
       ) : (
         <>
-          {omitRowFacts && <ResultPeek access={access} check={check} entry={entry} openHref={openHref} />}
-          <ContentStack>
-            {refreshFailed && (
-              <PageFailure
-                kind="refresh"
-                title={t("evidence.couldNotRefreshTheCheck")}
-                description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
-                loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
-                isRetrying={query.isRefetching}
-                onRetry={() => void query.refetch()}
-              />
-            )}
+          {omitRowFacts && <ResultPeek access={access} result={check.status} check={check} openHref={openHref} />}
+          {refreshFailed && (
+            <PageFailure
+              kind="refresh"
+              title={t("evidence.couldNotRefreshTheCheck")}
+              description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
+              loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+              isRetrying={query.isRefetching}
+              onRetry={() => void query.refetch()}
+            />
+          )}
+          {!omitRowFacts ? (
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
-                <CheckSourceFacts check={check} access={access} omitSubject omitGaps={omitRowFacts && check.status === "insufficient_evidence"} />
-                {!omitRowFacts && (
-                  <MetadataListItem label={t("evidence.checked")}>
-                    <DateText value={check.checkedAt} withTime />
-                  </MetadataListItem>
-                )}
+                <CheckSourceFacts check={check} access={access} omitSubject />
+                <MetadataListItem label={t("evidence.checked")}>
+                  <DateText value={check.checkedAt} withTime />
+                </MetadataListItem>
               </Facts>
             </OriginScope>
-          </ContentStack>
+          ) : check.selfReported && (
+            <Facts placement="peek">
+              <MetadataListItem label={sourceText("source")}>
+                <Text>{sourceText("selfReportedThroughTheAPIToken")} <bdi>{check.selfReported.tokenName}</bdi></Text>
+              </MetadataListItem>
+            </Facts>
+          )}
 
           {!omitRowFacts && check.description && (
             <PeekBlock isFramed>

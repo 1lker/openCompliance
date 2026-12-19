@@ -7,15 +7,15 @@ import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDis
 import { checkDetailQuery, failingFinding, partOf } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { isRecord } from "../shared/decoders";
 import { STALE_TIME } from "../shared/queryTiming";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import { TextLink } from "../ui/layout/TextLink";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { firstSentence, reasonText, scopeReason, testEntryResult } from "./display";
+import { firstSentence, reasonText, scopeReason } from "./display";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
@@ -35,41 +35,48 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
   return finding;
 }
 
-/** Keep extra evidence in the peek, leaving repeated observations in the full record. */
-export function additionalObservations(check: Check, entry?: TestCatalogEntry) {
-  const finding = check.status === "failed" && !("finding" in check && check.finding)
-    ? recordedFinding(check, entry) : undefined;
+// The check decoder supplies this optional field only on releases with structured findings.
+type PeekCheck = Check & {
+  finding?: { failing: number; total?: number | null; itemLabels: string[]; unit: string } | null;
+};
+
+/** Keep the underlying evidence, omitting only details already represented by the result. */
+export function additionalObservations(check: PeekCheck) {
+  const gap = check.status === "insufficient_evidence";
+  const finding = !check.finding && (check.status === "failed" || (gap && !check.source?.coverageReasons.length)) ? recordedFinding(check) : undefined;
   const shown = finding && firstSentence(finding.text);
-  return check.observations.filter(({ detail, label }) =>
-    !finding?.observations.includes(label) || !shown?.includes(partOf(detail).text.trim()));
+  const reasons = check.source?.coverageReasons ?? [];
+  const limitation = reasons.length ? normalized(reasonText(reasons)).replace(/[.。]$/, "") : undefined;
+  return check.observations.filter(({ id, detail, label }) => {
+    const text = partOf(detail).text.trim();
+    // The example generator copies the generic rule condition into this row, even when
+    // the recorded reason is much more specific. Keep the scope and all actual observations.
+    if (gap && limitation && id === `${check.id}:example-verdict`) return false;
+    if (limitation && normalized(text).replace(/[.。]$/, "") === limitation) return false;
+    return !finding?.observations.includes(label) || !shown?.includes(text);
+  });
 }
 
-/** Only use the scoped check's counts. The observation list may have been shortened. */
-function structuredFinding(run?: Check) {
-  if (!run || !("finding" in run) || !isRecord(run.finding)) return;
-  const { failing, total, itemLabels, unit } = run.finding;
-  if (typeof failing !== "number" || !Number.isSafeInteger(failing) || failing < 0
-    || (total != null && (typeof total !== "number" || !Number.isSafeInteger(total) || total < failing))
-    || !Array.isArray(itemLabels) || itemLabels.length > failing
-    || !itemLabels.every((item): item is string => typeof item === "string")) return;
-  return { failing, total, itemLabels, unit };
+function completeSentence(text: string | undefined, language: string) {
+  const value = text?.trim();
+  if (!value || /[.!?。！？]$/.test(value)) return value;
+  return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, entry, check, settingsHref, openHref, onReload }: {
+export function ResultPeek({ access, result, entry, check, settingsHref, openHref, onReload }: {
   access: WorkspaceAccess;
+  result: CheckResult;
   entry?: TestCatalogEntry;
   check?: Check;
   settingsHref?: string;
   openHref?: string;
   onReload?: () => void;
 }) {
-  const { t } = useTranslation("security-operations");
+  const { t, i18n } = useTranslation("security-operations");
   const { t: connector } = useTranslation("evidence-connectors");
-  const result = check?.status ?? (entry && testEntryResult(entry, access.role === "reviewer")) ?? "not_run";
   const scopes = entry?.scopes ?? [];
-  const primary = check ? scopes.find((scope) => scope.checkId === check.id)
-    : scopes.find((scope) => scope.result === result && scope.checkId)
-      ?? scopes.find((scope) => scope.result === result);
+  const primary = scopes.find((scope) => scope.result === result && scope.checkId)
+    ?? scopes.find((scope) => scope.result === result);
   const failed = result === "failed";
   const gap = result === "insufficient_evidence";
   const checkId = check?.id ?? primary?.checkId;
@@ -80,7 +87,7 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
     staleTime: STALE_TIME.standard,
     meta: { shellBackground: true },
   });
-  const run = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
+  const run: PeekCheck | undefined = check ?? (mayRead && latest.isSuccess && latest.data.id === checkId && latest.data.status === result
     ? latest.data : undefined);
   const provider = entry?.provider ?? check?.source?.provider;
   const display = provider && providerDisplay[provider];
@@ -111,11 +118,11 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
     reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
   const limitation = limited && display ? (
     <>
-      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : reasonText(reasons)}
-      {setup && !fix && <>{" · "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
+      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons), i18n.language)}
+      {setup && !fix && <>{" "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
     </>
   ) : undefined;
-  const finding = structuredFinding(run);
+  const finding = run?.finding;
   const counts = finding && {
     count: finding.failing,
     amount: formatCount(finding.failing),
@@ -130,15 +137,15 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
     else sentence = t("tests.peekFailedCount", counts);
   } else if (result === "passed" && finding?.total && finding.failing === 0) {
     sentence = t("tests.peekPassedCount", { total: formatCount(finding.total) });
-  } else if (run && (failed || gap)) {
+  } else if (run && (failed || (gap && !reasons.length))) {
     const text = recordedFinding(run, entry)?.text;
     if (text) sentence = firstSentence(text);
   }
   if (gap && !sentence && !limited) {
-    sentence = primary ? scopeReason(primary, ruleId ?? undefined)
-      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings);
+    sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)
+      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings));
   }
-  const href = check ? openHref : mayRead && checkId ? evidenceHref(checkId) : undefined;
+  const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
   const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
   // Change approval needs a repository and a collection window chosen on the GitHub page.
@@ -147,7 +154,7 @@ export function ResultPeek({ access, entry, check, settingsHref, openHref, onRel
     <ResultCard
       result={result}
       ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
-      sentence={sentence}
+      sentence={completeSentence(sentence, i18n.language)}
       items={items}
       remaining={finding ? finding.failing - items.length : 0}
       href={href}
