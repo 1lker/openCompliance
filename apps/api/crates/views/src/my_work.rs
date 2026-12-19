@@ -709,14 +709,18 @@ const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results cus
     WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
 
 /// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
+/// A connector removed from Open Compliance (migration 0570) counts as disconnected since then.
 const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
-    "(SELECT connector_disconnected_at(task.workspace_id,
+    "(SELECT COALESCE(connector_disconnected_at(task.workspace_id,
     CASE WHEN task.source_kind='connector_check'
               AND record.provider IS NOT NULL
               AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
          WHEN task.source_kind='github_scheduled_check'
            OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
-         THEN 'github' END)
+         THEN 'github' END),
+    CASE WHEN task.source_kind='connector_check' AND task.failure_run_id IS NULL
+         THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
+               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
     FROM remediation_tasks task
     LEFT JOIN connector_check_records record
       ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)

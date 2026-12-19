@@ -4,17 +4,19 @@
 -- it keep their references, while its connector record, observations and drafts are deleted and
 -- every list stops showing it. Activity history (`heroku_*` events) is kept as written.
 --
--- A result that evidence retention would refuse to delete (under an active legal hold, or selected
--- in an open audit engagement) is preserved instead: it keeps its check, observations, drafts,
--- review receipts and redactions, and its connector record moves whole into
--- `removed_connector_check_records`, because no `connector_check_records` row may name 'heroku'.
+-- Every removed check gets a row in `removed_connector_check_records`, which tells remediation that
+-- its connector is gone (an open task on it can then be closed without proof). A result that
+-- evidence retention would refuse to delete (under an active legal hold, or selected in an open
+-- audit engagement) is still hidden, but keeps its description, observations, drafts, review
+-- receipts and redactions, and its connector record moves whole into that row's `record`,
+-- because no `connector_check_records` row may name 'heroku'.
 
 CREATE TABLE removed_connector_check_records (
     workspace_id text NOT NULL,
     check_id text NOT NULL,
     provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 64),
     removed_at timestamptz NOT NULL,
-    record jsonb NOT NULL CHECK (jsonb_typeof(record) = 'object'),
+    record jsonb CHECK (jsonb_typeof(record) = 'object'),
     PRIMARY KEY (workspace_id, check_id),
     FOREIGN KEY (workspace_id, check_id) REFERENCES checks (workspace_id, id) ON DELETE CASCADE
 );
@@ -60,10 +62,9 @@ WHERE record.provider = 'heroku';
 
 INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at, record)
 SELECT kept.workspace_id, kept.check_id, kept.provider, statement_timestamp(),
-       to_jsonb(kept) - 'workspace_id' - 'check_id'
+       CASE WHEN r.held THEN to_jsonb(kept) - 'workspace_id' - 'check_id' END
 FROM connector_check_records kept
-JOIN removed_heroku_checks r ON (r.workspace_id, r.check_id) = (kept.workspace_id, kept.check_id)
-WHERE r.held;
+JOIN removed_heroku_checks r ON (r.workspace_id, r.check_id) = (kept.workspace_id, kept.check_id);
 
 -- A task a later passing Heroku run already closed keeps that proof on the task, as evidence
 -- retention does before it deletes a connector record (`connector_check_fixed_by` reads the
@@ -138,12 +139,12 @@ DELETE FROM live_connector_heads WHERE provider = 'heroku';
 
 UPDATE checks
 SET tombstoned_at = statement_timestamp(),
-    description = '[Removed with the Heroku connector]',
-    repository = '[deleted]'
+    description = CASE WHEN r.held THEN checks.description
+                       ELSE '[Removed with the Heroku connector]' END,
+    repository = CASE WHEN r.held THEN checks.repository ELSE '[deleted]' END
 FROM removed_heroku_checks r
 WHERE (checks.workspace_id, checks.id) = (r.workspace_id, r.check_id)
-  AND checks.tombstoned_at IS NULL
-  AND NOT r.held;
+  AND checks.tombstoned_at IS NULL;
 
 -- Connection state, health, saved settings and per-workspace test choices.
 DELETE FROM connector_account_identities WHERE provider = 'heroku';

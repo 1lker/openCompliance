@@ -197,23 +197,19 @@ pub(crate) async fn close(
                 }
                 _ => None,
             };
-            // A connector removed from Open Compliance (Heroku, migration 0570) left the task's
-            // failing check with no connector record, tombstoned or with its record moved to
-            // `removed_connector_check_records`: it counts as disconnected since the removal.
+            // A connector removed from Open Compliance (Heroku, migration 0570) listed the task's
+            // failing check in `removed_connector_check_records`: it counts as disconnected since
+            // the removal.
             let removed_at = match (kind, provider.as_deref(), failure_check_id.as_deref()) {
                 (SourceKind::ConnectorCheck, None, Some(check_id)) => {
-                    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-                        "SELECT COALESCE(removed.removed_at, c.tombstoned_at)
-                         FROM checks c
-                         LEFT JOIN removed_connector_check_records removed
-                           ON (removed.workspace_id, removed.check_id) = (c.workspace_id, c.id)
-                         WHERE c.workspace_id = $1 AND c.id = $2",
+                    sqlx::query_scalar::<_, DateTime<Utc>>(
+                        "SELECT removed_at FROM removed_connector_check_records
+                         WHERE workspace_id = $1 AND check_id = $2",
                     )
                     .bind(workspace)
                     .bind(check_id)
                     .fetch_optional(&mut **tx)
                     .await?
-                    .flatten()
                 }
                 _ => None,
             };

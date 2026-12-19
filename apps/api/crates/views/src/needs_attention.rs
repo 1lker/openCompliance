@@ -189,7 +189,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
            END AS control_revision,
            nonconformity.id::text AS nonconformity_id,
            dsr_source.dsr_id::text AS dsr_id,
-           connector_disconnected_at(
+           COALESCE(connector_disconnected_at(
                task.workspace_id,
                CASE WHEN task.source_kind='connector_check'
                          AND NOT starts_with(task.source_id, '[\"github\", \"github.change-approval\", ')
@@ -197,6 +197,11 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
                          AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
                     WHEN task.source_kind='github_scheduled_check'
                     THEN 'github' END
+           ),
+           -- A connector removed from Open Compliance (migration 0570) counts as disconnected.
+           CASE WHEN task.source_kind='connector_check' AND task.failure_run_id IS NULL
+                THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
+                      WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END
            ) AS connector_disconnected_at
     FROM remediation_tasks task
     LEFT JOIN checks recorded
