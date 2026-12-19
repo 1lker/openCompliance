@@ -1,4 +1,8 @@
-use std::{io, sync::Arc, time::Duration};
+use std::{
+    io,
+    sync::{Arc, PoisonError, RwLock},
+    time::Duration,
+};
 
 use url::Url;
 
@@ -32,7 +36,7 @@ pub const DEFAULT_RETRY_SECONDS: u32 = 300;
 const MIN_SECRET_BYTES: usize = 32;
 
 /// How the server reaches the SMTP relay.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SmtpSecurity {
     /// TLS from the first byte.
     Tls,
@@ -42,13 +46,38 @@ pub enum SmtpSecurity {
     None,
 }
 
+#[derive(Clone)]
 pub struct Smtp {
     pub host: String,
     pub port: u16,
     pub security: SmtpSecurity,
     pub from: String,
     pub credentials: Option<(String, String)>,
+    /// An administrator saved it in the app: every send resolves the host again, refuses a
+    /// private address and dials only the addresses it checked. The environment's relay may be
+    /// on a private network and is dialled as named.
+    pub from_app: bool,
 }
+
+/// The relay an administrator saved in the app, which `smtp` reads when the environment sets no
+/// SMTP setting at all. The server installs it before it serves, and again before each reload.
+static SAVED_SMTP: RwLock<Option<Smtp>> = RwLock::new(None);
+
+/// Replaces the relay saved in the app (`None` when there is none or its password does not open).
+pub fn install_saved_smtp(smtp: Option<Smtp>) {
+    *SAVED_SMTP.write().unwrap_or_else(PoisonError::into_inner) = smtp;
+}
+
+/// The SMTP settings this module reads from the environment; any one of them set means the
+/// environment owns email sending and the app's saved relay is not used.
+pub const SMTP_SETTINGS: [&str; 6] = [
+    SMTP_HOST,
+    SMTP_PORT,
+    SMTP_SECURITY,
+    SMTP_FROM,
+    SMTP_USERNAME,
+    SMTP_PASSWORD_FILE,
+];
 
 pub struct Webhook {
     pub url: Url,
@@ -111,7 +140,10 @@ fn smtp(lookup: Lookup<'_>) -> io::Result<Option<Smtp>> {
         .into_iter()
         .all(Option::is_none)
     {
-        return Ok(None);
+        return Ok(SAVED_SMTP
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone());
     }
     let host = host
         .filter(|host| !host.contains(['/', '@', ' ']))
@@ -144,6 +176,7 @@ fn smtp(lookup: Lookup<'_>) -> io::Result<Option<Smtp>> {
         security,
         from,
         credentials,
+        from_app: false,
     }))
 }
 

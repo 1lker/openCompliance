@@ -1,4 +1,8 @@
 {
+  "byNeed": "Action requise",
+  "changeSchedule": "Planification",
+  "changeNumber": "Numéro de changement",
+  "deadlineProperty": "Échéance",
   "remediation": {
     "enterNote": "Saisissez une note de clôture.",
     "maxCharacters": "Utilisez au maximum {{limit}} caractères.",
@@ -235,6 +239,11 @@
     "dateTime": "{{day}}, {{time}}"
   },
   "tests": {
+    "catalogOrder": "Ordre du catalogue",
+    "testNameAscending": "Nom du test (A–Z)",
+    "testNameDescending": "Nom du test (Z–A)",
+    "providerDescending": "Fournisseur (Z–A)",
+    "requirements": "Exigences",
     "countRule": "Un nombre entier, 0 ou plus.",
     "count": "Nombre",
     "invalidCount": "Saisissez un nombre entier, 0 ou plus.",
@@ -481,6 +490,7 @@
       "label": "libellé non vide sans caractères de contrôle"
     },
     "versionLabel": "Version",
+    "openConnector": "Ouvrir le connecteur",
     "notNeeded": "Non exigés par vos référentiels",
     "notCounted": "Non pris en compte"
   },

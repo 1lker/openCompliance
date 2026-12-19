@@ -68,12 +68,15 @@
     "renew": "Sophos は期限切れの認証情報を予告なく削除するため、期限前に差し替えてください。"
   },
   "qualysVmdr": {
+    "registration": "Qualysの初回ログイン手順",
     "admin": "ユーザーを追加するには Qualys の Manager が必要で、サブスクリプションに API アクセスが含まれている必要があります。",
     "user": "Qualys で Users > New User を開きます。Reader ロールを付与し、API access をオンにして、対象のすべてのホストまたはタグを割り当てます。Auditor は決して使わないでください。スキャン済みホストが見えません。",
     "password": "パスワードを設定するため、そのユーザーで一度サインインします。",
     "connect": "Qualys VMDRに接続 を選び、サインインするアドレスからプラットフォームを選び（qualysguard.qualys.com は US1、qualysguard.qg2.apps.qualys.com は US2、qualysguard.qualys.eu は EU1 など）、ユーザー名とパスワードを入力して 保存して接続 を選びます。"
   },
   "tenableVm": {
+    "govCloud": "FedRAMP GovCloud（fedcloud）では、資産のエクスポートにAdministratorロールが必要です。このロールがないと、エクスポートが必要なチェックは証拠不足と表示されます。",
+    "govCloudLink": "Tenableのエクスポート規則",
     "admin": "ユーザーを作成するには Tenable Vulnerability Management の Administrator が必要です。",
     "user": "Tenable Vulnerability Management で、Basic ロール、All Assets の Can View、スキャンの Can View を持つ専用ユーザーを作成します。",
     "userLink": "最小の読み取り専用ロール",

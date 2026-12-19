@@ -149,6 +149,27 @@ fn parse_single_mailbox(raw: &str) -> Option<Mailbox> {
     raw.parse().ok()
 }
 
+/// The address to dial and the name TLS verifies, for a relay saved in the app.
+async fn pinned_ui_smtp(smtp: &Smtp) -> Result<(String, String), Failure> {
+    let security = match smtp.security {
+        SmtpSecurity::Tls => net_guard::SmtpSecurity::Tls,
+        SmtpSecurity::StartTls => net_guard::SmtpSecurity::Starttls,
+        SmtpSecurity::None => net_guard::SmtpSecurity::Plaintext,
+    };
+    let target = net_guard::resolve_and_validate_ui_smtp(&smtp.host, smtp.port, security)
+        .await
+        .map_err(map_send_guard_error)?;
+    // One address is dialled; an IPv4 one first, since many containers have no IPv6 route.
+    let addrs = target.pinned_addrs();
+    let address = addrs
+        .iter()
+        .find(|addr| addr.is_ipv4())
+        .or_else(|| addrs.first())
+        .ok_or(Failure::Unreachable)?
+        .ip();
+    Ok((address.to_string(), target.tls_server_name().to_owned()))
+}
+
 pub(crate) async fn send_email(
     smtp: &Smtp,
     to: &str,
@@ -203,10 +224,20 @@ pub(crate) async fn send_email(
     let Ok(email) = email else {
         return AttemptOutcome::err(Failure::Rejected, None);
     };
+    // A relay saved in the app is resolved again for every message and must answer on a public
+    // address; the message goes to an address that was checked, and TLS still verifies the name.
+    let (dial, tls_name) = if smtp.from_app {
+        match pinned_ui_smtp(smtp).await {
+            Ok(pinned) => pinned,
+            Err(failure) => return AttemptOutcome::err(failure, None),
+        }
+    } else {
+        (smtp.host.clone(), smtp.host.clone())
+    };
     let tls = match smtp.security {
         SmtpSecurity::None => Tls::None,
         SmtpSecurity::Tls | SmtpSecurity::StartTls => {
-            let Ok(parameters) = TlsParameters::new(smtp.host.clone()) else {
+            let Ok(parameters) = TlsParameters::new(tls_name) else {
                 return AttemptOutcome::err(Failure::NotConfigured, None);
             };
             if smtp.security == SmtpSecurity::Tls {
@@ -216,7 +247,7 @@ pub(crate) async fn send_email(
             }
         }
     };
-    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&smtp.host)
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&dial)
         .port(smtp.port)
         .tls(tls)
         .timeout(Some(REQUEST_TIMEOUT));

@@ -1,4 +1,8 @@
 {
+  "byNeed": "対応が必要",
+  "changeSchedule": "スケジュール",
+  "changeNumber": "変更番号",
+  "deadlineProperty": "期限",
   "remediation": {
     "enterNote": "終了メモを入力してください。",
     "maxCharacters": "{{limit}}文字以内で入力してください。",
@@ -235,6 +239,11 @@
     "dateTime": "{{day}} {{time}}"
   },
   "tests": {
+    "catalogOrder": "カタログ順",
+    "testNameAscending": "テスト名（A–Z）",
+    "testNameDescending": "テスト名（Z–A）",
+    "providerDescending": "プロバイダー（Z–A）",
+    "requirements": "要求事項",
     "countRule": "0以上の整数。",
     "count": "件数",
     "invalidCount": "0以上の整数を入力してください。",
@@ -472,6 +481,7 @@
       "label": "制御文字を含まない空でないラベル"
     },
     "versionLabel": "バージョン",
+    "openConnector": "コネクタを開く",
     "notNeeded": "フレームワークで不要",
     "notCounted": "カウント対象外"
   },

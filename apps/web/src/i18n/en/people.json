@@ -538,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Everyone in the group, now and later."
   },
   "trainingList": {
+    "assigned": "Assigned trainings",
+    "search": "Search trainings",
+    "noSearchMatch": "No trainings match your search.",
+    "assignedGroup": "Assigned group",
+    "noGroupMatch": "No trainings are assigned to this group.",
+    "unmatched": "Unmatched training accounts",
+    "unmatchedHint": "These accounts could not be linked to a single active person by work email or alias. Records are read-only.",
+    "noEnrolment": "No enrolments",
     "everyone": "Everyone",
     "peopleCount_one": "{{value}} person",
     "peopleCount_other": "{{value}} people",

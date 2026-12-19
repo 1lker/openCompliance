@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Documenten zoeken",
+  "searchRequests": "Toegangsverzoeken zoeken",
+  "searchVendors": "Subverwerkers zoeken",
+  "searchFaqs": "Vragen en antwoorden doorzoeken",
+  "searchFrameworks": "Normenkaders zoeken",
   "embed": {
     "title": "Gepubliceerde documenten insluiten",
     "hint": "Kopieer het fragment naar je website om openbare titels en samenvattingen te tonen.",

@@ -4,6 +4,7 @@ import { Region } from "../Region";
 import { Facts } from "./Facts";
 import { FoldedRows } from "./Rows";
 import { ContentStack, ProseMeasure } from "./TextHelpers";
+import { translate as commonText } from "../../i18n/common";
 
 /**
  * One headed part of a record's Details tab: an `h2` region whose text keeps to the reading measure, so a sentence never
@@ -34,7 +35,7 @@ export function TechnicalDetails({ facts }: { facts: readonly TechnicalFact[] })
   const shown = facts.filter((fact) => fact.value !== null && fact.value !== undefined && fact.value !== false);
   if (shown.length === 0) return null;
   return (
-    <FoldedRows label="Technical details">
+    <FoldedRows label={commonText("record.technicalDetails")}>
       <Facts placement="stack">
         {shown.map((fact) => <MetadataListItem key={fact.label} label={fact.label}>{fact.value}</MetadataListItem>)}
       </Facts>

@@ -10,6 +10,7 @@ import {
   type RouteComponent,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
@@ -114,23 +115,25 @@ function screenOptions(view: WorkspaceView, load: () => Promise<{ default: Route
 }
 
 function PublicTrustCenterPending() {
+  const { t } = useTranslation("trust-center");
   const appearanceMenu = usePublicAppearanceMenu();
   return (
     <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <PageSkeleton kind="record" label="Loading Trust Center" />
+      <PageSkeleton kind="record" label={t("loading")} />
     </PublicTrustCenterShell>
   );
 }
 
 function PublicTrustCenterRouteError() {
+  const { t } = useTranslation("trust-visitor");
   const appearanceMenu = usePublicAppearanceMenu();
   return (
     <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
       <PageFailure
         kind="load"
         headingLevel={2}
-        title="Could not load Trust Center"
-        description="The Trust Center page could not be loaded. Try again."
+        title={t("loadError")}
+        description={t("loadHint")}
         action={<GuardedReloadButton />}
       />
     </PublicTrustCenterShell>

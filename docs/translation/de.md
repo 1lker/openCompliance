@@ -1,6 +1,6 @@
 # German interface glossary
 
-Use formal **Sie**, active sentences and short infinitives for actions. Use **Erneut versuchen** for “Retry” and **Versuchen Sie es erneut.** in error messages. Use singular and plural forms with `_one` and `_other`. Keep product, connector, framework and standard names (including GDPR), API identifiers, permission names and paths unchanged. Use German data protection terminology in running text.
+Use formal **Sie**, active sentences and short infinitives for actions. Use **Erneut versuchen** for “Retry” and **Versuchen Sie es erneut.** in error messages. Use singular and plural forms with `_one` and `_other`. Keep product, connector, framework and standard names (including GDPR), API identifiers, permission names and paths unchanged. Use German data protection terminology in running text: the German text of the GDPR (DSGVO) for privacy roles and DIN EN ISO/IEC 27001 for information security terms. A check result describes the evidence for that check; only the independent auditor issues an audit opinion.
 
 | English | Deutsch |
 | --- | --- |
@@ -33,6 +33,7 @@ Use formal **Sie**, active sentences and short infinitives for actions. Use **Er
 | processing activity | Verarbeitungstätigkeit |
 | data protection impact assessment | Datenschutz-Folgenabschätzung |
 | incident | Vorfall |
+| nonconformity | Nichtkonformität |
 | corrective action | Korrekturmaßnahme |
 | remediation | Behebung |
 | exception | Ausnahme |

@@ -1,4 +1,9 @@
 {
+  "searchDocuments": "Rechercher un document",
+  "searchRequests": "Rechercher des demandes d’accès",
+  "searchVendors": "Rechercher des sous-traitants ultérieurs",
+  "searchFaqs": "Rechercher des questions et des réponses",
+  "searchFrameworks": "Rechercher des référentiels",
   "embed": {
     "title": "Intégrer les documents publiés",
     "hint": "Copiez l’extrait dans votre site web pour afficher les titres et résumés publics.",

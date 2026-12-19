@@ -1,3 +1,4 @@
+import { translate as auditText } from "../../i18n/auditEngagements";
 import { formOf, StatusMark, type StatusTextSize } from "./StatusMark";
 
 /** How ready the workspace's evidence is to answer a starter audit request; the server judges it. */
@@ -10,12 +11,12 @@ type ReadinessForm = { label: string; form: "done" | "progress" | "attention" | 
  * whose items do not apply, or that no control covers yet, is a plain fact.
  */
 export const AUDIT_REQUEST_READINESS_FORMS: Record<AuditRequestReadiness, ReadinessForm> = {
-  ready: { label: "Evidence ready", form: "done" },
-  due_soon: { label: "Evidence due soon", form: "progress" },
-  stale: { label: "Evidence stale", form: "attention" },
-  missing: { label: "Evidence missing", form: "attention" },
-  not_applicable: { label: "Not applicable", form: "plain" },
-  not_set_up: { label: "No control covers it", form: "plain" },
+  ready: { get label() { return auditText("states.readiness.ready"); }, form: "done" },
+  due_soon: { get label() { return auditText("states.readiness.due_soon"); }, form: "progress" },
+  stale: { get label() { return auditText("states.readiness.stale"); }, form: "attention" },
+  missing: { get label() { return auditText("states.readiness.missing"); }, form: "attention" },
+  not_applicable: { get label() { return auditText("states.readiness.not_applicable"); }, form: "plain" },
+  not_set_up: { get label() { return auditText("states.readiness.not_set_up"); }, form: "plain" },
 };
 
 export function AuditRequestReadinessText({ readiness, size }: { readiness: AuditRequestReadiness; size?: StatusTextSize }) {

@@ -20,6 +20,8 @@ import {
 import "../ui.css";
 import { useShellPageContext } from "./PageContext";
 import { PageHostProvider } from "./PageHostContext";
+import { i18n } from "../../i18n";
+import { translate as commonText } from "../../i18n/common";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
@@ -95,7 +97,7 @@ export function SplitView({
   list,
   detail,
   detailLabel,
-  resizeLabel = `Resize ${detailLabel.toLowerCase()}`,
+  resizeLabel = commonText("splitView.resize", { label: detailLabel, lowerLabel: detailLabel.toLocaleLowerCase(i18n.language) }),
   notice,
   embedded = false,
   detailKey,

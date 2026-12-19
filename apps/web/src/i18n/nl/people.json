@@ -305,6 +305,28 @@
     "couldNotArchiveTheSystemTryAgain": "Kan het systeem niet archiveren. Probeer het opnieuw."
   },
   "orgChart": {
+    "view": "Weergave van het organogram",
+    "tree": "Boom",
+    "groups": "Gegroepeerde lijst",
+    "zoomIn": "Inzoomen",
+    "zoomOut": "Uitzoomen",
+    "fit": "Aanpassen aan scherm",
+    "expand": "Alles uitklappen",
+    "collapse": "Alles inklappen",
+    "unassigned": "Niet toegewezen",
+    "actions": "Acties voor {{name}}",
+    "show": "Team van {{name}} tonen",
+    "hide": "Team van {{name}} verbergen",
+    "count_one": "{{value}} persoon",
+    "count_other": "{{value}} personen",
+    "next": "Volgende overeenkomst",
+    "match": "{{index}} van {{total}}",
+    "executive": "Directie",
+    "manager": "Leidinggevende",
+    "teamMember": "Teamlid",
+    "contact": "Contact uit de directory",
+    "start": "Stel via het menu van een persoon een leidinggevende in om de boom te beginnen.",
+    "zoom": "{{value}}%",
     "filterOrganisationChart": "Organogram filteren",
     "onPage_one": "{{value}} persoon op deze pagina",
     "onPage_other": "{{value}} personen op deze pagina",
@@ -433,6 +455,32 @@
     "textHint": "Mensen lezen de les rechtstreeks in Mijn werk.",
     "complete": "Lees de les en denk na over het voorbeeld voordat je de training als voltooid markeert."
   },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Phishing en social engineering",
+      "body": "Een collega stuurt je een bericht vanaf een nieuw nummer. Ze heeft het salarisbestand nodig voor een vergadering en vraagt je een link te gebruiken die ze heeft gestuurd. Naam en foto lijken te kloppen. Wat zou je controleren?\n\nWacht even voordat je de link opent. Een bekende naam, een overtuigende stem of details over je team zijn allemaal te kopiëren. Haast en het verzoek om de gebruikelijke procedure over te slaan zijn redenen om juist rustig aan te doen.\n\nBel de collega via de bedrijfsgids of begin een nieuw gesprek in je werkchat. Vraag wat ze nodig heeft en waarom. Ook als het verzoek echt is, deel je het bestand alleen via een goedgekeurde dienst met bevoegde ontvangers.\n\nWeet de collega niets van het verzoek, meld het bericht dan via je beveiligingskanaal. Heb je al gegevens ingevoerd, vertel het team dan wat je hebt gedeeld en wanneer."
+    },
+    "passwords": {
+      "title": "Wachtwoorden en meervoudig inloggen",
+      "body": "Je telefoon vraagt je tijdens de lunch om een inlogpoging goed te keuren. Je hebt niet geprobeerd in te loggen. Moet je goedkeuren zodat de herhaalde meldingen stoppen?\n\nWijs het verzoek af. Meld de onverwachte verzoeken bij je beveiligingsteam en volg de procedure voor accountherstel. Open de dienst via een vertrouwde bladwijzer. Geef een beller nooit een eenmalige code en keur nooit een verzoek namens iemand anders goed.\n\nGebruik voor elk account een ander, lang wachtwoord. Laat een goedgekeurde wachtwoordmanager het maken en bewaren. Hergebruik je een wachtwoord, dan kan een lek bij één dienst een ander account in gevaar brengen.\n\nStel waar mogelijk een passkey of beveiligingssleutel in. Houd herstelcodes geheim en gescheiden van het apparaat dat je misschien moet vervangen."
+    },
+    "devices": {
+      "title": "Apparaatbeveiliging en thuiswerken",
+      "body": "Je gaat zo deelnemen aan een klantgesprek vanuit een gedeelde werkplek. Kijk eerst om je heen. Wie kan je scherm lezen of het gesprek horen?\n\nVoer vertrouwelijke gesprekken in een afgesloten ruimte. Gebruik een koptelefoon, controleer de achtergrond van je camera en deel alleen het venster dat je nodig hebt. Sluit andere bestanden en verberg meldingen voordat je deelt.\n\nWerk op een beheerd apparaat. Installeer updates wanneer het systeem erom vraagt en gebruik de verbinding die je organisatie voorschrijft voor toegang op afstand. Vermijd onbekende netwerken en onverwachte verzoeken om software te installeren.\n\nVergrendel je scherm zodra je wegloopt. Neem het apparaat mee. Raak je het kwijt, meld het verlies dan meteen met de laatst bekende plek en tijd, ook als het scherm vergrendeld was."
+    },
+    "data": {
+      "title": "Gegevens classificeren en delen",
+      "body": "Een partner vraagt om het aantal supportverzoeken. Je spreadsheet bevat ook namen, e-mailadressen en privénotities. Wat mag je werkruimte verlaten?\n\nControleer de classificatie en de deelregels van de brongegevens. Ontbreekt het label of is het onduidelijk, vraag het dan aan de eigenaar van de gegevens voordat je iets verstuurt.\n\nMaak een nieuwe samenvatting met alleen de goedgekeurde totalen. Verborgen kolommen, opmerkingen en eerdere versies kunnen in een gedeelde werkmap informatie prijsgeven. Controleer dat kleine groepen geen individu herkenbaar maken.\n\nBevestig de ontvanger en diens behoefte aan toegang. Gebruik goedgekeurde opslag, beperk de toegang tot genoemde ontvangers en stel waar nodig een vervaldatum in. Controleer na het delen de rechten en trek de toegang in als het werk klaar is."
+    },
+    "incident": {
+      "title": "Een beveiligingsincident melden",
+      "body": "Je hebt een vertrouwelijke bijlage naar het verkeerde adres gestuurd. De ontvanger heeft niet gereageerd. Moet je afwachten of hij de bijlage heeft geopend?\n\nMeld de fout nu via het incidentkanaal van je organisatie. Is het gebruikelijke kanaal mogelijk gecompromitteerd, gebruik dan het aangewezen alternatief. Een vroege melding geeft het responsteam tijd om de gevolgen te beperken.\n\nVermeld het tijdstip, het betrokken account, de ontvanger en het soort informatie. Houd gescheiden wat je hebt gezien en wat je vermoedt. Verwijs naar het oorspronkelijke bericht zonder vertrouwelijk materiaal naar een grotere groep door te sturen.\n\nVolg de responsprocedure om de toegang waar mogelijk te beperken. Bewaar het oorspronkelijke bericht en eventuele waarschuwingen. Vertel het team wat je al hebt gedaan en blijf bereikbaar voor vervolgvragen."
+    },
+    "use": {
+      "title": "Aanvaardbaar gebruik van werktools",
+      "body": "Een gratis onlinedienst biedt aan vergadernotities samen te vatten. De notities bevatten een niet-aangekondigd productplan. Is het veilig om ze vanaf een werklaptop in die dienst te plakken?\n\nControleer of de tool is goedgekeurd voor dit soort informatie. Een werkapparaat bepaalt niet wat een externe dienst opslaat of deelt. Is de goedkeuring onduidelijk, houd de notities dan in de werkruimte en vraag de eigenaar van de tool om een goedgekeurd alternatief.\n\nGebruik je eigen werkaccount. Bekijk toestemmingsverzoeken zorgvuldig. Een tool die één document nodig heeft, hoort zonder duidelijke reden en goedkeuring geen toegang tot je hele schijf te krijgen.\n\nHoud werkbestanden uit je persoonlijke e-mail en opslag. Heb je een tool niet meer nodig, volg dan de verwijderprocedure en trek de toegang in."
+    }
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "Dit bestand is leeg.",
@@ -490,6 +538,14 @@
     "everyoneInTheGroupNowAndLater": "Iedereen in de groep, nu en later."
   },
   "trainingList": {
+    "assigned": "Toegewezen trainingen",
+    "search": "Trainingen zoeken",
+    "noSearchMatch": "Geen trainingen komen overeen met je zoekopdracht.",
+    "assignedGroup": "Toegewezen groep",
+    "noGroupMatch": "Er zijn geen trainingen aan deze groep toegewezen.",
+    "unmatched": "Niet-gekoppelde trainingsaccounts",
+    "unmatchedHint": "Deze accounts konden via werk-e-mail of alias niet aan één actieve persoon worden gekoppeld. De records zijn alleen-lezen.",
+    "noEnrolment": "Geen inschrijvingen",
     "everyone": "Iedereen",
     "peopleCount_one": "{{value}} persoon",
     "peopleCount_other": "{{value}} personen",
@@ -778,6 +834,10 @@
     "upTo1000": "201–1,000"
   },
   "recordComments": {
+    "total_one": "{{value}} opmerking",
+    "total_other": "{{value}} opmerkingen",
+    "withOpen_one": "{{total}} · {{value}} open discussie",
+    "withOpen_other": "{{total}} · {{value}} open discussies",
     "files_one": "{{value}} bestand",
     "files_other": "{{value}} bestanden",
     "wrongType": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. Dit bestandstype is niet toegestaan.",

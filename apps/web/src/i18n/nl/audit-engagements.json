@@ -1691,5 +1691,6 @@
     "stopSharing": "Delen stoppen",
     "stopTitle": "Verantwoordelijkheden niet meer delen met het auditteam?",
     "stopHint": "Het auditteam ziet dan niet meer wie welke verantwoordelijkheid draagt. Zolang de opdracht open is, kunt u ze opnieuw delen."
-  }
+  },
+  "dispositionScope": "Je oordeel over dit record als bewijs. Het auditoordeel wordt hier niet vastgelegd."
 }

@@ -3,9 +3,6 @@ import { loadSession, type WorkspaceAccess } from "../api";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 
-/** What the account row calls a workspace no administrator has named yet: never its ID. */
-export const UNNAMED_WORKSPACE_LABEL = "Workspace";
-
 /** The two names the session carries; each is absent until there is one to show. */
 export type SessionNames = { displayName?: string; workspaceName?: string };
 

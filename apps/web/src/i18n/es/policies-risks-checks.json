@@ -1,4 +1,5 @@
 {
+  "threadProperty": "Comentarios",
   "seals": {
     "pages": "Páginas de solicitudes de firma",
     "blocked": "Permita las ventanas emergentes de este sitio y vuelva a abrir el PDF.",
@@ -52,6 +53,8 @@
     "planned": "Planificado",
     "in_development": "En desarrollo",
     "in_use": "En uso",
+    "chooseType": "Seleccione un tipo de obligación",
+    "chooseRole": "Seleccione un rol",
     "obligationKind": "Tipo de obligación",
     "legal": "Legal",
     "regulatory": "Regulatoria",
@@ -1372,6 +1375,8 @@
     "matrixCell_one": "{{name}}: probabilidad {{likelihood}}, impacto {{impact}}, riesgo {{band}}, {{value}} riesgo",
     "matrixCell_many": "{{name}}: probabilidad {{likelihood}}, impacto {{impact}}, riesgo {{band}}, {{value}} riesgos",
     "matrixCell_other": "{{name}}: probabilidad {{likelihood}}, impacto {{impact}}, riesgo {{band}}, {{value}} riesgos",
+    "matrixUnassessed": "Sin evaluar",
+    "matrixFilter": "Riesgo {{name}}, probabilidad {{likelihood}}, impacto {{impact}}",
     "matrixLabel": "Matriz de riesgo {{name}}, probabilidad por impacto",
     "matrixHint": "Las filas indican la probabilidad y las columnas, el impacto, del 1 al 5.",
     "unassessedButton": "Sin evaluar {{value}}",
@@ -1383,6 +1388,7 @@
     "matrices": "Matrices de riesgos",
     "matrixColours": "Colores de la matriz de riesgos",
     "levelRisk": "Riesgo {{level}}",
+    "actionsFor": "Más acciones para {{title}}",
     "moreActions": "Más acciones de riesgo",
     "risk": "Riesgo",
     "riskRevision": "Riesgo · Revisión {{revision}}",
@@ -1478,6 +1484,7 @@
     "nothingWaiting": "No hay riesgos pendientes para usted",
     "noAssigned": "No tiene riesgos asignados",
     "ownerWithStatus": "{{name}} ({{status}})",
+    "addWithRating": "Añadir riesgo con valoración {{rating}}",
     "riskWithInputs": "Riesgo {{rating}} ({{inputs}})",
     "activityWithoutStrategy": "{{treatment}}, estrategia sin definir",
     "noTreatment": "Tratamiento sin definir",
@@ -2071,7 +2078,17 @@
     "countWithdrawn_other": "{{value}} retiradas",
     "countUndecidable_one": "{{value}} ya no admiten decisión",
     "countUndecidable_many": "{{value}} ya no admiten decisión",
-    "countUndecidable_other": "{{value}} ya no admiten decisión"
+    "countUndecidable_other": "{{value}} ya no admiten decisión",
+    "covers": "Cubre",
+    "coversChosen": "Solo los recursos que elija",
+    "coversChosenHint": "Cualquier otro recurso que falle sigue haciendo fallar la prueba. Un recurso elegido queda aceptado para cada hallazgo sobre él.",
+    "coversWhole": "La prueba completa",
+    "coversWholeHint": "También acepta los recursos que fallen más adelante.",
+    "acceptedResources": "Recursos que aceptar",
+    "chooseResources": "Elija al menos un recurso o acepte la prueba completa.",
+    "accepts": "Acepta",
+    "stillFailing": "Sigue fallando",
+    "partlyAccepted": "Aceptado en parte por una excepción"
   },
   "status": {
     "ended": "Finalizada",

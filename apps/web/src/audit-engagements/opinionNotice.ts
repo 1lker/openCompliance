@@ -12,4 +12,4 @@ export const OPINION_NOTICE =
 export function opinionFact() { return translate("belongsToTheIndependentAuditorOrCertificationBodyIt"); }
 
 /** Under the reviewer's disposition choices: a disposition is about one record, not the audit. */
-export const DISPOSITION_SCOPE = "Your view of this record as evidence. The audit opinion is not recorded here.";
+export function dispositionScope() { return translate("dispositionScope"); }
