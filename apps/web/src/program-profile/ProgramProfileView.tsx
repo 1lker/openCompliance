@@ -11,6 +11,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { connectorText } from "../connectors/connectorText";
 import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -391,15 +392,15 @@ function ConnectorSteps({ access, providers, fallback, onAccessChange }: {
   fallback: ReactNode;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation("people");
+  const { t } = useTranslation(["people", "shell-home"]);
   const accessFailure = useCallback((failure: unknown) => {
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
   const { coverage, status, reload } = useConnectorCoverage(access, accessFailure);
   if (!coverage) {
     return status === "error"
-      ? <PageFailure kind="load" headingLevel={3} title={t("programProfileView.connectionError")} isRetrying={false} onRetry={reload} />
-      : <RegionSkeleton label={t("programProfileView.loadingConnections")} rows={providers.length} />;
+      ? <PageFailure kind="load" headingLevel={3} title={connectorText("connectors.couldNotLoadConnectorCoverage")} isRetrying={false} onRetry={reload} />
+      : <RegionSkeleton label={t("shell-home:loading.loadingConnectors")} rows={providers.length} />;
   }
   return (
     <Rows kind="links" aria-labelledby={NEXT_STEPS_HEADING_ID}>
@@ -412,16 +413,17 @@ function ConnectorSteps({ access, providers, fallback, onAccessChange }: {
         if (configured) {
           action = <ConnectorHealthText state={health} />;
         } else if (href) {
-          action = <RowGoEnd count={t("programProfileView.setUp")} />;
+          action = <RowGoEnd />;
         } else if (!setup.href && access.role === "operator") {
           action = <GuideLinks guide={setupGuide(provider)} label={t("programProfileView.setupGuide", { provider: label })} />;
         }
         return (
           <ListRow key={provider} href={href}
-            activateLabel={href && !configured ? t("programProfileView.setup", { provider: label }) : undefined}
             title={(
-              <InlineRow justify="between">
-                <Mark kind="connector" id={provider}>{label}</Mark>
+              <InlineRow as="span" justify="between">
+                <Mark kind="connector" id={provider}>
+                  {href && !configured ? t("programProfileView.setup", { provider: label }) : label}
+                </Mark>
                 {action}
               </InlineRow>
             )} />

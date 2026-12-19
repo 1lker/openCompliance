@@ -1,6 +1,7 @@
 import { connectorPeekHref } from "../connector-coverage/display";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
-import { reasonText } from "../test-catalog/display";
+import { connectorText } from "../connectors/connectorText";
+import { connectionReason } from "../connectors/connectionState";
 import { Mark } from "../ui/marks/Mark";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
@@ -272,19 +273,23 @@ function stageState(stage: SetupStage): SetupStageState {
 }
 
 function connectorReason(connector: Checklist["connectors"][number]) {
-  if (connector.state === "failing") return t("setup.connectionFailed");
-  if (connector.reason === "setting_not_set") return t("setup.needsSetting");
-  if (connector.reason) return reasonText([connector.reason]);
-  return connector.state === "never_run" ? t("setup.noRun") : t("setup.partialRead");
+  if (connector.reason) return connectionReason(connector.reason, connector.state === "failing" ? "failing" : "degraded");
+  if (connector.state === "failing") return connectorText("connectors.accessRefusedOrUnreachable");
+  return connector.state === "never_run" ? connectorText("connectors.noRunYet") : connectorText("connectors.rateLimitedOrPartlyRead");
 }
 
 /** Keep a large workspace from pushing the remaining stages out of reach. */
 const CONNECTOR_PREVIEW = 6;
 
+function issuePriority(item: Checklist["connectors"][number]) {
+  if (item.state === "failing" || item.state === "degraded") return 0;
+  return item.reason ? 1 : 2;
+}
+
 function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: WorkspaceAccess }) {
   const issues = checklist.connectors
     .filter((item) => item.state !== "healthy" || item.reason === "setting_not_set")
-    .sort((a, b) => Number(a.state === "never_run" && !a.reason) - Number(b.state === "never_run" && !b.reason));
+    .sort((a, b) => issuePriority(a) - issuePriority(b));
   if (!issues.length) return null;
   const rows = (items: typeof issues) => (
     <Rows kind="links" aria-label={t("setup.checkConnectors")}>
@@ -294,7 +299,7 @@ function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: 
         const href = setup.href && canOpenProviderSetup(access, provider) ? setup.href : connectorPeekHref(provider);
         return (
           <ListRow key={provider} href={href} title={(
-            <InlineRow>
+            <InlineRow as="span">
               <Mark kind="connector" id={provider}>{label}</Mark>
               <Text type="supporting" color="secondary">{connectorReason(item)}</Text>
             </InlineRow>
@@ -308,7 +313,7 @@ function ConnectorIssues({ checklist, access }: { checklist: Checklist; access: 
     <>
       {rows(issues.slice(0, CONNECTOR_PREVIEW))}
       {more.length > 0 && (
-        <FoldedRows label={t("setup.moreConnectors", { count: more.length, value: formatCount(more.length) })}>
+        <FoldedRows label={t("moreTabs", { value: formatCount(more.length) })}>
           {rows(more)}
         </FoldedRows>
       )}
