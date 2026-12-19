@@ -334,7 +334,7 @@ export default function StatementControlCatalog({
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
         aria-label={t("statementControls")}
       >
-        <Tab id={controlsTabId} value="controls" label={t("selectControls")} panelId={controlsPanelId} />
+        <Tab id={controlsTabId} value="controls" label={t("controls")} panelId={controlsPanelId} />
         <Tab
           id={notesTabId}
           value="notes"

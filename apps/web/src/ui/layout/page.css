@@ -1740,7 +1740,8 @@ button.oc-list-row-trigger {
   }
 
   /* Leave room for the result count beside Filters on phone rows that fold all facets. */
-  .oc-filter-bar[data-fold-facets="true"] {
+  .oc-filter-bar[data-fold-facets="true"],
+  [data-compact-picker] .oc-filter-bar {
     --oc-filter-search-basis: 6rem;
   }
 

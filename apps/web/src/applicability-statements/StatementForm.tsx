@@ -1,7 +1,7 @@
 import { formatCount } from "../ui/format";
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { TipTextInput } from "../ui/forms/TipTextInput";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
@@ -261,7 +261,7 @@ export default function StatementForm({
       formRef={formRef}
     >
       <ContentStack containerRef={stepContainer} tabIndex={-1}>
-        <TextInput
+        <TipTextInput
           label={t("title")}
           labelTooltip={t("workspaceWideApplicabilityStatementSharedAcrossYourActive")}
           value={title}

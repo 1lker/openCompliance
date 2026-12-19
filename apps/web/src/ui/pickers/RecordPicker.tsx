@@ -308,27 +308,27 @@ export function RecordPicker({
   }
 
   const searchField = (
-      <TextInput
-        label={searchLabel}
-        isLabelHidden={compactFilters}
-        placeholder={compactFilters ? searchLabel : undefined}
-        labelTooltip={searchDescription}
-        type="search"
-        enterKeyHint="search"
-        startIcon="search"
-        hasClear
-        value={draft}
-        isDisabled={isDisabled}
-        onChange={(text) => {
-          setDraft(text);
-          if (text === "") onSearch("");
-        }}
-        onEnter={() => onSearch(draft.trim())}
-        onKeyDown={(event) => {
-          // The picker sits inside its host's form: Enter searches and never submits that form.
-          if (event.key === "Enter") event.preventDefault();
-        }}
-      />
+    <TextInput
+      label={searchLabel}
+      isLabelHidden={compactFilters}
+      placeholder={compactFilters ? searchLabel : undefined}
+      labelTooltip={searchDescription}
+      type="search"
+      enterKeyHint="search"
+      startIcon="search"
+      hasClear
+      value={draft}
+      isDisabled={isDisabled}
+      onChange={(text) => {
+        setDraft(text);
+        if (text === "") onSearch("");
+      }}
+      onEnter={() => onSearch(draft.trim())}
+      onKeyDown={(event) => {
+        // The picker sits inside its host's form: Enter searches and never submits that form.
+        if (event.key === "Enter") event.preventDefault();
+      }}
+    />
   );
   const facets = filters.map((filter) => (
     <MultiSelector
@@ -344,7 +344,7 @@ export function RecordPicker({
     />
   ));
   return (
-    <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })}>
+    <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })} data-compact-picker={compactFilters || undefined}>
       {compactFilters ? (
         <FilterBar label={label}>{searchField}{facets}</FilterBar>
       ) : (
@@ -386,7 +386,7 @@ export function RecordPicker({
               }}
             />
           )}
-          <div className="oc-whole-times oc-picker-table" data-compact={compactFilters || undefined}>
+          <div className="oc-whole-times oc-picker-table">
             {useContentSizedColumns ? (
               <Table
                 aria-label={label}

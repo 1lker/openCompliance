@@ -142,10 +142,6 @@ function PolicyTitleLink({
 }
 
 /**
- * The revision number shown beside the state when it tells something: not when it is the in-force revision named in
- * the meta line, and not while the policy has only its first revision.
- */
-/**
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
  */

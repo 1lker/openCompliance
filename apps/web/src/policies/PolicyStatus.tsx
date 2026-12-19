@@ -40,6 +40,10 @@ export function acknowledgementText({ acknowledged, assigned }: { acknowledged: 
 
 type RevisionState = Pick<Policy, "currentRevision" | "inForceRevision" | "currentState">;
 
+/**
+ * The revision number shown beside the state when it tells something: not when it is the in-force revision named in
+ * the meta line, and not while the policy has only its first revision.
+ */
 export function stateRevision(policy: RevisionState): number | undefined {
   if (policy.currentRevision === 1) return undefined;
   return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision

@@ -421,14 +421,22 @@ export function RowSummary({
             ))}
           </div>}
           {statusSize !== "none" && <span className="oc-list-row-status" id={statusId}>{status}</span>}
-          {(action || keepsActionSlot) && <span className="oc-list-row-action" data-reserved={keepsActionSlot}>{action}</span>}
+          {keepsActionSlot ? (
+            <span className="oc-list-row-action" data-reserved="true">
+              <SizeProvider value="sm"><RowHoverActions>{action}</RowHoverActions></SizeProvider>
+            </span>
+          ) : action && <span className="oc-list-row-action">{action}</span>}
           {menu ? (
             <div className="oc-list-row-menu">
               <RowHoverActions>{menu}</RowHoverActions>
             </div>
           ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
         </div>
-        {!columns && meta && <div className="oc-list-row-meta-line" id={metaId}>{meta}</div>}
+        {!columns && meta && (
+          <div className="oc-list-row-meta-line">
+            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>{meta}</div>
+          </div>
+        )}
         {note && (
           <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-word">{note}</Text>
         )}

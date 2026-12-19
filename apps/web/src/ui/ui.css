@@ -3245,13 +3245,13 @@ th[aria-sort] .oc-register-sort > button {
   width: 55%;
 }
 
-.oc-picker-table[data-compact] thead :is(th, tr) {
+[data-compact-picker] .oc-picker-table thead :is(th, tr) {
   border-block-end: none;
   box-shadow: none;
 }
 
 @media (width < 40rem) {
-  .oc-picker-table[data-compact] thead {
+  [data-compact-picker] .oc-picker-table thead {
     display: none;
   }
 }

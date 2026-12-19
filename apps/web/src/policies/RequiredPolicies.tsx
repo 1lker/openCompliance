@@ -9,7 +9,8 @@ import { useRef, useState } from "react";
 import { EmptyState, InlineFacts, PageFailure, RowSummary } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { GroupedRegister } from "../ui/layout/GroupedRegister";
-import { RowAction, RowHoverActions } from "../ui/layout/Rows";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { isSharedByAll } from "../ui/listDisplay";
 import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
 import {
@@ -109,18 +110,18 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
     ? translate("policies.addControl")
     : fromTemplate ? translate("policies.startFromTemplate") : actionLabel;
   return (
-    <RowHoverActions>
-      <RowAction
-        label={label}
-        aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
-        isDisabled={!canAct}
-        onClick={(event) => {
-          if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
-          else if (fromTemplate) onUseTemplate(templateId, event.currentTarget);
-          else onAct(item.row);
-        }}
-      />
-    </RowHoverActions>
+    <Button
+      variant="ghost"
+      icon={<Icon icon="oc:add" />}
+      label={label}
+      aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
+      isDisabled={!canAct}
+      onClick={(event) => {
+        if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
+        else if (fromTemplate) onUseTemplate(templateId, event.currentTarget);
+        else onAct(item.row);
+      }}
+    />
   );
 }
 
