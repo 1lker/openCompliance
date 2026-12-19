@@ -388,6 +388,33 @@ pub enum Change {
     Clear,
 }
 
+/// Prepared with no transaction open. The settings writer executes this compare-and-swap
+/// only after checking the same session again, in the transaction that saves the settings.
+pub type CredentialUpdate =
+    sqlx::query::Query<'static, sqlx::Postgres, sqlx::postgres::PgArguments>;
+
+/// Only submitted values may change. An omitted field retains its active value. Never
+/// validate the first occurrence of a field and then save a different occurrence.
+pub struct Candidate<'a>(pub &'a [(String, Change)]);
+
+impl Candidate<'_> {
+    pub fn only(&self, allowed: &[&str]) -> bool {
+        !self.0.is_empty()
+            && self.0.iter().enumerate().all(|(index, (key, value))| {
+                matches!(value, Change::Set(_))
+                    && allowed.contains(&key.as_str())
+                    && !self.0[..index].iter().any(|(seen, _)| seen == key)
+            })
+    }
+
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.0.iter().find_map(|(name, change)| match change {
+            Change::Set(value) if name == key => Some(value.trim()),
+            _ => None,
+        })
+    }
+}
+
 /// Why a save was refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SaveError {

@@ -16,7 +16,8 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 ];
 
 const verifiedProviders = new Set<ConnectorProvider>([
-  "digitalocean", "heroku", "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
+  "digitalocean", "heroku", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
+  "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);
 
 /** Only providers that verify and replace the active token in the settings transaction. */
