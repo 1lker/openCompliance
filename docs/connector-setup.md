@@ -3228,8 +3228,8 @@ The Azure DevOps Services connector reads one cloud organisation (`https://dev.a
 
 The **Connect Azure DevOps** form takes a **Personal access token**, or an app's **Client ID** with a **Client secret** or **Client certificate**. A personal access token is the quickest.
 
-1. Use a dedicated user of your organisation. In **Organization settings** > **Permissions**, give it **View audit log**. If you use Advanced Security, also give it **Advanced Security: View alerts** in **Project settings** > **Repositories** > **Security**. Turn on auditing in **Organization settings** > **Policies** > **Log Audit Events** (the organisation must be connected to Microsoft Entra ID). Open `https://dev.azure.com/<your organisation>` as that user; the organisation name is the part after `dev.azure.com/`.
-2. Open **User settings** (top right) > **Personal access tokens** > **New Token**.
+1. Use a dedicated organisation member with permission to create personal access tokens and read the selected projects and repositories. Check your organisation’s token scope and lifetime policies. In **Organization settings** > **Permissions**, give it **View audit log**. If you use Advanced Security, also give it **Advanced Security: Read alerts** in **Project settings** > **Repositories** > the repository > **Security**. Check GitHub Secret Protection for secret scanning and GitHub Code Security for code and dependency scanning. Turn on auditing in **Organization settings** > **Policies** > **Log Audit Events** (the organisation must be connected to Microsoft Entra ID). Open `https://dev.azure.com/<your organisation>` as that user; the organisation name is the part after `dev.azure.com/`.
+2. Open **User settings** (top right) > **Personal access tokens** > **+ New Token**. Name the token.
 3. Under **Organization**, choose only your organisation (never **All accessible organizations**). Set an expiry. Under **Scopes**, choose **Custom defined** and tick only the read scopes in [Azure DevOps permissions and scopes](#azure-devops-permissions-and-scopes): **Code: Read**, **Project and Team: Read**, **Graph: Read**, **Member Entitlement Management: Read**, **Auditing: Read Audit Log** and **Advanced Security: Read**.
 4. Choose **Create** and copy the token (shown once).
 5. In Open Compliance, open **Connectors** > **Azure DevOps**, choose **Connect Azure DevOps**, paste the token and choose **Save and connect**.
@@ -3264,7 +3264,7 @@ Never grant `vso.tokenadministration`, write scopes, `Project Collection Adminis
 | `vso.graph` | Read-only | Groups, nested Project Collection Administrators membership expansion (including `aadsp.` service principals via `/_apis/graph/serviceprincipals/{descriptor}`), and user descriptors (`ado-collection-admins-approved`, `ado-users-linked-to-current-people`) |
 | `vso.memberentitlementmanagement` | Read-only | User entitlements from `/_apis/userentitlements`, access levels, and account identifiers for HR roster linking (`ado-users-linked-to-current-people`; excludes Microsoft Entra service principal entitlements under `/_apis/serviceprincipalentitlements`, while PCA service principals are checked by `ado-collection-admins-approved`) |
 | `vso.auditlog` and Azure DevOps permission **View audit log** | Read-only | Organisation audit log probe (`GET /_apis/audit/auditlog?batchSize=1&api-version=7.1-preview.1`) and configured audit streams (`GET /_apis/audit/streams?api-version=7.1-preview.1`) for `ado-auditing-on` and `azure-devops-auditing-and-stream-protection`. Does not request `Manage audit streams`, `Delete audit streams`, or `Project Collection Administrators` |
-| `vso.advsec` (marked high privilege by Microsoft) and Azure DevOps permission **Advanced Security: view alerts** | Read-only | GitHub Advanced Security enablement settings and active dependency, code, and secret alerts (`ado-advsec-scanning-enabled`, `ado-advsec-critical-high-within-sla`, `ado-advsec-secret-alerts-resolved`). Does not request `Advanced Security: Manage settings` |
+| `vso.advsec` (marked high privilege by Microsoft) and Azure DevOps permission **Advanced Security: Read alerts** | Read-only | GitHub Advanced Security enablement settings and active dependency, code, and secret alerts (`ado-advsec-scanning-enabled`, `ado-advsec-critical-high-within-sla`, `ado-advsec-secret-alerts-resolved`). Does not request `Advanced Security: Manage settings` |
 
 ### Documented caveats and rate limits
 
@@ -3286,8 +3286,8 @@ The **Connect Bitbucket Cloud** form asks for one value: **Scoped API token**. B
 
 1. Use a dedicated Atlassian account that is a **workspace administrator** of your Bitbucket workspace. Without that role the two-step verification and administrator checks read insufficient evidence.
 2. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**.
-3. Name it, set an expiry, choose **Bitbucket** as the app, and tick only `read:pullrequest:bitbucket`, `read:repository:bitbucket` and `read:workspace:bitbucket`.
-4. Copy the token (shown once).
+3. Name it, set an expiry and select **Next**. Choose **Bitbucket** as the app and select **Next**. Restrict the token to the intended workspace where available. Select only `read:pullrequest:bitbucket`, `read:repository:bitbucket` and `read:workspace:bitbucket`.
+4. Select **Next**, review the scopes and choose **Create token**. Copy the token (shown once).
 5. In Open Compliance, open **Connectors** > **Bitbucket Cloud**, choose **Connect Bitbucket Cloud**, paste the token and choose **Save and connect**.
 6. On the **Bitbucket Cloud** page, choose **Connect workspace**. Enter the workspace slug (the part after `bitbucket.org/`) and the Atlassian account email of the token's owner.
 
@@ -3312,8 +3312,8 @@ Never grant `admin:repository:bitbucket` or any repository or workspace write sc
 | Scope (legacy name) | Access | Used by |
 | --- | --- | --- |
 | `read:pullrequest:bitbucket` (`pullrequest`) | Read + PR comments (GET only) | Merged pull requests, participants, and activity logs (`bitbucket-merged-pr-approved`, using `pagelen=50` on pull request and activity endpoints). Atlassian's `read:pullrequest:bitbucket` scope also permits commenting on pull requests; Open Compliance issues `GET` requests only |
-| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), and effective repository permissions (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
-| `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (batched `q=user.email IN (...)` with `fields=+values.user.email`), workspace permissions (`/permissions`), and repository permissions (`/permissions/repositories`, whose OpenAPI schema lists legacy OAuth `account` and `read:repository:bitbucket`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
+| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), and effective repository permissions (`/permissions/repositories`, legacy OAuth `account`) (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
+| `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (batched `q=user.email IN (...)` with `fields=+values.user.email`), and workspace permissions (`/permissions`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
 
 ### Workspace administrator role, manual evidence, and limits
 
