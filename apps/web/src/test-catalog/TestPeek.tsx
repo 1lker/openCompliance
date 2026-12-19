@@ -155,7 +155,7 @@ export default function TestPeek({
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={testRecordHref(test.ruleId, "runs", filters)} />}
     >
       <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload} />
-      {why && <PeekBand title={t("tests.whyItMatters")}>{why}</PeekBand>}
+      {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}
       <PeekGuidance entry={test} result={result} />
       {current.passesWhen.trim() && (
         <PeekBand title={t("tests.passesWhen")} tip={test.resourceScope.trim() || current.checks.trim()}>
