@@ -51,20 +51,20 @@
   "crowdstrikeFalcon": {
     "admin": "API istemcisi oluşturmak için Falcon Administrator rolünüz olmalı.",
     "client": "Falcon konsolunda Support and resources > API clients and keys > Create API client'ı açın ve adını open-compliance-read-only koyun.",
-    "scopes": "Yalnızca şu Read kapsamlarını işaretleyin, hiçbir Write kapsamı işaretlemeyin: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities ve ağ taramalarını kontrol ediyorsanız Network scanning.",
+    "scopes": "Hosts, Alerts, Assets, Sensor update policies ve Vulnerabilities için Read iznini seçin. Ağ taramalarını zorunlu tutuyorsanız Network scanning için de Read iznini ekleyin. Hiçbir Write izni seçmeden Create ile istemciyi oluşturun.",
     "scopesLink": "Her kapsamın okuduğu",
     "connect": "CrowdStrike Falcon bağlantısını kur'u seçin, bulutunuzun API adresini girin (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com, US-GOV-1 https://api.laggar.gcw.crowdstrike.com), Client ID ve Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "sentinelone": {
     "admin": "Hizmet kullanıcısı oluşturmak için hesapta (veya sitede) Admin rolünüz olmalı.",
-    "user": "Management Console'da Settings > Users > Service Users > Create New Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
+    "user": "Management Console'da Settings > Users > Service Users > Create Service User'ı açın. Hesapta (veya okunacak tek sitede) Viewer rolü verin ve bir bitiş tarihi seçin.",
     "connect": "Gösterilen API token'ı kopyalayın, SentinelOne bağlantısını kur'u seçin, konsol adresini yolsuz girin (örneğin https://usea1-example.sentinelone.net), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin.",
     "renew": "Token'ı bitiş tarihinden önce yenileyin."
   },
   "sophosCentral": {
-    "admin": "API kimlik bilgilerini yönetmek için Sophos Central'da Super Admin rolünüz olmalı.",
-    "credential": "Sophos Central'da Global Settings > API Credentials Management > Add Credential'ı açın, adını Open Compliance koyun ve Service Principal Read-Only rolünü seçin.",
-    "connect": "Sophos Central bağlantısını kur'u seçin, Client ID ve Client Secret'ı (bir kez gösterilir) yapıştırın ve Kaydet ve bağlan'ı seçin.",
+    "admin": "API kimlik bilgilerini yönetmek için Sophos Fusion Admin’de kuruluşunuzun hesabına Super Admin rolüyle giriş yapın.",
+    "credential": "Global Settings > Access Control > API Credentials > Add Credential yolunu izleyin. Ad olarak Open Compliance yazıp bir açıklama girin. Service Principal Read-Only rolünü seçip Add ile kaydedin.",
+    "connect": "Client ID değerini kopyalayın. Yalnızca bir kez gösterilen Client Secret değerini görüntüleyip kopyalayın. Sophos Central bağlantısını kur seçeneğine tıklayıp iki değeri de yapıştırın ve Kaydet ve bağlan seçeneğine tıklayın.",
     "renew": "Sophos süresi dolan kimlik bilgilerini uyarmadan siler, bu yüzden dolmadan yenileyin."
   },
   "qualysVmdr": {

@@ -83,9 +83,9 @@
   },
   "mongodbAtlas": {
     "access": "MongoDB Atlas'ta Organization Owner rolü gerekir.",
-    "orgId": "Atlas'ta Organization Settings'i açın ve 24 karakterlik kuruluş kimliğini kopyalayın.",
+    "orgId": "Atlas’ta kuruluşunuzu seçin. Organization Settings > General Settings bölümünden 24 karakterlik kuruluş kimliğini kopyalayın.",
     "openAtlas": "Atlas'ı aç",
-    "serviceAccount": "Identity & Access > Applications > Add new > Service Account altında yalnızca Organization Read Only ile open-compliance-read-only oluşturun. İstemci kimliğini ve sırrı kopyalayın: Atlas sırrı bir kez gösterir.",
+    "serviceAccount": "Identity & Access > Applications > Add new > Service Account yolunu izleyin. Ad olarak open-compliance-read-only yazın ve bir açıklama girin. Client Secret Expiration alanında geçerlilik süresini belirleyin. Organization Permissions altında yalnızca Organization Read Only rolünü seçip Create düğmesine basın. İstemci kimliğini ve gizli anahtarı kopyalayın. Atlas gizli anahtarı yalnızca bir kez gösterir.",
     "accessList": "Kuruluşunuz Admin API için IP erişim listesi istiyorsa bu sunucunun giden IP adresini hizmet hesabına ekleyin.",
     "connect": "Connect MongoDB Atlas'ı seçin, üç değeri girip kaydedin. Sonra bu sayfada Connect MongoDB Atlas'ı bir kez daha seçin."
   },
@@ -93,8 +93,8 @@
     "keyPair": "Bilgisayarınızda bir anahtar çifti oluşturun. Son satır ortak anahtarı tek satırda yazdırır.",
     "access": "Snowsight'a ACCOUNTADMIN rolü olan bir kullanıcıyla girin.",
     "openSnowsight": "Snowsight'ı aç",
-    "runSql": "Bu SQL'i çalıştırın. COMPUTE_WH'yi kendi ambarınızla, PUBLIC_KEY'i yazdırılan ortak anahtarla değiştirin. Tekrar çalıştırmak yeni anahtarı ayarlar.",
-    "account": "Hesap tanımlayıcısını (ör. myorg-myaccount) hesap menüsü > Account > View account details'ten kopyalayın.",
+    "runSql": "COMPUTE_WH yerine ambarınızın adını, PUBLIC_KEY yerine ekrana yazdırılan ortak anahtarı girip bu SQL’i çalıştırın. Yeniden çalıştırırsanız yeni anahtar atanır. SECURITY_VIEWER üç görünüme de erişim sağlar. Open Compliance ayrıca GOVERNANCE_VIEWER ve OBJECT_VIEWER rollerine üyeliği denetler.",
+    "account": "Snowsight’ta hesap seçiciyi açıp View account details seçeneğini seçin. Hesap tanımlayıcısını (ör. myorg-myaccount) kopyalayın.",
     "connect": "Connect Snowflake'i seçin. Hesap tanımlayıcısını, kullanıcı OPEN_COMPLIANCE_SVC'yi, rol OPEN_COMPLIANCE_READER'ı ve ambarı girin, özel anahtar olarak open-compliance-snowflake.p8'i seçip kaydedin. Sonra iki anahtar dosyasını da silin."
   }
 }
