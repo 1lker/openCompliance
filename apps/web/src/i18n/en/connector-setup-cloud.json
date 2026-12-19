@@ -22,7 +22,7 @@
     "role": "To read through a role in another account instead, create the role as the setup guide shows."
   },
   "azure": {
-    "access": "You need Owner (or User Access Administrator) on the subscriptions. The Microsoft Graph consent needs a Global Administrator or Privileged Role Administrator.",
+    "access": "Use one tenant. You need permission to register apps and assign roles on each subscription (for example, Role Based Access Control Administrator). A Global Administrator can grant Graph consent in the CLI. A Privileged Role Administrator can grant it in the Microsoft Entra admin center.",
     "openCloudShell": "Open Azure Cloud Shell and choose Bash.",
     "openCloudShellLink": "Open Cloud Shell",
     "runCommands": "Replace SUBSCRIPTION_ID on the second line (several IDs comma-separated; az account list -o table shows them), then paste it all. It creates the app registration open-compliance-read-only with Reader on each subscription and the read-only Graph permission User.Read.All, prints the tenant ID and client ID, and writes a new client secret to the file open-compliance-azure-client-secret.",
