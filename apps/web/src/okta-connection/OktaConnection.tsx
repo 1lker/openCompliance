@@ -1,8 +1,9 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { TestResultCell } from "../ui/status/TestResultCell";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -10,7 +11,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -30,9 +31,7 @@ import {
   Facts,
   InlineRow,
   MachineText,
-  Page,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RegisterTable,
   Rows,
@@ -41,7 +40,6 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -58,11 +56,8 @@ import {
   type OktaRosterEntry,
   type OktaRun,
 } from "./transport";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-const OKTA_MARK = { kind: "connector", id: "okta" } as const;
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type Exclusion = { reason: string; expiresOn: string };
@@ -438,7 +433,6 @@ export default function OktaConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "okta");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const toast = useActionToast();
   const [excluding, setExcluding] = useState<Account | null>(null);
   const [excludeError, setExcludeError] = useState("");
@@ -572,29 +566,24 @@ export default function OktaConnection({ access }: {
   if (load.kind === "loading") return <WorkspacePending view="okta" />;
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={OKTA_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.okta.couldNotLoadTheOktaConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
-          onRetry={() => refresh()}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="okta"
+        failure={{
+          title: t("providers.okta.couldNotLoadTheOktaConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultCouldNot"),
+          onRetry: () => refresh(),
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={OKTA_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="okta"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.okta.theAdministratorMultiFactorCheckCannotRunUntil")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="okta"
+        setup={{ access, consequence: t("providers.okta.theAdministratorMultiFactorCheckCannotRunUntil") }}
+      />
     );
   }
 
@@ -604,37 +593,36 @@ export default function OktaConnection({ access }: {
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
   const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
-  const headerActions = (
-    <>
-      {!scheduleOn && (
-        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
-      )}
-      <Button label={runLabel} variant="secondary" isLoading={starting || running}
-        isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label={t("providers.okta.oktaConnectionActions")} items={[
-        ...(scheduleOn ? [
-          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-          {
-            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
-            onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+  const headerActions = scheduledHeader({
+    label: t("providers.okta.oktaConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: starting || running,
+      disabled: starting || running || disconnected,
+      start: runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: savingSchedule || disconnected,
+      disableDisabled: savingSchedule,
+      edit: openSchedule,
+      disable: () => changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      ...credentials.items,
+      { type: "divider" as const },
+      ...(disconnected
+        ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+        : [{
+          label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+          onClick: () => {
+            setDisconnectError("");
+            setConfirmingDisconnect(true);
           },
-          { type: "divider" as const },
-        ] : []),
-        ...credentials.items,
-        { type: "divider" as const },
-        ...(disconnected
-          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-          : [{
-            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
-            onClick: () => {
-              setDisconnectError("");
-              setConfirmingDisconnect(true);
-            },
-          }]),
-        ...removal.items(disconnected),
-      ]} />
-    </>
-  );
+        }]),
+      ...removal.items(disconnected),
+    ],
+  });
 
   const run = connection.latestRun;
   const assessment = run?.receipt.assessment;
@@ -720,10 +708,9 @@ export default function OktaConnection({ access }: {
   );
 
   return (
-    <Page
-      type="connection"
-      mark={OKTA_MARK}
-      status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
+    <ConnectorScreen
+      provider="okta"
+      health={connection.disconnected ? "not_configured" : connection.health}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -768,6 +755,6 @@ export default function OktaConnection({ access }: {
           ))}
         </Rows>
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
