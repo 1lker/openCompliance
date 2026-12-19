@@ -8,6 +8,7 @@ pub mod rules;
 pub mod schedule;
 pub mod store;
 
+pub(crate) use open_compliance_connectors::email::account_email;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
@@ -189,18 +190,6 @@ pub(crate) fn subdomain(value: &str) -> Option<String> {
         && !name.starts_with('-')
         && !name.ends_with('-'))
     .then_some(name)
-}
-
-/// The email address of the admin the API token belongs to.
-pub(crate) fn account_email(value: &str) -> Option<String> {
-    let email = value.trim();
-    (email.len() <= open_compliance_core::limits::EMAIL_MAX
-        && email.bytes().all(|byte| byte.is_ascii_graphic())
-        && !email.contains(['/', ':'])
-        && email
-            .split_once('@')
-            .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.')))
-    .then(|| email.to_owned())
 }
 
 impl Config {
