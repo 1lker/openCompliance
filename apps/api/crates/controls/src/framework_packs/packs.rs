@@ -17,6 +17,7 @@ use utoipa::ToSchema;
 
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
+    families::{SHIPPED_FAMILIES, family_of},
     format::{self, CsvHeader, PackProblem, ValidPack},
     publisher,
     readiness::{self, PackTarget, ReadinessFigure},
@@ -197,6 +198,25 @@ async fn add_readiness(
         if let Some(reading) = pack.id.and_then(|id| judged.get(&id)) {
             pack.readiness = Some(reading.report.figure().clone());
             pack.evidence_progress = Some(reading.report.evidence_progress());
+        }
+    }
+    for family in SHIPPED_FAMILIES {
+        let mut members: Vec<_> = packs
+            .iter_mut()
+            .filter(|pack| {
+                pack.active
+                    && family_of(pack.origin, &pack.framework).is_some_and(|f| f.id == family.id)
+            })
+            .collect();
+        if members.len() > 1 {
+            let controls =
+                readiness::family_controls(members.iter().filter_map(|pack| judged.get(&pack.id?)));
+            for progress in members
+                .iter_mut()
+                .filter_map(|p| p.evidence_progress.as_mut())
+            {
+                progress.family_controls = Some(controls);
+            }
         }
     }
     Ok(())
