@@ -1,11 +1,11 @@
 //! Consolidated cross-consumer single-HR `origin/main` (`cf7574966`) byte-for-byte parity tests
-//! (`412-13`), updated for shared leaver keys and single-source Heroku removal evidence.
+//! (`412-13`), updated for shared leaver keys.
 //!
 //! When a workspace uses a single HR source (`roster.sources.is_empty()`), every HR-roster
 //! consumer must preserve its exact pre-PR `CheckResult` JSON shape, observation strings,
 //! descriptions, judged payloads, and record-addressed SHA-256 `check_id`.
 //!
-//! All 13 affected consumers are pinned across this module and the sibling AWS crate test:
+//! All 12 affected consumers are pinned across this module and the sibling AWS crate test:
 //! 1. KnowBe4 (`knowbe4_single_hr_complete_and_incomplete_origin_main_parity`)
 //! 2. 1Password (`onepassword_single_hr_complete_and_incomplete_origin_main_parity`)
 //! 3. AWS IAM Identity Center (tested directly in
@@ -21,8 +21,7 @@
 //! 10. Azure DevOps (`azure_devops_offline_single_hr_parity` + DB-backed
 //!     `azure_devops_single_hr_complete_and_incomplete_origin_main_parity`)
 //! 11. Bitbucket (`bitbucket_single_hr_complete_and_incomplete_origin_main_parity`)
-//! 12. Heroku (`heroku_single_hr_complete_and_incomplete_origin_main_parity`)
-//! 13. MongoDB Atlas (`mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity`)
+//! 12. MongoDB Atlas (`mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity`)
 
 use open_compliance_core::canonical_json::hex_lower;
 use std::fs;
@@ -60,10 +59,6 @@ use crate::{
             FakeBitbucket, TEST_ACCOUNT_EMAIL as BB_BOT_EMAIL, TEST_BB_WORKSPACE as BB_WORKSPACE,
             TEST_TOKEN as BB_TOKEN, USER_BEN_UUID as BB_BEN_UUID,
         },
-    },
-    heroku_connector::{
-        Config as HerokuConfig, rules as heroku_rules,
-        test_support::{FakeHeroku, TOKEN as HEROKU_TOKEN, northwind_parameters as heroku_params},
     },
     mongodb_atlas_connector::{
         Config as AtlasConfig, rules as atlas_rules,
@@ -832,241 +827,7 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
 }
 
 // =============================================================================
-// 12 (DB-backed). Heroku (`heroku-leavers-removed`)
-// =============================================================================
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
-    let pool = database().await;
-    let as_of = ts("2026-12-06T11:00:00Z");
-    let leaver_end = Utc::now().date_naive() - Days::new(10);
-    let rule = catalog_rule(heroku_rules::CATALOG, "heroku-leavers-removed");
-
-    let run_case = |workspace: String, roster: hr_roster::Roster| {
-        let pool = pool.clone();
-        async move {
-            let fake = FakeHeroku::start_northwind().await;
-            let dir = tempfile::tempdir().unwrap();
-            let token_file = dir.path().join("heroku-token");
-            fs::write(&token_file, format!("{HEROKU_TOKEN}\n")).unwrap();
-            let cfg = HerokuConfig::fixture(&workspace, fake.origin.clone(), token_file);
-            let router = app(&pool, None).layer(Extension(cfg));
-            let op = sign_in(
-                &pool,
-                &router,
-                &workspace,
-                "op-heroku-parity",
-                Role::Operator,
-            )
-            .await;
-
-            {
-                let mut conn = pool.acquire().await.unwrap();
-                hr_roster::record(&mut conn, &workspace, Provider::Rippling, &roster)
-                    .await
-                    .unwrap();
-            }
-
-            let (connect_status, connect_body) = post_json(
-                &router,
-                "/api/connectors/heroku/connect",
-                &op,
-                json!({ "parameters": heroku_params() }),
-            )
-            .await;
-            assert_eq!(connect_status, StatusCode::OK, "{connect_body}");
-
-            let (run_status, run_body) =
-                post_json(&router, "/api/connectors/heroku/runs", &op, json!({})).await;
-            assert!(run_status.is_success(), "{run_status}: {run_body}");
-
-            fetch_single_record(&pool, &workspace, rule.id).await
-        }
-    };
-
-    let heroku_collection =
-        |started_at: DateTime<Utc>, finished_at: DateTime<Utc>, coverage: Coverage| Collection {
-            rule,
-            target: Target {
-                id: "acc-northwind-1".to_owned(),
-                name: "Northwind Compliance".to_owned(),
-            },
-            run: CollectionRun {
-                requested_scope: vec![
-                    "apps".to_owned(),
-                    "enterprise-accounts".to_owned(),
-                    "hr-roster".to_owned(),
-                    "invitations".to_owned(),
-                    "teams".to_owned(),
-                ],
-                window_from: None,
-                as_of: finished_at,
-                collector_version: "heroku-collector@1",
-                started_at,
-                finished_at,
-            },
-            coverage,
-        };
-
-    // Complete passing single-HR roster with individual evidence of removal.
-    let ws_pass = unique_workspace("ws-hk-s1");
-    let (check_id_pass, record_pass) = run_case(
-        ws_pass.clone(),
-        single_hr_roster(
-            as_of,
-            true,
-            vec![single_hr_person(
-                "p-cleo",
-                hr_roster::Status::Leaver,
-                "TERMINATED",
-                Some(day("2025-01-10")),
-                Some(leaver_end),
-                Some("cleo@northwind.example"),
-            )],
-        ),
-    )
-    .await;
-    let (started_at, finished_at) = run_timestamps(&record_pass);
-    let expected_pass = CheckResult::new(
-        heroku_collection(started_at, finished_at, Coverage::complete()),
-        Outcome::Passed,
-        vec![
-            obs(
-                "summary",
-                "Heroku leavers summary",
-                "HR roster (Rippling): 1 removed, 0 active past grace, 0 within grace/not yet due, 0 undecided.",
-                "Heroku Platform API v3 and HR roster",
-                finished_at,
-            ),
-            obs(
-                "who-left-3-p-cleo",
-                "Leaver removed",
-                "cleo@northwind.example (from Rippling) has no remaining Heroku access.",
-                "Rippling person p-cleo",
-                finished_at,
-            ),
-        ],
-        "Evaluated HR leaver removal across Heroku surfaces (0 still active).".to_owned(),
-    );
-    assert_persisted_origin_main_parity(
-        "heroku single-HR complete passing",
-        &ws_pass,
-        &check_id_pass,
-        &record_pass,
-        &expected_pass,
-        rule,
-        &[],
-    );
-
-    // Complete failing single-HR roster (Ana still active on team + enterprise account, Cleo removed)
-    let ws_fail = unique_workspace("ws-hk-s2");
-    let (check_id_fail, record_fail) = run_case(
-        ws_fail.clone(),
-        single_hr_roster(
-            as_of,
-            true,
-            vec![
-                single_hr_person(
-                    "p-cleo",
-                    hr_roster::Status::Leaver,
-                    "TERMINATED",
-                    Some(day("2025-01-10")),
-                    Some(leaver_end),
-                    Some("cleo@northwind.example"),
-                ),
-                single_hr_person(
-                    "p-ana",
-                    hr_roster::Status::Leaver,
-                    "TERMINATED",
-                    Some(day("2025-01-10")),
-                    Some(leaver_end),
-                    Some("ana@northwind.example"),
-                ),
-            ],
-        ),
-    )
-    .await;
-    let (started_at, finished_at) = run_timestamps(&record_fail);
-    let expected_fail = CheckResult::new(
-        heroku_collection(started_at, finished_at, Coverage::complete()),
-        Outcome::Failed,
-        vec![
-            obs(
-                "summary",
-                "Heroku leavers summary",
-                "HR roster (Rippling): 1 removed, 1 active past grace, 0 within grace/not yet due, 0 undecided.",
-                "Heroku Platform API v3 and HR roster",
-                finished_at,
-            ),
-            obs(
-                "who-left-0-p-ana",
-                "Leaver retains Heroku access",
-                format!(
-                    "ana@northwind.example left on {leaver_end} (past 1-day grace window) and still appears on Heroku: Team northwind-prod member (role admin); Enterprise Account northwind-enterprise member (view, manage)."
-                ),
-                "Heroku Platform API v3 and HR roster",
-                finished_at,
-            ),
-            obs(
-                "who-left-3-p-cleo",
-                "Leaver removed",
-                "cleo@northwind.example (from Rippling) has no remaining Heroku access.",
-                "Rippling person p-cleo",
-                finished_at,
-            ),
-        ],
-        "Evaluated HR leaver removal across Heroku surfaces (1 still active).".to_owned(),
-    );
-    use open_compliance_connectors::connector_contract::FailingResource;
-    let expected_fail = expected_fail.with_failing_resources(Some(vec![
-        FailingResource::new("enterprise-member/em-1", "em-1"),
-        FailingResource::new("team-member/tm-ana", "tm-ana"),
-    ]));
-    assert_persisted_origin_main_parity(
-        "heroku single-HR complete failing",
-        &ws_fail,
-        &check_id_fail,
-        &record_fail,
-        &expected_fail,
-        rule,
-        &[],
-    );
-
-    // Incomplete single-HR roster
-    let ws_inc = unique_workspace("ws-hk-s3");
-    let (check_id_inc, record_inc) =
-        run_case(ws_inc.clone(), single_hr_roster(as_of, false, Vec::new())).await;
-    let (started_at, finished_at) = run_timestamps(&record_inc);
-    let expected_inc = CheckResult::new(
-        heroku_collection(
-            started_at,
-            finished_at,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
-        ),
-        Outcome::InsufficientEvidence,
-        vec![obs(
-            "evidence-gap-hr-roster",
-            "Missing complete HR roster",
-            "The latest people roster from Rippling (6 Dec 2026, 11:00 UTC) was not read in full, so no leaver can be judged.",
-            "Open Compliance HR people roster",
-            finished_at,
-        )],
-        "Cannot evaluate Heroku leaver removal without a complete workspace HR roster.".to_owned(),
-    );
-    assert_persisted_origin_main_parity(
-        "heroku single-HR incomplete",
-        &ws_inc,
-        &check_id_inc,
-        &record_inc,
-        &expected_inc,
-        rule,
-        &[],
-    );
-}
-
-// =============================================================================
-// 13 (DB-backed). MongoDB Atlas (`mongodb-atlas-leavers-removed`)
+// 12 (DB-backed). MongoDB Atlas (`mongodb-atlas-leavers-removed`)
 // =============================================================================
 
 #[tokio::test]

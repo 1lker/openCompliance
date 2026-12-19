@@ -237,6 +237,18 @@ pub(super) fn task_select() -> String {
                            AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
                       WHEN task.source_kind = 'github_scheduled_check'
                       THEN 'github' END
+             ) AS live_disconnected_at
+         ) live_state
+         CROSS JOIN LATERAL (
+             -- A connector removed from Open Compliance (Heroku, migration 0573) listed the
+             -- task's failing check in `removed_connector_check_records`: it counts as
+             -- disconnected since the removal, so the task can be closed without proof.
+             SELECT COALESCE(
+                 live_state.live_disconnected_at,
+                 CASE WHEN task.source_kind = 'connector_check' AND task.failure_run_id IS NULL
+                      THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
+                            WHERE (removed.workspace_id, removed.check_id)
+                                = (task.workspace_id, task.failure_check_id)) END
              ) AS disconnected_at
          ) connector_state
          LEFT JOIN external_findings finding

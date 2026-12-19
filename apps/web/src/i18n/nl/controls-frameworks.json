@@ -1701,7 +1701,6 @@
   "vercelTeam": "Vercel-team",
   "cloudflareAccount": "Cloudflare-account",
   "netlifyTeam": "Netlify-team",
-  "herokuAccount": "Heroku-account",
   "renderWorkspace": "Render-werkruimte",
   "digitaloceanTeam": "DigitalOcean-team",
   "mongodbAtlasOrganization": "MongoDB Atlas-organisatie",
