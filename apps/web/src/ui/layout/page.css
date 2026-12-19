@@ -1961,7 +1961,7 @@ button.oc-list-row-trigger {
 }
 
 @media (width < 40rem) {
-  .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child [data-oc-hide-head="true"]) {
+  .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
     padding-block-start: var(--spacing-1);
   }
 }

@@ -200,46 +200,40 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
         )}
         {data && (
           <>
-            {data.controls.length > 0 && (
-              <>
-                {(freshnessTotal ?? data.counts.currentEvidence) > 0 && (
-                  <Facts placement="peek" aria-label={t("scope.freshness")}>
-                    {freshness && freshnessTotal !== undefined ? (
-                      <>
-                        {freshness.evidenced > 0 && <MetadataListItem label={t("scope.evidenced")}>
-                          <Count>{t("scope.amount", { number: formatInlineCount(freshness.evidenced), total: formatInlineCount(freshnessTotal) })}</Count>
-                        </MetadataListItem>}
-                        {freshness.dueSoon > 0 && <MetadataListItem label={t("scope.dueSoon")}><Count>{formatInlineCount(freshness.dueSoon)}</Count></MetadataListItem>}
-                        {freshness.stale > 0 && <MetadataListItem label={t("scope.stale")}><Count>{formatInlineCount(freshness.stale)}</Count></MetadataListItem>}
-                        {freshness.neverProvided > 0 && <MetadataListItem label={t("scope.neverProvided")}><Count>{formatInlineCount(freshness.neverProvided)}</Count></MetadataListItem>}
-                        {freshness.checkNotPassing > 0 && (
-                          <MetadataListItem label={t("scope.heldBack")}><Count>{formatInlineCount(freshness.checkNotPassing)}</Count></MetadataListItem>
-                        )}
-                      </>
-                    ) : (
-                      <MetadataListItem label={t("scope.currentEvidence")}>
-                        <Count>{t("scope.amount", { number: formatInlineCount(data.counts.currentEvidence), total: formatInlineCount(scopedTotal(data.counts)) })}</Count>
-                      </MetadataListItem>
-                    )}
-                  </Facts>
-                )}
-                <Facts placement="peek" aria-label={t("scope.byRevision")}>
-                  {hasCheckOutcomes(data.counts.currentCheckOutcomes) && (
-                    <MetadataListItem label={t("scope.pinnedOutcomes")}>
-                      <ScopeCheckOutcomesSummary outcomes={data.counts.currentCheckOutcomes} />
-                    </MetadataListItem>
+            <Facts placement="peek" aria-label={t("scope.freshness")}>
+              {freshness && freshnessTotal !== undefined ? (
+                <>
+                  <MetadataListItem label={t("scope.evidenced")}>
+                    <Count>{t("scope.amount", { number: formatInlineCount(freshness.evidenced), total: formatInlineCount(freshnessTotal) })}</Count>
+                  </MetadataListItem>
+                  <MetadataListItem label={t("scope.dueSoon")}><Count>{formatInlineCount(freshness.dueSoon)}</Count></MetadataListItem>
+                  <MetadataListItem label={t("scope.stale")}><Count>{formatInlineCount(freshness.stale)}</Count></MetadataListItem>
+                  <MetadataListItem label={t("scope.neverProvided")}><Count>{formatInlineCount(freshness.neverProvided)}</Count></MetadataListItem>
+                  {freshness.checkNotPassing > 0 && (
+                    <MetadataListItem label={t("scope.heldBack")}><Count>{formatInlineCount(freshness.checkNotPassing)}</Count></MetadataListItem>
                   )}
-                  {data.counts.earlierEvidenceOnly > 0 && <MetadataListItem label={t("scope.earlierOnly")}>
-                    <Count>{formatInlineCount(data.counts.earlierEvidenceOnly)}</Count>
-                  </MetadataListItem>}
-                  {data.counts.noEvidence > 0 && <MetadataListItem label={t("scope.missingEvidence")}><Count>{formatInlineCount(data.counts.noEvidence)}</Count></MetadataListItem>}
-                  {data.counts.earlierScopeOnly > 0 && <MetadataListItem label={t("scope.oldLinks")}>
-                    <Count>{formatInlineCount(data.counts.earlierScopeOnly)}</Count>
-                  </MetadataListItem>}
-                  <MetadataListItem label={t("scope.asOf")}><CheckTimestamp value={data.asOf} /></MetadataListItem>
-                </Facts>
-              </>
-            )}
+                </>
+              ) : (
+                <MetadataListItem label={t("scope.currentEvidence")}>
+                  <Count>{t("scope.amount", { number: formatInlineCount(data.counts.currentEvidence), total: formatInlineCount(scopedTotal(data.counts)) })}</Count>
+                </MetadataListItem>
+              )}
+            </Facts>
+            <Facts placement="peek" aria-label={t("scope.byRevision")}>
+              {data.counts.currentCheckOutcomes && (
+                <MetadataListItem label={t("scope.pinnedOutcomes")}>
+                  <ScopeCheckOutcomesSummary outcomes={data.counts.currentCheckOutcomes} />
+                </MetadataListItem>
+              )}
+              <MetadataListItem label={t("scope.earlierOnly")}>
+                <Count>{formatInlineCount(data.counts.earlierEvidenceOnly)}</Count>
+              </MetadataListItem>
+              <MetadataListItem label={t("scope.missingEvidence")}><Count>{formatInlineCount(data.counts.noEvidence)}</Count></MetadataListItem>
+              <MetadataListItem label={t("scope.oldLinks")}>
+                <Count>{formatInlineCount(data.counts.earlierScopeOnly)}</Count>
+              </MetadataListItem>
+              <MetadataListItem label={t("scope.asOf")}><CheckTimestamp value={data.asOf} /></MetadataListItem>
+            </Facts>
 
             {data.controls.length > 0 ? (
               <OriginScope origin={data.scopeEntry.name}>

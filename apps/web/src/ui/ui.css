@@ -1020,7 +1020,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /* An empty register shows its one empty line where the first row would be, with no column names above it. */
-.oc-register-table[data-oc-hide-head="true"] thead,
 .oc-register-table[data-oc-empty="true"] thead {
   display: none;
 }

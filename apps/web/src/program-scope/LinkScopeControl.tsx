@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
-import { Text } from "@astryxdesign/core/Text";
+import { DescriptionTip } from "../ui/DescriptionTip";
+import { InlineRow } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
@@ -19,6 +20,7 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
   close: () => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const risks = t("scope.link.risks");
   const [control, setControl] = useState<Control | null>(null);
   return (
     <FormDrawer
@@ -44,11 +46,10 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
         onChange={setControl}
         onAccessError={onAccessError}
       />
-      <Text color="secondary">
-        <Trans ns="workspace-admin" i18nKey="scope.link.risks" components={{
-          risks: <TextLink type="inherit" href={workspaceHref("risk-register")}>{null}</TextLink>,
-        }} />
-      </Text>
+      <InlineRow>
+        <TextLink href={workspaceHref("risk-register")}>{risks}</TextLink>
+        <DescriptionTip title={risks} description={t("scope.link.risksHint")} />
+      </InlineRow>
     </FormDrawer>
   );
 }

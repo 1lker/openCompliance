@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./owner-field.css";
 
-/** A stacked register row keeps the holder and menu beside the name, with one full-width line of facts. */
+/** Keep the menu beside the name. The holder and facts share the next line when both fit. */
 export function HolderRow({ name, holder, menu, facts }: {
   name: ReactNode;
   holder: ReactNode;
@@ -10,12 +10,12 @@ export function HolderRow({ name, holder, menu, facts }: {
 }) {
   return (
     <div className="oc-holder-row">
+      {name}
+      {menu}
       <div className="oc-holder-line">
-        <div className="oc-holder-name">{name}</div>
         {holder}
-        {menu}
+        <div className="oc-holder-facts">{facts}</div>
       </div>
-      <div className="oc-holder-facts">{facts}</div>
     </div>
   );
 }
