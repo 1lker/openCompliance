@@ -2,6 +2,9 @@
 //! Reviewers decide assigned accounts. Program managers can cover for another reviewer.
 //! Nobody decides on their own account or records its removal. Sign-off requires an
 //! independent manager and a removal record for every revocation.
+//! A workspace members review also freezes the service accounts whose credential still works; the
+//! member who created one and the member responsible for it count as its owners, so neither decides
+//! on it.
 
 mod live;
 use axum::response::{IntoResponse, Response};
@@ -38,7 +41,8 @@ use crate::{
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum AccessReviewSource {
-    /// This workspace's members: the people who can sign in to Open Compliance.
+    /// This workspace's members, the people who can sign in to Open Compliance, and its service
+    /// accounts whose credential still works.
     WorkspaceMembers,
     /// A list pasted from the system's own export, with a note naming that export.
     PastedList,
@@ -165,14 +169,58 @@ pub struct AccessReviewAccount {
     pub removal_recorded_at: Option<DateTime<Utc>>,
     /// The viewer's own account, which they may not decide.
     pub own: bool,
+    /// A service account of the workspace, as it stood when a workspace members review started.
+    /// Null for a member or an account of another system.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub service_account: Option<AccessReviewServiceAccount>,
+}
+
+/// A service account frozen in a workspace members review. Its last use is the account's
+/// `lastActivity`.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessReviewServiceAccount {
+    /// The service account's ID, as Settings names it.
+    pub id: String,
+    pub created_by: PersonRef,
+    /// The member who answered for the account when the review started: its creator, unless an
+    /// administrator handed it to another member.
+    pub responsible: PersonRef,
+    /// Whether that member still belonged to the workspace when the review started.
+    pub responsible_active: bool,
+    /// When its first credential was issued.
+    pub created_at: DateTime<Utc>,
+    /// When its credential was last rotated; null if never.
+    #[schema(required = true)]
+    pub last_rotated_at: Option<DateTime<Utc>>,
+    /// What its credential may do.
+    pub scopes: Vec<String>,
+    /// The controls, evidence requests and custom rules it is granted, with their titles then.
+    pub grants: Vec<AccessReviewServiceGrant>,
+}
+
+/// One object grant of a frozen service account.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessReviewServiceGrant {
+    /// `control`, `request` or `rule`.
+    pub kind: String,
+    pub id: String,
+    pub title: String,
 }
 
 impl NamesPeople for AccessReviewAccount {
     fn people(&mut self) -> Vec<&mut PersonRef> {
+        let service = self
+            .service_account
+            .iter_mut()
+            .flat_map(|account| [&mut account.created_by, &mut account.responsible]);
         self.decided_by
             .iter_mut()
             .chain(self.removal_recorded_by.iter_mut())
             .chain(self.change_recorded_by.iter_mut())
+            .chain(service)
             .collect()
     }
 }
@@ -368,7 +416,26 @@ const ACCOUNT_SELECT: &str = concat!(
         "account.change_recorded_by_member_id"
     ),
     " AS change_recorded_by,
-            (account.member_id IS NOT DISTINCT FROM $3 OR $3 = ANY(account.linked_members)) AS own
+            (account.member_id IS NOT DISTINCT FROM $3 OR $3 = ANY(account.linked_members)) AS own,
+            CASE WHEN account.service_account_id IS NOT NULL THEN jsonb_build_object(
+                'id', account.service_account_id::text,
+                'createdBy', ",
+    person_sql!(
+        "account.workspace_id",
+        "account.service_created_by_member_id"
+    ),
+    ",
+                'responsible', ",
+    person_sql!(
+        "account.workspace_id",
+        "account.service_responsible_member_id"
+    ),
+    ",
+                'responsibleActive', account.service_responsible_active,
+                'createdAt', account.service_created_at,
+                'lastRotatedAt', account.service_rotated_at,
+                'scopes', to_jsonb(account.service_scopes),
+                'grants', account.service_grants) END AS service_account
      FROM access_review_accounts account
      WHERE account.workspace_id = $1 AND account.review_id = $2
      ORDER BY account.id"
@@ -1022,6 +1089,83 @@ async fn freeze_workspace_members(
     .bind(&ids)
     .bind(&names)
     .bind(&roles)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    freeze_service_accounts(connection, workspace, review).await
+}
+
+/// Freezes every service account whose current credential still works, after the members: its
+/// name, who created it and who answers for it, whether that member still belongs to the
+/// workspace, its scopes and object grants, when it was first issued and last rotated, and when
+/// any of its credentials was last used. Its creator and its responsible member are linked to it,
+/// so neither decides on it.
+async fn freeze_service_accounts(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_review_accounts
+             (workspace_id, review_id, account, display_name, linked_members, last_activity,
+              service_account_id, service_created_by_member_id, service_responsible_member_id,
+              service_responsible_active, service_created_at, service_rotated_at, service_scopes,
+              service_grants)
+         SELECT service.workspace_id, $2, 'service:' || service.id, service.name,
+                ARRAY(SELECT DISTINCT linked FROM unnest(ARRAY[service.created_by,
+                                                               service.responsible]) AS linked
+                      ORDER BY linked),
+                (SELECT max(used.last_used_at) FROM api_tokens used
+                 WHERE (used.workspace_id, used.service_account_id) = (service.workspace_id, service.id)),
+                service.id, service.created_by, service.responsible,
+                EXISTS (SELECT 1 FROM workspace_members belongs
+                        WHERE (belongs.workspace_id, belongs.member_id)
+                            = (service.workspace_id, service.responsible)),
+                service.created_at,
+                CASE WHEN credential.id <> service.id THEN credential.created_at END,
+                credential.scopes,
+                COALESCE((SELECT jsonb_agg(granted.item ORDER BY granted.item ->> 'kind', granted.item ->> 'id')
+                          FROM (
+                              SELECT jsonb_build_object('kind', 'control', 'id', control.id::text,
+                                         'title', COALESCE((SELECT revision.definition ->> 'title'
+                                                            FROM program_control_revisions revision
+                                                            WHERE (revision.workspace_id, revision.control_id)
+                                                                = (control.workspace_id, control.id)
+                                                            ORDER BY revision.revision DESC LIMIT 1),
+                                                           control.title)) AS item
+                              FROM api_token_controls grant_row
+                              JOIN program_controls control
+                                ON (control.workspace_id, control.id) = (grant_row.workspace_id, grant_row.control_id)
+                              WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
+                              UNION ALL
+                              SELECT jsonb_build_object('kind', 'request', 'id', request.id::text,
+                                                        'title', request.prompt)
+                              FROM api_token_evidence_requests grant_row
+                              JOIN control_evidence_requests request
+                                ON (request.workspace_id, request.control_id, request.id)
+                                 = (grant_row.workspace_id, grant_row.control_id, grant_row.evidence_request_id)
+                              WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
+                              UNION ALL
+                              SELECT jsonb_build_object('kind', 'rule', 'id', rule.id, 'title', rule.title)
+                              FROM api_token_custom_rules grant_row
+                              JOIN custom_rules rule
+                                ON (rule.workspace_id, rule.id) = (grant_row.workspace_id, grant_row.rule_id)
+                              WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
+                          ) granted), '[]'::jsonb)
+         FROM (SELECT account.workspace_id, account.id, account.name, first.created_at,
+                      first.created_by_member_id AS created_by,
+                      COALESCE(account.responsible_member_id, first.created_by_member_id) AS responsible
+               FROM service_accounts account
+               JOIN api_tokens first ON (first.workspace_id, first.id) = (account.workspace_id, account.id)
+               WHERE account.workspace_id = $1) service
+         JOIN api_tokens credential
+           ON (credential.workspace_id, credential.service_account_id) = (service.workspace_id, service.id)
+          AND NOT credential.replaced
+         WHERE credential.revoked_at IS NULL AND credential.expires_at > statement_timestamp()
+         ORDER BY service.id",
+    )
+    .bind(workspace)
+    .bind(review)
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
