@@ -25,7 +25,8 @@ export function connectorGroup(page: Page, group: ConnectorGroup): Locator {
 
 /** Opens every folded group of the Connectors list, so each of its rows reads. */
 export async function openConnectorGroups(page: Page) {
-  await expect(connectorTables(page).first()).toBeVisible();
+  // A new workspace can have only the folded Not connected group, with no table visible yet.
+  await expect(connectorTables(page).or(connectorGroup(page, "Not connected")).first()).toBeVisible();
   for (const group of CONNECTOR_GROUPS) {
     const trigger = connectorGroup(page, group);
     if (await trigger.count() === 0) continue;

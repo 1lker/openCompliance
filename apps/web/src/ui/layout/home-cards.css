@@ -771,6 +771,18 @@
   }
 }
 
+/* Keep the steps in each setup phase close together, including completed check lines. */
+.oc-home-card .oc-row-section .oc-divider-row {
+  padding-block: var(--spacing-1);
+}
+
+.oc-home-card .oc-row-section > button[aria-expanded] [aria-current="step"] {
+  padding-inline: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
 /* The setup checklist's rows in a card: no rule above the first, the action beside the stage while it fits. */
 .oc-home-card .oc-divider-row:first-child {
   padding-block-start: 0;

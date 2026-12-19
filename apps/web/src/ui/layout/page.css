@@ -1629,13 +1629,6 @@ button.oc-list-row-trigger {
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-.oc-row-section > button[aria-expanded] [aria-current="step"] {
-  padding-inline: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background-color: var(--oc-current-bg);
-  color: var(--oc-current-ink);
-}
-
 .oc-row-section > button[aria-expanded]:is(:hover, :active, [data-astryx-press="on"]) {
   background-color: transparent;
 }

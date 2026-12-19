@@ -12,9 +12,8 @@ import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
-import { RowSection, RowSections } from "../ui/layout/Rows";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, RowWithAction, TightStack } from "../ui/layout";
+import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, RowSection, RowSections, RowWithAction, TightStack } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -285,21 +284,19 @@ function stepState(step: SetupStep): SetupStageState {
   return started ? "in_progress" : "not_started";
 }
 
-function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
-  // Each roadmap row covers one step. Only the first row in a run expands the stage heading.
-  const [step] = stage.steps;
-  if (!step) return null;
+function StepRow({ step, title, checklist, access }: {
+  step: SetupStep;
+  title?: string;
+  checklist: Checklist;
+  access: WorkspaceAccess;
+}) {
   const action = isOpen(step) && actionOf(step, checklist);
   const summary = (
-    <ItemLines
-      lead={expanded && stageTitles[stage.key]}
-      supporting={(
-        <InlineFacts separator="space">
-          <SetupStageText state={stepState(step)} />
-          <Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>
-        </InlineFacts>
-      )}
-    />
+    <InlineFacts separator="space">
+      {title && <Text type="label">{title}</Text>}
+      <SetupStageText state={stepState(step)} />
+      <Text type="supporting" color="secondary" hasTabularNumbers>{stepFacts(step, checklist)}</Text>
+    </InlineFacts>
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
@@ -403,11 +400,11 @@ export default function SetupChecklist({ access, onAccessChange }: {
                 <DividerRows as="ol" aria-label={t(title)}>
                   {rows.map(({ stage, step }, index) => (
                     <DividerRow key={step.key} aria-label={stageTitles[stage.key]}>
-                      <StageRow
-                        stage={{ key: stage.key, steps: [step] }}
+                      <StepRow
+                        step={step}
                         checklist={data}
                         access={access}
-                        expanded={rows[index - 1]?.stage !== stage}
+                        title={rows[index - 1]?.stage !== stage ? stageTitles[stage.key] : undefined}
                       />
                     </DividerRow>
                   ))}
