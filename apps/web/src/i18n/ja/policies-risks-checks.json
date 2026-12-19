@@ -755,11 +755,9 @@
   "ack": {
     "askForLink": "送信者に新しいリンクを依頼してください。",
     "closePage": "このページは閉じてもかまいません。",
-    "thisPolicy": "このポリシー",
-    "outstanding": "すべての未確認項目",
+    "outstanding": "未確認のポリシー",
     "outstandingFailed": "未確認の項目を読み込めませんでした。",
     "noneOutstanding": "未確認の項目はありません",
-    "since": "割り当て日",
     "copyLink": "リンクをコピー",
     "copiedLink": "個人用リンクをコピーしました。有効期間は30日間です。",
     "copyFailed": "リンクをコピーできませんでした。",

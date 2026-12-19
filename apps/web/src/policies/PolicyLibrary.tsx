@@ -1,3 +1,4 @@
+import OutstandingPolicies from "../policy-acknowledgements/OutstandingPolicies";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "./SignatureRequests";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -62,7 +63,7 @@ import {
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption, type PolicySectionView } from "./PolicyRegister";
-import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, withNewPolicyEditor, type PolicyFacets, type PolicyListTab } from "./policyRoute";
+import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyListTab, policyRecordSearch, withNewPolicyEditor, type PolicyFacets, type PolicyListTab } from "./policyRoute";
 import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
 import { policySections, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
 import { policyLinkKeys, useLinkQuery } from "./queries";
@@ -110,6 +111,9 @@ export default function PolicyLibrary({
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
+  const canManagePolicies = reachesSection(access, "managePolicies");
+  const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
+  const pending = tab === "acknowledgements";
   const routeCreating = route.kind === "list" && route.creating;
   /**
    * The list's address, held back while the new policy editor is open. The editor's history entry sits right above
@@ -167,7 +171,8 @@ export default function PolicyLibrary({
     state: stateFilter,
     owner: ownerFilter,
     review: reviewFilter,
-  }, paging);
+  // Only the visible list owns the page number and may correct it in the URL.
+  }, pending ? undefined : paging);
   const { records } = vm;
   // The editor is closed and its name has left the address (Back with unsaved text leaves the address first, and the
   // editor then puts it back): the held list address is written now.
@@ -179,7 +184,6 @@ export default function PolicyLibrary({
     heldListSearch.current = null;
     onNavigateSearch(held, { replace: true, settled: true });
   }, [editorOpen, onNavigateSearch, routeCreating]);
-  const canManagePolicies = reachesSection(access, "managePolicies");
   // The new policy editor has an address of its own (`/policies?new=policy`): Back closes it, a reload and a link open it.
   const leftForNewPolicy = useRef(false);
   const openNewPolicy = () => {
@@ -202,8 +206,6 @@ export default function PolicyLibrary({
       );
     },
   });
-  /** The Required view is the policy manager's; anyone else sees every policy. */
-  const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
   const canApprove = reachesSection(access, "reviewPolicy");
   const canPutInForce = reachesSection(access, "publishPolicy");
@@ -623,7 +625,7 @@ export default function PolicyLibrary({
   const initialWaiting = !hasLoadedOnce && !hasAnyFilter && !records.page && (
     records.status === "loading" || (tab === "required" && requiredState.status === "loading")
   );
-  if (initialWaiting) return <WorkspacePending view="policies" />;
+  if (!pending && initialWaiting) return <WorkspacePending view="policies" />;
 
   const policiesLoadFailed = !records.page && records.status === "error";
   const bothSectionsFailed = policiesLoadFailed && !hasAnyFilter && (!canManagePolicies || requiredState.status === "error");
@@ -731,7 +733,7 @@ export default function PolicyLibrary({
       onReviewFilterChange={(next) => changeFacets({ review: next })}
       onRecentlySavedEnd={clearSaved}
     />
-  ) : undefined) : counts && counts.listed > 0 ? (
+  ) : undefined) : tab === "required" && counts && counts.listed > 0 ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>
       {counts.missing > 0
         ? t("policies.missingCount", { missing: formatInlineCount(counts.missing), total: formatInlineCount(counts.listed) })
@@ -739,9 +741,9 @@ export default function PolicyLibrary({
     </Text>
   ) : undefined;
   const viewTabs = [
-    ...(canManagePolicies ? (["all", "required"] as const).map((id) => ({
+    ...(canManagePolicies ? (["all", "required", "acknowledgements"] as const).map((id) => ({
       id,
-      label: id === "all" ? t("policies.all") : t("policies.required"),
+      label: id === "all" ? t("policies.all") : id === "required" ? t("policies.required") : t("ack.outstanding"),
       href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
     })) : []),
   ];
@@ -752,7 +754,7 @@ export default function PolicyLibrary({
       currentId={tab}
       onSelect={(id) => {
         setPeekId(null);
-        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
+        onNavigateSearch(policyListSearch(activeQuery, policyListTab(id), 1, facets), { replace: false, settled: true });
       }}
       end={viewEnd}
     />
@@ -933,7 +935,7 @@ export default function PolicyLibrary({
     },
   })) : null;
 
-  if (bothSectionsFailed) {
+  if (!pending && bothSectionsFailed) {
     return (
       <Page
         type="register"
@@ -961,7 +963,9 @@ export default function PolicyLibrary({
       toolbar={toolbar}
       overlays={overlays}
     >
-      {tab === "required" ? (
+      {pending ? (
+        <OutstandingPolicies access={access} onScopeError={records.rejectScope} page={routePage} onPageChange={toPage} />
+      ) : tab === "required" ? (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
           onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : openNewPolicy())}

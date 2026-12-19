@@ -755,11 +755,9 @@
   "ack": {
     "askForLink": "Ask the sender for a new link.",
     "closePage": "You can close this page.",
-    "thisPolicy": "This policy",
-    "outstanding": "Pending across policies",
+    "outstanding": "Pending acknowledgements",
     "outstandingFailed": "Could not load pending acknowledgements.",
     "noneOutstanding": "No pending acknowledgements",
-    "since": "Assigned",
     "copyLink": "Copy link",
     "copiedLink": "Personal link copied. It expires in 30 days.",
     "copyFailed": "Could not copy the link.",

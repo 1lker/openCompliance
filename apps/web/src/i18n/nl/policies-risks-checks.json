@@ -755,11 +755,9 @@
   "ack": {
     "askForLink": "Vraag de afzender om een nieuwe link.",
     "closePage": "Je kunt deze pagina sluiten.",
-    "thisPolicy": "Dit beleid",
-    "outstanding": "Alle openstaande",
+    "outstanding": "Openstaande bevestigingen",
     "outstandingFailed": "De openstaande bevestigingen konden niet worden geladen.",
     "noneOutstanding": "Geen openstaande bevestigingen",
-    "since": "Toegewezen",
     "copyLink": "Link kopiëren",
     "copiedLink": "Persoonlijke link gekopieerd. Deze is 30 dagen geldig.",
     "copyFailed": "De link kon niet worden gekopieerd.",

@@ -1,7 +1,4 @@
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
-import { useMutation } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
@@ -11,11 +8,9 @@ import { viewerDay } from "../ui/format";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { sessionScopeKey } from "../shared/access";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import { EmptyState, ListRow, PageFailure, RecordPages, Rows, RowSection, RowSections, TightStack } from "../ui/layout";
-import { AssignmentHead } from "../ui/layout/Rows";
+import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 
@@ -27,29 +22,17 @@ async function load(access: WorkspaceAccess, before: string | null, signal: Abor
   return { items: response.assignments, nextBefore: response.nextBefore };
 }
 
-export default function OutstandingPolicies({ access, onScopeError }: {
+export default function OutstandingPolicies({ access, onScopeError, page, onPageChange }: {
   access: WorkspaceAccess;
+  page: number;
+  onPageChange: (page: number) => void;
   onScopeError: (error: unknown) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const toast = useActionToast();
   const list = usePagedRecordsQuery<Pending>(
     ["outstanding-policies", ...sessionScopeKey(access)],
-    (before, signal) => load(access, before, signal), onScopeError, { numbered: true, serverOrder: true },
+    (before, signal) => load(access, before, signal), onScopeError, { numbered: true, serverOrder: true, page, onPageChange },
   );
-  const copy = useMutation({
-    mutationFn: async (id: string) => {
-      const path = `/api/policy-acknowledgements/recipients/${id}/link`;
-      const response = await requestControlPayload(path, access, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
-        signal: withRequestTimeout(list.mutationSignal()),
-      }) as components["schemas"]["IssuedLink"];
-      await navigator.clipboard.writeText(response.acknowledgementLink);
-    },
-    onSuccess: () => toast.done(t("ack.copiedLink")),
-    onError: (error) => { if (!list.rejectScope(error)) { toast.failed(t("ack.copyFailed")); list.load(); } },
-  });
   if (list.status === "loading") return <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />;
   const failure = list.status === "error" || !list.page
     ? <PageFailure kind="load" title={t("ack.outstandingFailed")} onRetry={() => list.load()} />
@@ -58,13 +41,10 @@ export default function OutstandingPolicies({ access, onScopeError }: {
   const first = list.page.items[0];
   if (!first) return failure ?? <EmptyState variant="first-use">{t("ack.noneOutstanding")}</EmptyState>;
 
-  // A policy heading replaces a column of identical titles. Show a shared day just
-  // once, or start a new dated group when people joined at different times.
+  // People added later get their own dated group under the same policy title.
   const byPolicy = new Map<string, [Pending, ...Pending[]]>();
-  const days = new Set<string>();
   for (const item of list.page.items) {
     const day = viewerDay(item.assignedAt);
-    days.add(day);
     const key = item.policyId + "." + day;
     const group = byPolicy.get(key);
     if (group) group.push(item);
@@ -78,20 +58,17 @@ export default function OutstandingPolicies({ access, onScopeError }: {
   return (
     <TightStack>
       {failure}
-      <AssignmentHead person={t("ack.person")} assigned={days.size === 1 && assigned(first)}
-        action={list.page.items.some((row) => row.directoryOnly) ? t("ack.actions") : undefined} />
+      <Text type="supporting" color="secondary">{t("ack.person")}</Text>
       <RowSections aria-label={t("ack.outstanding")}>
         {Array.from(byPolicy, ([key, rows]) => (
-          <RowSection key={key} label={rows[0].title} meta={days.size > 1 && assigned(rows[0])}>
+          <RowSection key={key} label={rows[0].title} meta={assigned(rows[0])}>
             <Rows kind="assignments" aria-label={rows[0].title}>
               {rows.map((row) => (
                 <ListRow key={row.id}
                   title={<Person inline person={{ id: row.id, displayName: row.displayName }} />}
                   status={row.overdue && <LifecycleText kind="policy_acknowledgement" state="overdue" />}
                   menu={row.directoryOnly && (
-                    <Button variant="ghost" icon={<Icon icon="copy" />} label={t("ack.copyLink")}
-                      isLoading={copy.isPending && copy.variables === row.id} isDisabled={copy.isPending}
-                      onClick={() => copy.mutate(row.id)} />
+                    <CopyAcknowledgementLink access={access} id={row.id} onScopeError={list.rejectScope} onRefresh={() => list.load()} />
                   )}
                 />
               ))}

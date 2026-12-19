@@ -791,11 +791,9 @@
   "ack": {
     "askForLink": "Chiedi un nuovo link al mittente.",
     "closePage": "Puoi chiudere questa pagina.",
-    "thisPolicy": "Questa politica",
-    "outstanding": "Tutte in attesa",
+    "outstanding": "Conferme in attesa",
     "outstandingFailed": "Impossibile caricare le conferme in attesa.",
     "noneOutstanding": "Nessuna conferma in attesa",
-    "since": "Assegnazione",
     "copyLink": "Copia link",
     "copiedLink": "Link personale copiato. Scade tra 30 giorni.",
     "copyFailed": "Impossibile copiare il link.",

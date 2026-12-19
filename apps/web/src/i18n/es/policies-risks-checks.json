@@ -791,11 +791,9 @@
   "ack": {
     "askForLink": "Pide un enlace nuevo a quien te lo envió.",
     "closePage": "Puedes cerrar esta página.",
-    "thisPolicy": "Esta política",
-    "outstanding": "Todas las pendientes",
+    "outstanding": "Confirmaciones pendientes",
     "outstandingFailed": "No se pudieron cargar las confirmaciones pendientes.",
     "noneOutstanding": "No hay confirmaciones pendientes",
-    "since": "Asignación",
     "copyLink": "Copiar enlace",
     "copiedLink": "Enlace personal copiado. Caduca en 30 días.",
     "copyFailed": "No se pudo copiar el enlace.",

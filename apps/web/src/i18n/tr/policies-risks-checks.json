@@ -755,11 +755,9 @@
   "ack": {
     "askForLink": "Bağlantıyı gönderen kişiden yeni bir bağlantı isteyin.",
     "closePage": "Bu sayfayı kapatabilirsiniz.",
-    "thisPolicy": "Bu politika",
-    "outstanding": "Tüm bekleyenler",
+    "outstanding": "Bekleyen okundu onayları",
     "outstandingFailed": "Bekleyen onaylar yüklenemedi.",
     "noneOutstanding": "Bekleyen onay yok",
-    "since": "Atama tarihi",
     "copyLink": "Bağlantıyı kopyala",
     "copiedLink": "Kişiye özel bağlantı kopyalandı. Bağlantı 30 gün geçerlidir.",
     "copyFailed": "Bağlantı kopyalanamadı.",

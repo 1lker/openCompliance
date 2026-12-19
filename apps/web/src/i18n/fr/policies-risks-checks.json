@@ -791,11 +791,9 @@
   "ack": {
     "askForLink": "Demandez un nouveau lien à la personne qui vous l’a envoyé.",
     "closePage": "Vous pouvez fermer cette page.",
-    "thisPolicy": "Cette politique",
-    "outstanding": "Toutes en attente",
+    "outstanding": "Confirmations en attente",
     "outstandingFailed": "Impossible de charger les confirmations en attente.",
     "noneOutstanding": "Aucune confirmation en attente",
-    "since": "Attribution",
     "copyLink": "Copier le lien",
     "copiedLink": "Lien personnel copié. Il est valable 30 jours.",
     "copyFailed": "Impossible de copier le lien.",

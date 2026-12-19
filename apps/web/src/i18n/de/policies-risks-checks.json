@@ -755,11 +755,9 @@
   "ack": {
     "askForLink": "Bitten Sie den Absender um einen neuen Link.",
     "closePage": "Sie können diese Seite schließen.",
-    "thisPolicy": "Diese Richtlinie",
-    "outstanding": "Alle ausstehenden",
+    "outstanding": "Ausstehende Bestätigungen",
     "outstandingFailed": "Die ausstehenden Bestätigungen konnten nicht geladen werden.",
     "noneOutstanding": "Keine ausstehenden Bestätigungen",
-    "since": "Zugewiesen",
     "copyLink": "Link kopieren",
     "copiedLink": "Persönlicher Link kopiert. Er ist 30 Tage gültig.",
     "copyFailed": "Der Link konnte nicht kopiert werden.",

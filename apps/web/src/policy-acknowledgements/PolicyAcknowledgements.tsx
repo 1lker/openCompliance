@@ -45,6 +45,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
+import { CopyAcknowledgementLink } from "./CopyAcknowledgementLink";
 import ReassignRecipientDialog from "./ReassignRecipientDialog";
 import {
   addPolicyRoundRecipients,
@@ -1284,7 +1285,7 @@ export default function PolicyAcknowledgements({
         </Text>
       );
     }
-    return (
+    const menu = (
       <MoreMenu
         ref={bindRowMenuRef(recipient.id)}
         label={t("ack.actionsFor", { name: recipient.displayName })}
@@ -1319,6 +1320,14 @@ export default function PolicyAcknowledgements({
           },
         ]}
       />
+    );
+    if (recipient.memberId || !activeRound) return menu;
+    return (
+      <InlineRow wrap="nowrap">
+        <CopyAcknowledgementLink access={access} id={recipient.id} iconOnly onScopeError={onScopeError}
+          onRefresh={() => loadRound(activeRound.id)} />
+        {menu}
+      </InlineRow>
     );
   };
 

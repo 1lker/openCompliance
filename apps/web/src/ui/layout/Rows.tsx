@@ -30,17 +30,6 @@ const densityByKind = {
   assignments: "compact",
 } as const;
 
-/** One heading for the people and actions across all groups, with a shared date when possible. */
-export function AssignmentHead({ person, assigned, action }: { person: string; assigned?: ReactNode; action?: string }) {
-  return (
-    <div className="oc-assignment-head">
-      <Text type="supporting" color="secondary">{person}</Text>
-      {assigned && <Text type="supporting" color="secondary"><span aria-hidden="true">· </span>{assigned}</Text>}
-      {action && <Text className="oc-assignment-action-label" type="supporting" color="secondary">{action}</Text>}
-    </div>
-  );
-}
-
 export type RowsProps = {
   /**
    * Collection density (LAYOUT-SPEC §3 and §5):
