@@ -18,3 +18,8 @@ export function truncateMiddle(value: string): string {
   const truncated = `${head}${ELLIPSIS}${tail}`;
   return truncated.length < value.length ? truncated : value;
 }
+
+/** Keep only the identifier ending, hiding at least the first character even on short IDs. */
+export function identifierEnding(value: string): string {
+  return ELLIPSIS + value.slice(1).slice(-TAIL_LENGTH);
+}
