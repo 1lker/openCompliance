@@ -311,6 +311,7 @@ pub async fn read_page(
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Statement creation or a selected control revision unavailable in this scope", body = ApiError),
         (status = 409, description = "Stale or unchanged control revision, revision limit reached or request ID reused", body = ApiError),
+        (status = 413, description = "Statement request exceeds 3 MiB", body = ApiError),
         (status = 422, description = "A selected revision exceeds 30 framework citations or the statement exceeds 1,000 linked receipts", body = ApiError),
         (status = 500, description = "Statement could not be recorded", body = ApiError)
     )
@@ -321,7 +322,13 @@ pub async fn create(
     payload: Result<Json<CreateApplicabilityStatement>, JsonRejection>,
 ) -> Result<(StatusCode, Json<StatementResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            AppError::payload_too_large(ErrorCode::ApplicabilityStatementTooLarge)
+        } else {
+            invalid()
+        }
+    })?;
     if input.workspace_id != member.workspace_id {
         return Err(not_found());
     }
