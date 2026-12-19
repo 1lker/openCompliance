@@ -111428,7 +111428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many failed sign-in attempts, or too many sign-ins are waiting; Retry-After says when to try again */
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;

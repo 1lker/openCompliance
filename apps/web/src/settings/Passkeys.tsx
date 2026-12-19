@@ -95,7 +95,10 @@ function RemovePasskeyDialog({ access, passkey, onClose }: { access: WorkspaceAc
   const toast = useActionToast();
   const refresh = useRefresh(access);
   const remove = useMutation({
-    mutationFn: () => removePasskey(passkey.id),
+    // A passkey that is already gone (removed in another tab) is removed as far as the reader is concerned.
+    mutationFn: () => removePasskey(passkey.id).catch((failure: unknown) => {
+      if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+    }),
     onSuccess: () => {
       void refresh();
       toast.done(t("account.passkeyRemovedToast"));

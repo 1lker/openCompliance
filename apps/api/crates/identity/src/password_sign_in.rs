@@ -842,12 +842,9 @@ pub async fn start(
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let setup = setup_allowed(&mut tx, &state, &headers, &member).await?;
     if setup.replaces {
-        // The member's row first, as every sign-in holds it before the password or passkey it
-        // checks: a sign-in under way finishes before anything here is removed, or waits and
-        // finds it gone.
-        if !access::hold_membership(&mut tx, &member.workspace_id, &member.member_id).await? {
-            return Err(errors::not_found());
-        }
+        // This transaction shares the member's row since it read the session, and every
+        // sign-in holds that row alone: a sign-in under way had finished before this began,
+        // and the next one waits and finds nothing to sign in with.
         // The recovery codes and any pending second step go with the row they belong to.
         sqlx::query("DELETE FROM member_passwords WHERE workspace_id = $1 AND member_id = $2")
             .bind(&member.workspace_id)

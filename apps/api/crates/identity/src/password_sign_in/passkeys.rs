@@ -19,7 +19,7 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
     errors, server_secret,
-    signin_throttle::{PeerAddr, SignInThrottle},
+    signin_throttle::{self, PeerAddr, SignInThrottle},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json as Kept};
@@ -40,8 +40,9 @@ const MEMBER_PASSKEYS: i64 = 10;
 /// Passkey sign-ins that may be waiting for their device at once, on the whole server. Anybody
 /// may start one, so the table that keeps them has a ceiling.
 const WAITING_SIGN_INS: i64 = 2000;
-/// And from one address, so that one address cannot use the server's ceiling up and keep
-/// everybody else from starting.
+/// And from one address. At either ceiling a new sign-in takes the place of the oldest one
+/// waiting, of that address or of the server: nobody is kept from starting by what others left
+/// open, and the table stays as small.
 const SOURCE_SIGN_INS: i64 = 20;
 /// The longest name a member may give a passkey.
 const NAME_MAX_CHARS: usize = 80;
@@ -180,9 +181,6 @@ pub async fn start(
 ) -> Result<Json<PasskeyCreation>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let site = site(&state).ok_or_else(|| errors::conflict(ErrorCode::SignInMethodUnavailable))?;
-    if !access::hold_membership(&mut tx, &member.workspace_id, &member.member_id).await? {
-        return Err(errors::not_found());
-    }
     may_add(&mut tx, &state, &headers, &member).await?;
     let kept: Vec<(Vec<u8>, Vec<u8>)> = sqlx::query_as(
         "SELECT credential_id, user_handle FROM member_passkeys
@@ -287,11 +285,8 @@ pub async fn confirm(
     }
     let answer: RegisterPublicKeyCredential =
         serde_json::from_value(input.credential).map_err(|_| errors::invalid())?;
-    if !access::hold_membership(&mut tx, &member.workspace_id, &member.member_id).await? {
-        return Err(errors::not_found());
-    }
-    // Under the member's row, so two answers to one challenge take turns and the second finds
-    // nothing waiting. The challenge is answered once: it stays used when the answer is refused.
+    // Two answers to one challenge take turns on its row, and the second finds nothing
+    // waiting. The challenge is answered once: it stays used when the answer is refused.
     let waiting: Option<(Vec<u8>, Kept<PasskeyRegistration>)> = sqlx::query_as(
         "DELETE FROM passkey_registrations
          WHERE workspace_id = $1 AND member_id = $2 AND expires_at > statement_timestamp()
@@ -381,9 +376,6 @@ pub async fn remove(
 ) -> Result<StatusCode, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
-    if !access::hold_membership(&mut tx, &member.workspace_id, &member.member_id).await? {
-        return Err(errors::not_found());
-    }
     let removed = sqlx::query(
         "DELETE FROM member_passkeys WHERE id = $1 AND workspace_id = $2 AND member_id = $3",
     )
@@ -465,7 +457,7 @@ pub struct PasskeyRequest {
         (status = 200, description = "The challenge for the device; the step cookie names it", body = PasskeyRequest),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Passkey sign-in is unavailable in this mode", body = ApiError),
-        (status = 429, description = "Too many failed sign-in attempts, or too many sign-ins are waiting; Retry-After says when to try again", body = ApiError),
+        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The sign-in could not be started", body = ApiError)
     )
 )]
@@ -480,7 +472,9 @@ pub async fn sign_in(
     state.access.require_origin(&headers)?;
     let attempt = Attempt::new(throttle, peer, &headers);
     attempt.admit_source()?;
-    let source = attempt.source.map(|source| source.to_string());
+    let source = attempt
+        .source
+        .map(|source| signin_throttle::counted_source(source).to_string());
     let (request, authentication) = site
         .start_discoverable_authentication()
         .map_err(|_| unavailable())?;
@@ -512,16 +506,26 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    let (waiting, from_source): (i64, i64) = sqlx::query_as(
-        "SELECT count(*), count(*) FILTER (WHERE source = $1) FROM passkey_sign_ins",
+    // Room for this one: the address's oldest go first, then the server's.
+    sqlx::query(
+        "DELETE FROM passkey_sign_ins WHERE digest IN (
+             SELECT digest FROM passkey_sign_ins WHERE source = $1
+             ORDER BY expires_at DESC, digest OFFSET $2 FOR UPDATE SKIP LOCKED)",
     )
     .bind(&source)
-    .fetch_one(&mut *tx)
+    .bind(SOURCE_SIGN_INS - 1)
+    .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if waiting >= WAITING_SIGN_INS || from_source >= SOURCE_SIGN_INS {
-        return Err(access::ended::rate_limited_error(30));
-    }
+    sqlx::query(
+        "DELETE FROM passkey_sign_ins WHERE digest IN (
+             SELECT digest FROM passkey_sign_ins
+             ORDER BY expires_at DESC, digest OFFSET $1 FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(WAITING_SIGN_INS - 1)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     sqlx::query("INSERT INTO passkey_sign_ins (digest, state, source) VALUES ($1, $2, $3)")
         .bind(digest.as_slice())
         .bind(Kept(&authentication))

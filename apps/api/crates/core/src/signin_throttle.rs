@@ -58,6 +58,12 @@ fn signup_source(source: IpAddr) -> IpAddr {
     }
 }
 
+/// The address a count that is kept per address goes under: an IPv6 address stands for its /64,
+/// which is what one subscriber is given, so one subscriber is one address.
+pub fn counted_source(source: IpAddr) -> IpAddr {
+    signup_source(source)
+}
+
 /// Alias handling is for rate accounting only. Never change the verified recipient.
 fn signup_inbox(local: &str, domain: &str) -> String {
     let local = local.split_once('+').map_or(local, |(base, _)| base);

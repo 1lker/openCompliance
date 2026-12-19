@@ -163,7 +163,7 @@
     "passkeysUnsupported": "Bu tarayıcı geçiş anahtarı kullanamıyor.",
     "addPasskey": "Geçiş anahtarı ekle",
     "passkeyName": "Ad",
-    "passkeyNameHelp": "Geçiş anahtarlarınızı birbirinden ayırır; örneğin her birini tutan cihazın adını verin.",
+    "passkeyNameHelp": "Geçiş anahtarlarınızı birbirinden ayırmanızı sağlar; örneğin her birini tutan cihazın adını verin.",
     "passkeyNameNeeded": "Devam etmek için bir ad girin.",
     "passkeyNameTooLong_one": "En fazla {{count}} karakter kullanın.",
     "passkeyNameTooLong_other": "En fazla {{count}} karakter kullanın.",

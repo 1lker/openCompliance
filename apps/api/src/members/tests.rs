@@ -1971,7 +1971,19 @@ struct Device {
 }
 
 impl Device {
-    fn new(credential: [u8; 16]) -> Self {
+    /// A device with a new passkey of its own. Its ID is random, as a real one is: the
+    /// database the test runs on may hold the passkeys of an earlier run.
+    fn new() -> Self {
+        use ring::rand::SecureRandom;
+        let mut credential = [0; 16];
+        ring::rand::SystemRandom::new()
+            .fill(&mut credential)
+            .unwrap();
+        Self::claiming(credential)
+    }
+
+    /// A device that says it holds the passkey with this ID, with a key of its own.
+    fn claiming(credential: [u8; 16]) -> Self {
         use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
         let random = ring::rand::SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &random).unwrap();
@@ -2562,7 +2574,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     // session, however old, as a first password does.
     let old = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
     age_sessions().await.unwrap();
-    let mut device = Device::new([7; 16]);
+    let mut device = Device::new();
     let (status, started) = start_passkey(old.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     assert_eq!(started["access"]["memberId"], "pat");
@@ -2613,7 +2625,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     let (status, started) = start_passkey(lapsing.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     age_sessions().await.unwrap();
-    let late = Device::new([6; 16]).create(&started["publicKey"]);
+    let late = Device::new().create(&started["publicKey"]);
     let (status, body) = add_passkey(lapsing, late).await;
     assert_eq!(
         (status, body),
@@ -2642,7 +2654,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     // The rule holds for a member an operator created on the host, who has no profile, and a
     // member removes their own passkeys only: another's reads as none.
-    let mut sams = Device::new([8; 16]);
+    let mut sams = Device::new();
     let (status, started) = start_passkey(other.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     let (status, body) = add_passkey(other.clone(), sams.create(&started["publicKey"])).await;
@@ -2671,7 +2683,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
             .is_none_or(Vec::is_empty)
     );
     // Another device that claims the same passkey signs with a key the server never saw.
-    let mut stranger = Device::new([7; 16]);
+    let mut stranger = Device::claiming(device.credential);
     stranger.handle = device.handle.clone();
     let (status, _, body) = answer(step.clone(), stranger.get(&asked, true)).await;
     assert_eq!((status, &body), (StatusCode::UNAUTHORIZED, &refusal));
@@ -2760,7 +2772,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // Removing a passkey ends the member's other sessions, and it signs nobody in again.
-    let mut second = Device::new([9; 16]);
+    let mut second = Device::new();
     let (status, started) = start_passkey(recent.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     let (status, body) = add_passkey(recent.clone(), second.create(&started["publicKey"])).await;
@@ -2800,18 +2812,18 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         (2, 2)
     );
 
-    // Anybody may ask for a challenge, so one address keeps only so many open: it cannot use
-    // up what the whole server keeps and leave no member a way to start.
-    let mut open = 0;
-    loop {
-        let (status, _, _) = signed_out(&app, "/api/sign-in/passkey", None, json!({})).await;
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            break;
-        }
-        assert_eq!(status, StatusCode::OK);
-        open += 1;
-        assert!(open <= 20, "no ceiling after {open} open sign-ins");
+    // Anybody may ask for a challenge, so one address keeps only so many open, and it cannot
+    // use up what the whole server keeps. A new one takes the place of the address's oldest:
+    // nobody is kept from starting, also not by what an earlier run of this test left open.
+    let (first, asked) = ask().await;
+    for _ in 0..19 {
+        ask().await;
     }
+    let (latest, asked_latest) = ask().await;
+    let (status, _, _) = answer(first, sams.get(&asked, true)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, body) = answer(latest, sams.get(&asked_latest, true)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let most: i64 = sqlx::query_scalar(
         "SELECT max(open) FROM (SELECT count(*) AS open FROM passkey_sign_ins
                                 WHERE source IS NOT NULL GROUP BY source) AS sources",
@@ -2819,5 +2831,5 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(most, 20);
+    assert_eq!(most, 19);
 }
