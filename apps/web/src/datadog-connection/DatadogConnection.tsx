@@ -35,7 +35,8 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import DatadogAccessRegion, { datadogSiteLabel } from "./DatadogAccessRegion";
 import DatadogNotice, {
   PARAMETER_LABELS,
-  type DataFailure } from "./DatadogNotice";
+  type DataFailure,
+} from "./DatadogNotice";
 import DatadogPostureRegion, { retentionDaysText } from "./DatadogPostureRegion";
 import {
   datadogConnectionKeys,
