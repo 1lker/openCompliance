@@ -92,6 +92,18 @@ fn valid_client_id(value: &str) -> bool {
 }
 
 impl Config {
+    /// Check the submitted credential with the configured client and target only.
+    pub async fn accepts_replacement(&self, value: &str) -> bool {
+        let Some(token) = ClientSecret::new(value) else {
+            return false;
+        };
+        let until = deadline();
+        let Ok(access) = self.falcon.token(&self.client_id, &token, until).await else {
+            return false;
+        };
+        self.falcon.hosts(&access, until).await.error.is_none()
+    }
+
     pub fn workspace(&self) -> &str {
         &self.workspace
     }
@@ -328,10 +340,13 @@ pub async fn observe_all(
     let mut inputs = Inputs::empty(started_at);
     inputs.roster = roster;
 
-    let secret = tokio::fs::read_to_string(&config.client_secret_file)
-        .await
-        .ok()
-        .and_then(|value| ClientSecret::new(&value));
+    let secret = open_compliance_connectors::saved_settings::credential(
+        crate::connector_contract::Provider::CrowdstrikeFalcon,
+        CLIENT_SECRET_FILE,
+        &config.client_secret_file,
+        ClientSecret::new,
+    )
+    .await;
 
     let failure = match secret {
         None => {
