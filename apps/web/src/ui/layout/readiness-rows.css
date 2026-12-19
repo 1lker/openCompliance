@@ -62,7 +62,6 @@
   margin: 0;
 }
 
-
 .oc-readiness-row-name {
   display: flex;
   align-items: center;
@@ -104,4 +103,10 @@
   .oc-readiness-evidence > div { justify-content: space-between; }
 }
 
-.oc-readiness-add { display: flex; flex-wrap: wrap; gap: var(--spacing-1); }
+/* Offset the ghost button padding so the first plus lines up with the facts on each line. */
+.oc-readiness-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}

@@ -35,7 +35,7 @@ export type ReadinessRow = {
   evidence?: readonly { key: string; label: string; description: string; count: string }[];
   action?: ReactNode;
   menu?: ReactNode;
-  /** Rows of the framework's parts, drawn indented under it. */
+  /** Rows of the framework's parts, shown below it. */
   children?: readonly ReadinessRow[];
   /** The parts that can still be added, as quiet add buttons under the parts. */
   addable?: readonly ReadinessPart[];
@@ -72,8 +72,11 @@ function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
         <dl className="oc-readiness-evidence">
           {row.evidence.map(({ key, label, description, count }) => (
             <div key={key}>
-              <dt><Text type="supporting" color="secondary" aria-hidden>{label}</Text><VisuallyHidden>{description}</VisuallyHidden></dt>
-              <dd><Text type="supporting" hasTabularNumbers>{count}</Text></dd>
+              <dt>
+                <Text type="supporting" color="secondary" aria-hidden>{label}</Text>
+                <VisuallyHidden>{description}</VisuallyHidden>
+              </dt>
+              <dd><Text type="supporting" color="primary" hasTabularNumbers>{count}</Text></dd>
             </div>
           ))}
         </dl>
@@ -84,7 +87,7 @@ function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
 
 /**
  * The active frameworks as one list: each framework a row with its readiness drawn as a bar of met, due soon and not
- * met requirements and the figure beside it; a framework with parts lists them indented under it.
+ * met requirements and the figure beside it; a framework with parts lists them below it.
  */
 export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; label: string }) {
   return (
