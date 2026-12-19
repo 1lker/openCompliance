@@ -380,6 +380,7 @@ export default function JiraTicketsRegion({
     ? run.assessment
     : null;
   const tickets = assessment ? assessment.tickets : [];
+  if (settingsNamed && tickets.length === 0) return null;
   const meta = assessment
     && run?.failure === null
     && hasCompleteCollection(assessment)
@@ -450,6 +451,7 @@ export function JiraAccessRequestsRegion({
     ? accessRun.assessment
     : null;
   const tickets = assessment ? assessment.tickets : [];
+  if (settingsNamed && tickets.length === 0) return null;
   const meta = assessment
     && run?.failure === null
     && hasCompleteCollection(assessment)

@@ -122,7 +122,7 @@ function buildTestRows(
           || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
-        title: entry?.title ?? fallbackTitle,
+        title: fallbackTitle,
         status: "ready",
         result: runCheck.assessment.outcome,
         coverage: COVERAGE_KINDS[runCheck.assessment.coverage],
@@ -149,7 +149,7 @@ function buildTestRows(
     if (scope) {
       return {
         ruleId,
-        title: entry?.title ?? fallbackTitle,
+        title: fallbackTitle,
         status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
@@ -164,7 +164,7 @@ function buildTestRows(
     if (catalogState !== "ready") {
       return {
         ruleId,
-        title: entry?.title ?? fallbackTitle,
+        title: fallbackTitle,
         status: catalogState === "loading" ? "loading" : "unavailable",
         result: null,
         coverage: null,
@@ -176,7 +176,7 @@ function buildTestRows(
 
     return {
       ruleId,
-      title: entry?.title ?? fallbackTitle,
+      title: fallbackTitle,
       status: "ready",
       result: "not_run",
       coverage: null,

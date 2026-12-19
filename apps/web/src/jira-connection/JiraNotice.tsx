@@ -1,3 +1,4 @@
+import { MissingSettingsNotice } from "../connector-screen/ConnectorScreenNotice";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
@@ -363,6 +364,18 @@ export default function JiraNotice({ connection, dataFailure }: {
     overlappingJiraAccessStatuses(connection.accessRequestParameters),
   );
 
+  // Keep the specific overlap and legacy advice when the run cannot name every missing setting.
+  const settings = [
+    { state: changeSettings, ruleId: JIRA_RULE_ID, title: t("providers.jira.jiraCloudChangeApprovals"), labels: PARAMETER_LABELS },
+    { state: accessSettings, ruleId: JIRA_ACCESS_RULE_ID, title: t("providers.jira.jiraCloudAccessRequestApprovals"), labels: ACCESS_PARAMETER_LABELS },
+  ];
+  if (settings.every(({ state }) => !state || (!state.hasOverlap && state.missingParameters.length > 0))) {
+    const tests = settings.flatMap(({ state, ruleId, title, labels }) => state ? [{
+      ruleId, title, missing: state.missingParameters.map((key) => labels[key] ?? key),
+    }] : []);
+    if (tests.length > 0) return <MissingSettingsNotice tests={tests} />;
+  }
+
   if (changeSettings && accessSettings) {
     if (changeSettings.overlapOnly && accessSettings.overlapOnly) {
       return (
@@ -373,9 +386,9 @@ export default function JiraNotice({ connection, dataFailure }: {
           description={(
             <>
               {t("providers.jira.makeApprovedStatusesDisjointFromImplementedStatusesOn")}{" "}
-              <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
+              <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
               {t("providers.jira.andFromAccessGrantedStatusesOn")}{" "}
-              <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunAgain")}
+              <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunAgain")}
             </>
           )}
         />
@@ -396,9 +409,9 @@ export default function JiraNotice({ connection, dataFailure }: {
             {anyOverlap
               ? t("providers.jira.configuresMissingSettingsAndMakesApprovedStatusesDisjoint")
               : t("providers.common.setsTheRequiredParameters")}{" "}
-            {t("providers.common.on")} <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
+            {t("providers.common.on")} <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
             {t("providers.common.and3")}{" "}
-            <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunsAgain")}
+            <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunsAgain")}
           </>
         )}
       />
@@ -418,12 +431,12 @@ export default function JiraNotice({ connection, dataFailure }: {
             <>
               {listFormat().format(changeSettings.overlapping)}{" "}
               {t("providers.jira.inBothApprovedAndImplementedStatusesMakeThem", { count: changeSettings.overlapping.length })}{" "}
-              <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
+              <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
             </>
           ) : (
             <>
               {t("providers.jira.approvedAndImplementedStatusesOverlappedDuringTheLatest")}{" "}
-              <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
+              <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
             </>
           )}
         />
@@ -444,13 +457,13 @@ export default function JiraNotice({ connection, dataFailure }: {
         description={emergencyOnly && !changeSettings.hasOverlap ? (
           <>
             {t("providers.common.setBothTheEmergencyChangeLabelAndRetrospective")}{" "}
-            <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
+            <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
           </>
         ) : (
           <>
             {t("providers.jira.configureTheJiraProjectsIssueTypesApprovedStatuses")}
             {changeSettings.hasOverlap ? t("providers.jira.andMakeApprovedAndImplementedStatusesDisjoint") : ""} {t("providers.common.on")}{" "}
-            <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
+            <TextLink type="inherit" href={testRecordHref(JIRA_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
           </>
         )}
       />
@@ -470,14 +483,14 @@ export default function JiraNotice({ connection, dataFailure }: {
             <>
               {listFormat().format(accessSettings.overlapping)}{" "}
               {t("providers.jira.inBothApprovedAndAccessGrantedStatusesMake", { count: accessSettings.overlapping.length })}{" "}
-              <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
+              <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
                 {t("providers.common.theAccessRequestTestAposSSettingsPage")}
               </TextLink>{t("providers.common.thenRunAgain")}
             </>
           ) : (
             <>
               {t("providers.jira.approvedAndAccessGrantedStatusesOverlappedDuringThe")}{" "}
-              <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
+              <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
                 {t("providers.common.theAccessRequestTestAposSSettingsPage")}
               </TextLink>{t("providers.common.thenRunAgain")}
             </>
@@ -497,7 +510,7 @@ export default function JiraNotice({ connection, dataFailure }: {
           <>
             {t("providers.jira.configureTheJiraAccessRequestProjectsIssueTypes")}
             {accessSettings.hasOverlap ? t("providers.jira.andMakeApprovedAndAccessGrantedStatusesDisjoint") : ""} {t("providers.common.on")}{" "}
-            <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
+            <TextLink type="inherit" href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
               {t("providers.common.theAccessRequestTestAposSSettingsPage")}
             </TextLink>{t("providers.common.thenRunAgain")}
           </>

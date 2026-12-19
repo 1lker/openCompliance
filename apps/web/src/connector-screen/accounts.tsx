@@ -83,9 +83,10 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
   const listed = rows
     .filter((row) => row.inScope)
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "en"));
+  if (resultNamed && listed.length === 0 && parameters.length === 0 && !suggestion) return null;
   return (
     <RunRegion provider={provider} title={title} ruleId={ruleId} hasRun={assessment !== null} disconnected={disconnected} parameters={parameters} unsetNamed={unsetNamed} suggestion={suggestion}>
-      {assessment && !resultNamed && (assessment.coverage === "unknown" ? (
+      {assessment && (!resultNamed || listed.length > 0) && (assessment.coverage === "unknown" ? (
         // The page's notice already says why nothing was read.
         sourceNamed ? null : <Quiet>{assessment.reason.trim() || unreadText}</Quiet>
       ) : (
