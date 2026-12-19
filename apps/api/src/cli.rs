@@ -43,6 +43,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
 }
 
 async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
+    if arguments == ["rotate-encryption-secret"] {
+        deployment_check::rotation::run().await?;
+        println!(
+            "Rotation committed. Switch every server to the replacement secret before restarting."
+        );
+        return Ok(());
+    }
     if arguments == ["check-deployment"] {
         let report = deployment_check::inspect().await;
         println!("{}", serde_json::to_string(&report)?);
