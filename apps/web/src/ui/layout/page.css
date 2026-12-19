@@ -1298,6 +1298,13 @@ ol.oc-rows {
   text-overflow: ellipsis;
 }
 
+.oc-comment-total {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  vertical-align: middle;
+}
+
 /* Chromium needs a resolved length for overflow-clip-margin. A direct calc() computes to zero. */
 @property --oc-owner-clip-margin {
   syntax: "<length>";

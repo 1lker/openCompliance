@@ -12,7 +12,8 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
-import { openThreadsFact } from "../comments/transport";
+import { commentColumn } from "../comments/CommentCount";
+import { type CommentCounts, commentFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -83,10 +84,10 @@ export function VendorList({
   batchNotice,
   onRetry,
   onRoute,
-  openThreads,
+  commentCounts,
 }: {
-  /** Open comment threads by vendor ID; a vendor not listed has none. */
-  openThreads?: ReadonlyMap<string, number>;
+  /** Comment counts by vendor ID; a vendor not listed has none. */
+  commentCounts?: ReadonlyMap<string, CommentCounts>;
   route: VendorRoute;
   state: Loaded<VendorPage>;
   canManage: boolean;
@@ -170,9 +171,9 @@ export function VendorList({
     { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
     // A row names a certificate only when there is one; "No certificate" on every row says nothing the peek does not.
     ...(showCertificate ? [{ key: "certificate", size: "time" as const, content: rowCertificate(vendor) }] : []),
-    // A place for open threads only while a row of the list has one, so no register carries an empty column.
-    ...(openThreads && openThreads.size > 0
-      ? [{ key: "threads", size: "text" as const, content: openThreadsFact(openThreads.get(vendor.id)) }]
+    // A place for comments only while a row of the list has one, so no register carries an empty column.
+    ...(commentCounts && commentCounts.size > 0
+      ? [commentColumn(commentCounts.get(vendor.id))]
       : []),
   ];
 
@@ -198,10 +199,10 @@ export function VendorList({
           />
         )}
         columns={rowColumns(vendor).filter(({ key }) => shown(key))}
-        // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
+        // Comments share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
         date={(
           <InlineFacts items={[
-            shown("threads") && openThreadsFact(openThreads?.get(vendor.id)),
+            shown("threads") && commentFact(commentCounts?.get(vendor.id)),
             shown("certificate") && vendor.certificateExpiresOn ? <CertificateFact key="certificate" vendor={vendor} /> : false,
           ]} />
         )}

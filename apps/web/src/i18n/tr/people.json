@@ -834,6 +834,10 @@
     "upTo1000": "201–1.000"
   },
   "recordComments": {
+    "total_one": "{{value}} yorum",
+    "total_other": "{{value}} yorum",
+    "withOpen_one": "{{total}} · {{value}} açık konu",
+    "withOpen_other": "{{total}} · {{value}} açık konu",
     "files_one": "{{value}} dosya",
     "files_other": "{{value}} dosya",
     "wrongType": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu dosya türü kabul edilmiyor.",

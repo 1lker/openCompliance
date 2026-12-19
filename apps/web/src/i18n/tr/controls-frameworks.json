@@ -7,7 +7,7 @@
   "ordering": "Sıralama",
   "displayProperties": "Gösterilen alanlar",
   "controlHealth": "Kontrol durumu",
-  "threadProperty": "Açık yazışmalar",
+  "threadProperty": "Yorumlar",
   "theTestThatChecksThisControl": "Bu kontrolü doğrulayan test. Listedeki testlerden hiçbiri bu kontrolü doğrulamıyorsa boş bırakın.",
   "percentage": "%{{value}}",
   "trustServicesCategory": "Güven Hizmetleri Kategorisi",

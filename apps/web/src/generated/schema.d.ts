@@ -34004,23 +34004,19 @@ export interface components {
             id: string;
             prompt: string;
         };
-        /** @description How many threads on one record are not resolved. */
+        /** @description Visible comments including replies, and threads still open, on one record. */
         OpenThreadCount: {
             /** Format: int64 */
             openThreads: number;
             recordId: string;
+            /** Format: int64 */
+            total: number;
         };
-        /**
-         * @description The records of one kind that have threads that are not resolved, among those the signed-in
-         *     member may read.
-         */
+        /** @description Comment counts for records the signed-in member may read. */
         OpenThreadCounts: {
             access: components["schemas"]["Member"];
             recordKind: components["schemas"]["RecordKind"];
-            /**
-             * @description Every record of the kind with at least one open thread that the member may read, by ID; a
-             *     record that is not listed has none.
-             */
+            /** @description Records with open threads, plus resolved-only discussions when includeResolved is true. */
             records: components["schemas"]["OpenThreadCount"][];
         };
         OpenaiAssessment: {
@@ -58737,6 +58733,8 @@ export interface operations {
             query: {
                 /** @description Kind of the records */
                 recordKind: components["schemas"]["RecordKind"];
+                /** @description Include records with only resolved threads */
+                includeResolved?: boolean;
             };
             header?: never;
             path?: never;
@@ -58744,7 +58742,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The records of the kind with threads that are not resolved, among those the member may read, with how many each has */
+            /** @description Comment totals and open thread counts for readable records */
             200: {
                 headers: {
                     [name: string]: unknown;
