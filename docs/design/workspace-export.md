@@ -89,7 +89,7 @@ A user may have put confidential data inside them.
 ### V1 table inventory
 
 The [field inventory](../../apps/api/crates/audit/src/workspace_export/v1.rs)
-groups columns by treatment at migration 0569. The table below groups
+groups columns by treatment at migration 0570. The table below groups
 tables with the same rule. Installation-level tables stay on the target.
 Every export rule excludes rows belonging to any other workspace.
 Follow both cookie joins to reach `cookie_sites.workspace_id`.
@@ -177,7 +177,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `program_policy_submissions`, `program_profiles`, `program_responsibility_changes`, `program_risk_acceptance_decisions`, `program_risk_acceptances`, `program_risk_assessment_snapshots`, `program_risk_lifecycle_events`, `program_risk_owner_acceptances` |
 | Export · workspace_id | `program_risk_revision_scope_entries`, `program_risk_revisions`, `program_risk_scope_entries`, `program_risk_treatment_items`, `program_risks`, `program_scope_entries`, `program_scope_entry_revisions`, `program_scope_first_day_corrections` |
 | Export · workspace_id | `program_scope_periods`, `prowler_framework_tag_suggestions`, `prowler_import_settings`, `prowler_scan_findings`, `prowler_scan_imports`, `prowler_scan_scope_assessments`, `qualys_vmdr_check_schedules`, `qualys_vmdr_runs` |
-| Export · workspace_id | `questionnaire_answers`, `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `render_check_schedules`, `render_connections` |
+| Export · workspace_id | `questionnaire_answers`, `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `removed_connector_check_records`, `render_check_schedules`, `render_connections` |
 | Export · workspace_id | `render_runs`, `restore_drills`, `review_dispositions`, `review_evidence_receipts`, `review_follow_up_responses`, `review_follow_ups`, `rippling_check_schedules`, `rippling_runs` |
 | Export · workspace_id | `risk_assessment_methods`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
 | Export · workspace_id | `security_questionnaires`, `sentinelone_check_schedules`, `sentinelone_runs`, `sentry_check_schedules`, `sentry_runs`, `service_accounts`, `signing_confirmations`, `signing_outcomes` |
