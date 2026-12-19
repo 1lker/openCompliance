@@ -111,12 +111,12 @@ pub(super) async fn active_operator(
         (Ok((0, _)), _) => Probe::failed(
             ProbeId::ActiveOperator,
             "no_active_operator",
-            "No operator exists, so nobody can open the workspace. Issue access with: open-compliance-api issue-access <workspace> <member> operator",
+            "No workspace operator was found. Issue access with: open-compliance-api issue-access <workspace> <member> operator",
         ),
         (Ok((_, 0)), Some(_)) => Probe::failed(
             ProbeId::ActiveOperator,
             "operator_not_linked",
-            "No operator is linked to an identity at the configured issuer, so nobody can sign in. Link one with: open-compliance-api link-oidc-identity <workspace> <member> <subject> operator",
+            "No operator is linked to an identity at the configured issuer. Link one with: open-compliance-api link-oidc-identity <workspace> <member> <subject> operator",
         ),
         (Ok(_), _) => Probe::ok(ProbeId::ActiveOperator, "operator_present"),
     }

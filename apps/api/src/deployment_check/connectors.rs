@@ -1,8 +1,5 @@
 use super::OptionalConfiguration;
-use crate::{
-    oidc_routes::{self, AuthenticationMode},
-    runtime_access_configuration,
-};
+use crate::{oidc_routes, runtime_access_configuration};
 
 pub(super) struct AsyncConnectorChecks {
     pub(super) entra: OptionalConfiguration,
@@ -102,8 +99,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
             AsyncConnectorChecks::all(OptionalConfiguration::Disabled)
         }
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
+            Ok(_) => {
+                let oidc = super::live::SHARED_OIDC;
                 let (
                     entra,
                     okta,

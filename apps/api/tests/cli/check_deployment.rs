@@ -95,7 +95,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     let empty = [
         multi[0],
         multi[1],
-        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", ""),
+        (SIGNUP, "  "),
+        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", " \t"),
         ("OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE", ""),
         ("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES", "8388608"),
     ];
@@ -172,7 +173,15 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         "invalid"
     );
     assert_eq!(
-        check(None, &[("APPROVAL_EXAMPLE", "true")]).1["authentication"],
+        check(
+            None,
+            &[
+                ("APPROVAL_EXAMPLE", "true"),
+                ("OPEN_COMPLIANCE_AUTH_MODE", "  "),
+                ("OPEN_COMPLIANCE_OIDC_ISSUER", " \t")
+            ]
+        )
+        .1["authentication"],
         "approval_example"
     );
     let (exit, example_with_oidc) = check(
@@ -2137,7 +2146,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
         assert_eq!(configured[key], "configured", "{key}: configured");
     }
 
-    // Complete env vars with valid token files still report invalid without shared OIDC sign-in.
+    // The server accepts the same credentials with built-in sign-in.
     let (exit, preview_stdout, preview_stderr) = run(&["check-deployment"], None, &full);
     assert_eq!(exit, 1);
     assert_eq!(preview_stderr, "");
@@ -2146,7 +2155,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
     }
     let preview: Value = serde_json::from_str(&preview_stdout).unwrap();
     for key in providers {
-        assert_eq!(preview[key], "invalid", "{key}: preview without OIDC");
+        assert_eq!(preview[key], "configured", "{key}: preview without OIDC");
     }
 
     // Each platform connector is wired independently in deployment_check::inspect().
@@ -2498,13 +2507,13 @@ fn knowbe4_offline_check_validates_settings_and_api_key_file_without_leaking_sec
     fs::write(&key_file, format!("{secret}\n")).unwrap();
     assert_eq!(run_offline(&full).1["knowbe4"], "configured");
 
-    // Valid file without shared OIDC -> invalid.
+    // Valid file with built-in sign-in -> configured.
     let (exit, stdout, stderr) = run(&["check-deployment"], None, &full);
     assert_eq!(exit, 1);
     assert_eq!(stderr, "");
     assert!(!stdout.contains(secret));
     let preview: Value = serde_json::from_str(&stdout).unwrap();
-    assert_eq!(preview["knowbe4"], "invalid");
+    assert_eq!(preview["knowbe4"], "configured");
 }
 
 #[test]
