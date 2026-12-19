@@ -1,3 +1,8 @@
+import { Text } from "@astryxdesign/core/Text";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
+import { useIsNarrow } from "../ui/breakpoints";
+import { ConnectorTrainingState } from "./ConnectorTrainingState";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
@@ -5,7 +10,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, FilterSelector, InlineFacts, NarrowFilters, PageFailure, RecordPages, Region, RegisterTable, Rows, RowSummary } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -59,7 +64,29 @@ export default function TrainingList({
 }) {
   const { t } = useTranslation("people");
   const query = useQuery(trainingsQuery(access));
-  const trainings = query.data?.trainings ?? [];
+  const narrow = useIsNarrow();
+  const all = query.data?.trainings ?? [];
+  const groups = new Map(all.flatMap((training) => training.audience.groups.map(({ id, name }) => [id, name] as const)));
+  if (route.group && !groups.has(route.group)) groups.set(route.group, t("peopleList.group"));
+  const trainings = route.group
+    ? all.filter((training) => training.audience.groups.some(({ id }) => id === route.group))
+    : all;
+  const filter = (
+    <FilterSelector
+      label={t("trainingList.assignedGroup")}
+      isLabelHidden
+      options={[
+        { value: "any", label: t("peopleList.anyGroup") },
+        ...Array.from(groups, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
+      ]}
+      value={route.group ?? "any"}
+      defaultValue="any"
+      onChange={(value) => onNavigate({ group: value === "any" ? null : value, peek: null, page: 1 })}
+    />
+  );
+  const unmatched = query.data?.unmatched ?? [];
+  const pageSize = 25;
+  const page = Math.min(route.page, Math.ceil(unmatched.length / pageSize) || 1);
   const peekIndex = route.peek ? trainings.findIndex((training) => training.id === route.peek) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
 
@@ -71,7 +98,7 @@ export default function TrainingList({
       <RowSummary
         title={(
           <Link
-            href={peopleHref({ tab: "trainings", peek: training.id })}
+            href={peopleHref({ tab: "trainings", group: route.group, peek: training.id })}
             aria-current={route.peek === training.id ? "true" : undefined}
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
@@ -97,11 +124,21 @@ export default function TrainingList({
 
   return (
     <ContentStack>
+      {groups.size > 0 && (
+        <FilterBar label={t("trainingList.assignedGroup")}>
+          {narrow ? <NarrowFilters activeCount={route.group ? 1 : 0}>{filter}</NarrowFilters> : filter}
+        </FilterBar>
+      )}
       {query.isPending ? (
         <RegionSkeleton label={t("trainingList.loadingTrainings")} rows={5} />
       ) : query.isError && !query.data ? (
         <PageFailure kind="load" title={t("trainingList.couldNotLoadTrainings")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
+      ) : trainings.length === 0 && route.group ? (
+        <EmptyState variant="no-results" action={<Button label={t("peopleList.clearFilters")} variant="secondary"
+          onClick={() => onNavigate({ group: null, peek: null, page: 1 })} />}>
+          {t("trainingList.noGroupMatch")}
+        </EmptyState>
       ) : trainings.length === 0 ? (
         <EmptyState variant="first-use" action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
           {t("trainingList.emptyTrainings")}
@@ -114,6 +151,30 @@ export default function TrainingList({
           )}
           <RegisterTable kind="records" aria-label={t("trainingList.trainings")} data={trainings} idKey="id" columns={columns} isOneColumnList />
         </>
+      )}
+
+      {unmatched.length > 0 && (
+        <Region title={t("trainingList.unmatched")} description={t("trainingList.unmatchedHint")}>
+          <Rows aria-label={t("trainingList.unmatched")}>
+            {unmatched.slice((page - 1) * pageSize, page * pageSize).flatMap((account) =>
+              (account.records.length ? account.records : [null]).map((record, index) => (
+                <RowSummary
+                  key={`${account.source}-${account.email}-${index}`}
+                  title={<Text><bdi><BreakAtSeparators value={account.email} /></bdi></Text>}
+                  status={record && <ConnectorTrainingState record={record} />}
+                  meta={<InlineFacts items={[
+                    account.source,
+                    record ? record.contentName : t("trainingList.noEnrolment"),
+                    record?.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
+                  ]} />}
+                />
+              )))}
+          </Rows>
+          {unmatched.length > pageSize && (
+            <RecordPages label={t("trainingList.unmatched")} page={page} hasMore={page * pageSize < unmatched.length}
+              onChange={(next) => onNavigate({ page: next })} />
+          )}
+        </Region>
       )}
 
       <OverlayPresence value={route.peek}>

@@ -1,3 +1,4 @@
+import { ConnectorTrainingState } from "./ConnectorTrainingState";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
@@ -49,17 +50,6 @@ import { ActionLink } from "../ui/layout/ActionLink";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 const ANY_GROUP = "any";
-
-/** How a training tool's record stands, in the shared status forms. */
-function ConnectorTrainingState({ record }: { record: ConnectorTraining }) {
-  const label = translate(`peopleList.connectorTraining.${record.status}`);
-  switch (record.status) {
-    case "completed": return <StatusMark form="done" label={label} />;
-    case "past_due": return <StatusMark form="attention" label={label} />;
-    case "incomplete": return <StatusMark form="progress" label={label} />;
-    default: return <StatusMark form="badge" tone="neutral" label={label} />;
-  }
-}
 
 const STATUS_OPTIONS = [
   { value: "active", get label() { return translate("peopleList.active"); } },
