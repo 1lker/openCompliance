@@ -132,7 +132,7 @@
   },
   "confluence": {
     "site": "Site: the first part of your Confluence address, example for https://example.atlassian.net.",
-    "token": "Sign in as a dedicated Atlassian account that can view every space, and choose Create API token (the classic one, without scopes). Copy it.",
-    "connect": "Choose Connect Confluence, fill the site, the account's email and the token, and save."
+    "token": "Sign in with a dedicated Atlassian account that can access the Confluence site and view every space. Choose Create API token (without scopes). Name the token, choose an expiration date and select Create. Select Copy to clipboard now. You can't view the token again.",
+    "connect": "Choose Connect Confluence, enter the site, account email and API token, then select Save and connect."
   }
 }

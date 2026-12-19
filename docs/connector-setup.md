@@ -4487,8 +4487,8 @@ An administrator can connect it from **Connectors** > **Confluence** > **Connect
 The **Connect Confluence** form asks for **Site**, **Account email** and **API token**.
 
 1. **Site:** the first part of your Confluence address: `example` for `https://example.atlassian.net`.
-2. Use a dedicated Atlassian account that can view every space.
-3. Signed in as that account, open [id.atlassian.com](https://id.atlassian.com) > **Account settings** > **Security** > **Create and manage API tokens** > **Create API token** (a classic token, without scopes). Copy it.
+2. Use a dedicated Atlassian account with [site access (**Can use**)](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/) that can [view every space](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space-permissions/). The site lists only spaces visible to the account.
+3. Sign in as that account and open [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens). Choose **Create API token** (without scopes), name it, set an expiration date (1–365 days) and select **Create**. Select **Copy to clipboard** now. [Atlassian only shows the token once](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
 4. In Open Compliance, open **Connectors** > **Confluence**, choose **Connect Confluence**, fill the site, the account's email and the token, and choose **Save and connect**.
 
 Connected looks like this: the **Confluence** row on **Connectors** reads **Connected** and the anonymous access check shows a result.
