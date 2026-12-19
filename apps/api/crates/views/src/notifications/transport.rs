@@ -159,9 +159,12 @@ async fn pinned_ui_smtp(smtp: &Smtp) -> Result<(String, String), Failure> {
     let target = net_guard::resolve_and_validate_ui_smtp(&smtp.host, smtp.port, security)
         .await
         .map_err(map_send_guard_error)?;
-    let address = target
-        .pinned_addrs()
-        .first()
+    // One address is dialled; an IPv4 one first, since many containers have no IPv6 route.
+    let addrs = target.pinned_addrs();
+    let address = addrs
+        .iter()
+        .find(|addr| addr.is_ipv4())
+        .or_else(|| addrs.first())
         .ok_or(Failure::Unreachable)?
         .ip();
     Ok((address.to_string(), target.tls_server_name().to_owned()))

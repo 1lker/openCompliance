@@ -263,9 +263,14 @@ async fn saved_row(
     workspace: &str,
     lock: bool,
 ) -> Result<Option<Row>, AppError> {
-    let lock = if lock { " FOR UPDATE" } else { "" };
+    // A read shows only the relay the server uses; a save locks whatever row is there.
+    let (enabled, lock) = if lock {
+        ("", " FOR UPDATE")
+    } else {
+        (" AND enabled", "")
+    };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM workspace_smtp_config WHERE workspace_id = $1{lock}"
+        "SELECT {COLUMNS} FROM workspace_smtp_config WHERE workspace_id = $1{enabled}{lock}"
     )))
     .bind(workspace)
     .fetch_optional(db)
@@ -644,7 +649,8 @@ pub async fn test(
     tx.rollback().await.map_err(errors::database_unavailable)?;
     let checked = check(input, saved.as_ref())?;
     let domain = sender_domain(&checked.from).ok_or_else(errors::invalid)?;
-    if !admit_test(&member.workspace_id) {
+    // Without an address nothing is sent, so the allowance is not spent.
+    if recipient.is_some() && !admit_test(&member.workspace_id) {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     let smtp = Smtp {
