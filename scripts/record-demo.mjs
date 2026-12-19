@@ -230,6 +230,7 @@ const SCENES = [
     await hold(seconds(1.5));
     await glideTo(page.getByText("ISO/IEC 27001").first());
     await hold(seconds(1));
+    await page.getByRole("button", { name: /^Security\b/, expanded: false }).click();
     await glideTo(page.getByRole("button", { name: "NIS2 Directive and Implementing Regulation", exact: true }), seconds(1.5));
     await hold(seconds(1.2));
   },

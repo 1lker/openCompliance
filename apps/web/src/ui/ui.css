@@ -338,11 +338,27 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: none;
 }
 
+/* A preview can leave a desktop header with only a phone-width column. Let the actions move
+ * below the title before they force a word to split. */
+:root[data-oc-peek-push] .oc-page-header-row {
+  flex-wrap: wrap;
+}
+
+:root[data-oc-peek-push] .oc-header-title-slot {
+  flex-basis: min-content;
+}
+
+:root[data-oc-peek-push] .oc-header-actions {
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
   min-inline-size: min(100%, min-content);
 }
 
+:root[data-oc-peek-push] .oc-header-heading,
 .oc-page-header-row[data-title-primary="true"] .oc-header-heading {
   --_astryx-text-overflow-wrap: break-word;
   overflow-wrap: break-word;

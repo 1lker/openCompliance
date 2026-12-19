@@ -771,7 +771,7 @@ export function areaBreadcrumbsForView(
     ];
   }
   if (view === "trust-center") {
-    return [{ label: t("nav.audits") }, { label: t("nav.trustCenter"), href: workspaceHref("trust-center") }];
+    return [{ label: t("nav.trustCenter") }];
   }
 
   if (view === "settings") {

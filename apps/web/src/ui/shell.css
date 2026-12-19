@@ -396,11 +396,21 @@ a.oc-inset-crumb:focus-visible {
   display: none;
 }
 
-/* A phone has no room for the workspace's name before a trail: the trail alone says where the page sits. */
+a.oc-inset-crumb-root > svg {
+  display: none;
+}
+
+/* Keep the workspace link before the ancestors on a phone without squeezing their labels. */
 @media (width < 40rem) {
-  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb-root,
-  .oc-inset-trail:has(.oc-breadcrumbs)::before {
+  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root > span,
+  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) span.oc-inset-crumb-root,
+  .oc-inset-crumbs:not(:has(a)) + .oc-inset-trail::before {
     display: none;
+  }
+
+  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) a.oc-inset-crumb-root > svg {
+    display: block;
+    padding: var(--spacing-1);
   }
 
   .oc-inset-trail {
