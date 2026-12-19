@@ -1719,6 +1719,10 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("POST", "/sign-in/password"),
     // The second step, for the browser the first step gave its cookie to; it opens the session.
     ("POST", "/sign-in/code"),
+    // A passkey sign-in: the challenge for the device, before any session.
+    ("POST", "/sign-in/passkey"),
+    // The device's answer, for the browser the challenge gave its cookie to; it opens the session.
+    ("POST", "/sign-in/passkey/finish"),
     // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.

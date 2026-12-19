@@ -44,6 +44,18 @@ allow = [
 ]
 confidence-threshold = 0.8
 
+# Reason: the passkey (WebAuthn) verification library and its own crates are MPL-2.0, a file-level
+# copyleft licence: it asks that changes to those files be shared, and asks nothing of the code
+# that uses them, which stays Apache-2.0. They are used unchanged from crates.io. Allowed for
+# these five crates by name only, so no other MPL-2.0 crate comes in unreviewed.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "webauthn-rs" },
+    { allow = ["MPL-2.0"], crate = "webauthn-rs-core" },
+    { allow = ["MPL-2.0"], crate = "webauthn-rs-proto" },
+    { allow = ["MPL-2.0"], crate = "webauthn-attestation-ca" },
+    { allow = ["MPL-2.0"], crate = "crypto-glue" },
+]
+
 [bans]
 # Reason: Warn on duplicate crate major versions (non-blocking hygiene).
 multiple-versions = "warn"

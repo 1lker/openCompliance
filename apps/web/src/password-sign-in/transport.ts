@@ -8,6 +8,7 @@ import { ApiError, readErrorCode } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { createSignInThrottledError } from "../workspace-session/signInError";
+import { decodePasskeys, type Passkey } from "./passkeys";
 
 /**
  * Longest a request that checks a password may take. The server waits up to ten seconds for the check's turn and
@@ -19,12 +20,17 @@ export const PASSWORD_CHECK_TIMEOUT_MS = 25_000;
 /** The shortest password the server keeps (`password_too_short` below it). */
 export const PASSWORD_MIN_LENGTH = 12;
 
-/** Whether this server signs members in with a password. A failed read offers the link alone. */
-export async function loadPasswordOffered(signal?: AbortSignal): Promise<boolean> {
+/** The ways this server signs members in by themselves. A failed read offers the link alone. */
+export type OwnSignInWays = { password: boolean; passkey: boolean };
+
+export async function loadOwnSignInWays(signal?: AbortSignal): Promise<OwnSignInWays> {
   const response = await fetch("/api/sign-in", { signal, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status);
   const options: unknown = await response.json();
-  return isRecord(options) && options.password === true;
+  return {
+    password: isRecord(options) && options.password === true,
+    passkey: isRecord(options) && options.passkey === true,
+  };
 }
 
 async function post(path: string, body: unknown): Promise<Response> {
@@ -55,7 +61,7 @@ export async function finishPasswordSignIn(input: components["schemas"]["SecondS
   clearAccessEnded();
 }
 
-export type AccountSignIn = Omit<components["schemas"]["AccountSignIn"], "access">;
+export type AccountSignIn = Omit<components["schemas"]["AccountSignIn"], "access" | "passkeys"> & { passkeys: Passkey[] };
 export type AuthenticatorSetup = Omit<components["schemas"]["AuthenticatorSetup"], "access">;
 
 async function account(access: WorkspaceAccess, path: string, options: RequestInit) {
@@ -68,8 +74,9 @@ async function account(access: WorkspaceAccess, path: string, options: RequestIn
 }
 
 function decodeAccountSignIn(payload: Record<string, unknown>): AccountSignIn {
-  const { offered, email, password, canReplace } = payload;
+  const { offered, email, password, canReplace, passkeysOffered, canAddPasskey } = payload;
   if (typeof offered !== "boolean" || typeof canReplace !== "boolean"
+    || typeof passkeysOffered !== "boolean" || typeof canAddPasskey !== "boolean"
     || (email !== null && email !== undefined && typeof email !== "string")
     || (password !== null && password !== undefined
       && (!isRecord(password) || typeof password.changedAt !== "string" || typeof password.recoveryCodesLeft !== "number"))) {
@@ -78,6 +85,9 @@ function decodeAccountSignIn(payload: Record<string, unknown>): AccountSignIn {
   return {
     offered,
     canReplace,
+    passkeysOffered,
+    canAddPasskey,
+    passkeys: decodePasskeys(payload.passkeys),
     email: typeof email === "string" ? email : null,
     password: isRecord(password)
       ? { changedAt: password.changedAt as string, recoveryCodesLeft: password.recoveryCodesLeft as number }
