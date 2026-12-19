@@ -615,7 +615,7 @@
     "incompleteListing": "一覧の取得が不完全",
     "outsideTheLicence": "ライセンス対象外",
     "rosterNotConfirmed": "名簿未確認",
-    "aTestSettingIsNotSet": "テストの設定漏れ",
+    "aTestSettingIsNotSet": "設定が必要です。",
     "testSettingsOverlap": "テスト設定の重複",
     "lastRunIncomplete": "前回の実行が未完了",
     "theSecretFileCannotBeRead": "シークレットファイルを読み取れません。",

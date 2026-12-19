@@ -286,7 +286,9 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
               return (
                 <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
-                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>} description={reason} />
+                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>}
+                  description={reason ? t("programProfileView.suggested") : undefined}
+                  endContent={reason && <DescriptionTip title={packListName(pack)} description={reason} />} />
               );
             })}
         </CheckboxList>

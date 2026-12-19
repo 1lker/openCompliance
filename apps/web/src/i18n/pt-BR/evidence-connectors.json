@@ -626,7 +626,7 @@
     "incompleteListing": "Listagem incompleta",
     "outsideTheLicence": "Fora da licença",
     "rosterNotConfirmed": "Lista de pessoas não confirmada",
-    "aTestSettingIsNotSet": "Falta definir uma configuração de teste",
+    "aTestSettingIsNotSet": "Falta uma configuração.",
     "testSettingsOverlap": "Configurações de teste sobrepostas",
     "lastRunIncomplete": "Última execução incompleta",
     "theSecretFileCannotBeRead": "Não é possível ler o arquivo de segredo.",

@@ -626,7 +626,7 @@
     "incompleteListing": "Elenco incompleto",
     "outsideTheLicence": "Non incluso nella licenza",
     "rosterNotConfirmed": "Elenco non confermato",
-    "aTestSettingIsNotSet": "Manca un’impostazione del test",
+    "aTestSettingIsNotSet": "Serve un’impostazione.",
     "testSettingsOverlap": "Impostazioni del test sovrapposte",
     "lastRunIncomplete": "Ultima esecuzione incompleta",
     "theSecretFileCannotBeRead": "Impossibile leggere il file del segreto.",

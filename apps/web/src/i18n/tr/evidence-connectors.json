@@ -615,7 +615,7 @@
     "incompleteListing": "Liste eksik",
     "outsideTheLicence": "Lisans kapsamı dışında",
     "rosterNotConfirmed": "Personel listesi doğrulanmadı",
-    "aTestSettingIsNotSet": "Ayar gerekiyor",
+    "aTestSettingIsNotSet": "Bir ayar gerekiyor.",
     "testSettingsOverlap": "Test ayarları çakışıyor",
     "lastRunIncomplete": "Son çalıştırma tamamlanmadı",
     "theSecretFileCannotBeRead": "Gizli bilgi dosyası okunamıyor.",

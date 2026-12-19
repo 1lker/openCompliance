@@ -615,7 +615,7 @@
     "incompleteListing": "Unvollständige Liste",
     "outsideTheLicence": "Nicht in der Lizenz enthalten",
     "rosterNotConfirmed": "Personalliste nicht bestätigt",
-    "aTestSettingIsNotSet": "Testeinstellung fehlt",
+    "aTestSettingIsNotSet": "Eine Einstellung ist erforderlich.",
     "testSettingsOverlap": "Testeinstellungen überschneiden sich",
     "lastRunIncomplete": "Letzter Lauf unvollständig",
     "theSecretFileCannotBeRead": "Die Datei mit dem Geheimnis kann nicht gelesen werden.",

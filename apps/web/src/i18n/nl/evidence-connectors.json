@@ -615,7 +615,7 @@
     "incompleteListing": "Onvolledig overzicht",
     "outsideTheLicence": "Valt buiten de licentie",
     "rosterNotConfirmed": "Personeelslijst niet bevestigd",
-    "aTestSettingIsNotSet": "Er ontbreekt een testinstelling",
+    "aTestSettingIsNotSet": "Er is een instelling nodig.",
     "testSettingsOverlap": "Testinstellingen overlappen",
     "lastRunIncomplete": "Laatste uitvoering onvolledig",
     "theSecretFileCannotBeRead": "Het bestand met het geheim kan niet worden gelezen.",
