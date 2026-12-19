@@ -52,9 +52,9 @@
     "finish": "Bu sayfada {{pageButton}} düğmesini bir kez daha seçin. Çok kiracılı bir yönetici kuruluşu orada seçer."
   },
   "onepassword": {
-    "app": "1Password Business veya Enterprise'da Integrations > Directory > OAuth Application'a gidin, Client credentials'ı seçin ve yalnızca View users ile View audit events izinlerini verin.",
+    "app": "1Password Business veya Enterprise hesabınızda entegrasyonları yönetme izniniz olmalı. Users API, otomatik kullanıcı sağlama özelliğiyle birlikte kullanılamaz. Integrations bölümünü açın. Mevcut entegrasyonlarınız varsa Directory seçeneğine tıklayın. OAuth Application > Client credentials > Next yolunu izleyin.",
     "openAdminConsole": "1Password'ü aç",
-    "values": "İstemci kimliğini ve gizli anahtarı kopyalayın (gizli anahtar bir kez gösterilir); 26 karakterlik Account ID'nizi ve bölgenizin API adresini not edin.",
+    "values": "Uygulamaya ad verin, yalnızca View users ve View audit events izinlerini seçip Next ile ilerleyin. İstemci kimliğini ve yalnızca bir kez gösterilen gizli anahtarı kopyalayın. 26 karakterlik hesap kimliğinizi ve bölgenizin API adresini not edin.",
     "connect": "{{button}} düğmesini seçin, değerleri girip kaydedin."
   },
   "tailscale": {
