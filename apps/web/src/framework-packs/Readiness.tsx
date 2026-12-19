@@ -200,6 +200,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   onReadOn: (period: string | null) => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const isNarrow = useIsNarrow();
   const readiness = reading?.readiness;
   // The selector waits for the closed periods, and a period that is not one of them offers today's figure instead.
   const selector = periods.length > 0 && !periodUnavailable
@@ -268,8 +269,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           <Facts
             placement="page"
             aria-label={t("readinessParts")}
-            items={partItems.map(({ part, label, data }) => ({
-              label,
+            items={partItems.map(({ part, short, label, data }) => ({
+              label: isNarrow ? short : label,
               value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
             }))}
           />
@@ -281,7 +282,9 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     : reading.period ? <>{t("asOf")} <DateText value={reading.readiness.judgedOn} /></>
       : <>{t("asOf")} <DateText value={reading.readiness.asOf} withTime /></>;
   return (
-    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={t("metWhenMappedControlsHaveCurrentEvidencePassing")}
+    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={isNarrow
+        ? `${t("metWhenMappedControlsHaveCurrentEvidencePassing")} ${t("frameworkCountsHelp")}`
+        : t("metWhenMappedControlsHaveCurrentEvidencePassing")}
       meta={asOf} actions={selector}>
       {body()}
     </Region>
