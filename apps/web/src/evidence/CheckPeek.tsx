@@ -13,7 +13,7 @@ import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ResultPeek } from "../test-catalog/ResultPeek";
+import { additionalObservations, ResultPeek } from "../test-catalog/ResultPeek";
 import { readCatalog } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
@@ -121,6 +121,9 @@ export default function CheckPeek({
     meta: { shellBackground: true },
   });
 
+  const entry = catalog.isError ? undefined : catalog.data;
+  const observations = check && omitRowFacts ? additionalObservations(check, entry) : check?.observations;
+
   const mayAssignRemediation = Boolean(
     check?.status === "failed"
     && check.source
@@ -207,7 +210,7 @@ export default function CheckPeek({
         />
       ) : (
         <>
-          {omitRowFacts && <ResultPeek access={access} check={check} entry={catalog.data} />}
+          {omitRowFacts && <ResultPeek access={access} check={check} entry={entry} />}
           <ContentStack>
             {refreshFailed && (
               <PageFailure
@@ -237,13 +240,15 @@ export default function CheckPeek({
             </PeekBlock>
           )}
 
-          <PeekBlock title={t("evidence.observations")}>
-            {check.observations.length > 0 ? (
-              <CompactObservations observations={check.observations} checkedAt={check.checkedAt} />
-            ) : (
-              <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
-            )}
-          </PeekBlock>
+          {observations && (observations.length > 0 || check.observations.length === 0) && (
+            <PeekBlock title={t("evidence.observations")}>
+              {observations.length > 0 ? (
+                <CompactObservations observations={observations} checkedAt={check.checkedAt} />
+              ) : (
+                <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
+              )}
+            </PeekBlock>
+          )}
         </>
       )}
       </PeekPanel>

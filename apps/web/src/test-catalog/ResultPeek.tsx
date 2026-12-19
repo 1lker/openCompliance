@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
-import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
+import { checkDetailQuery, failingFinding, partOf } from "../evidence/checkFinding";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { STALE_TIME } from "../shared/queryTiming";
@@ -18,8 +18,34 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { firstSentence, reasonText, ScopeResult, scopeReason, testEntryResult } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
+function normalized(text: string) {
+  return text.trim().toLowerCase();
+}
+
 function sameText(a: string, b: string) {
-  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+  return normalized(a) === normalized(b);
+}
+
+/** A summary may include a preamble before quoting the entire rule. Neither is a finding. */
+function recordedFinding(run: Check, entry?: TestCatalogEntry) {
+  const finding = failingFinding(run);
+  if (!finding) return undefined;
+  const text = normalized(finding.text);
+  const ruleText = [run.rule, entry?.current.checks, entry?.current.passesWhen, entry?.resourceScope];
+  if (ruleText.some((value) => value?.trim() && text.includes(normalized(value)))) return undefined;
+  return finding;
+}
+
+/** Keep extra evidence in the peek, leaving repeated observations in the full record. */
+export function additionalObservations(check: Check, entry?: TestCatalogEntry) {
+  const covered = [entry?.resourceScope, entry?.current.passesWhen];
+  const finding = check.status === "failed" && !("finding" in check && check.finding)
+    ? recordedFinding(check, entry) : undefined;
+  return check.observations.filter(({ detail, label }) => {
+    const text = partOf(detail).text;
+    if (finding?.observations.includes(label) && finding.text.includes(text.trim())) return false;
+    return !covered.some((value) => value && sameText(value, text));
+  });
 }
 
 /** A run can explain its outcome. The catalog can only describe the rule. */
@@ -32,7 +58,7 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
   const { t } = useTranslation("security-operations");
   const reviewer = access.role === "reviewer";
   const result = check?.status ?? (entry && testEntryResult(entry, reviewer));
-  const scopes = check ? [] : entry?.scopes ?? [];
+  const scopes = check || !result ? [] : entry?.scopes ?? [];
   const primary = scopes.find((scope) => scope.result === result && scope.checkId)
     ?? scopes.find((scope) => scope.result === result);
   const needsReason = result === "failed" || result === "insufficient_evidence";
@@ -50,17 +76,15 @@ export function ResultPeek({ access, entry, check, settingsHref }: {
   const gap = result === "insufficient_evidence" && source?.coverageReasons.length
     ? reasonText(source.coverageReasons, source.unsetSettings, source.overlappingSettings)
     : !check && primary ? scopeReason(primary, entry?.ruleId) : undefined;
-  const finding = run && needsReason ? failingFinding(run) : undefined;
-  const explanation = gap || finding?.text;
+  const finding = run && needsReason ? recordedFinding(run, entry) : undefined;
+  const reason = result === "failed" ? finding?.text || gap : gap || finding?.text;
   const reads = entry?.resourceScope.trim() || entry?.current.checks.trim();
   const passes = entry?.current.passesWhen.trim();
   const checks = entry?.current.checks.trim();
   const detail = checks && firstSentence(checks);
-  const seen = [entry?.title, check?.title, checks, detail, passes, reads, run?.rule];
   const showDetail = detail && ![reads, passes, entry?.title].some((text) => text && sameText(detail, text));
-  const reason = explanation && !seen.some((text) => text && sameText(explanation, text)) ? explanation : undefined;
   // The Evidence drawer already has its own full-record link, preserving the list filters.
-  const open = !check && needsReason && mayRead && checkId;
+  const open = !check && mayRead && checkId;
   const propose = result === "failed" && mayRead && checkId && access.workspaceId !== "demo"
     && reachesSection(access, "proposeException");
   const settings = settingsHref && scopes.some((scope) =>
