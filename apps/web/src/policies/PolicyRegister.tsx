@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -31,7 +30,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { policyRecordHref } from "./policyRoute";
 import type { PolicySectionKey } from "./policySections";
-import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import PolicyStatus, { PolicyNextReview, stateRevision, inForceText } from "./PolicyStatus";
 import type { Policy, PolicyReviewFilter, PolicyState } from "./transport";
 
 export type PolicyOwnerOption = { value: string; label: string };
@@ -68,6 +67,7 @@ const REVIEW_OPTIONS: { value: PolicyReviewFilter; label: string }[] = [
 type Props = {
   /** Comment counts by policy ID; a policy not listed has none. */
   commentCounts?: ReadonlyMap<string, CommentCounts>;
+  hideOwner: boolean;
   policies: Policy[];
   /** True when at least one page has loaded for the current query. */
   hasPage: boolean;
@@ -145,23 +145,6 @@ function PolicyTitleLink({
  * The revision number shown beside the state when it tells something: not when it is the in-force revision named in
  * the meta line, and not while the policy has only its first revision.
  */
-function stateRevision(policy: Policy): number | undefined {
-  if (policy.currentRevision === 1) return undefined;
-  return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
-    ? undefined
-    : policy.currentRevision;
-}
-
-/** Which revision is in force, beside the owner: said only when the policy has had more than one revision. */
-function inForceText(policy: Policy) {
-  // Nothing in force is what the row's Draft, In review or Approved chip already says.
-  if (policy.inForceRevision === null) return undefined;
-  if (policy.inForceRevision === 1 && policy.currentRevision === 1) return undefined;
-  return policy.currentState === "in_force"
-    ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
-    : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
-}
-
 /**
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
@@ -169,7 +152,8 @@ function inForceText(policy: Policy) {
 /** The state a group's heading already names, so its rows in that state show no status of their own. */
 const GROUP_STATE: Partial<Record<PolicySectionKey, PolicyState>> = { drafts: "draft", in_force: "in_force", retired: "retired" };
 
-function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
+function PolicyRow({ hideOwner, policy, commentCounts, hasThreadsColumn, hasRevisionColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
+  hideOwner: boolean;
   commentCounts: CommentCounts | undefined;
   /** The state the row's group heading names: a row in that state shows no status. */
   groupState?: PolicyState;
@@ -188,11 +172,11 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
   const factsId = useId();
   const columns: RowColumn[] = [
     ...(hasRevisionColumn ? [{ key: "revision", size: "text" as const, content: inForceText(policy) }] : []),
-    { key: "owner", size: "person", content: <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> },
+    ...(!hideOwner ? [{ key: "owner", size: "person" as const, content: <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> }] : []),
     {
       key: "review",
       size: "date",
-      content: policy.inForceRevision !== null
+      content: policy.inForceRevision !== null && policy.nextReviewOn !== null
         ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
         : undefined,
     },
@@ -215,9 +199,9 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
       meta={(
         <InlineFacts
           items={[
-            <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+            !hideOwner && <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
             inForceText(policy),
-            policy.inForceRevision !== null
+            policy.inForceRevision !== null && policy.nextReviewOn !== null
               && <PolicyNextReview key="review" policy={policy} prefix={t("policies.nextReview")} size="supporting" />,
           ]}
         />
@@ -233,6 +217,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
 }
 
 export default function PolicyRegister({
+  hideOwner,
   policies,
   hasPage,
   searching,
@@ -271,6 +256,7 @@ export default function PolicyRegister({
       key: "title", header: t("policies.policy"), width: proportional(1, { minWidth: 0 }),
       renderCell: (policy) => (
         <PolicyRow
+          hideOwner={hideOwner}
           groupState={section === undefined ? undefined : GROUP_STATE[section]}
           commentCounts={commentCounts?.get(policy.id)}
           hasThreadsColumn={Boolean(commentCounts && commentCounts.size > 0)}
@@ -465,7 +451,7 @@ export function PolicyFilterBar({
     </>
   );
   return (
-    <FilterBar label={t("policies.filterPolicies")} count={narrow && count ? <VisuallyHidden role="status">{count}</VisuallyHidden> : count}>
+    <FilterBar label={t("policies.filterPolicies")} count={count}>
       <TextInput
         label={t("policies.searchPolicies")}
         isLabelHidden

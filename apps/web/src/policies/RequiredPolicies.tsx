@@ -6,16 +6,19 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useRef } from "react";
-import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { useRef, useState } from "react";
+import { EmptyState, InlineFacts, PageFailure, RowSummary } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { GroupedRegister } from "../ui/layout/GroupedRegister";
+import { RowHoverActions } from "../ui/layout/Rows";
+import { isSharedByAll } from "../ui/listDisplay";
+import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
 import {
   requirementGroups, type LinkedRequirement, type PolicyNeed, type PolicyStanding, type RequiredPolicy,
   type RequiredPolicyList, type RequiredPolicyNeed, type UnadoptedRequiredPolicy,
 } from "./linksTransport";
 import { policyRecordHref } from "./policyRoute";
-import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import PolicyStatus, { PolicyNextReview, inForceText, stateRevision } from "./PolicyStatus";
 
 /** A control created from a row's starter entry: once the list shows it, its row is the row that was opened. */
 export type CreatedFromRow = { controlId: string; entryId: string };
@@ -72,21 +75,18 @@ function needText(needs: RequiredPolicyNeed[]): string {
   return [...new Set(needs.map((item) => needLabels[item.need]))].join(", ");
 }
 
-/** The linked policy's next review while a revision of it is in force; its state while none is. */
-function LinkedPolicyFact({ policy }: { policy: PolicyStanding }) {
-  const { t } = useTranslation("policies-risks-checks");
-  if (policy.inForceRevision === null) {
-    return <PolicyStatus state={policy.state} revision={policy.currentRevision} size="supporting" />;
-  }
-  return <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />;
+function revisionState(policy: PolicyStanding) {
+  return { ...policy, currentState: policy.state };
 }
 
-function RowStatus({ row }: { row: RequiredPolicy | undefined }) {
-  const { t } = useTranslation("policies-risks-checks");
-  if (!row) return <LifecycleText kind="required_policy" state="missing" />;
-  const source = row.policies[0]?.policy;
-  const revision = row.status !== "missing" && source?.inForceRevision ? t("policies.numberedRevision", { value: formatInlineCount(source.inForceRevision) }) : undefined;
-  return <LifecycleText kind="required_policy" state={row.status} detail={revision} />;
+function rowStatus(item: ListedRow) {
+  if (item.kind !== "adopted") return undefined;
+  const { policies, status } = item.row;
+  const source = policies[0]?.policy;
+  if (status === "missing") {
+    return source ? <PolicyStatus state={source.state} revision={stateRevision(revisionState(source))} /> : undefined;
+  }
+  return <LifecycleText kind="required_policy" state={status} detail={source && inForceText(revisionState(source))} />;
 }
 
 function rowTitleOf(item: ListedRow): string {
@@ -94,7 +94,7 @@ function rowTitleOf(item: ListedRow): string {
 }
 
 /**
- * A missing row's one main action, always visible after its title: start from the template made for it when one
+ * A missing row's one main action, revealed on hover or focus: start from the template made for it when one
  * ships, otherwise link or create the policy, or add its control.
  */
 function rowAction(item: ListedRow, templateId: string | undefined, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate }: {
@@ -110,7 +110,9 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
     ? translate("policies.addControl")
     : fromTemplate ? translate("policies.startFromTemplate") : actionLabel;
   return (
+    <RowHoverActions>
     <Button
+      size="sm"
       label={label}
       aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
       variant="ghost"
@@ -121,6 +123,7 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
         else onAct(item.row);
       }}
     />
+    </RowHoverActions>
   );
 }
 
@@ -183,6 +186,14 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     })),
     ...state.notAdopted.map((policy): ListedRow => ({ id: `entry:${policy.starterEntryId}`, kind: "not_adopted", policy })),
   ] : [];
+  const [open, setOpen] = useState<Record<string, boolean>>({ missing: true });
+  const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing");
+  const inForce = listed.filter((item) => item.kind === "adopted" && item.row.status !== "missing");
+  const sections = [{ key: "missing", rows: missing }, { key: "in_force", rows: inForce }]
+    .filter(({ rows }) => rows.length > 0)
+    .map((section) => ({ ...section, open: open[section.key] ?? false }));
+  const reviews = inForce.flatMap((item) => item.kind === "adopted" ? item.row.policies.slice(0, 1) : []);
+  const hideNoDate = isSharedByAll(reviews, ({ policy }) => policy.nextReviewOn) && reviews[0]?.policy.nextReviewOn === null;
   const frameworks = new Set(listed.flatMap((item) => {
     const listedFor = item.kind === "adopted" ? item.row : item.policy;
     return [...listedFor.needs, ...listedFor.requirements].map((entry) => `${frameworkGroup(entry.framework, "").key}/${entry.edition}`);
@@ -216,8 +227,10 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
       <InlineFacts
         items={[
           codes,
-          <bdi key="policy">{others.length > 0 ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) }) : first.policy.title}</bdi>,
-          <LinkedPolicyFact key="state" policy={first.policy} />,
+          (others.length > 0 || first.policy.title.toLowerCase() !== rowTitleOf(item).toLowerCase()) && <bdi key="policy">{others.length > 0 ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) }) : first.policy.title}</bdi>,
+          first.policy.inForceRevision !== null && !hideNoDate && (
+            <PolicyNextReview key="review" policy={first.policy} prefix={t("policies.nextReview")} size="supporting" />
+          ),
         ]}
       />
     );
@@ -244,7 +257,9 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
       return (
         <RowSummary
           title={title(item)}
-          status={<RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
+          status={rowStatus(item)}
+          statusSize="standard"
+          keepsActionSlot
           meta={meta(item)}
           action={rowAction(item, templateId, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate })}
           menu={menuOf(item, templateId)}
@@ -271,7 +286,14 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     );
   }
   return (
-    <RegisterTable
+    <GroupedRegister
+      groups={{
+        sections,
+        visible: sections.flatMap((section) => section.open ? section.rows : []),
+        toggle: (key, value) => setOpen((previous) => ({ ...previous, [key]: value })),
+      }}
+      groupLabel={(item) => lifecycleEntry("required_policy",
+        item.kind === "not_adopted" || item.row.status === "missing" ? "missing" : "in_force").label}
       kind="records"
       aria-label={t("policies.requiredByTheActiveFrameworks")}
       data={listed}

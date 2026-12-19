@@ -65,3 +65,12 @@
     justify-content: start;
   }
 }
+
+.oc-peek-block .oc-markdown-text p {
+  font-size: 0.9375rem;
+  line-height: var(--spacing-6);
+}
+
+.oc-peek-block .oc-markdown-text p + p {
+  margin-block-start: var(--spacing-3);
+}

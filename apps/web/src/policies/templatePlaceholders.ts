@@ -64,7 +64,8 @@ export function parsePlaceholderFields(tokens: readonly string[]): PlaceholderFi
     } else {
       const field: PlaceholderField = {
         id: label,
-        label,
+        // Template tokens use English title case. Preserve acronyms and proper mixed-case names.
+        label: label.replace(/ (\p{Lu}\p{Ll}+)(?= |$)/gu, (word) => word.toLowerCase()),
         ...(description ? { description } : {}),
         tokens: [token],
       };

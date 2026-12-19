@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -73,8 +73,7 @@ export function useStatementControlCatalog(
     void load(page ? page.nextBefore : null);
   }, [load, page]);
 
-  // A statement covers the workspace's controls as a whole, and a workspace holds a few hundred at most:
-  // read every page on open instead of asking for "Load more" under a list the user has to select from.
+  // Read the whole workspace before choosing the initial selection.
   const nextBefore = page?.nextBefore ?? null;
   useEffect(() => {
     if (active && status === "ready" && nextBefore !== null) void load(nextBefore);
@@ -226,6 +225,7 @@ export default function StatementControlCatalog({
   access,
   catalog,
   selected,
+  footerNote,
   editingId,
   activeTab,
   onTabChange,
@@ -242,6 +242,7 @@ export default function StatementControlCatalog({
 }: {
   access: WorkspaceAccess;
   catalog: StatementControlCatalogState;
+  footerNote: string;
   selected: ReadonlyMap<string, DraftEntry>;
   editingId?: string;
   activeTab: StatementControlsTab;
@@ -277,11 +278,12 @@ export default function StatementControlCatalog({
     return matchesSearch(control, pinned, catalog.search.trim());
   }), [catalog.applicabilities, catalog.items, catalog.search, selected]);
 
-  // The Revised column says something only when the controls were revised on different days.
-  const showRevised = useMemo(
-    () => new Set(catalog.items.map((control) => control.revisedAt.slice(0, 10))).size > 1,
-    [catalog.items],
-  );
+  const showRevised = new Set(visibleControls.map((control) =>
+    formatDate((selected.get(control.id)?.control ?? control).revisedAt))).size > 1;
+  const showApplicability = new Set(visibleControls.map((control) => {
+    const pinned = selected.get(control.id);
+    return pinned?.applicability ?? pinned?.control.applicability ?? control.applicability;
+  })).size > 1;
 
   const records: PickerRecord[] = useMemo(() => visibleControls.map((control) => {
     const pinned = selected.get(control.id);
@@ -293,10 +295,10 @@ export default function StatementControlCatalog({
       key: control.id,
       title: active.title,
       kind: revisionText,
-      result: <Text>{applicabilityLabels[pinned?.applicability ?? active.applicability]}</Text>,
+      result: showApplicability ? <Text>{applicabilityLabels[pinned?.applicability ?? active.applicability]}</Text> : undefined,
       date: showRevised ? <DateText value={active.revisedAt} /> : undefined,
     };
-  }), [selected, showRevised, visibleControls]);
+  }), [selected, showApplicability, showRevised, visibleControls]);
 
   const selectedEntries = useMemo(() => [...selected.values()], [selected]);
   const trayItems: TrayItem[] = useMemo(() => selectedEntries.map(({ control }) => ({
@@ -336,7 +338,7 @@ export default function StatementControlCatalog({
         <Tab
           id={notesTabId}
           value="notes"
-          label={selected.size > 0 ? t("notesCount", { total: formatCount(selected.size) }) : t("notesRevisions")}
+          label={t("notesRevisions")}
           panelId={notesPanelId}
         />
       </TabList>
@@ -344,7 +346,7 @@ export default function StatementControlCatalog({
         <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
           <RecordPicker
             label={t("controls")}
-            columns={{ record: t("control"), result: t("applicability"), date: showRevised ? t("revised") : null }}
+            columns={{ record: t("control"), result: showApplicability ? t("applicability") : null, date: showRevised ? t("revised") : null }}
             records={records}
             selectedKeys={selectedKeys}
             count={selected.size}
@@ -364,6 +366,8 @@ export default function StatementControlCatalog({
                 onBulkRemove(rows.map((row) => row.key));
               }
             }}
+            compactFilters
+            liveSearch
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}
@@ -425,7 +429,7 @@ export default function StatementControlCatalog({
         </ContentStack>
       )}
       <FormDrawerFooterContent>
-        <SelectionTray items={trayItems} count={selected.size} isDisabled={disabled} />
+        <SelectionTray note={footerNote} items={trayItems} count={selected.size} isDisabled={disabled} />
       </FormDrawerFooterContent>
     </>
   );

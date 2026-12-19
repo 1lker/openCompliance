@@ -260,3 +260,8 @@
   background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
 }
+
+.oc-tip-field {
+  display: grid;
+  gap: var(--oc-field-label-gap);
+}

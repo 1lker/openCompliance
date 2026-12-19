@@ -62382,7 +62382,17 @@
             }
           },
           "409": {
-            "description": "Request ID belongs to a different statement",
+            "description": "Stale or unchanged control revision, revision limit reached or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Statement request exceeds 3 MiB",
             "content": {
               "application/json": {
                 "schema": {
@@ -119022,6 +119032,13 @@
           "entries"
         ],
         "properties": {
+          "applicabilityChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementApplicabilityChange"
+            },
+            "description": "Selected controls to revise atomically. Each entry pins the expected revision on input\nand the newly written revision in the saved statement."
+          },
           "entries": {
             "type": "array",
             "items": {
@@ -197134,6 +197151,34 @@
             "minimum": 0
           }
         }
+      },
+      "StatementApplicabilityChange": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "expectedRevision",
+          "applicability"
+        ],
+        "properties": {
+          "applicability": {
+            "$ref": "#/components/schemas/Applicability"
+          },
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
       },
       "StatementDetail": {
         "type": "object",

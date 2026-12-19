@@ -3244,3 +3244,14 @@ th[aria-sort] .oc-register-sort > button {
 .oc-register-table thead th[data-oc-sort-fact="review"] {
   width: 55%;
 }
+
+.oc-picker-table[data-compact] thead :is(th, tr) {
+  border-block-end: none;
+  box-shadow: none;
+}
+
+@media (width < 40rem) {
+  .oc-picker-table[data-compact] thead {
+    display: none;
+  }
+}

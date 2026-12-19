@@ -1959,3 +1959,12 @@ button.oc-list-row-trigger {
   outline-offset: calc(-1 * var(--focus-outline-width));
   border-radius: var(--radius-element);
 }
+
+.oc-list-row-action[data-reserved="true"] {
+  inline-size: 13.5rem;
+  justify-content: flex-end;
+}
+
+.oc-timeline-step {
+  min-inline-size: 6rem;
+}

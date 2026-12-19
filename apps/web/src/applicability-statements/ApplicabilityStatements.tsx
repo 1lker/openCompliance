@@ -229,6 +229,10 @@ export default function ApplicabilityStatements({
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
         requests.current.delete(key);
         setError(t("thisRequestConflictsWithAnExistingStatementTry"));
+      } else if (failure instanceof ApiError && failure.status === 413) {
+        setError(t("statementTooLarge"));
+      } else if (failure instanceof ApiError && failure.code === "revision_changed") {
+        setError(t("statementControlChanged"));
       } else {
         setError(t("couldNotSaveTheStatementTryAgain"));
       }

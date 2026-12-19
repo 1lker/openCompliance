@@ -1,3 +1,4 @@
+import { TipTextInput } from "../ui/forms/TipTextInput";
 import DraftAction, { useDraftingAction } from "../ai-drafting/DraftAction";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -418,13 +419,12 @@ function TemplateSummary({
         </FormSection>
       )}
       {placeholderFields.length > 0 && (
-        <FormSection title={t("policies.placeholders")}>
+        <FormSection title={t("policies.placeholders")} description={t("policies.optionalPlaceholders")}>
             {placeholderFields.map((field) => (
-              <TextInput
+              <TipTextInput
                 key={field.id}
                 label={field.label}
                 labelTooltip={field.description}
-                isOptional
                 isDisabled={busy}
                 value={placeholderValues[field.tokens[0]!] ?? ""}
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}

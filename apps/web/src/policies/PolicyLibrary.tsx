@@ -1,3 +1,5 @@
+import { isSharedByAll } from "../ui/listDisplay";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "./SignatureRequests";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -642,7 +644,7 @@ export default function PolicyLibrary({
   const headerActions = (
     <>
       <Button variant="secondary" label={t("policies.signatureRequests")} onClick={() => { setPeekId(null); setSignaturesOpen(true); }} />
-      {canUseTemplates && (
+      {canUseTemplates && tab !== "required" && (
         <Button
           label={t("policies.startFromTemplate")}
           variant="secondary"
@@ -709,11 +711,18 @@ export default function PolicyLibrary({
   const showFilters = records.page !== undefined
     && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
   const listedCount = sections && wholePolicies ? wholePolicies.length : policies.length;
+  const listed = sections && wholePolicies ? wholePolicies : policies;
+  const owner = isSharedByAll(listed, (policy) => policy.ownerMemberId) ? listed[0] : undefined;
+  const undated = listed.filter((policy) => policy.inForceRevision !== null && policy.nextReviewOn === null);
   const countText = !records.page
     ? undefined
     : sections && groupsPending
       ? t("policies.loadingPolicies")
-      : policyCount(listedCount);
+      : [
+        policyCount(listedCount),
+        owner && t("policies.allOwnedBy", { owner: personInSentence(owner.owner ?? owner.ownerMemberId) }),
+        undated.length > 0 && t("policies.withoutReviewDate", { value: formatInlineCount(undated.length) }),
+      ].filter(Boolean).join(" · ");
   const counts = requiredCounts(requiredState);
   const viewEnd = tab === "all" ? (showFilters ? (
     <PolicyFilterBar
@@ -980,6 +989,7 @@ export default function PolicyLibrary({
           {(records.page || hasAnyFilter || hasLoadedOnce) && (
             <PolicyRegister
               commentCounts={commentCounts}
+              hideOwner={Boolean(owner)}
               policies={policies}
               hasPage={records.page !== undefined}
               searching={records.status === "loading" && !records.page}

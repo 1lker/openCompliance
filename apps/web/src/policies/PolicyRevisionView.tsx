@@ -1,10 +1,11 @@
+import { Notice } from "../ui/states/Notice";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText } from "../ui/DateText";
+import { DateText, RelativeTime } from "../ui/DateText";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ContentStack, DividerRows, Facts, InlineFacts, ProseMeasure, Region, TightStack, TimelineEntry, type FactItem } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
@@ -63,7 +64,7 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
     <TightStack>
       <RecordLine label={review.decision === "approved" ? t("policies.approvedBy") : t("policies.changesRequestedBy")}
         member={review.reviewedBy ?? review.reviewedByMemberId} timestamp={review.reviewedAt} />
-      {review.singleOperator && <Text as="p">{t("policies.noIndependentApprover")}</Text>}
+      {review.singleOperator && <Notice status="warning" title={t("policies.noIndependentApprover")} />}
       <WrittenText as="p" color="secondary">{t("policies.reviewReasonText", { reason: review.reason })}</WrittenText>
     </TightStack>
   );
@@ -136,9 +137,15 @@ export function PolicySignOff({
   const { change, submission, review, publication } = revision;
   const inForceHere = policy.inForceRevision !== null && policy.inForceRevision === revision.revision;
   const nextReviewOn = publication && !inForceHere ? publication.nextReviewOn : null;
+  const minute = (value: string) => new Date(value).setUTCSeconds(0, 0);
+  const sameStep = (member: string, at: string) =>
+    member === revision.createdByMemberId && minute(at) === minute(revision.createdAt);
+  const combined = !submission && review?.decision === "approved" && publication
+    && sameStep(review.reviewedByMemberId, review.reviewedAt)
+    && sameStep(publication.publishedByMemberId, publication.publishedAt);
   const signed = (person: PersonRecord | null | undefined, at: string) => [
     <MemberPerson key="who" person={person} inline />,
-    <DateText key="at" value={at} withTime />,
+    combined ? <DateText key="at" value={at} withTime /> : <RelativeTime key="at" value={at} />,
   ];
   const scheduleFacts: FactItem[] = publication ? [
     ...(!inForceHere ? [{
@@ -158,36 +165,41 @@ export function PolicySignOff({
     }] : []),
     ...(!publication.approvalRecorded ? [{ label: t("policies.approvalRecord"), value: <Text as="p">{t("policies.approvalNotKept")}</Text> }] : []),
   ] : [];
+  const approval = review && (
+    <ProseMeasure>
+      <TightStack>
+        {review.singleOperator && <Notice status="warning" title={t("policies.noIndependentApprover")} />}
+        <WrittenText as="p" dir="auto">{review.reason}</WrittenText>
+      </TightStack>
+    </ProseMeasure>
+  );
+  const schedule = scheduleFacts.length > 0 && <Facts placement="peek" aria-label={t("policies.scheduled")} items={scheduleFacts} />;
   return (
     <Region title={t("policies.signOff")}>
       <DividerRows aria-label={t("policies.signOff")}>
-        <TimelineEntry title={t("policies.drafted")} isMetaInline meta={signed(revision.createdBy, revision.createdAt)}>
+        <TimelineEntry title={combined ? t("policies.draftedApprovedScheduled") : t("policies.drafted")}
+          isMetaInline meta={signed(revision.createdBy, revision.createdAt)}>
           {change && (
             <TightStack>
               <Text as="p" color="secondary">{change.class === "material" ? t("policies.materialAcknowledgement") : t("policies.minorChange")}</Text>
               {change.reason && <WrittenText as="p" dir="auto">{change.reason}</WrittenText>}
             </TightStack>
           )}
+          {combined && approval}
+          {combined && schedule}
         </TimelineEntry>
-        {submission && (
+        {!combined && submission && (
           <TimelineEntry title={t("policies.submitted")} isMetaInline meta={signed(submission.submittedBy, submission.submittedAt)} />
         )}
-        {review && (
-          <TimelineEntry
-            title={review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested")}
-            isMetaInline meta={signed(review.reviewedBy, review.reviewedAt)}
-          >
-            <ProseMeasure>
-              <TightStack>
-                {review.singleOperator && <Text as="p" color="secondary">{t("policies.noIndependentApprover")}</Text>}
-                <WrittenText as="p" dir="auto">{review.reason}</WrittenText>
-              </TightStack>
-            </ProseMeasure>
+        {!combined && review && (
+          <TimelineEntry title={review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested")}
+            isMetaInline meta={signed(review.reviewedBy, review.reviewedAt)}>
+            {approval}
           </TimelineEntry>
         )}
-        {publication && (
+        {!combined && publication && (
           <TimelineEntry title={t("policies.scheduled")} isMetaInline meta={signed(publication.publishedBy, publication.publishedAt)}>
-            {scheduleFacts.length > 0 && <Facts placement="peek" aria-label={t("policies.scheduled")} items={scheduleFacts} />}
+            {schedule}
           </TimelineEntry>
         )}
       </DividerRows>
