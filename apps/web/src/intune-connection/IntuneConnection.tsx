@@ -6,8 +6,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { ConnectorConnect } from "../connectors/ConnectorConnect";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -77,6 +78,7 @@ export default function IntuneConnection({ access }: {
 
   const queryClient = useQueryClient();
   const query = useQuery(intuneConnectionQuery(access));
+  const credentials = useCredentialChange(access, "intune", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching
@@ -290,7 +292,7 @@ export default function IntuneConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          ...connectionHeaderLinks,
+          ...credentials.items,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
@@ -350,6 +352,7 @@ export default function IntuneConnection({ access }: {
 
   const overlays = (
     <>
+      {credentials.isOpen && <ConnectorConnect provider="intune" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

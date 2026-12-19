@@ -81,6 +81,12 @@ pub(super) async fn verify(
         Provider::Linear => configs.linear.is_some(),
         Provider::Bamboohr => configs.bamboohr.is_some(),
         Provider::Okta => configs.okta.is_some(),
+        Provider::Azure => configs.azure.is_some(),
+        Provider::Entra => configs.entra.is_some(),
+        Provider::GoogleCloud => configs.google_cloud.is_some(),
+        Provider::Intune => configs.intune.is_some(),
+        Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
+        Provider::Clerk => configs.clerk.is_some(),
         _ => false,
     };
     if !configured {
@@ -142,7 +148,42 @@ pub(super) async fn verify(
             Box::pin(config.accepts_replacement(value.trim())).await
         }};
     }
+    macro_rules! verify_file {
+        ($config:expr) => {{
+            let config = $config.ok_or_else(changed)?;
+            Box::pin(open_compliance_connectors::saved_settings::verify_file(
+                key,
+                value.trim(),
+                config.verify_credential(),
+            ))
+            .await
+        }};
+    }
     let accepted = match provider {
+        Provider::Clerk => verify!(clerk),
+        Provider::Azure => verify_file!(crate::azure::routes::configured_for(
+            configs.azure.clone(),
+            workspace
+        )),
+        Provider::Entra => verify_file!(crate::entra::routes::configured_for(
+            configs.entra.clone(),
+            workspace
+        )),
+        Provider::GoogleCloud => verify_file!(crate::google_cloud::routes::configured_for(
+            configs.google_cloud.clone(),
+            workspace
+        )),
+        Provider::Intune => verify_file!(crate::intune::routes::configured_for(
+            &configs.intune,
+            workspace
+        )),
+        Provider::MicrosoftDefenderEndpoint => {
+            verify_file!(crate::microsoft_defender_endpoint::routes::configured_for(
+                &configs.microsoft_defender_endpoint,
+                workspace
+            ))
+        }
+
         Provider::Cloudflare => verify!(cloudflare),
         Provider::Vercel => verify!(vercel),
         Provider::Supabase => verify!(supabase),

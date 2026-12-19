@@ -157,9 +157,9 @@ pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Result<St
 }
 
 async fn read_file(path: &Path) -> Result<String, AuthError> {
-    let value = tokio::fs::read_to_string(path)
+    let value = crate::saved_settings::auth_file(path)
         .await
-        .map_err(|_| AuthError::Unreadable)?;
+        .ok_or(AuthError::Unreadable)?;
     let value = value.trim();
     if value.is_empty() {
         return Err(AuthError::Unreadable);
