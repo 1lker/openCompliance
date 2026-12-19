@@ -2134,7 +2134,7 @@
     "moreActions": "{{name}} için diğer işlemler",
     "self": "{{name}} (Siz)",
     "expires": "Son geçerlilik tarihi: <date/>",
-    "notAvailable": "Bilgi yok",
+    "notAvailable": "Geçerli değil",
     "exampleRoster": "Örnek üye listesi",
     "linked": "Kimlik sağlayıcısı, hesap bağlı",
     "sent": "Kimlik sağlayıcısı, davet gönderildi",
