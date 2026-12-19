@@ -21,7 +21,8 @@ import { setConnected, type ConnectorProvider } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { readCatalog, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
+import { reasonText } from "../test-catalog/display";
+import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -43,7 +44,8 @@ import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/Co
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, type DataFailure } from "./ConnectorScreenNotice";
+import ConnectorScreenNotice, { hasPressingNotice, missingSettingsNamedFor, sourceGapNamed, type DataFailure } from "./ConnectorScreenNotice";
+import { RunNoticeContext } from "./runNotice";
 import {
   connectorQueryKeys,
   loadConnection,
@@ -155,6 +157,21 @@ function buildTestRows<C extends BaseConnection>(
   return rows;
 }
 
+/** Reasons a source gap explains; the page's notice says that gap in the server's own words. */
+const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>([
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence",
+]);
+
+/**
+ * Why a row's run could not read everything, as one muted line under its title. A setting that is not set, or a source
+ * gap, is left out when the page's notice already names it (say it once).
+ */
+function rowReason(row: ConnectorTestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
+  const reasons = (row.coverageReasons ?? []).filter((reason) => !(settingsNamed && reason === "setting_not_set")
+    && !(sourceNamed && SOURCE_GAP_REASONS.has(reason)));
+  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
+}
+
 const GRANT_SEPARATORS = /(?<=[:,])/;
 
 /** A long scope name (`read:team,project`) may wrap after its separators instead of overflowing a phone. */
@@ -171,8 +188,10 @@ function Breakable({ value }: { value: string }) {
   );
 }
 
-function AccessRegion({ label, grants, noun, description, pressing = false }: {
+function AccessRegion({ label, grants, noun, description, pressing = false, read }: {
   label: string;
+  /** A run finished, so a grant it could not confirm reads "Not checked" rather than "Not checked yet". */
+  read: boolean;
   /** The description carries a caution the member must read, so it never folds away. */
   pressing?: boolean;
   grants: readonly AccessGrant[];
@@ -187,7 +206,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false }: {
         const status = (
           <LifecycleText
             kind="connector_scope"
-            state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+            state={item.granted === null ? (read ? "unread" : "unchecked") : item.granted ? "granted" : "missing"}
           />
         );
         return (
@@ -488,6 +507,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
               grants={grants}
               noun={definition.access.noun}
               description={definition.access.setupDescription}
+              read={false}
             />
           ),
         }}
@@ -573,8 +593,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         ))}
         <MetadataListItem label={t("connections.schedule")}>{scheduleOn ? intervalText(intervalHours) : t("connections.off")}</MetadataListItem>
         <MetadataListItem label={t("connections.latest")}>
-          {running ? <LifecycleText kind="connector_run" state="running" />
-            : run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
+          {run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
         </MetadataListItem>
         <MetadataListItem label={t("connections.next")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
@@ -628,6 +647,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
 
   const { Details } = definition;
   const settingsNamedFor = missingSettingsNamedFor(definition, connection, dataFailure);
+  const sourceNamed = sourceGapNamed(definition, connection, dataFailure);
   const advisory = definition.advisory?.(connection) ?? null;
   const displacedAdvisory = advisory && typeof advisory.description === "string"
     && hasPressingNotice(definition, connection, dataFailure) ? advisory.description : null;
@@ -647,11 +667,15 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         <ConnectorTestsTable
           label={t("connections.testList", { label })}
           rows={testRows}
-          running={running}
-          settingsNamed={(ruleId) => ruleId === settingsNamedFor}
+          running={false}
+          reasonOf={(row) => rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed)}
         />
       </Region>
-      {Details && <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />}
+      {Details && (
+        <RunNoticeContext.Provider value={{ running, sourceNamed }}>
+          <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />
+        </RunNoticeContext.Provider>
+      )}
       {grants.length > 0 && (
         <AccessRegion
           label={label}
@@ -659,6 +683,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           noun={definition.access.noun}
           description={displacedAdvisory ?? definition.access.connectedDescription}
           pressing={displacedAdvisory !== null || definition.access.cautionInDescription === true}
+          read={run !== null && !running}
         />
       )}
     </ConnectorScreen>

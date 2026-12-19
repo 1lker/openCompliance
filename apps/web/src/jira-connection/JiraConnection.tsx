@@ -20,7 +20,7 @@ import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import JiraAccessRegion, { jiraSiteHost } from "./JiraAccessRegion";
-import JiraNotice, { ACCESS_PARAMETER_LABELS, PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
+import JiraNotice, { ACCESS_PARAMETER_LABELS, jiraSettingsNamed, PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
 import JiraTicketsRegion, { JiraAccessRequestsRegion } from "./JiraTicketsRegion";
 import { jiraConnectionKeys, jiraConnectionQuery, jiraTestsQuery } from "./queries";
 import {
@@ -199,9 +199,21 @@ function buildTestRows(
   return rows;
 }
 
-function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; running: boolean }) {
+function JiraTestsTable({ rows, running, settingsNamed }: {
+  rows: readonly JiraTestRow[];
+  running: boolean;
+  /** The tests whose unset or overlapping settings the page's notice names. */
+  settingsNamed: ReadonlySet<string>;
+}) {
   const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.jira.jiraCloudTests")} rows={rows} running={running} />;
+  return (
+    <ConnectorTestsTable
+      label={t("providers.jira.jiraCloudTests")}
+      rows={rows}
+      running={running}
+      settingsNamed={(ruleId) => settingsNamed.has(ruleId)}
+    />
+  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -355,6 +367,7 @@ export default function JiraConnection({ access }: {
       retry: retryFailed,
     }
     : null;
+  const settingsNamed = jiraSettingsNamed(connection, dataFailure);
 
   const siteHost = jiraSiteHost(connection.siteUrl);
   const facts = (
@@ -402,12 +415,12 @@ export default function JiraConnection({ access }: {
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={t("providers.jira.theJiraCloudChecksThatRunOnThis")}
       >
-        <JiraTestsTable rows={testRows} running={running} />
+        <JiraTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
       </Region>
 
-      <JiraTicketsRegion connection={connection} />
+      <JiraTicketsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_RULE_ID)} />
 
-      <JiraAccessRequestsRegion connection={connection} />
+      <JiraAccessRequestsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_ACCESS_RULE_ID)} />
 
       <JiraAccessRegion
         scopes={connection.scopes}
