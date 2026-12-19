@@ -1,10 +1,12 @@
+import { scheduledHeader } from "../connector-screen/ScheduledHeader";
+import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useId, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
@@ -20,7 +22,6 @@ import {
   EmptyState,
   Facts,
   MachineText,
-  Page,
   PageFailure,
   PageHeaderMenu,
   Region,
@@ -30,7 +31,6 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
@@ -44,9 +44,7 @@ import ConnectDialog from "./ConnectDialog";
 import DigitalOceanTestsTable from "./DigitalOceanTestsTable";
 import type { DigitaloceanConnection, DigitaloceanTargetMismatch } from "./transport";
 import { useDigitalOceanConnection } from "./useDigitalOceanConnection";
-import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
-const DIGITALOCEAN_MARK = { kind: "connector", id: "digitalocean" } as const;
 const scheduleSubtitleText = () => connectorText("providers.digitalocean.scheduledRunsReadTheConnectedDigitalOceanTeamAt");
 
 type Load =
@@ -147,7 +145,6 @@ export default function DigitalOceanConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "digitalocean");
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   const state = useDigitalOceanConnection(access);
   const { query, refresh } = state;
   const current = query.data;
@@ -168,42 +165,33 @@ export default function DigitalOceanConnection({ access }: {
 
   if (load.kind === "unavailable") {
     return (
-      <Page type="connection" mark={DIGITALOCEAN_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="digitalocean"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.digitalocean.digitaloceanPostureTestsAreUnavailableInThisWorkspace")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="digitalocean"
+        setup={{ access, consequence: t("providers.digitalocean.digitaloceanPostureTestsAreUnavailableInThisWorkspace") }}
+      />
     );
   }
 
   if (load.kind === "error") {
     return (
-      <Page type="connection" mark={DIGITALOCEAN_MARK} actions={null}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title={t("providers.digitalocean.couldNotLoadTheDigitalOceanConnection")}
-          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
-          onRetry={refresh}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="digitalocean"
+        failure={{
+          title: t("providers.digitalocean.couldNotLoadTheDigitalOceanConnection"),
+          description: t("providers.common.theConnectionAndTheLatestResultsCouldNot2"),
+          onRetry: refresh,
+        }}
+      />
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <Page type="connection" mark={DIGITALOCEAN_MARK} headingId={headingId} actions={null}>
-        <ConnectorNotSetUp
-          provider="digitalocean"
-          labelledBy={headingId}
-          access={access}
-          consequence={t("providers.digitalocean.digitaloceanPostureTestsCannotRunUntilAnAdministrator")}
-        />
-      </Page>
+      <ConnectorScreen
+        provider="digitalocean"
+        setup={{ access, consequence: t("providers.digitalocean.digitaloceanPostureTestsCannotRunUntilAnAdministrator") }}
+      />
     );
   }
 
@@ -226,54 +214,39 @@ export default function DigitalOceanConnection({ access }: {
       />
       <PageHeaderMenu label={t("providers.digitalocean.digitaloceanConnectionActions")} items={[...connectionHeaderLinks, ...removal.items(true, true)]} />
     </>
-  ) : (
-    <>
-      {!scheduleOn && (
-        <Button
-          label={t("providers.common.enableSchedule")}
-          variant="secondary"
-          isDisabled={state.savingSchedule || disconnected}
-          onClick={state.openSchedule}
-        />
-      )}
-      <Button
-        label={runLabel}
-        variant="secondary"
-        isLoading={state.runningNow || running}
-        isDisabled={state.runningNow || running || disconnected}
-        onClick={state.runNow}
-      />
-      <PageHeaderMenu
-        label={t("providers.digitalocean.digitaloceanConnectionActions")}
-        items={[
-          ...(scheduleOn ? [
-            { label: t("providers.common.editSchedule"), isDisabled: state.savingSchedule || disconnected, onClick: state.openSchedule },
-            {
-              label: t("providers.common.disableSchedule"),
-              isDisabled: state.savingSchedule,
-              onClick: () => state.changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          {
-            label: t("providers.digitalocean.changePlan"),
-            isDisabled: busy,
-            onClick: () => state.openConnect("plan"),
-          },
-          { type: "divider" as const },
-          ...credentials.items,
-          { type: "divider" as const },
-          {
-            label: t("providers.common.disconnect"),
-            variant: "destructive" as const,
-            isDisabled: state.disconnecting,
-            onClick: state.openDisconnect,
-          },
-          ...removal.items(disconnected),
-        ]}
-      />
-    </>
-  );
+  ) : scheduledHeader({
+    label: t("providers.digitalocean.digitaloceanConnectionActions"),
+    run: {
+      label: runLabel,
+      loading: state.runningNow || running,
+      disabled: state.runningNow || running || disconnected,
+      start: state.runNow,
+    },
+    schedule: {
+      enabled: scheduleOn,
+      editDisabled: state.savingSchedule || disconnected,
+      disableDisabled: state.savingSchedule,
+      edit: state.openSchedule,
+      disable: () => state.changeSchedule({ intervalHours, enabled: false }, false),
+    },
+    items: [
+      {
+        label: t("providers.digitalocean.changePlan"),
+        isDisabled: busy,
+        onClick: () => state.openConnect("plan"),
+      },
+      { type: "divider" as const },
+      ...credentials.items,
+      { type: "divider" as const },
+      {
+        label: t("providers.common.disconnect"),
+        variant: "destructive" as const,
+        isDisabled: state.disconnecting,
+        onClick: state.openDisconnect,
+      },
+      ...removal.items(disconnected),
+    ],
+  });
 
   const missingPermissionCount = countMissingPermissionTests(latestRun);
   const notice = (
@@ -401,10 +374,9 @@ export default function DigitalOceanConnection({ access }: {
       : t("providers.digitalocean.latestResultsForTheConnectedTeamOpenA");
 
   return (
-    <Page
-      type="connection"
-      mark={DIGITALOCEAN_MARK}
-      status={<ConnectorHealthText state={isConnected ? connection.health : "not_configured"} />}
+    <ConnectorScreen
+      provider="digitalocean"
+      health={isConnected ? connection.health : "not_configured"}
       actions={headerActions}
       notice={notice}
       facts={facts}
@@ -458,6 +430,6 @@ export default function DigitalOceanConnection({ access }: {
           </Rows>
         )}
       </Region>
-    </Page>
+    </ConnectorScreen>
   );
 }
