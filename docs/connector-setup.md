@@ -2697,8 +2697,8 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` before enabling the MongoDB A
 
 The **Connect MongoDB Atlas** form asks for **Organization ID**, **Service account client ID** and **Service account secret**.
 
-1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** and copy the 24-character ID.
-2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, choose a secret expiry, and give it only **Organization Read Only**. Choose **Create**.
+1. Sign in to Atlas as an Organization Owner. **Organization ID:** open **Organization Settings** > **General Settings** and copy the 24-character ID.
+2. Go to **Identity & Access** > **Applications** > **Add new** > **Service Account**. Name it `open-compliance-read-only`, enter a description and set **Client Secret Expiration**. Under **Organization Permissions**, select only **Organization Read Only**. Choose **Create**.
 3. Copy the **Client ID** and **Client Secret**. Atlas shows the secret once.
 4. If your organization requires an IP access list for the Admin API, add your Open Compliance server's outgoing IP address to the service account.
 5. In Open Compliance, open **Connectors** > **MongoDB Atlas**, choose **Connect MongoDB Atlas**, fill the values and choose **Save and connect**.
@@ -2709,10 +2709,10 @@ Connected looks like this: the **MongoDB Atlas** row on **Connectors** reads **C
 ### Create a read-only OAuth 2.0 Service Account
 
 1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications** for the target organization.
-2. Select **Add new -> Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
+2. Select **Add new -> Service Account**, enter a name (for example `open-compliance-read-only`) and a description, set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
 3. Copy the generated **Client ID** and **Client Secret** once (Atlas will not show the secret again).
 4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), select **Add Access List Entry** on the Service Account to add Open Compliance's outbound egress IP/CIDR. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
-5. Note the organization's 24-character **Organization ID** under **Organization Settings**.
+5. Note the organization's 24-character **Organization ID** under **Organization Settings > General Settings**.
 
 ### Roles and why elevated write roles are excluded
 
@@ -2924,7 +2924,7 @@ An administrator can connect it from **Connectors** > **SentinelOne** > **Connec
 The **Connect SentinelOne** form asks for **Console address** and **API token**.
 
 1. **Console address:** the address you open the Management Console at, such as `https://usea1-example.sentinelone.net`, without a path.
-2. In the console, go to **Settings** > **Users** > **Service Users** > **Create New Service User**. Give it the **Viewer** role on the account (or on the one site to read) and choose an expiry date.
+2. In the console, go to **Settings** > **Users** > **Service Users** > **Create Service User**. Give it the **Viewer** role on the account (or on the one site to read) and choose an expiry date.
 3. Copy the API token shown.
 4. In Open Compliance, open **Connectors** > **SentinelOne**, choose **Connect SentinelOne**, fill both values and choose **Save and connect**.
 
@@ -2948,11 +2948,11 @@ An administrator can connect it from **Connectors** > **Tailscale** > **Connect*
 
 ### Connect Tailscale step by step
 
-The **Connect Tailscale** form asks for **Tailnet name**, **OAuth client ID** and **OAuth client secret**.
+The **Connect Tailscale** form asks for **Tailnet ID**, **OAuth client ID** and **OAuth client secret**.
 
-1. **Tailnet name:** in the Tailscale admin console, open **Settings** > **General** and copy the tailnet name, such as `example.com`.
-2. Go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
-3. Select only **Devices: Core** with **Read**, and generate the credential.
+1. **Tailnet ID:** in the Tailscale admin console, open **Settings** > **General** and copy **Tailnet ID**. Avoid the display name and the older **Legacy ID**.
+2. As an **Owner**, **Admin** or **IT admin**, go to **Settings** > **Trust credentials** and choose **Credential** > **OAuth**.
+3. Select only **Devices: Core** with **Read**, then choose **Generate credential**.
 4. Copy the **Client ID** and **Client secret**. The secret is shown once.
 5. In Open Compliance, open **Connectors** > **Tailscale**, choose **Connect Tailscale**, fill the values and choose **Save and connect**.
 
@@ -2963,7 +2963,7 @@ Connected looks like this: the **Tailscale** row on **Connectors** reads **Conne
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_TAILSCALE_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_TAILSCALE_TAILNET` | The tailnet name shown under **Settings** > **General** in the Tailscale admin console, such as `example.com` |
+| `OPEN_COMPLIANCE_TAILSCALE_TAILNET` | The **Tailnet ID** shown under **Settings** > **General** in the Tailscale admin console |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_ID` | The OAuth client ID |
 | `OPEN_COMPLIANCE_TAILSCALE_CLIENT_SECRET_FILE` | Path to the regular file holding the OAuth client secret (<= 64 KiB) |
 
@@ -3046,7 +3046,7 @@ The **Connect CrowdStrike Falcon** form asks for **API address**, **Client ID** 
 
 1. **API address:** the API host of your Falcon cloud: `https://api.crowdstrike.com` (US-1), `https://api.us-2.crowdstrike.com` (US-2), `https://api.eu-1.crowdstrike.com` (EU-1) or `https://api.laggar.gcw.crowdstrike.com` (US-GOV-1).
 2. In the Falcon console, go to **Support and resources** > **API clients and keys** > **Create API client**.
-3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope.
+3. Name it `open-compliance-read-only` and tick only the **Read** scopes in [Create the API client](#create-the-api-client). Never tick a **Write** scope. Choose **Create**.
 4. Copy the **Client ID** and **Secret** (shown once).
 5. In Open Compliance, open **Connectors** > **CrowdStrike Falcon**, choose **Connect CrowdStrike Falcon**, fill the values and choose **Save and connect**.
 
@@ -3054,7 +3054,7 @@ Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** read
 
 ### Create the API client
 
-1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients & Keys** and choose **Create API client**.
+1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients and Keys** and choose **Create API client**.
 2. Give the client a name such as `open-compliance-read-only` and grant only the following read scopes:
 
    | Scope | Required by | What it lets the connector read |
@@ -3067,7 +3067,7 @@ Connected looks like this: the **CrowdStrike Falcon** row on **Connectors** read
    | `Vulnerabilities: READ` | Spotlight scanner active | Queries Falcon Spotlight active (`open`, `reopen`) vulnerabilities and a bounded single-page newest-first `closed` probe (`limit=100`, `sort=updated_timestamp.desc`) with only the `host_info` facet (`GET /spotlight/combined/vulnerabilities/v1`; never sends `facet=cve` or queries `status:'expired'`), storing a compact per-host summary. |
 
    Never grant any `WRITE` scope (such as `Hosts: WRITE`, `Alerts: WRITE`, `Sensor update policies: WRITE`, or `Real time response`). Maintenance token endpoints (`/policy/combined/reveal-uninstall-token/v1`) are never called.
-3. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
+3. Choose **Create**. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
 
 Each run exchanges the client ID and client secret for a short-lived OAuth2 bearer token (30-minute token lifetime). Tokens stay in memory for that run only. Neither the client secret nor the bearer token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
 
@@ -4011,16 +4011,16 @@ It calls only read endpoints (`POST https://id.sophos.com/api/v2/oauth2/token`, 
 
 The **Connect Sophos Central** form asks for **API client ID** and **API client secret**.
 
-1. In Sophos Central, go to **Global Settings** > **API Credentials Management** > **Add Credential**.
-2. Name it `Open Compliance` and choose the role **Service Principal Read-Only**.
-3. Copy the **Client ID** and **Client Secret** (shown once).
+1. Sign in to your tenant in Sophos Fusion Admin as a **Super Admin**. Go to **Global Settings** > **Access Control** > **API Credentials** > **Add Credential**.
+2. Name it `Open Compliance`, enter a description, select **Service Principal Read-Only** and choose **Add**.
+3. Copy the **Client ID**, then reveal and copy the **Client Secret** (shown once).
 4. In Open Compliance, open **Connectors** > **Sophos Central**, choose **Connect Sophos Central**, fill both values and choose **Save and connect**.
 
 Sophos removes expired credentials without warning, so replace them before they expire. Connected looks like this: the **Sophos Central** row on **Connectors** reads **Connected** and the coverage check shows a result.
 
 ### Create API credentials (read-only role)
 
-1. In Sophos Central, go to **Global Settings** > **Access Control** (API Credentials Management).
+1. In Sophos Fusion Admin, go to **Global Settings** > **Access Control** > **API Credentials**.
 2. Create credentials using the narrowest built-in read-only role: **`Service Principal Read-Only`** (sufficient to call `/whoami/v1` and `/endpoint/v1/endpoints`). Do not grant `Service Principal Admin` or `Service Principal Super Admin` (a narrower `Service Principal Audit Log` role exists for audit logs only and cannot list endpoints).
 3. Copy the **Client ID** and **Client Secret**.
 
