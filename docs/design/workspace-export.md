@@ -86,6 +86,112 @@ If no safe representation exists, fail and require a format review.
 Treat free text and uploaded files as sensitive even after field selection.
 A user may have put confidential data inside them.
 
+### V1 table inventory
+
+The [field inventory](../../apps/api/crates/audit/src/workspace_export/v1.rs)
+groups columns by treatment at migration 0569. The table below groups
+tables with the same rule. Installation-level tables stay on the target.
+Every export rule excludes rows belonging to any other workspace.
+Follow both cookie joins to reach `cookie_sites.workspace_id`.
+
+`Portable` still requires the reference and access checks above. `Project`
+requires a reviewed projection before use, including nested fields, private
+bytes and URLs. Refuse unreviewed payloads or credential-bearing addresses.
+Keep public verification keys and historical decisions. Reissue access
+grants, reconnect integrations and reverify domains separately. Retain
+schedule definitions without leases, job queues or delivery state.
+
+**Open for field review.** Stored hashes, including evidence digests and
+signature file hashes, cannot pass the column guard. Operational exclusions
+include these derived values and request replay data. Evidence selection
+still needs source-side references. Before implementing a writer, specify
+how to bind verified objects to records and preserve historical proofs,
+including tombstones whose bytes no longer exist. Fail if a required
+relationship or proof cannot be reconstructed. The same applies to
+required credential fields on disconnected records.
+
+Keep `signing_views` and `signing_confirmations` as history only. Both
+omit `session_ref`, part of their foreign key. Review a non-authorizing
+link before restore. Likewise, preserve audit assignments and Trust
+Center decisions as history without reinstating access or publication.
+
+| Classification and ownership | Tables |
+| --- | --- |
+| Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
+| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_test_rule_frameworks` |
+| Never · installation | `company_signup_requests`, `signup_confirmation_mail` |
+| Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
+| Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oidc_identities` |
+| Never · sign-in material | `oidc_login_attempts`, `passkey_registrations`, `passkey_sign_ins`, `password_resets`, `platform_invitation_deliveries`, `policy_acknowledgement_grants`, `provider_sign_ins`, `review_grants` |
+| Never · sign-in material | `saml_assertions`, `saml_requests`, `sessions`, `sign_in_challenges`, `slack_install_states` |
+| Never · operational | `ai_assistant_write_receipts`, `api_token_record_writes`, `audit_phase_heads`, `azure_devops_pr_checkpoints`, `bitbucket_pr_checkpoints`, `change_record_api_submissions`, `check_result_heads`, `collection_alerts` |
+| Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `incident_mutation_requests`, `live_connector_heads`, `migration_upload_sessions` |
+| Never · operational | `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches`, `remediation_task_requests` |
+| Never · operational | `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_member_requests`, `workspace_request_windows` |
+| Export · id | `workspaces` |
+| Export · cookie_sites via site_key | `cookie_notices` |
+| Export · cookie_notices via site_key and version | `cookie_decisions`, `cookie_observations` |
+| Export · workspace_id | `access_events`, `access_review_accounts`, `access_reviews`, `ad_hoc_tasks`, `ai_drafting_settings`, `anthropic_check_schedules`, `anthropic_runs`, `applicability_statement_entries` |
+| Export · workspace_id | `applicability_statement_receipt_links`, `asset_events`, `asset_syncs`, `assets`, `audit_engagement_access_changes`, `audit_engagement_applicability_statements`, `audit_engagement_assessments`, `audit_engagement_assurance_changes` |
+| Export · workspace_id | `audit_engagement_changes`, `audit_engagement_checks`, `audit_engagement_controls`, `audit_engagement_data_subject_requests`, `audit_engagement_document_versions`, `audit_engagement_feedback`, `audit_engagement_github_population`, `audit_engagement_github_samples` |
+| Export · workspace_id | `audit_engagement_github_windows`, `audit_engagement_governance`, `audit_engagement_incidents`, `audit_engagement_internal_audits`, `audit_engagement_iso27001_soa`, `audit_engagement_management_reviews`, `audit_engagement_manual_evidence`, `audit_engagement_nonconformities` |
+| Export · workspace_id | `audit_engagement_phases`, `audit_engagement_policies`, `audit_engagement_policy_pins`, `audit_engagement_policy_rosters`, `audit_engagement_policy_versions`, `audit_engagement_population_draws`, `audit_engagement_population_rows`, `audit_engagement_population_samples` |
+| Export · workspace_id | `audit_engagement_populations`, `audit_engagement_processing_exports`, `audit_engagement_prowler_evidence`, `audit_engagement_reports`, `audit_engagement_request_answers`, `audit_engagement_request_messages`, `audit_engagement_requests`, `audit_engagement_responsibilities` |
+| Export · workspace_id | `audit_engagement_reviewers`, `audit_engagement_risk_snapshots`, `audit_engagement_risks`, `audit_engagement_scope_entries`, `audit_engagement_vendors`, `audit_engagements`, `audit_handoff_exports`, `audit_programme` |
+| Export · workspace_id | `auth0_check_schedules`, `auth0_runs`, `aws_check_schedules`, `aws_runs`, `azure_check_schedules`, `azure_devops_connections`, `azure_devops_identities`, `azure_devops_open_emergency_prs` |
+| Export · workspace_id | `azure_devops_pr_authors`, `azure_devops_projects`, `azure_devops_repositories`, `azure_devops_retrospective_approvals`, `azure_devops_runs`, `azure_runs`, `bamboohr_check_schedules`, `bamboohr_runs` |
+| Export · workspace_id | `bitbucket_connections`, `bitbucket_manual_evidence`, `bitbucket_open_emergency_prs`, `bitbucket_pr_authors`, `bitbucket_repositories`, `bitbucket_retrospective_approvals`, `bitbucket_runs`, `bitbucket_workspace_identities` |
+| Export · workspace_id | `change_import_batches`, `change_record_evidence_documents`, `change_record_history`, `change_record_settings`, `change_records`, `check_draft_events`, `check_drafts`, `check_exception_coverage` |
+| Export · workspace_id | `check_exception_decisions`, `check_exception_proposals`, `check_exception_retests`, `checks`, `clerk_check_schedules`, `clerk_runs`, `cloudflare_check_schedules`, `cloudflare_runs` |
+| Export · workspace_id | `confluence_check_schedules`, `confluence_runs`, `connector_check_records`, `connector_health_events`, `connector_inventory`, `connector_test_selections`, `control_adoption_entries`, `control_adoptions` |
+| Export · workspace_id | `control_document_pins`, `control_evidence_item_checks`, `control_evidence_item_documents`, `control_evidence_item_revisions`, `control_evidence_items`, `control_evidence_links`, `control_evidence_request_documents`, `control_evidence_request_due_changes` |
+| Export · workspace_id | `control_evidence_request_periods`, `control_evidence_request_reassignments`, `control_evidence_request_reviews`, `control_evidence_request_submissions`, `control_evidence_requests`, `control_framework_references`, `control_manual_evidence`, `control_prowler_evidence` |
+| Export · workspace_id | `control_restore_drill_links`, `control_scope_links`, `cookie_sites`, `crowdstrike_falcon_check_schedules`, `crowdstrike_falcon_runs`, `custom_rule_results`, `custom_rule_versions`, `custom_rules` |
+| Export · workspace_id | `data_subject_request_requesters`, `data_subject_requests`, `datadog_check_schedules`, `datadog_runs`, `deel_check_schedules`, `deel_runs`, `device_rosters`, `digitalocean_check_schedules` |
+| Export · workspace_id | `digitalocean_connections`, `digitalocean_runs`, `document_seal_keys`, `document_signature_requests`, `document_signatures`, `dpia_additional_activities`, `dsr_affected_systems`, `dsr_clock_pauses` |
+| Export · workspace_id | `dsr_erasure_retained_items`, `dsr_erasure_runs`, `dsr_events`, `dsr_workspace_settings`, `email_domain_runs`, `email_domain_schedules`, `email_domains`, `entra_admin_accounts` |
+| Export · workspace_id | `entra_admin_roster`, `entra_check_schedules`, `entra_roster_decisions`, `entra_roster_state`, `entra_runs`, `evidence_document_versions`, `evidence_documents`, `evidence_forms` |
+| Export · workspace_id | `evidence_legal_holds`, `evidence_lifecycle_event_details`, `evidence_redactions`, `evidence_retention_rules`, `evidence_retention_runs`, `evidence_retention_tombstones`, `external_finding_assignments`, `external_finding_edits` |
+| Export · workspace_id | `external_finding_report_files`, `external_finding_reports`, `external_findings`, `finding_message_templates`, `fleet_check_schedules`, `fleet_runs`, `framework_pack_activations`, `framework_pack_editors` |
+| Export · workspace_id | `framework_pack_requirements`, `framework_packs`, `framework_requirement_mappings`, `gdpr_workspace_profiles`, `github_change_captures`, `github_check_schedules`, `github_collection_runs`, `github_organization_reads` |
+| Export · workspace_id | `github_repositories`, `github_repository_names`, `github_scheduled_check_run_checks`, `github_scheduled_check_runs`, `github_scope_observations`, `gitlab_collection_windows`, `gitlab_connections`, `gitlab_observed_mrs` |
+| Export · workspace_id | `gitlab_open_emergency_mrs`, `gitlab_project_identities`, `gitlab_projects`, `gitlab_retrospective_approvals`, `gitlab_runs`, `google_admin_accounts`, `google_admin_discoveries`, `google_admin_roster` |
+| Export · workspace_id | `google_cloud_runs`, `google_cloud_schedules`, `google_directory_runs`, `google_roster_decisions`, `google_roster_state`, `google_workspace_schedules`, `governance_revisions`, `handoff_signing_keys` |
+| Export · workspace_id | `heroku_check_schedules`, `heroku_connections`, `heroku_runs`, `hipaa_sra_assessments`, `hipaa_sra_safeguard_answers`, `hipaa_sra_threat_ratings`, `hipaa_sra_versions`, `hr_rosters` |
+| Export · workspace_id | `in_app_notifications`, `incident_breach_assessments`, `incident_controls`, `incident_documents`, `incident_exercises`, `incident_follow_ups`, `incident_risks`, `incident_scope_entries` |
+| Export · workspace_id | `incident_timeline_entries`, `incident_workspace_settings`, `incidents`, `internal_audit_findings`, `internal_audit_revision_controls`, `internal_audit_revision_scope_entries`, `internal_audit_revisions`, `internal_audits` |
+| Export · workspace_id | `intune_check_schedules`, `intune_runs`, `isms_objectives`, `isms_register_approvals`, `isms_register_revisions`, `isms_register_suggestion_dismissals`, `iso27001_soa_entries`, `iso27001_soa_versions` |
+| Export · workspace_id | `jamf_pro_check_schedules`, `jamf_pro_runs`, `jira_check_schedules`, `jira_runs`, `jumpcloud_connections`, `jumpcloud_runs`, `kandji_check_schedules`, `kandji_runs` |
+| Export · workspace_id | `knowbe4_check_schedules`, `knowbe4_runs`, `kubernetes_check_schedules`, `kubernetes_runs`, `linear_check_schedules`, `linear_runs`, `management_review_actions`, `management_review_revision_audits` |
+| Export · workspace_id | `management_review_revision_nonconformities`, `management_review_revisions`, `management_reviews`, `member_handover_items`, `member_handovers`, `member_notification_preferences`, `member_notification_settings`, `microsoft_defender_endpoint_check_schedules` |
+| Export · workspace_id | `microsoft_defender_endpoint_runs`, `migration_import_links`, `migration_imports`, `migration_source_links`, `migration_unresolved_items`, `mongodb_atlas_check_schedules`, `mongodb_atlas_connections`, `mongodb_atlas_runs` |
+| Export · workspace_id | `netlify_check_schedules`, `netlify_runs`, `nonconformities`, `nonconformity_effectiveness_reviews`, `nonconformity_revisions`, `notification_destinations`, `notion_check_schedules`, `notion_runs` |
+| Export · workspace_id | `observations`, `oci_check_schedules`, `oci_runs`, `offboarding_confirmation_documents`, `offboarding_confirmations`, `offboarding_overdue_items`, `offboarding_settings`, `offboarding_systems` |
+| Export · workspace_id | `okta_admin_accounts`, `okta_admin_roster`, `okta_check_schedules`, `okta_roster_decisions`, `okta_runs`, `onepassword_check_schedules`, `onepassword_runs`, `openai_check_schedules` |
+| Export · workspace_id | `openai_runs`, `pagerduty_check_schedules`, `pagerduty_runs`, `people_joins_runs`, `people_joins_screening_imports`, `people_joins_training_imports`, `personio_check_schedules`, `personio_runs` |
+| Export · workspace_id | `policy_acknowledgement_assignments`, `policy_acknowledgements`, `policy_audience_group_members`, `policy_audience_groups`, `policy_audience_rules`, `policy_directory_exclusions`, `policy_directory_people`, `policy_directory_person_departures` |
+| Export · workspace_id | `policy_distribution_events`, `policy_distribution_recipient_reopenings`, `policy_distribution_recipients`, `policy_distribution_rounds`, `policy_distribution_settings`, `policy_participants`, `policy_votes`, `posthog_check_schedules` |
+| Export · workspace_id | `posthog_runs`, `processing_activities`, `processing_activity_dpia_risks`, `processing_activity_dpia_screenings`, `processing_activity_dpias`, `processing_activity_exports`, `processing_activity_revision_controls`, `processing_activity_revision_scope_entries` |
+| Export · workspace_id | `processing_activity_revision_vendors`, `processing_activity_revisions`, `program_applicability_statements`, `program_control_reviews`, `program_control_revisions`, `program_controls`, `program_governance_cadences`, `program_policies` |
+| Export · workspace_id | `program_policy_control_links`, `program_policy_draft_edits`, `program_policy_governance_revisions`, `program_policy_periodic_reviews`, `program_policy_publication_reschedules`, `program_policy_publications`, `program_policy_reviews`, `program_policy_revisions` |
+| Export · workspace_id | `program_policy_submissions`, `program_profiles`, `program_responsibility_changes`, `program_risk_acceptance_decisions`, `program_risk_acceptances`, `program_risk_assessment_snapshots`, `program_risk_lifecycle_events`, `program_risk_owner_acceptances` |
+| Export · workspace_id | `program_risk_revision_scope_entries`, `program_risk_revisions`, `program_risk_scope_entries`, `program_risk_treatment_items`, `program_risks`, `program_scope_entries`, `program_scope_entry_revisions`, `program_scope_first_day_corrections` |
+| Export · workspace_id | `program_scope_periods`, `prowler_framework_tag_suggestions`, `prowler_import_settings`, `prowler_scan_findings`, `prowler_scan_imports`, `prowler_scan_scope_assessments`, `qualys_vmdr_check_schedules`, `qualys_vmdr_runs` |
+| Export · workspace_id | `questionnaire_answers`, `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `render_check_schedules`, `render_connections` |
+| Export · workspace_id | `render_runs`, `restore_drills`, `review_dispositions`, `review_evidence_receipts`, `review_follow_up_responses`, `review_follow_ups`, `rippling_check_schedules`, `rippling_runs` |
+| Export · workspace_id | `risk_assessment_methods`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
+| Export · workspace_id | `security_questionnaires`, `sentinelone_check_schedules`, `sentinelone_runs`, `sentry_check_schedules`, `sentry_runs`, `service_accounts`, `signing_confirmations`, `signing_outcomes` |
+| Export · workspace_id | `signing_recipients`, `signing_requests`, `signing_views`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules` |
+| Export · workspace_id | `snyk_runs`, `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs` |
+| Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `test_owners`, `test_settings` |
+| Export · workspace_id | `training_audience`, `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests` |
+| Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_settings` |
+| Export · workspace_id | `trust_center_subscribers`, `trust_center_updates`, `vendor_agreements`, `vendor_contacts`, `vendor_findings`, `vendor_review_questionnaire_drafts`, `vendor_reviews`, `vendor_revisions` |
+| Export · workspace_id | `vendor_section_revisions`, `vendor_signal_domains`, `vendor_transfer_assessments`, `vendors`, `vercel_check_schedules`, `vercel_runs`, `vulnerabilities`, `vulnerability_acceptances` |
+| Export · workspace_id | `vulnerability_false_positive_proposals`, `vulnerability_history`, `vulnerability_import_batches`, `vulnerability_policies`, `vulnerability_policy_updates`, `vulnerability_reviewer_selections`, `workspace_ai_assistant_access`, `workspace_custom_roles` |
+| Export · workspace_id | `workspace_lifecycle`, `workspace_member_profiles`, `workspace_members`, `workspace_notification_defaults`, `workspace_notification_settings`, `workspace_saml`, `workspace_session_settings`, `workspace_sign_in_providers` |
+| Export · workspace_id | `workspace_smtp_config`, `workspace_test_selections`, `zendesk_check_schedules`, `zendesk_runs` |
+
 ## Package and custody
 
 Use a distinct `open-compliance-workspace-v1` format. Inside the encrypted
