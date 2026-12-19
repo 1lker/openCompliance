@@ -219,11 +219,27 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     // A page can end inside a band or straddle two. Counts always cover the
     // whole filtered scope, including rows before the current cursor.
     for (cookie, filter, expected, counts) in [
-        (&operator, "", vec!["recent-a", "fourth", "oldest", "recent-b", "fifth", "third", "older"],
-            json!({"failed":3,"insufficient_evidence":2,"passed":2})),
-        (&reviewer, "&repository=fixture/api", vec!["recent-b"], json!({"insufficient_evidence":1})),
+        (
+            &operator,
+            "",
+            vec![
+                "recent-a", "fourth", "oldest", "recent-b", "fifth", "third", "older",
+            ],
+            json!({"failed":3,"insufficient_evidence":2,"passed":2}),
+        ),
+        (
+            &reviewer,
+            "&repository=fixture/api",
+            vec!["recent-b"],
+            json!({"insufficient_evidence":1}),
+        ),
         (&ungranted, "", vec![], json!({})),
-        (&foreign, "", vec!["foreign-only", "recent-a"], json!({"passed":2})),
+        (
+            &foreign,
+            "",
+            vec!["foreign-only", "recent-a"],
+            json!({"passed":2}),
+        ),
     ] {
         let mut path = "/api/check-summaries?limit=2".to_owned();
         let mut ids = Vec::new();
@@ -233,7 +249,10 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             assert_eq!(status, StatusCode::OK, "{page}");
             assert_eq!(page["resultCounts"], counts);
             let rows = page["checks"].as_array().unwrap();
-            ids.extend(rows.iter().map(|row| row["id"].as_str().unwrap().to_owned()));
+            ids.extend(
+                rows.iter()
+                    .map(|row| row["id"].as_str().unwrap().to_owned()),
+            );
             let cursor = &page["nextCursor"];
             if cursor.is_null() {
                 break;
@@ -242,8 +261,14 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             assert!(ids.len() < expected.len());
             path = next_summary_page(cursor);
             let legacy = format!("{path}&groupByResult=true{filter}");
-            assert_eq!(get(&app, &legacy, Some(cookie)).await.0, StatusCode::BAD_REQUEST);
-            path.push_str(&format!("&afterResult={}", cursor["status"].as_str().unwrap()));
+            assert_eq!(
+                get(&app, &legacy, Some(cookie)).await.0,
+                StatusCode::BAD_REQUEST
+            );
+            path.push_str(&format!(
+                "&afterResult={}",
+                cursor["status"].as_str().unwrap()
+            ));
         }
         assert_eq!(ids, expected);
     }

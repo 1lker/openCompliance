@@ -636,9 +636,15 @@ pub async fn summaries(
     // Keep the chronological query for pickers. Grouped pages and their totals share one
     // authorized, filtered snapshot. Only the page needs the self-reported source lookup.
     let rank = |status: &str| {
-        format!("array_position(ARRAY['failed','insufficient_evidence','passed','not_applicable']::check_status[], {status})")
+        format!(
+            "array_position(ARRAY['failed','insufficient_evidence','passed','not_applicable']::check_status[], {status})"
+        )
     };
-    let band = if filters.group_by_result { rank("checks.status") } else { "0".to_owned() };
+    let band = if filters.group_by_result {
+        rank("checks.status")
+    } else {
+        "0".to_owned()
+    };
     let after = match &cursor {
         None => String::new(),
         Some(c) => {

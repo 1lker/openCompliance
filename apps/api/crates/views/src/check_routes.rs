@@ -205,9 +205,16 @@ pub async fn list_check_summaries(
     let cursor = match (query.after_checked_at, query.after_id, query.after_result) {
         (None, None, None) => None,
         (Some(checked_at), Some(id), status)
-            if status.is_some() == group_by_result && !id.is_empty() && checked_at.timestamp_subsec_nanos().is_multiple_of(1_000) && !id.contains('\0') =>
+            if status.is_some() == group_by_result
+                && !id.is_empty()
+                && checked_at.timestamp_subsec_nanos().is_multiple_of(1_000)
+                && !id.contains('\0') =>
         {
-            Some(CheckCursor { checked_at, id, status })
+            Some(CheckCursor {
+                checked_at,
+                id,
+                status,
+            })
         }
         _ => return Err(errors::invalid()),
     };
