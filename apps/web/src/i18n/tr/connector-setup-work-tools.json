@@ -23,16 +23,16 @@
     "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
   "bitbucket": {
-    "admin": "Bitbucket'ta çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu rol olmadan iki adımlı doğrulama ve yönetici kontrolleri yetersiz kanıt okur.",
+    "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici denetimlerinde kanıt yetersiz görünebilir.",
     "openTokens": "O hesapla giriş yapıp Create API token with scopes'u seçin.",
-    "create": "Ad ve bitiş tarihi verin, Bitbucket'ı seçin ve yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını işaretleyin. Belirteci kopyalayın.",
+    "create": "Belirtece ad verin, son kullanma tarihini belirleyip Next'i seçin. Bitbucket'ı seçip Next'e tıklayın. Mümkünse erişimi ilgili çalışma alanıyla sınırlayın. Yalnızca read:pullrequest:bitbucket, read:repository:bitbucket ve read:workspace:bitbucket kapsamlarını seçin. İlk kapsam yorum eklemeye de izin verir ancak bağlayıcı yalnızca okuma yapar. Next'i seçin, izinleri gözden geçirip Create token'a tıklayın. Belirteç yalnızca bir kez gösterilir. Hemen kopyalayın.",
     "connect": "“Bitbucket Cloud bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
     "workspace": "“Çalışma alanını bağla”yı seçin; çalışma alanı kısa adını (bitbucket.org/ sonrası) ve belirtecin sahibi olan Atlassian hesabının e-postasını girin."
   },
   "azureDevOps": {
-    "permissions": "Kuruluşunuzda ayrı bir kullanıcı kullanın ve Organization settings > Permissions'ta ona View audit log iznini verin. Advanced Security kullanıyorsanız Project settings > Repositories > Security'de Advanced Security: View alerts iznini de verin.",
-    "auditing": "Denetimi açın: Organization settings > Policies > Log Audit Events (kuruluş Microsoft Entra ID'ye bağlı olmalı). GitHub Advanced Security for Azure DevOps ücretli bir eklentidir: o olmadan ilgili kontroller yetersiz kanıt okur.",
-    "openTokens": "O kullanıcıyla dev.azure.com/<kuruluşunuz> adresine girip User settings > Personal access tokens > New Token'ı açın.",
+    "permissions": "Kişisel erişim belirteci oluşturabilen ve kapsamdaki projelerle depoları okuyabilen ayrı bir kuruluş hesabı kullanın. Organization settings > Permissions altında View audit log iznini verin. Advanced Security için Project settings > Repositories altında depoyu seçin ve Security sekmesinde Advanced Security: Read alerts iznini verin.",
+    "auditing": "Microsoft Entra ID'ye bağlı bir kuruluşta Organization settings > Policies > Log Audit Events seçeneğini açın. Gizli bilgi taraması için GitHub Secret Protection, kod ve bağımlılık taramaları için GitHub Code Security gerekir. İlgili özellik yoksa denetimlerde kanıt yetersiz görünür.",
+    "openTokens": "Bu hesapla dev.azure.com/<kuruluşunuz> adresinde oturum açın. User settings > Personal access tokens > + New Token yolunu izleyin. Belirtece ad verin ve son kullanma tarihini seçin.",
     "create": "Organization altında yalnızca kendi kuruluşunuzu seçin. Scopes altında Custom defined'ı seçip yalnızca Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log ve Advanced Security: Read'i işaretleyin. Oluşturup belirteci kopyalayın.",
     "connect": "“Azure DevOps bağlantısını kur”u seçin, belirteci Kişisel erişim belirteci alanına yapıştırın ve kaydedin.",
     "organization": "“Azure DevOps bağla”yı bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
