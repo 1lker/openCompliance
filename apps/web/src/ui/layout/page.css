@@ -1466,6 +1466,17 @@ button.oc-list-row-trigger {
   }
 }
 
+/*
+ * A "⋯" placed on a stacked register entry's title line by the screen itself (API tokens): its box takes no height,
+ * so the button, centred on the line, does not push the next line down.
+ */
+.oc-row-title-menu {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  block-size: 0;
+}
+
 /* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */
 .oc-list-row-menu[data-empty="true"] {
   inline-size: var(--size-element-md);

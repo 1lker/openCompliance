@@ -29,6 +29,7 @@ import {
   RowHoverActions,
   SettingRow,
   SettingRows,
+  TitleLineMenu,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -171,7 +172,7 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
       {menu ? (
         <InlineRow vAlign="center" wrap="nowrap" fill="start" justify="between">
           {title}
-          {menu}
+          <TitleLineMenu>{menu}</TitleLineMenu>
         </InlineRow>
       ) : title}
       <InlineFacts

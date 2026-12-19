@@ -275,6 +275,14 @@ export type GroupAddAction = { id: string; label: string; onClick: () => void };
  * A `MoreMenu` passed here lists its destructive items last, after a divider (`withDestructiveLast`), so every row
  * menu orders them the same way whatever order its screen wrote them in.
  */
+/**
+ * A "⋯" a screen puts on a stacked register entry's title line itself: its box takes no height, so the button, centred
+ * on the line, does not push the next line down (`.oc-row-title-menu`, page.css).
+ */
+export function TitleLineMenu({ children }: { children?: ReactNode }) {
+  return <span className="oc-row-title-menu">{children}</span>;
+}
+
 export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

@@ -44,6 +44,7 @@ export {
   RowGroups,
   RowGoEnd,
   RowHoverActions,
+  TitleLineMenu,
   RowSection,
   RowSections,
   RowSummary,
