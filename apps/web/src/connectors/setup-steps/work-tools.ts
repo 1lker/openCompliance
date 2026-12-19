@@ -132,6 +132,13 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("clerk.instance") },
     { text: text("clerk.connect") },
   ],
+  kubernetes: () => [
+    { text: text("kubernetes.role") },
+    { text: text("kubernetes.create") },
+    { text: text("kubernetes.permissions") },
+    { text: text("kubernetes.slug") },
+    { text: text("kubernetes.connect") },
+  ],
   sentry: () => [
     { text: text("sentry.role") },
     { text: text("sentry.create") },

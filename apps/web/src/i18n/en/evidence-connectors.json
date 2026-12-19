@@ -742,6 +742,9 @@
     "anthropicResources": "Members, invitations, workspaces and API keys",
     "openClerk": "Open Clerk",
     "clerkResources": "Organization administrators and MFA",
+    "openKubernetes": "Open Kubernetes",
+    "kubernetes": "Kubernetes",
+    "kubernetesResources": "Cluster access, namespaces and pods",
     "openSentry": "Open Sentry",
     "openNotion": "Open Notion",
     "openConfluence": "Open Confluence",
@@ -1437,6 +1440,18 @@
       "CLERK_SECRET_KEY_FILE": {
         "label": "Secret key",
         "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
+      },
+      "KUBERNETES_URL": {
+        "label": "API server",
+        "hint": "HTTPS address with a DNS name and optional port"
+      },
+      "KUBERNETES_CA_FILE": {
+        "label": "Cluster CA",
+        "hint": "PEM certificate for the API server"
+      },
+      "KUBERNETES_AUTH_TOKEN_FILE": {
+        "label": "ServiceAccount token",
+        "hint": "Bound to the view ClusterRole and the additional binding list rule"
       },
       "SENTRY_URL": {
         "label": "Sentry address",

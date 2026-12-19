@@ -39,6 +39,7 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_anthropic::routes())
         .merge(open_compliance_openai::routes())
         .merge(open_compliance_clerk::routes())
+        .merge(open_compliance_kubernetes::routes())
         .merge(open_compliance_sentry::routes())
         .merge(open_compliance_notion::routes())
         .merge(open_compliance_confluence::routes())

@@ -98,6 +98,7 @@ export type WorkspaceView =
   | "anthropic"
   | "openai"
   | "clerk"
+  | "kubernetes"
   | "sentry"
   | "notion"
   | "confluence"
