@@ -334,6 +334,62 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         .await
         .unwrap()
     };
+    // Identity discovery is asynchronous. A slow answer must never attach to a
+    // later setup, a different workspace, or a disconnected account.
+    use open_compliance_connectors::account_identity::{claim, finish};
+    let provider = Provider::Datadog;
+    let loaded = chrono::Utc::now() + chrono::Duration::seconds(1);
+    let pending = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        claim(pool, "acme", provider, loaded)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sqlx::query("SELECT request_connector_identity('globex','datadog',false)")
+        .execute(pool)
+        .await
+        .unwrap();
+    assert!(
+        !finish(pool, "globex", provider, pending, Some("previous"))
+            .await
+            .unwrap()
+    );
+    let current = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        finish(pool, "globex", provider, current, Some("org-northwind"))
+            .await
+            .unwrap()
+    );
+    let recorded: Option<String>=sqlx::query_scalar("SELECT account_id FROM connector_account_identities WHERE workspace_id='globex' AND provider='datadog'").fetch_one(pool).await.unwrap();
+    assert_eq!(recorded.as_deref(), Some("org-northwind"));
+    sqlx::query("SELECT request_connector_identity('globex','datadog',true)")
+        .execute(pool)
+        .await
+        .unwrap();
+    let active = claim(pool, "globex", provider, loaded)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        !finish(pool, "acme", provider, active, Some("other"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        finish(pool, "globex", provider, active, None)
+            .await
+            .unwrap()
+    );
+    let cleared:Option<String>=sqlx::query_scalar("SELECT account_id FROM connector_account_identities WHERE workspace_id='globex' AND provider='datadog'").fetch_one(pool).await.unwrap();
+    assert!(cleared.is_none());
+
     let before = snapshot().await;
     let update = json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.eu"}]});
     let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});

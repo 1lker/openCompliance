@@ -620,6 +620,42 @@ impl fmt::Debug for QualysClient {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        use open_compliance_connectors::secret_file::read;
+        let until = super::deadline();
+
+        let username = read(&self.username_file).await.ok()?;
+        let password = read(&self.password_file).await.ok()?;
+        let credentials = BasicCredentials::new(username.as_str(), password.as_str())?;
+        let url = self
+            .qualys
+            .endpoint_url(
+                "/api/2.0/fo/subscription/",
+                &[("action", "export"), ("export_type", "scan")],
+            )
+            .ok()?;
+        let bytes = self.qualys.fetch_get(url, &credentials, until).await.ok()?;
+        let (tag, record) = super::xml::root_element(std::str::from_utf8(&bytes).ok()?).ok()?;
+        if tag != "RECORD" {
+            return None;
+        }
+        let subscription =
+            super::xml::optional_single_direct_child(record?, "SUBSCRIPTION").ok()??;
+        let mut found = None;
+        for fragment in subscription.split("<INFO key=\"subscription_id\">").skip(1) {
+            let id = super::xml::leaf_text(fragment.split_once("</INFO>")?.0).ok()?;
+            let id = id.trim().parse::<u64>().ok()?;
+            if id == 0 || found.is_some_and(|prior| prior != id) {
+                return None;
+            }
+            found = Some(id);
+        }
+        found.map(|id| id.to_string())
+    }
+}
+
 impl QualysClient {
     /// Creates a production client strictly validated against the 13 official Qualys HTTPS
     /// platform origins.

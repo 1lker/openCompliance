@@ -195,6 +195,28 @@ impl fmt::Debug for Rippling {
     }
 }
 
+impl super::Config {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub async fn verified_account(&self) -> Option<String> {
+        use open_compliance_connectors::secret_file::read;
+        let until = super::deadline();
+
+        let token = Token::new(read(&self.token_file).await.ok()?.as_str())?;
+        let url = self.rippling.origin.join("/companies").ok()?;
+        let bytes = self.rippling.fetch(url, &token, until).await.ok()?;
+        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        if !data["next_link"].is_null() {
+            return None;
+        }
+        let company = match data["results"].as_array().map(Vec::as_slice) {
+            Some([company]) => company,
+            None => &data,
+            _ => return None,
+        };
+        Some(company["id"].as_str()?.to_owned())
+    }
+}
+
 impl Rippling {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()

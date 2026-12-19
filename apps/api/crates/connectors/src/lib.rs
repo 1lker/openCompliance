@@ -2,6 +2,7 @@
 //! catch-up, the connector inventory, and the people and device rosters connectors record for the
 //! tests of other connectors. It uses `core` and the two client crates only.
 
+pub mod account_identity;
 pub mod admin_roster;
 pub mod asset_inventory;
 pub mod checks;
