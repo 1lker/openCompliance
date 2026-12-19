@@ -1,4 +1,3 @@
-import { CompactActions } from "./CompactActions";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import type { ReactNode } from "react";
@@ -15,7 +14,7 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
         <div className="oc-row-with-action-summary">{summary}</div>
         {action && (
           <div className="oc-row-with-action-end">
-            <Actions align="end"><CompactActions row>{action}</CompactActions></Actions>
+            <Actions align="end">{action}</Actions>
           </div>
         )}
       </div>

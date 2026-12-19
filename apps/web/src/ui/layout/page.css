@@ -1447,6 +1447,15 @@ button.oc-list-row-trigger {
   inline-size: var(--size-element-md);
 }
 
+@media (width < 40rem) {
+  /* Reserve the same menu track when the overflow trigger is absent. */
+  .oc-list-row-head > .oc-list-row-menu:is([data-empty="true"], :has([aria-haspopup="menu"])),
+  .oc-list-row-head > .oc-list-row-action:has(.oc-row-action-icon) {
+    inline-size: var(--spacing-11);
+    justify-content: center;
+  }
+}
+
 /*
  * A row's "⋯" has its own place at the end of the title line, after the status, at every width (owner's review,
  * 16 Dec 2026): it never sits over the status and the status never gives way to it, so the fact a row leads with is

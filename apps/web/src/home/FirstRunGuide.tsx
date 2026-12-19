@@ -1,3 +1,4 @@
+import { ListChecks, Play } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -127,7 +128,7 @@ export default function FirstRunGuide({ access, onOpen, isOfferShown = true }: {
     >
       <RowWithAction
         summary={<Text color="secondary">{t("resume.body")}</Text>}
-        action={<Actions><ActionLink href={setupHref} label={t(untouched ? "resume.start" : "resume.continue")} /></Actions>}
+        action={<Actions><ActionLink rowIcon={untouched ? Play : ListChecks} href={setupHref} label={t(untouched ? "resume.start" : "resume.continue")} /></Actions>}
       />
     </Region>
   );

@@ -1,3 +1,5 @@
+import { Search } from "lucide-react";
+import { RowActionButton } from "../ui/RowAction";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -578,7 +580,8 @@ export default function SelectedRiskSnapshotsSection({
                 )}
                 action={(
                   <>
-                    <Button
+                    <RowActionButton
+                      rowIcon={Search}
                       label={auditT("inspect")}
                       aria-label={auditT("inspectTitle", { title: snapshot.title })}
                       variant="ghost"

@@ -1,3 +1,5 @@
+import { FileSearch } from "lucide-react";
+import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
@@ -489,7 +491,8 @@ export default function ControlProwlerEvidence({
                           />
                         )}
                         action={(
-                          <Button
+                          <RowActionButton
+                            rowIcon={FileSearch}
                             label={t("inspectReceipt")}
                             aria-describedby={captionId}
                             variant="ghost"

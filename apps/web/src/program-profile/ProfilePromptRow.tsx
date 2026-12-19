@@ -1,3 +1,4 @@
+import { UserRoundPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +25,7 @@ export function ProfilePromptRow({ access }: { access: WorkspaceAccess }) {
       <DividerRow aria-labelledby={HEADING_ID}>
         <RowWithAction
           summary={<ItemLines lead={<Text as="span" type="label" id={HEADING_ID}>{t("nav.companyProfile")}</Text>} />}
-          action={<ActionLink href={workspaceHref("program-profile")} label={started ? t("home.continueProfile") : t("home.startProfile")} />}
+          action={<ActionLink rowIcon={UserRoundPen} href={workspaceHref("program-profile")} label={started ? t("home.continueProfile") : t("home.startProfile")} />}
         />
       </DividerRow>
     </DividerRows>

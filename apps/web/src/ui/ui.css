@@ -671,6 +671,30 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* Match the compact register control inside a full phone touch target. */
+.oc-row-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-icon-secondary);
+}
+
+:is(.oc-row-with-action-end, .oc-list-row-action) :is(button, a):has(.oc-row-action-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--spacing-11);
+  min-block-size: var(--spacing-11);
+  padding: 0;
+  flex: none;
+}
+
 .oc-row-with-action-narrow {
   display: flex;
   align-items: flex-start;

@@ -1,3 +1,4 @@
+import { BookOpen, Code } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Actions } from "./layout/Actions";
 import { ActionLink } from "./layout/ActionLink";
@@ -22,12 +23,12 @@ export function guide(page: string, anchor?: string | null): Guide {
  * The way to a guide as a step on its own: the docs site first, under the caller's label, and the same section on
  * GitHub second. Both open in a new tab.
  */
-export function GuideLinks({ guide: target, label, isFlush = false }: { guide: Guide; label: string; isFlush?: boolean }) {
+export function GuideLinks({ guide: target, label, isFlush = false, inRow }: { inRow?: boolean; guide: Guide; label: string; isFlush?: boolean }) {
   const { t } = useTranslation("shell-home");
   return (
     <Actions isFlush={isFlush}>
-      <ActionLink href={target.site} label={label} isExternal />
-      <ActionLink href={target.source} label={t("states.guideOnGitHub")} isExternal />
+      <ActionLink rowIcon={inRow ? BookOpen : undefined} href={target.site} label={label} isExternal />
+      <ActionLink rowIcon={inRow ? Code : undefined} href={target.source} label={t("states.guideOnGitHub")} isExternal />
     </Actions>
   );
 }

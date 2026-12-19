@@ -1,3 +1,5 @@
+import { RefreshCw, ScanSearch } from "lucide-react";
+import { RowActionButton } from "../ui/RowAction";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -108,7 +110,8 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
       <RowWithAction
         summary={description && <Text type="supporting" color="secondary">{description}</Text>}
         action={!full && (
-          <Button
+          <RowActionButton
+            rowIcon={read?.website ? RefreshCw : ScanSearch}
             label={t(read?.website ? "refresh" : "check")}
             variant="secondary"
             isLoading={check.isPending}

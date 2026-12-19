@@ -1,5 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
+import type { LucideIcon } from "lucide-react";
+import { RowActionIcon } from "../RowAction";
+import { useIsNarrow } from "../breakpoints";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "../icons";
@@ -17,7 +20,7 @@ export type ActionLinkProps = {
    */
   isFlush?: boolean;
   isIconOnly?: boolean;
-  isRowAction?: boolean;
+  rowIcon?: LucideIcon;
 } & (
   | {
     /** Where the action goes: a route in the app, or an outside page with `isExternal`. */
@@ -57,7 +60,9 @@ const ICONS: Record<Direction, IconName | `oc:${string}`> = {
  * line (a list's first rows), put it in `Actions isFlush` so its label starts on that line.
  */
 export function ActionLink(props: ActionLinkProps) {
-  const { label, href, isExternal = false, onClick, isFlush = false, isIconOnly = false } = props;
+  const { label, href, isExternal = false, onClick, isFlush = false, rowIcon } = props;
+  const narrow = useIsNarrow();
+  const isIconOnly = props.isIconOnly || (narrow && !!rowIcon);
   const { t } = useTranslation("common");
   // A label that says "Back …" in English or in the language shown (`link.backPattern`, such as "… dön" in Turkish).
   const isBack = /^Back\b/.test(label) || new RegExp(t("link.backPattern"), "u").test(label);
@@ -69,13 +74,13 @@ export function ActionLink(props: ActionLinkProps) {
   return (
     <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction}>
       <Button
-        variant={props.isRowAction ? "secondary" : "ghost"}
+        variant="ghost"
         href={href}
         label={isIconOnly ? name ?? label : label}
         aria-label={name}
         isIconOnly={isIconOnly}
         tooltip={isIconOnly ? name ?? label : undefined}
-        icon={isIconOnly || direction === "back" ? mark : undefined}
+        icon={narrow && rowIcon ? <RowActionIcon icon={rowIcon} /> : isIconOnly || direction === "back" ? mark : undefined}
         endContent={isIconOnly || direction === "back" ? undefined : mark}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}

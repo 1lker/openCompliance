@@ -1,3 +1,5 @@
+import { FilePlus, FilePenLine, X } from "lucide-react";
+import { RowActionButton, rowActionProps } from "../ui/RowAction";
 import { WebsiteSuggestions } from "./WebsiteSuggestions";
 import { reachesSection } from "../workspace-session/capabilities";
 import { useTranslation } from "react-i18next";
@@ -915,6 +917,7 @@ function LoadedQuestionnairePage({
                         label: vm.attachedDocument ? tVendor("changeDocument") : tVendor("addDocument"),
                         "aria-label": tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted"),
                         variant: "secondary",
+                        ...rowActionProps(narrow ? vm.attachedDocument ? FilePenLine : FilePlus : undefined, tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted")),
                       }}
                       alignment="end"
                       items={[
@@ -937,7 +940,8 @@ function LoadedQuestionnairePage({
                       ]}
                     />
                     {vm.attachedDocument && (
-                      <Button
+                      <RowActionButton
+                        rowIcon={X}
                         label={tVendor("clear")}
                         aria-label={tVendor("clearCompletedQuestionnaire")}
                         variant="ghost"

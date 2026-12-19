@@ -1,6 +1,7 @@
+import { FilePlus, FilePlus2, Link2, Plus } from "lucide-react";
+import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
-import { Button } from "@astryxdesign/core/Button";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -97,8 +98,8 @@ function rowTitleOf(item: ListedRow): string {
  * A missing row's one main action, always visible after its title: start from the template made for it when one
  * ships, otherwise link or create the policy, or add its control.
  */
-function rowAction(item: ListedRow, templateId: string | undefined, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate }: {
-  actionLabel: string;
+function rowAction(item: ListedRow, templateId: string | undefined, { hasPolicies, canAct, onAct, onAddStarter, onUseTemplate }: {
+  hasPolicies: boolean;
   canAct: boolean;
   onAct: (row: RequiredPolicy) => void;
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
@@ -108,9 +109,10 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
   const fromTemplate = item.kind === "adopted" && templateId !== undefined;
   const label = item.kind === "not_adopted"
     ? translate("policies.addControl")
-    : fromTemplate ? translate("policies.startFromTemplate") : actionLabel;
+    : fromTemplate ? translate("policies.startFromTemplate") : translate(hasPolicies ? "policies.linkPolicy" : "policies.newPolicy");
   return (
-    <Button
+    <RowActionButton
+      rowIcon={item.kind === "not_adopted" ? Plus : fromTemplate ? FilePlus2 : hasPolicies ? Link2 : FilePlus}
       label={label}
       aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
       variant="ghost"
@@ -154,10 +156,10 @@ function RowMenu({ item, canAct, label, onSelect }: {
  * its one action; a linked row opens the linked policy. A listed policy whose starter control is not adopted is
  * missing, and its action adds that starter control.
  */
-export default function RequiredPolicies({ state, actionLabel, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
+export default function RequiredPolicies({ state, hasPolicies, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
   state: RequiredPoliciesState;
   /** `Link policy` when the library has policies, `New policy` when it has none. */
-  actionLabel: string;
+  hasPolicies: boolean;
   canAct: boolean;
   /**
    * The control a row's flow just created. Its row keeps the identity of the row the flow was opened from, so the row
@@ -230,7 +232,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
       return <RowMenu item={item} canAct={canAct} label={t("policies.useTemplate")} onSelect={(opener) => onUseTemplate(templateId, opener)} />;
     }
     const { row } = item;
-    return <RowMenu item={item} canAct={canAct} label={actionLabel} onSelect={() => onAct(row)} />;
+    return <RowMenu item={item} canAct={canAct} label={t(hasPolicies ? "policies.linkPolicy" : "policies.newPolicy")} onSelect={() => onAct(row)} />;
   };
 
   const hasMenus = listed.some((item) => templateIdOf(item) !== undefined);
@@ -246,7 +248,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
           title={title(item)}
           status={<RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
           meta={meta(item)}
-          action={rowAction(item, templateId, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate })}
+          action={rowAction(item, templateId, { hasPolicies, canAct, onAct, onAddStarter, onUseTemplate })}
           menu={menuOf(item, templateId)}
           keepsMenuSlot={hasMenus}
         />

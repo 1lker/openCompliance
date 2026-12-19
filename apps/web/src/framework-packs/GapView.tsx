@@ -1,3 +1,5 @@
+import { ListChecks } from "lucide-react";
+import { RowActionButton } from "../ui/RowAction";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -1020,7 +1022,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           {t("availableMappings", { value: t("existingControls", { count: packUpdates.length, value: formatInlineCount(packUpdates.length) }), second: packListName(view.pack) })}
         </Text>
       )}
-      action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}
+      action={<RowActionButton rowIcon={ListChecks} label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}
     />
   ) : undefined;
   const notice = staleBanner && mappingsNotice ? (

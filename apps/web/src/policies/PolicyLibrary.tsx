@@ -962,7 +962,7 @@ export default function PolicyLibrary({
       overlays={overlays}
     >
       {tab === "required" ? (
-        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}
+        <RequiredPolicies state={requiredState} hasPolicies={hasPolicies}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
           onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : openNewPolicy())}
           createdFromRow={createdFromRow}

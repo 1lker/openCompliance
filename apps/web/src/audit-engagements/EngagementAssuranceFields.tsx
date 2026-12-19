@@ -1,6 +1,7 @@
+import { ChevronUp, ListChecks } from "lucide-react";
+import { RowActionButton } from "../ui/RowAction";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { frameworkName, frameworkPickerPacks, familyPart } from "../framework-packs/frameworkFamilies";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -138,7 +139,8 @@ export function EngagementAssuranceFields({
             </TightStack>
           )}
           action={(
-            <Button
+            <RowActionButton
+              rowIcon={scopeOpen ? ChevronUp : ListChecks}
               type="button"
               label={scopeOpen ? auditT("hideScopeChoices") : auditT("chooseScopeEntries")}
               variant="secondary"
