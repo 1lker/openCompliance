@@ -4027,8 +4027,8 @@ The Snyk connector reads accessible Snyk organizations, imported repository targ
 The **Connect Snyk** form asks for **Region**, **Service account token** and an optional **Organization ID**. Snyk Enterprise is needed.
 
 1. **Region:** `SNYK-US-01` for `app.snyk.io`, `SNYK-US-02` for `app.us.snyk.io`, `SNYK-EU-01` for `app.eu.snyk.io`, or `SNYK-AU-01` for `app.au.snyk.io`.
-2. In Snyk, open your group's **Settings** > **Service accounts** and create one with the **Group Viewer** role. (Or in one organization's settings, with a read-only custom role.)
-3. Copy the token (shown once).
+2. A **Group Admin** can create a [service account](https://docs.snyk.io/platform-administration/service-accounts/service-accounts) for either a group or an organization. A **Group Member** who is also an **Org Admin** can create one for that organization. In the group or organization, open **Settings** > **Service accounts** > **Create a service account**. Enter a unique name.
+3. For a group, choose **Group Viewer**. For one organization, select a custom role with only **View Organization**, **View Projects** and **View Project history**. Choose **Create** and copy the API token before closing. Snyk shows it only once.
 4. **Organization ID** (optional): in the organization's **Settings** > **General**, copy **Organization ID** to read only that organization.
 5. In Open Compliance, open **Connectors** > **Snyk**, choose **Connect Snyk**, fill the values and choose **Save and connect**.
 
@@ -4038,9 +4038,9 @@ Connected looks like this: the **Snyk** row on **Connectors** reads **Connected*
 
 - **Snyk Enterprise plan required (Free and Team out of scope):** Snyk restricts REST API access, service accounts, and custom roles exclusively to **Snyk Enterprise** plans. Free and Team plans are out of scope because their API tokens return HTTP `401`.
 - **Narrowest read-only role:** Create either a **Group-level service account** with **`Group Viewer`**, or an **Organization-level service account** with a custom role limited strictly to:
-  - `View Organization` (`org.read`) — discover accessible organizations (`GET /orgs` or `GET /orgs/{org_id}`).
+  - `View Organization` (`org.read`) — read a pinned organization (`GET /orgs/{org_id}`) and list its issues. Without an ID the client discovers accessible organizations via `GET /orgs`.
   - `View Projects` (`org.project.read`) — list targets including empty targets (`GET /orgs/{org_id}/targets?exclude_empty=false`) and active project scan metadata (`GET /orgs/{org_id}/projects`).
-  - `View Project history` (`org.project.snapshot.read`) — read open vulnerability issues and Snyk ignore IDs (`GET /orgs/{org_id}/issues?status=open`, filtered client-side to project-scoped non-license issues; HTTP `400` is treated as an invalid response).
+  - `View Project history` (`org.project.snapshot.read`) — together with both permissions above, read open vulnerability issues and Snyk ignore IDs (`GET /orgs/{org_id}/issues?status=open`, filtered client-side to project-scoped non-license issues; HTTP `400` is treated as an invalid response).
 - **Never grant `Organization Collaborator`**, `Organization Admin`, `Group Admin`, or any write permission.
 
 ### Snyk settings

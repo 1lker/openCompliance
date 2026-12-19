@@ -81,8 +81,8 @@
     "connect": "Tenable VM bağlantısını kur'u seçin, iki anahtarı yapıştırın, cloud.tenable.com için Dağıtım'ı boş bırakın (veya fedcloud girin) ve Kaydet ve bağlan'ı seçin."
   },
   "snyk": {
-    "plan": "Snyk API'si ve hizmet hesapları Snyk Enterprise gerektirir; Group Admin rolünüz (tek kuruluş için Org Admin) olmalı.",
-    "account": "Snyk'te grubunuzun Settings > Service accounts sayfasını açın ve Group Viewer rolüyle bir hesap oluşturun (veya tek bir kuruluşun ayarlarında salt okunur özel rolle). Token'ı kopyalayın (bir kez gösterilir).",
+    "plan": "Hizmet hesapları için Snyk Enterprise gerekir. Group Admin, grup veya kuruluş için hesap oluşturabilir. Hem Group Member hem de Org Admin rolüne sahip olanlar ilgili kuruluş için hesap oluşturabilir.",
+    "account": "Grup veya kuruluşta Settings > Service accounts > Create a service account yolunu izleyin. Benzersiz bir ad girin. Grup için Group Viewer rolünü seçin. Tek bir kuruluş için yalnızca View Organization, View Projects ve View Project history izinlerini içeren özel bir rol kullanın. Create düğmesine basın ve pencereyi kapatmadan API belirtecini kopyalayın. Snyk belirteci yalnızca bir kez gösterir.",
     "connect": "Snyk bağlantısını kur'u seçin, bölgenizi seçin (app.snyk.io için SNYK-US-01, SNYK-US-02, SNYK-EU-01 veya SNYK-AU-01), token'ı yapıştırın ve Kaydet ve bağlan'ı seçin. Yalnızca bir kuruluşu okumak için onun Settings > General sayfasındaki Organization ID'yi ekleyin."
   }
 }
