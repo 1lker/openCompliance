@@ -2,7 +2,7 @@
 
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals};
 use open_compliance_core::route_guard::{self, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::{devices, offboarding, people_register, training};
@@ -44,7 +44,10 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/program/training-files",
-            route_guard::post(Members(MANAGE_PROGRAM), training::upload_material),
+            route_guard::post(
+                MembersRecordingRefusals(MANAGE_PROGRAM),
+                training::upload_material,
+            ),
         )
         .route(
             "/program/trainings/{id}/material",

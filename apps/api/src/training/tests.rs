@@ -272,6 +272,16 @@ fn days_ago(days: u64) -> String {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager_sees_it() {
     let fixture = fixture().await;
+    let (status, denied) = fixture
+        .post(
+            "/api/program/training-files",
+            &fixture.sam,
+            "sam",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(denied["error"], "document_access_denied");
     let (status, created) = fixture.create("awareness-1", json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = created["training"]["id"].as_str().unwrap().to_owned();
@@ -545,6 +555,12 @@ async fn another_workspaces_training_reads_exactly_like_no_training() {
     // A person's training tool records answer the same way across workspaces.
     let sam = fixture.person_id("sam").await;
     let records = |person: &str| format!("/api/program/people/{person}/training-records");
+    let enrollments = ["primary", "unknown", "shared"].map(|name| {
+        json!({
+            "workEmail": format!("{name}@example.com"), "recordId": name,
+            "status": "completed", "completedOn": "2026-10-02"
+        })
+    });
     let snapshot = json!({
         "asOf": Utc::now(), "complete": true,
         "users": [
@@ -553,10 +569,7 @@ async fn another_workspaces_training_reads_exactly_like_no_training() {
             ["shared@example.com", "lee@example.com", "priya@example.com"],
             ["no-course@example.com"]
         ],
-        "records": ["primary", "unknown", "shared"].map(|name| json!({
-            "workEmail": format!("{name}@example.com"), "recordId": name,
-            "status": "completed", "completedOn": "2026-10-02"
-        }))
+        "records": enrollments
     });
     sqlx::query(
         "INSERT INTO training_completion_snapshots (workspace_id, provider, as_of, complete, snapshot)

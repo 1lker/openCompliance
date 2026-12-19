@@ -1885,7 +1885,7 @@ async fn material_upload_scope(
     headers: &HeaderMap,
     input: Option<&NewTrainingMaterial>,
 ) -> Result<(sqlx::Transaction<'static, sqlx::Postgres>, Member), AppError> {
-    let (tx, member) = access::guard(state, headers).await?;
+    let (tx, member) = evidence_documents::documents_operator(state, headers, None).await?;
     let input = input.ok_or_else(errors::invalid)?;
     evidence_documents::bind_request(
         &member,
