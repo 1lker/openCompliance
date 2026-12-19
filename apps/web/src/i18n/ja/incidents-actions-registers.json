@@ -788,6 +788,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "通知の記録が完了するまで個人データ侵害を終了できません。{{value}}",
   "addAtMostFollowUpItemsWhen": "インシデント終了時に追加できるフォローアップ項目は{{limit}}件までです。",
   "resolvedTime": "解決日時",
+  "resolvedDateLabel": "解決日（UTC）",
+  "resolvedTimeLabel": "解決時刻（UTC）",
   "incidentClosed": "{{reference}}を終了しました。",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · 根本原因、是正処置、フォローアップ項目を記録してください。",
   "openBreachAssessment": "侵害の評価を開く",

@@ -804,6 +804,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "Impossibile chiudere la violazione dei dati personali finché la documentazione della notifica è incompleta: {{value}}",
   "addAtMostFollowUpItemsWhen": "Aggiungere al massimo {{limit}} approfondimenti alla chiusura dell’incidente.",
   "resolvedTime": "Data e ora di risoluzione",
+  "resolvedDateLabel": "Data di risoluzione (UTC)",
+  "resolvedTimeLabel": "Ora di risoluzione (UTC)",
   "incidentClosed": "{{reference}} chiuso.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Registrare causa principale, azioni correttive e approfondimenti.",
   "openBreachAssessment": "Apri valutazione della violazione",

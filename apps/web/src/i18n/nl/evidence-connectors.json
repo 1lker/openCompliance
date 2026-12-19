@@ -1304,7 +1304,7 @@
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth-toegangstoken",
-        "hint": "Een Bearer-token van uw BambooHR-OAuth-app, in plaats van een API-sleutel"
+        "hint": "Een Bearer-token van je BambooHR-OAuth-app, in plaats van een API-sleutel"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "API-token met beperkt bereik",
@@ -1320,7 +1320,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
-        "hint": "Het API-adres van uw cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com of https://api.laggar.gcw.crowdstrike.com"
+        "hint": "Het API-adres van je cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com of https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client-ID",
@@ -1332,7 +1332,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Het domein in uw Datadog-adres, zoals datadoghq.com of datadoghq.eu"
+        "hint": "Het domein in je Datadog-adres, zoals datadoghq.com of datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API-sleutel",
@@ -1380,7 +1380,7 @@
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisatie-slug",
-        "hint": "De naam in uw Sentry-adres, zoals example in example.sentry.io"
+        "hint": "De naam in je Sentry-adres, zoals example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-token",
@@ -1396,7 +1396,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Het eerste deel van uw atlassian.net-adres, zoals example"
+        "hint": "Het eerste deel van je atlassian.net-adres, zoals example"
       },
       "CONFLUENCE_EMAIL": {
         "label": "E-mailadres van het account",
@@ -1408,7 +1408,7 @@
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomein",
-        "hint": "Het eerste deel van uw zendesk.com-adres, zoals example"
+        "hint": "Het eerste deel van je zendesk.com-adres, zoals example"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuth-client-ID",
@@ -1500,7 +1500,7 @@
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "API-sleutel voor beheerders",
-        "hint": "Via uw accountmenu > My API Key in de JumpCloud Admin Portal"
+        "hint": "Via je accountmenu > My API Key in de JumpCloud Admin Portal"
       },
       "JUMPCLOUD_REGION": {
         "label": "Regio",
@@ -1508,7 +1508,7 @@
       },
       "KANDJI_URL": {
         "label": "API-adres",
-        "hint": "De API URL van uw organisatie, onder Settings > Access, zoals https://example.api.kandji.io"
+        "hint": "De API URL van je organisatie, onder Settings > Access, zoals https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1524,11 +1524,11 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisatie",
-        "hint": "Het deel na linear.app/ in uw Linear-adres"
+        "hint": "Het deel na linear.app/ in je Linear-adres"
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Alleen voor een Linear-OAuth-app, met het client-secret; laat leeg als u een API-sleutel gebruikt"
+        "hint": "Alleen voor een Linear-OAuth-app, met het client-secret; laat leeg als je een API-sleutel gebruikt"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
@@ -1600,7 +1600,7 @@
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Teamslug",
-        "hint": "De naam na /teams/ in het app.netlify.com-adres van uw team"
+        "hint": "De naam na /teams/ in het app.netlify.com-adres van je team"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Persoonlijk toegangstoken",
@@ -1616,7 +1616,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM-privésleutel: de sleutel die Okta maakt (één keer getoond) of uw eigen RSA- of P-256-sleutel"
+        "hint": "PEM-privésleutel: de sleutel die Okta maakt (één keer getoond) of je eigen RSA- of P-256-sleutel"
       },
       "OKTA_KEY_ID": {
         "label": "Sleutel-ID",
@@ -1624,7 +1624,7 @@
       },
       "PAGERDUTY_REGION": {
         "label": "Regio",
-        "hint": "us, of eu als uw PagerDuty-adres eindigt op .eu.pagerduty.com"
+        "hint": "us, of eu als je PagerDuty-adres eindigt op .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-sleutel met alleen leesrechten",
@@ -1644,7 +1644,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Uit het adres waarop u zich aanmeldt: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
+        "hint": "Uit het adres waarop je je aanmeldt: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Gebruikersnaam",
@@ -1660,7 +1660,7 @@
       },
       "RENDER_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "De ID van uw Render-organisatie, alleen met een auditlogsleutel"
+        "hint": "De ID van je Render-organisatie, alleen met een auditlogsleutel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-sleutel voor auditlogboek",
@@ -1688,7 +1688,7 @@
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account-ID",
-        "hint": "Zoals myorg-myaccount, uit uw accountmenu > Account > View account details in Snowsight"
+        "hint": "Zoals myorg-myaccount, uit je accountmenu > Account > View account details in Snowsight"
       },
       "SNOWFLAKE_USER": {
         "label": "Gebruiker",
@@ -1728,7 +1728,7 @@
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Organisatieslug",
-        "hint": "De naam na /org/ in het Supabase-dashboardadres van uw organisatie"
+        "hint": "De naam na /org/ in het Supabase-dashboardadres van je organisatie"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Toegangstoken met beperkt bereik",
@@ -6254,7 +6254,7 @@
     "memberAlreadyMapped": "Al gekoppeld",
     "linkRecord": "Record koppelen",
     "record": "Taak of corrigerende actie",
-    "recordHint": "Geef beide dezelfde eigenaar en status voordat u ze koppelt.",
+    "recordHint": "Geef beide dezelfde eigenaar en status voordat je ze koppelt.",
     "chooseRecord": "Kies een record",
     "recordOption": {
       "task": "Taak · {{title}}",
@@ -6310,7 +6310,7 @@
     "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
   },
   "setupSteps": {
-    "title": "Zo koppelt u",
+    "title": "Zo koppel je",
     "openSetupGuide": "Installatiehandleiding openen"
   }
 }

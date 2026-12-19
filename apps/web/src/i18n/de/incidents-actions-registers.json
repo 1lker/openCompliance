@@ -788,6 +788,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "Die Datenschutzverletzung lässt sich erst bei vollständiger Meldedokumentation schließen: {{value}}",
   "addAtMostFollowUpItemsWhen": "Fügen Sie beim Schließen eines Vorfalls höchstens {{limit}} Folgemaßnahmen hinzu.",
   "resolvedTime": "Zeitpunkt der Behebung",
+  "resolvedDateLabel": "Datum der Behebung (UTC)",
+  "resolvedTimeLabel": "Uhrzeit der Behebung (UTC)",
   "incidentClosed": "{{reference}} geschlossen.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Ursache, Korrekturmaßnahmen und Folgemaßnahmen erfassen.",
   "openBreachAssessment": "Bewertung der Datenschutzverletzung öffnen",

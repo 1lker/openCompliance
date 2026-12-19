@@ -788,6 +788,8 @@
   "cannotClosePersonalDataBreachUntilNotification": "Bildirim belgeleri tamamlanana kadar kişisel veri ihlali kapatılamaz: {{value}}",
   "addAtMostFollowUpItemsWhen": "Olayı kapatırken en fazla {{limit}} takip maddesi ekleyin.",
   "resolvedTime": "Çözüm zamanı",
+  "resolvedDateLabel": "Çözüm tarihi (UTC)",
+  "resolvedTimeLabel": "Çözüm saati (UTC)",
   "incidentClosed": "{{reference}} kapatıldı.",
   "recordRootCauseCorrectiveActionsAndFollow": "{{reference}} · Kök nedeni, düzeltici faaliyetleri ve takip maddelerini kaydedin.",
   "openBreachAssessment": "İhlal değerlendirmesini aç",
